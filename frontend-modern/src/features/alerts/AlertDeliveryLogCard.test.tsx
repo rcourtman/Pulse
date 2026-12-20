@@ -932,4 +932,299 @@ describe('AlertDeliveryLogCard', () => {
     expect(selectedCause()).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
   });
+
+  it('filters delivery attempts by destination, combines with cause filters, and keeps 44px phone touch targets', () => {
+    const [selectedCause, setSelectedCause] = createSignal<string | null>(null);
+    const multiDestLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          notificationId: 'wh-fail-1',
+          type: 'webhook',
+          destinationId: 'webhook:wh-ops',
+          outcome: 'dead_letter',
+          alertIds: ['vm-101'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 400 Bad Request',
+          timestamp: '2026-12-20T03:50:00Z',
+        },
+        {
+          notificationId: 'email-fail-1',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          alertIds: ['node-1'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:45:00Z',
+        },
+        {
+          notificationId: 'wh-sent-1',
+          type: 'webhook',
+          destinationId: 'webhook:wh-ops',
+          outcome: 'sent',
+          alertIds: ['vm-102'],
+          alertCount: 1,
+          attempts: 1,
+          success: true,
+          timestamp: '2026-12-20T03:40:00Z',
+        },
+      ],
+    };
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 99,
+        occurredAt: '2026-12-20T03:55:00Z',
+        type: 'notification_deferred',
+        alertId: 'pve::cpu',
+        resourceName: 'pve1',
+        alertType: 'cpu',
+        reason: 'quiet_hours',
+      },
+    ];
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={multiDestLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+        selectedFailureClass={selectedCause()}
+        onSelectFailureClass={setSelectedCause}
+      />
+    ));
+
+    const destGroup = screen.getByRole('group', {
+      name: 'Filter delivery attempts by destination',
+    });
+    const destButtons = Array.from(destGroup.querySelectorAll('button'));
+    expect(destButtons.map((btn) => btn.textContent)).toEqual([
+      'All destinations (3)',
+      'Ops Discord (2)',
+      'Email (1)',
+    ]);
+    for (const button of destButtons) {
+      expect(button.className).toContain('min-h-11');
+    }
+
+    // Selecting Ops Discord hides Email and held rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText('535 Authentication failed')).toBeNull();
+    expect(screen.queryByText('pve1 (CPU)')).toBeNull();
+
+    // Combining with a cause that only Email hit explains the empty intersection and lets one click reset.
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (2)' }));
+    const causeButtons = Array.from(
+      screen.getByRole('group', { name: 'Filter failures by cause' }).querySelectorAll('button'),
+    );
+    for (const button of causeButtons) {
+      expect(button.className).toContain('min-h-11');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    expect(screen.getByTestId('delivery-log-cause-guidance')).toHaveTextContent(
+      'Check destination credentials, tokens, and account permissions.',
+    );
+    expect(
+      screen.getByText(
+        'No recent delivery activity matches Authentication failure for Ops Discord.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(selectedCause()).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+
+    // Switching to Held & deferred clears any active destination filter and hides the destination bar.
+    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Held & deferred (1)' }));
+    expect(
+      screen.queryByRole('group', { name: 'Filter delivery attempts by destination' }),
+    ).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('pve1 (CPU)')).toBeInTheDocument();
+  });
+
+  it('marks disabled and removed destinations truthfully and links active failures to their settings', () => {
+    const onJumpToDestination = vi.fn();
+    const [destinationsAvailable, setDestinationsAvailable] = createSignal(true);
+    const mixedWebhooks: Webhook[] = [
+      {
+        id: 'wh-active',
+        name: 'Ops Discord',
+        url: 'https://discord.example.test/hook',
+        method: 'POST',
+        headers: {},
+        enabled: true,
+      },
+      {
+        id: 'wh-disabled',
+        name: 'Muted Slack',
+        url: 'https://hooks.slack.com/services/T/B/X',
+        method: 'POST',
+        headers: {},
+        enabled: false,
+      },
+    ];
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          notificationId: 'wh-active-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-active',
+          outcome: 'failed',
+          alertIds: ['a-1'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 400 Bad Request',
+          timestamp: '2026-12-20T03:54:00Z',
+        },
+        {
+          notificationId: 'wh-disabled-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-disabled',
+          outcome: 'retry',
+          alertIds: ['a-2'],
+          alertCount: 1,
+          attempts: 2,
+          success: false,
+          failureClass: 'connectivity',
+          errorMessage: 'dial tcp timeout',
+          timestamp: '2026-12-20T03:53:00Z',
+        },
+        {
+          notificationId: 'wh-removed-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-deleted',
+          outcome: 'dead_letter',
+          alertIds: ['a-3'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 404 Not Found',
+          timestamp: '2026-12-20T03:52:00Z',
+        },
+        {
+          notificationId: 'email-disabled-fail',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          alertIds: ['a-4'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'authentication',
+          errorMessage: '535 auth failed',
+          timestamp: '2026-12-20T03:51:00Z',
+        },
+        {
+          notificationId: 'apprise-fail',
+          type: 'apprise',
+          destinationId: 'destination:apprise',
+          outcome: 'failed',
+          alertIds: ['a-5'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'configuration',
+          errorMessage: 'invalid server url',
+          timestamp: '2026-12-20T03:50:00Z',
+        },
+        {
+          notificationId: 'wh-active-sent',
+          type: 'webhook',
+          destinationId: 'webhook:wh-active',
+          outcome: 'sent',
+          alertIds: ['a-6'],
+          alertCount: 1,
+          attempts: 1,
+          success: true,
+          timestamp: '2026-12-20T03:49:00Z',
+        },
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={destinationsAvailable() ? mixedWebhooks : []}
+        destinationsAvailable={destinationsAvailable()}
+        emailEnabled={false}
+        appriseEnabled={true}
+        showFailureCauseGuidance={false}
+        onJumpToDestination={onJumpToDestination}
+      />
+    ));
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(6);
+
+    // Active failed webhook: no Disabled/Removed badge, has Open settings action.
+    expect(items[0].querySelector('[data-testid="delivery-log-destination-state"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Ops Discord' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-active',
+    });
+
+    // Disabled webhook: marked Disabled, still jumps to its settings card.
+    expect(
+      items[1].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Disabled');
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Muted Slack' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-disabled',
+    });
+
+    // Removed webhook: marked Removed, no dead Open settings link, grouped in filter as Removed webhook.
+    expect(
+      items[2].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Removed');
+    expect(items[2].querySelector('[data-testid="delivery-log-jump-destination"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Removed webhook (1)' })).toBeInTheDocument();
+
+    // Disabled email and active apprise: accurate badges and section jumps.
+    expect(
+      items[3].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Disabled');
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Email' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'email',
+      sectionId: 'email-notifications',
+    });
+
+    expect(items[4].querySelector('[data-testid="delivery-log-destination-state"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Apprise' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'apprise',
+      sectionId: 'apprise-notifications',
+    });
+
+    // Sent row omits Open settings.
+    expect(items[5].querySelector('[data-testid="delivery-log-jump-destination"]')).toBeNull();
+
+    // Fail-closed: when destinations could not load, withdraw Disabled/Removed badges and settings links.
+    setDestinationsAvailable(false);
+    expect(screen.queryAllByTestId('delivery-log-destination-state')).toHaveLength(0);
+    expect(screen.queryAllByTestId('delivery-log-jump-destination')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Removed webhook/ })).toBeNull();
+  });
 });

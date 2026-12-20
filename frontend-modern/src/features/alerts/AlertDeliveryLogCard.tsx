@@ -10,6 +10,7 @@ import { Card } from '@/components/shared/Card';
 import type { AlertEvent } from '@/types/api';
 import {
   compareDeliveryFailureClasses,
+  getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
@@ -28,6 +29,20 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { describeAlertEventReason } from './deliveryDiagnosisPresentation';
 import { alertTypeDisplayLabel } from './helpers';
 
+export interface DeliveryLogDestinationTarget {
+  type: 'email' | 'apprise' | 'webhook';
+  sectionId: 'email-notifications' | 'apprise-notifications' | 'webhook-notifications';
+  webhookId?: string;
+}
+
+interface ResolvedDeliveryLogDestination {
+  key: string;
+  label: string;
+  filterLabel: string;
+  status: 'active' | 'disabled' | 'removed' | 'unknown';
+  target: DeliveryLogDestinationTarget | null;
+}
+
 interface AlertDeliveryLogCardProps {
   log: NotificationDeliveryLog | null;
   unavailable: boolean;
@@ -39,6 +54,11 @@ interface AlertDeliveryLogCardProps {
   refreshingHeldEvents?: boolean;
   selectedFailureClass?: string | null;
   onSelectFailureClass?: (failureClass: string | null) => void;
+  destinationsAvailable?: boolean;
+  emailEnabled?: boolean;
+  appriseEnabled?: boolean;
+  showFailureCauseGuidance?: boolean;
+  onJumpToDestination?: (target: DeliveryLogDestinationTarget) => void;
 }
 
 type DeliveryLogRow =
@@ -149,10 +169,15 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const titleId = createUniqueId();
   const [activeFilter, setActiveFilter] = createSignal<DeliveryLogFilter>('all');
   const [localFailureClass, setLocalFailureClass] = createSignal<string | null>(null);
+  const [selectedDestination, setSelectedDestination] = createSignal<{
+    key: string;
+    label: string;
+  } | null>(null);
   const [expandedBatches, setExpandedBatches] = createSignal<Set<string>>(new Set());
 
   const selectedFailureClass = () =>
     props.selectedFailureClass !== undefined ? props.selectedFailureClass : localFailureClass();
+  const selectedDestinationKey = () => selectedDestination()?.key ?? null;
   const updateSelectedFailureClass = (next: string | null) => {
     if (props.onSelectFailureClass) {
       props.onSelectFailureClass(next);
@@ -178,21 +203,84 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
 
   // Destination ids are opaque on purpose (hashes for email/apprise, config
   // ids for webhooks); only webhook ids can be resolved to a configured name.
-  const destinationLabel = (entry: NotificationDeliveryLogEntry): string => {
+  // When destination settings failed to load (`destinationsAvailable` false),
+  // stay fail-closed: never label destinations as Disabled/Removed or link to
+  // hidden editors.
+  const resolveDestination = (
+    entry: NotificationDeliveryLogEntry,
+  ): ResolvedDeliveryLogDestination => {
+    const canInspectConfig = props.destinationsAvailable === true;
     if (entry.destinationId?.startsWith(WEBHOOK_DESTINATION_PREFIX)) {
       const webhookId = entry.destinationId.slice(WEBHOOK_DESTINATION_PREFIX.length);
       const webhook = props.webhooks.find((candidate) => candidate.id === webhookId);
-      if (webhook?.name) return webhook.name;
+      if (webhook) {
+        const label = webhook.name || 'Webhook';
+        return {
+          key: entry.destinationId,
+          label,
+          filterLabel: label,
+          status: canInspectConfig && !webhook.enabled ? 'disabled' : 'active',
+          target: canInspectConfig
+            ? {
+                type: 'webhook',
+                sectionId: 'webhook-notifications',
+                webhookId: webhook.id,
+              }
+            : null,
+        };
+      }
+      if (canInspectConfig) {
+        return {
+          key: 'webhook:removed',
+          label: 'Webhook',
+          filterLabel: 'Removed webhook',
+          status: 'removed',
+          target: null,
+        };
+      }
+      return {
+        key: 'type:webhook',
+        label: 'Webhook',
+        filterLabel: 'Webhook',
+        status: 'unknown',
+        target: null,
+      };
     }
     switch (entry.type) {
       case 'email':
-        return 'Email';
+        return {
+          key: 'type:email',
+          label: 'Email',
+          filterLabel: 'Email',
+          status: canInspectConfig && props.emailEnabled === false ? 'disabled' : 'active',
+          target: canInspectConfig ? { type: 'email', sectionId: 'email-notifications' } : null,
+        };
       case 'apprise':
-        return 'Apprise';
+        return {
+          key: 'type:apprise',
+          label: 'Apprise',
+          filterLabel: 'Apprise',
+          status: canInspectConfig && props.appriseEnabled === false ? 'disabled' : 'active',
+          target: canInspectConfig ? { type: 'apprise', sectionId: 'apprise-notifications' } : null,
+        };
       case 'webhook':
-        return 'Webhook';
-      default:
-        return entry.type || 'Destination';
+        return {
+          key: 'type:webhook',
+          label: 'Webhook',
+          filterLabel: 'Webhook',
+          status: 'unknown',
+          target: canInspectConfig ? { type: 'webhook', sectionId: 'webhook-notifications' } : null,
+        };
+      default: {
+        const label = entry.type || 'Destination';
+        return {
+          key: `type:${entry.type || 'destination'}`,
+          label,
+          filterLabel: label,
+          status: 'unknown',
+          target: null,
+        };
+      }
     }
   };
 
@@ -257,19 +345,80 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       (selectedFailureClass() !== null ||
         (activeFilter() === 'problems' && failureClassOptions().length > 1)),
   );
-  const visibleRows = createMemo(() => {
+  const matchesStatusAndCause = (row: DeliveryLogRow): boolean => {
     const cause = selectedFailureClass();
     if (cause) {
-      return rows().filter(
-        (row) =>
-          row.kind === 'attempt' &&
-          classifyDeliveryLogRow(row) === 'problems' &&
-          row.entry.failureClass === cause,
+      return (
+        row.kind === 'attempt' &&
+        classifyDeliveryLogRow(row) === 'problems' &&
+        row.entry.failureClass === cause
       );
     }
     const filter = activeFilter();
-    if (filter === 'all') return rows();
-    return rows().filter((row) => classifyDeliveryLogRow(row) === filter);
+    if (filter === 'all') return true;
+    return classifyDeliveryLogRow(row) === filter;
+  };
+  const destinationFilterSummary = createMemo(() => {
+    if (activeFilter() === 'held') {
+      return { total: 0, options: [] as { key: string; label: string; count: number }[] };
+    }
+    const counts = new Map<string, { label: string; count: number }>();
+    let total = 0;
+    for (const row of rows()) {
+      if (row.kind !== 'attempt' || !matchesStatusAndCause(row)) continue;
+      total += 1;
+      const dest = resolveDestination(row.entry);
+      const existing = counts.get(dest.key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(dest.key, { label: dest.filterLabel, count: 1 });
+      }
+    }
+    const selected = selectedDestination();
+    if (selected && !counts.has(selected.key)) {
+      counts.set(selected.key, { label: selected.label, count: 0 });
+    }
+    const options = Array.from(counts.entries())
+      .map(([key, item]) => ({ key, label: item.label, count: item.count }))
+      .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label));
+    return { total, options };
+  });
+  const selectedDestinationLabel = createMemo(() => {
+    const selected = selectedDestination();
+    if (!selected) return null;
+    return (
+      destinationFilterSummary().options.find((option) => option.key === selected.key)?.label ??
+      selected.label
+    );
+  });
+  const showDestinationFilterBar = createMemo(
+    () =>
+      rows().length > 0 &&
+      activeFilter() !== 'held' &&
+      (selectedDestinationKey() !== null || destinationFilterSummary().options.length > 1),
+  );
+  const visibleRows = createMemo(() => {
+    const destKey = selectedDestinationKey();
+    return rows().filter((row) => {
+      if (!matchesStatusAndCause(row)) return false;
+      if (!destKey) return true;
+      return row.kind === 'attempt' && resolveDestination(row.entry).key === destKey;
+    });
+  });
+  const emptyFilterMessage = createMemo(() => {
+    const cause = selectedFailureClass();
+    const destLabel = selectedDestinationLabel();
+    if (cause && destLabel) {
+      return `No recent delivery activity matches ${getAlertDeliveryLogFailureClassLabel(cause)} for ${destLabel}.`;
+    }
+    if (cause) {
+      return `No recent delivery activity matches ${getAlertDeliveryLogFailureClassLabel(cause)}.`;
+    }
+    if (destLabel) {
+      return `No recent delivery activity matches ${destLabel}.`;
+    }
+    return 'No delivery activity matches this filter.';
   });
   const attemptsLoading = () => props.refreshing || (!props.log && !props.unavailable);
   const confirmedEmpty = () =>
@@ -337,7 +486,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             {getAlertDestinationsHeldEventsLoading()}
           </p>
         </Show>
-        <Show when={showFilterBar() || showCauseFilterBar()}>
+        <Show when={showFilterBar() || showCauseFilterBar() || showDestinationFilterBar()}>
           <div class="flex flex-col gap-2">
             <Show when={showFilterBar()}>
               <div
@@ -355,6 +504,9 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         if (selectedFailureClass() !== null) {
                           updateSelectedFailureClass(null);
                         }
+                        if (filterId === 'held' && selectedDestinationKey() !== null) {
+                          setSelectedDestination(null);
+                        }
                       }}
                       class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
                         activeFilter() === filterId
@@ -369,44 +521,105 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
               </div>
             </Show>
             <Show when={showCauseFilterBar()}>
+              <div class="flex flex-col gap-1.5">
+                <div
+                  role="group"
+                  aria-label="Filter failures by cause"
+                  data-testid="delivery-log-cause-filters"
+                  class="flex flex-wrap items-center gap-1.5"
+                >
+                  <span class="mr-0.5 text-xs font-medium text-muted">Cause (recent list):</span>
+                  <button
+                    type="button"
+                    aria-pressed={activeFilter() === 'problems' && selectedFailureClass() === null}
+                    onClick={() => {
+                      setActiveFilter('problems');
+                      updateSelectedFailureClass(null);
+                    }}
+                    class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                      activeFilter() === 'problems' && selectedFailureClass() === null
+                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                        : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                    }`}
+                  >
+                    {`All causes (${categoryCounts().problems})`}
+                  </button>
+                  <For each={failureClassOptions()}>
+                    {(option) => {
+                      const isSelected = () => selectedFailureClass() === option.failureClass;
+                      return (
+                        <button
+                          type="button"
+                          aria-pressed={isSelected()}
+                          onClick={() => {
+                            if (isSelected()) {
+                              updateSelectedFailureClass(null);
+                            } else {
+                              setActiveFilter('problems');
+                              updateSelectedFailureClass(option.failureClass);
+                            }
+                          }}
+                          class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                            isSelected()
+                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                              : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                          }`}
+                        >
+                          {`${option.label} (${option.count})`}
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+                <Show
+                  when={props.showFailureCauseGuidance !== false ? selectedFailureClass() : null}
+                >
+                  {(cause) => (
+                    <p
+                      data-testid="delivery-log-cause-guidance"
+                      class="text-xs leading-5 text-muted"
+                    >
+                      {getAlertDeliveryLogFailureClassGuidance(cause())}
+                    </p>
+                  )}
+                </Show>
+              </div>
+            </Show>
+            <Show when={showDestinationFilterBar()}>
               <div
                 role="group"
-                aria-label="Filter failures by cause"
-                data-testid="delivery-log-cause-filters"
-                class="flex flex-wrap items-center gap-1"
+                aria-label="Filter delivery attempts by destination"
+                data-testid="delivery-log-destination-filters"
+                class="flex flex-wrap items-center gap-1.5"
               >
-                <span class="mr-0.5 text-xs font-medium text-muted">Cause (recent list):</span>
+                <span class="mr-0.5 text-xs font-medium text-muted">Destination:</span>
                 <button
                   type="button"
-                  aria-pressed={activeFilter() === 'problems' && selectedFailureClass() === null}
-                  onClick={() => {
-                    setActiveFilter('problems');
-                    updateSelectedFailureClass(null);
-                  }}
-                  class={`inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                    activeFilter() === 'problems' && selectedFailureClass() === null
+                  aria-pressed={selectedDestinationKey() === null}
+                  onClick={() => setSelectedDestination(null)}
+                  class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                    selectedDestinationKey() === null
                       ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
                       : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
                   }`}
                 >
-                  {`All causes (${categoryCounts().problems})`}
+                  {`All destinations (${destinationFilterSummary().total})`}
                 </button>
-                <For each={failureClassOptions()}>
+                <For each={destinationFilterSummary().options}>
                   {(option) => {
-                    const isSelected = () => selectedFailureClass() === option.failureClass;
+                    const isSelected = () => selectedDestinationKey() === option.key;
                     return (
                       <button
                         type="button"
                         aria-pressed={isSelected()}
                         onClick={() => {
                           if (isSelected()) {
-                            updateSelectedFailureClass(null);
+                            setSelectedDestination(null);
                           } else {
-                            setActiveFilter('problems');
-                            updateSelectedFailureClass(option.failureClass);
+                            setSelectedDestination({ key: option.key, label: option.label });
                           }
                         }}
-                        class={`inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                        class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
                           isSelected()
                             ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
                             : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
@@ -433,17 +646,14 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             when={visibleRows().length > 0}
             fallback={
               <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-sm text-muted">
-                <span>
-                  {selectedFailureClass()
-                    ? `No recent delivery activity matches ${getAlertDeliveryLogFailureClassLabel(selectedFailureClass()!)}.`
-                    : 'No delivery activity matches this filter.'}
-                </span>
+                <span>{emptyFilterMessage()}</span>
                 <button
                   type="button"
                   class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                   onClick={() => {
                     setActiveFilter('all');
                     updateSelectedFailureClass(null);
+                    setSelectedDestination(null);
                   }}
                 >
                   Show all activity
@@ -457,8 +667,42 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
               class="max-h-80 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
             >
               <For each={visibleRows()}>
-                {(row) =>
-                  row.kind === 'attempt' ? (
+                {(row) => {
+                  if (row.kind !== 'attempt') {
+                    return (
+                      <li class="flex flex-col gap-1 py-2">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span
+                            class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                              row.event.type === 'notification_deferred'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                                : 'bg-surface-alt text-muted'
+                            }`}
+                          >
+                            {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
+                          </span>
+                          <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                            {heldResourceLabel(row.event)}
+                          </span>
+                          <span class="min-w-0 truncate text-sm text-muted">
+                            {describeAlertEventReason(row.event.reason)}
+                          </span>
+                          <DeliveryLogTimestamp value={row.event.occurredAt} />
+                        </div>
+                        <Show when={row.event.message?.trim()}>
+                          {(message) => <p class="text-xs leading-5 text-muted">{message()}</p>}
+                        </Show>
+                      </li>
+                    );
+                  }
+                  const destination = () => resolveDestination(row.entry);
+                  const jumpTarget = () =>
+                    !row.entry.success &&
+                    row.entry.outcome !== 'cancelled' &&
+                    props.onJumpToDestination
+                      ? destination().target
+                      : null;
+                  return (
                     <li class="flex flex-col gap-1 py-2">
                       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span
@@ -467,8 +711,26 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           {getAlertDeliveryLogOutcomeLabel(row.entry.outcome)}
                         </span>
                         <span class="min-w-0 truncate text-sm font-medium text-base-content">
-                          {destinationLabel(row.entry)}
+                          {destination().label}
                         </span>
+                        <Show
+                          when={
+                            destination().status === 'disabled' ||
+                            destination().status === 'removed'
+                          }
+                        >
+                          <span
+                            data-testid="delivery-log-destination-state"
+                            title={
+                              destination().status === 'removed'
+                                ? 'This webhook is no longer configured. Dismiss retained failures if no longer needed.'
+                                : 'This destination is currently turned off.'
+                            }
+                            class="inline-flex shrink-0 items-center rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted"
+                          >
+                            {destination().status === 'removed' ? 'Removed' : 'Disabled'}
+                          </span>
+                        </Show>
                         <Show
                           when={row.entry.alertIds.length > 1}
                           fallback={
@@ -517,58 +779,58 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       </Show>
                       <Show
                         when={
-                          !row.entry.success && (row.entry.failureClass || row.entry.errorMessage)
+                          (!row.entry.success &&
+                            (row.entry.failureClass || row.entry.errorMessage)) ||
+                          jumpTarget()
                         }
                       >
-                        <p class="text-xs leading-5 text-red-700 dark:text-red-300">
-                          <Show when={row.entry.failureClass}>
-                            {(failureClass) => (
-                              <>
-                                <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
-                                  <span
-                                    class="mr-1.5 inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
-                                    data-testid="delivery-log-not-retried"
-                                  >
-                                    Not retried
-                                  </span>
-                                </Show>
-                                <span class="font-medium">
-                                  {getAlertDeliveryLogFailureClassLabel(failureClass())}
-                                  {row.entry.errorMessage ? ': ' : ''}
-                                </span>
-                              </>
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <Show
+                            when={
+                              !row.entry.success &&
+                              (row.entry.failureClass || row.entry.errorMessage)
+                            }
+                          >
+                            <p class="min-w-0 flex-1 text-xs leading-5 text-red-700 dark:text-red-300">
+                              <Show when={row.entry.failureClass}>
+                                {(failureClass) => (
+                                  <>
+                                    <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+                                      <span
+                                        class="mr-1.5 inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
+                                        data-testid="delivery-log-not-retried"
+                                      >
+                                        Not retried
+                                      </span>
+                                    </Show>
+                                    <span class="font-medium">
+                                      {getAlertDeliveryLogFailureClassLabel(failureClass())}
+                                      {row.entry.errorMessage ? ': ' : ''}
+                                    </span>
+                                  </>
+                                )}
+                              </Show>
+                              {row.entry.errorMessage}
+                            </p>
+                          </Show>
+                          <Show when={jumpTarget()}>
+                            {(target) => (
+                              <button
+                                type="button"
+                                data-testid="delivery-log-jump-destination"
+                                aria-label={`Open settings for ${destination().label}`}
+                                onClick={() => props.onJumpToDestination?.(target())}
+                                class="inline-flex min-h-11 shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 underline decoration-blue-700/40 underline-offset-2 transition hover:text-blue-800 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:text-blue-300 dark:decoration-blue-300/40 dark:hover:text-blue-200 dark:focus-visible:ring-offset-surface"
+                              >
+                                Open settings
+                              </button>
                             )}
                           </Show>
-                          {row.entry.errorMessage}
-                        </p>
+                        </div>
                       </Show>
                     </li>
-                  ) : (
-                    <li class="flex flex-col gap-1 py-2">
-                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span
-                          class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                            row.event.type === 'notification_deferred'
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                              : 'bg-surface-alt text-muted'
-                          }`}
-                        >
-                          {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
-                        </span>
-                        <span class="min-w-0 truncate text-sm font-medium text-base-content">
-                          {heldResourceLabel(row.event)}
-                        </span>
-                        <span class="min-w-0 truncate text-sm text-muted">
-                          {describeAlertEventReason(row.event.reason)}
-                        </span>
-                        <DeliveryLogTimestamp value={row.event.occurredAt} />
-                      </div>
-                      <Show when={row.event.message?.trim()}>
-                        {(message) => <p class="text-xs leading-5 text-muted">{message()}</p>}
-                      </Show>
-                    </li>
-                  )
-                }
+                  );
+                }}
               </For>
             </ul>
           </Show>

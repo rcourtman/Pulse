@@ -86,7 +86,10 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
 
       <For each={props.webhooks}>
         {(webhook) => (
-          <div class="w-full px-3 py-3 border border-border text-xs sm:text-sm">
+          <div
+            data-webhook-id={webhook.id}
+            class="w-full scroll-mt-24 border border-border px-3 py-3 text-xs sm:text-sm"
+          >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-base-content">{webhook.name}</span>
               <Show

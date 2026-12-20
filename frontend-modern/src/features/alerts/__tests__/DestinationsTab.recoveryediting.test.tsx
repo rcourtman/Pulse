@@ -167,6 +167,8 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     expect(screen.queryByRole('textbox', { name: 'SMTP server' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Test/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Saved receiver name')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-log-destination-state')).toBeNull();
+    expect(screen.queryByTestId('delivery-log-jump-destination')).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -443,4 +445,74 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       expect(NotificationsAPI[action]).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('jumps from a failed delivery log row to the matching destination settings panel', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValueOnce({
+      entries: [
+        {
+          notificationId: 'email-fail-jump',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          success: false,
+          alertIds: ['disk-1'],
+          alertCount: 1,
+          attempts: 1,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:00:00Z',
+        },
+      ],
+      windowDays: 7,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+    });
+    try {
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      render(() => (
+        <DestinationsTab
+          emailConfig={emailConfig}
+          setEmailConfig={setEmailConfig}
+          appriseConfig={appriseConfig}
+          setAppriseConfig={setAppriseConfig}
+          setHasUnsavedChanges={vi.fn()}
+          configLoadError={() => null}
+          isRetrying={() => false}
+          isLoadingDestinations={() => false}
+          onRetryLoad={vi.fn()}
+          webhooks={() => []}
+          deadManPingUrl={() => ''}
+          setDeadManPingUrl={vi.fn()}
+          pushMinimumSeverity={() => 'all'}
+          setPushMinimumSeverity={vi.fn()}
+        />
+      ));
+
+      const jumpButton = await screen.findByRole('button', { name: 'Open settings for Email' });
+      fireEvent.click(jumpButton);
+
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
 });

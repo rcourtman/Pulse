@@ -391,7 +391,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
                             onClick={() =>
                               props.onSelectFailureClass?.(isSelected() ? null : item.failureClass)
                             }
-                            class={`inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-xs font-semibold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                            class={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-xs font-semibold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
                               isSelected()
                                 ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
                                 : 'border-border bg-surface-alt text-base-content hover:bg-surface-hover'
