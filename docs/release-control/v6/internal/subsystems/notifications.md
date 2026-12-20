@@ -2493,7 +2493,8 @@ renders value and threshold through `{{.ValueFormatted}}` and
 `Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
 Those share `metricUnit` with email:
 
-- `%` for `cpu`, `memory`, `disk`, `usage` and `docker-container-memory-limit`
+- `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
+  `docker-container-memory-limit` and `docker-service-health`
 - ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
 - `°C` for `temperature`, `diskTemperature` and `disk_temperature`
 - no unit for state, age and count alerts

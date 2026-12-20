@@ -25,7 +25,9 @@ func TestBuiltInWebhookTemplatesRenderAlertTypeUnits(t *testing.T) {
 		{"diskTemperature", 61, 55, []string{"61.0°C", "55°C"}, []string{"61.0%", "55%"}},
 		{"networkIn", 12.5, 10, []string{"12.5 MB/s", "10 MB/s"}, []string{"12.5%", "10%"}},
 		{"diskRead", 240.04, 200, []string{"240.0 MB/s", "200 MB/s"}, []string{"240.0%"}},
+		{"disk-wearout", 9, 10, []string{"9.0%", "10%"}, nil},
 		{"docker-container-memory-limit", 95.5, 90, []string{"95.5%", "90%"}, nil},
+		{"docker-service-health", 50, 25, []string{"50.0%", "25%"}, nil},
 		{"offline", 0, 0, nil, []string{"0.0%", "0%"}},
 	}
 

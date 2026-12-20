@@ -676,7 +676,7 @@ func metricUnit(metricType string) string {
 		return " MB/s"
 	case "temperature", "disktemperature", "disk_temperature":
 		return "°C"
-	case "cpu", "memory", "disk", "usage", "docker-container-memory-limit":
+	case "cpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health":
 		return "%"
 	default:
 		return ""

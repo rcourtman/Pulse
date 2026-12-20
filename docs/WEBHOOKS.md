@@ -63,11 +63,12 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Convenience fields:**
 - `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}` (value and threshold with the
-  alert type's unit: `%` for `cpu`, `memory`, `disk`, `usage` and
-  `docker-container-memory-limit`; `MB/s` for `diskRead`, `diskWrite`,
-  `networkIn` and `networkOut`; `°C` for `temperature` and `diskTemperature`;
-  no unit for other alert types such as offline, backup-age or restart-loop.
-  Every built-in service template renders these fields.)
+  alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
+  `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
+  It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
+  and `°C` for `temperature` and `diskTemperature`. Other alert types such as
+  offline, backup-age, and restart-loop carry no unit. Every built-in service
+  template renders these fields.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
