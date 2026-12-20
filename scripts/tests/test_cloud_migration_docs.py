@@ -380,6 +380,31 @@ class CloudMigrationDocsTest(unittest.TestCase):
         provider_plan = (ROOT / "internal/cloudcp/portal/frontend/src/provider_plan.ts").read_text(encoding="utf-8")
         self.assertIn("getPortalServerNow", provider_plan)
 
+    def test_cloud_guide_documents_portal_active_alerts_and_pending_access_badge(self):
+        cloud_src = ROOT / "docs/CLOUD.md"
+        cloud_mirror = ROOT / "frontend-modern/public/docs/CLOUD.md"
+        self.assertEqual(cloud_src.read_bytes(), cloud_mirror.read_bytes())
+        portal_section = section(cloud_src.read_text(encoding="utf-8"), "Monitoring Workspace Health in the Portal", "###")
+        for phrase in (
+            "**Active alerts** tile with its as-of recency",
+            "**Open alerts** (`/alerts`)",
+            "**Set up alerts** (`/alerts/notifications`)",
+            "**Open reports** (`/settings/support/reporting`)",
+            "pending team invitations display a **Pending** badge",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, portal_section)
+
+        account_view = (ROOT / "internal/cloudcp/portal/frontend/src/account_view.ts").read_text(encoding="utf-8")
+        self.assertIn("const WORKSPACE_ALERTS_OVERVIEW_TARGET_PATH = '/alerts';", account_view)
+        self.assertIn("const WORKSPACE_ALERTS_NOTIFICATIONS_TARGET_PATH = '/alerts/notifications';", account_view)
+        self.assertIn("const WORKSPACE_REPORTING_TARGET_PATH = '/settings/support/reporting';", account_view)
+        self.assertIn("'Set up alerts' : 'Open alerts'", account_view)
+        self.assertIn("pendingBadge.className = 'badge badge-checking access-pending-badge';", account_view)
+        shell_view = (ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts").read_text(encoding="utf-8")
+        self.assertIn("<span>Active alerts</span>", shell_view)
+        self.assertIn("Open reports", shell_view)
+
 
 if __name__ == "__main__":
     unittest.main()
