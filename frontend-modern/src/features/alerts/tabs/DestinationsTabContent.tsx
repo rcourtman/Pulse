@@ -223,6 +223,11 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             hasUnsavedChanges={props.hasUnsavedChanges}
             requestedRehearsalID={props.requestedRehearsalID}
             canWrite={canWriteDestinations()}
+            webhooks={state.hasLoadError() ? [] : state.webhooks()}
+            destinationsAvailable={!state.hasLoadError()}
+            emailEnabled={props.emailConfig().enabled}
+            appriseEnabled={state.appriseState().enabled}
+            onJumpToDestination={jumpToDestination}
           />
         </Show>
         <Show when={!state.deliveryNeedsAttention()}>{deliveryLog()}</Show>

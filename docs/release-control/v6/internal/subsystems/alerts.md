@@ -5622,6 +5622,35 @@ notification APIs:
   `alertDestinationsPresentation.test.ts`, and comparable before/after browser
   captures on `/alerts/notifications`.
 
+### Delivery rehearsal failure diagnosis, destination settings links, and collapsed status (20 December 2026)
+
+`AlertDeliveryRehearsal.tsx` and `DestinationsTabContent.tsx` align **Alerts →
+Notifications → Delivery rehearsal** with the delivery-health and delivery-log
+triage contracts:
+
+- Destination rows surface plain-language failure categories and `Not retried`
+  badges (`isDeliveryFailureClassNotRetried`) inline alongside failure messages,
+  and `Delivery details` pairs `Attempts`, `Next eligible check`, and provider
+  diagnostics with actionable recovery guidance
+  (`getAlertDeliveryLogFailureClassGuidance`) without repeating the surfaced
+  category label twice.
+- `resolveRehearsalDestination` matches `webhook:<id>` entries against saved
+  webhooks (preserving identity even when a webhook is named `Email` or
+  `Apprise`) and resolves Email and Apprise entries only when
+  `destinationsAvailable` is true, staying fail-closed on config load errors.
+  Disabled and removed destinations render truthful `Disabled` / `Removed`
+  badges, and active or disabled destinations needing attention expose direct
+  `Open settings` jump links (`min-h-11 sm:min-h-0`) to their destination card
+  or section on `/alerts/notifications`.
+- Rehearsal reports include a `Recovery delivery:` summary line once recovery
+  has been requested or started, and the collapsed `Rehearse alert delivery`
+  summary gains a `44px` phone touch target (`py-3 sm:py-0`) plus a failure
+  badge (`Last rehearsal: N failed` or `N failed` beside `In progress`) when the
+  active or latest rehearsal failed.
+- Verified by `AlertDeliveryRehearsal.test.tsx`,
+  `DestinationsTab.recoveryediting.test.tsx`, and comparable before/after
+  desktop and phone browser captures on `/alerts/notifications`.
+
 ### Resource drawers read open alerts from the active-alert map
 
 `getAlertsForUnifiedResource` in `frontend-modern/src/utils/alerts.ts` is the
