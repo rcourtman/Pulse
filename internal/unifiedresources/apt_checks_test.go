@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -18,6 +19,12 @@ func TestAPTRefreshMarkerProjection(t *testing.T) {
 	}}
 	resource, _ := resourceFromHost(host)
 	got := resource.Agent.PackageUpdates
+	if !featurerelease.SoftwareUpdates() {
+		if got == nil || !got.APTRefreshMarkerAt.IsZero() || !got.CheckedAt.Equal(checked) {
+			t.Fatalf("held build restored preview evidence or lost ordinary status: %+v", got)
+		}
+		return
+	}
 	if got == nil || !got.APTRefreshMarkerAt.Equal(marker) || !got.CheckedAt.Equal(checked) {
 		t.Fatalf("lost independent marker and check timestamps: %+v", got)
 	}
@@ -55,7 +62,7 @@ func TestAPTInspectionIssueProjection(t *testing.T) {
 		host.PackageUpdates.APTInspectionIssue = code
 		r, _ := resourceFromHost(host)
 		data, err := json.Marshal(r.Agent.PackageUpdates)
-		want := agentshost.DevelopmentAPTMetadata && code != "unknown"
+		want := featurerelease.SoftwareUpdates() && code != "unknown"
 		if err != nil || strings.Contains(string(data), `"aptInspectionIssue"`) != want || r.Agent.PackageUpdates.Error == "" {
 			t.Fatalf("bad projected issue %q: %s, %v", code, data, err)
 		}

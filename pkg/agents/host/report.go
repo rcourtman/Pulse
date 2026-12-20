@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
@@ -307,10 +308,16 @@ const (
 	APTOutputLimit       APTInspectionIssue = "output-limit"
 )
 
+// AllowsAPTMetadata requires both a compatible report and explicit original consent.
+// Queue replay also requires the current agent's permission and build eligibility.
+func (r *Report) AllowsAPTMetadata() bool {
+	return r.Host.APTChecksEnabled != nil && *r.Host.APTChecksEnabled && featurerelease.SoftwareReporter(r.Agent.Version)
+}
+
 // ValidatedAPTInspectionIssue is shared by buffered replay and ingestion.
 func (r *Report) ValidatedAPTInspectionIssue() APTInspectionIssue {
 	p := r.Host.PackageUpdates
-	if !DevelopmentAPTMetadata || r.Agent.Version != "dev" || r.Host.APTChecksEnabled == nil || !*r.Host.APTChecksEnabled ||
+	if !r.AllowsAPTMetadata() ||
 		p == nil || !p.Supported || p.Manager != "apt" || p.Error != APTInspectionFailed || p.CheckedAt.Unix() <= 0 {
 		return ""
 	}
@@ -325,7 +332,7 @@ func (r *Report) ValidatedAPTInspectionIssue() APTInspectionIssue {
 func (issue APTInspectionIssue) IsZero() bool {
 	switch issue {
 	case APTTempReadOnly, APTTempDenied, APTTempFull, APTInspectionTimeout, APTOutputLimit:
-		return !DevelopmentAPTMetadata
+		return !featurerelease.SoftwareUpdates()
 	}
 	return true
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -20,7 +21,14 @@ func DevelopmentPackageInspection(version string) bool {
 }
 
 func allowAPTMetadata(version string, consent bool) bool {
-	return consent && DevelopmentPackageInspection(version)
+	if !consent || runtime.GOOS != "linux" || !featurerelease.SoftwareUpdates() {
+		return false
+	}
+	if agentidentity.ReleaseIdentity == "" {
+		return DevelopmentPackageInspection(version)
+	}
+	_, err := agentidentity.StampedVersion(version)
+	return err == nil && featurerelease.SoftwareReporter(version)
 }
 
 func localAPTMetadata(checkedAt time.Time) (time.Time, string) {

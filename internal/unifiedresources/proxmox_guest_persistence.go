@@ -1,5 +1,3 @@
-//go:build !release
-
 package unifiedresources
 
 import (
@@ -8,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -32,6 +31,9 @@ type proxmoxGuestHistory struct {
 }
 
 func guestHistoryFor(store ResourceStore) *proxmoxGuestHistory {
+	if !featurerelease.SoftwareUpdates() {
+		return nil
+	}
 	switch s := store.(type) {
 	case *SQLiteResourceStore:
 		s.guestHistory.mu.Lock()
@@ -237,6 +239,9 @@ func (rr *ResourceRegistry) pinnedGuestIDLocked(r *Resource, slot string) string
 }
 
 func (rr *ResourceRegistry) seedGuestIdentityLocked(r *Resource) {
+	if rr.guestHistory == nil {
+		return
+	}
 	if r.Proxmox == nil || (r.Type != ResourceTypeVM && r.Type != ResourceTypeSystemContainer) {
 		return
 	}
@@ -244,6 +249,9 @@ func (rr *ResourceRegistry) seedGuestIdentityLocked(r *Resource) {
 }
 
 func (rr *ResourceRegistry) recordGuestOccupantLocked(r *Resource) {
+	if rr.guestHistory == nil {
+		return
+	}
 	slot := proxmoxGuestSlot{r.Type, strings.TrimSpace(r.Proxmox.Instance), r.Proxmox.VMID}
 	if slot.instance == "" || slot.vmid <= 0 {
 		return
@@ -255,6 +263,9 @@ func (rr *ResourceRegistry) recordGuestOccupantLocked(r *Resource) {
 }
 
 func (rr *ResourceRegistry) guestAtSlotLocked(kind ResourceType, instance string, vmid int) string {
+	if rr.guestHistory == nil {
+		return ProxmoxGuestCanonicalID(kind, instance, vmid)
+	}
 	id := rr.guestOccupants[proxmoxGuestSlot{kind, strings.TrimSpace(instance), vmid}]
 	if r := rr.resources[id]; r != nil && r.Proxmox != nil && r.Proxmox.VMID == vmid {
 		return id

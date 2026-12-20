@@ -70,6 +70,7 @@ export interface VersionInfo {
   build: string;
   runtime: string;
   channel?: UpdateChannel;
+  featurePreview?: boolean;
   isDocker: boolean;
   isSourceBuild: boolean;
   isDevelopment: boolean;

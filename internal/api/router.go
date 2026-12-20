@@ -32,6 +32,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/deploy"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/maintenancesentinel"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -3445,6 +3446,7 @@ func (r *Router) handleVersion(w http.ResponseWriter, req *http.Request) {
 		GoVersion:                runtime.Version(),
 		Runtime:                  versionInfo.Runtime,
 		Channel:                  versionInfo.Channel,
+		FeaturePreview:           featurerelease.Preview(),
 		IsDocker:                 versionInfo.IsDocker,
 		IsSourceBuild:            versionInfo.IsSourceBuild,
 		IsDevelopment:            versionInfo.IsDevelopment,

@@ -73,6 +73,7 @@ ldflags="-s -w -X main.Version=${normalized_version}"
 case "$mode" in
     server)
         ldflags="${ldflags} -X main.BuildTime=${build_time}"
+        ldflags="${ldflags} -X github.com/rcourtman/pulse-go-rewrite/internal/featurerelease.serverVersion=${normalized_version}"
         ldflags="${ldflags} -X main.GitCommit=${git_commit}"
         ldflags="${ldflags} -X github.com/rcourtman/pulse-go-rewrite/internal/updates.BuildVersion=${normalized_version}"
         ldflags="${ldflags} -X github.com/rcourtman/pulse-go-rewrite/internal/dockeragent.Version=${normalized_version}"

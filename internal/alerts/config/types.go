@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 )
 
 // AlertLevel represents the severity of an alert
@@ -502,7 +504,7 @@ func NormalizeAlertConfigAliases(config *AlertConfig) {
 		return
 	}
 
-	if !DevelopmentPackageAlerts {
+	if !featurerelease.SoftwareUpdates() {
 		config.PackageUpdateMinimum = 0
 	}
 

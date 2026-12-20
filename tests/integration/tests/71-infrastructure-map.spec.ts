@@ -163,7 +163,7 @@ test.describe("Infrastructure map", () => {
     expect(version[TEST_BUILD_FIELD]).toBeUndefined();
     const shown =
       MAP_STAGE === "released" ||
-      (MAP_STAGE === "preview" && version.channel === "rc");
+      (MAP_STAGE === "preview" && version.featurePreview === true);
 
     if (shown) {
       await openMap(page);

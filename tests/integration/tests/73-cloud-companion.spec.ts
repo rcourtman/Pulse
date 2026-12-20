@@ -140,7 +140,7 @@ test.describe("Hosted Cloud Companion", () => {
 
     const shown =
       COMPANION_STAGE === "released" ||
-      (COMPANION_STAGE === "preview" && version.channel === "rc");
+      (COMPANION_STAGE === "preview" && version.featurePreview === true);
 
     if (shown) {
       await page.goto("/settings/system-cloud-companion", {

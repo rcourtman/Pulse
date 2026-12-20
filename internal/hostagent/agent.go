@@ -434,7 +434,7 @@ func New(cfg Config) (*Agent, error) {
 	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
 		inspector.manager.aptMetadata = localAPTMetadata
-		if cfg.EnableKernelInventory {
+		if cfg.EnableKernelInventory && DevelopmentPackageInspection(agentVersion) {
 			inspector.manager.kernelInventory = inspectInstalledKernels
 		}
 	}
@@ -1339,7 +1339,7 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 				item.Host.APTChecksEnabled = new(false)
 			}
 		} else if status := item.Host.PackageUpdates; status != nil &&
-			(!allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks) || item.Host.APTChecksEnabled == nil || !*item.Host.APTChecksEnabled) {
+			(!allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks) || !item.AllowsAPTMetadata()) {
 			status.APTRefreshMarkerAt = time.Time{}
 			status.APTMetadataIssue = ""
 			status.APTInspectionIssue = ""
@@ -1551,7 +1551,7 @@ func (a *Agent) currentPackageUpdateStatus(ctx context.Context) *agentshost.Pack
 }
 
 func (a *Agent) kernelInventoryEnabled() bool {
-	return a.cfg.EnableKernelInventory && allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks)
+	return a.cfg.EnableKernelInventory && a.cfg.EnableAPTUpdateChecks && DevelopmentPackageInspection(a.agentVersion)
 }
 
 func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) *agentshost.PackageUpdateStatus {

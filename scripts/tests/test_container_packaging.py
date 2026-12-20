@@ -200,6 +200,10 @@ class DockerfileTests(unittest.TestCase):
             elif current and line.strip() and not line.startswith('#'):
                 cls.stages[current].append(line)
 
+    def test_backend_embeds_the_frontend_release_list(self):
+        for source in ("frontend-modern/registry.go", "frontend-modern/src/utils/featureReleases.json"):
+            self.assertIn(f"COPY {source} ./{source.rsplit('/', 1)[0]}/", self.dockerfile)
+
     def test_final_server_copies_assign_metadata_before_any_runtime_layer(self):
         for stage in ['pulse-runtime-base', 'prebuilt-runtime-base', 'e2e_runtime']:
             commands = self.stages[stage]

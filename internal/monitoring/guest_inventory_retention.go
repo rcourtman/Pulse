@@ -3,9 +3,12 @@ package monitoring
 import (
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
+
+var reconcileGuestInventory = featurerelease.SoftwareUpdates()
 
 // A poll owns one inventory for both guest kinds. Proxmox allocates VMIDs
 // across the whole instance, even when VM and LXC lists arrive separately.

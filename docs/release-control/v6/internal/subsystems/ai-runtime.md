@@ -4264,6 +4264,8 @@ verdict on its own check.
 
 ## Current State
 
+Incident summaries use the same package notification gate as alert evaluation to distinguish verified recoveries below the minimum. A held build does not interpret package recovery evidence. No change to Patrol access, model calls or advisory publication.
+
 The settings access check in the application shell also bounds the APT upgrade notice. It reads existing resource metadata and grants no permission to execute an action.
 
 ### The guest actions fact carries the start's own reason

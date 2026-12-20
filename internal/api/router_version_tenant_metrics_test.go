@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
@@ -83,6 +84,9 @@ func TestHandleVersion_Success(t *testing.T) {
 	var payload map[string]interface{}
 	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
 		t.Fatalf("decode response: %v", err)
+	}
+	if payload["featurePreview"] != featurerelease.Preview() || payload["featureReleaseTestBuild"] != nil {
+		t.Fatalf("incorrect preview eligibility: %v", payload)
 	}
 	if payload["version"] == "" {
 		t.Fatalf("expected version in response, got %#v", payload)
