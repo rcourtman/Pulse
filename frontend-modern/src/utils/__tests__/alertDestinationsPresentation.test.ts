@@ -163,6 +163,10 @@ describe('alertDestinationsPresentation', () => {
     expect(ALERT_DESTINATION_CRITICAL_ONLY_LABEL).toBe('Critical alerts only');
     expect(getAlertDestinationSeverityLabel('all')).toBe('All alerts');
     expect(getAlertDestinationSeverityLabel('critical')).toBe('Critical alerts only');
+    expect(getAlertDestinationSeverityLabel('warning-only')).toBe('Warning alerts only');
+    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
+      'Warning alerts only excludes critical alerts',
+    );
     expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
       'Recoveries follow the destination that received the original alert',
     );

@@ -557,7 +557,11 @@ func (q *NotificationQueue) rehearsalRouting(batch []*alerts.Alert, email EmailC
 					}
 					if enabled && selected {
 						if !notificationAlertMeetsMinimumSeverity(alert, severity) && phase != "recovery" {
-							out = rehearsalOutcome("suppressed", "severity", "The rehearsal level does not meet this destination's minimum severity.")
+							reason := "The rehearsal level does not meet this destination's minimum severity."
+							if normalizeNotificationMinimumSeverity(severity) == notificationMinimumSeverityWarningOnly {
+								reason = "This destination receives warning alerts only."
+							}
+							out = rehearsalOutcome("suppressed", "severity", reason)
 						} else if !notificationAlertMatchesTags(alert, filter, mode) {
 							out = rehearsalOutcome("suppressed", "tags", "The rehearsal tags do not match this destination's tag filter.")
 						}

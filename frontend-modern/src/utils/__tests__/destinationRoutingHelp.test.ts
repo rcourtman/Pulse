@@ -13,6 +13,7 @@ import {
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   ALERT_DESTINATION_WARNING_AND_CRITICAL_LABEL,
+  ALERT_DESTINATION_WARNING_ONLY_LABEL,
 } from '@/utils/alertDestinationsPresentation';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -31,7 +32,7 @@ const routingHelp = () => section('CONFIGURATION', '### Destination severity and
 const text = (element: Element): string => element.textContent!.replace(/\s+/g, ' ').trim();
 
 describe('existing destination severity and tag routing help', () => {
-  it('uses the current severity labels and does not promise exclusive channels', () => {
+  it('uses the current severity labels and names the only exclusive channel', () => {
     const guide = routingHelp();
     const rows = [...guide.querySelectorAll('tbody tr')].map((row) =>
       [...row.querySelectorAll('td')].map(text),
@@ -47,12 +48,22 @@ describe('existing destination severity and tag routing help', () => {
         'Warning and critical alerts, not informational alerts.',
       ],
       [
+        ALERT_DESTINATION_WARNING_ONLY_LABEL,
+        'Warning alerts, not critical or informational alerts.',
+      ],
+      [
         ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
         'Critical alerts, not warning or informational alerts.',
       ],
     ]);
-    expect(text(guide)).toContain('minimums, not exclusive channels');
-    expect(text(guide)).toContain('There is no warning-only severity setting');
+    expect(text(guide)).toContain('Critical alerts only are minimums');
+    expect(text(guide)).toContain(
+      'set the urgent one to Critical alerts only and the other to Warning alerts only',
+    );
+    expect(text(guide)).toContain(
+      'A warning that later escalates to critical then goes to the critical destination only',
+    );
+    expect(text(guide)).toContain('Tag filters select resources, not a severity exclusion');
     expect(text(guide)).toContain('one alert can go to more than one destination');
     expect(text(guide)).toContain('Grouped alerts are filtered member by member');
     expect(text(guide)).toContain(

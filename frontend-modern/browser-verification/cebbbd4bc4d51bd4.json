@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "8e428395b4c7c0d8f0c3ed4b4c21f95cd1ec5839",
+  "verified_at": "2026-12-20T12:30:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/notificationMinimumSeverity.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "e7b8b3cd579b1129a02906e5bfb59a9c930101ba19d29e389d316bf9cae5592d",
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx": "754b4ab8de257040f18d1bdfc4ee7441bfb7c3d9fd4a350c6c8987cc8311ec08",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "71f87968062e951773318fee84ae544fb3d4656e927b83d6e2a7ba88ce12d86a",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "64a0f8b2680d915cba8dcd773facb33f494552e4ef82480fa9e8b58e9f5d07f5",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx": "f50c217170bc6a06ac9a888c71f62f1fb40fe48623e43ba7ed09dedf8a527cb1",
+    "frontend-modern/src/features/alerts/helpers.ts": "416896aa0cfe2c183e48032fb15c7cf57011cbc6bb9e154a6a087a631add62b5",
+    "frontend-modern/src/features/alerts/types.ts": "1a62ad9cb52e4dc6b969beb5f9b2432b5fbc1ea0a9d229884f870e0508907e6a",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "af4103bdbfd98f30a17c6c4d63c2239debd5b1c6f21831cf911949baf37a14b5",
+    "frontend-modern/src/utils/notificationMinimumSeverity.ts": "ae937d4eb92f0c5f1bdbd6362b606bf3dc5236ad26170858f504d45fb2a78aac"
+  },
+  "routes": [
+    "/alerts/notifications Destinations tab: production DestinationsTab, WebhookConfig list/editor, email and Apprise sections mounted with synthetic configs in an uncommitted Vite fixture; synthetic local evidence, not a new application route"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Before (parent 8e428395b4, same fixture): webhook, email and Apprise severity selects offer All alerts / Warnings and critical alerts / Critical alerts only; a saved warning-only value showed as All alerts in the webhook list and editor and as a blank email/Apprise select.",
+    "After, default: all three destination selects offer All alerts, Warnings and critical alerts, Warning alerts only, Critical alerts only in that order; the existing warning floor stays selected and unchanged.",
+    "After, persisted/reloaded: a saved warning-only value renders as Warning alerts only in the webhook list chip, webhook editor, email and Apprise selects; the Urgent webhook keeps Critical alerts only.",
+    "Updated help text wraps fully under the select at 1440 and 390 with no clipping; select spans 309-1131px desktop and 23-367px phone; page-level horizontal overflow 0 at both widths. Desktop and phone before/after captures of the webhook editor, editor severity block, webhook list card and email severity block were viewed in the native image tool; remaining captures were checked through the recorded DOM readings.",
+    "No page errors, writes or off-origin requests. The only console error is the fixture's synthetic external-watchdog status stub, present identically before and after. Relay push (separate all/critical policy, no warning-only option) is covered by component test, not this fixture."
+  ],
+  "interactions": [
+    "Opened the webhook editor with Edit, focused the Minimum alert severity select and changed it from Warnings and critical alerts to Warning alerts only; the select kept focus and displayed the new value at both widths.",
+    "Focused the email Minimum alert severity select and captured its help block; reloaded the fixture with a saved warning-only configuration to inspect persisted state across list, editor, email and Apprise.",
+    "All non-GET API requests were aborted and counted (none occurred); no save or notification was sent."
+  ],
+  "browser": "Playwright via pulse-worker-browser, headless Chromium (desktop 1440x900; 390x844 mobile touch emulation)"
+}

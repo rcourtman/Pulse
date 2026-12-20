@@ -793,12 +793,18 @@ bypass the other, or the separate notification schedules and holds.
 | --- | --- |
 | **All alerts** | Informational, warning and critical alerts; other policies still apply. |
 | **Warnings and critical alerts** | Warning and critical alerts, not informational alerts. |
+| **Warning alerts only** | Warning alerts, not critical or informational alerts. |
 | **Critical alerts only** | Critical alerts, not warning or informational alerts. |
 
-These are minimums, not exclusive channels. A critical alert can match both a
-**Warnings and critical alerts** destination and a **Critical alerts only**
-destination. There is no warning-only severity setting; tag filters select
-resources, not a severity exclusion. Each destination is evaluated independently,
+**All alerts**, **Warnings and critical alerts** and **Critical alerts only**
+are minimums, so a critical alert matches both a **Warnings and critical
+alerts** destination and a **Critical alerts only** destination. To keep two
+channels apart, for example one webhook for urgent incidents and one for
+alerts to review later, set the urgent one to **Critical alerts only** and the
+other to **Warning alerts only**. A warning that later escalates to critical
+then goes to the critical destination only. Its recovery still reaches the
+warning-only destination that received the original warning. Tag filters
+select resources, not a severity exclusion. Each destination is evaluated independently,
 so one alert can go to more than one destination. Grouped alerts are filtered
 member by member: a critical member does not make the group's warning members
 eligible for a critical-only destination.

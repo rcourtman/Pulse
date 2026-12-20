@@ -49,7 +49,7 @@ export function AlertPushDestinationsSection(props: AlertPushDestinationsSection
             disabled={!canWrite()}
             onChange={(value) => {
               if (!canWrite()) return;
-              props.onMinimumSeverityChange?.(value === 'warning' ? 'all' : value);
+              props.onMinimumSeverityChange?.(value === 'critical' ? 'critical' : 'all');
             }}
             help={ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP}
           />

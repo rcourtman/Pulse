@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import type { Webhook, WebhookTemplate } from '@/api/notifications';
+import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import {
   ALERT_WEBHOOK_CANCEL_LABEL,
   ALERT_WEBHOOK_DELETE_CONFIRM_LABEL,
@@ -134,9 +135,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
               </span>
               <span class="rounded-sm bg-surface-alt px-2 py-0.5 text-base-content">
                 {getAlertDestinationSeverityLabel(
-                  webhook.minimumSeverity === 'critical' || webhook.minimumSeverity === 'warning'
-                    ? webhook.minimumSeverity
-                    : 'all',
+                  toNotificationMinimumSeverity(webhook.minimumSeverity),
                 )}
               </span>
               <For each={webhook.tagFilter ?? []}>

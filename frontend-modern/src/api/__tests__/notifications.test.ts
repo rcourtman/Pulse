@@ -608,7 +608,7 @@ describe('NotificationsAPI', () => {
 });
 
 describe('email minimum severity save/reload (#2069)', () => {
-  it.each(['all', 'warning', 'critical'] as const)(
+  it.each(['all', 'warning', 'warning-only', 'critical'] as const)(
     'preserves %s through the API adapter',
     async (minimumSeverity) => {
       const mock = vi.mocked(apiFetchJSON);

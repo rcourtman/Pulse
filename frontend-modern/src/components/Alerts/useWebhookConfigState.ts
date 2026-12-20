@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/notifications';
+import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { logger } from '@/utils/logger';
 import {
   ALERT_WEBHOOK_REDACTED_VALUE,
@@ -298,10 +299,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       mention: webhook.mention || '',
       tagFilter: webhook.tagFilter ?? [],
       tagFilterMode: webhook.tagFilterMode === 'any' ? 'any' : 'all',
-      minimumSeverity:
-        webhook.minimumSeverity === 'critical' || webhook.minimumSeverity === 'warning'
-          ? webhook.minimumSeverity
-          : 'all',
+      minimumSeverity: toNotificationMinimumSeverity(webhook.minimumSeverity),
     });
 
     const headers = webhook.headers || {};
@@ -456,10 +454,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
             mention: data.mention,
             tagFilter: data.tagFilter ?? [],
             tagFilterMode: data.tagFilterMode === 'any' ? 'any' : 'all',
-            minimumSeverity:
-              data.minimumSeverity === 'critical' || data.minimumSeverity === 'warning'
-                ? data.minimumSeverity
-                : 'all',
+            minimumSeverity: toNotificationMinimumSeverity(data.minimumSeverity),
           });
       if (!disposed) {
         if (accepted === true) resetForm();
