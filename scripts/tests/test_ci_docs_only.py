@@ -445,7 +445,7 @@ class GitClassifierTest(unittest.TestCase):
         commands = [
             "ci --no-audit", "run format:check", "run lint", "run lint:headers",
             "run lint:cpd", "run type-check",
-            "run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts",
+            "run test:help",
         ]
         self.assertEqual(result.stdout.splitlines(), commands)
         self.assertEqual(output, "completed=true\n")

@@ -217,6 +217,26 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     RECEIPT,
                 ],
             ),
+            (
+                "component with companion subsystem contract docs",
+                [
+                    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+                    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.test.tsx",
+                    "docs/release-control/v6/internal/subsystems/alerts.md",
+                    "docs/release-control/v6/internal/subsystems/frontend-primitives.md",
+                    "docs/release-control/v6/internal/subsystems/unified-resources.md",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "component with companion Playwright E2E spec and visual snapshot",
+                [
+                    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+                    "tests/integration/tests/06-theme-visual.spec.ts",
+                    "tests/integration/tests/06-theme-visual.spec.ts-snapshots/alerts-dark-linux.png",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -267,6 +287,14 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 "docs/ALERTING.md",
                 "frontend-modern/public/docs/ALERTING.md",
                 "scripts/tests/test_alerting_outage_help_docs.py",
+            ],
+            [
+                "docs/release-control/v6/internal/subsystems/alerts.md",
+                "docs/release-control/v6/internal/subsystems/frontend-primitives.md",
+            ],
+            [
+                "tests/integration/tests/06-theme-visual.spec.ts",
+                "tests/integration/tests/06-theme-visual.spec.ts-snapshots/alerts-dark-linux.png",
             ],
         ):
             with self.subTest(files=files):
@@ -333,7 +361,17 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "docs/TROUBLESHOOTING.md",
             "docs/ISSUE_TRIAGE.md",
             "docs/UNKNOWN_NEW_GUIDE.md",
-            "docs/release-control/v6/internal/subsystems/frontend-primitives.md",
+            "docs/release-control/v6/internal/subsystems/deployment-installability.md",
+            "docs/release-control/v6/internal/subsystems/registry.json",
+            "docs/release-control/v6/internal/subsystems/registry.schema.json",
+            "docs/release-control/v6/internal/subsystems/unknown-subsystem.md",
+            "docs/release-control/v6/internal/status.json",
+            "tests/integration/tests/helpers.ts",
+            "tests/integration/tests/runtime-defaults.ts",
+            "tests/integration/tests/journeys/example.spec.ts",
+            "tests/integration/tests/06-theme-visual.spec.ts-snapshots/notes.txt",
+            "tests/integration/playwright.config.ts",
+            "tests/integration/package.json",
             "scripts/tests/test_auto_update_systemd.py",
             "scripts/tests/test_troubleshooting_logs.py",
             "scripts/ci_component_only.py",
@@ -463,6 +501,74 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             [],
             "Go files skipped by component-only CI reference admitted companion doc tests: "
             + ", ".join(test_violations),
+        )
+
+    def test_no_skipped_go_source_references_an_admitted_subsystem_doc_or_e2e_file(self):
+        # Canonical Governance runs `go test ./internal/repoctl -count=1` on
+        # every PR to main. Component-only CI runs internal/unifiedresources
+        # and internal/telemetry. Any other Go file referencing an admitted
+        # subsystem contract doc or companion E2E spec/snapshot must stay off
+        # the component-only fast path.
+        canonical_governance = (ROOT / ".github/workflows/canonical-governance.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "go test ./internal/repoctl -count=1",
+            canonical_governance,
+            "Canonical Governance must keep running internal/repoctl when subsystem docs ride component-only PRs",
+        )
+        self.assertNotIn(
+            b"deployment-installability.md",
+            ci_component_only.ADMITTED_SUBSYSTEM_CONTRACT_SLUGS,
+        )
+        for slug in sorted(ci_component_only.ADMITTED_SUBSYSTEM_CONTRACT_SLUGS):
+            name = slug.decode("ascii")
+            self.assertTrue(
+                (ROOT / "docs/release-control/v6/internal/subsystems" / name).is_file(),
+                f"admitted subsystem contract doc missing: {name}",
+            )
+
+        covered_go_prefixes = (
+            "internal/unifiedresources/",
+            "internal/telemetry/",
+            "internal/repoctl/",
+        )
+        subsystems_literal_re = re.compile(
+            r"docs/release-control/v6/internal/subsystems/([a-z0-9-]+\.md)"
+        )
+        subsystems_join_re = re.compile(
+            r'"docs"\s*,\s*"release-control"\s*,\s*"v6"\s*,\s*"internal"\s*,\s*"subsystems"\s*,\s*"([a-z0-9-]+\.md)"'
+        )
+        e2e_tests_re = re.compile(r"tests/integration/tests/[A-Za-z0-9_./-]+")
+
+        subsystem_violations = []
+        e2e_violations = []
+        for go_file in sorted(ROOT.rglob("*.go")):
+            rel = go_file.relative_to(ROOT).as_posix()
+            if rel.startswith(covered_go_prefixes):
+                continue
+            text = go_file.read_text(encoding="utf-8", errors="ignore")
+            referenced_slugs = {m.group(1) for m in subsystems_literal_re.finditer(text)}
+            referenced_slugs.update(m.group(1) for m in subsystems_join_re.finditer(text))
+            for slug in sorted(referenced_slugs):
+                if slug.encode("utf-8") in ci_component_only.ADMITTED_SUBSYSTEM_CONTRACT_SLUGS:
+                    subsystem_violations.append(f"{rel} -> {slug}")
+            for match in e2e_tests_re.finditer(text):
+                target = match.group(0).rstrip(".,;:")
+                if ci_component_only.is_admitted_companion_e2e_file(target.encode("utf-8")):
+                    e2e_violations.append(f"{rel} -> {target}")
+
+        self.assertEqual(
+            subsystem_violations,
+            [],
+            "Go files skipped by component-only CI reference admitted subsystem contract docs: "
+            + ", ".join(subsystem_violations),
+        )
+        self.assertEqual(
+            e2e_violations,
+            [],
+            "Go files skipped by component-only CI reference admitted companion E2E files: "
+            + ", ".join(e2e_violations),
         )
 
 

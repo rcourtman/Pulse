@@ -753,7 +753,7 @@ jobs:
           npm run lint:headers
           npm run lint:cpd
           npm run type-check
-          npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts
+          npm run test:help
           echo "completed=true" >> "$GITHUB_OUTPUT"
 
   # Preserve the required check name; a failed/cancelled/skipped unit suite or a
