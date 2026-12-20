@@ -2,6 +2,8 @@ package eventlog
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -126,5 +128,171 @@ func TestStaleCheckpointCannotOverwriteLifecycleTransaction(t *testing.T) {
 	active, err := store.LoadActiveState()
 	if err != nil || len(active) != 0 {
 		t.Fatalf("active state = %+v, %v; resolved alert was resurrected", active, err)
+	}
+}
+
+func TestReplaceActiveStateIfRevisionSkipsUnchangedCheckpoints(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(store.Close)
+
+	walSize := func() int64 {
+		info, err := os.Stat(filepath.Join(dir, eventLogFileName+"-wal"))
+		if os.IsNotExist(err) {
+			return 0
+		}
+		if err != nil {
+			t.Fatalf("stat wal: %v", err)
+		}
+		return info.Size()
+	}
+
+	// Empty idle set: first checkpoint initializes and marks checkpoint complete.
+	rev0, err := store.ActiveStateRevision()
+	if err != nil {
+		t.Fatalf("ActiveStateRevision: %v", err)
+	}
+	replaced, err := store.ReplaceActiveStateIfRevision(nil, rev0)
+	if err != nil || !replaced {
+		t.Fatalf("initial empty checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	complete, err := store.ActiveCheckpointComplete()
+	if err != nil || !complete {
+		t.Fatalf("ActiveCheckpointComplete = (%v, %v), want (true, nil)", complete, err)
+	}
+	rev1, err := store.ActiveStateRevision()
+	if err != nil || rev1 <= rev0 {
+		t.Fatalf("revision after initial checkpoint = %d (before %d), err = %v", rev1, rev0, err)
+	}
+	walAfterInit := walSize()
+
+	// Repeated empty checkpoints must roll back read-only with no WAL writes or revision churn.
+	for i := 0; i < 3; i++ {
+		replaced, err = store.ReplaceActiveStateIfRevision(nil, rev1)
+		if err != nil || !replaced {
+			t.Fatalf("unchanged empty checkpoint #%d = (%v, %v), want (true, nil)", i+1, replaced, err)
+		}
+	}
+	revAfterIdle, err := store.ActiveStateRevision()
+	if err != nil || revAfterIdle != rev1 {
+		t.Fatalf("revision after unchanged empty checkpoints = %d, want %d (err=%v)", revAfterIdle, rev1, err)
+	}
+	if got := walSize(); got != walAfterInit {
+		t.Fatalf("WAL grew on unchanged empty checkpoints: %d -> %d bytes", walAfterInit, got)
+	}
+
+	// Non-empty active set: first write persists rows; identical set in different slice order skips.
+	startedAt := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	snapA := ActiveStateSnapshot{
+		AlertID:             "alert-a",
+		OccurrenceStartedAt: startedAt,
+		UpdatedAt:           startedAt.Add(time.Minute),
+		Snapshot:            testActiveEvent(t, TypeFired, "alert-a", startedAt, startedAt, 88).Snapshot,
+	}
+	snapB := ActiveStateSnapshot{
+		AlertID:             "alert-b",
+		OccurrenceStartedAt: startedAt,
+		UpdatedAt:           startedAt.Add(time.Minute),
+		Snapshot:            testActiveEvent(t, TypeFired, "alert-b", startedAt, startedAt, 92).Snapshot,
+	}
+	replaced, err = store.ReplaceActiveStateIfRevision([]ActiveStateSnapshot{snapB, snapA}, rev1)
+	if err != nil || !replaced {
+		t.Fatalf("non-empty checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	rev2, err := store.ActiveStateRevision()
+	if err != nil || rev2 <= rev1 {
+		t.Fatalf("revision after non-empty checkpoint = %d, want > %d (err=%v)", rev2, rev1, err)
+	}
+	beforeRows, err := store.LoadActiveState()
+	if err != nil || len(beforeRows) != 2 {
+		t.Fatalf("LoadActiveState = (%d rows, %v), want 2", len(beforeRows), err)
+	}
+	walAfterWrite := walSize()
+
+	snapAUpdatedClock := snapA
+	snapAUpdatedClock.UpdatedAt = startedAt.Add(10 * time.Minute)
+	snapBUpdatedClock := snapB
+	snapBUpdatedClock.UpdatedAt = startedAt.Add(10 * time.Minute)
+	replaced, err = store.ReplaceActiveStateIfRevision([]ActiveStateSnapshot{snapAUpdatedClock, snapBUpdatedClock}, rev2)
+	if err != nil || !replaced {
+		t.Fatalf("unchanged non-empty checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	revAfterSame, err := store.ActiveStateRevision()
+	if err != nil || revAfterSame != rev2 {
+		t.Fatalf("revision after unchanged non-empty checkpoint = %d, want %d (err=%v)", revAfterSame, rev2, err)
+	}
+	if got := walSize(); got != walAfterWrite {
+		t.Fatalf("WAL grew on unchanged non-empty checkpoint: %d -> %d bytes", walAfterWrite, got)
+	}
+	afterRows, err := store.LoadActiveState()
+	if err != nil || len(afterRows) != 2 {
+		t.Fatalf("LoadActiveState after unchanged = (%d rows, %v), want 2", len(afterRows), err)
+	}
+	if !afterRows[0].UpdatedAt.Equal(beforeRows[0].UpdatedAt) || !afterRows[1].UpdatedAt.Equal(beforeRows[1].UpdatedAt) {
+		t.Fatalf("unchanged checkpoint overwrote UpdatedAt: before=%+v after=%+v", beforeRows, afterRows)
+	}
+
+	// Mutating a snapshot field still writes and advances revision.
+	snapBMutated := snapB
+	snapBMutated.Snapshot = testActiveEvent(t, TypeFired, "alert-b", startedAt, startedAt.Add(5*time.Minute), 97).Snapshot
+	replaced, err = store.ReplaceActiveStateIfRevision([]ActiveStateSnapshot{snapA, snapBMutated}, rev2)
+	if err != nil || !replaced {
+		t.Fatalf("mutated checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	rev3, err := store.ActiveStateRevision()
+	if err != nil || rev3 <= rev2 {
+		t.Fatalf("revision after mutated checkpoint = %d, want > %d (err=%v)", rev3, rev2, err)
+	}
+}
+
+func TestReplaceActiveStateIfRevisionCompletesCheckpointAfterLifecycleOnlyInit(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	startedAt := time.Now().UTC().Truncate(time.Second).Add(-30 * time.Minute)
+	fired := testActiveEvent(t, TypeFired, "lifecycle-only", startedAt, startedAt, 95)
+	if err := store.AppendDurable(fired); err != nil {
+		t.Fatalf("AppendDurable: %v", err)
+	}
+	complete, err := store.ActiveCheckpointComplete()
+	if err != nil || complete {
+		t.Fatalf("ActiveCheckpointComplete before first full checkpoint = (%v, %v), want (false, nil)", complete, err)
+	}
+	revBefore, err := store.ActiveStateRevision()
+	if err != nil {
+		t.Fatalf("ActiveStateRevision: %v", err)
+	}
+
+	// Even though alert_active_state already holds the fired row, the first full
+	// checkpoint must still record active_state_checkpoint_complete='1'.
+	snap := ActiveStateSnapshot{
+		AlertID:             fired.AlertID,
+		OccurrenceStartedAt: startedAt,
+		Snapshot:            fired.Snapshot,
+	}
+	replaced, err := store.ReplaceActiveStateIfRevision([]ActiveStateSnapshot{snap}, revBefore)
+	if err != nil || !replaced {
+		t.Fatalf("first full checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	complete, err = store.ActiveCheckpointComplete()
+	if err != nil || !complete {
+		t.Fatalf("ActiveCheckpointComplete after first full checkpoint = (%v, %v), want (true, nil)", complete, err)
+	}
+	revAfterComplete, err := store.ActiveStateRevision()
+	if err != nil || revAfterComplete <= revBefore {
+		t.Fatalf("revision after completing checkpoint = %d, want > %d (err=%v)", revAfterComplete, revBefore, err)
+	}
+
+	// Now that the full checkpoint marker is durable, the next identical call skips.
+	replaced, err = store.ReplaceActiveStateIfRevision([]ActiveStateSnapshot{snap}, revAfterComplete)
+	if err != nil || !replaced {
+		t.Fatalf("second identical checkpoint = (%v, %v), want (true, nil)", replaced, err)
+	}
+	revAfterSkip, err := store.ActiveStateRevision()
+	if err != nil || revAfterSkip != revAfterComplete {
+		t.Fatalf("revision after skipped checkpoint = %d, want %d (err=%v)", revAfterSkip, revAfterComplete, err)
 	}
 }

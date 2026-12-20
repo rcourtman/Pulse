@@ -38,6 +38,10 @@ type Manager struct {
 	mu                         sync.RWMutex
 	saveMu                     sync.Mutex
 	recoveryMirrorMu           sync.Mutex
+	activeRecoveryDirSyncMu    sync.Mutex
+	activeRecoveryDirDirtyGen  uint64
+	activeRecoverySyncedDir    string
+	activeRecoveryDirSync      func(string) error
 	activeRecoveryMu           sync.RWMutex
 	callbacks                  callbackBus
 	alertsDir                  string
