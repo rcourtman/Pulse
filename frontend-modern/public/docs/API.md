@@ -303,7 +303,7 @@ the shared WebSocket slot for at least 30 seconds. It clears when the slot is
 released. Hosted and multi-workspace modes omit it. An absent flag does not
 prove readiness. Preserve evidence; do not repeat state requests or auto-restart.
 
-Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`), Pulse also watches
+Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in `v6.10.0`), Pulse also watches
 the shared slot every 5 seconds and writes one `Error` log entry per stalled
 owner (`action: "state_build_stalled"`, message `WebSocket state build stalled`,
 with `held_for` and `goroutine_count`). The first stall entry in any hour
