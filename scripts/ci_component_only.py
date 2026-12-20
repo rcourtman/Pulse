@@ -119,6 +119,42 @@ ADMITTED_COMPANION_DOC_SLUGS = frozenset(
         b"ZFS_MONITORING.md",
     }
 )
+# Subsystem contract docs required by canonical_completion_guard.py on frontend
+# PRs. Canonical Governance unconditionally runs `go test ./internal/repoctl
+# -count=1` on every PR, and Script smoke tests still run under component-only
+# CI. Exclude deployment-installability.md (read by skipped scripts/installtests)
+# and all JSON/schema files. Enforced repo-wide by test_ci_component_only.py.
+SUBSYSTEM_CONTRACT_DOC = re.compile(
+    rb"docs/release-control/v6/internal/subsystems/([a-z0-9-]+\.md)"
+)
+ADMITTED_SUBSYSTEM_CONTRACT_SLUGS = frozenset(
+    {
+        b"agent-lifecycle.md",
+        b"ai-runtime.md",
+        b"alerts.md",
+        b"api-contracts.md",
+        b"cloud-paid.md",
+        b"frontend-primitives.md",
+        b"monitoring.md",
+        b"notifications.md",
+        b"organization-settings.md",
+        b"patrol-intelligence.md",
+        b"performance-and-scalability.md",
+        b"relay-runtime.md",
+        b"security-privacy.md",
+        b"storage-recovery.md",
+        b"unified-resources.md",
+    }
+)
+# Companion Playwright E2E specs and visual snapshots updated alongside
+# frontend components. Core E2E Tests and Script smoke tests still run; shared
+# harness helpers, configs, and scripts stay excluded.
+COMPANION_E2E_SPEC = re.compile(
+    rb"tests/integration/tests/[A-Za-z0-9_.-]+\.spec\.ts"
+)
+COMPANION_E2E_SNAPSHOT = re.compile(
+    rb"tests/integration/tests/[A-Za-z0-9_.-]+\.spec\.ts-snapshots/[A-Za-z0-9_.-]+\.png"
+)
 # Include both sides of every change. A symlink, submodule, executable or
 # type change at a component-looking path is outside this contract.
 REGULAR_CHANGE = re.compile(
@@ -166,6 +202,18 @@ def is_admitted_companion_doc_test(path, head=None, is_delete=False):
     return is_committed_static_help_witness(head, path)
 
 
+def is_admitted_subsystem_contract_doc(path):
+    match = SUBSYSTEM_CONTRACT_DOC.fullmatch(path)
+    return bool(match and match.group(1) in ADMITTED_SUBSYSTEM_CONTRACT_SLUGS)
+
+
+def is_admitted_companion_e2e_file(path):
+    return bool(
+        COMPANION_E2E_SPEC.fullmatch(path)
+        or COMPANION_E2E_SNAPSHOT.fullmatch(path)
+    )
+
+
 def component_only_diff(base, head):
     if not COMMIT.fullmatch(base) or not COMMIT.fullmatch(head):
         return False
@@ -198,6 +246,8 @@ def component_only_diff(base, head):
             or is_admitted_companion_doc_test(
                 path, head=head, is_delete=header.endswith(b" D")
             )
+            or is_admitted_subsystem_contract_doc(path)
+            or is_admitted_companion_e2e_file(path)
         ):
             return False
     return has_component
