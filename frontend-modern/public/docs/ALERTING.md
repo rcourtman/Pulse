@@ -470,6 +470,8 @@ before deciding whether to retry.
   [PagerDuty Events API v2 limits and deduplication](WEBHOOKS.md#pagerduty-events-api-v2-limits-and-deduplication).
   For Telegram HTTP 400 formatting or 4,096-character limit errors, see
   [Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages).
+  For ntfy 4,096-byte message-limit rejections or file-attachment fallbacks,
+  see [ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit).
 - **TLS failure:** certificate trust, expiry or hostname did not match, or an
   `https://` URL reached a plain HTTP server.
 - **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
@@ -499,19 +501,31 @@ destinations, never an unsaved destination draft.
    **Passed** means the destination accepted the delivery. **Failed** means a
    delivery failed. **Suppressed** means policy prevented delivery. **Pending**
    and **Deferred** remain unfinished, including grouping, quiet hours and retries.
-   **Unavailable** means evidence cannot establish the outcome.
+   **Unavailable** means evidence cannot establish the outcome. Failing rows
+   show the plain-language failure category and a **Not retried** badge inline
+   when a terminal error will not be retried. Live destination status adds
+   **Disabled** or **Removed** badges when a rehearsed destination is currently
+   turned off or deleted (staying fail-closed if destination settings cannot be
+   read), and active or disabled destinations needing attention include an
+   **Open settings** link straight to that destination's settings card or
+   section.
 3. Confirm receipt in the intended inbox or service. When ready, select
    **Send recovery and finish rehearsal**. This cancels pending firing messages
    and sends recovery only to destinations with a successful firing receipt for
-   that rehearsal occurrence, subject to the saved recovery policy.
+   that rehearsal occurrence, subject to the saved recovery policy. Once
+   recovery is requested or started, the rehearsal report adds a **Recovery
+   delivery** summary line.
 
 Rehearsals use the ordinary routing, grouping, persistent queue, transports,
 retry budgets and recovery receipts. They create no infrastructure incident and
 do not test metric detection, resource acknowledgement/maintenance, push delivery,
 or the independent external watchdog. Failed queue admission never falls back
 to a direct rehearsal send. Recent delivery activity retains actual attempts.
-Failed rehearsals affect ordinary delivery health. Expand **Delivery details**
-for redacted transport diagnostics and failure categories.
+Failed rehearsals affect ordinary delivery health, and the collapsed **Rehearse
+alert delivery** header shows the failure count (for example **Last rehearsal:
+N failed** or **N failed** beside **In progress**). Expand **Delivery details**
+for `Attempts`, `Next eligible check`, redacted transport diagnostics, failure
+categories, and recovery guidance.
 The sample uses the performance-alert quiet-hours category, including the saved
 setting for suppressing critical performance alerts.
 
@@ -531,6 +545,17 @@ and [severity and tag routing](CONFIGURATION.md#destination-severity-and-tag-rou
 interval before an ordinary reminder, not a guaranteed delivery time. Turning
 cooldown Off stops ordinary reminders for that occurrence after its first
 notification. It does not turn off monitoring or initial delivery.
+
+In **Alerts → Schedule → Alert escalation**, each level checks its selected
+destinations and warns when a level would not deliver, including legacy
+channel targets with no configured destinations, levels whose selected
+destinations are all **disabled** or **removed**, and active levels still
+referencing a removed destination. Each warning offers direct recovery actions
+(**Use enabled destinations**, **Remove unavailable**, and **Open
+Notifications**), and **Add Escalation Level** defaults to currently enabled
+destinations when any exist. While destination settings are loading, cannot be
+loaded, or are restricted by role, Pulse preserves existing escalation targets
+instead of showing false unavailable warnings.
 
 In **Alerts → Overview**:
 
