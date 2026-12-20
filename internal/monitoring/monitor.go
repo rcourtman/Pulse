@@ -1428,6 +1428,7 @@ type Monitor struct {
 	runtimePollingOverride         runtimePollingOverrides // Runtime polling-cadence overrides pushed by the settings API (#1619)
 	runtimeCtx                     context.Context         // Context used while monitor is running
 	wsHub                          *websocket.Hub          // Hub used for broadcasting state
+	nodeDeniedLog                  nodePermissionDeniedLog // Limits repeated per-node 403 warnings (#2756)
 	diagMu                         sync.RWMutex            // Protects diagnostic snapshot maps
 	nodeSnapshots                  map[string]NodeMemorySnapshot
 	guestSnapshots                 map[string]GuestMemorySnapshot
