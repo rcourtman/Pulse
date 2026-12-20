@@ -377,6 +377,138 @@ describe('alertWebhookPresentation', () => {
         'telegram',
       ),
     ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/getUpdates?chat_id=@ops_alerts',
+        'telegram',
+      ),
+    ).toEqual({
+      message: 'Telegram webhook URLs must call /sendMessage, not /getUpdates.',
+      actionLabel: 'Use /sendMessage',
+      suggestedUrl: 'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=@ops_alerts',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://api.telegram.org/bot123:ABC?chat_id=-100123456', 'telegram'),
+    ).toEqual({
+      message:
+        'Telegram webhook URLs must end with /sendMessage (for example, https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>).',
+      actionLabel: 'Add /sendMessage',
+      suggestedUrl: 'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123456',
+    });
+    expect(
+      getAlertWebhookUrlIssue('https://api.telegram.org/sendMessage?chat_id=-100123', 'telegram')
+        ?.message,
+    ).toContain('/bot<BOT_TOKEN>/sendMessage');
+    // Self-hosted Bot API servers do not enforce api.telegram.org path prefix rules.
+    expect(
+      getAlertWebhookUrlIssue('https://tg-proxy.internal/notify?chat_id=-100123', 'telegram'),
+    ).toBeNull();
+  });
+
+  it('blocks Discord channel links and bare ntfy URLs without a topic path', () => {
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/channels/123456789/987654321', 'discord')
+        ?.message,
+    ).toContain('Discord channel link');
+    expect(
+      getAlertWebhookUrlIssue('https://discord.com/api/webhooks/123456789/secret', 'discord'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://relay.example.com/channels/1', 'discord')).toBeNull();
+
+    expect(getAlertWebhookUrlIssue('https://ntfy.sh', 'ntfy')?.message).toContain('topic name');
+    expect(getAlertWebhookUrlIssue('https://ntfy.sh/', 'ntfy')?.message).toContain('topic name');
+    expect(getAlertWebhookUrlIssue('https://ntfy.example.com/', 'ntfy')?.message).toContain(
+      'topic name',
+    );
+    expect(getAlertWebhookUrlIssue('https://ntfy.sh/my-pulse-alerts', 'ntfy')).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://ntfy.sh/{{.Node}}', 'ntfy')).toBeNull();
+  });
+
+  it('detects provider URL service-type mismatches, Teams Workflows on legacy MessageCard, and Gotify missing /message', () => {
+    expect(
+      getAlertWebhookUrlNotice('https://discord.com/api/webhooks/123/abc', 'generic', [], ''),
+    ).toEqual({
+      message:
+        'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
+      actionLabel: 'Switch to Discord',
+      suggestedService: 'discord',
+    });
+    // Intentional custom JSON template on Generic suppresses service-switch nagging.
+    expect(
+      getAlertWebhookUrlNotice(
+        'https://discord.com/api/webhooks/123/abc',
+        'generic',
+        [],
+        '{"content":"{{.Message}}"}',
+      ),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlNotice('https://hooks.slack.com/services/T00/B00/XXX', 'generic'),
+    ).toMatchObject({ actionLabel: 'Switch to Slack', suggestedService: 'slack' });
+    expect(
+      getAlertWebhookUrlNotice(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123',
+        'generic',
+      ),
+    ).toMatchObject({ actionLabel: 'Switch to Telegram', suggestedService: 'telegram' });
+    expect(
+      getAlertWebhookUrlNotice('https://api.pushover.net/1/messages.json', 'generic'),
+    ).toMatchObject({ actionLabel: 'Switch to Pushover', suggestedService: 'pushover' });
+    expect(
+      getAlertWebhookUrlNotice('https://events.pagerduty.com/v2/enqueue', 'generic'),
+    ).toMatchObject({ actionLabel: 'Switch to PagerDuty', suggestedService: 'pagerduty' });
+    expect(getAlertWebhookUrlNotice('https://ntfy.sh/ops-alerts', 'generic')).toMatchObject({
+      actionLabel: 'Switch to ntfy',
+      suggestedService: 'ntfy',
+    });
+    expect(
+      getAlertWebhookUrlNotice(
+        'https://prod-12.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke',
+        'generic',
+      ),
+    ).toMatchObject({
+      actionLabel: 'Switch to Teams (Adaptive)',
+      suggestedService: 'teams-adaptive',
+    });
+    expect(
+      getAlertWebhookUrlNotice('https://tenant.webhook.office.com/webhookb2/abc', 'generic'),
+    ).toMatchObject({
+      actionLabel: 'Switch to Teams (Adaptive)',
+      suggestedService: 'teams-adaptive',
+    });
+
+    // Legacy MessageCard Teams selected with Power Automate / Workflows URL
+    expect(
+      getAlertWebhookUrlNotice(
+        'https://default123.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/abc',
+        'teams',
+      ),
+    ).toEqual({
+      message:
+        'Teams Workflows / Power Automate URLs require Adaptive Cards and reject legacy MessageCard payloads. Switch to Teams (Adaptive).',
+      actionLabel: 'Switch to Teams (Adaptive)',
+      suggestedService: 'teams-adaptive',
+    });
+    expect(
+      getAlertWebhookUrlNotice(
+        'https://default123.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/abc',
+        'teams-adaptive',
+      ),
+    ).toBeNull();
+
+    // Gotify missing /message path quick fix
+    expect(getAlertWebhookUrlNotice('https://gotify.example.com?token=abc', 'gotify', [])).toEqual({
+      message:
+        'Gotify webhook URLs normally end with /message (for example, https://your-gotify-server/message?token=YOUR_APP_TOKEN).',
+      actionLabel: 'Add /message',
+      suggestedUrl: 'https://gotify.example.com/message?token=abc',
+    });
+    expect(getAlertWebhookUrlNotice('https://gotify.example.com/', 'gotify', [])).toEqual({
+      message:
+        'Gotify webhook URLs normally end with /message and include ?token=YOUR_APP_TOKEN or an X-Gotify-Key custom header.',
+      actionLabel: 'Add /message',
+      suggestedUrl: 'https://gotify.example.com/message',
+    });
   });
 
   it('provides advisory notices for fixed service endpoints, numeric HTTPS IPs, and Gotify tokens', () => {
@@ -566,5 +698,26 @@ describe('alertWebhookPresentation', () => {
       'skipped when alerts are sent',
     );
     expect(getAlertWebhookHeadersNotice([{ key: 'X-Custom', value: 'literal' }])).toBeNull();
+    expect(
+      getAlertWebhookHeadersNotice(
+        [
+          { key: 'Content-Type', value: 'text/plain' },
+          { key: 'Authorization', value: 'Bearer secret' },
+        ],
+        'ntfy',
+      ),
+    ).toBeNull();
+    expect(
+      getAlertWebhookHeadersNotice(
+        [
+          { key: 'Content-Type', value: 'text/plain' },
+          { key: 'Title', value: 'Custom' },
+          { key: 'priority', value: 'high' },
+        ],
+        'ntfy',
+      ),
+    ).toBe(
+      'Built-in ntfy sets Title and priority automatically on firing alerts, so custom Title and priority headers will not override firing notifications.',
+    );
   });
 });
