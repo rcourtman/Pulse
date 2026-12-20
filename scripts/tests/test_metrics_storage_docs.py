@@ -310,6 +310,34 @@ class MetricsStorageDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, history)
 
+    def test_troubleshooting_write_growth_section_routes_to_metrics_history_controls(self):
+        canonical = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        mirror = (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(canonical, mirror)
+        section = " ".join(
+            canonical.split("#### Excessive CPU, writes or database growth\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "METRICS_HISTORY.md#advanced-disk-write-tuning",
+            "PULSE_METRICS_ROLLUP_INTERVAL",
+            "PULSE_METRICS_DB_PATH",
+            "METRICS_HISTORY.md#persistence-health-and-stall-detection",
+            "METRICS_HISTORY.md#store-health-stats-apimetrics-storestats",
+            "GET /api/metrics-store/stats",
+            "metrics-persistence",
+            "primary-key ordered `metrics.db` flush batches",
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            "unchanged 1-minute SQLite active-alert checkpoints",
+            "idle alerts-directory `fsync` calls",
+            "unchanged 5-minute JSON-fallback `alert-history.json` rewrites",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
