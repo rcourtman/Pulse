@@ -52,6 +52,8 @@ describe('AlertPushDestinationsSection', () => {
     expect(
       screen.queryByRole('option', { name: 'Warnings and critical alerts' }),
     ).not.toBeInTheDocument();
+    // Relay push keeps its own all/critical policy; warning-only is not offered.
+    expect(screen.queryByRole('option', { name: 'Warning alerts only' })).not.toBeInTheDocument();
     fireEvent.change(severity, { target: { value: 'all' } });
     expect(onMinimumSeverityChange).toHaveBeenCalledWith('all');
     expect(screen.getByText(ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP)).toBeInTheDocument();

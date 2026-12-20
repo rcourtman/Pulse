@@ -1,4 +1,8 @@
 import type { EmailConfig } from '@/api/notifications';
+import {
+  toNotificationMinimumSeverity,
+  type NotificationMinimumSeverity,
+} from '@/utils/notificationMinimumSeverity';
 import type { Resource, ResourceType } from '@/types/resource';
 import type { RawOverrideConfig, HysteresisThreshold } from '@/types/alerts';
 import { getResourceTypeLabel } from '@/utils/resourceTypePresentation';
@@ -149,9 +153,8 @@ export const readNumberValue = (value: unknown, fallback: number): number =>
 export const readStringArrayValue = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 
-export const normalizeNotificationMinimumSeverity = (
-  value: unknown,
-): 'all' | 'warning' | 'critical' => (value === 'critical' || value === 'warning' ? value : 'all');
+export const normalizeNotificationMinimumSeverity = (value: unknown): NotificationMinimumSeverity =>
+  toNotificationMinimumSeverity(value);
 
 export const normalizeEmailConfigFromAPI = (
   value: Partial<EmailConfig> | null | undefined,

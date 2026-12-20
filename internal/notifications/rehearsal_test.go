@@ -158,7 +158,7 @@ func TestDeliveryRehearsalKeepsMixedDestinationOutcomesSeparate(t *testing.T) {
 
 func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"paused", "severity", "tags", "grouping", "quiet-hours", "recovery-disabled", "no-destinations"} {
+	for _, scenario := range []string{"paused", "severity", "warning-only", "tags", "grouping", "quiet-hours", "recovery-disabled", "no-destinations"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			var requests atomic.Int32
@@ -172,10 +172,12 @@ func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 			if scenario == "paused" {
 				m.SetEnabled(false)
 			}
-			if scenario == "severity" || scenario == "tags" {
+			if scenario == "severity" || scenario == "warning-only" || scenario == "tags" {
 				hook := m.GetWebhooks()[0]
 				if scenario == "severity" {
 					hook.MinimumSeverity = "critical"
+				} else if scenario == "warning-only" {
+					hook.MinimumSeverity = "warning-only"
 				} else {
 					hook.TagFilter = []string{"other"}
 				}
@@ -193,9 +195,16 @@ func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 				m.SetNotifyOnResolve(false)
 			}
 			input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+			if scenario == "warning-only" {
+				input.Level = alerts.AlertLevelCritical
+			}
 			run, err := m.StartDeliveryRehearsal(input)
 			require.NoError(t, err)
 			switch scenario {
+			case "warning-only":
+				require.Equal(t, "suppressed", run.Destinations[0].Firing.Status)
+				require.Equal(t, "severity", run.Destinations[0].Firing.Reason)
+				require.Equal(t, "This destination receives warning alerts only.", run.Destinations[0].Firing.Message)
 			case "paused":
 				require.Equal(t, "suppressed", run.Policy.Status)
 				require.Equal(t, "notifications_disabled", run.Destinations[0].Firing.Reason)

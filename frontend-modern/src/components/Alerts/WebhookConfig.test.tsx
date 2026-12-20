@@ -736,6 +736,31 @@ describe('WebhookConfig', () => {
     );
   });
 
+  it('shows, preserves and selects warning-only severity for a webhook (#2430)', () => {
+    const webhook = makeWebhook({ minimumSeverity: 'warning-only' });
+    render(() => (
+      <WebhookConfig
+        webhooks={[webhook]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+    expect(screen.getByText('Warning alerts only')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Edit'));
+    const severity = screen.getByRole('combobox', { name: 'Minimum alert severity' });
+    expect(severity).toHaveValue('warning-only');
+    fireEvent.click(screen.getByText('Update Webhook'));
+    expect(onUpdateMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ minimumSeverity: 'warning-only' }),
+    );
+
+    fireEvent.change(severity, { target: { value: 'warning' } });
+    fireEvent.change(severity, { target: { value: 'warning-only' } });
+    expect(severity).toHaveValue('warning-only');
+  });
+
   it('calls onUpdate with updated data when saving an edited webhook', () => {
     const webhook = makeWebhook({
       id: 'wh-edit',

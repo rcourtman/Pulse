@@ -1,5 +1,5 @@
 import type { IncidentEvent } from '@/types/api';
-import type { EmailConfig } from '@/api/notifications';
+import type { EmailConfig, NotificationMinimumSeverity } from '@/api/notifications';
 import type { BackupAlertConfig, SnapshotAlertConfig } from '@/types/alerts';
 export type { HysteresisThreshold } from '@/types/alerts';
 export type AlertTab = 'overview' | 'thresholds' | 'destinations' | 'schedule' | 'history';
@@ -161,7 +161,7 @@ export interface UIAppriseConfig {
   hasApiKey: boolean;
   savedServerUrl?: string;
   savedSkipTlsVerify?: boolean;
-  minimumSeverity?: 'all' | 'warning' | 'critical';
+  minimumSeverity?: NotificationMinimumSeverity;
 }
 
 export interface QuietHoursConfig {
