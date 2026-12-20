@@ -56,7 +56,7 @@ describe('dashboard readiness guidance', () => {
   it('keeps connection, authentication, initial state and advancing readings distinct', () => {
     const rendered = stalled();
     const rows = [...rendered.querySelectorAll('tbody tr')];
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     expect(text(rows[0])).toMatch(/page does not open.*another address, proxy or earlier time/);
     expect(text(rows[1])).toMatch(
       /Sign-in succeeds.*Authentication worked.*does not establish receipt of initial state/,
@@ -66,6 +66,14 @@ describe('dashboard readiness guidance', () => {
     );
     expect(text(rows[2])).toMatch(/readings stop advancing.*collection or delivery continues/);
     expect(text(rows[2])).toMatch(/current value.*retained value.*stored History/);
+    // Clock skew is a separate observation: an offset age on one browser or
+    // behind a proxy is not evidence that collection stopped.
+    expect(text(rows[3])).toMatch(/Stale.*offset.*one browser or behind a reverse proxy/);
+    expect(text(rows[3])).toMatch(/clock skew rather than stopped collection/);
+    expect(
+      rows[3].querySelector('a[href="/docs/UNIFIED_RESOURCES#stale-workload-telemetry"]'),
+    ).not.toBeNull();
+    expect(rows[3].querySelector('a[href="/docs/REVERSE_PROXY#other-issues"]')).not.toBeNull();
     expect(rendered.querySelector('a[href="/docs/FAQ#no-data-showing"]')).not.toBeNull();
     expect(
       rendered.querySelector('a[href="/docs/INSTALL#installation-did-not-reach-a-usable-server"]'),
