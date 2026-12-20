@@ -34,6 +34,7 @@ type VersionResponse struct {
 	GoVersion                string `json:"goVersion,omitempty"`
 	Runtime                  string `json:"runtime,omitempty"`
 	Channel                  string `json:"channel,omitempty"`
+	FeaturePreview           bool   `json:"featurePreview"`
 	IsDocker                 bool   `json:"isDocker"`
 	IsSourceBuild            bool   `json:"isSourceBuild"`
 	IsDevelopment            bool   `json:"isDevelopment"`

@@ -6536,6 +6536,8 @@ auto-register mutation boundary.
 
 ## Current State
 
+`/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
+
 Development builds may include `host.packageUpdates.aptInspectionIssue` on a failed, opted-in APT check. The resource projects it as `agent.packageUpdates.aptInspectionIssue`. Allowed values are `tmp-read-only`, `tmp-denied`, `tmp-full`, `timeout` and `output-limit`. Keep `error` set for older readers. Absent or unknown reasons mean the cause is unspecified. No command output or temporary filenames cross this boundary.
 
 The optional `agent.packageUpdates.aptRefreshMarkerAt` is the UTC time of a recorded local APT list refresh. `checkedAt` dates the simulation and `observedAt` dates server receipt. Neither timestamp substitutes for a missing marker. The development field is omitted when unknown and excluded from package action payloads. When the marker is absent, development reports can carry `agent.packageUpdates.aptMetadataIssue` with one of `lists-missing`, `refresh-unknown`, `unverifiable` or `incomplete`. Absence of both fields remains compatible with older agents and gives no specific reason. The reason is independent of simulation errors and excluded from action payloads.

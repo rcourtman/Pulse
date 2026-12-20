@@ -61,7 +61,7 @@ func testPackageWebhook(t *testing.T, remaining int) {
 	manager.SetAlertCallback(monitor.handleAlertFired)
 	manager.SetResolvedAlertCallback(monitor.handleResolvedAlert)
 	now := time.Now()
-	report := agentshost.Report{Host: agentshost.HostInfo{
+	report := agentshost.Report{Agent: agentshost.AgentInfo{Version: "dev"}, Host: agentshost.HostInfo{
 		APTChecksEnabled: new(true),
 		PackageUpdates: &agentshost.PackageUpdateStatus{
 			Supported: true, Manager: "apt", PendingCount: 5, CheckedAt: now, APTRefreshMarkerAt: now.Add(-time.Hour),

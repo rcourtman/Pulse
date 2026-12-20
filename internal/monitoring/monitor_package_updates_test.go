@@ -52,7 +52,7 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := agentshost.HostInfo{APTChecksEnabled: new(true), PackageUpdates: &agentshost.PackageUpdateStatus{Supported: true, Manager: "apt", CheckedAt: now, APTRefreshMarkerAt: marker}}
 			tc.change(&h)
-			got := convertHostPackageUpdateStatus(&agentshost.Report{Host: h}, now)
+			got := convertHostPackageUpdateStatus(&agentshost.Report{Agent: agentshost.AgentInfo{Version: "dev"}, Host: h}, now)
 			if tc.name == "denied" {
 				if got != nil {
 					t.Fatal("consent denied but inventory retained")
@@ -70,7 +70,7 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 				h.PackageUpdates.APTRefreshMarkerAt = time.Time{}
 				h.PackageUpdates.APTMetadataIssue = issue
 				tc.change(&h)
-				got = convertHostPackageUpdateStatus(&agentshost.Report{Host: h}, now)
+				got = convertHostPackageUpdateStatus(&agentshost.Report{Agent: agentshost.AgentInfo{Version: "dev"}, Host: h}, now)
 				wantIssue := ""
 				if agentshost.DevelopmentAPTMetadata && tc.name == "valid" {
 					wantIssue = issue

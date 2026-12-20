@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -403,5 +404,21 @@ func TestUpdateConfigInputCanBeEncodedDuringLaterUpdates(t *testing.T) {
 	wg.Wait()
 	if !reflect.DeepEqual(cfg, before) {
 		t.Error("later updates modified retained input")
+	}
+}
+
+func TestSoftwareUpdatesThresholdRoundTrip(t *testing.T) {
+	m := newTestManager(t)
+	for _, minimum := range []uint32{0, 17, 0} {
+		cfg := m.GetConfig()
+		cfg.PackageUpdateMinimum = minimum
+		m.UpdateConfig(cfg)
+		want := minimum
+		if !featurerelease.SoftwareUpdates() {
+			want = 0
+		}
+		if got := m.GetConfig().PackageUpdateMinimum; got != want {
+			t.Fatalf("requested %d, stored %d, want %d", minimum, got, want)
+		}
 	}
 }

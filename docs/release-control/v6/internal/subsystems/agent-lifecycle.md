@@ -5908,6 +5908,8 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+The collector combines local APT permission, Linux support and the Software updates stage before adding freshness or failure details to its existing simulation. A packaged agent also checks its executable stamp against the running version. Buffered reports require both original and current eligibility. Kernel inventory stays development-only with its own opt-in.
+
 An opted-in development collector classifies failures of the existing APT simulation using its bounded result. A temporary file error needs the exact APT diagnostic and exit status 100. Deadlines and truncated output use the runner’s own signals. No extra probe, file write, retry or installation authority is requested. The collector sends only a fixed reason alongside the existing failure. On restart, both primary and observer queues recheck consent and the build before replay.
 
 Only an unstamped Linux development collector with local APT permission inspects refresh markers and checks for a nonempty package index after a successful simulation. It uses file metadata under `/var/lib/apt`, issues no extra commands and reports no file names or repository details. An action runner or a release agent never enables the observation. A completed scan with no usable list is distinct from a missing refresh time, a verification error or reaching the 4096-entry limit. The collector sends only a fixed reason when it cannot establish the marker. It never reads package list contents for this check.

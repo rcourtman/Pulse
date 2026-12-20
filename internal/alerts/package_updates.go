@@ -4,15 +4,14 @@ import (
 	"fmt"
 	"time"
 
-	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
-const (
-	packageAlertsAvailable = alertconfig.DevelopmentPackageAlerts
-	packageUpdateAlert     = "package-updates"
-)
+const packageUpdateAlert = "package-updates"
+
+var packageAlertsAvailable = featurerelease.SoftwareUpdates()
 
 // AllowsPackageNotification keeps delayed delivery tied to the same active
 // occurrence. A retired warning has no resolution receipt, so retries cannot

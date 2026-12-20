@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -479,7 +479,7 @@ func (s *IncidentStore) RecordAlertUnacknowledged(alert *alerts.Alert, user stri
 // Older package recoveries carried the original firing count and message.
 // Only a below-minimum snapshot can describe the result of the check.
 func packageRecoverySummary(kind, message string, value, threshold float64) string {
-	if alertconfig.DevelopmentPackageAlerts && kind == "package-updates" && value >= 0 && value < threshold {
+	if featurerelease.SoftwareUpdates() && kind == "package-updates" && value >= 0 && value < threshold {
 		return strings.TrimSpace(message)
 	}
 	return ""

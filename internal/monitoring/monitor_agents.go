@@ -4711,7 +4711,7 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 	}
 	// Legacy reports keep their package count, never a fabricated refresh.
 	// A stamp observed after the simulation cannot vouch for that snapshot.
-	if agentshost.DevelopmentAPTMetadata && host.APTChecksEnabled != nil &&
+	if report.AllowsAPTMetadata() &&
 		result.Supported && result.Manager == "apt" && result.Error == "" &&
 		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
 		if report.AllowsKernelInventory() {

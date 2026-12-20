@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	_ "modernc.org/sqlite"
@@ -1135,7 +1136,11 @@ func (s *SQLiteResourceStore) initSchema() error {
 		WHERE window_ended_at IS NOT NULL;
 	`
 
-	_, err := s.db.Exec(schema + proxmoxGuestHistorySchema)
+	ddl := schema
+	if featurerelease.SoftwareUpdates() {
+		ddl += proxmoxGuestHistorySchema
+	}
+	_, err := s.db.Exec(ddl)
 	if err != nil {
 		return fmt.Errorf("failed to initialize resource store schema: %w", err)
 	}

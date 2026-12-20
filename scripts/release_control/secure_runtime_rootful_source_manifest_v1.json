@@ -118,6 +118,7 @@
     "scripts/release_control/secure_runtime_rootful_source_manifest_v1.json",
     "scripts/release_control/secure_runtime_rootless_attestation_v1.py",
     "scripts/run-secure-runtime-rootful-qualification.sh",
+    "frontend-modern/src/utils/featureReleases.json",
     "internal/agentidentity/version-pattern.txt",
     "scripts/installtests/agent_armv6_repair_test.go",
     "scripts/installtests/build_agents_test.go",
@@ -126,6 +127,7 @@
   "recursive_roots": [
     "cmd/pulse-agent",
     "cmd/pulse-agent-helper",
+    "frontend-modern/src/utils",
     "internal/actionrunner",
     "internal/agentcapabilities",
     "internal/agentexec",
@@ -147,6 +149,7 @@
     "internal/dockeragent",
     "internal/filesystemprobe",
     "internal/fleethealth",
+    "internal/featurerelease",
     "internal/hostagent",
     "internal/hostmetrics",
     "internal/kubernetesagent",

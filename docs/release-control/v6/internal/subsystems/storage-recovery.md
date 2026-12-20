@@ -5264,6 +5264,8 @@ vdev layout is reported` in
 
 ## Current State
 
+The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
+
 The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
 
 APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.

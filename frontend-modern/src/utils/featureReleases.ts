@@ -8,8 +8,8 @@
  *
  *   build     development builds only: the development bundle. Nobody
  *             outside the project sees it.
- *   preview   development builds and Preview builds (betas and release
- *             candidates). Its page carries the Preview tag.
+ *   preview   development builds and packaged alpha and beta builds.
+ *             Its page carries the Preview tag.
  *   released  every build.
  *
  * Only Richard moves a feature to `preview` or `released`, after its review
@@ -48,12 +48,10 @@ type FeatureBuild = {
    * suite has marked as one. Undefined until the version reply has arrived.
    */
   development: boolean | undefined;
-  /** A published beta or release candidate. Undefined until the server has said. */
+  /** A published alpha or beta. Undefined until the server has said. */
   preview: boolean | undefined;
 };
 
-// The server's wire value for a published pre-release build of any kind.
-const PREVIEW_BUILD_CHANNEL = 'rc';
 // The mark a spec adds to its own page's version reply. No server sends it.
 export const FEATURE_RELEASE_TEST_BUILD_FIELD = 'featureReleaseTestBuild';
 
@@ -76,17 +74,15 @@ export const resolveFeatureAvailability = (
   return 'off';
 };
 
-// What the version reply says this build is. A stable build says `stable`
-// and a source build has no channel, so both are off for a feature in
-// preview, and no server's reply makes a development build. If the version
-// cannot be read, the feature stays off.
+// The update channel groups release candidates with alpha and beta.
+// Older servers omit featurePreview and keep Preview features hidden.
 const readServerBuild = (): Pick<FeatureBuild, 'development' | 'preview'> => {
   const version = updateStore.versionInfo();
   if (version) {
     const reply = version as unknown as Record<string, unknown>;
     return {
       development: reply[FEATURE_RELEASE_TEST_BUILD_FIELD] === true,
-      preview: version.channel === PREVIEW_BUILD_CHANNEL,
+      preview: version.featurePreview === true,
     };
   }
   return updateStore.lastError()

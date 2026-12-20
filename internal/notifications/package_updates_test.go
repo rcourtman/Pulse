@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 )
 
 func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
@@ -56,7 +56,7 @@ func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
 	active := func(string, time.Time) alerts.NotificationOccurrenceLifecycle {
 		return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceActive}
 	}
-	if pkg.AllowsPackageNotification(false, nil) || pkg.AllowsPackageNotification(false, active) != alertconfig.DevelopmentPackageAlerts || pkg.AllowsPackageNotification(true, nil) != alertconfig.DevelopmentPackageAlerts {
+	if pkg.AllowsPackageNotification(false, nil) || pkg.AllowsPackageNotification(false, active) != featurerelease.SoftwareUpdates() || pkg.AllowsPackageNotification(true, nil) != featurerelease.SoftwareUpdates() {
 		t.Fatal("delivery escaped package notification policy")
 	}
 }

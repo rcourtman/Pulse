@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -41,7 +41,7 @@ func TestPackageRecoveryTimeline(t *testing.T) {
 	const message = "library has 42 package updates pending, below the minimum of 43"
 	for _, value := range []float64{0, 42, 43, 44} {
 		want := "Alert resolved"
-		if alertconfig.DevelopmentPackageAlerts && value < 43 {
+		if featurerelease.SoftwareUpdates() && value < 43 {
 			want = message
 		}
 		a := &alerts.Alert{Type: "package-updates", Value: value, Threshold: 43, Message: message}

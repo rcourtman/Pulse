@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	"github.com/rcourtman/pulse-go-rewrite/internal/platformsupport"
@@ -242,19 +243,22 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			}
 		}
 		agent.PackageUpdates = &AgentPackageUpdateMeta{
-			Supported:          host.PackageUpdates.Supported,
-			Manager:            host.PackageUpdates.Manager,
-			InventoryHash:      host.PackageUpdates.InventoryHash,
-			PendingCount:       host.PackageUpdates.PendingCount,
-			Packages:           packages,
-			CheckedAt:          host.PackageUpdates.CheckedAt,
-			APTRefreshMarkerAt: host.PackageUpdates.APTRefreshMarkerAt,
-			APTMetadataIssue:   host.PackageUpdates.APTMetadataIssue,
-			APTInspectionIssue: host.PackageUpdates.APTInspectionIssue,
-			KernelInventory:    host.PackageUpdates.KernelInventory.Clone(),
-			ObservedAt:         host.PackageUpdates.ObservedAt,
-			RebootRequired:     host.PackageUpdates.RebootRequired,
-			Error:              host.PackageUpdates.Error,
+			Supported:       host.PackageUpdates.Supported,
+			Manager:         host.PackageUpdates.Manager,
+			InventoryHash:   host.PackageUpdates.InventoryHash,
+			PendingCount:    host.PackageUpdates.PendingCount,
+			Packages:        packages,
+			CheckedAt:       host.PackageUpdates.CheckedAt,
+			KernelInventory: host.PackageUpdates.KernelInventory.Clone(),
+			ObservedAt:      host.PackageUpdates.ObservedAt,
+			RebootRequired:  host.PackageUpdates.RebootRequired,
+			Error:           host.PackageUpdates.Error,
+		}
+		// A downgrade can restore a host last seen in a Preview build.
+		if featurerelease.SoftwareUpdates() && host.APTCheckState == "enabled" {
+			agent.PackageUpdates.APTRefreshMarkerAt = host.PackageUpdates.APTRefreshMarkerAt
+			agent.PackageUpdates.APTMetadataIssue = host.PackageUpdates.APTMetadataIssue
+			agent.PackageUpdates.APTInspectionIssue = host.PackageUpdates.APTInspectionIssue
 		}
 	}
 	if host.StorageCleanup != nil {

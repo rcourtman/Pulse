@@ -136,3 +136,16 @@ func TestAPTMetadataCannotConfirmAbsence(t *testing.T) {
 		t.Fatalf("bounded scan: %v %q", stamp, issue)
 	}
 }
+
+func TestAPTMetadataRejectsUntrustedPackageIdentity(t *testing.T) {
+	previous := agentidentity.ReleaseIdentity
+	t.Cleanup(func() { agentidentity.ReleaseIdentity = previous })
+	for _, stamp := range []string{"broken", "[[pulse-agent-release:v1:v6.11.0-beta.1]]", "[[pulse-agent-release:v1:v6.11.0-rc.1]]"} {
+		agentidentity.ReleaseIdentity = stamp
+		for _, v := range []string{"dev", "v6.11.0-beta.1", "v6.11.0-rc.1"} {
+			if allowAPTMetadata(v, true) || allowAPTMetadata(v, false) || DevelopmentPackageInspection(v) {
+				t.Fatalf("held feature or kernel inspection enabled for %s", v)
+			}
+		}
+	}
+}

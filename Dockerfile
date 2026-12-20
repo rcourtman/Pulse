@@ -54,6 +54,8 @@ RUN --mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod \
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY pkg/ ./pkg/
+COPY frontend-modern/src/utils/registry.go ./frontend-modern/src/utils/
+COPY frontend-modern/src/utils/featureReleases.json ./frontend-modern/src/utils/
 COPY scripts/release_ldflags.sh ./scripts/release_ldflags.sh
 COPY scripts/release_update_key.go ./scripts/release_update_key.go
 COPY scripts/render_installers.go ./scripts/render_installers.go

@@ -1831,6 +1831,8 @@ inspectability, or convert missing/stale evidence into health.
 
 ## Current State
 
+Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
+
 The notification-retention query `NotificationOccurrenceLifecycle` supplies
 exact occurrence facts from a matching live active alert or healthy authoritative
 fired/refired/resolved event snapshots. Healthy no-record is distinct from

@@ -4454,6 +4454,8 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+Guest identity persistence and inventory reconciliation follow the same Software updates stage. When held, preserve canonical slot lookup and avoid reading or creating guest bindings. Host projection suppresses restored APT detail on downgrade while retaining the ordinary count and check time.
+
 Software updates uses `agent.packageUpdates.aptInspectionIssue` to explain a failed development APT check in the machine row and offer local guidance on expansion. Never use a partial inventory as a count. A separate valid Proxmox report can still supply its own count. Consent, identity and connectivity take precedence over inspection guidance.
 
 The offline package proposal experiment uses only opted-in development APT reports

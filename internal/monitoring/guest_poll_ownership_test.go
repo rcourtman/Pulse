@@ -12,6 +12,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
@@ -474,5 +475,22 @@ func TestGuestPollFailedEnumerationRetainsProducerOwnership(t *testing.T) {
 	vms, containers := m.retainedGuestsForFailedNodes("site-a", map[string]struct{}{"node": {}}, previous)
 	if len(vms) != 1 || len(containers) != 0 || !reflect.DeepEqual(vms[0].Memory, original.Memory) || vms[0].CPU != .95 || vms[0].GuestAgentStatus != "deferred" || vms[0].Disk.Used != 40 || !vms[0].LastSeen.Equal(at) {
 		t.Fatalf("failed enumeration changed source ownership/membership: %+v", vms)
+	}
+}
+
+func TestSoftwareUpdatesGuestPollingBoundary(t *testing.T) {
+	retention := newGuestRetention(map[string]string{"node": "online"})
+	if !featurerelease.SoftwareUpdates() {
+		if retention != nil {
+			t.Fatal("held build changed the guest retention policy")
+		}
+		return
+	}
+	if retention == nil || len(retention.vms) != 1 || len(retention.containers) != 1 {
+		t.Fatal("expected grace for both guest kinds before polling")
+	}
+	retention.cluster([]proxmox.Node{{Node: "node", Status: "online"}}, nil, previousGuestContext{}, false)
+	if len(retention.vms) != 0 || len(retention.containers) != 0 {
+		t.Fatal("retained guests after an authoritative empty poll")
 	}
 }
