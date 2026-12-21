@@ -17,6 +17,14 @@
 
 ## Purpose
 
+### Recovery posture coverage exclusions leave agent lifecycle unchanged (21 December 2026)
+
+`internal/api/{recovery_handlers.go,attention_handlers.go,router.go}` wire tenant-scoped `AlertConfig` Recovery Coverage exclusions into protection posture reads (`#4909`) without altering agent registration, enrollment, command execution, or token scopes.
+
+### Per-PBS `verificationExpected` node config leaves agent lifecycle unchanged (21 December 2026)
+
+`internal/api/configapi/{config_handlers.go,config_node_handlers.go}` add the optional PBS boolean `verificationExpected` (`#5181`) without altering agent registration, enrollment, command execution, or token scopes. Covered by `TestPBSVerificationExpectedAPIRoundTrip`.
+
 ### Cloud Companion trial endpoints leave agent lifecycle unchanged (16 December 2026)
 
 `internal/api/licensing_handlers.go`, `internal/api/router_routes_licensing.go`, and `internal/api/demo_mode_commercial.go` add admin-only `/api/license/trials/companion/request` and `/api/license/trials/companion/confirm` endpoints without modifying agent registration, command execution, or token scopes. Covered by `internal/api/license_handlers_test.go` and `internal/api/route_inventory_test.go`.

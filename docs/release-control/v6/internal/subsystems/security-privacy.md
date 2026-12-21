@@ -18,6 +18,14 @@
 
 ## Purpose
 
+### Recovery posture exclusion lookup preserves tenant isolation and alert write authority (21 December 2026)
+
+`internal/api/router.go` wires `RecoveryHandlers.SetAlertConfigProvider` through the tenant-scoped `configHandlers.Monitor(ctx)` resolver (`#4909`) without broadening `/api/recovery/postures` read scope or weakening `/api/alerts/config` write enforcement (`TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`).
+
+### Per-PBS `VerificationExpected` config field leaves credentials and auth boundaries unchanged (21 December 2026)
+
+`internal/config/config.go` adds non-secret boolean pointer `PBSInstance.VerificationExpected` (`verificationExpected,omitempty`) and deep-copies PBS pointer/slice fields in `Config.DeepCopy()` (`#5181`). No credential storage, redaction, authentication, or outbound policy changes. Covered by `TestPBSInstanceVerificationExpectedPersistenceAndClone`.
+
 ### Cloud Companion localized copy and credential redaction boundaries (1 December 2026)
 
 The EN/DE/ES/FR message catalogs add localized titles and descriptions for the Stage 2 `cloudCompanion` Settings tab without exposing stored webhook URLs or browser remote access tokens. Covered by `settingsLocalization.test.ts` and `internal/api/companion_handlers_test.go`.

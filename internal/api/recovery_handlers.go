@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
@@ -23,7 +24,8 @@ import (
 )
 
 type RecoveryHandlers struct {
-	manager *recoverymanager.Manager
+	manager               *recoverymanager.Manager
+	alertConfigForContext func(context.Context) (alerts.AlertConfig, bool)
 }
 
 func NewRecoveryHandlers(manager *recoverymanager.Manager) *RecoveryHandlers {
@@ -33,6 +35,28 @@ func NewRecoveryHandlers(manager *recoverymanager.Manager) *RecoveryHandlers {
 	return &RecoveryHandlers{
 		manager: manager,
 	}
+}
+
+// SetAlertConfigProvider wires tenant-scoped alert configuration lookup so
+// protection posture reads apply per-workload Recovery Coverage exclusions.
+func (h *RecoveryHandlers) SetAlertConfigProvider(
+	fn func(context.Context) (alerts.AlertConfig, bool),
+) {
+	if h == nil {
+		return
+	}
+	h.alertConfigForContext = fn
+}
+
+func (h *RecoveryHandlers) excludedResourceIDs(ctx context.Context) map[string]struct{} {
+	if h == nil || h.alertConfigForContext == nil {
+		return nil
+	}
+	cfg, ok := h.alertConfigForContext(ctx)
+	if !ok {
+		return nil
+	}
+	return alerts.CoverageExcludedResourceIDs(cfg)
 }
 
 // Compose recovery reads once so HTTP and investigation consumers see the same
@@ -623,7 +647,7 @@ func (h *RecoveryHandlers) HandleListProtectionPostures(
 			w,
 			http.StatusBadRequest,
 			"invalid_protection_state",
-			"Protection state must be protected, attention, unprotected, or unknown.",
+			"Protection state must be protected, attention, unprotected, unknown, or excluded.",
 			map[string]string{"state": string(state)},
 		)
 		return
@@ -638,10 +662,11 @@ func (h *RecoveryHandlers) HandleListProtectionPostures(
 	}
 
 	query := recovery.ProtectionPostureQuery{
-		SubjectResourceIDs: resourceIDs,
-		State:              state,
-		Page:               page,
-		Limit:              limit,
+		SubjectResourceIDs:  resourceIDs,
+		ExcludedResourceIDs: h.excludedResourceIDs(r.Context()),
+		State:               state,
+		Page:                page,
+		Limit:               limit,
 	}
 	var (
 		postures []recovery.ProtectionPosture
@@ -747,6 +772,9 @@ func mockProtectionPostures(
 			recovery.DefaultProtectionPosturePolicy,
 			now,
 		)
+		if _, excluded := query.ExcludedResourceIDs[resourceID]; excluded {
+			posture = posture.WithCoverageExcluded()
+		}
 		if query.State != "" && posture.State != query.State {
 			continue
 		}
@@ -775,8 +803,12 @@ func protectionPostureStateRank(state recovery.ProtectionState) int {
 		return 1
 	case recovery.ProtectionStateUnknown:
 		return 2
-	default:
+	case recovery.ProtectionStateProtected:
 		return 3
+	case recovery.ProtectionStateExcluded:
+		return 4
+	default:
+		return 5
 	}
 }
 

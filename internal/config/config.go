@@ -372,7 +372,21 @@ func (c *Config) DeepCopy() *Config {
 	// Deep copy PBSInstances slice
 	if len(c.PBSInstances) > 0 {
 		clone.PBSInstances = make([]PBSInstance, len(c.PBSInstances))
-		copy(clone.PBSInstances, c.PBSInstances)
+		for i, inst := range c.PBSInstances {
+			instCopy := inst
+			if inst.TemperatureMonitoringEnabled != nil {
+				v := *inst.TemperatureMonitoringEnabled
+				instCopy.TemperatureMonitoringEnabled = &v
+			}
+			if inst.VerificationExpected != nil {
+				v := *inst.VerificationExpected
+				instCopy.VerificationExpected = &v
+			}
+			if inst.ExcludeDatastores != nil {
+				instCopy.ExcludeDatastores = append([]string(nil), inst.ExcludeDatastores...)
+			}
+			clone.PBSInstances[i] = instCopy
+		}
 	}
 
 	// Deep copy PMGInstances slice
@@ -712,6 +726,7 @@ type PBSInstance struct {
 	MonitorVerifyJobs            bool
 	MonitorPruneJobs             bool
 	MonitorGarbageJobs           bool
+	VerificationExpected         *bool `json:"verificationExpected,omitempty"` // Expect PBS backup verification in Recovery Coverage (nil = true by default)
 	TemperatureMonitoringEnabled *bool // Monitor temperature via SSH (nil = use global setting, true/false = override)
 	SSHPort                      int   // SSH port for temperature monitoring (0 = use global default)
 
@@ -725,6 +740,13 @@ type PBSInstance struct {
 
 	// Lifecycle. See PVEInstance.Disabled.
 	Disabled bool `json:"disabled,omitempty"`
+}
+
+// BackupVerificationExpected reports whether Recovery Coverage expects PBS
+// verification for backups on this instance. Nil defaults to true so existing
+// connections keep the verification requirement unless explicitly opted out.
+func (i PBSInstance) BackupVerificationExpected() bool {
+	return i.VerificationExpected == nil || *i.VerificationExpected
 }
 
 // PMGInstance represents a Proxmox Mail Gateway connection

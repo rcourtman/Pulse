@@ -75,6 +75,7 @@ const (
 	ProtectionStateAttention   ProtectionState = model.ProtectionStateAttention
 	ProtectionStateUnprotected ProtectionState = model.ProtectionStateUnprotected
 	ProtectionStateUnknown     ProtectionState = model.ProtectionStateUnknown
+	ProtectionStateExcluded    ProtectionState = model.ProtectionStateExcluded
 )
 
 type ProtectionFreshness = model.ProtectionFreshness
@@ -118,6 +119,7 @@ const (
 	ProtectionReasonNoHistory               ProtectionReason = model.ProtectionReasonNoHistory
 	ProtectionReasonSnapshotsOnly           ProtectionReason = model.ProtectionReasonSnapshotsOnly
 	ProtectionReasonNoBackup                ProtectionReason = model.ProtectionReasonNoBackup
+	ProtectionReasonExcluded                ProtectionReason = model.ProtectionReasonExcluded
 )
 
 type ProtectionHistoryCompleteness = model.ProtectionHistoryCompleteness

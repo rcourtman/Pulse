@@ -1122,6 +1122,7 @@ type NodeConfigRequest struct {
 	MonitorVerifyJobs            *bool    `json:"monitorVerifyJobs,omitempty"`            // PBS only
 	MonitorPruneJobs             *bool    `json:"monitorPruneJobs,omitempty"`             // PBS only
 	MonitorGarbageJobs           *bool    `json:"monitorGarbageJobs,omitempty"`           // PBS only
+	VerificationExpected         *bool    `json:"verificationExpected,omitempty"`         // PBS only (nil = true by default)
 	ExcludeDatastores            []string `json:"excludeDatastores,omitempty"`            // PBS only - datastores to exclude from monitoring
 	MonitorMailStats             *bool    `json:"monitorMailStats,omitempty"`             // PMG only
 	MonitorQueues                *bool    `json:"monitorQueues,omitempty"`                // PMG only
@@ -1248,7 +1249,8 @@ type NodeResponse struct {
 	MonitorVerifyJobs            bool                      `json:"monitorVerifyJobs"`
 	MonitorPruneJobs             bool                      `json:"monitorPruneJobs"`
 	MonitorGarbageJobs           bool                      `json:"monitorGarbageJobs"`
-	ExcludeDatastores            []string                  `json:"excludeDatastores"` // PBS only
+	VerificationExpected         *bool                     `json:"verificationExpected,omitempty"` // PBS only
+	ExcludeDatastores            []string                  `json:"excludeDatastores"`              // PBS only
 	MonitorMailStats             bool                      `json:"monitorMailStats"`
 	MonitorQueues                bool                      `json:"monitorQueues"`
 	MonitorQuarantine            bool                      `json:"monitorQuarantine"`
@@ -2169,6 +2171,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 
 	// Add PBS nodes
 	for i, pbs := range h.getConfig(ctx).PBSInstances {
+		verificationExpected := pbs.BackupVerificationExpected()
 		node := NodeResponse{
 			ID:                           generateNodeID("pbs", i),
 			Type:                         "pbs",
@@ -2188,6 +2191,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			MonitorVerifyJobs:            pbs.MonitorVerifyJobs,
 			MonitorPruneJobs:             pbs.MonitorPruneJobs,
 			MonitorGarbageJobs:           pbs.MonitorGarbageJobs,
+			VerificationExpected:         &verificationExpected,
 			ExcludeDatastores:            pbs.ExcludeDatastores,
 			Enabled:                      !pbs.Disabled,
 			Status:                       h.getNodeStatus(ctx, "pbs", pbs.Name),

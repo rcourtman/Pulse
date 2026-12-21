@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Per-PBS backup verification expectation for Recovery Coverage (21 December 2026)
+
+`PBSInstance.VerificationExpected` (`*bool`, nil defaulting to `true` via `PBSInstance.BackupVerificationExpected()`) controls whether PBS protection provider observations expect PBS verify jobs for that connection (`#5181`). `buildPBSProtectionProviderObservation` accepts `verificationExpected` from `Monitor.pbsVerificationExpected(instanceName)` under `config.Mu.RLock()` in both `pollPBSBackups` and `publishPBSBackupDiscoveryFailure`. Connections where operators opt out (`verificationExpected: false`, such as S3-backed datastores verified externally) emit `VerificationExpected: false`, allowing fresh unverified backups to evaluate as `protected` (`reason: "recent"`) while preserving the existing `true` default for all legacy and unset connections. Covered by `TestBuildPBSProtectionProviderObservationMapsEvidenceQuality` and `TestPBSOrdinaryPollOptionalVerificationExpectation`.
+
 The Docker demo adds the document-ingest API and worker to one existing runtime.
 Each service has a stable identity and its own image. Its worker's captured write failure accompanies
 a linked API readiness check returning HTTP 503 and a recorded Git proposal.

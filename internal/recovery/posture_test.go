@@ -886,3 +886,51 @@ func TestDescribeUnreadScopesNamesAtMostThree(t *testing.T) {
 		t.Fatalf("two scopes = %q", got)
 	}
 }
+
+func TestProtectionPostureWithCoverageExcluded(t *testing.T) {
+	t.Parallel()
+	if !ProtectionStateExcluded.Valid() {
+		t.Fatal("ProtectionStateExcluded must be valid")
+	}
+	if !ProtectionReasonExcluded.Valid() {
+		t.Fatal("ProtectionReasonExcluded must be valid")
+	}
+
+	now := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
+	unbacked := DeriveProtectionPostureAt("vm-pbs-host", nil, DefaultProtectionPosturePolicy, now)
+	excludedUnbacked := unbacked.WithCoverageExcluded()
+	if excludedUnbacked.State != ProtectionStateExcluded || excludedUnbacked.Reason != ProtectionReasonExcluded {
+		t.Fatalf("excluded unbacked posture = %+v", excludedUnbacked)
+	}
+	if excludedUnbacked.Explanation != "This resource is excluded from Recovery Coverage." {
+		t.Fatalf("excluded unbacked explanation = %q", excludedUnbacked.Explanation)
+	}
+	if err := excludedUnbacked.Validate(); err != nil {
+		t.Fatalf("excluded unbacked Validate() = %v", err)
+	}
+	if unbacked.State != ProtectionStateUnknown {
+		t.Fatalf("WithCoverageExcluded mutated original posture: %+v", unbacked)
+	}
+
+	recent := now.Add(-2 * time.Hour)
+	summary := protectionTestSummary(now, &recent)
+	summary.LastVerifiedAt = &recent
+	summary.ConfirmedLastVerifiedAt = &recent
+	backed := DeriveProtectionPostureAt("vm-backed", []ProtectionProviderSummary{summary}, DefaultProtectionPosturePolicy, now)
+	excludedBacked := backed.WithCoverageExcluded()
+	if excludedBacked.State != ProtectionStateExcluded || excludedBacked.Reason != ProtectionReasonExcluded {
+		t.Fatalf("excluded backed posture = %+v", excludedBacked)
+	}
+	if excludedBacked.Explanation != "This resource is excluded from Recovery Coverage. Existing backup history is still shown." {
+		t.Fatalf("excluded backed explanation = %q", excludedBacked.Explanation)
+	}
+	if excludedBacked.LastSuccessfulPointAt == nil || !excludedBacked.LastSuccessfulPointAt.Equal(recent) {
+		t.Fatalf("excluded backed posture dropped LastSuccessfulPointAt: %+v", excludedBacked)
+	}
+	if len(excludedBacked.ProviderStates) != len(backed.ProviderStates) || len(excludedBacked.EvidenceIDs) != len(backed.EvidenceIDs) {
+		t.Fatalf("excluded backed posture dropped evidence: got %+v want providers=%d evidence=%d", excludedBacked, len(backed.ProviderStates), len(backed.EvidenceIDs))
+	}
+	if err := excludedBacked.Validate(); err != nil {
+		t.Fatalf("excluded backed Validate() = %v", err)
+	}
+}

@@ -1268,3 +1268,90 @@ func TestStore_ForEachProtectionPointGroupSkipsDetailsWhenProviderScopePresent(t
 		t.Fatalf("legacy ProviderScopeForPoint() = %q, want pve-cluster-a", scope)
 	}
 }
+
+func TestStore_ListProtectionPosturesWithCoverageExclusions(t *testing.T) {
+	t.Parallel()
+
+	store, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	recent := now.Add(-1 * time.Hour)
+	verified := true
+
+	obs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-1",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, true, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation() error = %v", err)
+	}
+	if err := store.UpsertProtectionProviderObservations(ctx, []recovery.ProtectionProviderObservation{obs}); err != nil {
+		t.Fatalf("UpsertProtectionProviderObservations() error = %v", err)
+	}
+	point := recovery.RecoveryPoint{
+		ID: "pbs:vm-backed-excluded", Provider: recovery.ProviderProxmoxPBS, Kind: recovery.KindBackup,
+		Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, StartedAt: &recent, CompletedAt: &recent,
+		Verified: &verified, SubjectResourceID: "resource:backed-excluded", ProviderScope: "pbs-1",
+	}
+	ev, err := recovery.NewRecoveryPointEvidence(point, "pbs-backup-enumeration", now)
+	if err != nil {
+		t.Fatalf("NewRecoveryPointEvidence() error = %v", err)
+	}
+	point.Evidence = ev
+	if err := store.UpsertPoints(ctx, []recovery.RecoveryPoint{point}); err != nil {
+		t.Fatalf("UpsertPoints() error = %v", err)
+	}
+
+	excluded := map[string]struct{}{
+		"resource:backed-excluded":   {},
+		"resource:unbacked-excluded": {},
+	}
+
+	// Requested-ID batch: both excluded resources report State=excluded while backed-excluded keeps backup evidence.
+	batch, total, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		SubjectResourceIDs:  []string{"resource:backed-excluded", "resource:unbacked-excluded", "resource:ordinary-unbacked"},
+		ExcludedResourceIDs: excluded,
+	})
+	if err != nil || total != 3 || len(batch) != 3 {
+		t.Fatalf("batch query = (%+v, %d, %v), want 3", batch, total, err)
+	}
+	byID := make(map[string]recovery.ProtectionPosture, len(batch))
+	for _, p := range batch {
+		byID[p.SubjectResourceID] = p
+	}
+	if p := byID["resource:backed-excluded"]; p.State != recovery.ProtectionStateExcluded || p.Reason != recovery.ProtectionReasonExcluded || p.LastSuccessfulPointAt == nil || len(p.ProviderStates) != 1 {
+		t.Fatalf("backed-excluded posture = %+v, want excluded with preserved evidence", p)
+	}
+	if p := byID["resource:unbacked-excluded"]; p.State != recovery.ProtectionStateExcluded || p.Reason != recovery.ProtectionReasonExcluded {
+		t.Fatalf("unbacked-excluded posture = %+v, want excluded", p)
+	}
+	if p := byID["resource:ordinary-unbacked"]; p.State != recovery.ProtectionStateUnknown {
+		t.Fatalf("ordinary-unbacked posture = %+v, want unknown", p)
+	}
+
+	// Unfiltered state=protected query must omit backed-excluded; state=excluded must return it.
+	protRows, protTotal, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		ExcludedResourceIDs: excluded,
+		State:               recovery.ProtectionStateProtected,
+		Page:                1,
+		Limit:               20,
+	})
+	if err != nil || protTotal != 0 || len(protRows) != 0 {
+		t.Fatalf("protected filtered query = (%+v, %d, %v), want 0", protRows, protTotal, err)
+	}
+	exclRows, exclTotal, err := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
+		ExcludedResourceIDs: excluded,
+		State:               recovery.ProtectionStateExcluded,
+		Page:                1,
+		Limit:               20,
+	})
+	if err != nil || exclTotal != 1 || len(exclRows) != 1 || exclRows[0].SubjectResourceID != "resource:backed-excluded" {
+		t.Fatalf("excluded filtered query = (%+v, %d, %v), want [resource:backed-excluded]", exclRows, exclTotal, err)
+	}
+}

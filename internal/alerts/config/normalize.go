@@ -203,7 +203,10 @@ func NormalizeRecoveryOverrides(config *AlertConfig) {
 				b.CriticalDays == config.BackupDefaults.CriticalDays &&
 				b.FreshHours == config.BackupDefaults.FreshHours &&
 				b.StaleHours == config.BackupDefaults.StaleHours {
-				override.Backup = &BackupAlertConfig{Enabled: b.Enabled}
+				override.Backup = &BackupAlertConfig{
+					Enabled:             b.Enabled,
+					ExcludeFromCoverage: b.ExcludeFromCoverage,
+				}
 				changed = true
 			}
 		}
@@ -245,6 +248,8 @@ func NormalizeBackupDefaults(config *AlertConfig) {
 		alertOrphaned := true
 		config.BackupDefaults.AlertOrphaned = &alertOrphaned
 	}
+	// Coverage exclusion is strictly per-workload (Overrides[id].Backup).
+	config.BackupDefaults.ExcludeFromCoverage = false
 	if len(config.BackupDefaults.IgnoreVMIDs) > 0 {
 		seen := make(map[string]struct{}, len(config.BackupDefaults.IgnoreVMIDs))
 		normalized := make([]string, 0, len(config.BackupDefaults.IgnoreVMIDs))

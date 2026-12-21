@@ -380,6 +380,9 @@ type BackupAlertConfig struct {
 	// Global backup alert filters
 	AlertOrphaned *bool    `json:"alertOrphaned,omitempty"` // Alert on backups that do not match a known guest (default: true)
 	IgnoreVMIDs   []string `json:"ignoreVMIDs,omitempty"`   // Skip alerts for matching VMIDs (supports prefix*)
+	// ExcludeFromCoverage marks a per-workload override as intentionally not
+	// backed up in Recovery Coverage. Ignored on global BackupDefaults.
+	ExcludeFromCoverage bool `json:"excludeFromCoverage,omitempty"`
 }
 
 // GuestLookup describes a guest identity used for snapshot/backup evaluations.

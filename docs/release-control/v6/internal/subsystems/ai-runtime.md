@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
+
+`internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.
+
 ### Patrol history at tenant shutdown
 
 Permanent service shutdown detaches Patrol history storage, stops its pending

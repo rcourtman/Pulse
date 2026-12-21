@@ -287,6 +287,13 @@ func (h *AttentionHandlers) loadProtectionPostures(
 		return result, false
 	}
 
+	var excludedIDs map[string]struct{}
+	if h.getMonitor != nil {
+		if mon := h.getMonitor(ctx); mon != nil && mon.GetAlertManager() != nil {
+			excludedIDs = alerts.CoverageExcludedResourceIDs(mon.GetAlertManager().GetConfig())
+		}
+	}
+
 	complete := true
 	for start := 0; start < len(resourceIDs); start += attentionPostureBatchSize {
 		end := start + attentionPostureBatchSize
@@ -295,9 +302,10 @@ func (h *AttentionHandlers) loadProtectionPostures(
 		}
 		batch := resourceIDs[start:end]
 		postures, _, listErr := store.ListProtectionPostures(ctx, recovery.ProtectionPostureQuery{
-			SubjectResourceIDs: batch,
-			Page:               1,
-			Limit:              len(batch),
+			SubjectResourceIDs:  batch,
+			ExcludedResourceIDs: excludedIDs,
+			Page:                1,
+			Limit:               len(batch),
 		})
 		if listErr != nil {
 			log.Debug().Err(listErr).Msg("Patrol attention posture batch is unavailable")

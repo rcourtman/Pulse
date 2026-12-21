@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 func TestUpdateConfigNormalizesBackupIndicatorHours(t *testing.T) {
@@ -420,5 +421,89 @@ func TestSoftwareUpdatesThresholdRoundTrip(t *testing.T) {
 		if got := m.GetConfig().PackageUpdateMinimum; got != want {
 			t.Fatalf("requested %d, stored %d, want %d", minimum, got, want)
 		}
+	}
+}
+
+func TestBackupExcludeFromCoverageNormalizationAndResolution(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+
+	// Global BackupDefaults.ExcludeFromCoverage must be cleared by normalization,
+	// while per-workload Overrides[id].Backup.ExcludeFromCoverage survives even
+	// when threshold numbers match BackupDefaults (sparse override rewrite).
+	update := []byte(`{
+		"backupDefaults": {
+			"enabled": true,
+			"warningDays": 7,
+			"criticalDays": 14,
+			"freshHours": 24,
+			"staleHours": 72,
+			"excludeFromCoverage": true
+		},
+		"overrides": {
+			"guest:cluster-a:100": {
+				"backup": {
+					"enabled": true,
+					"warningDays": 7,
+					"criticalDays": 14,
+					"freshHours": 24,
+					"staleHours": 72,
+					"excludeFromCoverage": true
+				}
+			},
+			"pve-solo:pve-solo:200": {
+				"backup": {
+					"enabled": false,
+					"excludeFromCoverage": true
+				}
+			},
+			"vm-direct-canonical": {
+				"backup": {
+					"enabled": true,
+					"excludeFromCoverage": true
+				}
+			}
+		}
+	}`)
+	applied, err := m.ApplyConfigUpdate(update)
+	if err != nil {
+		t.Fatalf("ApplyConfigUpdate() error = %v", err)
+	}
+	if applied.BackupDefaults.ExcludeFromCoverage {
+		t.Fatal("BackupDefaults.ExcludeFromCoverage must be normalized to false")
+	}
+	for _, key := range []string{"guest:cluster-a:100", "pve-solo:pve-solo:200", "vm-direct-canonical"} {
+		ov, ok := applied.Overrides[key]
+		if !ok || ov.Backup == nil || !ov.Backup.ExcludeFromCoverage {
+			t.Fatalf("override %q lost ExcludeFromCoverage: %+v", key, ov)
+		}
+	}
+
+	// Backup-age alert resolution behavior is preserved.
+	resolvedOn := mergeBackupOverride(applied.BackupDefaults, *applied.Overrides["guest:cluster-a:100"].Backup)
+	if !resolvedOn.Enabled || resolvedOn.WarningDays != 7 || resolvedOn.CriticalDays != 14 || !resolvedOn.ExcludeFromCoverage {
+		t.Fatalf("mergeBackupOverride(enabled=true) = %+v", resolvedOn)
+	}
+	resolvedOff := mergeBackupOverride(applied.BackupDefaults, *applied.Overrides["pve-solo:pve-solo:200"].Backup)
+	if resolvedOff.Enabled || !resolvedOff.ExcludeFromCoverage {
+		t.Fatalf("mergeBackupOverride(enabled=false) = %+v", resolvedOff)
+	}
+
+	// Canonical resource ID resolution honors cluster isolation for shared VMIDs.
+	excluded := CoverageExcludedResourceIDs(applied)
+	clusterAVM := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster-a", 100)
+	clusterBVM := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster-b", 100)
+	soloCT := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeSystemContainer, "pve-solo", 200)
+	if _, ok := excluded[clusterAVM]; !ok {
+		t.Fatalf("expected cluster-a VM 100 (%s) in excluded set %v", clusterAVM, excluded)
+	}
+	if _, ok := excluded[clusterBVM]; ok {
+		t.Fatalf("cluster-b VM 100 (%s) must not collide with cluster-a VM 100", clusterBVM)
+	}
+	if _, ok := excluded[soloCT]; !ok {
+		t.Fatalf("expected standalone guest (%s) in excluded set %v", soloCT, excluded)
+	}
+	if _, ok := excluded["vm-direct-canonical"]; !ok {
+		t.Fatalf("expected direct canonical ID in excluded set %v", excluded)
 	}
 }

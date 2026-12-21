@@ -176,9 +176,11 @@ func TestAlertPolicyRoutesAdmitRBACAlertWriteGrant(t *testing.T) {
 		refused                  bool
 	}{
 		{"operator", http.MethodPut, "/api/alerts/config", `{"enabled":false}`, false},
+		{"operator", http.MethodPut, "/api/alerts/config", `{"overrides":{"guest:cluster-a:100":{"backup":{"enabled":true,"excludeFromCoverage":true}}}}`, false},
 		{"operator", http.MethodDelete, "/api/alerts/history", ``, false},
 		{"operator", http.MethodPost, "/api/ai/patrol/suppressions", `{"description":"quiet","allow_broad_scope":true}`, true},
 		{"viewer", http.MethodPut, "/api/alerts/config", `{"enabled":false}`, true},
+		{"viewer", http.MethodPut, "/api/alerts/config", `{"overrides":{"guest:cluster-a:100":{"backup":{"enabled":true,"excludeFromCoverage":false}}}}`, true},
 		{"viewer", http.MethodDelete, "/api/alerts/history", ``, true},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
