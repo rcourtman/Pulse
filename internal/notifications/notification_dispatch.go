@@ -1043,7 +1043,6 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 				DestinationID: notificationDestinationIDForJob(bucket.job),
 				Alerts:        bucket.job.Alerts,
 				Config:        configJSON,
-				MaxAttempts:   3,
 				NextRetryAt:   bucket.nextRetryAt,
 				ReceiptEpoch:  deliveryJobEpoch(job),
 			}

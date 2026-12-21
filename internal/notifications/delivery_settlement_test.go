@@ -1137,7 +1137,7 @@ func TestNotificationAcknowledgementStorageFailureKeepsProviderBudgetBounded(t *
 	_, err := q.db.Exec(`CREATE TRIGGER reject_success_audit BEFORE INSERT ON notification_audit WHEN NEW.success=1 BEGIN SELECT RAISE(ABORT,'synthetic acknowledgement persistence failure'); END`)
 	require.NoError(t, err)
 	n.SendAlert(&alerts.Alert{ID: "ack-unpersisted", StartTime: time.Now(), Level: alerts.AlertLevelCritical})
-	for want := 1; want <= 3; want++ {
+	for want := 1; want <= defaultQueueMaxAttempts; want++ {
 		require.Eventually(t, func() bool {
 			mu.Lock()
 			observed := count
@@ -1146,12 +1146,12 @@ func TestNotificationAcknowledgementStorageFailureKeepsProviderBudgetBounded(t *
 			if err != nil || observed != want || stats["sending"] != 0 || !continuityQueueIdle(q) {
 				return false
 			}
-			if want == 3 {
+			if want == defaultQueueMaxAttempts {
 				return stats["dlq"] == 1
 			}
 			return stats["pending"] == 1
 		}, 5*time.Second, time.Millisecond, "provider attempt %d did not finish", want)
-		if want < 3 {
+		if want < defaultQueueMaxAttempts {
 			_, err := q.db.Exec(`UPDATE notification_queue SET next_retry_at=? WHERE status='pending'`, time.Now().Add(-time.Second).Unix())
 			require.NoError(t, err)
 			select {
@@ -1163,7 +1163,7 @@ func TestNotificationAcknowledgementStorageFailureKeepsProviderBudgetBounded(t *
 	q.processBatch()
 	mu.Lock()
 	defer mu.Unlock()
-	require.Equal(t, 3, count, "unpersisted acknowledgement escaped ordinary provider budget")
+	require.Equal(t, defaultQueueMaxAttempts, count, "unpersisted acknowledgement escaped ordinary provider budget")
 	var audits int
 	require.NoError(t, q.db.QueryRow(`SELECT COUNT(*) FROM notification_audit`).Scan(&audits))
 	require.Zero(t, audits, "failed acknowledgement storage fabricated a provider rejection")
