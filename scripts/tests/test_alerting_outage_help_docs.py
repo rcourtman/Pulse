@@ -1926,6 +1926,52 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 with self.subTest(path=rel_path, marker=marker):
                     self.assertIn(marker, source)
 
+    def test_docker_lease_expiry_and_node_offline_disable_help_match_runtime(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+        norm = " ".join(text.split())
+
+        for phrase in (
+            "The same `v6.12.0` rule applies to Docker containers when their Docker agent's reporting lease expires.",
+            "Pulse restarts pending container CPU, memory, and writable-layer disk runs and active recovery windows without opening or resolving container alerts, even when Docker host offline alerts are disabled globally or per host.",
+            "On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), turning off node offline alerts globally or per node suppresses only offline tracking and alerts.",
+            "Pulse still evaluates CPU, memory, disk, and CPU temperature alerts while the node is online, and still clears active node metric alerts and drops pending sustained-for runs when the node goes offline or becomes unreachable so silence during an outage cannot satisfy a delay when the node returns.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        runtime_checks = {
+            "internal/alerts/docker.go": (
+                "func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string)",
+                "m.interruptDockerHostContainerUsageMetricRuns(host.ID)",
+                'metrics := []string{"cpu", "memory", "disk"}',
+                "m.interruptMetricRunNoLock(",
+            ),
+            "internal/alerts/docker_telemetry_gap_test.go": (
+                "TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires",
+                "TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires",
+            ),
+            "internal/alerts/node.go": (
+                "if disableNodesOffline || thresholds.DisableConnectivity",
+                "if nodeOffline",
+                'metrics := []string{"cpu", "memory", "disk", "temperature"}',
+                "m.interruptMetricRunNoLock(",
+            ),
+            "internal/alerts/node_connectivity_disable_test.go": (
+                "TestCheckNodeEvaluatesMetricsWhenOfflineAlertsDisabled",
+                "TestCheckNodeDisableConnectivityClearsPendingOfflineConfirmations",
+                "TestCheckNodeOfflineDropsPendingMetricSustainedRuns",
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()
