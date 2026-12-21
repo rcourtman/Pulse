@@ -633,8 +633,8 @@ or remediation policy), read the latest record first, set
 `"monitoringMode": "normal"` and `"intentionallyOffline": false`, and `PUT` the
 full record back. Do not `DELETE` the record unless you intend to remove all
 saved operator settings for that resource, and do not delete or recreate a
-Proxmox or PBS connection to un-mute it. On current `main` builds (not yet in
-`v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**,
+Proxmox or PBS connection to un-mute it. Starting in `v6.11.0` (including
+`v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**,
 **Expected offline**, and **Retired** badges alongside direct **Resume
 monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups →
 Backup servers** and **Alerts → Thresholds** that perform this same
@@ -648,12 +648,12 @@ During an active window, matching new alerts and firing/recovery notifications
 are suppressed. Applying an active window also clears matching existing alerts
 from the active list, retaining history. This is broader than pausing delivery
 for an existing incident. Resources outside the scope remain monitored normally.
-On current `main` builds, Pulse publishes missing Proxmox/PBS poll resources
+Starting in `v6.11.0` (including `v6.11.0-rc.3`), Pulse publishes missing Proxmox/PBS poll resources
 before alert evaluation and resolves linked Docker container ancestry across
 host continuity and linked Proxmox VMs/nodes so `resource_and_descendants`
 suppression holds across the first polls after a host reboot restarts Pulse
-itself, without inheriting `resource`-only windows to descendants (published
-`v6.10.0` and `v6.11.0-rc.2` do not yet include this startup and linked-Docker
+itself, without inheriting `resource`-only windows to descendants (`v6.10.0`
+and `v6.11.0-rc.2` do not include this startup and linked-Docker
 continuity fix).
 
 The window expires automatically, with no re-enable request needed. Subsequent
@@ -1193,19 +1193,19 @@ Success responses now carry the canonical stored identity and caller boundary
 back to the installer or runtime-side Unified Agent:
 `{"status":"success","action":"use_token","type":"pve|pbs","source":"agent|script","host":"https://...","nodeId":"<stored-name>","nodeName":"<stored-name>",...}`.
 
-On current `main` builds, `/api/auto-register` resolves configured Proxmox
+Starting in `v6.11.0` (including `v6.11.0-rc.3`), `/api/auto-register` resolves configured Proxmox
 hostnames and incoming candidate addresses before taking the registration
 serialization gate, bounding each DNS lookup to 2 seconds across up to 8
 concurrent workers per request and reusing both positive and negative results
 within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the
 configured hostname set after admission so concurrent registrations are
-included. Published `v6.10.0` and `v6.11.0-rc.2` do not yet include this
+included. `v6.10.0` and `v6.11.0-rc.2` do not include this
 change. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 
-In the web UI on current `main` builds (not yet in `v6.10.0` or
+In the web UI starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or
 `v6.11.0-rc.2`), the WebSocket store also compares server-issued
 `node_auto_registered` timestamps against live server-anchored wall time and
 the server-offset-adjusted session open time (and anchors missing state

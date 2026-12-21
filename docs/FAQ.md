@@ -296,10 +296,10 @@ maintenance is not a container-only mute.
 For planned host reboots, set a **This resource and descendants** maintenance
 window under **Operator overrides** in the resource's detail drawer so alerts
 on child Proxmox VMs, containers, PBS datastores, and linked Docker containers
-stay silenced while monitoring continues. On current `main` builds, Pulse
-preserves descendant maintenance suppression across startup polls even when
-rebooting a host restarts Pulse itself (published `v6.10.0` and `v6.11.0-rc.2`
-do not yet include this startup fix). See
+stay silenced while monitoring continues. Starting in `v6.11.0` (including
+`v6.11.0-rc.3`), Pulse preserves descendant maintenance suppression across
+startup polls even when rebooting a host restarts Pulse itself (`v6.10.0` and
+`v6.11.0-rc.2` do not include this startup fix). See
 [maintenance windows and per-resource monitoring modes](ALERTING.md#control-reminders-and-handle-an-incident).
 
 ### How do I un-mute a resource or resume normal monitoring?
@@ -1081,11 +1081,11 @@ deployment while it is responsive.
 
 If memory climbs while normal polling keeps working on a server with many
 Proxmox or PBS agents, check whether agent short hostnames are failing DNS
-lookup during `/api/auto-register`. On current `main` builds, Pulse resolves
-hostnames before taking the registration gate with a 2-second per-lookup
-timeout, bounded concurrency, and immediate cancellation for timed-out callers
-(see [Auto-Register](API.md#auto-register-public)). Published `v6.10.0` and
-`v6.11.0-rc.2` do not yet include that fix, so adding unresolvable agent
+lookup during `/api/auto-register`. Starting in `v6.11.0` (including
+`v6.11.0-rc.3`), Pulse resolves hostnames before taking the registration gate
+with a 2-second per-lookup timeout, bounded concurrency, and immediate
+cancellation for timed-out callers (see [Auto-Register](API.md#auto-register-public)).
+`v6.10.0` and `v6.11.0-rc.2` do not include that fix, so adding unresolvable agent
 hostnames to `/etc/hosts` or fixing their DNS resolution drains the queued
 requests without restarting Pulse.
 

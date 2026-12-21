@@ -2168,7 +2168,7 @@ for mount checks and the API-only option.
 ### Proxmox or PBS auto-registration times out or queues
 
 Proxmox VE and PBS agents periodically call `POST /api/auto-register` to check
-or complete registration. On published `v6.10.0` and `v6.11.0-rc.2`, Pulse
+or complete registration. On `v6.10.0` and `v6.11.0-rc.2`, Pulse
 resolves configured Proxmox hostnames and incoming candidate hostnames while
 holding the registration lock. If monitored nodes use short hostnames that fail
 DNS lookup slowly on the Pulse server, repeated agent retries can pile up in the
@@ -2181,7 +2181,7 @@ working.
   for the Proxmox connections. Normal retries drain the backlog once DNS
   lookups stop timing out. Do not rotate API tokens, delete saved connections,
   or reinstall agents just to clear a DNS-blocked registration queue.
-- **On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`):** Pulse
+- **Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`):** Pulse
   resolves configured Proxmox hostnames and incoming candidates before taking
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results

@@ -52,7 +52,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "resolves linked Docker container ancestry across host continuity and linked Proxmox VMs/nodes",
             "holds across the first polls after a host reboot restarts Pulse itself",
             "without inheriting `resource`-only windows to descendants",
-            "published `v6.10.0` and `v6.11.0-rc.2` do not yet include this startup and linked-Docker continuity fix",
+            "`v6.10.0` and `v6.11.0-rc.2` do not include this startup and linked-Docker continuity fix",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
@@ -72,7 +72,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "reusing both positive and negative results within that request",
             "Cancelled or timed-out callers leave the wait immediately instead of queuing behind an unresolvable hostname",
             "rechecks the configured hostname set after admission so concurrent registrations are included",
-            "Published `v6.10.0` and `v6.11.0-rc.2` do not yet include this change",
+            "`v6.10.0` and `v6.11.0-rc.2` do not include this change",
             "unless the hostnames resolve locally (for example via `/etc/hosts`)",
         ):
             with self.subTest(phrase=phrase):
@@ -94,10 +94,10 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
         for phrase in (
             "### Proxmox or PBS auto-registration times out or queues",
             "POST /api/auto-register",
-            "On published `v6.10.0` and `v6.11.0-rc.2`",
+            "On `v6.10.0` and `v6.11.0-rc.2`",
             "for example through local DNS or `/etc/hosts` on the Pulse host or container",
             "Do not rotate API tokens, delete saved connections, or reinstall agents just to clear a DNS-blocked registration queue.",
-            "On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`)",
+            "Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`)",
             "before taking the registration serialization gate, bounds each lookup to 2 seconds across up to 8 concurrent workers per request",
             "reuses both positive and negative results within that request",
             "drops cancelled or timed-out callers from the wait immediately instead of queuing behind an unresolvable hostname",
@@ -134,7 +134,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "Operational lifecycle: `active` (default) or `retired` (removes the resource from alert attention and refuses automated remediation while keeping provider inventory discoverable).",
             'set `"monitoringMode": "normal"` and `"intentionallyOffline": false`, and `PUT` the full record back.',
             "do not delete or recreate a Proxmox or PBS connection to un-mute it.",
-            "On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**, **Expected offline**, and **Retired** badges alongside direct **Resume monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups → Backup servers** and **Alerts → Thresholds**",
+            "Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**, **Expected offline**, and **Retired** badges alongside direct **Resume monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups → Backup servers** and **Alerts → Thresholds**",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
