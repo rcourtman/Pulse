@@ -2873,11 +2873,41 @@ ownership, a healthy Gluetun provider with its own probe and up to 15 direct
 clients referencing its full ID. Match the daemon's Linux `bridge` mode
 literally. The SDK helper on Windows accepts NAT in its place.
 Include stopped clients. Refuse hidden, nested, Compose or unsupported
-members. Bind each restart policy to the review. Accept only `no` for
-clients, including stopped clients. Docker can restart an `unless-stopped`
-client before Gluetun is healthy after an interrupted update. The provider
-itself may use `unless-stopped`. Never change a client's persistent restart
-policy to make a group eligible. Rebuild from the daemon after pulls.
+members. Bind each restart policy and startup runtime to the review.
+Without a host runtime only clients with policy `no` qualify. This does
+not prevent a separate host autostart command. Treat unguarded autostart
+as unsupported. The provider itself may use `unless-stopped`. Never change
+a client's persistent restart policy to make a group eligible. Rebuild
+from the daemon after pulls.
+
+For the development trial on Linux, build `./cmd/pulse-gluetun-runtime`
+without the release tag. On a disposable Docker host with `/usr/bin/runc`
+and a local Docker socket, install the binary as root at
+`/usr/local/sbin/pulse-gluetun-runtime`. Register it as an additional
+Docker runtime named `pulse-gluetun-v1` with that path and no arguments.
+Keep the default runtime unchanged. The administrator must protect the
+binary and daemon configuration. The agent checks Docker's registration,
+not a cryptographic attestation of the host.
+
+Leave the provider named `gluetun` on its usual bridge. Set
+`--runtime=pulse-gluetun-v1` in every client's Docker Manager template
+and recreate those clients with their existing policies. Opt-in is a
+separate host operation. Pulse never edits templates or installs runtimes
+as part of an image approval. Missing registration, a different path,
+mixed enrollment or a changed review blocks the coordinated update.
+
+Docker creates a pending OCI process before the application starts.
+The runtime obtains its actual network namespace from runc state. It
+waits up to 45 seconds for the local engine to report a healthy Gluetun
+with a matching process namespace before handing start to runc. This
+works independently of Pulse. An unavailable Docker API during daemon
+restore can consume the entire deadline. The normal Unraid autostart
+pass can retry, otherwise the operator must retry after health recovers.
+The runtime never schedules a start. This is a startup check only.
+Continued traffic isolation depends on Gluetun's firewall. A host reboot,
+template change or plugin that drops the runtime needs separate proof
+before any promotion. Keep this configuration in the lab.
+
 The digest binds the review to the membership, local configuration hashes,
 running states, images, update targets and selected client upgrades.
 `network_group.go` stops clients first, retains the originals, creates the

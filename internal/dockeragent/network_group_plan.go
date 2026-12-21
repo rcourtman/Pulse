@@ -10,37 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/distribution/reference"
 	ct "github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
-
-// The provider's own VPN probe, rather than a generic running check, must
-// succeed both before the outage and before any client is allowed to start.
-func vpnProvider(in ct.InspectResponse) bool {
-	if in.Config == nil || in.HostConfig == nil || in.Config.Healthcheck == nil || in.HostConfig.NetworkMode != network.NetworkBridge {
-		return false
-	}
-	name, err := reference.ParseNormalizedNamed(in.Config.Image)
-	if err != nil || name.Name() != "docker.io/qmcgaw/gluetun" {
-		return false
-	}
-	switch strings.Join(in.Config.Healthcheck.Test, " ") {
-	case "CMD /gluetun-entrypoint healthcheck", "CMD-SHELL /gluetun-entrypoint healthcheck":
-	default:
-		return false
-	}
-	for _, item := range in.Config.Env {
-		k, v, _ := strings.Cut(item, "=")
-		if k == "FIREWALL" && !slices.Contains([]string{"on", "true", "enabled", "yes", "1"}, strings.ToLower(v)) {
-			return false
-		}
-	}
-	return true
-}
 
 func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, error) {
 	var m docker.NetworkMember
@@ -71,7 +45,14 @@ func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, 
 	if err != nil {
 		return m, err
 	}
-	return docker.NetworkMember{ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, RestartPolicy: containerRestartPolicyName(h), ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
+	runtime := ""
+	if h.Runtime == docker.GluetunRuntime {
+		if !h.NetworkMode.IsContainer() {
+			return m, errors.New("VPN runtime is only for clients")
+		}
+		runtime = h.Runtime
+	}
+	return docker.NetworkMember{StartupRuntime: runtime, ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, RestartPolicy: containerRestartPolicyName(h), ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
 }
 
 func (a *Agent) projectNetworkGroups(ctx context.Context, rows []docker.Container) {
@@ -126,7 +107,7 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 		deps.Add(item.ID, name, item.HostConfig.NetworkMode)
 	}
 	root, err := a.docker.ContainerInspect(ctx, id)
-	if err != nil || !vpnProvider(root) || root.ID != id || root.State == nil || root.State.Health == nil || root.State.Health.Status != ct.Healthy {
+	if err != nil || !docker.GluetunProvider(root) || root.ID != id || root.State == nil || root.State.Health == nil || root.State.Health.Status != ct.Healthy {
 		return nil, nil, errors.New("Gluetun VPN health is unavailable")
 	}
 	name := strings.TrimPrefix(root.Name, "/")
@@ -159,6 +140,9 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 	if !group.Valid(id) {
 		return nil, nil, errors.New("invalid VPN group")
 	}
+	if group.Members[1].StartupRuntime != "" && !a.gluetunRuntimeAvailable(ctx) {
+		return nil, nil, errors.New("Gluetun startup runtime unavailable")
+	}
 	return group, inspections, nil
 }
 
@@ -180,4 +164,15 @@ func (a *Agent) reviewedGroup(ctx context.Context, req agentexec.DockerContainer
 func (a *Agent) TypedNetworkUpdatePreflight(ctx context.Context, req agentexec.DockerContainerUpdatePayload) error {
 	_, err := a.reviewedGroup(ctx, req)
 	return err
+}
+
+// A label or a runtime name alone is not proof of daemon registration.
+// The reviewed host administrator owns both this path and the daemon.
+func (a *Agent) gluetunRuntimeAvailable(ctx context.Context) bool {
+	info, err := a.docker.Info(ctx)
+	if err != nil || info.OSType != "linux" || info.DefaultRuntime == docker.GluetunRuntime {
+		return false
+	}
+	rt, ok := info.Runtimes[docker.GluetunRuntime]
+	return ok && rt.Path == docker.GluetunRuntimePath && len(rt.Args) == 0 && rt.Type == "" && len(rt.Options) == 0
 }

@@ -8,10 +8,39 @@ import (
 	"strings"
 
 	"github.com/distribution/reference"
+	ct "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 )
 
 const NetworkJournal = "docker-network-update.json"
+
+const GluetunRuntime = "pulse-gluetun-v1"
+const GluetunRuntimePath = "/usr/local/sbin/pulse-gluetun-runtime"
+
+// The provider's own VPN probe, rather than a generic running check, must
+// succeed both before the outage and before any client is allowed to start.
+func GluetunProvider(in ct.InspectResponse) bool {
+	if in.Config == nil || in.HostConfig == nil || in.Config.Healthcheck == nil || in.HostConfig.NetworkMode != network.NetworkBridge {
+		return false
+	}
+	name, err := reference.ParseNormalizedNamed(in.Config.Image)
+	if err != nil || name.Name() != "docker.io/qmcgaw/gluetun" {
+		return false
+	}
+	switch strings.Join(in.Config.Healthcheck.Test, " ") {
+	case "CMD /gluetun-entrypoint healthcheck", "CMD-SHELL /gluetun-entrypoint healthcheck":
+	default:
+		return false
+	}
+	for _, item := range in.Config.Env {
+		k, v, _ := strings.Cut(item, "=")
+		if k == "FIREWALL" && !slices.Contains([]string{"on", "true", "enabled", "yes", "1"}, strings.ToLower(v)) {
+			return false
+		}
+	}
+	return true
+}
 
 // NetworkGroup is the complete, ordered review. The provider is first.
 // ConfigHash covers the local create configuration without sending it.
@@ -21,14 +50,15 @@ type NetworkGroup struct {
 }
 
 type NetworkMember struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Image         string `json:"image"`
-	ImageID       string `json:"imageId"`
-	Target        string `json:"target,omitempty"`
-	Running       bool   `json:"running"`
-	ConfigHash    string `json:"configHash"`
-	RestartPolicy string `json:"restartPolicy"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Image          string `json:"image"`
+	ImageID        string `json:"imageId"`
+	Target         string `json:"target,omitempty"`
+	Running        bool   `json:"running"`
+	ConfigHash     string `json:"configHash"`
+	StartupRuntime string `json:"startupRuntime,omitempty"`
+	RestartPolicy  string `json:"restartPolicy"`
 }
 
 type NetworkChange struct {
@@ -65,10 +95,16 @@ func (g *NetworkGroup) Valid(id string) bool {
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
 	for i, m := range g.Members {
-		// The daemon can restart a client before its network provider is
-		// healthy. Require explicit evidence even for a stopped client.
-		// A missing field also rejects plans made by older development agents.
-		if m.RestartPolicy != "no" && !(i == 0 && m.RestartPolicy == "unless-stopped") {
+		// The named host runtime guards every client start, including Docker
+		// restarts outside the agent. Never accept partial opt-in.
+		if m.RestartPolicy != "no" && m.RestartPolicy != "unless-stopped" {
+			return false
+		}
+		if i == 0 {
+			if m.StartupRuntime != "" {
+				return false
+			}
+		} else if m.StartupRuntime != g.Members[1].StartupRuntime || (m.StartupRuntime != "" && (m.StartupRuntime != GluetunRuntime || g.Members[0].Name != "gluetun")) || (m.RestartPolicy == "unless-stopped" && m.StartupRuntime == "") {
 			return false
 		}
 		if !composeHashPattern.MatchString("sha256:"+m.ID) || !composeNamePattern.MatchString(m.Name) || ids[m.ID] || names[m.Name] || (i > 1 && g.Members[i-1].Name >= m.Name) ||
