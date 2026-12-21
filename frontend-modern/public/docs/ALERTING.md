@@ -79,6 +79,18 @@ silence. Brief pauses shorter than the reporting lease are not treated as gaps,
 and open usage alerts keep their existing lifecycle until a confirmed
 connectivity transition.
 
+The same `v6.12.0` rule applies to Docker containers when their Docker agent's
+reporting lease expires. Pulse restarts pending container CPU, memory, and
+writable-layer disk runs and active recovery windows without opening or
+resolving container alerts, even when Docker host offline alerts are disabled
+globally or per host. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
+or `v6.11.0`), turning off node offline alerts globally or per node suppresses
+only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
+CPU temperature alerts while the node is online, and still clears active node
+metric alerts and drops pending sustained-for runs when the node goes offline or
+becomes unreachable so silence during an outage cannot satisfy a delay when the
+node returns.
+
 To filter short bursts on one Proxmox node, VM or container, open **Alerts →
 Thresholds → Alert intent & grace** and choose **Configure policies**. Under
 **Per-resource override and preview**, select the resource named in the alert.
