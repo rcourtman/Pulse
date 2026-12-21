@@ -115,7 +115,7 @@ func waitForProvider(ctx context.Context, stateArgs []string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("client start refused: no healthy Gluetun in the client network namespace")
+			return errors.New(docker.GluetunStartRefusal)
 		case <-ticker.C:
 		}
 	}

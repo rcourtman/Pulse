@@ -844,6 +844,7 @@ export interface ResourceDockerMeta {
   composeProject?: string;
   composeService?: string;
   composeSourceRegistered?: boolean;
+  vpnStart?: 'waiting' | 'ready' | 'unavailable';
   networkUpdate?: {
     revision: string;
     members: Array<{

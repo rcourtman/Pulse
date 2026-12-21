@@ -6132,6 +6132,11 @@ trail inside the resource-detail workflow through the canonical
 `frontend-modern/src/utils/actionAuditPresentation.ts` labels. The resource
 drawer must treat gated action-audit reads as unavailable rather than turning
 ordinary infrastructure inspection into an upgrade-prompt path.
+A client whose VPN start is blocked lacks the Start capability until
+the agent verifies recovery. A retry uses the same single-container
+Start capability with admin approval and no automatic authorization.
+A recovered provider never causes a client to start by itself.
+
 Docker / Podman container lifecycle controls in
 `frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx` and
 `dockerContainerLifecycleActions.ts` are unified-resource capability consumers:

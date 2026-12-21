@@ -8932,6 +8932,11 @@ network reference, then start only previously running clients. Archive the
 record outside that path only after verifying the whole group. Retained
 containers do not undo writes to mounted data.
 
+The unified Docker field `vpnStart` describes the last refused start
+and current readiness. It grants no recovery authority. A retry requests
+one new Start and remains subject to the same journal lock. It cannot
+clear an interrupted update, replay a mutation or restore stored data.
+
 The shared Docker / Podman action executor performs its post-mutation daemon
 observation through a separately request-bound typed protocol. It may project
 independent `ActionResultV2` evidence only when the observer and executor trust

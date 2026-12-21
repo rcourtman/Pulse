@@ -245,10 +245,15 @@ export function showPressedTooltip(content: string, target: Element, keepOnScrol
   };
   document.addEventListener('pointerdown', dismiss, true);
   window.addEventListener('scroll', scrolled, true);
-  endPressedTooltip = () => {
+  const detach = () => {
     document.removeEventListener('pointerdown', dismiss, true);
     window.removeEventListener('scroll', scrolled, true);
     endPressedTooltip = null;
+  };
+  endPressedTooltip = detach;
+  // A refreshed or unmounted control can retire its own message on touch.
+  return () => {
+    if (endPressedTooltip === detach) dismiss();
   };
 }
 

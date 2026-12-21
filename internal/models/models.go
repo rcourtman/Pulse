@@ -1452,6 +1452,7 @@ type DockerContainer struct {
 	Podman                  *DockerPodmanContainer           `json:"podman,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
 	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
+	VPNStart                agentsdocker.VPNStart            `json:"vpnStart,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerContainerUpdateStatus     `json:"updateStatus,omitempty"` // Image update detection status
 }

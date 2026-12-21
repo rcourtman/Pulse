@@ -117,6 +117,7 @@ type Container struct {
 	Podman                  *PodmanContainer         `json:"podman,omitempty"`
 	ComposeSourceRegistered bool                     `json:"composeSourceRegistered,omitempty"`
 	NetworkUpdate           *NetworkGroup            `json:"networkUpdate,omitempty"`
+	VPNStart                VPNStart                 `json:"vpnStart,omitempty"`
 	ComposeUpdate           *ComposeImageChange      `json:"composeUpdate,omitempty"`
 	UpdateStatus            *UpdateStatus            `json:"updateStatus,omitempty"` // Image update detection status
 }

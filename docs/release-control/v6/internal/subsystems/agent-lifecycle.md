@@ -2908,6 +2908,14 @@ Continued traffic isolation depends on Gluetun's firewall. A host reboot,
 template change or plugin that drops the runtime needs separate proof
 before any promotion. Keep this configuration in the lab.
 
+When the named runtime refuses startup, the Docker agent can report
+a VPN wait, a recovery or an unavailable guard. Check the exact container
+network reference, runtime registration and provider health again during
+typed Start preflight and before dispatch. The runtime still checks the
+actual namespace at process start. The local refusal flag stays out of the
+version 1 receipt. Each retry requires a new review of one stopped client.
+Never infer consent from provider recovery or retry an image transaction.
+
 The digest binds the review to the membership, local configuration hashes,
 running states, images, update targets and selected client upgrades.
 `network_group.go` stops clients first, retains the originals, creates the

@@ -2922,6 +2922,11 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			container.NetworkUpdate = payload.NetworkUpdate.Clone()
 		}
 		container.ComposeSourceRegistered = payload.ComposeSourceRegistered || payload.ComposeUpdate != nil
+		if payload.VPNStart.Valid() && container.State == "exited" && runtime == "docker" &&
+			!container.ComposeSourceRegistered && featurerelease.DockerNetworkReporter(report.Agent.Version) &&
+			strings.HasPrefix(container.NetworkMode, "container:") {
+			container.VPNStart = payload.VPNStart
+		}
 		if payload.ComposeUpdate.Valid() && payload.ComposeUpdate.Project == payload.Labels["com.docker.compose.project"] && payload.ComposeUpdate.Service == payload.Labels["com.docker.compose.service"] {
 			container.ComposeUpdate = payload.ComposeUpdate.Clone()
 		}

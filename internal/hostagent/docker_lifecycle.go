@@ -262,6 +262,9 @@ func (m *localDockerLifecycleManager) currentTime() time.Time {
 }
 
 func dockerLifecycleBeforeMatches(req agentexec.DockerContainerLifecyclePayload, before agentexec.DockerContainerLifecycleSnapshot) bool {
+	if req.Operation == agentexec.DockerContainerOperationStart && before.StartBlocked {
+		return false
+	}
 	if !strings.EqualFold(req.ContainerID, before.ContainerID) || !strings.EqualFold(req.ExpectedState, before.State) {
 		return false
 	}

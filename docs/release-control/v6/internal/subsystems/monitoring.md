@@ -7394,6 +7394,14 @@ Copy it on ingestion and snapshot cloning. Never reconstruct membership
 from visible rows or accept Compose ownership for this path.
 `TestDockerNetworkUpdateReport` covers mixed builds and copy isolation.
 
+### Docker client start refusals
+
+For the development network update workflow, carry only the agent's
+bounded `vpnStart` value on exited Docker clients sharing a container
+network. A generic exit is insufficient. Never forward the raw runtime
+error. Refresh guarded inactive clients because the list status can stay
+unchanged when a later start is refused.
+
 ### Docker container network mode is runtime-authored evidence (18 November 2026)
 
 Report ingest carries the agent's `networkMode` onto

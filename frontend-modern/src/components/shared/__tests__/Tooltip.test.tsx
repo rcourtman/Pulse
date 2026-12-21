@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import {
   Tooltip,
   createTooltipSystem,
-  showPressedTooltip,
   showTooltip,
   hideTooltip,
 } from '@/components/shared/Tooltip';
+import { showPressedTooltip } from '@/components/shared/useTooltipState';
 
 describe('Tooltip', () => {
   afterEach(() => {
@@ -108,6 +108,19 @@ describe('Tooltip', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
       hideTooltip();
+    });
+
+    it('retires only the pressed explanation owned by a refreshed control', () => {
+      useTouchScreen();
+      const TooltipRoot = createTooltipSystem();
+      render(() => <TooltipRoot />);
+
+      const first = showPressedTooltip('Waiting for VPN', document.body);
+      const second = showPressedTooltip('Commands disabled', document.body);
+      first();
+      expect(screen.getByText('Commands disabled')).toBeInTheDocument();
+      second();
+      expect(screen.queryByText('Commands disabled')).toBeNull();
     });
 
     it('shows on a touch screen and outlasts the synthesized hover events', () => {

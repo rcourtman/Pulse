@@ -2651,6 +2651,9 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		CollectionMode:          host.CollectionMode,
 		Security:                cloneDockerHostSecurity(host.Security),
 	}
+	if featurerelease.DockerNetworkUpdate() && runtime == "docker" && ct.State == "exited" && ct.VPNStart.Valid() {
+		docker.VPNStart = ct.VPNStart
+	}
 	if !ct.CreatedAt.IsZero() {
 		docker.CreatedAt = ct.CreatedAt.UTC().Format(time.RFC3339)
 	}
@@ -2777,7 +2780,9 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 		running = true
 		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "stop", "restart")
 	case "created", "exited", "dead", "stopped":
-		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")
+		if !featurerelease.DockerNetworkUpdate() || !ct.VPNStart.Blocked() {
+			capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")
+		}
 	default:
 		return nil
 	}

@@ -33,7 +33,7 @@ async function openDocker(page: Page, development: boolean) {
     type: "app-container",
     lastSeen: Date.now(),
     status: m.running ? "running" : "stopped",
-    capabilities: [{ name: "update" }],
+    capabilities: [{ name: i === 2 ? "start" : "update" }],
     docker: {
       agentId: "agent-lab",
       hostSourceId: "lab",
@@ -49,6 +49,7 @@ async function openDocker(page: Page, development: boolean) {
         lastChecked: new Date().toISOString(),
       },
       networkUpdate: i === 0 ? group : undefined,
+      vpnStart: i === 2 ? "ready" : undefined,
     },
   }));
   await page.routeWebSocket("**/ws*", (ws) =>
@@ -70,12 +71,53 @@ test("the production Docker overview has no group action during Build", async ({
   page,
 }) => {
   const row = await openDocker(page, false);
+  await expect(page.getByText("VPN ready", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Retry start", { exact: true })).toHaveCount(0);
   await expect(row).toHaveAccessibleName(
     /This update is unavailable in this build/,
   );
   await expect(
     row.getByRole("button", { name: /Update together/ }),
   ).toHaveCount(0);
+});
+
+test("a recovered client needs an explicit, single-container start review", async ({
+  page,
+}) => {
+  await openDocker(page, true);
+  const client = page
+    .locator("[data-docker-container-row]")
+    .filter({ hasText: "idle" })
+    .first();
+  await expect(client.getByText("VPN ready", { exact: true })).toBeVisible();
+  const requests: unknown[] = [];
+  await page.route("**/api/actions/**", (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { allowed: false, message: "The VPN changed. Refresh inventory." },
+    });
+  });
+  const menu = client.getByRole("button", {
+    name: "Container actions for idle",
+  });
+  if (await menu.isVisible()) await menu.click();
+  else if (
+    !(await client
+      .getByRole("button", { name: /Retry start for idle/ })
+      .isVisible())
+  )
+    await client.getByText("idle", { exact: true }).first().click();
+  expect(requests).toHaveLength(0);
+  await page
+    .getByRole("button", { name: /Retry start for idle/ })
+    .or(page.getByRole("menuitem", { name: /Retry start for idle/ }))
+    .click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toMatchObject({
+    resourceId: "app-container:idle",
+    capabilityName: "start",
+    params: {},
+  });
 });
 
 test("the development Docker review binds every affected client and separates approval from execution", async ({

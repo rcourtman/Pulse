@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "64b354c1142be57ddc4b9fa03a1fa0a0b76abba3",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/useTooltipState.ts",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx",
+    "frontend-modern/src/features/docker/dockerContainerLifecycleActions.ts",
+    "frontend-modern/src/features/docker/dockerContainerStatePresentation.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/useTooltipState.ts": "1f6431297544eb9e265630db2be2a82b49ee986a3ab0ebbab606d5532c1f5914",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx": "2891021182e2ec399d92f16881a1632bc1dab4cb37d9bf8a6efc4d2cc667f194",
+    "frontend-modern/src/features/docker/dockerContainerLifecycleActions.ts": "f1de3bb7635d3093400f4a5dc129f25a5786bca9cb8605e34f73d65486c0d43e",
+    "frontend-modern/src/features/docker/dockerContainerStatePresentation.ts": "6bbc7fd1f1deb2e02274f130fa48b40c8fd2da9be8508cc2e20390285944c000",
+    "frontend-modern/src/types/resource.ts": "f18685acac8a8eb1023a3d72809843f952a4a1e734676a36a4ff4065f14b161a"
+  },
+  "routes": [
+    "/docker?tab=containers"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Playwright Chromium on the Docker table, drawer and action review using fixture inventory and action responses. Dark desktop and touch layouts, light intermediate layout.",
+    "Normal stop, VPN refusal, unverifiable protection, recovery, missing permission, stale inventory, read-only, planning failure, loading, approval, execution, success and running. Production mode hides retry."
+  ],
+  "interactions": [
+    "Inspect State and Retry start in the desktop row, intermediate menu and phone drawer. Check visible labels, accessible names, hover, keyboard focus, Escape, focus return, outside dismissal and fit.",
+    "Press a blocked control, refresh inventory and check that its touch explanation clears. Verify recovery sends no request and the enabled action requests only that client.",
+    "Review with Enter, handle a refused plan, reopen, dismiss, approve and run separately. Inspect the completed result, close it, refresh and reload without another plan."
+  ],
+  "verified_at": "2026-12-21T20:17:50Z",
+  "result": "passed"
+}
