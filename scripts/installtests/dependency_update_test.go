@@ -71,11 +71,11 @@ func TestIsPinnedActionRef(t *testing.T) {
 
 const alpine324RuntimeDigest = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 
-const go12612AlpineBuilderDigest = "d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd"
+const go12612AlpineBuilderDigest = "4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe"
 
-const go12612DevcontainerDigest = "5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f"
+const go12612DevcontainerDigest = "32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3"
 
-const go12612BookwormScannerDigest = "3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff"
+const go12612BookwormScannerDigest = "d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0"
 
 func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 	t.Parallel()
