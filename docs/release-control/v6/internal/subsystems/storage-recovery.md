@@ -91,6 +91,13 @@ a refresh and is covered by `TestTypedContainerUpdatePreflightRefusesSharedNetwo
 The temporary rollback container remains bound to the original ID.
 The cleanup check retains a backup if it was renamed, restarted, or cannot
 be identified. Removing a backup never removes its volumes.
+The agent's periodic cleanup of `_pulse_backup_` containers older than 15
+minutes applies the same ownership rule. It re-inspects each backup by ID
+just before removal and keeps it when the name changed, the name has no Pulse
+timestamp, it is running, its start time is unreadable or not before that
+timestamp (started after the update, even if stopped again), or the inspect
+fails. It removes without force, so a backup started after the inspect
+survives. Covered by `TestPeriodicBackupCleanupKeepsOperatorOwnedBackups`.
 
 ### Docker-port creation preserves saved checks on stale review
 
