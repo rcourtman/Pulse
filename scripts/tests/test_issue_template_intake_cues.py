@@ -38,8 +38,11 @@ class IssueTemplateIntakeCuesTest(unittest.TestCase):
                     "**Collection error**",
                     "**Poll failed**",
                     "**Stale** / **Stale data**",
+                    "workstation or proxy clock differed from the Pulse server",
                     "`/api/auto-register` queueing",
                     "conflicting bound API token",
+                    "`websocketStateStalled: true`",
+                    '`action: "state_build_stalled"`',
                     "Do not run Diagnostics, restart Pulse or take a process dump",
                 ):
                     self.assertIn(cue, block)
