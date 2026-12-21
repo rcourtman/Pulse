@@ -149,6 +149,98 @@ func TestLinkedAgentMemoryObservationUsesItsOwnSourceTime(t *testing.T) {
 	}
 }
 
+func TestLinkedAgentMemoryTrueNASAPISource(t *testing.T) {
+	t.Parallel()
+	observedAt := time.Now().Add(-30 * time.Second).Truncate(time.Second)
+	const giB = int64(1024 * 1024 * 1024)
+
+	// API-only TrueNAS system folded onto a Proxmox VM (no SourceAgent).
+	resource := &Resource{
+		ID:       "vm-truenas",
+		Type:     ResourceTypeVM,
+		LastSeen: time.Now(),
+		Sources:  []DataSource{SourceProxmox, SourceTrueNAS},
+		Agent: &AgentData{
+			Memory: &AgentMemoryMeta{
+				Total: 32 * giB,
+				Used:  4 * giB,
+				Free:  2 * giB,
+				Cache: 26 * giB,
+			},
+			Disks: []DiskInfo{{Mountpoint: "/", Total: 100, Used: 50, Free: 50, Usage: 50}},
+		},
+		SourceStatus: map[DataSource]SourceStatus{
+			SourceProxmox: {Status: "online", LastSeen: time.Now()},
+			SourceTrueNAS: {Status: "online", LastSeen: observedAt},
+		},
+	}
+
+	vmMemory, ok := NewVMView(resource).LinkedAgentMemory()
+	if !ok {
+		t.Fatal("expected online API-only TrueNAS source to supply linked VM memory")
+	}
+	if vmMemory.Total != 32*giB || vmMemory.Used != 4*giB || vmMemory.Free != 2*giB || vmMemory.Cache != 26*giB {
+		t.Fatalf("unexpected TrueNAS memory split: %+v", vmMemory)
+	}
+	if vmMemory.Observation.State != "current" || vmMemory.Observation.Source != "truenas" || !vmMemory.Observation.ObservedAt.Equal(observedAt) {
+		t.Fatalf("unexpected TrueNAS observation provenance: %+v", vmMemory.Observation)
+	}
+	if _, _, ok := NewVMView(resource).LinkedAgentDisks(); ok {
+		t.Fatal("API-only TrueNAS source must not supply linked Pulse Agent guest disks")
+	}
+
+	// Standalone API-only TrueNAS HostView also exposes its memory with Source "truenas".
+	hostResource := *resource
+	hostResource.Type = ResourceTypeAgent
+	hostMemory, ok := NewHostView(&hostResource).AgentMemory()
+	if !ok || hostMemory.Observation.Source != "truenas" || hostMemory.Cache != 26*giB {
+		t.Fatalf("HostView.AgentMemory() lost TrueNAS source or ARC cache: ok=%v mem=%+v", ok, hostMemory)
+	}
+
+	// Patrol / unified guest memory qualification accepts "truenas" as cache-aware.
+	qualified := QualifyGuestMemoryForKind(vmMemory.Usage, vmMemory.Observation, true, GuestMemoryProxmoxVM, time.Now())
+	if !qualified.Available || !qualified.PressureKnown || qualified.MayIncludeCache || qualified.Source != "truenas" || qualified.State != "current" {
+		t.Fatalf("QualifyGuestMemoryForKind rejected truenas observation: %+v", qualified)
+	}
+
+	// Zero or future TrueNAS sighting becomes last-known without fabricating a time.
+	for _, unknownTime := range []time.Time{{}, time.Now().Add(time.Hour)} {
+		resource.SourceStatus[SourceTrueNAS] = SourceStatus{Status: "online", LastSeen: unknownTime}
+		mem, ok := linkedAgentMemoryFromResource(resource)
+		if !ok || mem.Observation.State != "last-known" || mem.Observation.Source != "truenas" || !mem.Observation.ObservedAt.IsZero() {
+			t.Fatalf("unknown/future TrueNAS timestamp manufactured current reading: ok=%v mem=%+v", ok, mem)
+		}
+	}
+
+	// Stale TrueNAS source is rejected even while SourceProxmox stays online.
+	resource.SourceStatus[SourceTrueNAS] = SourceStatus{Status: "stale", LastSeen: observedAt}
+	if _, ok := linkedAgentMemoryFromResource(resource); ok {
+		t.Fatal("stale TrueNAS source must not supply linked VM memory")
+	}
+
+	// UsageUnavailable (#2077) is rejected.
+	resource.SourceStatus[SourceTrueNAS] = SourceStatus{Status: "online", LastSeen: observedAt}
+	resource.Agent.Memory.UsageUnavailable = true
+	if _, ok := linkedAgentMemoryFromResource(resource); ok {
+		t.Fatal("UsageUnavailable TrueNAS memory must not be selected")
+	}
+	resource.Agent.Memory.UsageUnavailable = false
+
+	// When SourceAgent is present on the resource, r.Agent belongs to SourceAgent:
+	// an online SourceAgent wins, and a stale SourceAgent must NOT fall back to SourceTrueNAS.
+	agentAt := time.Now().Add(-10 * time.Second).Truncate(time.Second)
+	resource.Sources = []DataSource{SourceProxmox, SourceTrueNAS, SourceAgent}
+	resource.SourceStatus[SourceAgent] = SourceStatus{Status: "online", LastSeen: agentAt}
+	agentMem, ok := linkedAgentMemoryFromResource(resource)
+	if !ok || agentMem.Observation.Source != "agent" || !agentMem.Observation.ObservedAt.Equal(agentAt) {
+		t.Fatalf("expected online SourceAgent to take precedence over SourceTrueNAS: ok=%v mem=%+v", ok, agentMem)
+	}
+	resource.SourceStatus[SourceAgent] = SourceStatus{Status: "stale", LastSeen: agentAt}
+	if _, ok := linkedAgentMemoryFromResource(resource); ok {
+		t.Fatal("stale SourceAgent must not fall back to SourceTrueNAS timestamp for agent-owned memory")
+	}
+}
+
 func assertStringSlice(t *testing.T, got, want []string) {
 	t.Helper()
 	if len(got) != len(want) {

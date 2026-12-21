@@ -100,15 +100,29 @@ func linkedAgentDisksFromResource(r *Resource) ([]DiskInfo, time.Time, bool) {
 	return cloneDiskInfos(r.Agent.Disks), status.LastSeen, true
 }
 
-// linkedAgentMemoryFromResource reads the agent-owned memory sample attached to
-// a merged guest resource. Correlation removes the standalone host row, so the
-// guest view is the only place the agent sample survives (#1962, #2148).
+// linkedAgentMemoryFromResource reads the in-guest memory sample attached to a
+// merged guest or host resource. Correlation removes the standalone host row,
+// so the guest view is the only place the sample survives (#1962, #2148).
+// When no Pulse Agent is present on the resource, an online TrueNAS API system
+// source owns r.Agent.Memory (with reclaimable ZFS ARC separated, #4340) and
+// stamps truthful Source: "truenas". If SourceAgent is present on the resource,
+// r.Agent belongs to SourceAgent and never falls back to SourceTrueNAS.
 func linkedAgentMemoryFromResource(r *Resource) (models.Memory, bool) {
 	if r == nil || r.Agent == nil || r.Agent.Stale || r.Agent.Memory == nil {
 		return models.Memory{}, false
 	}
-	status, ok := r.SourceStatus[SourceAgent]
-	if !ok || status.Status != "online" {
+	source := "agent"
+	var (
+		status SourceStatus
+		ok     bool
+	)
+	if status, ok = r.SourceStatus[SourceAgent]; ok || hasDataSource(r.Sources, SourceAgent) {
+		if !ok || status.Status != "online" {
+			return models.Memory{}, false
+		}
+	} else if status, ok = r.SourceStatus[SourceTrueNAS]; ok && status.Status == "online" {
+		source = "truenas"
+	} else {
 		return models.Memory{}, false
 	}
 	m := r.Agent.Memory
@@ -117,9 +131,9 @@ func linkedAgentMemoryFromResource(r *Resource) (models.Memory, bool) {
 		return models.Memory{}, false
 	}
 	memory.Usage = float64(m.Used) / float64(m.Total) * 100
-	// Guest-row LastSeen can be renewed by PVE alone. The surviving agent
-	// sample keeps the agent source's timestamp after host/guest correlation.
-	memory.Observation = models.MemoryObservation{State: "current", Source: "agent", ObservedAt: status.LastSeen}
+	// Guest-row LastSeen can be renewed by PVE alone. The surviving agent or
+	// TrueNAS sample keeps its own source's timestamp after correlation.
+	memory.Observation = models.MemoryObservation{State: "current", Source: source, ObservedAt: status.LastSeen}
 	if status.LastSeen.IsZero() || status.LastSeen.After(time.Now()) {
 		memory.Observation.State = "last-known"
 		memory.Observation.ObservedAt = time.Time{}

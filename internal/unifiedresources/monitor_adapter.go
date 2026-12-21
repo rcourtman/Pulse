@@ -316,6 +316,16 @@ func (a *MonitorAdapter) GetByReference(reference string) (*Resource, string, bo
 	return registry.GetByReference(reference)
 }
 
+// IsPairExcluded reports whether an operator explicitly split the two canonical
+// resource IDs in the current registry generation.
+func (a *MonitorAdapter) IsPairExcluded(aID, bID string) bool {
+	registry := a.currentRegistry()
+	if registry == nil {
+		return false
+	}
+	return registry.IsPairExcluded(aID, bID)
+}
+
 // RecordChange forwards canonical resource-history events into the underlying
 // resource store when monitoring has a durable store attached. Alert lifecycle
 // events carry source-native references (Proxmox node and guest IDs, agent

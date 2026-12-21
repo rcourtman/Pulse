@@ -32,6 +32,7 @@ var memorySourceCatalog = map[string]MemorySourceDescriptor{
 	"rrd-memused":                 {Canonical: "rrd-memused", Trust: "fallback", Fallback: true, DefaultFallbackReason: "rrd-memused"},
 	"rrd-data":                    {Canonical: "rrd-memused", Trust: "fallback", Fallback: true, DefaultFallbackReason: "rrd-memused"},
 	"agent":                       {Canonical: "agent", Trust: "fallback", Fallback: true, DefaultFallbackReason: "host-agent-memory"},
+	"truenas":                     {Canonical: "truenas", Trust: "fallback", Fallback: true, DefaultFallbackReason: "truenas-api-memory"},
 	"status-mem":                  {Canonical: "status-mem", Trust: "fallback", Fallback: true, DefaultFallbackReason: "status-mem"},
 	"status-freemem":              {Canonical: "status-freemem", Trust: "fallback", Fallback: true, DefaultFallbackReason: "status-freemem"},
 	"status-unavailable":          {Canonical: "status-unavailable", Trust: "fallback", Fallback: true, DefaultFallbackReason: "status-unavailable"},

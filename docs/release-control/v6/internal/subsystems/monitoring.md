@@ -9125,6 +9125,24 @@ it using the outranked status sample. The existing VM identity, capacity and
 guest command guards still apply. `TestAutomaticGuestMemoryLinkNextPoll` and
 `TestCorrelatedGuestMemoryNextPoll` verify the split, original time and
 independent provider fallback.
+An API-only TrueNAS system (no installed Pulse Agent) that either folds onto
+its Proxmox VM through an explicit operator link or matches it unambiguously
+during previous-state assembly supplies its ARC-excluded memory sample through
+the same precedence path with truthful `MemoryObservation.Source = "truenas"`,
+keeping `memory.Cache` for reclaimable ZFS ARC and `memory.Observation.ObservedAt`
+bound to `SourceTrueNAS` freshness (#4340). `memorySourceCatalog`,
+`guestMemorySourceReliability`, `guestMemoryObservation`, and the VM no-status
+builder treat `"truenas"` identically to `"agent"` for cache-aware trust and
+ARC splitting while preserving `"truenas"` provenance. Automatic API-only
+TrueNAS matching keeps connection-scoped TrueNAS identities untouched (#1573,
+#1575): installed Pulse Agents and explicit manual links always take
+precedence, operator pair exclusions (`IsPairExcluded`) block matching, PVE
+node collisions and LXC containers are skipped, IP contradictions reject wrong
+matches, and multiple TrueNAS systems contending for one VM (including when one
+is stale) or ambiguous same-named VMs without a unique configured IP fail
+closed. `TestIssue4340APIOnlyTrueNASVMUnlinkedSuppliesARCExcludedMemory`,
+`TestIssue4340APIOnlyTrueNASVMManualLinkAndNoStatusPath`, and
+`TestIssue4340DRCloneSeparationAndSafetyGuards` verify these boundaries.
 Guest-agent fallback
 caches must key on `(instance, node, vmid)` instead of raw `node/vmid`, so
 separate Proxmox instances cannot leak stale or foreign memory evidence into
