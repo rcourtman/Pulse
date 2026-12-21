@@ -51,7 +51,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         names = [step.get("name") for step in self.steps]
         ordered = [
             "Install frontend dependencies",
-            "Type-check frontend",
+            "Run frontend format, lint, audits, and type-check",
             "Build frontend bundle (with embed copy)",
             "Check frontend bundle size budget",
             "Bind the validated frontend embed",
@@ -66,7 +66,6 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
 
     def test_admission_keeps_real_embed_build_and_unchanged_commands(self):
         commands = {
-            "Type-check frontend": "npm run type-check",
             "Build frontend bundle (with embed copy)": "make frontend",
             "Check frontend bundle size budget": "npm run check:bundlesize",
         }
@@ -403,14 +402,14 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                 self.assertNotEqual(self.verdict(HELP_RESULT=result, HELP_COMPLETED=completed).returncode, 0)
 
     def test_frontend_static_checks_run_concurrently_and_fail_closed(self):
-        step = self.step("Run frontend format, lint, and audits")
+        step = self.step("Run frontend format, lint, audits, and type-check")
         names = [s.get("name") for s in self.steps]
         self.assertLess(names.index("Install frontend dependencies"), names.index(step["name"]))
-        self.assertLess(names.index(step["name"]), names.index("Type-check frontend"))
+        self.assertLess(names.index(step["name"]), names.index("Build frontend bundle (with embed copy)"))
         self.assertEqual(step["working-directory"], "frontend-modern")
         self.assertNotIn("if", step)
         self.assertNotIn("continue-on-error", step)
-        checks = ("format:check", "lint", "lint:headers", "lint:cpd")
+        checks = ("format:check", "lint", "lint:headers", "lint:cpd", "type-check")
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / "bin"
             bin_dir.mkdir()

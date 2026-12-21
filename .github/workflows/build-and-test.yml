@@ -467,10 +467,10 @@ jobs:
       # Whole-tree, not staged-only: the pre-commit formatter only ever sees
       # staged files, so drift in untouched files is invisible to it. This is
       # the backstop that keeps `make format` a no-op on a clean tree.
-      # All four static checks are read-only; run them concurrently on the
+      # All five static checks are read-only; run them concurrently on the
       # 4-vCPU runner while preserving deterministic output and fail-closed
       # exit handling.
-      - name: Run frontend format, lint, and audits
+      - name: Run frontend format, lint, audits, and type-check
         working-directory: frontend-modern
         run: |
           set -euo pipefail
@@ -481,6 +481,7 @@ jobs:
             "lint"
             "lint:headers"
             "lint:cpd"
+            "type-check"
           )
           pids=()
           for check in "${checks[@]}"; do
@@ -501,10 +502,6 @@ jobs:
             fi
           done
           exit "$failed"
-
-      - name: Type-check frontend
-        working-directory: frontend-modern
-        run: npm run type-check
 
       # Reject an unshippable bundle before the whole-tree unit suite. On
       # PR2624 that suite took 8m45s before the size gate rejected the bundle.
