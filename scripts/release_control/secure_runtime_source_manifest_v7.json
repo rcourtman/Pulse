@@ -71,6 +71,7 @@
     "internal/config",
     "internal/dockeragent",
     "internal/featurerelease",
+    "internal/gluetunprobe",
     "internal/hostagent",
     "internal/operationreceipt",
     "internal/securityutil",

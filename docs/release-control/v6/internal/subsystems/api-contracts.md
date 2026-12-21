@@ -2205,6 +2205,16 @@ images. Require per-member observations for completion and restoration.
 Keep group confirmation agent-attested even with a provider observer.
 See `TestDockerNetworkUpdateReview` and `TestDockerNetworkUpdateEvidence`.
 
+### Independent Docker group rollback
+
+An optional network flag binds a read-only observation to the entire
+Docker group. Ordinary requests omit it and retain their original digest.
+On live or recovered receipts, match the observed group to the bound
+review before confirming rollback. A missing or mismatched client, a
+provider-only response or a change of restart policy leaves independent
+verification inconclusive. `TestDockerNetworkRollbackObservation` covers
+the group comparison and evidence source.
+
 ### Independent Docker update readback
 
 `dockerContainerUpdateExecutionResult` must not promote replacement-ID equality

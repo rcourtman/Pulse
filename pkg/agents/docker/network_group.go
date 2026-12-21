@@ -15,8 +15,10 @@ import (
 
 const NetworkJournal = "docker-network-update.json"
 
-const GluetunRuntime = "pulse-gluetun-v1"
-const GluetunRuntimePath = "/usr/local/sbin/pulse-gluetun-runtime"
+// v1 checked cached health only. Require explicit host enrollment in the
+// version that also proves a live path through the shared network.
+const GluetunRuntime = "pulse-gluetun-v2"
+const GluetunRuntimePath = "/usr/local/sbin/pulse-gluetun-runtime-v2"
 const GluetunStartRefusal = "client start refused: no healthy Gluetun in the client network namespace"
 
 // VPNStart is reported only for a client whose last start the runtime refused.
@@ -107,7 +109,16 @@ func (g *NetworkGroup) Review() []map[string]any {
 }
 
 func (g *NetworkGroup) Valid(id string) bool {
-	if !featurerelease.DockerNetworkUpdate() || g == nil || len(g.Members) < 2 || len(g.Members) > 16 || g.Members[0].ID != id || !g.Members[0].Running || g.Members[0].Target == "" {
+	return g.validMembers(id) && g.Members[0].Target != ""
+}
+
+// ValidObservation describes the running daemon, never an upgrade request.
+func (g *NetworkGroup) ValidObservation(id string) bool {
+	return g.validMembers(id) && !slices.ContainsFunc(g.Members, func(m NetworkMember) bool { return m.Target != "" })
+}
+
+func (g *NetworkGroup) validMembers(id string) bool {
+	if !featurerelease.DockerNetworkUpdate() || g == nil || len(g.Members) < 2 || len(g.Members) > 16 || g.Members[0].ID != id || !g.Members[0].Running {
 		return false
 	}
 	ids, names := map[string]bool{}, map[string]bool{}

@@ -4937,6 +4937,8 @@ Packaged feature availability comes from the embedded `frontend-modern/src/utils
 
 The native and container builds use the same Go registry beside the JSON list. Secure runtime qualification binds both files and the release policy package without scanning frontend build output or dependencies.
 
+The rootful, rootless and v7 agent source manifests include the Linux tunnel probe and its disabled release implementation. Changing either source invalidates qualification evidence.
+
 The offline APT replay pins `github.com/knqyf263/go-deb-version` for
 Debian version ordering without invoking dpkg. Build the replay only
 outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./cmd/pulse-agent`

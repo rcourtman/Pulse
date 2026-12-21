@@ -11,7 +11,6 @@ import (
 	"time"
 
 	ct "github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/client"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -30,10 +29,6 @@ type networkTransaction struct {
 	providerStarted string
 	readback        []agentexec.DockerNetworkReadback
 	mutated         bool
-}
-
-type policyUpdater interface {
-	ContainerUpdate(context.Context, string, client.ContainerUpdateOptions) (client.ContainerUpdateResult, error)
 }
 
 func (a *Agent) prepareNetworkSlot(ctx context.Context, in ct.InspectResponse, m docker.NetworkMember, upgrade bool) (networkSlot, error) {
@@ -99,8 +94,8 @@ func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerCont
 	if err != nil {
 		return result, err
 	}
-	if _, ok := a.docker.(policyUpdater); !ok || stateDir == "" {
-		return result, errors.New("safe group update storage or restart controls unavailable")
+	if stateDir == "" {
+		return result, errors.New("safe group update storage unavailable")
 	}
 	tx := networkTransaction{agent: a}
 	for i, m := range req.Network.Group.Members {
@@ -140,7 +135,14 @@ func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerCont
 		}
 		result.Error = err.Error()
 		result.RollbackAttempted = true
-		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+		recoveryBudget := 5 * time.Minute
+		for _, in := range before {
+			if in.State.Running && slowByparrStart(in.Config) {
+				recoveryBudget += 15 * time.Minute
+				break
+			}
+		}
+		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), recoveryBudget)
 		defer cancel()
 		if restoreErr := tx.restore(recovery); restoreErr != nil {
 			keep = true
@@ -244,7 +246,7 @@ func (tx *networkTransaction) replace(ctx context.Context) error {
 		if err := tx.record("policy", s.replacement); err != nil {
 			return errors.New("cannot record restart policy change")
 		}
-		if _, err := d.(policyUpdater).ContainerUpdate(ctx, s.replacement, client.ContainerUpdateOptions{RestartPolicy: &s.policy}); err != nil {
+		if err := d.SetContainerRestartPolicy(ctx, s.replacement, s.policy); err != nil {
 			return fmt.Errorf("failed to restore restart policy for %s", s.member.Name)
 		}
 	}
@@ -319,7 +321,7 @@ func (tx *networkTransaction) observe(ctx context.Context, i int, original bool)
 		return seen, err
 	}
 	m := tx.slots[i].member
-	if in.State.Running != m.Running || m.Running && (i == 0 && in.State.Health == nil || in.State.Health != nil && in.State.Health.Status != ct.Healthy) {
+	if in.State.Running != m.Running || m.Running && (i == 0 && in.State.Health == nil || !networkReady(in)) {
 		return seen, fmt.Errorf("%s is not ready", m.Name)
 	}
 	seen.OriginalID = m.ID
@@ -335,6 +337,17 @@ func (tx *networkTransaction) observe(ctx context.Context, i int, original bool)
 	return seen, nil
 }
 
+func (tx *networkTransaction) checkTunnel(ctx context.Context, original bool, clients ...int) error {
+	root, err := tx.inspect(ctx, 0, original)
+	if err != nil {
+		return err
+	}
+	if !tx.agent.liveTunnel(ctx, root, clients...) {
+		return errors.New("could not confirm traffic through the VPN")
+	}
+	return nil
+}
+
 func (tx *networkTransaction) activate(ctx context.Context, i int, original bool) error {
 	in, err := tx.inspect(ctx, i, original)
 	if err != nil {
@@ -345,7 +358,7 @@ func (tx *networkTransaction) activate(ctx context.Context, i int, original bool
 		return tx.ready(ctx, i, original)
 	}
 	if i != 0 {
-		if err := tx.ready(ctx, 0, original); err != nil {
+		if err := tx.checkTunnel(ctx, original); err != nil {
 			return err
 		}
 	}
@@ -357,9 +370,21 @@ func (tx *networkTransaction) activate(ctx context.Context, i int, original bool
 			return fmt.Errorf("could not start %s", m.Name)
 		}
 	}
-	wait, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	wait, cancel := context.WithTimeout(ctx, readinessTimeout(in))
 	defer cancel()
+	nextProbe := time.Now().Add(15 * time.Second)
 	for {
+		if i != 0 {
+			if err := tx.ready(wait, 0, original); err != nil {
+				return err
+			}
+			if !time.Now().Before(nextProbe) {
+				if err := tx.checkTunnel(wait, original); err != nil {
+					return err
+				}
+				nextProbe = time.Now().Add(15 * time.Second)
+			}
+		}
 		now, err := tx.inspect(wait, i, original)
 		if err != nil {
 			return err
@@ -387,7 +412,7 @@ func (tx *networkTransaction) verify(ctx context.Context, original bool) error {
 			return err
 		}
 	}
-	return nil
+	return tx.checkTunnel(ctx, original)
 }
 
 func (tx *networkTransaction) stop(ctx context.Context, id string) bool {
@@ -467,6 +492,7 @@ func (tx *networkTransaction) stableReadback(ctx context.Context, original bool)
 		return errors.New("Gluetun startup runtime changed")
 	}
 	var results []agentexec.DockerNetworkReadback
+	var clients []int
 	for i := range tx.slots {
 		seen, err := tx.observe(ctx, i, original)
 		if err != nil {
@@ -479,9 +505,12 @@ func (tx *networkTransaction) stableReadback(ctx context.Context, original bool)
 		if in.HostConfig.RestartPolicy != tx.slots[i].policy {
 			return fmt.Errorf("restart policy changed for %s", tx.slots[i].member.Name)
 		}
+		if i > 0 && seen.Running {
+			clients = append(clients, in.State.Pid)
+		}
 		results = append(results, seen)
 	}
-	if err := tx.ready(ctx, 0, original); err != nil {
+	if err := tx.checkTunnel(ctx, original, clients...); err != nil {
 		return err
 	}
 	tx.readback = results

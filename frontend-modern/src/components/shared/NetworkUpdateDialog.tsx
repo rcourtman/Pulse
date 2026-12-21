@@ -1,4 +1,4 @@
-import { NetworkImageDetails } from './NetworkImageDetails';
+import { NetworkImageDetails, networkUpdateDowntime } from './NetworkImageDetails';
 import { For, Show, createSignal, type Component } from 'solid-js';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
@@ -36,10 +36,7 @@ const NetworkUpdateDialog: Component<{
       <header class="border-b border-border px-5 py-4">
         <p class="break-words text-xs text-muted">{props.host}</p>
         <h2 class="text-lg font-semibold">Update together</h2>
-        <p class="mt-1 text-sm">
-          Running apps will be offline until {props.group.members[0].name} passes its VPN health
-          check. Stopped apps stay stopped.
-        </p>
+        <p class="mt-1 text-sm">{networkUpdateDowntime}</p>
       </header>
       <div class="min-h-0 overflow-y-auto px-5 py-2 text-sm">
         <ul class="divide-y divide-border">

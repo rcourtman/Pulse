@@ -53,8 +53,16 @@ type agentDockerContainerPostconditionObserver struct {
 }
 
 func (o agentDockerContainerPostconditionObserver) ObserveDockerContainer(ctx context.Context, actionID, agentID, runtime, containerID string) (dockerContainerPostconditionObservation, error) {
+	return o.observe(ctx, actionID, agentID, runtime, containerID, false)
+}
+
+func (o agentDockerContainerPostconditionObserver) ObserveDockerNetwork(ctx context.Context, actionID, agentID, id string) (dockerContainerPostconditionObservation, error) {
+	return o.observe(ctx, actionID, agentID, "docker", id, true)
+}
+
+func (o agentDockerContainerPostconditionObserver) observe(ctx context.Context, actionID, agentID, runtime, containerID string, network bool) (dockerContainerPostconditionObservation, error) {
 	result, err := o.commander.ObserveDockerContainer(agentCommandContext(ctx), agentID, agentexec.DockerContainerObservationPayload{
-		ActionID: actionID, Runtime: runtime, ContainerID: containerID,
+		ActionID: actionID, Runtime: runtime, ContainerID: containerID, Network: network,
 	})
 	if err != nil {
 		return dockerContainerPostconditionObservation{}, err
@@ -267,18 +275,7 @@ func (e dockerContainerActionExecutor) executeDockerContainerUpdate(ctx context.
 	if err := agentexec.ValidateDockerContainerUpdateResultForRequest(req, *result); err != nil {
 		return nil, fmt.Errorf("invalid docker container update agent result: %w", err)
 	}
-	var independent *dockerContainerPostconditionObservation
-	if e.observer != nil {
-		if result.MutationCompleted && result.NewContainerID != "" {
-			if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, agentID, runtime, result.NewContainerID); observeErr == nil {
-				independent = &observation
-			}
-		} else if !result.MutationCompleted && result.RollbackAttempted && result.ContainerID != "" {
-			if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, agentID, runtime, result.ContainerID); observeErr == nil {
-				independent = &observation
-			}
-		}
-	}
+	independent := e.observeUpdate(ctx, record.ID, agentID, runtime, *result)
 	return dockerContainerUpdateExecutionResult(record.Request.ResourceID, agentID, *result, independent, receivedAt)
 }
 
@@ -308,6 +305,9 @@ func dockerContainerUpdateRequest(attemptID, actionID, runtime string, resource 
 		if err != nil || review != expected {
 			return req, fmt.Errorf("review every member of the VPN group")
 		}
+		// Leave time for a cold client to reach its next scheduled Docker
+		// health check. The per-member readiness deadlines still apply.
+		req.Timeout = int((25 * time.Minute).Seconds())
 		req.ExpectedImageDigest = group.Members[0].ImageID
 		req.Network = &docker.NetworkChange{Group: *group.Clone(), UpgradeClients: selected}
 		if !req.Network.Valid(req.ContainerID) {
@@ -358,18 +358,7 @@ func (e dockerContainerActionExecutor) ReconcileActionDispatch(ctx context.Conte
 		if err != nil {
 			return nil, unified.ActionDispatchReceipt{}, false, err
 		}
-		var independent *dockerContainerPostconditionObservation
-		if e.observer != nil {
-			if result.MutationCompleted && result.NewContainerID != "" {
-				if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result.NewContainerID); observeErr == nil {
-					independent = &observation
-				}
-			} else if !result.MutationCompleted && result.RollbackAttempted && result.ContainerID != "" {
-				if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result.ContainerID); observeErr == nil {
-					independent = &observation
-				}
-			}
-		}
+		independent := e.observeUpdate(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result)
 		execution, err := dockerContainerUpdateExecutionResult(record.Request.ResourceID, attempt.AgentID, result, independent, receivedAt)
 		if err != nil {
 			return nil, unified.ActionDispatchReceipt{}, false, err

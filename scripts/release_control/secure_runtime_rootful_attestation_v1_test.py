@@ -603,6 +603,23 @@ if module.MAX_RECEIPT_BYTES <= 0:
         self.assertIn("pkg/cloudauth", manifest["recursive_roots"])
         self.assertIn("pkg/netutil", manifest["recursive_roots"])
 
+    def test_agent_manifests_bind_tunnel_probe_and_release_stub(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        for filename in (
+            "secure_runtime_rootful_source_manifest_v1.json",
+            "secure_runtime_rootless_source_manifest_v1.json",
+            "secure_runtime_source_manifest_v7.json",
+        ):
+            with self.subTest(manifest=filename):
+                manifest = json.loads(Path(__file__).with_name(filename).read_text(encoding="utf-8"))
+                self.assertIn("internal/gluetunprobe", manifest["recursive_roots"])
+        _, source_hashes = attester.load_source_manifest(
+            repo_root, repo_root / attester.SOURCE_MANIFEST_PATH,
+        )
+        for relative in ("internal/gluetunprobe/probe_linux.go", "internal/gluetunprobe/probe_other.go"):
+            with self.subTest(source=relative):
+                self.assertEqual(source_hashes.get(relative), sha((repo_root / relative).read_bytes()))
+
     def test_manifest_reader_hashes_feature_policy_and_embedded_registry(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         _, source_hashes = attester.load_source_manifest(

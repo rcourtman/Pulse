@@ -8,6 +8,7 @@ import { Login } from './components/Login';
 import { logger } from './utils/logger';
 import { UpdateBanner } from './components/UpdateBanner';
 import { SkipToContentLink } from './components/shared/SkipToContentLink';
+import { ContainerUpdateReviewProvider } from './components/shared/ContainerUpdateReviewProvider';
 import { WhatsNewCard } from './components/WhatsNewCard';
 import { DemoBanner } from './components/DemoBanner';
 import { CommercialMigrationBanner } from './components/CommercialMigrationBanner';
@@ -596,7 +597,11 @@ function App() {
                               showOrgSwitcher={runtime.showOrgSwitcher}
                               onSwitchOrg={runtime.handleOrgSwitch}
                             >
-                              <RouteErrorBoundary>{props.children}</RouteErrorBoundary>
+                              <RouteErrorBoundary>
+                                <ContainerUpdateReviewProvider>
+                                  {props.children}
+                                </ContainerUpdateReviewProvider>
+                              </RouteErrorBoundary>
                             </AppLayout>
                           </div>
                         </div>

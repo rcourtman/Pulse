@@ -10142,6 +10142,23 @@ decision and every recorded outcome are read and rendered as before, and no
 resource or action identity changes (`ActionReviewDialog.test.tsx`,
 `Actions.requestOwnership.test.tsx`).
 
+### Independent rollback evidence
+
+For a coordinated container rollback, ask Docker to enumerate the
+provider and all direct clients again, including stopped clients. Bind
+this scope to the observation request. Confirm restoration only when the
+fresh observation agrees with the reviewed identities, images, running
+states, policies and startup runtimes. A provider-only report leaves the
+group unverified. Receipt recovery uses the same check as live dispatch.
+
+### An execution request can outlive the selected resource
+
+While execution is outstanding, the dialog says "Waiting for result"
+and disables repeat submission. A receipt still pending at the server
+uses its own status. The audit supplies the final outcome, including
+any gap in verification. Losing an inventory row never settles the action.
+`ActionReviewDialog.test.tsx` checks the transition into receipt waiting.
+
 ### Action review notices say what happened
 
 After Approve on an action that does not collapse to one confirmation, the

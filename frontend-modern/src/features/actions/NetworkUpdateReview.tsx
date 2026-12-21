@@ -1,5 +1,9 @@
 import { For } from 'solid-js';
-import { NetworkImageDetails, type Member } from '@/components/shared/NetworkImageDetails';
+import {
+  NetworkImageDetails,
+  networkUpdateDowntime,
+  type Member,
+} from '@/components/shared/NetworkImageDetails';
 
 type ReviewMember = Required<Member>;
 
@@ -42,7 +46,7 @@ export function renderNetworkReview(params: Record<string, unknown>) {
   return (
     <section class="space-y-1 rounded-md border border-border bg-surface-alt p-3 text-sm">
       <h3 class="font-semibold">Update together</h3>
-      <p>Running apps will be offline while the VPN restarts. Stopped apps stay stopped.</p>
+      <p>{networkUpdateDowntime}</p>
       <For each={members}>
         {(m, i) => {
           const upgrade = () => i() === 0 || selected.includes(m.name);

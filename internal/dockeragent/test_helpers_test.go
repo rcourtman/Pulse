@@ -20,6 +20,7 @@ import (
 )
 
 type fakeDockerClient struct {
+	gluetunPathFn             func(context.Context, int, ...int) bool
 	daemonHost                string
 	infoFunc                  func(ctx context.Context) (systemtypes.Info, error)
 	containerListFunc         func(ctx context.Context, opts dockerContainerListOptions) ([]containertypes.Summary, error)
@@ -30,6 +31,7 @@ type fakeDockerClient struct {
 	imagePullFn               func(ctx context.Context, ref string, opts dockerImagePullOptions) (io.ReadCloser, error)
 	containerStopFn           func(ctx context.Context, id string, opts dockerContainerStopOptions) error
 	containerRestartFn        func(ctx context.Context, id string, opts dockerContainerRestartOptions) error
+	setRestartPolicyFn        func(ctx context.Context, id string, policy containertypes.RestartPolicy) error
 	containerRenameFn         func(ctx context.Context, id, newName string) error
 	containerCreateFn         func(ctx context.Context, config *containertypes.Config, hostConfig *containertypes.HostConfig, networkingConfig *network.NetworkingConfig, platform *v1.Platform, containerName string) (containertypes.CreateResponse, error)
 	networkConnectFn          func(ctx context.Context, netName, containerID string, endpoint *network.EndpointSettings) error
@@ -46,6 +48,10 @@ type fakeDockerClient struct {
 	configListFn              func(ctx context.Context, opts dockerConfigListOptions) ([]swarmtypes.Config, error)
 	imageInspectWithRawFn     func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error)
 	closeFn                   func() error
+}
+
+func (f *fakeDockerClient) CheckGluetunPath(ctx context.Context, pid int, clients ...int) bool {
+	return f.gluetunPathFn != nil && f.gluetunPathFn(ctx, pid, clients...)
 }
 
 func (f *fakeDockerClient) Info(ctx context.Context) (systemtypes.Info, error) {
@@ -113,6 +119,13 @@ func (f *fakeDockerClient) ContainerRestart(ctx context.Context, id string, opts
 		return errors.New("unexpected ContainerRestart call")
 	}
 	return f.containerRestartFn(ctx, id, opts)
+}
+
+func (f *fakeDockerClient) SetContainerRestartPolicy(ctx context.Context, id string, policy containertypes.RestartPolicy) error {
+	if f.setRestartPolicyFn == nil {
+		return errors.New("unexpected SetContainerRestartPolicy call")
+	}
+	return f.setRestartPolicyFn(ctx, id, policy)
 }
 
 func (f *fakeDockerClient) ContainerRename(ctx context.Context, id, newName string) error {

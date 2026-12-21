@@ -2860,6 +2860,11 @@ the page or the local permission instructions cannot trigger a refresh on
 a monitored machine, run package commands or change backup and recovery
 settings. The development switch does not grant agent permissions.
 
+Keeping the action review open through a container replacement preserves
+access to its receipt. An agent report that the original containers were
+restored does not establish independent verification or recovery of data
+written to a mounted volume.
+
 Diagnostic source-build identity is not a recovery checkpoint or a schema
 transition. A build-injected test version retains the current data and config
 while the version API disables release-update and agent-target suggestions.

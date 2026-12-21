@@ -3121,6 +3121,30 @@ create configuration, environment values or credentials cross this boundary.
 Retain only public review facts, identifiers and configuration hashes in
 local recovery records. Do not replay interrupted changes.
 
+### VPN readiness uses an administrator-selected TLS peer
+
+Only the Linux development build can probe a tunnel. The host administrator
+chooses the destination in a bounded regular file owned by root, with no
+symlinks or group or world write access. No remote action, container label
+or environment setting selects the target. The peer sees the connection
+and TLS server name. The probe sends no HTTP request or credentials.
+
+Pin the provider's network namespace, reject the host namespace and check
+each supplied client PID against it before and after probing. Enter on a
+dedicated OS thread that exits locked. Bind a fresh IPv4 socket to the
+active point-to-point `tun0` interface, with no proxy or DNS lookup. Require
+a verified TLS handshake within three seconds. This proves a working path
+to that peer at that instant. It does not verify a public exit address,
+other routes, DNS privacy or continuous isolation after startup.
+
+### Docker group observation stays on the connected daemon
+
+The unified agent passes an immutable provider ID to its active Docker
+module. Inspection reconstructs membership locally. It does not accept
+a command, read a caller-selected file, run the health probe or start
+containers. Health output and create configuration stay local. A missing
+module or unsupported observer cannot confirm recovery.
+
 ### Docker update preflight remains read-only across the unified-agent bridge
 
 The `pulse-agent` late-bound Docker updater delegates the typed, read-only

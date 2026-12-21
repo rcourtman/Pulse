@@ -24,7 +24,7 @@ func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, 
 	h, s, l := in.HostConfig, in.State, in.Config.Labels
 	if l["net.unraid.docker.managed"] != "dockerman" || l["com.docker.compose.service"] != "" || l["io.podman.compose.project"] != "" || l["com.docker.compose.project"] != "" || l["com.docker.swarm.service.id"] != "" ||
 		h.Privileged || h.AutoRemove || len(anonymousVolumeDestinations(in)) != 0 || !slices.Contains([]string{"no", "", "unless-stopped"}, string(h.RestartPolicy.Name)) ||
-		s.Paused || s.Dead || s.Restarting || (!s.Running && s.Status != "exited" && s.Status != "created") || (s.Running && s.Health != nil && s.Health.Status != ct.Healthy) {
+		s.Paused || s.Dead || s.Restarting || (!s.Running && s.Status != "exited" && s.Status != "created") || (s.Running && !networkReady(in)) {
 		return m, errors.New("unsupported owner, restart policy, storage or container state")
 	}
 	if h.NetworkMode.IsContainer() {
@@ -88,7 +88,26 @@ func (a *Agent) vpnStart(ctx context.Context, in ct.InspectResponse) docker.VPNS
 	if _, err := networkMember(root, ""); err != nil {
 		return docker.VPNUnavailable
 	}
+	if !a.liveTunnel(probe, root) {
+		return docker.VPNWaiting
+	}
 	return docker.VPNReady
+}
+
+// Re-read after the handshake. A healthy replacement with the same
+// name or a restarted process cannot inherit evidence from the old VPN.
+func (a *Agent) liveTunnel(ctx context.Context, root ct.InspectResponse, clients ...int) bool {
+	s := root.State
+	if s == nil || !s.Running || s.Paused || s.Dead || s.Restarting || s.Health == nil || s.Health.Status != ct.Healthy || !docker.GluetunProvider(root) ||
+		!a.docker.CheckGluetunPath(ctx, s.Pid, clients...) {
+		return false
+	}
+	again, err := a.docker.ContainerInspect(ctx, root.ID)
+	if err != nil || again.ID != root.ID || again.Name != root.Name || !docker.GluetunProvider(again) || again.State == nil || ctx.Err() != nil {
+		return false
+	}
+	current := again.State
+	return current.Pid == s.Pid && current.StartedAt == s.StartedAt && current.Running && !current.Paused && !current.Restarting && !current.Dead && current.Health != nil && current.Health.Status == ct.Healthy
 }
 
 func (a *Agent) projectNetworkGroups(ctx context.Context, rows []docker.Container) {
@@ -161,7 +180,11 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 				return nil, nil, errors.New("unsupported shared network relationship")
 			}
 		}
-		digest, ok := target(in.ID)
+		var digest string
+		ok := true
+		if target != nil {
+			digest, ok = target(in.ID)
+		}
 		if !ok || in.ID != ids[n] || in.Name != "/"+n || strings.Contains(n, backupContainerMarker) {
 			return nil, nil, errors.New("network membership changed")
 		}
@@ -173,13 +196,49 @@ func (a *Agent) inspectNetworkGroup(ctx context.Context, id string, target func(
 		inspections = append(inspections, in)
 	}
 	group.Revision = group.Fingerprint()
-	if !group.Valid(id) {
+	if target == nil && !group.ValidObservation(id) || target != nil && !group.Valid(id) {
 		return nil, nil, errors.New("invalid VPN group")
 	}
 	if group.Members[1].StartupRuntime != "" && !a.gluetunRuntimeAvailable(ctx) {
 		return nil, nil, errors.New("Gluetun startup runtime unavailable")
 	}
+	var clients []int
+	for _, in := range inspections[1:] {
+		if in.State.Running {
+			clients = append(clients, in.State.Pid)
+		}
+	}
+	if !a.liveTunnel(ctx, root, clients...) {
+		return nil, nil, errors.New("cannot verify traffic through the shared VPN tunnel")
+	}
 	return group, inspections, nil
+}
+
+// InspectDockerNetwork reconstructs the complete live inventory without
+// consulting the transaction, its journal, or the expected member list.
+func (a *Agent) InspectDockerNetwork(ctx context.Context, id string) (agentexec.DockerContainerObservationSnapshot, error) {
+	var snapshot agentexec.DockerContainerObservationSnapshot
+	first, _, err := a.inspectNetworkGroup(ctx, id, nil)
+	if err != nil {
+		return snapshot, err
+	}
+	group, inspected, err := a.inspectNetworkGroup(ctx, id, nil)
+	if err != nil || group.Revision != first.Revision {
+		return snapshot, errors.New("network group changed during observation")
+	}
+	started, err := time.Parse(time.RFC3339Nano, inspected[0].State.StartedAt)
+	if err != nil {
+		return snapshot, errors.New("cannot verify VPN start time")
+	}
+	root, err := a.InspectDockerContainerLifecycle(ctx, "docker", id)
+	if err != nil || root.StartedAt.IsZero() || !root.StartedAt.Equal(started) ||
+		!root.Running || root.State != "running" || root.Health != agentexec.DockerContainerHealthHealthy {
+		return snapshot, errors.New("VPN changed during observation")
+	}
+	return agentexec.DockerContainerObservationSnapshot{
+		ContainerID: id, State: root.State, Running: root.Running, Health: root.Health,
+		StartedAt: root.StartedAt, RestartCount: root.RestartCount, ObservedAt: root.ObservedAt, Network: group,
+	}, nil
 }
 
 func (a *Agent) reviewedGroup(ctx context.Context, req agentexec.DockerContainerUpdatePayload) ([]ct.InspectResponse, error) {

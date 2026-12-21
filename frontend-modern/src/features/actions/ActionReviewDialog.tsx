@@ -1,6 +1,8 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import {
   Show,
+  Suspense,
+  lazy,
   createResource,
   createEffect,
   createMemo,
@@ -14,7 +16,6 @@ import { ResourceActionsAPI } from '@/api/resourceActions';
 import { SecurityAPI } from '@/api/security';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
-import { FormTextarea } from '@/components/shared/FormTextarea';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -29,6 +30,8 @@ import {
   getActionResourcePresentation,
 } from './actionPresentation';
 import { getAPTActionPresentation } from './aptActionPresentation';
+
+const ActionAuditRecovery = lazy(() => import('./ActionAuditRecovery'));
 
 // The server's bounded reconciliation window is one hour. This is only a
 // presentation threshold: the server remains the authority for every write.
@@ -52,6 +55,7 @@ export const ActionReviewDialog: Component<{
   detail: ActionDetailResponse | null;
   onClose: () => void;
   onChanged?: (detail: ActionDetailResponse) => void | Promise<void>;
+  returnFocus?: () => HTMLElement | undefined;
   /**
    * Link the resource the action acts on. Only a host that keeps the review
    * in the address (the Actions page's `?action=`) should ask: leaving for
@@ -60,7 +64,8 @@ export const ActionReviewDialog: Component<{
    */
   showResourceLink?: boolean;
 }> = (props) => {
-  const [busy, setBusy] = createSignal(false);
+  const [pending, setPending] = createSignal<'review' | 'execution'>();
+  const busy = () => pending() !== undefined;
   const [error, setError] = createSignal('');
   const [receiptWaitingNote, setReceiptWaitingNote] = createSignal('');
   const [receiptRefreshError, setReceiptRefreshError] = createSignal('');
@@ -303,7 +308,7 @@ export const ActionReviewDialog: Component<{
   const refreshReceipt = async () => {
     const actionId = audit()?.id;
     if (!actionId || !receiptWaiting() || busy()) return;
-    setBusy(true);
+    setPending('review');
     setReceiptRefreshError('');
     try {
       const latest = await ResourceActionsAPI.getAction(actionId);
@@ -311,14 +316,14 @@ export const ActionReviewDialog: Component<{
     } catch {
       setReceiptRefreshError('Could not re-read this action. No new action was sent.');
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
   const decide = async (outcome: 'approved' | 'rejected') => {
     const action = audit();
     if (!action || busy()) return;
-    setBusy(true);
+    setPending('review');
     setError('');
     try {
       await ResourceActionsAPI.decideAction(
@@ -337,14 +342,14 @@ export const ActionReviewDialog: Component<{
     } catch (cause) {
       setError(actionableErrorMessage(cause, 'The decision could not be recorded.'));
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
   const refreshPlan = async () => {
     const action = audit();
     if (!action || busy()) return;
-    setBusy(true);
+    setPending('review');
     setError('');
     try {
       const replacement = await ResourceActionsAPI.refreshAction(action.id, reviewedPlanHash());
@@ -358,72 +363,37 @@ export const ActionReviewDialog: Component<{
         /* preserve the refresh failure */
       }
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
-  const approveAndRun = async () => {
+  const execute = async (approve = false) => {
     const action = audit();
     if (!action || busy()) return;
-    setBusy(true);
+    setPending('execution');
     setError('');
     setReceiptWaitingNote('');
     try {
-      await ResourceActionsAPI.decideAction(
-        action.id,
-        'approved',
-        reviewedPlanHash(),
-        'Operator approved from Actions review.',
-      );
+      const hash = reviewedPlanHash();
+      if (approve) {
+        await ResourceActionsAPI.decideAction(
+          action.id,
+          'approved',
+          hash,
+          'Operator approved from Actions review.',
+        );
+      }
       await ResourceActionsAPI.executeAction(
         action.id,
-        reviewedPlanHash(),
+        hash,
         'Operator confirmed execution from Actions review.',
       );
       await refresh();
       notificationStore.success(
-        'Action approved and dispatched. Review the recorded outcome below.',
+        approve
+          ? 'Action approved and dispatched. Review the recorded outcome below.'
+          : 'Action sent. Its recorded outcome is below.',
       );
-    } catch (cause) {
-      let latest: ActionDetailResponse | undefined;
-      try {
-        latest = await ResourceActionsAPI.getAction(action.id);
-      } catch {
-        /* keep the actionable error; a refresh failure must not mask it */
-      }
-      if (latest?.audit.state === 'executing' && latest.attempt?.state === 'receipt_pending') {
-        setError('');
-        setReceiptWaitingNote(
-          'The request lost its connection before finishing, but Pulse already sent this action once. Checking automatically for the agent receipt.',
-        );
-      } else if (latest?.audit.result?.actionResultV2) {
-        setError('');
-        setReceiptWaitingNote('');
-      } else {
-        setError(actionableErrorMessage(cause, 'The action could not be approved and run.'));
-      }
-      if (latest) {
-        await props.onChanged?.(latest);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const execute = async () => {
-    const action = audit();
-    if (!action || busy()) return;
-    setBusy(true);
-    setError('');
-    setReceiptWaitingNote('');
-    try {
-      await ResourceActionsAPI.executeAction(
-        action.id,
-        reviewedPlanHash(),
-        'Operator confirmed execution from Actions review.',
-      );
-      await refresh();
-      notificationStore.success('Action sent. Its recorded outcome is below.');
     } catch (cause) {
       let latest: ActionDetailResponse | undefined;
       try {
@@ -440,13 +410,18 @@ export const ActionReviewDialog: Component<{
         setError('');
         setReceiptWaitingNote('');
       } else {
-        setError(actionableErrorMessage(cause, 'The action could not be run.'));
+        setError(
+          actionableErrorMessage(
+            cause,
+            approve ? 'The action could not be approved and run.' : 'The action could not be run.',
+          ),
+        );
       }
       if (latest) {
         await props.onChanged?.(latest);
       }
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
@@ -463,7 +438,7 @@ export const ActionReviewDialog: Component<{
     )
       return;
 
-    setBusy(true);
+    setPending('review');
     setError('');
     let recorded = false;
     try {
@@ -512,7 +487,7 @@ export const ActionReviewDialog: Component<{
         }
       }
     } finally {
-      setBusy(false);
+      setPending(undefined);
     }
   };
 
@@ -521,6 +496,7 @@ export const ActionReviewDialog: Component<{
       isOpen={Boolean(props.detail)}
       onClose={props.onClose}
       ariaLabelledBy="action-review-title"
+      returnFocus={props.returnFocus}
       panelClass="max-w-3xl"
     >
       <Show when={audit()}>
@@ -540,9 +516,13 @@ export const ActionReviewDialog: Component<{
                       receiptWaiting() ? 'warning' : getActionAuditStatePresentation(record()).tone
                     }
                   >
-                    {receiptWaiting()
-                      ? 'Receipt pending'
-                      : getActionAuditStatePresentation(record()).label}
+                    <span role="status">
+                      {receiptWaiting()
+                        ? 'Receipt pending'
+                        : pending() === 'execution'
+                          ? 'Waiting for result'
+                          : getActionAuditStatePresentation(record()).label}
+                    </span>
                   </MetadataBadge>
                 </div>
                 <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -636,76 +616,18 @@ export const ActionReviewDialog: Component<{
                 detail={props.detail ?? undefined}
               />
               <Show when={canOfferRecovery()}>
-                <section
-                  aria-labelledby="action-stuck-recovery-heading"
-                  data-testid="action-stuck-recovery"
-                  class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/40"
-                >
-                  <h3 id="action-stuck-recovery-heading" class="font-semibold">
-                    Receipt still missing
-                  </h3>
-                  <p class="mt-2">
-                    Pulse sent this action but cannot confirm what the agent did. Check the actual
-                    resource directly before any retry. For a container update, check the running
-                    container and image, not just this audit record.
-                  </p>
-                  <Show
-                    when={recoveryOpen()}
-                    fallback={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        class="mt-3"
-                        onClick={() => setRecoveryOpen(true)}
-                      >
-                        Close stuck audit record…
-                      </Button>
-                    }
-                  >
-                    <div class="mt-4 space-y-3 border-t border-amber-300 pt-4 dark:border-amber-800">
-                      <p>
-                        This only closes the Pulse audit with an <strong>inconclusive</strong>{' '}
-                        outcome. It does not cancel the agent operation, roll back the change, or
-                        prove that the operation failed.
-                      </p>
-                      <FormTextarea
-                        label="What did you verify directly?"
-                        help="Record the resource state you checked and why the receipt cannot be recovered. This becomes part of the audit."
-                        value={recoveryReason()}
-                        onInput={(event) => setRecoveryReason(event.currentTarget.value)}
-                        maxLength={500}
-                        rows={3}
-                      />
-                      <label class="flex cursor-pointer items-start gap-2">
-                        <input
-                          type="checkbox"
-                          class="mt-1 h-4 w-4"
-                          checked={recoveryConfirmed()}
-                          onChange={(event) => setRecoveryConfirmed(event.currentTarget.checked)}
-                        />
-                        <span>
-                          I checked the actual resource and understand the operation outcome remains
-                          unknown.
-                        </span>
-                      </label>
-                      <div class="flex flex-wrap gap-2">
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={
-                            busy() || !recoveryConfirmed() || recoveryReason().trim().length < 15
-                          }
-                          onClick={() => void closeStuckAudit()}
-                        >
-                          Close audit as inconclusive
-                        </Button>
-                        <Button size="sm" disabled={busy()} onClick={() => setRecoveryOpen(false)}>
-                          Keep waiting
-                        </Button>
-                      </div>
-                    </div>
-                  </Show>
-                </section>
+                <Suspense>
+                  <ActionAuditRecovery
+                    recoveryOpen={recoveryOpen}
+                    setRecoveryOpen={setRecoveryOpen}
+                    recoveryReason={recoveryReason}
+                    setRecoveryReason={setRecoveryReason}
+                    recoveryConfirmed={recoveryConfirmed}
+                    setRecoveryConfirmed={setRecoveryConfirmed}
+                    busy={busy}
+                    closeStuckAudit={closeStuckAudit}
+                  />
+                </Suspense>
               </Show>
               <Show when={invalidActionMessage()}>
                 <div
@@ -750,7 +672,7 @@ export const ActionReviewDialog: Component<{
                     </Button>
                   }
                 >
-                  <Button variant="primary" isLoading={busy()} onClick={() => void approveAndRun()}>
+                  <Button variant="primary" isLoading={busy()} onClick={() => void execute(true)}>
                     Approve and run
                   </Button>
                 </Show>

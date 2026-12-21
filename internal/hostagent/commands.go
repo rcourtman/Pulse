@@ -1128,7 +1128,16 @@ func (c *CommandClient) handleDockerContainerObservation(ctx context.Context, co
 		RequestID: payload.RequestID, ActionID: payload.ActionID, ProtocolVersion: payload.ProtocolVersion,
 		RequestDigest: payload.RequestDigest,
 	}
-	if !ok || observer == nil {
+	if payload.Network {
+		if network, supported := c.dockerLifecycle.(DockerNetworkObserver); !supported {
+			result.ReasonCode = agentexec.ActionRefusalCapabilityUnavailable
+		} else if snapshot, err := network.InspectDockerNetwork(observeCtx, payload.ContainerID); err != nil {
+			result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		} else {
+			result.Observed = true
+			result.Snapshot = snapshot
+		}
+	} else if !ok || observer == nil {
 		result.ReasonCode = agentexec.ActionRefusalCapabilityUnavailable
 	} else if snapshot, err := observer.Observe(observeCtx, payload.Runtime, payload.ContainerID); err != nil {
 		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable

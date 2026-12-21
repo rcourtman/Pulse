@@ -32,6 +32,27 @@ import (
 	"github.com/rs/zerolog"
 )
 
+type networkObservationFixture struct {
+	hostagent.DockerContainerLifecycleOperator
+}
+
+func (networkObservationFixture) InspectDockerNetwork(_ context.Context, id string) (agentexec.DockerContainerObservationSnapshot, error) {
+	return agentexec.DockerContainerObservationSnapshot{ContainerID: id}, nil
+}
+
+func TestDockerNetworkObservationBridge(t *testing.T) {
+	var bridge lateBoundDockerUpdater
+	id := strings.Repeat("a", 64)
+	if _, err := bridge.InspectDockerNetwork(t.Context(), id); err == nil {
+		t.Fatal("unbound Docker module claimed a group observation")
+	}
+	bridge.lifecycle = networkObservationFixture{}
+	got, err := bridge.InspectDockerNetwork(t.Context(), id)
+	if err != nil || got.ContainerID != id {
+		t.Fatalf("group observation lost the provider identity: %+v, %v", got, err)
+	}
+}
+
 func TestLoadConfigURLAdmissionDoesNotReadToken(t *testing.T) {
 	t.Cleanup(func() { securityutil.SetOperatorPlaintextHTTPConsent(false) })
 	for _, dryRun := range []bool{true, false} {

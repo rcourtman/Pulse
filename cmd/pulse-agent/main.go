@@ -1978,6 +1978,16 @@ func (b *lateBoundDockerUpdater) set(candidate any) {
 	b.mu.Unlock()
 }
 
+func (b *lateBoundDockerUpdater) InspectDockerNetwork(ctx context.Context, id string) (agentexec.DockerContainerObservationSnapshot, error) {
+	b.mu.RLock()
+	observer, ok := b.lifecycle.(hostagent.DockerNetworkObserver)
+	b.mu.RUnlock()
+	if !ok {
+		return agentexec.DockerContainerObservationSnapshot{}, fmt.Errorf("docker network observation is unavailable")
+	}
+	return observer.InspectDockerNetwork(ctx, id)
+}
+
 func (b *lateBoundDockerUpdater) InspectDockerContainerLifecycle(ctx context.Context, runtime, containerID string) (agentexec.DockerContainerLifecycleSnapshot, error) {
 	b.mu.RLock()
 	lifecycle := b.lifecycle

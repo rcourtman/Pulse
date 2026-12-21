@@ -793,10 +793,13 @@ describe('ActionReviewDialog trust gates', () => {
     ));
 
     fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(screen.getByText('Waiting for result')).toBeVisible();
+    expect(screen.queryByText('Ready to run')).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByTestId('action-receipt-waiting')).toBeVisible();
     });
+    expect(screen.queryByText('Waiting for result')).toBeNull();
     expect(screen.getByTestId('action-receipt-waiting-note')).toHaveTextContent(
       /Pulse already sent this action once\. Checking automatically/,
     );

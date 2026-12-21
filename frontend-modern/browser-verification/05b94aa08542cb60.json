@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "1107cbdc89ea8efbfaad9c5780e1d00ef6078fec",
+  "verified_at": "2026-12-21T22:27:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx",
+    "frontend-modern/src/components/shared/NetworkImageDetails.tsx",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/actions/ActionAuditRecovery.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "fa1bfc1ff3aacd014d5e661b87db6fb2c28699e07c1557e52d72c6fa53bba823",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "350677ef7cb4c5572177d77bd305aaf4d6ba318901e7b5305dbc5d2a8e57fa15",
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx": "14405933b8cf405149d18aad6be1a7613c5cd9d50109801b4f670c34b7a2a513",
+    "frontend-modern/src/components/shared/NetworkImageDetails.tsx": "bc3ab7ccf606f664a86b5c88d8cc1cf2b00f2b50eb4ae5d33d7445a9c126ff23",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx": "34d4467be560b56c598e7f6e54d269a9be84b87c4bdd2c76799e291c4a4f7605",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "8e01bb428cb312b4439bb0b376bec22d6a97af5bc34dc2a55239b1d46fae7ddd",
+    "frontend-modern/src/features/actions/ActionAuditRecovery.tsx": "d20c4398a8bff0838dec7c26278d441e51e7864041cace94bb0a3218c67922d1",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "3ffd1648ca624ee620cef4fbc1cd9a6fbd3cd9763928145eea8b24b45a85b2c3",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx": "3bebae2644ae3c69331964abb8587ab0ff20d5e83f7d354df515065035e471fe"
+  },
+  "routes": [
+    "/docker/overview",
+    "/actions?action=<id>"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Signed-in development overview with one host and four real containers, group selection, reviewed downtime, optional client image, approval, execution, failure, independent recovery and success.",
+    "A replacement removed its provider row while the review stayed open. Both outcomes survived reloading action history. An intercepted receipt-pending detail exercised delayed audit recovery without sending an override."
+  ],
+  "interactions": [
+    "At all three widths, hovered and opened Update together with Enter, toggled the optional image, expanded the digests, inspected wrapping and reachable buttons, dismissed by Escape and outside click, verified trigger focus and a fresh selection on reopen.",
+    "Reviewed and approved a provider-only change at phone width, forced a replacement exit and inspected Waiting for result with repeat submission disabled. Verified the failed action and confirmed group restoration. Escape returned focus to main.",
+    "Approved both images on desktop. Checked success, scrollable evidence and footer after container turnover. Reopened the failed action at tablet width and the successful action at phone width.",
+    "At all three widths, opened the delayed receipt form, checked disabled and enabled submit states with reason and acknowledgement, kept waiting and refreshed the receipt. Inspected screenshots and accessible controls. Closed the browser and private server."
+  ]
+}

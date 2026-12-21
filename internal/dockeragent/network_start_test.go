@@ -14,8 +14,11 @@ import (
 
 type vpnStartEngine struct {
 	startupEngine
-	root ct.InspectResponse
+	root   ct.InspectResponse
+	pathOK bool
 }
+
+func (e *vpnStartEngine) CheckGluetunPath(context.Context, int, ...int) bool { return e.pathOK }
 
 func (e *vpnStartEngine) ContainerInspect(context.Context, string) (ct.InspectResponse, error) {
 	return e.root, nil
@@ -42,7 +45,17 @@ func TestVPNStartEvidence(t *testing.T) {
 	in.State.Error = "unrelated failure"
 	check("")
 	in.State.Error = "OCI runtime start failed: " + docker.GluetunStartRefusal + "\n"
+	check(docker.VPNWaiting)
+	e.pathOK = true
 	check(docker.VPNReady)
+	current := e.root
+	after := *e.root.State
+	after.Pid = 42
+	e.root.State = &after
+	if a.liveTunnel(ctx, current) {
+		t.Fatal("provider changed during the handshake")
+	}
+	e.root = current
 	e.root.State.Health.Status = ct.Unhealthy
 	check(docker.VPNWaiting)
 	e.root.State.Health.Status = ct.Healthy

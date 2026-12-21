@@ -40,6 +40,23 @@ func TestNamespaceAndProviderHealth(t *testing.T) {
 	if !ready(in, ns) {
 		t.Fatal("matching healthy provider blocked")
 	}
+	in.ID = "vpn"
+	in.State.StartedAt = "first"
+	if !unchanged(in, in, ns) {
+		t.Fatal("stable provider rejected")
+	}
+	restarted := in
+	state := *in.State
+	state.StartedAt = "later"
+	restarted.State = &state
+	if unchanged(in, restarted, ns) {
+		t.Fatal("provider restarted during probe")
+	}
+	replacement := in
+	replacement.ID = "other"
+	if unchanged(in, replacement, ns) {
+		t.Fatal("provider was replaced during probe")
+	}
 	other, err := os.Stat("/proc/self/ns/mnt")
 	if err != nil || ready(in, other) {
 		t.Fatal("mismatched namespace")
