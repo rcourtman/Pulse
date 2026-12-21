@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Per-PBS optional verification expectation in Recovery Coverage (21 December 2026)
+
+`PBSInstance.VerificationExpected` (`*bool`, default `true`) is exposed via `configapi` (`verificationExpected`) and passed into `ProtectionProviderObservation.VerificationExpected` for PBS backup enumeration and discovery-failure observations (`#5181`). Recovery posture derivation (`DeriveProtectionPostureAt`) already evaluates `VerificationExpected: false` as `protected` (`recent`) for fresh unverified backups; existing PBS connections retain `VerificationExpected: true` unless explicitly opted out. Covered by `TestPBSOrdinaryPollOptionalVerificationExpectation` and `TestPBSVerificationExpectedAPIRoundTrip`.
+
 ### Cloud Companion trial persistence leaves backup and recovery unchanged (16 December 2026)
 
 `internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.

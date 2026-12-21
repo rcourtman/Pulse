@@ -678,6 +678,7 @@ func nodeConfigInputProperties(includeNodeID bool) map[string]any {
 		"monitorVerifyJobs":            platformBool("PBS", "verify jobs"),
 		"monitorPruneJobs":             platformBool("PBS", "prune jobs"),
 		"monitorGarbageJobs":           platformBool("PBS", "garbage collection jobs"),
+		"verificationExpected":         platformBool("PBS", "expecting backup verification in Recovery Coverage"),
 		"monitorMailStats":             platformBool("PMG", "mail statistics"),
 		"monitorQueues":                platformBool("PMG", "mail queues"),
 		"monitorQuarantine":            platformBool("PMG", "quarantine"),

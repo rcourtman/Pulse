@@ -737,6 +737,82 @@ func TestPBSEditorPreservesDisabledCollectors(t *testing.T) {
 	}
 }
 
+func TestPBSVerificationExpectedAPIRoundTrip(t *testing.T) {
+	t.Parallel()
+	dataDir := t.TempDir()
+	cfg := &config.Config{
+		DataPath: dataDir,
+		PVEInstances: []config.PVEInstance{{
+			Name: "pve-main", Host: "https://pve.test:8006", TokenName: "pulse@pam!tok", TokenValue: "synthetic-pve-fixture",
+		}},
+		PBSInstances: []config.PBSInstance{{
+			Name: "pbs-legacy", Host: "https://pbs-legacy.test:8007", TokenName: "pulse@pbs!tok", TokenValue: "synthetic-pbs-fixture",
+			MonitorBackups: true, MonitorDatastores: true,
+		}},
+	}
+	persistence := config.NewConfigPersistence(dataDir)
+	h := &ConfigHandlers{defaultConfig: cfg, defaultPersistence: persistence, runtime: defaultRuntimeDependencies()}
+
+	// Add a new PBS instance with verificationExpected=false (e.g. S3-backed datastore).
+	addReq := httptest.NewRequest(http.MethodPost, "/api/config/nodes", strings.NewReader(`{
+		"type":"pbs",
+		"name":"pbs-s3",
+		"host":"https://pbs-s3.test:8007",
+		"tokenName":"pulse@pbs!tok",
+		"tokenValue":"synthetic-pbs-s3-fixture",
+		"verificationExpected":false
+	}`))
+	addRec := httptest.NewRecorder()
+	h.HandleAddNode(addRec, addReq)
+	if addRec.Code != http.StatusOK && addRec.Code != http.StatusCreated {
+		t.Fatalf("HandleAddNode() status = %d body=%s", addRec.Code, addRec.Body.String())
+	}
+	if len(cfg.PBSInstances) != 2 || cfg.PBSInstances[1].BackupVerificationExpected() {
+		t.Fatalf("expected pbs-s3 verificationExpected=false, got %+v", cfg.PBSInstances)
+	}
+
+	// GET /api/config/nodes reports verificationExpected on PBS nodes (default true for legacy, false for pbs-s3) and omits it on PVE.
+	getRec := httptest.NewRecorder()
+	h.HandleGetNodes(getRec, httptest.NewRequest(http.MethodGet, "/api/config/nodes", nil))
+	var wire []map[string]any
+	if getRec.Code != http.StatusOK || json.Unmarshal(getRec.Body.Bytes(), &wire) != nil || len(wire) != 3 {
+		t.Fatalf("HandleGetNodes() = %d %s", getRec.Code, getRec.Body.String())
+	}
+	if _, present := wire[0]["verificationExpected"]; present {
+		t.Fatalf("PVE node unexpectedly exposed verificationExpected: %+v", wire[0])
+	}
+	if val, present := wire[1]["verificationExpected"]; !present || val != true {
+		t.Fatalf("pbs-legacy verificationExpected = %v (present=%v), want true", val, present)
+	}
+	if val, present := wire[2]["verificationExpected"]; !present || val != false {
+		t.Fatalf("pbs-s3 verificationExpected = %v (present=%v), want false", val, present)
+	}
+
+	// Unrelated rename of pbs-s3 must preserve verificationExpected=false.
+	renameRec := httptest.NewRecorder()
+	h.HandleUpdateNode(renameRec, httptest.NewRequest(http.MethodPut, "/api/config/nodes/pbs-1", strings.NewReader(`{"name":"pbs-s3-renamed"}`)))
+	if renameRec.Code != http.StatusOK || cfg.PBSInstances[1].BackupVerificationExpected() {
+		t.Fatalf("rename altered verificationExpected: status=%d cfg=%+v", renameRec.Code, cfg.PBSInstances[1])
+	}
+
+	// Reload from disk confirms false persisted.
+	reloaded, err := config.NewConfigPersistence(dataDir).LoadNodesConfig()
+	if err != nil || len(reloaded.PBSInstances) != 2 || reloaded.PBSInstances[1].BackupVerificationExpected() {
+		t.Fatalf("reloaded PBS instances = %+v err=%v", reloaded, err)
+	}
+
+	// Explicit update back to true takes effect and persists.
+	enableRec := httptest.NewRecorder()
+	h.HandleUpdateNode(enableRec, httptest.NewRequest(http.MethodPut, "/api/config/nodes/pbs-1", strings.NewReader(`{"verificationExpected":true}`)))
+	if enableRec.Code != http.StatusOK || !cfg.PBSInstances[1].BackupVerificationExpected() {
+		t.Fatalf("enable verificationExpected failed: status=%d cfg=%+v", enableRec.Code, cfg.PBSInstances[1])
+	}
+	reloadedAfter, err := config.NewConfigPersistence(dataDir).LoadNodesConfig()
+	if err != nil || len(reloadedAfter.PBSInstances) != 2 || !reloadedAfter.PBSInstances[1].BackupVerificationExpected() {
+		t.Fatalf("reloaded PBS instances after enable = %+v err=%v", reloadedAfter, err)
+	}
+}
+
 // TestPVEEndpointReachabilityAfterAddressEdit exercises the saved node API,
 // including reopening the persisted connection before polling the new target.
 func TestPVEEndpointReachabilityAfterAddressEdit(t *testing.T) {

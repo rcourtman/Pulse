@@ -2276,6 +2276,7 @@ func (m *Monitor) pollPBSBackupsWithLiveLimit(ctx context.Context, instanceName 
 			datastoreErrors,
 			observationTerminalFailures,
 			historyLimited,
+			m.pbsVerificationExpected(instanceName),
 			protectionObservedAt,
 		)
 	if protectionObservationErr != nil {

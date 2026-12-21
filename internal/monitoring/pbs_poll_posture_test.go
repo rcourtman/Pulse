@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
@@ -621,5 +622,126 @@ func TestPBSOrdinaryPollAmbiguousVMIDsStayUnlinked(t *testing.T) {
 		if p.State != recovery.ProtectionStateUnknown {
 			t.Fatalf("ambiguous VMID painted protected: %+v", p)
 		}
+	}
+}
+
+func TestPBSOrdinaryPollOptionalVerificationExpectation(t *testing.T) {
+	t.Parallel()
+	m, manager := recoveryIngestTestMonitor(t)
+	m.state = models.NewState()
+	backupAt := time.Now().Add(-14 * time.Hour).Truncate(time.Second).Unix()
+	vmID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster", 100)
+	m.state.UpdateVMs([]models.VM{{
+		ID: makeGuestID("cluster", "node-0", 100), VMID: 100, Instance: "cluster", Node: "node-0", Name: "s3-backed-vm", Status: "running",
+	}})
+	store, err := manager.StoreForOrg("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitIngest := func() {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			m.recoveryIngestMu.Lock()
+			running := m.recoveryIngestRunning
+			m.recoveryIngestMu.Unlock()
+			if !running {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("PBS ingest did not finish")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	t.Cleanup(func() { waitIngest(); _ = store.Close() })
+
+	// Serve a fresh, successful, unverified PBS snapshot (as on an S3 datastore with verify jobs disabled).
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/groups"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{
+				{"backup-type": "vm", "backup-id": "100", "last-backup": backupAt, "backup-count": 1},
+			}})
+		case strings.HasSuffix(r.URL.Path, "/snapshots"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{
+				{"backup-type": "vm", "backup-id": "100", "backup-time": backupAt, "size": 1024, "files": []string{"index.json.blob"}, "comment": "s3-backed-vm"},
+			}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := pbs.NewClient(pbs.ClientConfig{Host: server.URL, TokenName: "fixture@pbs!reader", TokenValue: "fixture-only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	readPosture := func() recovery.ProtectionPosture {
+		t.Helper()
+		postures, total, err := store.ListProtectionPostures(context.Background(), recovery.ProtectionPostureQuery{SubjectResourceIDs: []string{vmID}})
+		if err != nil || total != 1 || len(postures) != 1 {
+			t.Fatalf("ListProtectionPostures() = (%+v, %d, %v)", postures, total, err)
+		}
+		return postures[0]
+	}
+
+	pollOnce := func() {
+		t.Helper()
+		m.mu.Lock()
+		clear(m.pbsBackupCacheReads)
+		m.mu.Unlock()
+		m.pollPBSBackups(context.Background(), "pbs-s3", client, []models.PBSDatastore{{Name: "s3-archive"}}, nil)
+		waitIngest()
+	}
+
+	// Default (VerificationExpected == nil -> true): fresh unverified PBS backup requires attention.
+	config.Mu.Lock()
+	m.config = &config.Config{PBSInstances: []config.PBSInstance{{Name: "pbs-s3", Host: server.URL, MonitorBackups: true, MonitorDatastores: true}}}
+	config.Mu.Unlock()
+	pollOnce()
+	gotDefault := readPosture()
+	if gotDefault.State != recovery.ProtectionStateAttention || gotDefault.Reason != recovery.ProtectionReasonVerificationOverdue {
+		t.Fatalf("default posture = %+v, want attention/verification-overdue", gotDefault)
+	}
+	if len(gotDefault.ProviderStates) != 1 || !gotDefault.ProviderStates[0].VerificationExpected {
+		t.Fatalf("default provider states = %+v, want verificationExpected=true", gotDefault.ProviderStates)
+	}
+
+	// Opt-out (VerificationExpected == false): same fresh unverified backup evaluates as Protected.
+	falseVal := false
+	config.Mu.Lock()
+	m.config.PBSInstances[0].VerificationExpected = &falseVal
+	config.Mu.Unlock()
+	time.Sleep(2 * time.Millisecond)
+	pollOnce()
+	gotOptOut := readPosture()
+	if gotOptOut.State != recovery.ProtectionStateProtected || gotOptOut.Reason != recovery.ProtectionReasonRecent {
+		t.Fatalf("opt-out posture = %+v, want protected/recent", gotOptOut)
+	}
+	if gotOptOut.Verification != recovery.ProtectionVerificationUnknown {
+		t.Fatalf("opt-out verification = %q, want unknown", gotOptOut.Verification)
+	}
+	if len(gotOptOut.ProviderStates) != 1 || gotOptOut.ProviderStates[0].VerificationExpected {
+		t.Fatalf("opt-out provider states = %+v, want verificationExpected=false", gotOptOut.ProviderStates)
+	}
+
+	// Discovery failure path also propagates VerificationExpected == false.
+	current, err := m.publishPBSBackupDiscoveryFailure(context.Background(), "pbs-s3", fmt.Errorf("timeout"))
+	if !current || err != nil {
+		t.Fatalf("publishPBSBackupDiscoveryFailure() = (%v, %v)", current, err)
+	}
+	waitIngest()
+
+	// Re-enabling VerificationExpected == true restores verification-overdue on the next poll.
+	trueVal := true
+	config.Mu.Lock()
+	m.config.PBSInstances[0].VerificationExpected = &trueVal
+	config.Mu.Unlock()
+	time.Sleep(2 * time.Millisecond)
+	pollOnce()
+	gotReenabled := readPosture()
+	if gotReenabled.State != recovery.ProtectionStateAttention || gotReenabled.Reason != recovery.ProtectionReasonVerificationOverdue {
+		t.Fatalf("re-enabled posture = %+v, want attention/verification-overdue", gotReenabled)
 	}
 }

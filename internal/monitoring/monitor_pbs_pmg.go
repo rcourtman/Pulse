@@ -450,6 +450,10 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			if cfg.Name == instanceName {
 				snapshot := cfg
 				snapshot.ExcludeDatastores = append([]string(nil), cfg.ExcludeDatastores...)
+				if cfg.VerificationExpected != nil {
+					v := *cfg.VerificationExpected
+					snapshot.VerificationExpected = &v
+				}
 				instanceCfg = &snapshot
 				break
 			}
@@ -961,12 +965,29 @@ func (m *Monitor) publishPBSBackupDiscoveryFailure(ctx context.Context, instance
 	if status, ok := pbs.HTTPStatus(discoveryErr); ok && (status == 401 || status == 403) {
 		denied = 1
 	}
-	observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, time.Now().UTC())
+	observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, m.pbsVerificationExpected(instanceName), time.Now().UTC())
 	if err != nil {
 		return true, err
 	}
 	m.ingestProtectionProviderObservationsAsync([]recovery.ProtectionProviderObservation{observation})
 	return true, nil
+}
+
+func (m *Monitor) pbsVerificationExpected(instanceName string) bool {
+	if m == nil {
+		return true
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	if m.config == nil {
+		return true
+	}
+	for _, cfg := range m.config.PBSInstances {
+		if cfg.Name == instanceName {
+			return cfg.BackupVerificationExpected()
+		}
+	}
+	return true
 }
 
 const pbsNodeMetricsFamily = "pbs"

@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Per-PBS `verificationExpected` node configuration field (21 December 2026)
+
+`POST /api/config/nodes`, `PUT /api/config/nodes/:id`, `GET /api/config/nodes`, and the agent capability node-configuration schema expose optional PBS boolean `verificationExpected` (`NodeConfigRequest.VerificationExpected`, `NodeResponse.VerificationExpected`, `#5181`). Omitting the field on create or reading legacy `PBSInstance` records resolves to `true`; partial updates omit-preserve the stored value; PVE and PMG responses omit the field. Covered by `TestPBSVerificationExpectedAPIRoundTrip` and `TestPBSInstanceVerificationExpectedPersistenceAndClone`.
+
 ### Self-hosted Cloud Companion 14-day trial API routes (Stage 2 Build, 16 December 2026)
 
 `internal/api/licensing_handlers.go`, `router_routes_licensing.go`, `demo_mode_commercial.go`, and `frontend-modern/src/api/license.ts` add two admin-only routes: `POST /api/license/trials/companion/request` and `POST /api/license/trials/companion/confirm`. Both routes refuse hosted workspaces (HTTP 403) and demo/mock commercial mode (HTTP 403), map upstream HTTP 401 responses to HTTP 400 so invalid verification codes render inline without triggering a Pulse admin logout, and activate signed `companion_trial` grants directly into the licensing service. Covered by `internal/api/license_handlers_test.go` and `internal/api/route_inventory_test.go`.

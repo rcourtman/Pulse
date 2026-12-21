@@ -220,24 +220,26 @@ func (h *ConfigHandlers) handleGetNodes(w http.ResponseWriter, r *http.Request) 
 
 		// Add mock PBS instances
 		for i, pbs := range pbsEntries {
+			verificationExpected := true
 			pbsNode := NodeResponse{
-				ID:                 generateNodeID("pbs", i),
-				Type:               "pbs",
-				Name:               pbs.Name,
-				Host:               pbs.Host,
-				User:               "pulse@pbs",
-				HasPassword:        false,
-				TokenName:          "pulse",
-				HasToken:           true,
-				Fingerprint:        "",
-				VerifySSL:          false,
-				MonitorBackups:     true,
-				MonitorDatastores:  true,
-				MonitorSyncJobs:    true,
-				MonitorVerifyJobs:  true,
-				MonitorPruneJobs:   true,
-				MonitorGarbageJobs: true,
-				Status:             "connected", // Always connected in mock mode
+				ID:                   generateNodeID("pbs", i),
+				Type:                 "pbs",
+				Name:                 pbs.Name,
+				Host:                 pbs.Host,
+				User:                 "pulse@pbs",
+				HasPassword:          false,
+				TokenName:            "pulse",
+				HasToken:             true,
+				Fingerprint:          "",
+				VerifySSL:            false,
+				MonitorBackups:       true,
+				MonitorDatastores:    true,
+				MonitorSyncJobs:      true,
+				MonitorVerifyJobs:    true,
+				MonitorPruneJobs:     true,
+				MonitorGarbageJobs:   true,
+				VerificationExpected: &verificationExpected,
+				Status:               "connected", // Always connected in mock mode
 			}.NormalizeCollections()
 			mockNodes = append(mockNodes, pbsNode)
 		}
@@ -661,6 +663,11 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		if req.MonitorGarbageJobs != nil {
 			monitorGarbageJobs = *req.MonitorGarbageJobs
 		}
+		var verificationExpected *bool
+		if req.VerificationExpected != nil {
+			v := *req.VerificationExpected
+			verificationExpected = &v
+		}
 
 		// Disambiguate name if duplicate hostnames exist (Issue #891)
 		pbsDisplayName := h.disambiguateNodeName(r.Context(), req.Name, host, "pbs")
@@ -682,6 +689,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			MonitorVerifyJobs:            monitorVerifyJobs,
 			MonitorPruneJobs:             monitorPruneJobs,
 			MonitorGarbageJobs:           monitorGarbageJobs,
+			VerificationExpected:         verificationExpected,
 			TemperatureMonitoringEnabled: req.TemperatureMonitoringEnabled,
 		}
 		h.getConfig(r.Context()).PBSInstances = append(h.getConfig(r.Context()).PBSInstances, pbs)
@@ -1842,6 +1850,10 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		}
 		if req.MonitorGarbageJobs != nil {
 			updated.MonitorGarbageJobs = *req.MonitorGarbageJobs
+		}
+		if req.VerificationExpected != nil {
+			v := *req.VerificationExpected
+			updated.VerificationExpected = &v
 		}
 		if req.TemperatureMonitoringEnabled != nil {
 			updated.TemperatureMonitoringEnabled = req.TemperatureMonitoringEnabled

@@ -16,6 +16,7 @@ func buildPBSProtectionProviderObservation(
 	datastoreErrors int,
 	datastoreTerminalFailures int,
 	historyLimited bool,
+	verificationExpected bool,
 	observedAt time.Time,
 ) (recovery.ProtectionProviderObservation, error) {
 	instanceName = strings.TrimSpace(instanceName)
@@ -79,7 +80,7 @@ func buildPBSProtectionProviderObservation(
 		jobState,
 		historyCompleteness,
 		permissions,
-		true,
+		verificationExpected,
 		observedAt,
 		observedAt,
 		reason,

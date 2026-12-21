@@ -769,6 +769,52 @@ func TestPBSInstanceVerifySSLExplicitRoundTrips(t *testing.T) {
 	assert.False(t, legacy.VerifySSLExplicit, "a record without the field is not an explicit choice")
 }
 
+func TestPBSInstanceVerificationExpectedPersistenceAndClone(t *testing.T) {
+	t.Parallel()
+	falseVal := false
+	trueVal := true
+	cases := []struct {
+		name         string
+		configured   *bool
+		wantExpected bool
+	}{
+		{"legacy-nil-defaults-true", nil, true},
+		{"explicit-false", &falseVal, false},
+		{"explicit-true", &trueVal, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cp := NewConfigPersistence(t.TempDir())
+			inst := PBSInstance{
+				Name:                 "pbs-s3",
+				Host:                 "https://pbs.local:8007",
+				MonitorBackups:       true,
+				MonitorDatastores:    true,
+				VerificationExpected: tc.configured,
+			}
+			require.NoError(t, cp.SaveNodesConfig(nil, []PBSInstance{inst}, nil))
+			loaded, err := NewConfigPersistence(cp.configDir).LoadNodesConfig()
+			require.NoError(t, err)
+			require.Len(t, loaded.PBSInstances, 1)
+			assert.Equal(t, tc.wantExpected, loaded.PBSInstances[0].BackupVerificationExpected())
+		})
+	}
+
+	// Clone must not alias VerificationExpected across copies.
+	origFlag := false
+	orig := &Config{
+		PBSInstances: []PBSInstance{{
+			Name:                 "pbs-s3",
+			Host:                 "https://pbs.local:8007",
+			VerificationExpected: &origFlag,
+		}},
+	}
+	cloned := orig.Clone()
+	*cloned.PBSInstances[0].VerificationExpected = true
+	assert.False(t, orig.PBSInstances[0].BackupVerificationExpected(), "mutating clone must not alter original PBSInstance")
+}
+
 func TestPMGCollectionPersistenceDefaults(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
