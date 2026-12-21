@@ -1,0 +1,323 @@
+{
+  "schema_version": 1,
+  "decision": "Six focused captures cover the headline v6.11.0 releases on the stable channel: Infrastructure Map with its docked inspector, Machines VMs for Libvirt/KVM and XCP-ng, the Pulse Business plan card, a Before/Now comparison of compact resource detail drawers putting charts near the top, Workloads I/O rate colors in View, and new HaloPSA and ConnectWise PSA webhook presets.",
+  "captures": [
+    {
+      "id": "infrastructure-map-inspector",
+      "title": "Infrastructure Map with docked inspector",
+      "description": "Map graduates to the stable channel with hosts, workloads, networks, storage and backups alongside the docked split-pane inspector.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-viewport",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-traffic-summary",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "infrastructure-map-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "machines-standalone-vms",
+      "title": "Machines VMs for Libvirt/KVM and XCP-ng",
+      "description": "Machines VMs ships on the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "standalone-vms-table",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "kvm-app-prod-01",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "standalone-page",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "plans-billing-business",
+      "title": "Pulse Business plan in Plans & Billing",
+      "description": "Plans & Billing now offers Pulse Business with unlimited team seats, custom app and PDF report branding, and next-business-day support.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "resource-drawer-charts",
+      "title": "Resource detail charts open closer to the top",
+      "description": "Expanding a Proxmox node row merges the title, tabs and history range controls into one top bar so charts appear immediately.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "node-drawer",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "node-drawer",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "workloads-io-rate-colors",
+      "title": "Workloads I/O rate colors in View",
+      "description": "Open View on Workloads to color Disk I/O and Net I/O rates by throughput band instead of outliers.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "workloads-table-surface",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "View",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "role",
+              "role": "region",
+              "name": "View preferences",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "By rate",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "io-rate-legend",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "proxmox-guests-section",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "alert-webhook-presets",
+      "title": "HaloPSA, ConnectWise PSA and PagerDuty webhook presets",
+      "description": "Adding a webhook destination now includes HaloPSA and ConnectWise PSA presets alongside PagerDuty routing key setup.",
+      "viewport": {
+        "width": 1280,
+        "height": 860
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/notifications",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "+ Add Webhook",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "+ Add Webhook",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "HaloPSA",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Alerts and notifications"
+    }
+  ]
+}
