@@ -54,7 +54,7 @@ func (m *Monitor) guestMemoryObservation(instance, guestType, node string, vmid 
 		} else if evidence.deferred || (!observation.ObservedAt.IsZero() && now.Sub(observation.ObservedAt) >= vmAgentMemCacheTTL) {
 			observation.State = "last-known"
 		}
-	case "agent":
+	case "agent", "truenas":
 		observation.ObservedAt = evidence.linkedAgent.LastSeen
 		if original := evidence.linkedAgent.Memory.Observation; original.State != "" {
 			observation = original

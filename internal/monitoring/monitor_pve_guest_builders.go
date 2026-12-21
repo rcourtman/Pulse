@@ -324,15 +324,15 @@ func (m *Monitor) buildVMFromClusterResource(
 		}
 
 		if state.detailedStatus == nil && state.memTotal > 0 {
-			// Status/current and the linked Pulse report are independent.
+			// Status/current and the linked Pulse or TrueNAS report are independent.
 			// Without status, the listing supplies the capacity check but
-			// cannot renew agent evidence or make an old sample current.
+			// cannot renew source evidence or make an old sample current.
 			agentMemory := vmIDToHostAgent[guestID].Memory
 			observation := agentMemory.Observation
-			if observation.State == "current" && observation.Source == "agent" &&
+			if observation.State == "current" && (observation.Source == "agent" || observation.Source == "truenas") &&
 				!observation.ObservedAt.IsZero() && !observation.ObservedAt.After(prePollTime) {
 				if total, used, ok := selectLinkedVMMemory(res.Name, res.Node, res.VMID, agentMemory, state.memTotal, &state.guestRaw); ok {
-					state.memTotal, state.memUsed, state.memorySource = total, used, "agent"
+					state.memTotal, state.memUsed, state.memorySource = total, used, observation.Source
 				}
 			}
 		}
@@ -536,7 +536,7 @@ func (m *Monitor) buildVMFromClusterResource(
 	// from the selected source; an outranked PVE sample cannot supply it.
 	linkedAgent := vmIDToHostAgent[guestID]
 	switch CanonicalMemorySource(state.memorySource) {
-	case "agent":
+	case "agent", "truenas":
 		memory.Cache = min(max(0, linkedAgent.Memory.Cache), memory.Free)
 		memory.Free -= memory.Cache
 	case "available-field", "derived-free-buffers-cached", "derived-total-minus-used":

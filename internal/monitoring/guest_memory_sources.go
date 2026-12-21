@@ -251,6 +251,13 @@ func (m *Monitor) tryGuestAgentMemAvailable(
 	return memTotal, agentAvailable, source, true, false
 }
 
+func linkedVMMemorySource(memory models.Memory) string {
+	if CanonicalMemorySource(memory.Observation.Source) == "truenas" {
+		return "truenas"
+	}
+	return "agent"
+}
+
 // selectLinkedVMMemory uses the exact in-guest sample rather than applying its
 // usage to the provider's configured capacity. Freshness and precedence are
 // decided by the caller; this selector never requests another measurement.
@@ -318,11 +325,12 @@ func (m *Monitor) resolveGuestStatusMemory(
 	// shared agent channel, where a command in flight when a freeze starts can
 	// break the thaw (#2439). A last-known sample ranks below the read.
 	agentMemory := vmIDToHostAgent[guestID].Memory
+	linkedSource := linkedVMMemorySource(agentMemory)
 	if agentMemory.Observation.State != "last-known" {
 		if total, used, ok := selectLinkedVMMemory(guestName, node, vmid, agentMemory, memTotal, guestRaw); ok {
 			// Diagnostics keep the status sample the agent outranked.
 			deriveGuestMemInfoAvailable(status.MemInfo, guestRaw)
-			return total, used, "agent", false
+			return total, used, linkedSource, false
 		}
 	}
 
@@ -401,7 +409,7 @@ func (m *Monitor) resolveGuestStatusMemory(
 
 	if !hasMemAvailable && agentMemory.Observation.State == "last-known" {
 		if total, used, ok := selectLinkedVMMemory(guestName, node, vmid, agentMemory, memTotal, guestRaw); ok {
-			return total, used, "agent", guestReadDeferred
+			return total, used, linkedSource, guestReadDeferred
 		}
 	}
 

@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"net"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -72,6 +73,9 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 			disks, observedAt, hasDisks := vm.LinkedAgentDisks()
 			agent.Disks, agent.LastSeen = guestDisksFromReadStateView(disks), observedAt
 			if hasMemory || hasDisks {
+				if agent.LastSeen.IsZero() && !memory.Observation.ObservedAt.IsZero() {
+					agent.LastSeen = memory.Observation.ObservedAt
+				}
 				ctx.hostAgentsByVMID[guestID] = agent
 			}
 		}
@@ -94,6 +98,9 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 			disks, observedAt, hasDisks := ct.LinkedAgentDisks()
 			agent.Disks, agent.LastSeen = guestDisksFromReadStateView(disks), observedAt
 			if hasMemory || hasDisks {
+				if agent.LastSeen.IsZero() && !memory.Observation.ObservedAt.IsZero() {
+					agent.LastSeen = memory.Observation.ObservedAt
+				}
 				ctx.hostAgentsByVMID[guestID] = agent
 			}
 		}
@@ -118,7 +125,287 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 		}
 	}
 
+	m.attachUnlinkedTrueNASVMMemory(readState, vmViews, containerViews, &ctx)
+
 	return ctx
+}
+
+type pairExclusionChecker interface {
+	IsPairExcluded(a, b string) bool
+}
+
+func (m *Monitor) trueNASConfiguredHosts() map[string]string {
+	if m == nil {
+		return nil
+	}
+	m.mu.RLock()
+	orgID := normalizeTrueNASOrgID(m.orgID)
+	poller, _ := m.supplementalProviders[unifiedresources.SourceTrueNAS].(*TrueNASPoller)
+	m.mu.RUnlock()
+	if poller == nil {
+		return nil
+	}
+	return poller.ConfiguredHostsForOrg(orgID)
+}
+
+func trueNASMatchHostnames(hostname, configuredHost string) []string {
+	var names []string
+	if trimmed := strings.TrimSpace(hostname); trimmed != "" {
+		names = append(names, trimmed)
+	}
+	if extracted := strings.TrimSpace(extractHostname(configuredHost)); extracted != "" && net.ParseIP(extracted) == nil {
+		duplicate := false
+		for _, existing := range names {
+			if unifiedresources.HostnamesEquivalent(existing, extracted) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			names = append(names, extracted)
+		}
+	}
+	return names
+}
+
+func collectTrueNASHostIPs(configuredHost string, network []unifiedresources.NetworkInterface) map[string]struct{} {
+	ips := collectNodeNetworkIPs(network)
+	if extracted := strings.TrimSpace(extractHostname(configuredHost)); extracted != "" {
+		if normalized := models.NodeLinkAddress(extracted); normalized != "" {
+			ips[normalized] = struct{}{}
+		}
+	}
+	return ips
+}
+
+func trueNASMatchesAnyHostname(names []string, target string) bool {
+	if strings.TrimSpace(target) == "" {
+		return false
+	}
+	for _, name := range names {
+		if unifiedresources.HostnamesEquivalent(name, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// attachUnlinkedTrueNASVMMemory lets an API-only TrueNAS system (no Pulse Agent
+// installed and not manually folded) supply ARC-aware memory to its Proxmox VM
+// without merging canonical identities or breaking DR-clone separation (#1573,
+// #1575, #4340). Any ambiguity, IP contradiction, node collision, operator
+// exclusion, or multi-system contention fails closed; an installed Pulse Agent
+// or explicit manual link always takes precedence.
+func (m *Monitor) attachUnlinkedTrueNASVMMemory(
+	readState unifiedresources.ReadState,
+	vmViews []*unifiedresources.VMView,
+	containerViews []*unifiedresources.ContainerView,
+	ctx *previousGuestContext,
+) {
+	if readState == nil || ctx == nil || len(ctx.vmsByID) == 0 {
+		return
+	}
+
+	// Fast path: allocate nothing unless an unlinked API-only TrueNAS system
+	// exists in readState and this Proxmox instance has a VM without a linked
+	// agent/manual-link entry.
+	var trueNASHosts []*unifiedresources.HostView
+	for _, host := range readState.Hosts() {
+		if host == nil || host.LinkedVMID() != "" || host.LinkedContainerID() != "" {
+			continue
+		}
+		if host.IntegrationSource() != string(unifiedresources.SourceTrueNAS) {
+			continue
+		}
+		trueNASHosts = append(trueNASHosts, host)
+	}
+	if len(trueNASHosts) == 0 {
+		return
+	}
+
+	hasUnlinkedVM := false
+	for guestID := range ctx.vmsByID {
+		if _, linked := ctx.hostAgentsByVMID[guestID]; !linked {
+			hasUnlinkedVM = true
+			break
+		}
+	}
+	if !hasUnlinkedVM {
+		return
+	}
+
+	configuredHosts := m.trueNASConfiguredHosts()
+	exclusions, _ := readState.(pairExclusionChecker)
+	nodes := readState.Nodes()
+	nodeIPOwnerCounts := make(map[string]int)
+	for _, node := range nodes {
+		if node == nil {
+			continue
+		}
+		for ip := range collectNodeNetworkIPs(node.NetworkInterfaces()) {
+			nodeIPOwnerCounts[ip]++
+		}
+	}
+
+	type trueNASGuestCandidate struct {
+		canonicalID string
+		guestID     string
+		name        string
+		isContainer bool
+		guest       guestNamedLikeAgent
+	}
+	allCandidates := make([]trueNASGuestCandidate, 0, len(vmViews)+len(containerViews))
+	allGuestAgents := make([]guestNamedLikeAgent, 0, len(vmViews)+len(containerViews))
+	candidateByGuestID := make(map[string]trueNASGuestCandidate, len(vmViews)+len(containerViews))
+	for _, vm := range vmViews {
+		if vm == nil {
+			continue
+		}
+		guestID := makeGuestID(vm.Instance(), vm.Node(), vm.VMID())
+		if guestID == "" {
+			continue
+		}
+		g := newGuestNamedLikeAgent(guestID, false, vm.NetworkInterfaces(), vm.IPAddresses())
+		cand := trueNASGuestCandidate{
+			canonicalID: vm.ID(),
+			guestID:     guestID,
+			name:        vm.Name(),
+			isContainer: false,
+			guest:       g,
+		}
+		allCandidates = append(allCandidates, cand)
+		allGuestAgents = append(allGuestAgents, g)
+		candidateByGuestID[guestID] = cand
+	}
+	for _, ct := range containerViews {
+		if ct == nil {
+			continue
+		}
+		guestID := makeGuestID(ct.Instance(), ct.Node(), ct.VMID())
+		if guestID == "" {
+			continue
+		}
+		g := newGuestNamedLikeAgent(guestID, true, ct.NetworkInterfaces(), ct.IPAddresses())
+		cand := trueNASGuestCandidate{
+			canonicalID: ct.ID(),
+			guestID:     guestID,
+			name:        ct.Name(),
+			isContainer: true,
+			guest:       g,
+		}
+		allCandidates = append(allCandidates, cand)
+		allGuestAgents = append(allGuestAgents, g)
+		candidateByGuestID[guestID] = cand
+	}
+
+	type matchedTrueNASHost struct {
+		host      *unifiedresources.HostView
+		memory    models.Memory
+		hasMemory bool
+	}
+	matchedByVMID := make(map[string][]matchedTrueNASHost)
+
+	for _, host := range trueNASHosts {
+		memory, hasMemory := host.AgentMemory()
+		if hasMemory && memory.Observation.Source != "truenas" {
+			hasMemory = false
+		}
+		hostname := strings.TrimSpace(host.Hostname())
+		if hostname == "" {
+			hostname = strings.TrimSpace(host.Name())
+		}
+		configuredHost := configuredHosts[strings.TrimSpace(host.AgentID())]
+		names := trueNASMatchHostnames(hostname, configuredHost)
+		reportedIPs := collectTrueNASHostIPs(configuredHost, host.NetworkInterfaces())
+		if len(names) == 0 && len(reportedIPs) == 0 {
+			continue
+		}
+
+		matchesNode := false
+		for _, node := range nodes {
+			if node == nil {
+				continue
+			}
+			if trueNASMatchesAnyHostname(names, node.NodeName()) ||
+				(len(reportedIPs) > 0 && (endpointHostMatchesReportedHints(extractHostname(node.HostURL()), hostname, reportedIPs) ||
+					uniqueNodeNetworkMatchesReportedHints(node.NetworkInterfaces(), reportedIPs, nodeIPOwnerCounts))) {
+				matchesNode = true
+				break
+			}
+		}
+		if matchesNode {
+			continue
+		}
+
+		var namedCandidates []trueNASGuestCandidate
+		for _, cand := range allCandidates {
+			if trueNASMatchesAnyHostname(names, cand.name) {
+				namedCandidates = append(namedCandidates, cand)
+			}
+		}
+
+		var chosen *trueNASGuestCandidate
+		switch len(namedCandidates) {
+		case 1:
+			cand := namedCandidates[0]
+			if len(reportedIPs) == 0 || !cand.guest.addressesContradict(reportedIPs) {
+				chosen = &cand
+			}
+		case 0:
+			if len(reportedIPs) > 0 {
+				if proven := guestProvenByAddress(allGuestAgents, reportedIPs); proven != nil {
+					if cand, ok := candidateByGuestID[proven.id]; ok {
+						chosen = &cand
+					}
+				}
+			}
+		default:
+			if len(reportedIPs) > 0 {
+				guests := make([]guestNamedLikeAgent, len(namedCandidates))
+				for i, cand := range namedCandidates {
+					guests[i] = cand.guest
+				}
+				if proven := guestProvenByAddress(guests, reportedIPs); proven != nil {
+					if cand, ok := candidateByGuestID[proven.id]; ok {
+						chosen = &cand
+					}
+				}
+			}
+		}
+
+		if chosen == nil || chosen.isContainer {
+			continue
+		}
+		if exclusions != nil && exclusions.IsPairExcluded(host.ID(), chosen.canonicalID) {
+			continue
+		}
+		matchedByVMID[chosen.guestID] = append(matchedByVMID[chosen.guestID], matchedTrueNASHost{
+			host:      host,
+			memory:    memory,
+			hasMemory: hasMemory,
+		})
+	}
+
+	for guestID, matches := range matchedByVMID {
+		if len(matches) != 1 || !matches[0].hasMemory {
+			continue
+		}
+		if _, inInstance := ctx.vmsByID[guestID]; !inInstance {
+			continue
+		}
+		if _, alreadyLinked := ctx.hostAgentsByVMID[guestID]; alreadyLinked {
+			continue
+		}
+		match := matches[0]
+		ctx.hostAgentsByVMID[guestID] = models.Host{
+			ID:         match.host.ID(),
+			Hostname:   match.host.Hostname(),
+			Status:     "online",
+			LinkedVMID: guestID,
+			LastSeen:   match.memory.Observation.ObservedAt,
+			Memory:     match.memory,
+		}
+	}
 }
 
 func (m *Monitor) previousNodesForInstance(instanceName string) []models.Node {
@@ -232,6 +519,8 @@ func previousHostFromView(host *unifiedresources.HostView) models.Host {
 	disks, _, _ := host.CurrentAgentDisks()
 	observedAt := host.LastSeen()
 	if status, ok := host.SourceStatus(unifiedresources.SourceAgent); ok {
+		observedAt = status.LastSeen
+	} else if status, ok := host.SourceStatus(unifiedresources.SourceTrueNAS); ok {
 		observedAt = status.LastSeen
 	}
 	memory, hasMemory := host.AgentMemory()

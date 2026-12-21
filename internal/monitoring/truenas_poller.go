@@ -1380,6 +1380,28 @@ func (p *TrueNASPoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (
 	return watermark, true
 }
 
+// ConfiguredHostsForOrg returns a snapshot of configured TrueNAS endpoint hosts
+// keyed by connection ID for the specified organization.
+func (p *TrueNASPoller) ConfiguredHostsForOrg(orgID string) map[string]string {
+	if p == nil {
+		return nil
+	}
+	orgID = normalizeTrueNASOrgID(orgID)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	configs := p.configsByOrg[orgID]
+	if len(configs) == 0 {
+		return nil
+	}
+	hosts := make(map[string]string, len(configs))
+	for connID, instance := range configs {
+		if host := strings.TrimSpace(instance.Host); host != "" {
+			hosts[connID] = host
+		}
+	}
+	return hosts
+}
+
 // GetCurrentRecordsForOrg returns the latest known TrueNAS records for the specified org.
 func (p *TrueNASPoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources.IngestRecord {
 	if p == nil {

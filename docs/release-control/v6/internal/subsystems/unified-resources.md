@@ -1559,17 +1559,30 @@ on a new generation or different records, and the age bound.
 
 Canonical frontend memory withdrawal is explicit: when a resource snapshot omits the canonical memory metric and its Proxmox memory facet marks usageUnavailable, the display merge must clear any previous metric. Plain partial omission remains compatible with richer REST state, and an incoming canonical metric (including measured zero) takes precedence over unavailable raw evidence. The adapter transition tests pin withdrawal and recovery; the hybrid-memory Chromium fixture exercises the rendered table and drawer at 1280px and 390px. Workload details remain canonical-only: withdrawal shows N/A in the table and removes the Memory section rather than manufacturing a raw-facet total; measured-zero recovery restores Total and Free, with screenshot positioning above fixed navigation. This does not change agent-only or arbitrary field-deletion semantics.
 
-**VM-linked agent memory read — issue #1962 (7 September 2026)**
+**VM-linked agent memory read — issue #1962 (7 September 2026) and API-only TrueNAS ARC memory — issue #4340 (21 December 2026)**
 
-`VMView.LinkedAgentMemory` exposes a value-copy of the agent's own memory sample
-for the poller's existing fallback. It must not read merged platform-priority
-metrics or use aggregate VM liveness as agent freshness. Missing/non-online agent
-source status, explicit agent staleness, unavailable usage and invalid capacity
-or counters are rejected. Trusted zero usage remains valid. Registry freshness
-policy remains authoritative; this accessor introduces no second timeout.
-`TestVMViewLinkedAgentMemory` pins those boundaries; monitoring's
-`TestCorrelatedGuestMemoryNextPoll` verifies the manually merged row through the
-next-poll consumers. Existing host-list membership and metric priority are unchanged.
+`VMView.LinkedAgentMemory` (and `HostView.AgentMemory`) exposes a value-copy of
+the linked in-guest memory sample for the poller's memory selection. It must
+not read merged platform-priority metrics or use aggregate VM liveness as
+source freshness. When `SourceAgent` is present on the resource, `r.Agent`
+belongs to `SourceAgent` and only an online `SourceAgent` sighting is accepted
+(`Observation.Source = "agent"`); a stale or offline `SourceAgent` never falls
+back to `SourceTrueNAS`. When no `SourceAgent` is present and `SourceTrueNAS`
+is online, `linkedAgentMemoryFromResource` returns the TrueNAS API system's
+ARC-excluded memory sample with `Observation.Source = "truenas"` and
+`ObservedAt` bound to `SourceStatus[SourceTrueNAS].LastSeen` (with zero or
+future timestamps downgraded to `"last-known"` and stale/offline or
+`UsageUnavailable` readings rejected). `LinkedAgentDisks` remains
+`SourceAgent`-only. `QualifyGuestMemoryForKind` admits `"truenas"` alongside
+`"agent"` as a cache-aware source (`PressureKnown = true` when current,
+`MayIncludeCache = false`). `ResourceRegistry.IsPairExcluded` and
+`MonitorAdapter.IsPairExcluded` expose read-only operator split checks so
+monitoring's automatic API-only TrueNAS VM correlation honors manual splits.
+`TestVMViewLinkedAgentMemory` and `TestLinkedAgentMemoryTrueNASAPISource` pin
+those boundaries; monitoring's `TestCorrelatedGuestMemoryNextPoll` and
+`TestIssue4340*` verify both manually linked and unlinked API-only TrueNAS VMs
+through next-poll consumers. Existing host-list membership, TrueNAS
+connection-scoped identity (#1573, #1575), and metric priority are unchanged.
 
 **System-container linked agent memory read — issue #2148 (22 September 2026)**
 

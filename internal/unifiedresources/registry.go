@@ -8139,6 +8139,17 @@ func (rr *ResourceRegistry) isExcluded(a, b string) bool {
 	return ok
 }
 
+// IsPairExcluded reports whether an operator explicitly split the two canonical
+// resource IDs.
+func (rr *ResourceRegistry) IsPairExcluded(a, b string) bool {
+	if rr == nil {
+		return false
+	}
+	rr.mu.RLock()
+	defer rr.mu.RUnlock()
+	return rr.isExcluded(CanonicalResourceID(strings.TrimSpace(a)), CanonicalResourceID(strings.TrimSpace(b)))
+}
+
 func exclusionKey(a, b string) string {
 	if a > b {
 		a, b = b, a
