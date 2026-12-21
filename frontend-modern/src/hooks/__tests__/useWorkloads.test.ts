@@ -1312,6 +1312,40 @@ describe('useWorkloads', () => {
         },
         {
           ...sampleResource,
+          id: 'docker-container-gluetun',
+          type: 'app-container',
+          name: 'gluetun',
+          status: 'running',
+          sources: ['docker'],
+          docker: {
+            containerId: 'vpn',
+            hostSourceId: 'tower',
+            hostname: 'Tower',
+            runtime: 'docker',
+            networkUpdate: {
+              revision: 'group-review',
+              members: [
+                {
+                  id: 'vpn',
+                  name: 'gluetun',
+                  image: 'qmcgaw/gluetun',
+                  imageId: 'old',
+                  target: 'new',
+                  running: true,
+                },
+                {
+                  id: 'client',
+                  name: 'app',
+                  image: 'app:latest',
+                  imageId: 'current',
+                  running: false,
+                },
+              ],
+            },
+          },
+        },
+        {
+          ...sampleResource,
           id: 'docker-container-frigate-141',
           type: 'app-container',
           name: 'frigate',
@@ -1380,7 +1414,7 @@ describe('useWorkloads', () => {
     });
 
     await flushAsync();
-    await waitForWorkloadCount(() => result!.workloads().length, 7);
+    await waitForWorkloadCount(() => result!.workloads().length, 8);
 
     const byName = new Map(result!.workloads().map((workload) => [workload.name, workload]));
     expect(byName.get('vm-101')?.platformType).toBe('proxmox-pve');
@@ -1401,6 +1435,14 @@ describe('useWorkloads', () => {
       sourceHash: 'reviewed',
     });
     expect(byName.get('nextcloud')?.composeUpdate).toBeUndefined();
+    expect(byName.get('gluetun')?.networkUpdate).toMatchObject({
+      revision: 'group-review',
+      members: [
+        { name: 'gluetun', target: 'new' },
+        { name: 'app', running: false },
+      ],
+    });
+    expect(byName.get('frigate')?.networkUpdate).toBeUndefined();
     expect(byName.get('crm-app-01')?.platformType).toBe('vmware-vsphere');
     expect(byName.get('crm-app-01')?.node).toBe('esxi-01');
     expect(byName.get('crm-app-01')?.instance).toBe('Compute-A');

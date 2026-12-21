@@ -2,6 +2,7 @@ import { Component, JSX, Match, Show, Suspense, Switch, createMemo, lazy } from 
 import LockIcon from 'lucide-solid/icons/lock';
 import { showPressedTooltip, showTooltip, hideTooltip } from '@/components/shared/Tooltip';
 import { ActionReviewDialog } from '@/features/actions/ActionReviewDialog';
+const NetworkUpdateDialog = lazy(() => import('./NetworkUpdateDialog'));
 const EnableRemoteCommandsDialog = lazy(() => import('./EnableRemoteCommandsDialog'));
 import {
   getContainerUpdateBadgeTooltip,
@@ -274,6 +275,7 @@ export const UpdateIcon: Component<UpdateIconProps> = (props) => {
  */
 export const UpdateButton: Component<UpdateButtonProps> = (props) => {
   const state = useContainerUpdateButtonState(props);
+  let trigger: HTMLButtonElement | undefined;
   let lockedTriggerRef: HTMLButtonElement | undefined;
   const readOnlyUpdateExplanation = () => state.updateUnavailableExplanation();
   const shouldRenderReadOnlyStatus = () =>
@@ -294,6 +296,8 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
             <div class="inline-flex items-center gap-1" data-prevent-toggle>
               <button
                 type="button"
+                ref={trigger}
+                aria-haspopup={state.group() ? 'dialog' : undefined}
                 class={`${getUpdateButtonClass(state.currentState(), state.isUpdateUnavailable())} ${PASSIVE_BADGE_FOCUS_CLASS}${
                   props.touchTarget ? UPDATE_TOUCH_TARGET_CLASS : ''
                 }`}
@@ -466,6 +470,27 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
               </button>
             </Show>
           </Show>
+        </Show>
+        <Show when={state.reviewGroup()} keyed>
+          {(snapshot) => (
+            <Suspense>
+              <NetworkUpdateDialog
+                group={snapshot}
+                host={state.effectiveHostName()}
+                changed={
+                  snapshot.revision !== state.group()?.revision ||
+                  state.isReadOnly() ||
+                  state.isUpdateUnavailable() ||
+                  state.shouldHideButton()
+                }
+                loading={state.currentState() === 'updating'}
+                error={state.groupError()}
+                onReview={state.planGroup}
+                onClose={state.closeGroup}
+                returnFocus={() => trigger}
+              />
+            </Suspense>
+          )}
         </Show>
         <ActionReviewDialog
           detail={state.reviewDetail()}

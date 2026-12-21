@@ -2634,6 +2634,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		HealthProbe:             cloneDockerHealthProbe(ct.HealthProbe),
 		FailureLog:              ct.FailureLog.Clone(),
 		ComposeSourceRegistered: ct.ComposeSourceRegistered,
+		NetworkUpdate:           ct.NetworkUpdate.Clone(),
 		ComposeUpdate:           ct.ComposeUpdate.Clone(),
 		RestartCount:            ct.RestartCount,
 		ExitCode:                ct.ExitCode,
@@ -2785,7 +2786,21 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 			return capabilities
 		}
 		capability := dockerContainerUpdateCapability(runtime, running)
-		if change := ct.ComposeUpdate; change.Valid() {
+		if group := ct.NetworkUpdate; group.Valid(ct.ID) && runtime == "docker" && running && !ct.ComposeSourceRegistered && ct.ComposeUpdate == nil {
+			var names []string
+			for _, m := range group.Members {
+				names = append(names, m.Name)
+			}
+			// Retain the automatic restore declaration. A group still
+			// requires an explicit approval even though it can roll back.
+			capability.AutoAuthorization = AutoAuthorizeNever
+			capability.Description = "Update together on " + host.Hostname + ". Downtime for " + strings.Join(names, ", ") + ". Clients start only after VPN health and attachment checks. Restoring containers cannot reverse data changes."
+			capability.Params = []CapabilityParam{
+				{Name: "networkMembers", Type: "array", Required: true, Description: "All affected containers and reviewed images"},
+				{Name: "networkRevision", Type: "string", Required: true, Enum: []string{group.Revision}, Description: "Reviewed VPN group"},
+				{Name: "upgradeClients", Type: "string", Description: "Clients receiving new images"},
+			}
+		} else if change := ct.ComposeUpdate; change.Valid() {
 			capability.SupportsRollback = false
 			capability.AutoAuthorization = AutoAuthorizeNever
 			owner := "the registered local Compose file"

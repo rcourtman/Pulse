@@ -142,6 +142,60 @@ describe('ContainerUpdateBadge', () => {
     expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
   });
 
+  it('reviews a fixed VPN group and explicitly opts in to a client image change', async () => {
+    const members = ['gluetun', 'byparr', 'qbittorrent'].map((name, i) => ({
+      id: name,
+      name,
+      image: name + ':latest',
+      imageId: 'old',
+      target: i === 1 ? undefined : 'new',
+      running: true,
+    }));
+    vi.mocked(ResourceActionsAPI.planAction).mockRejectedValueOnce(new Error('Group changed'));
+    const [revision, setRevision] = createSignal('first');
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="vpn"
+        containerName="gluetun"
+        resourceId="resource-1"
+        networkUpdate={{ revision: revision(), members }}
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Update together/ }));
+    const choice = await screen.findByRole('checkbox', { name: /qbittorrent/ });
+    expect(choice).not.toBeChecked();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    const evidence = screen.getByText('qbittorrent:latest').closest('details');
+    expect(evidence).toHaveTextContent('Current image ID old');
+    expect(evidence).toHaveTextContent('Available digest new');
+    fireEvent.click(choice);
+    expect(evidence).toHaveTextContent('Proposed digest new');
+    expect(evidence).not.toHaveTextContent('Available digest');
+    const review = screen.getByRole('button', { name: 'Review update' });
+    fireEvent.click(review);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Group changed');
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: {
+          networkMembers: members.map(({ name, running, image, imageId, target }) => ({
+            name,
+            running,
+            image,
+            imageId,
+            target: target ?? '',
+          })),
+          networkRevision: 'first',
+          upgradeClients: 'qbittorrent',
+        },
+      }),
+    );
+    setRevision('second');
+    expect(review).toBeDisabled();
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the pinned badge instead of a failure for digest-pinned images', () => {
     render(() => (
       <ContainerUpdateBadge

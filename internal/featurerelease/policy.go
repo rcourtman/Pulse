@@ -47,13 +47,20 @@ func (b build) allows(stage string) bool {
 }
 
 var (
-	current       = identify(serverVersion, agentidentity.ReleaseIdentity, developmentBuild)
-	softwareStage = featureregistry.Stage("softwareUpdates")
+	current            = identify(serverVersion, agentidentity.ReleaseIdentity, developmentBuild)
+	softwareStage      = featureregistry.Stage("softwareUpdates")
+	dockerNetworkStage = featureregistry.Stage("dockerNetworkUpdate")
 )
 
 // Preview reports eligibility for Preview-stage features only. An RC shares
 // the update channel with alpha and beta but has the stable feature set.
 func Preview() bool { return current.preview }
+
+func DockerNetworkUpdate() bool { return current.allows(dockerNetworkStage) }
+
+func DockerNetworkReporter(version string) bool {
+	return current.acceptsReporter(dockerNetworkStage, version)
+}
 
 func SoftwareUpdates() bool { return current.allows(softwareStage) }
 

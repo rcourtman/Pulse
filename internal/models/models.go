@@ -1451,6 +1451,7 @@ type DockerContainer struct {
 	Filesystems             []filesystem.Observation         `json:"filesystems,omitempty"`
 	Podman                  *DockerPodmanContainer           `json:"podman,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
+	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerContainerUpdateStatus     `json:"updateStatus,omitempty"` // Image update detection status
 }

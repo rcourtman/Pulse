@@ -21,6 +21,7 @@ import (
 	systemtypes "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
@@ -355,6 +356,9 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 	a.pruneInactiveContainerInspectCache(active)
 	a.registryChecker.pruneLocalImages(activeImages)
 	a.projectComposeUpdates(ctx, containers, sources, sourceErr)
+	if featurerelease.DockerNetworkUpdate() && sourceErr == nil {
+		a.projectNetworkGroups(ctx, containers)
+	}
 	return containers, nil
 }
 

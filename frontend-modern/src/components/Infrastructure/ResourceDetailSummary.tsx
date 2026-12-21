@@ -137,6 +137,7 @@ const ContainerUpdateNextSteps: Component<{ resource: Resource; parentHost?: Res
       <Show when={action()}>
         {(update) => (
           <UpdateButton
+            networkUpdate={props.resource.docker?.networkUpdate}
             composeUpdate={props.resource.docker?.composeUpdate}
             agentId={update().agentId}
             containerId={update().containerId}

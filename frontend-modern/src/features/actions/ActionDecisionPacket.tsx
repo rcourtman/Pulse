@@ -1,4 +1,4 @@
-import { For, Show, createMemo, type Component } from 'solid-js';
+import { For, Show, createMemo, type Component, type JSX } from 'solid-js';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import type { ActionAuditRecord, ActionDetailResponse, ActionResultV2 } from '@/types/actionAudit';
 import {
@@ -98,6 +98,7 @@ const outcomeHeadlineClass = (tone: OutcomeHeadline['tone']): string => {
 
 export const ActionDecisionPacket: Component<{
   audit: ActionAuditRecord;
+  networkReview?: JSX.Element;
   detail?: ActionDetailResponse;
 }> = (props) => {
   const policy = () => props.audit.plan.policyDecision;
@@ -133,6 +134,7 @@ export const ActionDecisionPacket: Component<{
 
   return (
     <div class="space-y-2.5 wrap-anywhere" data-testid="action-decision-packet">
+      {props.networkReview}
       <Show when={result()}>
         {(truth) => (
           <section aria-labelledby="action-result-heading" class="space-y-2">

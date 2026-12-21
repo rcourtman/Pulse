@@ -58,6 +58,22 @@ ambiguity controls; `monitor_maintenance_subjects_test.go` covers detectors,
 timed/scope policy, notification callbacks and unchanged recovery/history IDs.
 
 
+### Development Docker network update reviews
+
+Project the provider's validated `networkUpdate` on its existing container
+resource. The versioned review is an input to the admin-only update action,
+never a stored group or an auto-authorized action. Match every client to
+the host inventory and command identity. Require the exact revision and
+complete ordered names, including reconnect-only and stopped clients.
+Changing selection changes the action digest. No group metadata grants
+permission to run the single-container update on a shared provider.
+
+Load `NetworkUpdateReview` only for a supported group request. Keep approval
+and execution unavailable while the review loads, when the build excludes
+it or when the selection cannot be matched to the ordered members. Never
+collapse this review into one approval and execution button. The server
+still checks the group against the authoritative inventory at dispatch.
+
 ### Docker hosts carry their failure-logs setting (14 November 2026)
 
 Compose membership on app-container resources uses the runtime host source ID,

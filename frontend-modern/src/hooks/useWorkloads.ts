@@ -168,6 +168,7 @@ type APIResource = {
     collectionMode?: string;
     hostSourceId?: string;
     updateStatus?: WorkloadGuest['updateStatus'];
+    networkUpdate?: WorkloadGuest['networkUpdate'];
     composeUpdate?: WorkloadGuest['composeUpdate'];
   };
   kubernetes?: {
@@ -895,6 +896,7 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
       workloadType === 'app-container'
         ? (resource.docker?.runtime || '').trim() || undefined
         : undefined,
+    networkUpdate: resource.docker?.networkUpdate,
     composeUpdate: resource.docker?.composeUpdate,
     updateStatus: resource.docker?.updateStatus as WorkloadGuest['updateStatus'] | undefined,
     actionReadiness: resource.actionReadiness,

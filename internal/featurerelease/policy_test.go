@@ -50,3 +50,9 @@ func TestSoftwareUpdatesHeld(t *testing.T) {
 		t.Fatal("Software updates must stay development-only during qualification")
 	}
 }
+
+func TestDockerNetworkUpdateHeld(t *testing.T) {
+	if dockerNetworkStage != "build" || DockerNetworkUpdate() != current.development || DockerNetworkReporter("dev") != current.development || DockerNetworkReporter("v6.11.0-beta.1") {
+		t.Fatal("VPN updates require both a development receiver and a development agent")
+	}
+}

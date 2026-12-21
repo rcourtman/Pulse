@@ -28,6 +28,7 @@ export interface UpdateButtonProps {
   // Unified resource id used to plan the audited update action. Without it
   // the button can only report that the update action is unavailable.
   resourceId?: string;
+  networkUpdate?: ResourceDockerMeta['networkUpdate'];
   composeUpdate?: ResourceDockerMeta['composeUpdate'];
   // Server-evaluated readiness from the unified resource. When it carries an
   // unavailable 'update' entry the button renders disabled with the refusal

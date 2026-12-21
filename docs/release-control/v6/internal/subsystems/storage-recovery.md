@@ -8921,6 +8921,17 @@ lifecycle contracts.
 
 ### Docker action verification remains separate from recovery truth
 
+Development VPN group operations reserve `docker-network-update.json` in
+the agent state directory before stopping anything. The synced record holds
+the reviewed IDs, names, digests and replacement progress, never environment
+values or create payloads. A leftover record blocks further typed Docker
+mutations on that agent. Never replay it. Inspect the listed original and
+replacement IDs locally. Stop replacement clients before their provider.
+Restore original names, confirm VPN health and each original client's exact
+network reference, then start only previously running clients. Archive the
+record outside that path only after verifying the whole group. Retained
+containers do not undo writes to mounted data.
+
 The shared Docker / Podman action executor performs its post-mutation daemon
 observation through a separately request-bound typed protocol. It may project
 independent `ActionResultV2` evidence only when the observer and executor trust

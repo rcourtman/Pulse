@@ -1,4 +1,13 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, type Component } from 'solid-js';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import {
+  Show,
+  createResource,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  type Component,
+} from 'solid-js';
 import XIcon from 'lucide-solid/icons/x';
 import ArrowUpRightIcon from 'lucide-solid/icons/arrow-up-right';
 import { ResourceActionsAPI } from '@/api/resourceActions';
@@ -184,6 +193,26 @@ export const ActionReviewDialog: Component<{
   );
   const readiness = createMemo(() => props.detail?.readiness);
   const reviewedPlanHash = createMemo(() => audit()?.plan.planHash?.trim() || '');
+  // Do not offer approval while a held or incomplete review hides affected clients.
+  const networkParams = createMemo(() => {
+    const request = audit()?.request;
+    const params = request?.params;
+    return request?.capabilityName === 'update' &&
+      params &&
+      ('networkRevision' in params || 'networkMembers' in params || 'upgradeClients' in params)
+      ? params
+      : undefined;
+  });
+  const [networkModule] = createResource(
+    () => !!networkParams() && isFeatureAvailable('dockerNetworkUpdate'),
+    () => import('./NetworkUpdateReview').catch(() => null),
+  );
+  const networkReview = createMemo(() => {
+    const params = networkParams();
+    if (params && isFeatureAvailable('dockerNetworkUpdate'))
+      return networkModule()?.renderNetworkReview(params);
+  });
+  const reviewComplete = () => !networkParams() || !!networkReview();
   const aptParametersValid = createMemo(() => {
     const action = audit();
     return action ? getAPTActionPresentation(action)?.parametersValid !== false : false;
@@ -199,18 +228,22 @@ export const ActionReviewDialog: Component<{
     reviewedPlanHash() &&
     hasCurrentPolicyProvenance() &&
     aptParametersValid() &&
+    reviewComplete() &&
     !isExpired() &&
     audit()?.state === 'pending_approval';
   const canApprove = () => canReject() && readiness()?.ready === true;
   // Low-risk capabilities (rollback-supported, routine) collapse the decision
   // to one confirmation: a single click records the approval and dispatches
   // execution. Both lifecycle records are still written server-side.
-  const singleConfirmation = createMemo(() => audit()?.capabilityAutoAuthorization === 'low_risk');
+  const singleConfirmation = createMemo(
+    () => !networkParams() && audit()?.capabilityAutoAuthorization === 'low_risk',
+  );
   const canExecute = () =>
     !readOnly() &&
     reviewedPlanHash() &&
     hasCurrentPolicyProvenance() &&
     aptParametersValid() &&
+    reviewComplete() &&
     !isExpired() &&
     readiness()?.ready === true &&
     (audit()?.state === 'approved' ||
@@ -229,6 +262,10 @@ export const ActionReviewDialog: Component<{
       return 'This action has no reviewed plan identity. Close it and create a new plan before approving or running anything.';
     if (!hasCurrentPolicyProvenance())
       return 'This action has no current server policy provenance. Close it and create a new plan before approving or running anything.';
+    if (!reviewComplete())
+      return networkModule.loading
+        ? 'Loading the reviewed changes…'
+        : 'This build cannot display all reviewed changes. Close the action and review it again.';
     if (!aptParametersValid())
       return 'This host-maintenance action contains unexpected operator-selected parameters. Close it and create a new plan. Do not approve or run this record.';
     if (readiness() && !readiness()!.ready) {
@@ -242,6 +279,7 @@ export const ActionReviewDialog: Component<{
   const canRefreshPlan = createMemo(
     () =>
       !readOnly() &&
+      reviewComplete() &&
       Boolean(reviewedPlanHash()) &&
       (readiness()?.refreshable === true || isExpired()) &&
       ['planned', 'pending_approval', 'approved', 'expired'].includes(audit()?.state ?? ''),
@@ -592,7 +630,11 @@ export const ActionReviewDialog: Component<{
                   </Show>
                 </section>
               </Show>
-              <ActionDecisionPacket audit={record()} detail={props.detail ?? undefined} />
+              <ActionDecisionPacket
+                networkReview={networkReview()}
+                audit={record()}
+                detail={props.detail ?? undefined}
+              />
               <Show when={canOfferRecovery()}>
                 <section
                   aria-labelledby="action-stuck-recovery-heading"
