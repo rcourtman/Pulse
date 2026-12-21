@@ -79,5 +79,22 @@ class IssueTemplateIntakeCuesTest(unittest.TestCase):
                     self.assertIn(cue, block)
 
 
+    def test_upgrade_intake_covers_update_history_noexec_and_docker_workload_cues(self):
+        for name in FORMS:
+            with self.subTest(form=name):
+                text = (ROOT / ".github/ISSUE_TEMPLATE" / name).read_text()
+                block = _extract_details_block(text, "Failed upgrade: which attempt, stop and recovery?")
+                for cue in (
+                    "**Settings → System → Updates → Update History**",
+                    "mounted `noexec`",
+                    "do not remount system paths",
+                    "monitored Docker container update",
+                    "**Manual**",
+                    "`_pulse_backup_...`",
+                    "do not force-remove backup containers",
+                ):
+                    self.assertIn(cue, block)
+
+
 if __name__ == "__main__":
     unittest.main()
