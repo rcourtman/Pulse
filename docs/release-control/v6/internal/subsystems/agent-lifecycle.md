@@ -3064,6 +3064,16 @@ matching identities, or an agent that remains live beyond that window must
 retain the clone-safe fork. Once accepted, bindings for superseded tokens are
 retired so a late old process cannot overwrite the replacement identity.
 
+The same one-window overlap governs retirement of a Docker host record left
+behind when Docker reporting forks to a token-scoped ID. The unified agent's
+own host record sharing the replacement token does not veto that retirement.
+A token enrolled on a different machine does, whether the evidence is a live
+record or the token's applied command-policy agent ID. Later Docker reports
+repeat the check, so an earlier leftover is retired without a restart. This
+changes no token authority: the old token is unbound from the retired Docker
+record but not revoked. `internal/monitoring/docker_host_supersede_test.go`
+holds the proof.
+
 PVE node setup shared boundaries that render or copy `PulseMonitor`
 permissions must treat `VM.GuestAgent.Audit` as the PVE 9+ primary contract
 (without auto-granting `VM.GuestAgent.FileRead`, which Proxmox cannot

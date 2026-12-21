@@ -9971,6 +9971,20 @@ process cannot overwrite the replacement. `internal/monitoring/monitor_host_agen
 proves stable-ID reuse, overlap handoff, clone-safety vetoes, duplicate cleanup,
 and the live-generation guard.
 
+Docker reporting can still fork to a token-scoped record during that
+re-enrollment. Monitoring then removes the older Docker host record, its
+containers, token binding, queued command and offline alert when machine ID
+and equivalent hostname match and its last report is no later than token
+creation plus one of that record's own health windows. The agent's own host
+record holding the same new token is not evidence of another machine: it
+matches on canonical agent ID, or on machine ID plus equivalent hostname. A
+token held by a different host, or whose applied command-policy agent ID names
+one, blocks the cleanup. The check runs on every accepted Docker report, so a
+duplicate missed on the first report is removed by a later one. It neither
+blocks the removed record from returning nor revokes its token.
+`internal/monitoring/docker_host_supersede_test.go` proves the overlap, the
+different-host veto and the later cleanup.
+
 ### Native pool-health collection and appliance isolation
 
 CORE's legacy REST disk inventory treats `rotationrate` as optional provider
