@@ -48,6 +48,39 @@ class MachineSensorsHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("showLabel: 'Show server'", pbs_table_src)
 
+    def test_temperature_help_documents_v612_chip_grouped_native_sensors_drawers(
+        self,
+    ) -> None:
+        doc = norm(
+            (ROOT / "docs/TEMPERATURE_MONITORING.md").read_text(encoding="utf-8")
+        )
+        for phrase in (
+            "Starting in **v6.12.0**",
+            "sensors.native",
+            "Hardware sensors",
+            "Thermals",
+            "chip-grouped cards",
+            "**Invalid**, **Unavailable**, or **(last known)**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        node_drawer_src = (
+            ROOT / "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="node-drawer-native-sensors"', node_drawer_src)
+        self.assertIn("Hardware sensors", node_drawer_src)
+
+        thermals_card_src = (
+            ROOT / "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="thermals-native-sensors"', thermals_card_src)
+
+        mappers_src = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("export const buildNativeSensorChipGroups =", mappers_src)
+
 
 if __name__ == "__main__":
     unittest.main()
