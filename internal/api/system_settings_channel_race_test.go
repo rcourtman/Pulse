@@ -60,3 +60,59 @@ func TestSystemSettingsChannelWriterSharesConfigBoundary(t *testing.T) {
 		}
 	}
 }
+
+// The auto-update environment veto must be read from the same config.Mu
+// snapshot as the other deployment-owned fields. A monitor reload publishes a
+// whole replacement Config (including EnvOverrides) under config.Mu, so an
+// unlocked read here is a data race that `go test -race` reports.
+func TestSystemSettingsAutoUpdateEnvVetoSharesConfigBoundary(t *testing.T) {
+	root := t.TempDir()
+	cfg := &config.Config{
+		DataPath:      root,
+		ConfigPath:    root,
+		UpdateChannel: "stable",
+		EnvOverrides:  map[string]bool{"PULSE_DISABLE_AUTO_UPDATE": true},
+	}
+	token, err := config.NewAPITokenRecord("synthetic-autoupdate-veto-token", "Settings", []string{config.ScopeSettingsWrite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.APITokens = []config.APITokenRecord{*token}
+	persistence := config.NewConfigPersistence(root)
+	h := newTestSystemSettingsHandler(cfg, persistence, &mockMonitor{}, func() {}, func() error { return nil })
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			// Mirror ReloadableMonitor.doReload publishing `*rm.config = *cfg`.
+			config.Mu.Lock()
+			next := *cfg
+			next.EnvOverrides = map[string]bool{"PULSE_DISABLE_AUTO_UPDATE": true}
+			*cfg = next
+			config.Mu.Unlock()
+			runtime.Gosched()
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	for range 32 {
+		req := httptest.NewRequest(http.MethodPost, "/api/system-settings", strings.NewReader(`{"autoUpdateEnabled":true}`))
+		req.Header.Set("X-API-Token", "synthetic-autoupdate-veto-token")
+		rec := httptest.NewRecorder()
+		h.HandleUpdateSystemSettings(rec, req)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "env_locked") {
+			t.Fatalf("env-vetoed auto-update enable: %d %s", rec.Code, rec.Body.String())
+		}
+		loaded, err := persistence.LoadSystemSettings()
+		if err != nil {
+			t.Fatalf("load settings: %v", err)
+		}
+		if loaded != nil && loaded.AutoUpdateEnabled {
+			t.Fatal("env-vetoed auto-update enable was persisted")
+		}
+	}
+}

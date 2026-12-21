@@ -1123,6 +1123,8 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	currentAllowedOrigins := cfg.AllowedOrigins
 	guestDockerInventoryLocked := cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] ||
 		cfg.EnvOverrides["enableProxmoxGuestDockerInventory"]
+	autoUpdateEnvLocked := config.IsAutoUpdateDisabledByEnv() ||
+		cfg.EnvOverrides["autoUpdateEnabled"] || cfg.EnvOverrides["PULSE_DISABLE_AUTO_UPDATE"]
 	currentUpdateChannel := cfg.UpdateChannel
 	prevTempEnabled := cfg.TemperatureMonitoringEnabled
 	currentPVEPollingInterval := cfg.PVEPollingInterval
@@ -1144,7 +1146,6 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		return
 	}
 	_, autoUpdateUpdated := rawRequest["autoUpdateEnabled"]
-	autoUpdateEnvLocked := config.IsAutoUpdateDisabledByEnv() || h.config.EnvOverrides["autoUpdateEnabled"] || h.config.EnvOverrides["PULSE_DISABLE_AUTO_UPDATE"]
 	if autoUpdateUpdated && autoUpdateEnvLocked && updates.AutoUpdateEnabled {
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "autoUpdateEnabled is locked by the PULSE_DISABLE_AUTO_UPDATE environment variable", nil)
 		return
