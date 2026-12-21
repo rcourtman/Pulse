@@ -1,10 +1,15 @@
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
-import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
+import {
+  getResourceSourceStatus,
+  hasImpairedResourceSource,
+  hasUnrelatedImpairedSourceFor,
+} from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
+
+export { hasUnrelatedImpairedSourceFor };
 
 interface ResourceStaleness {
   // Backend-formatted age of the last report, e.g. "9m" or "1h"; null when
@@ -99,51 +104,6 @@ export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
 export const PROVIDER_COLLECTION_ERROR_LABEL = 'Collection error';
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
-
-interface UnrelatedImpairedSourceOptions {
-  // Also treat an unrelated source that carries an error as impaired, even
-  // when its delivery status still reads as connected or quiet.
-  countSourceErrors?: boolean;
-}
-
-// The single rule every page uses to decide whether backend health staleness
-// may belong to a source other than the one a notice is about. Keys and the
-// target are compared after alias normalization, so `pmg`, `proxmox-pmg`,
-// `proxmox`, `pve` and `proxmox-pve` all name their own source and never
-// count as unrelated. Quiet pending/unknown entries never count.
-export const hasUnrelatedImpairedSourceFor = (
-  resource: Resource,
-  targetSource: string,
-  options: UnrelatedImpairedSourceOptions = {},
-): boolean => {
-  const normalizedTarget =
-    normalizeSourcePlatformKey(targetSource) || targetSource.trim().toLowerCase();
-  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
-    if (!sourceStatus) return false;
-    for (const [key, value] of Object.entries(sourceStatus)) {
-      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-      if (normalizedKey === normalizedTarget) continue;
-      if (!value || typeof value !== 'object') continue;
-      const entry = value as { status?: unknown; error?: unknown };
-      if (options.countSourceErrors && asTrimmedString(entry.error)) return true;
-      const status = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : '';
-      if (
-        status &&
-        !CONNECTED_PROVIDER_STATUSES.has(status) &&
-        !QUIET_PROVIDER_STATUSES.has(status)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return (
-    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
-    checkMap(
-      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
-    )
-  );
-};
 
 const normalizeToken = (value: unknown): string =>
   typeof value === 'string'
@@ -362,20 +322,21 @@ export const getPlatformResourceStaleNotice = (
       : (resource.sourceStatus?.vmware ??
         resource.sourceStatus?.['vmware-vsphere'] ??
         getResourceSourceStatus(resource, 'vmware-vsphere'));
+  const entryStatus =
+    typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
+  const entryError = asTrimmedString(sourceEntry?.error);
   if (platform === 'vmware') {
-    const entryStatus =
-      typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
     if (CONNECTED_PROVIDER_STATUSES.has(entryStatus)) return null;
-    if (QUIET_PROVIDER_STATUSES.has(entryStatus) && !asTrimmedString(sourceEntry?.error)) {
+    if (QUIET_PROVIDER_STATUSES.has(entryStatus) && !entryError) {
       return null;
     }
+  } else if (entryStatus === 'pending' && !entryError) {
+    return null;
   }
+  const targetSource = platform === 'truenas' ? 'truenas' : 'vmware-vsphere';
   const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
   if (providerNotice) {
-    const entryStatus =
-      typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
     const isCollectionError = PROVIDER_COLLECTION_ERROR_STATUSES.has(entryStatus);
-    const targetSource = platform === 'truenas' ? 'truenas' : 'vmware-vsphere';
     // Never borrow an unrelated impaired source's aggregate telemetry_stale age
     // onto a provider notice that has no valid lastSeen of its own.
     const safeReportedAge = hasUnrelatedImpairedSourceFor(resource, targetSource, {
@@ -401,7 +362,9 @@ export const getPlatformResourceStaleNotice = (
   }
   if (
     !healthStale ||
-    (platform === 'vmware' && hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere'))
+    (platform === 'vmware' && hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere')) ||
+    (platform === 'truenas' &&
+      hasUnrelatedImpairedSourceFor(resource, 'truenas', { countSourceErrors: true }))
   ) {
     return null;
   }

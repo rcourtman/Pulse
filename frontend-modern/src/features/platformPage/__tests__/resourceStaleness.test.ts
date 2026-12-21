@@ -166,7 +166,7 @@ describe('getPlatformResourceStaleNotice', () => {
     });
   });
 
-  it('preserves TrueNAS Stale data fallback even when an unrelated source is impaired', () => {
+  it('ignores unrelated-source telemetry_stale and quiet pending status on TrueNAS resources', () => {
     const onlineWithStaleAgent = makeResource({
       sourceStatus: {
         truenas: { status: 'online' },
@@ -186,16 +186,23 @@ describe('getPlatformResourceStaleNotice', () => {
         reasons: [{ code: 'telemetry_stale', detail: '19m' }],
       },
     });
-
-    expect(getPlatformResourceStaleNotice('truenas', onlineWithStaleAgent)).toEqual({
-      label: 'Stale data',
-      detail: 'No TrueNAS report for 19m — showing the last values received.',
-      age: '19m',
+    const pendingQuiet = makeResource({
+      sourceStatus: {
+        truenas: { status: 'pending' },
+      },
     });
-    expect(getPlatformResourceStaleNotice('truenas', absentWithStaleAgent)).toEqual({
+    const pendingWithError = makeResource({
+      sourceStatus: {
+        truenas: { status: 'pending', error: 'dial tcp timeout' },
+      },
+    });
+
+    expect(getPlatformResourceStaleNotice('truenas', onlineWithStaleAgent)).toBeNull();
+    expect(getPlatformResourceStaleNotice('truenas', absentWithStaleAgent)).toBeNull();
+    expect(getPlatformResourceStaleNotice('truenas', pendingQuiet)).toBeNull();
+    expect(getPlatformResourceStaleNotice('truenas', pendingWithError)).toEqual({
       label: 'Stale data',
-      detail: 'No TrueNAS report for 19m — showing the last values received.',
-      age: '19m',
+      detail: 'TrueNAS has not updated this recently: dial tcp timeout',
     });
   });
 

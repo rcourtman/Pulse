@@ -4,7 +4,10 @@ import {
   resolveStaleSourceAge,
 } from '@/features/platformPage/staleSourceSummary';
 import { getServerNow } from '@/utils/relativeTimeClock';
-import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import {
+  getResourceSourceStatus,
+  hasUnrelatedImpairedSourceFor,
+} from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
 // A read-only TrueNAS dataset raises no incident, so its state tag
@@ -102,6 +105,8 @@ const getHealthStaleness = (
 // clears a stale REST copy without waiting for a reload.
 export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStaleNotice | null => {
   const entry = resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas');
+  const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  if (status === 'pending' && !asTrimmedString(entry?.error)) return null;
   const notice = buildProviderStaleNotice(entry, 'TrueNAS');
   if (!notice) return null;
   const collectionError = isTrueNASCollectionFailureStatus(entry?.status);
@@ -117,7 +122,10 @@ export const getTrueNASStaleNotice = (
   nowMs = getServerNow(),
 ): TrueNASStaleNotice | null => {
   const providerNotice = getTrueNASProviderSourceNotice(resource);
-  const healthStale = getHealthStaleness(resource);
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(resource, 'truenas', {
+    countSourceErrors: true,
+  });
+  const healthStale = unrelatedImpaired ? null : getHealthStaleness(resource);
   const lastReadingMs = getSourceLastReadingMs(resource, 'truenas');
   const reportedAge = healthStale?.age ?? null;
   const age = resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);

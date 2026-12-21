@@ -660,4 +660,49 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       tone: 'warning',
     });
   });
+
+  it('omits false Readings warning and preserves success tones on healthy TrueNAS systems with stale linked agents', () => {
+    const hybridHealthy = baseResource({
+      type: 'agent',
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: '2026-12-21T15:54:45Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:36:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+      truenas: {
+        hostname: 'nas-hybrid-ok',
+        version: 'TrueNAS-SCALE-25.04',
+        services: [{ id: 'smb', service: 'smb', state: 'RUNNING', enabled: true }],
+      },
+    });
+    const sections = buildTrueNASDetailSections(hybridHealthy);
+    const allRows = sections.flatMap((section) => section.rows);
+    expect(allRows.find((r) => r.label === 'Readings')).toBeUndefined();
+    expect(allRows.find((r) => r.label === 'Running')).toMatchObject({ tone: 'success' });
+
+    const authErrWithStaleAgent = baseResource({
+      type: 'agent',
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:12:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+      truenas: { hostname: 'nas-auth-err', version: 'TrueNAS-SCALE-25.04' },
+    });
+    expect(buildTrueNASDetailSections(authErrWithStaleAgent)[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS collection error: API key unauthorized',
+      tone: 'warning',
+    });
+  });
 });

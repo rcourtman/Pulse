@@ -1,4 +1,5 @@
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
+import { hasUnrelatedImpairedSourceFor } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -1006,6 +1007,11 @@ export function partitionTrueNASWarningSystems(
   return { collectionFailed, stale };
 }
 
+const safeTrueNASReportedAge = (resource: Resource | undefined): string | null =>
+  !resource || hasUnrelatedImpairedSourceFor(resource, 'truenas', { countSourceErrors: true })
+    ? null
+    : (getResourceStaleness(resource)?.age ?? null);
+
 export function collectTrueNASResourceWarningEntries(
   displayedResources: readonly Resource[],
   scope: readonly Resource[],
@@ -1076,10 +1082,7 @@ export function collectTrueNASResourceWarningEntries(
       lastReadingMs:
         getSourceLastReadingMs(resource, 'truenas') ??
         (sys ? getSourceLastReadingMs(sys, 'truenas') : null),
-      reportedAge:
-        getResourceStaleness(resource)?.age ??
-        (sys ? getResourceStaleness(sys)?.age : null) ??
-        null,
+      reportedAge: safeTrueNASReportedAge(resource) ?? safeTrueNASReportedAge(sys) ?? null,
     };
   });
 }
@@ -1108,7 +1111,7 @@ export function partitionTrueNASServiceWarningSystems(
         asTrimmedString(sys.platformId) || asTrimmedString(sys.agent?.agentId) || undefined,
       kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
       lastReadingMs: getSourceLastReadingMs(sys, 'truenas'),
-      reportedAge: getResourceStaleness(sys)?.age ?? null,
+      reportedAge: safeTrueNASReportedAge(sys),
     });
   }
   return partitionTrueNASWarningSystems(entries);
@@ -1150,7 +1153,10 @@ const buildTrueNASSystemStaleNotice = (
     asTrimmedString(system.platformId) || asTrimmedString(system.agent?.agentId) || undefined;
   const lastReadingMs = getSourceLastReadingMs(system, 'truenas');
   const baseNotice = getTrueNASProviderSourceNotice(system);
-  const staleness = getResourceStaleness(system);
+  const unrelatedImpaired = hasUnrelatedImpairedSourceFor(system, 'truenas', {
+    countSourceErrors: true,
+  });
+  const staleness = unrelatedImpaired ? null : getResourceStaleness(system);
   const age = resolveStaleSourceAge(lastReadingMs, staleness?.age ?? null, nowMs) ?? undefined;
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   if (baseNotice) {
