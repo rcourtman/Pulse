@@ -120,11 +120,12 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                 self.assertNotIn("continue-on-error", step)
         self.assertEqual(self.steps[-1]["name"], "Require frontend dependency audit")
 
-    def test_one_unit_runner_starts_at_classification_and_runs_the_complete_inventory(self):
+    def test_two_unit_shards_start_at_classification_and_run_the_complete_inventory(self):
         unit = self.jobs["frontend-unit"]
+        self.assertEqual(unit["name"], "Frontend unit tests (shard ${{ matrix.shard }}/2)")
         self.assertEqual(unit["needs"], "changes")
         self.assertEqual(unit["if"], "needs.changes.outputs.code == 'true'")
-        self.assertNotIn("strategy", unit)
+        self.assertEqual(unit["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(unit["runs-on"], "ubuntu-24.04")
         self.assertEqual(unit["timeout-minutes"], 30)
         self.assertNotIn("continue-on-error", unit)
@@ -142,18 +143,19 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual(steps[-2], {
             "name": "Frontend unit tests", "working-directory": "frontend-modern",
             "env": {
-                "PULSE_UNIT_RECEIPT": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json",
+                "PULSE_UNIT_RECEIPT": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json",
                 "PULSE_UNIT_SOURCE_SHA": "${{ github.sha }}",
             },
             "run": "npm run test -- "
+                   "--shard=${{ matrix.shard }}/2 "
                    "--reporter=default --reporter=./scripts/ci-unit-receipts.mjs",
         })
         self.assertEqual(steps[-1], {
             "name": "Retain frontend unit observations", "if": "always()",
             "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "with": {
-                "name": "frontend-unit-${{ github.run_attempt }}",
-                "path": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json",
+                "name": "frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}",
+                "path": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json",
                 "if-no-files-found": "warn", "retention-days": 7,
             },
         })
