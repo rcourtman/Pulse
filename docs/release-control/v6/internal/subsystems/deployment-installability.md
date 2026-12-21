@@ -9482,12 +9482,26 @@ This is review isolation, not a version pin, ignored dependency or acceptance
 of any storage update. Major updates stay individual; `go-security` still
 covers every module, with no new ignore entries or advisory suppression.
 
+`github.com/crewjam/saml` minor/patch proposals likewise sit alone in `go-saml`
+and are excluded from `go-minor-patch`. Dependabot PR #6974 bundled crewjam/saml
+v0.5.2 -> v0.6.3 with 17 unrelated module updates. In its exact-head CI run
+49915729722, v0.6.3 refused the fixture IdP's signed LogoutResponse, did not
+call the artifact-resolution endpoint within the tests' 10-second bound and
+rejected a Response whose unconfirmed assertion precedes the bound one, so all
+four `internal/api` shards failed their SSO contract tests and held every other
+update with them. The cause inside v0.6.3 is not yet diagnosed. The library
+decides which SAML login and logout messages Pulse accepts, so its minor line
+moves only with a reviewed `internal/api` migration and its own proof. This is
+review isolation, not a pin or ignore: v0.5.2 (GO-2026-6909) stays until that
+migration lands, and `go-security` still proposes any advisory fix for it.
+
 `scripts/tests/test_dependabot_config.py`, run by `scripts/tests/run.sh`, checks
 the disjoint groups against the SQLite/libc and Prometheus combination seen in
-PR #3178, the remaining modernc runtime family and other Go patches. It also
-checks unchanged security coverage and individual major updates. This static
-configuration proof does not establish that GitHub has regenerated an existing
-proposal or that any dependency graph has passed runtime qualification.
+PR #3178, the crewjam/saml split from PR #6974 (with go-oidc and goxmldsig still
+in `go-minor-patch`), the remaining modernc runtime family and other Go patches.
+It also checks unchanged security coverage and individual major updates. This
+static configuration proof does not establish that GitHub has regenerated an
+existing proposal or that any dependency graph has passed runtime qualification.
 
 ### Governed dependency floors for the go-minor-patch group
 

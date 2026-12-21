@@ -58,6 +58,19 @@ updates:
           - "*"
         exclude-patterns:
           - "modernc.org/*"
+          - "github.com/crewjam/saml"
+        update-types:
+          - "minor"
+          - "patch"
+      # crewjam/saml decides which SAML login and logout messages Pulse
+      # accepts. v0.6.3 changed signed LogoutResponse, artifact-binding and
+      # assertion selection behaviour that internal/api's SSO contract tests
+      # pin (PR 6974), so its minor updates need their own migration proof
+      # and must not hold unrelated Go patches. go-security still covers it.
+      go-saml:
+        applies-to: "version-updates"
+        patterns:
+          - "github.com/crewjam/saml"
         update-types:
           - "minor"
           - "patch"

@@ -107,7 +107,15 @@ class DependabotConfigTest(unittest.TestCase):
             {
                 "applies-to": "version-updates",
                 "patterns": ["*"],
-                "exclude-patterns": ["modernc.org/*"],
+                "exclude-patterns": ["modernc.org/*", "github.com/crewjam/saml"],
+                "update-types": ["minor", "patch"],
+            },
+        )
+        self.assertEqual(
+            groups["go-saml"],
+            {
+                "applies-to": "version-updates",
+                "patterns": ["github.com/crewjam/saml"],
                 "update-types": ["minor", "patch"],
             },
         )
@@ -161,7 +169,9 @@ class DependabotConfigTest(unittest.TestCase):
         )
         # Separating review scope must not suppress updates or advisories.
         self.assertEqual(gomod.get("ignore", []), [])
-        self.assertEqual(set(groups), {"go-minor-patch", "go-storage-runtime", "go-security"})
+        self.assertEqual(
+            set(groups), {"go-minor-patch", "go-saml", "go-storage-runtime", "go-security"}
+        )
 
         def matching_groups(dependency: str, update_type: str, applies_to: str) -> set[str]:
             return {
@@ -187,6 +197,11 @@ class DependabotConfigTest(unittest.TestCase):
             ("github.com/prometheus/common", "go-minor-patch"),
             ("github.com/klauspost/compress", "go-minor-patch"),
             ("golang.org/x/net", "go-minor-patch"),
+            # PR 6974: the crewjam/saml v0.6.3 behaviour change failed the
+            # internal/api SSO suite and held 17 unrelated module updates.
+            ("github.com/crewjam/saml", "go-saml"),
+            ("github.com/coreos/go-oidc/v3", "go-minor-patch"),
+            ("github.com/russellhaering/goxmldsig", "go-minor-patch"),
         ):
             for update_type in ("minor", "patch"):
                 with self.subTest(dependency=dependency, update_type=update_type):
