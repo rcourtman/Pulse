@@ -3352,6 +3352,50 @@ sleep() {
         ):
             self.assertIn(name, workflow)
 
+    def test_workflow_powershell_steps_brace_colon_delimited_variables(self) -> None:
+        # PowerShell parses `$var:` inside double-quoted strings as a scope/drive
+        # qualifier rather than `$var` followed by `:`, causing a parse-time failure
+        # (observed in v6.11.0 release run 50532296655 on `$name:` in
+        # build-release-candidate.yml).
+        ps_scopes = {
+            "env",
+            "script",
+            "global",
+            "local",
+            "private",
+            "using",
+            "function",
+            "variable",
+        }
+        unbraced_var_colon = re.compile(r"(?<!\{)\$([A-Za-z_][A-Za-z0-9_]*):")
+        violations: list[str] = []
+        workflows_dir = REPO_ROOT / ".github" / "workflows"
+        for wf_path in sorted(workflows_dir.glob("*.yml")):
+            rel = wf_path.relative_to(REPO_ROOT).as_posix()
+            data = yaml.safe_load(read(rel)) or {}
+            for job_name, job in (data.get("jobs") or {}).items():
+                if not isinstance(job, dict):
+                    continue
+                for idx, step in enumerate(job.get("steps") or []):
+                    if not isinstance(step, dict):
+                        continue
+                    shell = str(step.get("shell") or "").lower()
+                    if "pwsh" not in shell and "powershell" not in shell:
+                        continue
+                    script = str(step.get("run") or "")
+                    step_name = str(step.get("name") or f"step-{idx}")
+                    for line_no, line in enumerate(script.splitlines(), 1):
+                        for match in unbraced_var_colon.finditer(line):
+                            if match.group(1).lower() not in ps_scopes:
+                                violations.append(
+                                    f"{rel} ({job_name} / {step_name} line {line_no}): "
+                                    f"${match.group(1)}: in {line.strip()}"
+                                )
+        self.assertEqual(violations, [], "Unbraced PowerShell $var: reference(s) found:\n" + "\n".join(violations))
+        candidate = read(".github/workflows/build-release-candidate.yml")
+        self.assertIn('throw "Invalid Authenticode status for ${name}: $($signature.Status)."', candidate)
+        self.assertNotIn('throw "Invalid Authenticode status for $name:', candidate)
+
     def test_update_demo_server_workflow_uses_stable_tag_example(self) -> None:
         workflow = read(".github/workflows/update-demo-server.yml")
         self.assertIn("Stable release tag to deploy", workflow)
