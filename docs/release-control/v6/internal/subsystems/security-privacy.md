@@ -24,7 +24,7 @@
 
 ### Per-PBS `VerificationExpected` config field leaves credentials and auth boundaries unchanged (21 December 2026)
 
-`internal/config/config.go` adds non-secret boolean pointer `PBSInstance.VerificationExpected` (`verificationExpected,omitempty`) and deep-copies PBS pointer/slice fields in `Config.Clone()` (`#5181`). No credential storage, redaction, authentication, or outbound policy changes. Covered by `TestPBSInstanceVerificationExpectedPersistenceAndClone`.
+`internal/config/config.go` adds non-secret boolean pointer `PBSInstance.VerificationExpected` (`verificationExpected,omitempty`) and deep-copies PBS pointer/slice fields in `Config.DeepCopy()` (`#5181`). No credential storage, redaction, authentication, or outbound policy changes. Covered by `TestPBSInstanceVerificationExpectedPersistenceAndClone`.
 
 ### Cloud Companion localized copy and credential redaction boundaries (1 December 2026)
 

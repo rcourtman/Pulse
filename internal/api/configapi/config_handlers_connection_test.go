@@ -751,7 +751,12 @@ func TestPBSVerificationExpectedAPIRoundTrip(t *testing.T) {
 		}},
 	}
 	persistence := config.NewConfigPersistence(dataDir)
-	h := &ConfigHandlers{defaultConfig: cfg, defaultPersistence: persistence, runtime: defaultRuntimeDependencies()}
+	h := &ConfigHandlers{
+		defaultConfig:        cfg,
+		defaultPersistence:   persistence,
+		runtime:              defaultRuntimeDependencies(),
+		lastClusterDetection: map[string]time.Time{"pve-main": time.Now()},
+	}
 
 	// Add a new PBS instance with verificationExpected=false (e.g. S3-backed datastore).
 	addReq := httptest.NewRequest(http.MethodPost, "/api/config/nodes", strings.NewReader(`{

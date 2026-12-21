@@ -810,9 +810,9 @@ func TestPBSInstanceVerificationExpectedPersistenceAndClone(t *testing.T) {
 			VerificationExpected: &origFlag,
 		}},
 	}
-	cloned := orig.Clone()
+	cloned := orig.DeepCopy()
 	*cloned.PBSInstances[0].VerificationExpected = true
-	assert.False(t, orig.PBSInstances[0].BackupVerificationExpected(), "mutating clone must not alter original PBSInstance")
+	assert.False(t, orig.PBSInstances[0].BackupVerificationExpected(), "mutating DeepCopy must not alter original PBSInstance")
 }
 
 func TestPMGCollectionPersistenceDefaults(t *testing.T) {
