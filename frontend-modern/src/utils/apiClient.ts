@@ -786,7 +786,7 @@ class ApiClient {
     ) {
       const text = await response.clone().text();
       if (responseIsRetired()) return response;
-      let recoverableOrg = false;
+      let recoverableOrg: boolean;
       try {
         const parsed = JSON.parse(text);
         recoverableOrg = missingOrg
@@ -935,7 +935,7 @@ class ApiClient {
 
     try {
       return JSON.parse(text) as T;
-    } catch (_err) {
+    } catch {
       // Successful responses can contain private configuration or tokens.
       // Neither the body nor a parser error (which can quote it) is diagnostic-safe.
       logger.error('Failed to parse JSON response');

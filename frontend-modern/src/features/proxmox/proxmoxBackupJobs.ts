@@ -140,7 +140,7 @@ export function parseBackupJobsPayload(body: unknown): BackupJobsPayload | null 
 }
 
 export async function fetchBackupJobs(signal: AbortSignal): Promise<BackupJobsPayload | null> {
-  let timezone = '';
+  let timezone: string;
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
   } catch {

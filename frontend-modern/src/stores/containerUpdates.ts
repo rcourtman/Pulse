@@ -33,7 +33,6 @@ const STALE_THRESHOLD_MS = 5 * 60 * 1000;
 
 const pendingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let staleCleanupInterval: ReturnType<typeof setInterval> | null = null;
-let unloadHandlerRegistered = false;
 
 function clearPendingAutoClearTimer(key: string): void {
   const timer = pendingClearTimers.get(key);
@@ -262,7 +261,7 @@ export { updateStates };
 // Start cleanup lifecycle immediately so stale states are pruned in long-lived sessions.
 startContainerUpdateCleanup();
 
-if (typeof window !== 'undefined' && !unloadHandlerRegistered) {
+if (typeof window !== 'undefined') {
   window.addEventListener(
     'beforeunload',
     () => {
@@ -270,5 +269,4 @@ if (typeof window !== 'undefined' && !unloadHandlerRegistered) {
     },
     { once: true },
   );
-  unloadHandlerRegistered = true;
 }
