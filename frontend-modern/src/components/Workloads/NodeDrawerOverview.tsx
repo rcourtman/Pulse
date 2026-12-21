@@ -22,9 +22,12 @@ import {
 import type { Alert, Disk, HostGPUSensor, Node, Temperature } from '@/types/api';
 import {
   buildCustomSensorRows,
+  buildNativeSensorChipGroups,
   buildPowerRows,
   HOST_AGENT_STOPPED_REPORTING_REASON,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
+import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/format';
@@ -462,6 +465,12 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
       },
     ]);
 
+  const nativeSensorGroups = createMemo(() =>
+    buildNativeSensorChipGroups(props.node.sensors, {
+      lastKnownReason: props.node.sensorsStale ? HOST_AGENT_STOPPED_REPORTING_REASON : undefined,
+    }),
+  );
+
   const customMetricSections = () =>
     compactDetailSections([
       {
@@ -718,6 +727,22 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
           sections={withoutDrawerExceptionRows([...overviewSections(), ...technicalSections()])}
           class="overflow-hidden rounded-sm border border-border bg-surface"
         />
+        <Show when={nativeSensorGroups().length > 0}>
+          <section data-testid="node-drawer-native-sensors" class="space-y-2">
+            <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
+              Hardware sensors
+            </h4>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <For each={nativeSensorGroups()}>
+                {(group) => (
+                  <InfoCardFrame class="p-2.5">
+                    <NativeSensorChipRows group={group} />
+                  </InfoCardFrame>
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
       </TechnicalDetailsDisclosure>
 
       {/* Keep existing readings and controls in place. Custom readings are

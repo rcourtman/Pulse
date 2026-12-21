@@ -154,7 +154,11 @@ const HostDetailsDisclosure: Component<{
               arrays={props.drawer.agentMeta()?.raid}
               lastKnownReason={props.drawer.agentReadingsLastKnownReason()}
             />
-            <TemperaturesCard rows={props.drawer.temperatureRows()} title="Thermals" />
+            <TemperaturesCard
+              rows={props.drawer.temperatureRows()}
+              nativeGroups={props.drawer.nativeSensorGroups()}
+              title="Thermals"
+            />
             <TemperaturesCard rows={props.drawer.customSensorRows()} title="Custom Metrics" />
           </>
         )}
