@@ -1,6 +1,6 @@
-# Pulse v6.11.0 Release Notes
+# Pulse v6.11.0-rc.4 Release Notes
 
-`v6.11.0` is a stable minor release. It promotes the `v6.11.0-rc.3` release candidate and replaces stable `v6.10.0`.
+This release candidate follows `v6.11.0-rc.3` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
 Pulse v6.11.0 brings Map and Machines → VMs to the stable channel alongside the new Pulse Business plan. Across the dashboard, failed polls stand out from quiet stale readings, relative times follow server time, charts open closer to the top, alerts and Docker updates explain failures clearly, and upgraded Linux agents require local opt-in for APT checks.
 
@@ -116,6 +116,6 @@ Pulse v6.11.0 brings Map and Machines → VMs to the stable channel alongside th
 
 ## Before you upgrade
 
-- Windows Unified Agent binaries are Authenticode-signed through SignPath Foundation. Verify downloads with the published checksums and detached signatures.
-- Pulse Mobile is being retired on 31 March 2027. It keeps working until then. For alerts on your phone afterwards, add an ntfy, Gotify, or Pushover destination, and open Pulse in your phone's browser. Relay is no longer sold, and existing Relay subscribers now have Pro features at their current price. This release does not require a companion mobile release.
+- Prerelease Windows Unified Agent binaries are not Authenticode-signed and may show an Unknown Publisher warning. Verify downloads with the published checksums and detached signatures.
+- Pulse Mobile is being retired on 31 March 2027. It keeps working until then. For alerts on your phone afterwards, add an ntfy, Gotify, or Pushover destination, and open Pulse in your phone's browser. Relay is no longer sold, and existing Relay subscribers now have Pro features at their current price. This candidate does not require a companion mobile release.
 - The rollback target is stable `v6.10.0`. On systemd and Proxmox LXC installs, use this command only when `/bin/update` was installed by the Pulse server installer: `sudo /bin/update --version v6.10.0` to return to the previous stable release. For Docker Compose, pin `rcourtman/pulse:6.10.0` and recreate the container.
