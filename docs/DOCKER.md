@@ -521,6 +521,18 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data
   migrations. Verify networks, ports, mounts and the application after the change.
+- **Shared-network containers** (`v6.12.0`+): if another container on the same
+  host (including a stopped sibling) uses a container's network via
+  `network_mode: container:...` or Compose `service:...`, Pulse does not offer a
+  direct in-place update for the network-provider container. Replacing it alone
+  would disconnect its clients. In **Docker → Overview** and the container
+  drawer's **Image update** row, Pulse shows a **Manual** badge and names the
+  dependent containers that must be recreated with it. The agent also runs a
+  live preflight check (`docker_network_shared`) before mutating the container
+  in case a dependent appeared after planning. Update the network provider on
+  the host (for example with `docker compose up -d` for the stack) and recreate
+  the dependent containers against its new network. Container start, stop and
+  restart controls remain available.
 
 If the result is failed or uncertain, **check the current state before retrying**.
 Retain the action error and time, old/new container and image identities, and
