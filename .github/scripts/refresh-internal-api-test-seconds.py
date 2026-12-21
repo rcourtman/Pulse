@@ -52,8 +52,8 @@ def read_timings(files: list[Path]) -> tuple[dict[str, list[float]], list[tuple[
     shards = []
     for path in files:
         package_seconds = None
+        entries: list[tuple[str, float]] = []
         total = 0.0
-        count = 0
         for line in path.read_text(encoding="utf-8").splitlines():
             fields = line.split()
             if len(fields) == 3 and fields[:2] == ["#", "package-seconds"]:
@@ -62,10 +62,17 @@ def read_timings(files: list[Path]) -> tuple[dict[str, list[float]], list[tuple[
             if len(fields) != 2 or fields[0].startswith("#"):
                 continue
             seconds = float(fields[1])
-            samples[fields[0]].append(seconds)
+            entries.append((fields[0], seconds))
             total += seconds
-            count += 1
-        shards.append((path, package_seconds, total, count))
+        # Normalize shards whose summed per-test timings exceed observed
+        # package wall time (e.g., older artifacts where concurrent top-level
+        # t.Parallel() tests each recorded full wall-clock Elapsed). Leave
+        # shards at or below package_seconds unscaled so startup overhead is
+        # not attributed to individual tests.
+        scale = (package_seconds / total) if (package_seconds is not None and package_seconds > 0 and total > package_seconds) else 1.0
+        for name, seconds in entries:
+            samples[name].append(seconds * scale)
+        shards.append((path, package_seconds, total, len(entries)))
     return samples, shards
 
 

@@ -165,10 +165,14 @@ def main() -> int:
     seconds: dict[str, float] = {}
     # Go reports a parent test's Elapsed before waiting for parallel subtests,
     # leaving parents that spawn t.Parallel() subtests near 0.00s even when
-    # their subtests consume tens of seconds of package wall time. Track active
-    # leaf execution slots across event timestamps so those roots retain their
-    # fractional wall-clock cost without double-counting concurrent roots.
+    # their subtests consume tens of seconds of package wall time. Conversely,
+    # top-level t.Parallel() siblings each report their full concurrent wall
+    # time as Elapsed, over-counting parallel-heavy shards relative to
+    # sequential shards. Track active leaf execution slots across event
+    # timestamps so both forms retain their fractional wall-clock cost without
+    # double-counting concurrent roots.
     active_parents: set[str] = set()
+    paused_parents: set[str] = set()
     active_children: dict[str, set[str]] = defaultdict(set)
     live_children: dict[str, set[str]] = defaultdict(set)
     has_paused_child: set[str] = set()
@@ -298,6 +302,7 @@ def main() -> int:
                 running.add(top)
                 active_parents.add(top)
             elif action == "pause":
+                paused_parents.add(top)
                 active_parents.discard(top)
             elif action == "cont":
                 active_parents.add(top)
@@ -349,12 +354,14 @@ def main() -> int:
         elapsed = event.get("Elapsed")
         if isinstance(elapsed, (int, float)):
             recorded = float(elapsed)
-            if top in has_paused_child and slot_seconds.get(top, 0.0) > recorded:
+            if top in paused_parents and last_event_time is not None:
+                recorded = slot_seconds.get(top, 0.0)
+            elif top in has_paused_child and slot_seconds.get(top, 0.0) > recorded:
                 recorded = slot_seconds[top]
             seconds[top] = recorded
 
     if package_seconds is not None and package_seconds > 0:
-        for top in has_paused_child:
+        for top in has_paused_child | paused_parents:
             if top in seconds and seconds[top] > package_seconds:
                 seconds[top] = package_seconds
 

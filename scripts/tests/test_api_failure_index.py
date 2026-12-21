@@ -841,6 +841,84 @@ func TestParallelSubtests(t *testing.T) {
             self.assertGreaterEqual(parsed['TestParallelSubtests'], 0.40)
             self.assertLessEqual(parsed['TestParallelSubtests'], pkg_seconds)
 
+    def test_top_level_parallel_tests_record_fractional_wall_seconds(self):
+        # Two top-level t.Parallel() tests without subtests share a 10s window
+        # while Go reports Elapsed=10.00 for each. The recorder must credit
+        # each with its 5.00s fractional wall share so parallel-heavy shards
+        # are not over-counted relative to sequential shards.
+        t = lambda s: f'2026-12-21T18:00:{s:09.6f}Z'
+        stream = (
+            event('start', time=t(0)) +
+            event('run', 'TestParOne', time=t(0)) +
+            event('pause', 'TestParOne', time=t(0)) +
+            event('run', 'TestParTwo', time=t(0)) +
+            event('pause', 'TestParTwo', time=t(0)) +
+            event('cont', 'TestParOne', time=t(0)) +
+            event('cont', 'TestParTwo', time=t(0)) +
+            event('pass', 'TestParOne', elapsed=10.0, time=t(10)) +
+            event('pass', 'TestParTwo', elapsed=10.0, time=t(10)) +
+            event('pass', elapsed=10.0, time=t(10))
+        )
+        result, seconds, index, _ = self.record(stream, ['TestParOne', 'TestParTwo'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(index['completed_top_level_test_count'], 2)
+        self.assertEqual(
+            seconds,
+            '# package-seconds 10.00\n'
+            'TestParOne 5.00\n'
+            'TestParTwo 5.00\n',
+        )
+
+    def test_top_level_parallel_without_timestamps_falls_back_to_elapsed(self):
+        stream = (
+            event('start') +
+            event('run', 'TestParUntimed') +
+            event('pause', 'TestParUntimed') +
+            event('cont', 'TestParUntimed') +
+            event('pass', 'TestParUntimed', elapsed=3.25) +
+            event('pass', elapsed=3.25)
+        )
+        result, seconds, _, _ = self.record(stream, ['TestParUntimed'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seconds, '# package-seconds 3.25\nTestParUntimed 3.25\n')
+
+    def test_top_level_parallel_wall_time_is_clamped_to_package_seconds(self):
+        stream = (
+            event('start', time='2026-12-21T18:00:00.000000000Z') +
+            event('run', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('pause', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('cont', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('pass', 'TestParSkew', elapsed=1.0, time='2026-12-21T18:05:00.000000000Z') +
+            event('pass', elapsed=1.50, time='2026-12-21T18:05:00.000000000Z')
+        )
+        result, seconds, _, _ = self.record(stream, ['TestParSkew'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seconds, '# package-seconds 1.50\nTestParSkew 1.50\n')
+
+    def test_refresh_normalizes_overcounted_parallel_shards_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Over-counted parallel shard: sum 20.00s > package-seconds 10.00s -> scale 0.5
+            (root / 'api-0.txt').write_text(
+                '# package-seconds 10.00\nTestParA 12.00\nTestParB 8.00\n',
+                encoding='utf-8',
+            )
+            # Normal sequential shard with startup overhead: sum 4.00s < package-seconds 6.00s -> scale 1.0
+            (root / 'api-1.txt').write_text(
+                '# package-seconds 6.00\nTestSeqA 4.00\n',
+                encoding='utf-8',
+            )
+            weights = root / 'weights.out'
+            result = subprocess.run(
+                [sys.executable, str(ROOT / '.github/scripts/refresh-internal-api-test-seconds.py'),
+                 '--dir', str(root), '--output', str(weights)],
+                text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = weights.read_text(encoding='utf-8')
+            self.assertIn('TestParA 6.00\n', text)
+            self.assertIn('TestParB 4.00\n', text)
+            self.assertIn('TestSeqA 4.00\n', text)
+
 
 if __name__ == '__main__':
     unittest.main()
