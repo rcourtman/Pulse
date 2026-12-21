@@ -181,14 +181,21 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
         for name in ("backend", "backend-api"):
             section = job(source, name)
             self.assertIn("needs: [changes, test-compile]", section)
-            self.assertIn("if: ${{ !cancelled() && needs.changes.result == 'success' }}", section)
+            if name == "backend":
+                self.assertIn("if: ${{ !cancelled() && needs.changes.result == 'success' }}", section)
+                admitted = {("true", "true", "success"), ("true", "false", "skipped"),
+                            ("false", "false", "skipped")}
+            else:
+                self.assertIn(
+                    "if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' }}",
+                    section,
+                )
+                admitted = {("true", "true", "success"), ("true", "false", "skipped")}
             self.assertIn("CODE_CHANGED: ${{ needs.changes.outputs.code }}", section)
             self.assertIn("COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}", section)
             self.assertIn("COMPILE_RESULT: ${{ needs.test-compile.result }}", section)
             self.assertLess(section.index("Require compiled backend tests"), section.index("Checkout repository"))
             script = prerequisite_script(section)
-            admitted = {("true", "true", "success"), ("true", "false", "skipped"),
-                        ("false", "false", "skipped")}
             for code in ("true", "false", "", "unknown", "true\nfalse"):
                 for required in ("true", "false", "", "unknown"):
                     for result in ("success", "failure", "cancelled", "skipped", ""):
@@ -204,9 +211,10 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
                             if expected:
                                 self.assertIn("no runtime tests started", observed.stdout)
                                 self.assertIn("Detect changed areas", observed.stdout)
-            self.assertIn("- name: Report inapplicable backend runtime\n"
-                          "        if: needs.changes.outputs.code == 'false'", section)
-            self.assertIn("no backend tests ran in this shard", section)
+            if name == "backend":
+                self.assertIn("- name: Report inapplicable backend runtime\n"
+                              "        if: needs.changes.outputs.code == 'false'", section)
+                self.assertIn("no backend tests ran in this shard", section)
             # Compile-only success cannot replace these full race/vet runs.
             self.assertIn("go test -race -timeout 50m", section)
         self.assertIn("shard: [rest-0, rest-1]", job(source, "backend"))
@@ -216,33 +224,45 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
 
     def test_actual_api_verdict_rejects_unknown_results_and_distinguishes_no_tests(self):
         section = job(WORKFLOW.read_text(), "backend-api-verdict")
-        self.assertIn("needs: [changes, backend-api]", section)
+        self.assertIn("needs: [changes, test-compile, backend-api]", section)
         for binding in ("CHANGE_RESULT: ${{ needs.changes.result }}",
                         "CODE_CHANGED: ${{ needs.changes.outputs.code }}",
+                        "COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}",
+                        "COMPILE_RESULT: ${{ needs.test-compile.result }}",
                         "API_SHARDS_RESULT: ${{ needs.backend-api.result }}"):
             self.assertIn(binding, section)
         script = section.split("        run: |\n", 1)[1]
         script = "\n".join(line[10:] for line in script.splitlines())
+        admitted = {
+            ("success", "true", "true", "success", "success"),
+            ("success", "true", "false", "skipped", "success"),
+            ("success", "false", "false", "skipped", "skipped"),
+        }
         for change in ("success", "failure", "cancelled", "skipped", ""):
             for code in ("true", "false", "", "unknown"):
-                for shards in ("success", "failure", "cancelled", "skipped", ""):
-                    with self.subTest(change=change, code=code, shards=shards):
-                        observed = subprocess.run(
-                            ["bash", "-euo", "pipefail", "-c", script],
-                            env={**os.environ, "CHANGE_RESULT": change,
-                                 "CODE_CHANGED": code, "API_SHARDS_RESULT": shards},
-                            capture_output=True, text=True, timeout=5,
-                        )
-                        expected = 0 if change == shards == "success" and code in ("true", "false") else 1
-                        self.assertEqual(observed.returncode, expected, observed.stdout + observed.stderr)
-                        if expected == 0:
-                            if code == "true":
-                                self.assertIn("Every internal/api runtime shard passed", observed.stdout)
-                                self.assertNotIn("not applicable", observed.stdout)
-                            else:
-                                self.assertIn("not applicable", observed.stdout)
-                                self.assertIn("no internal/api tests ran", observed.stdout)
-                                self.assertNotIn("passed", observed.stdout)
+                for req in ("true", "false", "", "unknown"):
+                    for comp in ("success", "failure", "cancelled", "skipped", ""):
+                        for shards in ("success", "failure", "cancelled", "skipped", ""):
+                            if change != "success" and (req != "false" or comp != "skipped"):
+                                continue
+                            with self.subTest(change=change, code=code, req=req, comp=comp, shards=shards):
+                                observed = subprocess.run(
+                                    ["bash", "-euo", "pipefail", "-c", script],
+                                    env={**os.environ, "CHANGE_RESULT": change,
+                                         "CODE_CHANGED": code, "COMPILE_REQUIRED": req,
+                                         "COMPILE_RESULT": comp, "API_SHARDS_RESULT": shards},
+                                    capture_output=True, text=True, timeout=5,
+                                )
+                                expected = 0 if (change, code, req, comp, shards) in admitted else 1
+                                self.assertEqual(observed.returncode, expected, observed.stdout + observed.stderr)
+                                if expected == 0:
+                                    if code == "true":
+                                        self.assertIn("Every internal/api runtime shard passed", observed.stdout)
+                                        self.assertNotIn("not applicable", observed.stdout)
+                                    else:
+                                        self.assertIn("not applicable", observed.stdout)
+                                        self.assertIn("no internal/api tests ran", observed.stdout)
+                                        self.assertNotIn("passed", observed.stdout)
 
 
 class CompileSelectionTest(unittest.TestCase):
