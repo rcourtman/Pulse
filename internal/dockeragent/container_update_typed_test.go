@@ -71,6 +71,9 @@ func TestTypedContainerUpdateDelegatesToProductionRecreatePath(t *testing.T) {
 			containerListFunc: emptyContainerList,
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
 				inspect := baseInspect()
+				if strings.Contains(id, backupContainerMarker) {
+					return testUpdateBackup(id), nil
+				}
 				if id == "replacement-id" {
 					inspect.Image = "sha256:new"
 				}
@@ -81,7 +84,7 @@ func TestTypedContainerUpdateDelegatesToProductionRecreatePath(t *testing.T) {
 			},
 			imageInspectWithRawFn: func(context.Context, string) (image.InspectResponse, []byte, error) {
 				return image.InspectResponse{
-					RepoDigests: []string{"docker.io/library/nginx@sha256:registry-old"},
+					ID: "sha256:new", RepoDigests: []string{"docker.io/library/nginx@sha256:registry-old"},
 				}, nil, nil
 			},
 			containerStopFn: func(context.Context, string, dockerContainerStopOptions) error {
@@ -116,7 +119,7 @@ func TestTypedContainerUpdateDelegatesToProductionRecreatePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !outcome.Success || outcome.OldContainerID != "container-id" ||
+	if !outcome.Success || outcome.OldContainerID != "container1" ||
 		outcome.NewContainerID != "replacement-id" || !outcome.BackupCreated ||
 		outcome.NewImageDigest != "sha256:new" {
 		t.Fatalf("typed outcome = %+v", outcome)

@@ -140,6 +140,51 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('keeps update alerts in the active filter without repeating a visible update warning', async () => {
+  const [rows, setRows] = createStore([
+    makeContainer({
+      id: 'vpn',
+      host: 'east',
+      docker: {
+        hostSourceId: 'east',
+        containerId: 'vpn-id',
+        containerState: 'running',
+        updateStatus: { updateAvailable: true, lastChecked: '2026-12-01T00:00:00Z' },
+      },
+    }),
+  ]);
+  const alert: Alert = {
+    id: 'image',
+    type: 'docker-container-update',
+    level: 'warning',
+    resourceId: 'docker:east/vpn-id',
+    resourceName: 'vpn',
+    node: 'east',
+    instance: 'Docker',
+    value: 1,
+    threshold: 0,
+    message: 'Update available',
+    acknowledged: false,
+    startTime: '2026-12-01T00:00:00Z',
+  };
+  setActiveAlerts({ image: alert });
+  const { container } = renderTable(rows, true);
+  fireEvent.click(screen.getByRole('button', { name: 'Active alerts' }));
+  await waitFor(() => expect(visibleRowOrder(container)).toContain('vpn'));
+  expect(container.querySelector('.docker-container-update-cell')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Warning · Update Available/ })).toBeNull();
+  setActiveAlerts({ cpu: { ...alert, id: 'cpu', type: 'cpu', level: 'critical' } });
+  expect(screen.getByRole('button', { name: 'Critical · CPU' })).toBeVisible();
+  setRows(0, 'docker', 'updateStatus', { updateAvailable: false, error: 'Registry offline' });
+  expect(
+    screen.getByRole('button', { name: /Critical · CPU, Warning · Update Available/ }),
+  ).toBeVisible();
+  setRows(0, 'docker', 'updateStatus', { updateAvailable: true, error: undefined });
+  expect(screen.getByRole('button', { name: 'Critical · CPU' })).toBeVisible();
+  setActiveAlerts(reconcile({ image: { ...alert, level: 'critical' } }));
+  expect(screen.getByRole('button', { name: 'Critical · Update Available' })).toBeVisible();
+});
+
 it('keeps Docker health visible while filtering containers by live, host-scoped alerts', async () => {
   const resources = ['east', 'west'].map((host) =>
     makeContainer({

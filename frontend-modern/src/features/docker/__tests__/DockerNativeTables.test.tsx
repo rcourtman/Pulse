@@ -26,9 +26,10 @@ import { DockerSwarmNodesTable } from '../DockerSwarmNodesTable';
 import { DockerTasksTable } from '../DockerTasksTable';
 import { DockerVolumesTable } from '../DockerVolumesTable';
 
+const dockerAlerts = vi.hoisted(() => ({ activeAlerts: {} }));
 vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
-  useWebSocket: () => ({ activeAlerts: {} }),
+  useWebSocket: () => dockerAlerts,
 }));
 
 // Pass-through spy on the real threshold lookup, so a test can see which
@@ -220,6 +221,7 @@ afterEach(() => {
   setViewportWidth(1024);
   window.localStorage.clear();
   cleanup();
+  dockerAlerts.activeAlerts = {};
   vi.clearAllMocks();
 });
 
@@ -1260,6 +1262,19 @@ describe('Docker native tables', () => {
 
   it('keeps the shared network refusal visible in the drawer and clears it on refresh', async () => {
     const reason = 'Replacing vpn alone would disconnect client. Update both on the host.';
+    dockerAlerts.activeAlerts = {
+      image: {
+        id: 'image',
+        type: 'docker-container-update',
+        level: 'warning',
+        resourceId: 'docker:agent-edge/native-vpn',
+        resourceName: 'vpn',
+        node: 'edge-01',
+        instance: 'Docker',
+        message: 'A newer vpn image is available',
+        startTime: '2026-05-24T13:00:00Z',
+      },
+    };
     const [resource, setResource] = createStore(
       makeResource({
         id: 'container-vpn',
@@ -1292,7 +1307,9 @@ describe('Docker native tables', () => {
       />
     ));
     expect(screen.getByText('Manual')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Warning · Update Available' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand details for vpn' }));
+    expect(await screen.findByText('A newer vpn image is available')).toBeVisible();
     expect(await screen.findByText(reason)).toBeVisible();
     expect(screen.getAllByText('Manual')).toHaveLength(2);
     setResource('actionReadiness', []);

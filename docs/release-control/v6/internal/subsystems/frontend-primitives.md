@@ -11834,6 +11834,12 @@ A direct update refused with `docker_network_shared` shows a passive Manual
 indicator. The table explains it on hover, focus or press, and the drawer
 keeps the server's instructions visible. Active container alerts share the
 name line without adding a second row or displacing the health verdict.
+When the Updates column already shows a confirmed update, the name skips
+the duplicate update warning. Other warnings and critical alerts still
+appear there. A missing or failed check restores the warning.
+When a review request fails, show the reason at the button without
+requiring another hover or key press. Keep the user's focus if they
+have moved to another control.
 
 ### Relay settings capability helper (6 November 2026)
 

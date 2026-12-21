@@ -606,7 +606,24 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     // REST reconciliation keeps this resource object and row alive. Read
     // its current health verdict rather than retaining the first green dot.
     const indicator = () => mapDockerContainerStatus(resource);
-    const rowAlerts = () => alertsByContainer().get(resource.id);
+    // Keep the full alert index for filtering and the drawer. Only a
+    // confirmed update in a visible cell can replace its warning here.
+    const rowAlerts = createMemo(() => {
+      const alerts = alertsByContainer().get(resource.id);
+      const status = resource.docker?.updateStatus;
+      if (
+        !alerts ||
+        !visibleColumnIds().includes('updates') ||
+        !status?.updateAvailable ||
+        status.error
+      ) {
+        return alerts;
+      }
+      const remaining = alerts.filter(
+        (alert) => alert.type !== 'docker-container-update' || alert.level !== 'warning',
+      );
+      return remaining.length ? remaining : undefined;
+    });
     const image = () => dockerTextValue(resource.docker?.image);
     const state = () => stateFor(resource);
     const stateWords = () => (

@@ -923,6 +923,24 @@ func TestWindowsAgentLifecycleKeepsLinuxRemovalProofIsolated(t *testing.T) {
 	}
 }
 
+func TestWindowsAgentLifecycleExcludesDockerDaemonProof(t *testing.T) {
+	t.Parallel()
+	for _, step := range nativeWindowsExitSteps(t) {
+		if step.Name != "Verify Docker container replacement and rollback" {
+			continue
+		}
+		if step.If != "runner.os == 'Linux' && runner.arch == 'X64'" || step.ContinueOnError {
+			t.Fatal("the real Docker proof requires the hosted Linux x64 daemon")
+		}
+		if !strings.Contains(step.Run, "-run '^TestIntegrationContainerUpdateComposeNetworkLifecycle$'") ||
+			!strings.Contains(step.Run, "grep -q '^--- PASS: TestIntegrationContainerUpdateComposeNetworkLifecycle '") {
+			t.Fatal("a skipped live Docker lifecycle must fail native verification")
+		}
+		return
+	}
+	t.Fatal("missing native Docker update proof")
+}
+
 func TestWindowsAgentLifecycleHarnessChecksEveryNativeExit(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))

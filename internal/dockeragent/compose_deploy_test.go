@@ -125,6 +125,11 @@ func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
 	if ref == "" || digest == "" {
 		t.Skip("requires a private Docker registry with two HTTP fixture manifests")
 	}
+	verifyReviewedComposeServiceUpdate(t, ref, digest)
+}
+
+func verifyReviewedComposeServiceUpdate(t *testing.T, ref, digest string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	dir := t.TempDir()
@@ -205,6 +210,9 @@ func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
 	}
 	if err := a.TypedComposeUpdatePreflight(ctx, req); err != nil {
 		t.Fatal(err)
+	}
+	if err := a.TypedContainerUpdatePreflight(ctx, "docker", oldID, before.Image); err == nil {
+		t.Fatal("registered service also admitted an unmanaged replacement")
 	}
 	out, err := a.TypedComposeUpdate(ctx, req)
 	if err != nil || !out.Success || out.NewImageDigest != digest {

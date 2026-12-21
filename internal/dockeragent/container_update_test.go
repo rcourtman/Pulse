@@ -26,11 +26,26 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func updateTestImage(_ context.Context, ref string) (image.InspectResponse, []byte, error) {
+	if ref == baseInspect().Image {
+		return image.InspectResponse{ID: ref}, nil, nil
+	}
+	return image.InspectResponse{ID: "sha256:new0000000000"}, nil, nil
+}
+
+func testUpdateBackup(name string) containertypes.InspectResponse {
+	backup := baseInspect()
+	backup.Name = "/" + name
+	backup.State.Running = false
+	return backup
+}
+
 func baseInspect() containertypes.InspectResponse {
 	state := &containertypes.State{Running: true}
 	hostConfig := &containertypes.HostConfig{}
 
 	return containertypes.InspectResponse{
+		ID:           "container1",
 		Name:         "/app",
 		Image:        "sha256:old0000000000",
 		State:        state,
@@ -94,6 +109,7 @@ func TestUpdateContainer_Errors(t *testing.T) {
 				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 					return baseInspect(), nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -118,6 +134,7 @@ func TestUpdateContainer_Errors(t *testing.T) {
 				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 					return baseInspect(), nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -153,6 +170,7 @@ func TestUpdateContainer_Errors(t *testing.T) {
 				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 					return baseInspect(), nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -190,9 +208,14 @@ func TestUpdateContainer_Errors(t *testing.T) {
 		agent := &Agent{
 			docker: &fakeDockerClient{
 				containerListFunc: emptyContainerList,
-				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
-					return baseInspect(), nil
+				containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+					inspect := baseInspect()
+					if id == "new123" {
+						inspect.Image = "sha256:new0000000000"
+					}
+					return inspect, nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -249,6 +272,9 @@ func TestUpdateContainer_Success(t *testing.T) {
 		docker: &fakeDockerClient{
 			containerListFunc: emptyContainerList,
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+				if strings.Contains(id, backupContainerMarker) {
+					return testUpdateBackup(id), nil
+				}
 				if id == "new123" {
 					inspect := baseInspect()
 					inspect.Image = "sha256:new0000000000"
@@ -256,6 +282,7 @@ func TestUpdateContainer_Success(t *testing.T) {
 				}
 				return baseInspect(), nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -271,7 +298,10 @@ func TestUpdateContainer_Success(t *testing.T) {
 			containerStartFn: func(context.Context, string, dockerContainerStartOptions) error {
 				return nil
 			},
-			containerRemoveFn: func(context.Context, string, dockerContainerRemoveOptions) error {
+			containerRemoveFn: func(_ context.Context, id string, opts dockerContainerRemoveOptions) error {
+				if id != "container1" || opts.Force || opts.RemoveVolumes {
+					t.Errorf("unsafe backup removal %q %+v", id, opts)
+				}
 				mu.Lock()
 				cleanupCalls++
 				err := cleanupErr
@@ -317,6 +347,9 @@ func TestUpdateContainer_StoppedContainerPreservesStoppedState(t *testing.T) {
 		docker: &fakeDockerClient{
 			containerListFunc: emptyContainerList,
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+				if strings.Contains(id, backupContainerMarker) {
+					return testUpdateBackup(id), nil
+				}
 				if id == "new123" {
 					inspect := baseInspect()
 					if inspect.State != nil {
@@ -331,6 +364,7 @@ func TestUpdateContainer_StoppedContainerPreservesStoppedState(t *testing.T) {
 				}
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -385,6 +419,9 @@ func TestUpdateContainer_CleanupError(t *testing.T) {
 		docker: &fakeDockerClient{
 			containerListFunc: emptyContainerList,
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+				if strings.Contains(id, backupContainerMarker) {
+					return testUpdateBackup(id), nil
+				}
 				if id == "new123" {
 					inspect := baseInspect()
 					inspect.Image = "sha256:new0000000000"
@@ -392,6 +429,7 @@ func TestUpdateContainer_CleanupError(t *testing.T) {
 				}
 				return baseInspect(), nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -447,6 +485,7 @@ func TestHandleUpdateContainerCommand(t *testing.T) {
 				}
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -596,6 +635,7 @@ func TestHandleUpdateContainerCommand(t *testing.T) {
 					}
 					return inspect, nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -666,12 +706,16 @@ func TestUpdateContainer_SharedNamespaceCreateConfig(t *testing.T) {
 			docker: &fakeDockerClient{
 				containerListFunc: emptyContainerList,
 				containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+					if strings.Contains(id, backupContainerMarker) {
+						return testUpdateBackup(id), nil
+					}
 					inspect := newInspect(networkMode)
 					if id == "new123" {
 						inspect.Image = "sha256:new0000000000"
 					}
 					return inspect, nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -880,10 +924,14 @@ func TestUpdateContainer_WaitsForReplacementHealthToSettle(t *testing.T) {
 				removed   []string
 				cleanupCh = make(chan struct{}, 1)
 			)
+			created := false
 			agent := &Agent{
 				docker: &fakeDockerClient{
 					containerListFunc: emptyContainerList,
 					containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+						if strings.Contains(id, backupContainerMarker) {
+							return testUpdateBackup(id), nil
+						}
 						if id != "new123" {
 							return baseInspect(), nil
 						}
@@ -891,6 +939,10 @@ func TestUpdateContainer_WaitsForReplacementHealthToSettle(t *testing.T) {
 						defer mu.Unlock()
 						inspect := baseInspect()
 						inspect.Image = "sha256:new0000000000"
+						if !created {
+							created = true
+							return inspect, nil
+						}
 						health := tc.sequence[min(polls, len(tc.sequence)-1)]
 						exhausted := polls >= len(tc.sequence)
 						polls++
@@ -906,6 +958,7 @@ func TestUpdateContainer_WaitsForReplacementHealthToSettle(t *testing.T) {
 						}
 						return inspect, nil
 					},
+					imageInspectWithRawFn: updateTestImage,
 					imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 						return io.NopCloser(strings.NewReader("{}")), nil
 					},
@@ -978,21 +1031,26 @@ func TestUpdateContainer_SettleCapEndsHungHealthInspect(t *testing.T) {
 		docker: &fakeDockerClient{
 			containerListFunc: emptyContainerList,
 			containerInspectFn: func(ctx context.Context, id string) (containertypes.InspectResponse, error) {
+				if strings.Contains(id, backupContainerMarker) {
+					return testUpdateBackup(id), nil
+				}
 				if id != "new123" {
 					return baseInspect(), nil
 				}
 				mu.Lock()
 				polls++
-				first := polls == 1
+				first := polls <= 2
 				mu.Unlock()
 				if !first {
 					<-ctx.Done() // a daemon that stops answering mid-wait
 					return containertypes.InspectResponse{}, ctx.Err()
 				}
 				inspect := baseInspect()
+				inspect.Image = "sha256:new0000000000"
 				inspect.State = &containertypes.State{Running: true, Health: &containertypes.Health{Status: containertypes.Starting}}
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -1039,11 +1097,13 @@ func TestUpdateContainer_CapturesRedactedCrashLogsBeforeRollback(t *testing.T) {
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
 				inspect := baseInspect()
 				if id == "new123" {
+					inspect.Image = "sha256:new0000000000"
 					inspect.Config.Tty = true
 					inspect.State = &containertypes.State{Running: false, ExitCode: 1}
 				}
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -1090,6 +1150,7 @@ func TestUpdateContainer_RollbackUsesIsolatedContextWhenParentCanceled(t *testin
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return baseInspect(), nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -1320,5 +1381,70 @@ func TestBuildContainerRecreatePlanStripsOldImageDefaults(t *testing.T) {
 	// Verify original inspect maps were not mutated.
 	if inspect.Config.Labels["org.opencontainers.image.revision"] == "" {
 		t.Fatal("stripOldImageDefaults mutated original inspect labels")
+	}
+}
+
+func TestUpdateNeverStartsAnUnverifiedReplacement(t *testing.T) {
+	t.Parallel()
+	for _, failure := range []string{"tag moved", "inspect failed"} {
+		t.Run(failure, func(t *testing.T) {
+			var starts, removed []string
+			agent := &Agent{logger: zerolog.Nop(), docker: &fakeDockerClient{
+				containerListFunc:     emptyContainerList,
+				imageInspectWithRawFn: updateTestImage,
+				containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+					if id == "new" && failure == "inspect failed" {
+						return containertypes.InspectResponse{}, errors.New("inspect failed")
+					}
+					return baseInspect(), nil
+				},
+				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+					return io.NopCloser(strings.NewReader("{}")), nil
+				},
+				containerStopFn:   func(context.Context, string, dockerContainerStopOptions) error { return nil },
+				containerRenameFn: func(context.Context, string, string) error { return nil },
+				containerCreateFn: func(context.Context, *containertypes.Config, *containertypes.HostConfig, *network.NetworkingConfig, *v1.Platform, string) (containertypes.CreateResponse, error) {
+					return containertypes.CreateResponse{ID: "new"}, nil
+				},
+				containerStartFn: func(_ context.Context, id string, _ dockerContainerStartOptions) error {
+					starts = append(starts, id)
+					return nil
+				},
+				containerRemoveFn: func(_ context.Context, id string, _ dockerContainerRemoveOptions) error {
+					removed = append(removed, id)
+					return nil
+				},
+			}}
+			result := agent.updateContainerWithProgress(context.Background(), "original", nil)
+			if result.Success || !result.RolledBack || !result.RollbackAttempted || len(starts) != 1 || starts[0] != "container1" || len(removed) != 1 || removed[0] != "new" {
+				t.Fatalf("unsafe replacement: starts=%v removed=%v result=%+v", starts, removed, result)
+			}
+		})
+	}
+}
+
+func TestUpdateBackupOwnership(t *testing.T) {
+	t.Parallel()
+	const name = "app-backup"
+	for _, tc := range []struct {
+		name   string
+		change func(*containertypes.InspectResponse)
+	}{
+		{"name reused", func(b *containertypes.InspectResponse) { b.ID = "different" }},
+		{"renamed", func(b *containertypes.InspectResponse) { b.Name = "/restored" }},
+		{"running", func(b *containertypes.InspectResponse) { b.State.Running = true }},
+		{"started and stopped", func(b *containertypes.InspectResponse) { b.State.StartedAt = "later" }},
+		{"missing state", func(b *containertypes.InspectResponse) { b.State = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agent := &Agent{docker: &fakeDockerClient{containerInspectFn: func(_ context.Context, ref string) (containertypes.InspectResponse, error) {
+				b := testUpdateBackup(ref)
+				tc.change(&b)
+				return b, nil
+			}}}
+			if agent.backupReadyForRemoval(context.Background(), "container1", name, "") {
+				t.Fatal("modified backup admitted for removal")
+			}
+		})
 	}
 }
