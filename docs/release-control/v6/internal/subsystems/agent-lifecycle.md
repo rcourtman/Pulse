@@ -11683,6 +11683,13 @@ removal and report identity are unchanged. The rendered rows are pinned in
 `InfrastructureWorkspace.test.tsx` ("shows a partial read as a degraded
 source..." and "keeps an outage error banner critical").
 
+### Temporary guest observations cannot own an agent
+
+While the development identity check is active, a previously identified
+Proxmox guest missing its UID must keep its agent separate. Reusing a
+number or a name does not establish ownership of a heartbeat, package
+report or command capability.
+
 ### Host snapshots report a linked agent's own heartbeat
 
 `internal/monitoring/monitor.go` changed only so a host produced from the read

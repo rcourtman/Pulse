@@ -212,7 +212,7 @@ function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Elem
               <span class="text-muted"> · </span>
             </Show>
             <span class={countTone(svc.running, svc.total) || undefined}>
-              {svc.type.toUpperCase()} {svc.running}/{svc.total}
+              {`${svc.type.toUpperCase()} ${svc.running}/${svc.total}`}
             </span>
           </>
         )}
@@ -229,8 +229,7 @@ function poolsLabel(resource: Resource): JSX.Element {
     <span class="tabular-nums">
       {pools.length}
       <span class={PHONE_HIDDEN_META_CLASS}>
-        {' · '}
-        {formatPlatformTableBytesValue(stored, '0 B')} stored
+        {` · ${formatPlatformTableBytesValue(stored, '0 B')} stored`}
       </span>
     </span>
   );
@@ -245,8 +244,8 @@ function osdLabel(resource: Resource): JSX.Element {
   const allUp = up === total && inService === total;
   return (
     <span class={allUp ? 'tabular-nums' : `tabular-nums font-semibold ${WARNING_TONE}`}>
-      {up}/{total}
-      <span class={PHONE_HIDDEN_META_CLASS}> up · {inService} in</span>
+      {`${up}/${total}`}
+      <span class={PHONE_HIDDEN_META_CLASS}>{` up · ${inService} in`}</span>
     </span>
   );
 }
@@ -271,7 +270,7 @@ function monitorLabel(resource: Resource): JSX.Element {
         class={tone ? `tabular-nums ${tone}` : 'tabular-nums'}
         title={`${running} of ${total} reported monitors running`}
       >
-        {running}/{total} running
+        {`${running}/${total} running`}
       </span>
     );
   }

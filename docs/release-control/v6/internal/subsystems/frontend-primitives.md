@@ -2903,6 +2903,9 @@ both remain critical, including when no manager daemons are reported. A
 missing service tally must not turn explicit critical provider health into a
 healthy table verdict. Mounted regressions in `ProxmoxCephTable.test.tsx` pin
 the native/normalized vocabulary and selected/unselected critical filtering.
+Keep each Ceph count label in one text node per responsive segment. This
+keeps separators with their values and avoids a separate reactive insertion
+for every number in the lazy table chunk.
 
 
 ### Retained state in bounded platform windows

@@ -952,6 +952,10 @@ func (h *QueryService) HandleLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := store.AddLink(link); err != nil {
+		if errors.Is(err, unified.ErrUnverifiedGuest) {
+			http.Error(w, "Wait for Proxmox to confirm the guest identity before linking resources.", http.StatusConflict)
+			return
+		}
 		http.Error(w, sanitizeError(err, "Internal server error"), http.StatusInternalServerError)
 		return
 	}

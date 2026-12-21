@@ -8372,6 +8372,12 @@ generic fixture synthesis, but that authored layer must stay graph-native and
 runtime-stable so infrastructure, workloads, storage, and recovery all present
 the same human-readable platform story instead of a lab of random names,
 legacy `mock-cluster` labels, or surface-specific mock overrides.
+Only builds eligible for Software updates author package reports on the
+linked demo agents. The first four Proxmox nodes demonstrate pending packages
+and a restart, current zero, stale lists with zero, and checks off with no
+report. Both full refreshes and supplemental metric cohorts advance the
+simulated half-hour check without turning stale lists into current evidence.
+These fixtures never invoke an agent or alter a collection setting.
 The authored Proxmox recovery story must also be evidence-backed rather than
 painted onto random backup dates. Each curated VM and system-container profile
 declares a protection story, and `applyDemoBackupScenario` replaces generic

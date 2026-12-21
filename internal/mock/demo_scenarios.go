@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
@@ -346,6 +347,7 @@ func applyDemoScenarioGraph(graph *FixtureGraph, cfg MockConfig, now time.Time) 
 	ensureMockDockerInLXCFixture(&graph.State, cfg)
 	applyDemoKubernetesScenario(&graph.State, now)
 	applyDemoHostScenario(&graph.State, now)
+	applyDemoPackageReports(graph.State.Hosts, now)
 	applyDemoStorageScenario(&graph.State, now)
 	applyDemoBackupScenario(&graph.State, vmProfiles, containerProfiles, now)
 	// In-flight backups attach to the guests' final curated backup stories,
@@ -1228,6 +1230,49 @@ func applyDemoKubernetesNativeInventory(cluster *models.KubernetesCluster, now t
 	}
 	cluster.Events = []models.KubernetesEvent{
 		{UID: cluster.ID + "-event-payments-worker", Name: "payments-worker.1", Namespace: "services", EventType: "Warning", Reason: "BackOff", Message: "Back-off restarting failed container", InvolvedKind: "Pod", InvolvedName: "payments-worker-58484d44f7-f6gzh", Count: 7, EventTime: &createdAt},
+	}
+}
+
+// Only the authored node agents in the synthetic graph carry these examples.
+// A clock bucket keeps reports stable between simulated half-hourly checks.
+func applyDemoPackageReports(hosts []models.Host, now time.Time) {
+	if !featurerelease.SoftwareUpdates() || now.IsZero() {
+		return
+	}
+	checked := now.Truncate(30 * time.Minute)
+	for i := range hosts {
+		h := &hosts[i]
+		if h.Status != "online" || h.LinkedNodeID == "" || h.ID != mockLinkedHostIDForNode(h.LinkedNodeID) {
+			continue
+		}
+		report := models.HostPackageUpdateStatus{
+			Manager: "apt", Supported: true, CheckedAt: checked, ObservedAt: checked,
+			APTRefreshMarkerAt: checked.Add(-time.Hour),
+		}
+		switch h.Hostname {
+		case "pve1":
+			report.RebootRequired = true
+			report.Packages = []models.HostPackageUpdate{
+				{Name: "curl", InstalledVersion: "7.88.1-10+deb12u8", AvailableVersion: "7.88.1-10+deb12u9"},
+				{Name: "libcurl4", InstalledVersion: "7.88.1-10+deb12u8", AvailableVersion: "7.88.1-10+deb12u9"},
+			}
+		case "pve2":
+			// A successful check with no pending packages.
+		case "pve3":
+			report.APTRefreshMarkerAt = checked.Add(-72 * time.Hour)
+		case "pve4":
+			// The existing cache observation establishes APT support even
+			// when the machine has never authorised a package check.
+			h.StorageCleanup = &models.HostStorageCleanupStatus{Supported: true, Provider: "apt-package-cache"}
+			h.APTCheckState = "disabled"
+			h.PackageUpdates = nil
+			continue
+		default:
+			continue
+		}
+		report.PendingCount = len(report.Packages)
+		h.APTCheckState = "enabled"
+		h.PackageUpdates = &report
 	}
 }
 

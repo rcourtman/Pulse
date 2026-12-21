@@ -9157,6 +9157,12 @@ archives remain distinguishable from a valid archive with no matching window.
 The original recording times and historical status must never establish current
 source freshness or active recording.
 
+### Missing guest identity during a link request
+
+Development-only placeholder IDs for previously identified guests do
+not accept durable links. An absent UID cannot connect an old agent's
+storage observations to a replacement. No backup or recovery key changes.
+
 ### Proxmox guest action runner authority
 
 The API-owned Proxmox guest executor plans and dispatches only through a live

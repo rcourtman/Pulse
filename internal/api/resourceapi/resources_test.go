@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
@@ -1772,6 +1773,24 @@ func containsSource(sources []unified.DataSource, target unified.DataSource) boo
 		}
 	}
 	return false
+}
+
+func TestResourceLinkUnverifiedGuest(t *testing.T) {
+	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
+	temporary := "proxmox-unverified-system-container-0123456789abcdef"
+	for _, pair := range [][2]string{{temporary, "agent-retired"}, {"agent-retired", temporary}} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/resources/"+pair[0]+"/link",
+			strings.NewReader(fmt.Sprintf(`{"targetId":%q}`, pair[1])))
+		h.HandleLink(rec, req)
+		if featurerelease.SoftwareUpdates() {
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "confirm the guest identity") {
+				t.Fatalf("expected actionable conflict, got %d: %s", rec.Code, rec.Body)
+			}
+		} else if rec.Code != http.StatusOK {
+			t.Fatalf("held build changed link behaviour: %d", rec.Code)
+		}
+	}
 }
 
 func TestResourceLinkMergesResources(t *testing.T) {

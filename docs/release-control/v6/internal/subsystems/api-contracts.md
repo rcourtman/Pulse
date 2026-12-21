@@ -1431,6 +1431,13 @@ uses an HTTP appliance analogue through the actual client, poller and handlers,
 including prior inventory followed by required-method failure and no initial poll.
 This is diagnostic truthfulness, not native appliance/session recovery.
 
+### Temporary Proxmox guest links
+
+With the development identity check active, a manual resource link to or
+from an unverified guest observation returns HTTP 409. Retry with the
+confirmed guest after Proxmox reports its UID. Neither direction may
+create a link or replace an existing exclusion on failure.
+
 ### Resource maintenance API reference
 
 The canonical and shipped API references document the existing authenticated

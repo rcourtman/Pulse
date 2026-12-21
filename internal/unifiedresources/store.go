@@ -1842,6 +1842,9 @@ func resourceChangesMetadataJSONExpr() string {
 }
 
 func (s *SQLiteResourceStore) AddLink(link ResourceLink) error {
+	if unverifiedGuestLink(link) {
+		return ErrUnverifiedGuest
+	}
 	if link.ResourceA == "" || link.ResourceB == "" {
 		return fmt.Errorf("resource IDs required")
 	}
@@ -4542,6 +4545,9 @@ func (m *MemoryStore) resourceChangeIDSetLocked(canonicalID string) []string {
 }
 
 func (m *MemoryStore) AddLink(link ResourceLink) error {
+	if unverifiedGuestLink(link) {
+		return ErrUnverifiedGuest
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	link.ResourceA = CanonicalResourceID(link.ResourceA)
