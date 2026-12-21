@@ -211,7 +211,7 @@ affected gateways:
   the counts, clears **Readings stale** or **Poll failed**, and restores
   **Healthy** (when no offline state or open alert remains) without reloading or
   restarting Pulse.
-- **Server-anchored staleness clocks:** On current `main`, the live-ticking
+- **Server-anchored staleness clocks:** Starting in `v6.11.0` (including `v6.11.0-rc.3`), the live-ticking
   banner (`Last Mail Gateway reading: ...`), row **Readings stale · `<age>`**
   badge, and expanded drawer notice anchor their relative ages to Pulse server
   wall time (`useRelativeTimeNow()` / `getServerNow()`) derived from
