@@ -1150,9 +1150,31 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 		if job.WebhookConfig != nil && sizesTelegramDeliveries(*job.WebhookConfig) && len(job.Alerts) > 1 {
 			batches = telegramAlertBatches(job.Alerts, job.Event)
 		}
-		for _, batch := range batches {
+		isolationSplits := 0
+		for i := 0; i < len(batches); i++ {
+			if !n.IsEnabled() {
+				return
+			}
+			batch := batches[i]
 			job.Alerts = batch
 			if err := n.deliverNotificationJob(job); err != nil {
+				if job.Type == "webhook" && isWebhookPayloadRejectionError(err) && isolationSplits < maxWebhookIsolationSplits {
+					compacted := compactAlerts(batch)
+					if len(compacted) > 1 && !hasRehearsalAlert(compacted) {
+						if parts, ok := splitAlertBatch(compacted); ok {
+							isolationSplits++
+							log.Warn().
+								Err(err).
+								Str("type", job.Type).
+								Str("event", string(job.Event)).
+								Int("alertCount", len(compacted)).
+								Int("split", isolationSplits).
+								Msg("direct grouped webhook payload rejected; splitting batch to isolate offending alert")
+							batches = append(batches, parts...)
+							continue
+						}
+					}
+				}
 				n.logNotificationJobError(job, err, failureMessage)
 				continue
 			}

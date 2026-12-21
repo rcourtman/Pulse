@@ -86,13 +86,15 @@ func readWebhookResponse(resp *http.Response) (*webhookHTTPResult, error) {
 		// Preserve identity and classification before hiding the error prose.
 		// A body-read error can itself contain the receiver's private text.
 		class := ClassifyNotificationFailureError(err)
+		httpStatus := 0
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			class = ClassFromHTTPStatus(resp.StatusCode)
+			httpStatus = resp.StatusCode
 		}
-		return result, FailWithClassAndRetryAfter(class, retryAfter, &webhookResponseReadError{status: resp.StatusCode, cause: err})
+		return result, FailWithClassAndHTTPStatus(class, httpStatus, retryAfter, &webhookResponseReadError{status: resp.StatusCode, cause: err})
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return result, FailfWithClassAndRetryAfter(ClassFromHTTPStatus(resp.StatusCode), retryAfter,
+		return result, FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(resp.StatusCode), resp.StatusCode, retryAfter,
 			"webhook returned HTTP %d: %s (response body withheld)", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	return result, nil

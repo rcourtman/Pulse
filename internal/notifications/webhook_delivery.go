@@ -903,7 +903,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 			Str("type", alertType).
 			Int("status", result.statusCode).
 			Msg("webhook returned non-success status")
-		return FailfWithClass(ClassFromHTTPStatus(result.statusCode), "webhook returned HTTP %d (response body withheld)", result.statusCode)
+		return FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(result.statusCode), result.statusCode, 0, "webhook returned HTTP %d (response body withheld)", result.statusCode)
 	}
 }
 

@@ -67,8 +67,11 @@ firing and recovery sends, enhanced sends and the Test button through real local
 HTTP. Its persistent-queue control retains the reported four-alert batch across
 settlement/reopen and checks one attempt and one audit. An independent HTML-subset
 parser verifies literal content and link decoding; it is not the Telegram service.
-A real HTTP 400 control still dead-letters once, without splitting, replaying or
-fabricating acceptance. User-owned templates retain their own parse mode and text.
+A non-payload 4xx control (HTTP 404) still dead-letters once without splitting,
+replaying or fabricating acceptance, while a grouped HTTP 400 control follows
+the bounded payload-rejection isolation contract below and still settles every
+rejected alert terminally in DLQ with zero fabricated acceptance. User-owned
+templates retain their own parse mode and text.
 This formatting repair did not establish installed-provider acceptance or
 reporter recovery.
 
@@ -2564,3 +2567,53 @@ SMTP 4xx/5xx, and HTTP 408/423/4xx/5xx responses without client-side text
 guessing. Verified by `TestWriteTestNotificationError` and
 `TestTestWebhookReturnsAuthoritativeFailureClass` in
 `internal/api/alerting/notifications_test.go`.
+
+### Bounded grouped-webhook payload-rejection isolation (21 December 2026)
+
+When a grouped webhook notification (`type` `webhook` or `webhook_resolved`,
+`len(alerts) > 1`, `ProviderAcceptedAt == nil`, non-rehearsal) fails with a
+structured HTTP payload rejection (`400 Bad Request`, `413 Request Entity Too
+Large`, or `422 Unprocessable Entity` classified as
+`NotificationFailureRejected` via `NotificationFailureError.HTTPStatus` from
+`readWebhookResponse` / `sendWebhookRequest`), the delivery pipeline isolates
+the offending alert(s) or oversized batch instead of dead-lettering every
+healthy sibling alert in the group (`#4332`):
+
+- `NotificationQueue.isolateRejectedGroupedWebhook`
+  (`internal/notifications/webhook_rejection_isolation.go`) atomically cancels
+  the rejected parent row in SQLite (retaining its failed attempt audit row
+  with `status = 'cancelled'` and `failure_class = 'rejected'`) and inserts two
+  fresh `pending` child rows (`left`, `right`, `method = "webhook-isolated"`,
+  `attempts = 0`) carrying the parent's snapshotted `config`, `max_attempts`,
+  `created_at`, and `receipt_epoch`.
+- Operational links are unambiguously partitioned to their child IDs in
+  `queued` state (rolling back and falling back to DLQ on any link ambiguity).
+  Because split children never keep a `resolved-group...` method prefix, later
+  recoveries cannot merge into an isolated batch. Per-member delivery receipts
+  and `ProviderAcceptedAt` settle independently for each accepted child, and
+  `RetryTerminalFailures` replays only the isolated dead-letter row(s) without
+  duplicating already-delivered healthy siblings.
+- Fan-out is strictly bounded: non-payload 4xx responses (`404`, `405`, `410`,
+  `401`, `403`), local `NotificationFailureConfiguration` errors, single-alert
+  batches, rehearsals, and non-webhook channels (`email`, `apprise`) never
+  split. For eligible grouped webhooks, durable child-row counting per root
+  notification ID caps bisection at `maxWebhookIsolationSplits = 8` (at most 16
+  child rows per root batch), isolating a single rejected alert in batches up
+  to 256 alerts while stopping cleanly into DLQ if a destination rejects every
+  payload.
+- Direct-dispatch grouped webhooks (`NotificationManager.dispatchNotificationJobAsync`
+  in `internal/notifications/notification_dispatch.go`) apply the same
+  `400`/`413`/`422` predicate, binary bisection, and `maxWebhookIsolationSplits`
+  cap, recording successful delivery only for accepted batches.
+
+`internal/notifications/webhook_rejection_isolation_test.go`,
+`TestHTTPStatusFromErrorAndPayloadRejectionClassification` in
+`internal/notifications/failure_class_test.go`, and the updated
+`TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter` in
+`internal/notifications/telegram_literal_text_test.go` verify `400`/`413`/`422`
+toxic-alert isolation, `413` oversized-batch halving with zero DLQ, grouped
+resolved isolation without rejoining `resolved-group`, non-splitting on
+`401`/`404`/`405`/`410` and non-webhook channels, per-root split-cap bounding
+on globally broken endpoints, direct-dispatch isolation, operational links,
+receipts, telemetry failure counts, and operator DLQ retry without sibling
+duplication.

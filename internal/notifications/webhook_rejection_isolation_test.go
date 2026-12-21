@@ -1,0 +1,593 @@
+package notifications
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/stretchr/testify/require"
+)
+
+func isolationLinkedAlert(id, message string, start time.Time) *alerts.Alert {
+	return &alerts.Alert{
+		ID:           id,
+		Type:         "cpu",
+		Level:        alerts.AlertLevelWarning,
+		ResourceID:   "vm:" + id,
+		ResourceName: "host-" + id,
+		Node:         "pve1",
+		Message:      message,
+		Value:        91.5,
+		Threshold:    80,
+		StartTime:    start,
+		LastSeen:     start,
+		OperationalRecord: &operationaltrust.OperationalRecord{
+			ID: "record-" + id,
+		},
+		LatestTransition: &operationaltrust.LifecycleTransition{
+			ID:       "transition-" + id,
+			To:       operationaltrust.OperationalOpen,
+			CauseKey: "cpu-high",
+			At:       start,
+		},
+	}
+}
+
+func awaitQueueIdle(t *testing.T, q *NotificationQueue) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		stats, err := q.GetQueueStats()
+		return err == nil &&
+			stats[string(QueueStatusPending)] == 0 &&
+			stats[string(QueueStatusSending)] == 0
+	}, 10*time.Second, 5*time.Millisecond, "notification queue did not reach idle state")
+}
+
+func TestGroupedWebhookPayloadRejectionIsolatesToxicAlertAndDeliversHealthySiblings(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{
+		http.StatusBadRequest,
+		http.StatusRequestEntityTooLarge,
+		http.StatusUnprocessableEntity,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			var rejectToxic atomic.Bool
+			rejectToxic.Store(true)
+
+			var mu sync.Mutex
+			var deliveredIDs []string
+			var attempts int
+
+			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Alerts []*alerts.Alert `json:"alerts"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				mu.Lock()
+				attempts++
+				hasToxic := false
+				batchIDs := make([]string, 0, len(body.Alerts))
+				for _, a := range body.Alerts {
+					if a == nil {
+						continue
+					}
+					batchIDs = append(batchIDs, a.ID)
+					if a.ID == "alert-toxic" {
+						hasToxic = true
+					}
+				}
+				if hasToxic && rejectToxic.Load() {
+					mu.Unlock()
+					w.WriteHeader(status)
+					return
+				}
+				deliveredIDs = append(deliveredIDs, batchIDs...)
+				mu.Unlock()
+				w.WriteHeader(http.StatusOK)
+			}))
+			t.Cleanup(server.Close)
+
+			dir := t.TempDir()
+			m := NewNotificationManagerWithDeferredQueue("https://pulse.example.test", dir)
+			t.Cleanup(m.Stop)
+			require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+			hook := WebhookConfig{
+				ID:      "ops-generic",
+				Name:    "Ops Generic",
+				Service: "generic",
+				Enabled: true,
+				URL:     server.URL + "/hook",
+			}
+			m.AddWebhook(hook)
+			m.SetGroupingConfig(true, 60, false, false)
+
+			start := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Second)
+			batch := []*alerts.Alert{
+				isolationLinkedAlert("alert-1", "healthy one", start),
+				isolationLinkedAlert("alert-2", "healthy two", start),
+				isolationLinkedAlert("alert-toxic", "triggers provider rejection", start),
+				isolationLinkedAlert("alert-3", "healthy three", start),
+			}
+			for _, a := range batch {
+				m.SendAlert(a)
+			}
+			m.sendGroupedAlerts()
+
+			require.NoError(t, m.StartQueueProcessing())
+			awaitQueueIdle(t, m.queue)
+
+			mu.Lock()
+			gotDelivered := append([]string(nil), deliveredIDs...)
+			gotAttempts := attempts
+			mu.Unlock()
+
+			slices.Sort(gotDelivered)
+			require.Equal(t, []string{"alert-1", "alert-2", "alert-3"}, gotDelivered, "all healthy sibling alerts must deliver")
+			require.Equal(t, 5, gotAttempts, "binary bisection: [1,2,toxic,3]->4xx, [1,2]->200, [toxic,3]->4xx, [toxic]->4xx, [3]->200")
+
+			// Verify per-member receipts: healthy siblings have receipts; toxic alert does not.
+			destKey := notificationDeliveryDestinationKey(notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook})
+			for _, a := range batch {
+				found, err := m.queue.HasDeliveryReceipt(a.ID, a.StartTime, destKey)
+				require.NoError(t, err)
+				require.Equal(t, a.ID != "alert-toxic", found, "receipt presence mismatch for %s", a.ID)
+			}
+
+			// Reopen persistent queue to verify durability of DLQ, links, health, and telemetry.
+			m.Stop()
+			reopened := NewNotificationManagerWithDeferredQueue("https://pulse.example.test", dir)
+			t.Cleanup(reopened.Stop)
+			require.NoError(t, reopened.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+			reopened.AddWebhook(hook)
+
+			dlq, err := reopened.queue.GetDLQ(20)
+			require.NoError(t, err)
+			require.Len(t, dlq, 1, "only the rejected alert must enter DLQ")
+			require.Equal(t, webhookIsolatedMethod, dlq[0].Method)
+			require.Equal(t, []string{"alert-toxic"}, alertIdentifiersFromAlerts(dlq[0].Alerts))
+			require.Len(t, dlq[0].Links, 1)
+			require.Equal(t, dlq[0].ID, dlq[0].Links[0].NotificationID)
+			require.Equal(t, "record-alert-toxic", dlq[0].Links[0].OperationalRecordID)
+			require.Equal(t, operationaltrust.NotificationDeadLetter, dlq[0].Links[0].DeliveryState)
+
+			// Verify delivered child rows carry delivered operational links for only their members.
+			allRows := quietReplayRows(t, reopened.queue)
+			deliveredLinkRecords := make(map[string]string)
+			for _, row := range allRows {
+				if row.Status == QueueStatusSent {
+					require.Equal(t, webhookIsolatedMethod, row.Method)
+					require.Len(t, row.Links, len(row.Alerts))
+					for _, link := range row.Links {
+						require.Equal(t, row.ID, link.NotificationID)
+						require.Equal(t, operationaltrust.NotificationDelivered, link.DeliveryState)
+						deliveredLinkRecords[link.OperationalRecordID] = row.ID
+					}
+				}
+			}
+			require.Contains(t, deliveredLinkRecords, "record-alert-1")
+			require.Contains(t, deliveredLinkRecords, "record-alert-2")
+			require.Contains(t, deliveredLinkRecords, "record-alert-3")
+			require.NotContains(t, deliveredLinkRecords, "record-alert-toxic")
+
+			health := reopened.DeliveryHealth()
+			require.False(t, health.Healthy)
+			require.Equal(t, 1, health.DeadLetter)
+
+			stats, err := reopened.queue.GetTelemetryStats(time.Now().Add(-time.Hour))
+			require.NoError(t, err)
+			require.Equal(t, 1, stats.Failures, "only the dead-lettered singleton counts as a terminal failure")
+			require.Equal(t, 1, stats.FailureClasses.Rejected)
+
+			// Operator retry must replay only the isolated DLQ singleton, never duplicating healthy siblings.
+			rejectToxic.Store(false)
+			retried, err := reopened.queue.RetryTerminalFailures()
+			require.NoError(t, err)
+			require.Equal(t, 1, retried)
+			require.NoError(t, reopened.StartQueueProcessing())
+			awaitQueueIdle(t, reopened.queue)
+
+			mu.Lock()
+			finalDelivered := append([]string(nil), deliveredIDs...)
+			mu.Unlock()
+			slices.Sort(finalDelivered)
+			require.Equal(t, []string{"alert-1", "alert-2", "alert-3", "alert-toxic"}, finalDelivered, "operator retry must deliver only the isolated alert once")
+			require.True(t, reopened.DeliveryHealth().Healthy)
+		})
+	}
+}
+
+func TestGroupedWebhookPayloadRejectionSplitsOversizedPayloadWithZeroDLQ(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var delivered []string
+	var attempts int
+
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Alerts []*alerts.Alert `json:"alerts"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		mu.Lock()
+		attempts++
+		if len(body.Alerts) > 4 {
+			mu.Unlock()
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
+		for _, a := range body.Alerts {
+			delivered = append(delivered, a.ID)
+		}
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+
+	m := NewNotificationManagerWithDeferredQueue("https://pulse.example.test", t.TempDir())
+	t.Cleanup(m.Stop)
+	require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	hook := WebhookConfig{ID: "size-capped", Name: "Size Capped", Service: "generic", Enabled: true, URL: server.URL}
+	m.AddWebhook(hook)
+	m.SetGroupingConfig(true, 60, false, false)
+
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	var expected []string
+	for i := 0; i < 8; i++ {
+		id := fmt.Sprintf("oversized-%d", i)
+		expected = append(expected, id)
+		m.SendAlert(isolationLinkedAlert(id, "alert payload", start))
+	}
+	m.sendGroupedAlerts()
+
+	require.NoError(t, m.StartQueueProcessing())
+	awaitQueueIdle(t, m.queue)
+
+	mu.Lock()
+	gotDelivered := append([]string(nil), delivered...)
+	gotAttempts := attempts
+	mu.Unlock()
+
+	slices.Sort(gotDelivered)
+	require.Equal(t, expected, gotDelivered)
+	require.Equal(t, 3, gotAttempts, "one rejected 8-alert batch splits into two accepted 4-alert halves")
+
+	dlq, err := m.queue.GetDLQ(10)
+	require.NoError(t, err)
+	require.Empty(t, dlq)
+	require.True(t, m.DeliveryHealth().Healthy)
+
+	stats, err := m.queue.GetTelemetryStats(time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	require.Zero(t, stats.Failures)
+	require.Equal(t, 2, stats.Deliveries)
+}
+
+func TestGroupedResolvedWebhookPayloadRejectionIsolatesWithoutRejoiningResolvedGroup(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var deliveredResolved []string
+	var rejectToxic atomic.Bool
+	rejectToxic.Store(true)
+
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Event  string          `json:"event"`
+			Alerts []*alerts.Alert `json:"alerts"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		if body.Event == "resolved" {
+			mu.Lock()
+			for _, a := range body.Alerts {
+				if a != nil && a.ID == "rec-toxic" && rejectToxic.Load() {
+					mu.Unlock()
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			}
+			for _, a := range body.Alerts {
+				if a != nil {
+					deliveredResolved = append(deliveredResolved, a.ID)
+				}
+			}
+			mu.Unlock()
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+
+	m := NewNotificationManagerWithDeferredQueue("https://pulse.example.test", t.TempDir())
+	t.Cleanup(m.Stop)
+	require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	hook := WebhookConfig{ID: "ops-rec", Name: "Ops Rec", Service: "generic", Enabled: true, URL: server.URL}
+	m.AddWebhook(hook)
+	m.SetGroupingConfig(true, 60, false, false)
+
+	start := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Second)
+	batch := []*alerts.Alert{
+		isolationLinkedAlert("rec-1", "healthy rec 1", start),
+		isolationLinkedAlert("rec-toxic", "toxic rec", start),
+		isolationLinkedAlert("rec-2", "healthy rec 2", start),
+		isolationLinkedAlert("rec-3", "healthy rec 3", start),
+	}
+	for _, a := range batch {
+		m.SendAlert(a)
+	}
+	m.sendGroupedAlerts()
+	require.NoError(t, m.StartQueueProcessing())
+	awaitQueueIdle(t, m.queue)
+
+	resolvedAt := time.Now().UTC()
+	for _, a := range batch {
+		m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: a.Clone(), ResolvedTime: resolvedAt})
+	}
+
+	// Make the resolved-group row immediately due and wait for the queue worker to drain it.
+	_, err := m.queue.db.Exec(`UPDATE notification_queue SET next_retry_at = 0 WHERE type = 'webhook_resolved' AND status = 'pending'`)
+	require.NoError(t, err)
+	select {
+	case m.queue.notifyChan <- struct{}{}:
+	default:
+	}
+	awaitQueueIdle(t, m.queue)
+
+	mu.Lock()
+	gotResolved := append([]string(nil), deliveredResolved...)
+	mu.Unlock()
+	slices.Sort(gotResolved)
+	require.Equal(t, []string{"rec-1", "rec-2", "rec-3"}, gotResolved)
+
+	destKey := notificationDeliveryDestinationKey(notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook})
+	for _, a := range batch {
+		found, err := m.queue.HasDeliveryReceipt(a.ID, a.StartTime, destKey)
+		require.NoError(t, err)
+		require.Equal(t, a.ID == "rec-toxic", found, "only accepted recoveries consume firing receipts (%s)", a.ID)
+	}
+
+	// Every isolated recovery child must carry webhook-isolated (not resolved-group),
+	// preventing later recoveries from merging into split children.
+	dlq, err := m.queue.GetDLQ(10)
+	require.NoError(t, err)
+	require.Len(t, dlq, 1)
+	require.Equal(t, []string{"rec-toxic"}, alertIdentifiersFromAlerts(dlq[0].Alerts))
+	require.Equal(t, webhookIsolatedMethod, dlq[0].Method)
+	for _, row := range quietReplayRows(t, m.queue) {
+		if row.Type == "webhook_resolved" && row.Status == QueueStatusSent {
+			require.Equal(t, webhookIsolatedMethod, row.Method)
+		}
+	}
+}
+
+func TestGroupedWebhookNonPayload4xxDeadLettersWithoutSplitting(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{
+		http.StatusUnauthorized,
+		http.StatusNotFound,
+		http.StatusMethodNotAllowed,
+		http.StatusGone,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			var hits atomic.Int32
+			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				w.WriteHeader(status)
+			}))
+			t.Cleanup(server.Close)
+
+			m := NewNotificationManagerWithDeferredQueue("https://pulse.example.test", t.TempDir())
+			t.Cleanup(m.Stop)
+			require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+			m.AddWebhook(WebhookConfig{ID: "bad-url", Name: "Bad URL", Service: "generic", Enabled: true, URL: server.URL})
+			m.SetGroupingConfig(true, 60, false, false)
+
+			start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+			for i := 0; i < 4; i++ {
+				m.SendAlert(isolationLinkedAlert(fmt.Sprintf("np-%d", i), "msg", start))
+			}
+			m.sendGroupedAlerts()
+
+			require.NoError(t, m.StartQueueProcessing())
+			awaitQueueIdle(t, m.queue)
+
+			require.Equal(t, int32(1), hits.Load(), "endpoint/auth 4xx must never fan out split requests")
+			rows := quietReplayRows(t, m.queue)
+			require.Len(t, rows, 1)
+			require.Equal(t, QueueStatusDLQ, rows[0].Status)
+			require.Len(t, rows[0].Alerts, 4)
+			require.False(t, m.DeliveryHealth().Healthy)
+		})
+	}
+}
+
+func TestGroupedWebhookGlobalPayloadRejectionRespectsSplitCap(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	var m *NotificationManager
+	var serverURL string
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		// Clear the local per-minute webhook limiter between synthetic 400
+		// probes so this test directly proves the durable per-root split cap
+		// without waiting through a 60-second rate window.
+		if m != nil {
+			m.webhookRateMu.Lock()
+			delete(m.webhookRateLimits, serverURL)
+			m.webhookRateMu.Unlock()
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(server.Close)
+	serverURL = server.URL
+
+	m = NewNotificationManagerWithDeferredQueue("https://pulse.example.test", t.TempDir())
+	t.Cleanup(m.Stop)
+	require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	m.AddWebhook(WebhookConfig{ID: "broken-endpoint", Name: "Broken Endpoint", Service: "generic", Enabled: true, URL: server.URL})
+	m.SetGroupingConfig(true, 60, false, false)
+
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	for i := 0; i < 32; i++ {
+		m.SendAlert(isolationLinkedAlert(fmt.Sprintf("cap-%02d", i), "msg", start))
+	}
+	m.sendGroupedAlerts()
+
+	require.NoError(t, m.StartQueueProcessing())
+	awaitQueueIdle(t, m.queue)
+
+	// Root (1) + at most maxWebhookIsolationChildren (16) = 17 requests total,
+	// far below the unbounded 63 requests a 32-alert binary tree would send.
+	require.Equal(t, int32(1+maxWebhookIsolationChildren), hits.Load())
+
+	dlq, err := m.queue.GetDLQ(50)
+	require.NoError(t, err)
+	require.NotEmpty(t, dlq)
+	dlqAlertCount := 0
+	for _, row := range dlq {
+		dlqAlertCount += len(row.Alerts)
+	}
+	require.Equal(t, 32, dlqAlertCount, "every unaccepted alert must remain retained in DLQ when split cap stops fan-out")
+	require.False(t, m.DeliveryHealth().Healthy)
+}
+
+func TestDirectDispatchGroupedWebhookPayloadRejectionIsolatesHealthySiblings(t *testing.T) {
+	t.Parallel()
+	t.Run("isolates HTTP 400 toxic alert", func(t *testing.T) {
+		t.Parallel()
+		var mu sync.Mutex
+		var delivered []string
+		var hits int
+
+		server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Alerts []*alerts.Alert `json:"alerts"`
+			}
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			mu.Lock()
+			hits++
+			for _, a := range body.Alerts {
+				if a != nil && a.ID == "direct-toxic" {
+					mu.Unlock()
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			}
+			for _, a := range body.Alerts {
+				if a != nil {
+					delivered = append(delivered, a.ID)
+				}
+			}
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(server.Close)
+
+		m := NewNotificationManager("https://pulse.example.test")
+		t.Cleanup(m.Stop)
+		require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		hook := WebhookConfig{ID: "direct-hook", Name: "Direct Hook", Service: "generic", Enabled: true, URL: server.URL}
+		m.AddWebhook(hook)
+		start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+		batch := []*alerts.Alert{
+			isolationLinkedAlert("direct-1", "ok 1", start),
+			isolationLinkedAlert("direct-toxic", "bad", start),
+			isolationLinkedAlert("direct-2", "ok 2", start),
+			isolationLinkedAlert("direct-3", "ok 3", start),
+		}
+
+		job := m.bindDeliveryEpochs([]notificationDeliveryJob{{
+			Type:          "webhook",
+			Event:         eventAlert,
+			Alerts:        batch,
+			WebhookConfig: &hook,
+		}})[0]
+		m.dispatchNotificationJobAsync(job, "direct send failed")
+		m.Stop()
+
+		mu.Lock()
+		gotDelivered := append([]string(nil), delivered...)
+		gotHits := hits
+		mu.Unlock()
+		slices.Sort(gotDelivered)
+		require.Equal(t, []string{"direct-1", "direct-2", "direct-3"}, gotDelivered)
+		require.Equal(t, 5, gotHits)
+	})
+
+	t.Run("does not split HTTP 404 endpoint error", func(t *testing.T) {
+		t.Parallel()
+		var hits atomic.Int32
+		server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(server.Close)
+
+		m := NewNotificationManager("https://pulse.example.test")
+		t.Cleanup(m.Stop)
+		require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		hook := WebhookConfig{ID: "direct-404", Name: "Direct 404", Service: "generic", Enabled: true, URL: server.URL}
+		m.AddWebhook(hook)
+		start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+		batch := []*alerts.Alert{
+			isolationLinkedAlert("direct-404-1", "ok 1", start),
+			isolationLinkedAlert("direct-404-2", "ok 2", start),
+		}
+
+		job := m.bindDeliveryEpochs([]notificationDeliveryJob{{
+			Type:          "webhook",
+			Event:         eventAlert,
+			Alerts:        batch,
+			WebhookConfig: &hook,
+		}})[0]
+		m.dispatchNotificationJobAsync(job, "direct send failed")
+		m.Stop()
+
+		require.Equal(t, int32(1), hits.Load())
+	})
+}
+
+func TestGroupedNonWebhookRejectionDoesNotSplit(t *testing.T) {
+	t.Parallel()
+	q, err := NewNotificationQueue(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Stop() })
+
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	row := &QueuedNotification{
+		ID:          "email-grouped-400",
+		Type:        "email",
+		Status:      QueueStatusPending,
+		Config:      []byte(`{"enabled":true}`),
+		MaxAttempts: 3,
+		Alerts: []*alerts.Alert{
+			isolationLinkedAlert("em-1", "a", start),
+			isolationLinkedAlert("em-2", "b", start),
+		},
+	}
+	require.NoError(t, q.Enqueue(row))
+
+	var calls atomic.Int32
+	q.installProcessor(func(n *QueuedNotification) error {
+		calls.Add(1)
+		return FailfWithClassAndHTTPStatus(NotificationFailureRejected, http.StatusBadRequest, 0, "rejected")
+	})
+
+	pending, err := q.GetPending(10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	q.processNotification(pending[0])
+
+	require.Equal(t, int32(1), calls.Load())
+	loaded := loadQuietReplay(t, q, row.ID)
+	require.Equal(t, QueueStatusDLQ, loaded.Status)
+	require.Len(t, quietReplayRows(t, q), 1)
+}
