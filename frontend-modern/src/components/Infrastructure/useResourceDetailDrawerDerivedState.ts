@@ -37,6 +37,7 @@ import { formatResourceAnalysisSummary } from '@/utils/resourceAnalysisPresentat
 import type { ResourceIntelligence } from '@/types/aiIntelligence';
 import {
   buildCustomSensorRows,
+  buildNativeSensorChipGroups,
   buildTemperatureRows,
   HOST_AGENT_STOPPED_REPORTING_REASON,
   toAgentFromResource,
@@ -232,6 +233,13 @@ export const useResourceDetailDrawerDerivedState = (
       lastKnownReason: agentReadingsLastKnownReason(),
     }),
   );
+  const nativeSensorGroups = createMemo(() =>
+    buildNativeSensorChipGroups(agentInfo()?.sensors, {
+      lastKnownReason: agentReadingsLastKnownReason(),
+    }),
+  );
+  const nativeSensorRowCount = () =>
+    nativeSensorGroups().reduce((total, group) => total + group.rows.length, 0);
   const customSensorRows = createMemo(() => buildCustomSensorRows(agentInfo()?.sensors));
 
   const dockerHostData = () => platformData()?.docker as DockerPlatformData | undefined;
@@ -341,7 +349,8 @@ export const useResourceDetailDrawerDerivedState = (
       ),
       diskCount: agentInfo()?.disks?.length ?? 0,
       raidCount: agentMeta()?.raid?.length ?? 0,
-      temperatureRowCount: temperatureRows().length + customSensorRows().length,
+      temperatureRowCount:
+        temperatureRows().length + nativeSensorRowCount() + customSensorRows().length,
     }),
   );
   const hasHostDetails = () => hostDetailCards().length > 0;
@@ -463,6 +472,7 @@ export const useResourceDetailDrawerDerivedState = (
     agentInfo,
     agentReadingsLastKnownReason,
     temperatureRows,
+    nativeSensorGroups,
     customSensorRows,
     dockerHostData,
     dockerHostSourceId,
