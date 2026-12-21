@@ -107,7 +107,15 @@ class DependabotConfigTest(unittest.TestCase):
             {
                 "applies-to": "version-updates",
                 "patterns": ["*"],
-                "exclude-patterns": ["modernc.org/*", "github.com/crewjam/saml"],
+                "exclude-patterns": ["modernc.org/*", "github.com/crewjam/saml", "k8s.io/*"],
+                "update-types": ["minor", "patch"],
+            },
+        )
+        self.assertEqual(
+            groups["go-kubernetes"],
+            {
+                "applies-to": "version-updates",
+                "patterns": ["k8s.io/*"],
                 "update-types": ["minor", "patch"],
             },
         )
@@ -170,7 +178,8 @@ class DependabotConfigTest(unittest.TestCase):
         # Separating review scope must not suppress updates or advisories.
         self.assertEqual(gomod.get("ignore", []), [])
         self.assertEqual(
-            set(groups), {"go-minor-patch", "go-saml", "go-storage-runtime", "go-security"}
+            set(groups),
+            {"go-minor-patch", "go-kubernetes", "go-saml", "go-storage-runtime", "go-security"},
         )
 
         def matching_groups(dependency: str, update_type: str, applies_to: str) -> set[str]:
@@ -202,6 +211,13 @@ class DependabotConfigTest(unittest.TestCase):
             ("github.com/crewjam/saml", "go-saml"),
             ("github.com/coreos/go-oidc/v3", "go-minor-patch"),
             ("github.com/russellhaering/goxmldsig", "go-minor-patch"),
+            # PR 7182: k8s.io/* v0.38.0 requires go 1.27.0, rewriting go.mod and
+            # dropping toolchain go1.26.12 while stalling 14 Go 1.26-compatible
+            # module updates.
+            ("k8s.io/api", "go-kubernetes"),
+            ("k8s.io/apimachinery", "go-kubernetes"),
+            ("k8s.io/client-go", "go-kubernetes"),
+            ("github.com/moby/moby/client", "go-minor-patch"),
         ):
             for update_type in ("minor", "patch"):
                 with self.subTest(dependency=dependency, update_type=update_type):
