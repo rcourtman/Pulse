@@ -141,7 +141,7 @@ export function getAlertEmailServerIssue(
   const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(trimmed);
   if (schemeMatch) {
     const scheme = schemeMatch[1].toLowerCase();
-    let host = '';
+    let host: string;
     let port: number | undefined;
     try {
       const parsed = new URL(trimmed);

@@ -189,7 +189,7 @@ export const sortStorageRecords = (
     context.growthBySeriesId?.get(resolveStorageRecordMetricResourceId(record))?.deltaBytes ?? null;
 
   return [...records].sort((a, b) => {
-    let comparison = 0;
+    let comparison: number;
 
     if (sortKey === 'usage') {
       comparison = numericCompare(getStorageRecordUsagePercent(a), getStorageRecordUsagePercent(b));

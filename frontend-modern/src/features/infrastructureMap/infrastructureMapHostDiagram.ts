@@ -896,7 +896,7 @@ const drawHorizontalTile = (
       ? formatLiveActivitySubtitle(tile, textMaxW)
       : undefined;
 
-  let subText = '';
+  let subText: string;
   let subAccent = false;
   if (tile.hasConnectionCaption) {
     if (liveSpeedText) {
@@ -1219,7 +1219,7 @@ const drawStorageBar = (
         : undefined;
 
   const hasPercent = tile.usedPercent !== undefined && Number.isFinite(tile.usedPercent);
-  let rightReserved = 10;
+  let rightReserved: number;
 
   if (hasPercent) {
     const pct = Math.max(0, Math.min(100, tile.usedPercent!));

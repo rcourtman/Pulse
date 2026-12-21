@@ -339,8 +339,8 @@ export const createWorkloadSortComparator = (
   };
 
   return (a: WorkloadGuest, b: WorkloadGuest): number => {
-    let aVal: SortValue = null;
-    let bVal: SortValue = null;
+    let aVal: SortValue;
+    let bVal: SortValue;
 
     if (sortKey === 'info') {
       aVal = getWorkloadInfoValue(a);
