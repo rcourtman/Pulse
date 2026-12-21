@@ -148,6 +148,38 @@ const waitingDetail = (updatedAt = '2026-07-12T00:02:00Z'): ActionDetailResponse
 };
 
 describe('ActionReviewDialog trust gates', () => {
+  it('requires a complete group review before approving or running an update', async () => {
+    const audit = makeAudit('resolved', new Date(Date.now() + 600000).toISOString());
+    const member = {
+      name: 'gluetun',
+      running: true,
+      image: 'gluetun',
+      imageId: 'old',
+      target: 'next',
+    };
+    const params = {
+      networkRevision: 'review',
+      networkMembers: [member, { ...member, name: 'app' }],
+      upgradeClients: 'app',
+    };
+    audit.request = { ...audit.request, capabilityName: 'update', params };
+    const [current, setCurrent] = createSignal(detail(audit));
+    render(() => <ActionReviewDialog detail={current()} onClose={vi.fn()} />);
+    await screen.findByText('Update together');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDefined();
+    for (const state of ['pending_approval', 'approved'] as const) {
+      setCurrent(
+        detail({
+          ...audit,
+          state,
+          request: { ...audit.request, params: { ...params, upgradeClients: 'unknown' } },
+        }),
+      );
+      await screen.findByText(/cannot display all reviewed changes/);
+      expect(screen.queryByRole('button', { name: /Approve|Run action/ })).toBeNull();
+    }
+  });
+
   it('re-reads a fresh receipt wait without dispatching again and shows a recorded completion', async () => {
     const current = waitingDetail(new Date(Date.now() - 5 * 60 * 1000).toISOString());
     const completed = {

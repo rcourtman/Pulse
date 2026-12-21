@@ -167,7 +167,12 @@ describe('ContainerUpdateBadge', () => {
     const choice = await screen.findByRole('checkbox', { name: /qbittorrent/ });
     expect(choice).not.toBeChecked();
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    const evidence = screen.getByText('qbittorrent:latest').closest('details');
+    expect(evidence).toHaveTextContent('Current image ID old');
+    expect(evidence).toHaveTextContent('Available digest new');
     fireEvent.click(choice);
+    expect(evidence).toHaveTextContent('Proposed digest new');
+    expect(evidence).not.toHaveTextContent('Available digest');
     const review = screen.getByRole('button', { name: 'Review update' });
     fireEvent.click(review);
     expect(await screen.findByRole('alert')).toHaveTextContent('Group changed');

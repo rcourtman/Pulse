@@ -11840,6 +11840,11 @@ off. A changed review requires reopening. Planning hands off to the existing
 action review and never executes the operation. Keep the unavailable state
 for unsupported owners, builds and inventories.
 
+`NetworkImageDetails` distinguishes available from selected digests. Show
+the proposed digest only on an upgrade. A reconnect keeps the original
+image. Keep the same evidence in the approval packet and the selection
+dialog. Exercise both builds in `tests/integration/tests/docker-network-update.spec.ts`.
+
 A direct update refused with `docker_network_shared` shows a passive Manual
 indicator. The table explains it on hover, focus or press, and the drawer
 keeps the server's instructions visible. Active container alerts share the

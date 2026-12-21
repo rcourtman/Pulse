@@ -23,8 +23,8 @@ func TestDockerNetworkUpdateReview(t *testing.T) {
 	r.Docker.ImageID = hash
 	target := r.Docker.UpdateStatus.LatestDigest
 	g := &docker.NetworkGroup{Members: []docker.NetworkMember{
-		{ID: r.Docker.ContainerID, Name: "vpn", Running: true, ImageID: hash, Image: "qmcgaw/gluetun", ConfigHash: hash, Target: target},
-		{ID: strings.Repeat("b", 64), Name: "app", Running: true, ImageID: hash, Image: "app:latest", ConfigHash: hash, Target: target},
+		{ID: r.Docker.ContainerID, Name: "vpn", Running: true, ImageID: hash, Image: "qmcgaw/gluetun", ConfigHash: hash, RestartPolicy: "unless-stopped", Target: target},
+		{ID: strings.Repeat("b", 64), Name: "app", Running: true, ImageID: hash, Image: "app:latest", ConfigHash: hash, RestartPolicy: "no", Target: target},
 	}}
 	g.Revision = g.Fingerprint()
 	r.Docker.NetworkUpdate = g

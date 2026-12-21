@@ -15,8 +15,8 @@ func TestDockerNetworkUpdateCapability(t *testing.T) {
 	id := strings.Repeat("a", 64)
 	hash := "sha256:" + id
 	g := &docker.NetworkGroup{Members: []docker.NetworkMember{
-		{ID: id, Name: "vpn", Running: true, Image: "qmcgaw/gluetun", ImageID: hash, Target: hash, ConfigHash: hash},
-		{ID: strings.Repeat("b", 64), Name: "app", Image: "app:latest", ImageID: hash, ConfigHash: hash},
+		{ID: id, Name: "vpn", Running: true, Image: "qmcgaw/gluetun", ImageID: hash, Target: hash, ConfigHash: hash, RestartPolicy: "unless-stopped"},
+		{ID: strings.Repeat("b", 64), Name: "app", Image: "app:latest", ImageID: hash, ConfigHash: hash, RestartPolicy: "no"},
 	}}
 	g.Revision = g.Fingerprint()
 	host := models.DockerHost{AgentID: "agent", Hostname: "tower", LastSeen: now}

@@ -2870,8 +2870,14 @@ group and reject the command.
 
 `internal/dockeragent/network_group_plan.go` checks Unraid Docker Manager
 ownership, a healthy Gluetun provider with its own probe and up to 15 direct
-clients referencing its full ID. Include stopped clients. Refuse hidden,
-nested, Compose or unsupported members. Rebuild from the daemon after pulls.
+clients referencing its full ID. Match the daemon's Linux `bridge` mode
+literally. The SDK helper on Windows accepts NAT in its place.
+Include stopped clients. Refuse hidden, nested, Compose or unsupported
+members. Bind each restart policy to the review. Accept only `no` for
+clients, including stopped clients. Docker can restart an `unless-stopped`
+client before Gluetun is healthy after an interrupted update. The provider
+itself may use `unless-stopped`. Never change a client's persistent restart
+policy to make a group eligible. Rebuild from the daemon after pulls.
 The digest binds the review to the membership, local configuration hashes,
 running states, images, update targets and selected client upgrades.
 `network_group.go` stops clients first, retains the originals, creates the
@@ -2883,7 +2889,9 @@ verify the group. A probe is not a traffic isolation test.
 
 Run `TestIntegrationNetworkGroup` on a disposable Unix
 Docker engine with BusyBox 1.35 and 1.36 and `PULSE_RUN_DOCKER_INTEGRATION=1`.
-It substitutes a registry and VPN probe. Before preview, test tunnel loss,
+It uses the command server, unified agent WebSocket and durable receipt
+lookup for success, rollback and failed recovery. It substitutes a registry
+and VPN probe. Before Preview, test tunnel loss,
 engine and agent interruption and Unraid template recreation with a real VPN.
 
 The typed update preflight must accept the planned image only when the daemon's

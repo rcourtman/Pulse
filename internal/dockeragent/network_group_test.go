@@ -5,6 +5,8 @@ package dockeragent
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,8 @@ import (
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
+	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rs/zerolog"
 )
@@ -29,6 +33,11 @@ func TestDockerNetworkUpdateInspection(t *testing.T) {
 	if !vpnProvider(in) {
 		t.Fatal("unsupported fixture")
 	}
+	in.HostConfig.NetworkMode = "nat"
+	if vpnProvider(in) {
+		t.Fatal("Windows NAT is not the Unraid bridge")
+	}
+	in.HostConfig.NetworkMode = "bridge"
 	a, err := networkMember(in, "")
 	if err != nil {
 		t.Fatal(err)
@@ -60,9 +69,13 @@ type networkFixtureClient struct {
 	tag       func(string)
 	digest    string
 	failStart string
+	failPull  string
 }
 
 func (c *networkFixtureClient) ImagePull(_ context.Context, ref string, _ dockerImagePullOptions) (io.ReadCloser, error) {
+	if c.failPull == ref {
+		return nil, context.DeadlineExceeded
+	}
 	c.tag(ref)
 	return io.NopCloser(strings.NewReader("{}")), nil
 }
@@ -79,11 +92,69 @@ func (c *networkFixtureClient) ContainerStart(ctx context.Context, id string, o 
 	return c.mobyDockerClient.ContainerStart(ctx, id, o)
 }
 
+// Exercise the real command transport, durable admission and readback rather
+// than handing an already decoded group directly to the Docker module.
+func networkTestServer(t *testing.T, ctx context.Context, a *Agent, dir string) *agentexec.Server {
+	t.Helper()
+	server := agentexec.NewServer(func(token, agent, host string) bool {
+		return token == "fixture" && agent == "docker-lab"
+	})
+	httpServer := httptest.NewServer(http.HandlerFunc(server.HandleWebSocket))
+	t.Cleanup(httpServer.Close)
+	logger := zerolog.Nop()
+	c := hostagent.NewCommandClient(hostagent.Config{
+		PulseURL: httpServer.URL, APIToken: "fixture", StateDir: dir, Logger: &logger,
+		DockerContainerUpdater: a, DockerContainerLifecycleOperator: a,
+	}, "docker-lab", "docker-lab", "linux", "dev")
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = c.Run(run)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = c.Close()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("command client did not stop")
+		}
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for !server.IsAgentConnected("docker-lab") {
+		if time.Now().After(deadline) {
+			t.Fatal("command client did not register")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return server
+}
+
+func reviewedNetworkDispatch(t *testing.T, ctx context.Context, a *Agent, dir string, req agentexec.DockerContainerUpdatePayload) *agentexec.DockerContainerUpdateResultPayload {
+	t.Helper()
+	server := networkTestServer(t, ctx, a, dir)
+	check, err := server.PreflightAction(ctx, "docker-lab", agentexec.ActionPreflightPayload{
+		RequestID: req.RequestID, ProtocolVersion: agentexec.ActionPreflightProtocolVersion, DockerUpdate: &req,
+	})
+	if err != nil || check == nil || !check.Feasible {
+		t.Fatalf("command preflight: %+v %v", check, err)
+	}
+	out, err := server.ExecuteDockerContainerUpdate(ctx, "docker-lab", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := server.QueryAgentOperation(ctx, "docker-lab", agentexec.DockerContainerUpdateOperationIdentity("docker-lab", req))
+	if err != nil || receipt.Status != operationreceipt.QueryFoundTerminal {
+		t.Fatalf("terminal receipt: %s %v", receipt.Status, err)
+	}
+	return out
+}
 func TestIntegrationNetworkGroup(t *testing.T) {
 	if os.Getenv("PULSE_RUN_DOCKER_INTEGRATION") != "1" || !strings.HasPrefix(os.Getenv("DOCKER_HOST"), "unix://") {
 		t.Skip("requires a disposable Docker daemon and cached BusyBox 1.35 and 1.36")
 	}
-	for _, mode := range []string{"upgrade", "unhealthy", "client-exit", "recovery-failed"} {
+	for _, mode := range []string{"upgrade", "pull-failed", "unhealthy", "client-exit", "recovery-failed"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
@@ -105,6 +176,12 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 			vpn := "vpn" + suffix
 			app := "app" + suffix
 			idle := "idle" + suffix
+			volume := cli("volume", "create", "--label", label, "pulse-test-"+suffix)
+			t.Cleanup(func() {
+				if err := exec.Command("docker", "volume", "rm", volume).Run(); err != nil {
+					t.Error(err)
+				}
+			})
 			t.Cleanup(func() {
 				out, err := exec.Command("docker", "ps", "-aq", "--filter", "label="+label).Output()
 				if err != nil {
@@ -132,7 +209,11 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 				if running {
 					args = []string{"run", "-d"}
 				}
-				args = append(args, "--name", name, "--label", label, "--restart", "unless-stopped", "--label", "net.unraid.docker.managed=dockerman")
+				policy := "no"
+				if name == vpn {
+					policy = "unless-stopped"
+				}
+				args = append(args, "--name", name, "--label", label, "--restart", policy, "--label", "net.unraid.docker.managed=dockerman")
 				return cli(append(args, extra...)...)
 			}
 			probe := "exit 0"
@@ -149,13 +230,25 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 			if mode == "client-exit" {
 				cmd = "busybox | head -1 | grep -q 1.35 || exit 1; " + sleep
 			}
-			start(app, true, "--network", join, clientRef, "sh", "-c", cmd)
+			if mode == "pull-failed" {
+				d.failPull = clientRef
+			}
+			start(app, true, "--network", join, "--volume", volume+":/persist", clientRef, "sh", "-c", cmd)
+			cli("exec", app, "sh", "-c", "echo "+suffix+" > /persist/marker")
 			start(idle, false, "--network", join, "busybox:1.35", "sleep", "300")
 			start("peer"+suffix, true, "--network", join, "busybox:1.35", "sh", "-c", sleep)
 			for i := 0; i < 30 && cli("inspect", "-f", "{{.State.Health.Status}}", root) != "healthy"; i++ {
 				time.Sleep(250 * time.Millisecond)
 			}
-			group, _, err := a.inspectNetworkGroup(ctx, root, func(string) (string, bool) { return d.digest, true })
+			target := func(string) (string, bool) { return d.digest, true }
+			if mode == "upgrade" {
+				cli("update", "--restart=unless-stopped", app)
+				if _, _, err := a.inspectNetworkGroup(ctx, root, target); err == nil {
+					t.Fatal("automatic client restart bypasses the VPN health check")
+				}
+				cli("update", "--restart=no", app)
+			}
+			group, _, err := a.inspectNetworkGroup(ctx, root, target)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -175,12 +268,29 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 			}
 			cli("rm", extra)
 			dir := t.TempDir()
-			out, err := a.TypedNetworkUpdate(ctx, req, dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Logf("success=%t rollback=%t message=%s", out.Success, out.RolledBack, out.Error)
+			out := reviewedNetworkDispatch(t, ctx, a, dir, req)
+			success := out.MutationCompleted && out.ReadbackRan && out.Error == ""
+			t.Logf("success=%t rollback=%t message=%s", success, out.RolledBack, out.Error)
 			_, journalErr := os.Stat(filepath.Join(dir, docker.NetworkJournal))
+			if mode != "recovery-failed" && cli("exec", app, "cat", "/persist/marker") != suffix {
+				t.Fatal("lost application data")
+			}
+			if mode == "pull-failed" {
+				if out.MutationStarted || out.RollbackAttempted || !os.IsNotExist(journalErr) || !strings.Contains(out.Error, "pull failed") {
+					t.Fatal("client pull failure should precede downtime", out.Error)
+				}
+				for _, m := range group.Members {
+					in, err := d.ContainerInspect(ctx, m.Name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					current, err := networkMember(in, m.Target)
+					if err != nil || current != m {
+						t.Fatal("pull failure changed a container", m.Name)
+					}
+				}
+				return
+			}
 			if mode == "recovery-failed" {
 				if journalErr != nil || out.RolledBack || !out.RollbackAttempted {
 					t.Fatal("lost recovery record")
@@ -192,10 +302,10 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 				}
 				return
 			}
-			if !os.IsNotExist(journalErr) || out.Success != (mode == "upgrade") || out.RolledBack == out.Success || len(out.NetworkResults) != 4 {
+			if !os.IsNotExist(journalErr) || success != (mode == "upgrade") || out.RolledBack == success || len(out.NetworkResults) != 4 {
 				t.Fatal("unexpected transaction outcome")
 			}
-			if !out.Success && !strings.Contains(out.Error, "not ready") {
+			if !success && !strings.Contains(out.Error, "not ready") {
 				t.Fatal("wrong failure", out.Error)
 			}
 			for i, m := range group.Members {
@@ -203,7 +313,7 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if c.ID != out.NetworkResults[i].ContainerID || c.State.Running != m.Running || c.HostConfig.RestartPolicy.Name != "unless-stopped" || (c.ID != m.ID) != out.Success || (c.Image != m.ImageID) != (out.Success && req.Network.Upgrades(m)) {
+				if c.ID != out.NetworkResults[i].ContainerID || c.State.Running != m.Running || containerRestartPolicyName(c.HostConfig) != m.RestartPolicy || (c.ID != m.ID) != success || (c.Image != m.ImageID) != (success && req.Network.Upgrades(m)) {
 					t.Fatal("state changed", m.Name)
 				}
 				if i > 0 && string(c.HostConfig.NetworkMode) != "container:"+out.NetworkResults[0].ContainerID {

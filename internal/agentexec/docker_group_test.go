@@ -15,8 +15,8 @@ func TestDockerNetworkUpdateContract(t *testing.T) {
 	hash := req.ExpectedImageDigest
 	clientID := strings.Repeat("c", 64)
 	req.Network = &docker.NetworkChange{Group: docker.NetworkGroup{Members: []docker.NetworkMember{
-		{ID: req.ContainerID, Name: "vpn", Image: "qmcgaw/gluetun:latest", ImageID: hash, Running: true, ConfigHash: hash, Target: hash},
-		{ID: clientID, Name: "app", Image: "busybox:latest", ImageID: hash, ConfigHash: hash, Target: hash},
+		{ID: req.ContainerID, Name: "vpn", Image: "qmcgaw/gluetun:latest", ImageID: hash, Running: true, ConfigHash: hash, RestartPolicy: "unless-stopped", Target: hash},
+		{ID: clientID, Name: "app", Image: "busybox:latest", ImageID: hash, ConfigHash: hash, RestartPolicy: "no", Target: hash},
 	}}}
 	group := &req.Network.Group
 	group.Revision = group.Fingerprint()
@@ -32,6 +32,15 @@ func TestDockerNetworkUpdateContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, policy := range []string{"", "unless-stopped", "always", "on-failure"} {
+		group.Members[1].RestartPolicy = policy
+		group.Revision = group.Fingerprint()
+		if BindDockerContainerUpdatePayload(&req) == nil {
+			t.Fatalf("unsafe or unreported client policy %q admitted", policy)
+		}
+	}
+	group.Members[1].RestartPolicy = "no"
+	group.Revision = group.Fingerprint()
 	raw, _ := json.Marshal(req)
 	if _, err := DecodeDockerContainerUpdatePayload(raw); err != nil {
 		t.Fatal(err)

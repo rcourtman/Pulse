@@ -21,13 +21,14 @@ type NetworkGroup struct {
 }
 
 type NetworkMember struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Image      string `json:"image"`
-	ImageID    string `json:"imageId"`
-	Target     string `json:"target,omitempty"`
-	Running    bool   `json:"running"`
-	ConfigHash string `json:"configHash"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Image         string `json:"image"`
+	ImageID       string `json:"imageId"`
+	Target        string `json:"target,omitempty"`
+	Running       bool   `json:"running"`
+	ConfigHash    string `json:"configHash"`
+	RestartPolicy string `json:"restartPolicy"`
 }
 
 type NetworkChange struct {
@@ -64,6 +65,12 @@ func (g *NetworkGroup) Valid(id string) bool {
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
 	for i, m := range g.Members {
+		// The daemon can restart a client before its network provider is
+		// healthy. Require explicit evidence even for a stopped client.
+		// A missing field also rejects plans made by older development agents.
+		if m.RestartPolicy != "no" && !(i == 0 && m.RestartPolicy == "unless-stopped") {
+			return false
+		}
 		if !composeHashPattern.MatchString("sha256:"+m.ID) || !composeNamePattern.MatchString(m.Name) || ids[m.ID] || names[m.Name] || (i > 1 && g.Members[i-1].Name >= m.Name) ||
 			!composeHashPattern.MatchString(m.ImageID) || !composeHashPattern.MatchString(m.ConfigHash) || (m.Target != "" && !composeHashPattern.MatchString(m.Target)) || len(m.Image) > 512 || strings.Contains(m.Image, "@") {
 			return false

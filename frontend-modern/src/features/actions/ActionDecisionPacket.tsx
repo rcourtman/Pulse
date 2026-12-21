@@ -1,5 +1,4 @@
-import { isFeatureAvailable } from '@/utils/featureReleases';
-import { For, Show, createMemo, type Component } from 'solid-js';
+import { For, Show, createMemo, type Component, type JSX } from 'solid-js';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import type { ActionAuditRecord, ActionDetailResponse, ActionResultV2 } from '@/types/actionAudit';
 import {
@@ -99,29 +98,9 @@ const outcomeHeadlineClass = (tone: OutcomeHeadline['tone']): string => {
 
 export const ActionDecisionPacket: Component<{
   audit: ActionAuditRecord;
+  networkReview?: JSX.Element;
   detail?: ActionDetailResponse;
 }> = (props) => {
-  const networkMembers = createMemo(() => {
-    if (
-      !isFeatureAvailable('dockerNetworkUpdate') ||
-      props.audit.request.capabilityName !== 'update'
-    )
-      return;
-    const rows: unknown = props.audit.request.params?.networkMembers;
-    if (!Array.isArray(rows) || rows.length < 2 || rows.length > 16) return;
-    const members = rows.filter(
-      (
-        m,
-      ): m is { name: string; running: boolean; image: string; imageId: string; target: string } =>
-        m &&
-        typeof m.name === 'string' &&
-        typeof m.running === 'boolean' &&
-        typeof m.image === 'string' &&
-        typeof m.imageId === 'string' &&
-        typeof m.target === 'string',
-    );
-    return members.length === rows.length ? members : undefined;
-  });
   const policy = () => props.audit.plan.policyDecision;
   const result = () => props.audit.result?.actionResultV2;
   const apt = () => getAPTActionPresentation(props.audit);
@@ -155,45 +134,7 @@ export const ActionDecisionPacket: Component<{
 
   return (
     <div class="space-y-2.5 wrap-anywhere" data-testid="action-decision-packet">
-      <Show when={networkMembers()}>
-        {(members) => (
-          <section class="space-y-1 rounded-md border border-border bg-surface-alt p-3 text-sm">
-            <h3 class="font-semibold">Update together</h3>
-            <p>Running apps will be offline while the VPN restarts. Stopped apps stay stopped.</p>
-            <For each={members()}>
-              {(m, i) => {
-                const upgrade = () =>
-                  i() === 0 ||
-                  String(props.audit.request.params?.upgradeClients ?? '')
-                    .split(',')
-                    .includes(m.name);
-                return (
-                  <details class="py-1">
-                    <summary class="cursor-pointer">
-                      <strong>
-                        {m.name}
-                        {!m.running && ' (stopped)'}
-                      </strong>{' '}
-                      · {upgrade() ? 'Update image' : 'Reconnect only'}
-                    </summary>
-                    <div class="break-all text-xs text-muted">
-                      <p>{m.image}</p>
-                      <p>Current image ID {m.imageId}</p>
-                      <Show when={upgrade()}>
-                        <p>Proposed digest {m.target}</p>
-                      </Show>
-                    </div>
-                  </details>
-                );
-              }}
-            </For>
-            <p class="text-xs text-muted">
-              If VPN health cannot be verified, clients stay stopped. Restoring containers cannot
-              undo data changes.
-            </p>
-          </section>
-        )}
-      </Show>
+      {props.networkReview}
       <Show when={result()}>
         {(truth) => (
           <section aria-labelledby="action-result-heading" class="space-y-2">

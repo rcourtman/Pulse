@@ -1,3 +1,4 @@
+import { NetworkImageDetails } from './NetworkImageDetails';
 import { For, Show, createSignal, type Component } from 'solid-js';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
@@ -78,15 +79,7 @@ const NetworkUpdateDialog: Component<{
                       </label>
                     </Show>
                   </div>
-                  <details class="mt-1 text-xs text-muted">
-                    <summary class="cursor-pointer break-all">{m.image}</summary>
-                    <p class="mt-1 break-all">Current image ID {m.imageId}</p>
-                    <Show when={m.target}>
-                      <p class="mt-1 break-all">
-                        {upgrade() ? 'Proposed digest' : 'Available digest'} {m.target}
-                      </p>
-                    </Show>
-                  </details>
+                  <NetworkImageDetails member={m} upgrade={upgrade()} />
                 </li>
               );
             }}

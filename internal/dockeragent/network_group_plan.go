@@ -12,6 +12,7 @@ import (
 
 	"github.com/distribution/reference"
 	ct "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -20,7 +21,7 @@ import (
 // The provider's own VPN probe, rather than a generic running check, must
 // succeed both before the outage and before any client is allowed to start.
 func vpnProvider(in ct.InspectResponse) bool {
-	if in.Config == nil || in.HostConfig == nil || in.Config.Healthcheck == nil || !in.HostConfig.NetworkMode.IsBridge() {
+	if in.Config == nil || in.HostConfig == nil || in.Config.Healthcheck == nil || in.HostConfig.NetworkMode != network.NetworkBridge {
 		return false
 	}
 	name, err := reference.ParseNormalizedNamed(in.Config.Image)
@@ -70,7 +71,7 @@ func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, 
 	if err != nil {
 		return m, err
 	}
-	return docker.NetworkMember{ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
+	return docker.NetworkMember{ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, RestartPolicy: containerRestartPolicyName(h), ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
 }
 
 func (a *Agent) projectNetworkGroups(ctx context.Context, rows []docker.Container) {

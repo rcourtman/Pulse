@@ -270,7 +270,7 @@ func (tx *networkTransaction) checkStoppedClients(ctx context.Context) error {
 	}
 	for _, s := range tx.slots[1:] {
 		in, err := d.ContainerInspect(ctx, s.member.ID)
-		if err != nil || in.State == nil || in.State.Running || in.Name != "/"+s.backup || in.HostConfig == nil || string(in.HostConfig.NetworkMode) != "container:"+root.ID || len(deps.For(s.member.ID, s.backup)) != 0 || len(deps.For(s.member.ID, s.member.Name)) != 0 {
+		if err != nil || in.State == nil || in.State.Running || containerRestartPolicyName(in.HostConfig) != "no" || in.Name != "/"+s.backup || in.HostConfig == nil || string(in.HostConfig.NetworkMode) != "container:"+root.ID || len(deps.For(s.member.ID, s.backup)) != 0 || len(deps.For(s.member.ID, s.member.Name)) != 0 {
 			return errors.New("client state changed")
 		}
 	}
@@ -292,7 +292,7 @@ func (tx *networkTransaction) inspect(ctx context.Context, i int, original bool)
 		return in, fmt.Errorf("cannot verify %s", s.member.Name)
 	}
 	provider, _ := tx.slots[0].identity(original)
-	if i == 0 && (!vpnProvider(in) || tx.providerStarted != "" && in.State.StartedAt != tx.providerStarted) || i != 0 && string(in.HostConfig.NetworkMode) != "container:"+provider {
+	if i == 0 && (!vpnProvider(in) || tx.providerStarted != "" && in.State.StartedAt != tx.providerStarted) || i != 0 && (string(in.HostConfig.NetworkMode) != "container:"+provider || containerRestartPolicyName(in.HostConfig) != "no") {
 		return in, fmt.Errorf("network verification failed for %s", s.member.Name)
 	}
 	return in, nil
