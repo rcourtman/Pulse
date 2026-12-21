@@ -67,6 +67,18 @@ is open, it also clears only after the reading has stayed at or below its
 clear value for the same delay. A resource with its own grace override,
 below, uses that override instead.
 
+Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's
+reporting lease expires, Pulse treats the silence as a gap in evidence and
+restarts pending CPU, memory, and filesystem usage alert runs as well as
+active recovery windows without opening or resolving the alert. The first
+report after the gap starts a fresh run: an open memory alert needs a full
+recovery window (300 seconds by default) of healthy reports after the gap
+before it clears, and a pending sustained-for alert cannot fire on the first
+breaching report after the gap just because wall-clock time passed during the
+silence. Brief pauses shorter than the reporting lease are not treated as gaps,
+and open usage alerts keep their existing lifecycle until a confirmed
+connectivity transition.
+
 To filter short bursts on one Proxmox node, VM or container, open **Alerts →
 Thresholds → Alert intent & grace** and choose **Configure policies**. Under
 **Per-resource override and preview**, select the resource named in the alert.
