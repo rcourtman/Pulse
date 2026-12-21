@@ -11833,6 +11833,13 @@ update. A disabled control's reason must not rest on `title` or hover alone.
 
 ### Docker shared network updates
 
+The development-only `dockerNetworkUpdate` entry gates the provider review
+and its action summary. `NetworkUpdateDialog` uses the shared Dialog and
+Button controls. List the entire outage and default client image changes to
+off. A changed review requires reopening. Planning hands off to the existing
+action review and never executes the operation. Keep the unavailable state
+for unsupported owners, builds and inventories.
+
 A direct update refused with `docker_network_shared` shows a passive Manual
 indicator. The table explains it on hover, focus or press, and the drawer
 keeps the server's instructions visible. Active container alerts share the

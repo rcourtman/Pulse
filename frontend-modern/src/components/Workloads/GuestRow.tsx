@@ -1265,6 +1265,7 @@ export function GuestRow(props: GuestRowProps) {
               <Show when={workloadType() === 'app-container' && dockerHostId()}>
                 <UpdateButton
                   updateStatus={props.guest.updateStatus}
+                  networkUpdate={props.guest.networkUpdate}
                   composeUpdate={props.guest.composeUpdate}
                   agentId={dockerHostId()}
                   containerId={props.guest.containerId ?? ''}

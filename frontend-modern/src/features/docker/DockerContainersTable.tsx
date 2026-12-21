@@ -834,6 +834,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               >
                 {(updateAction) => (
                   <UpdateButton
+                    networkUpdate={resource.docker?.networkUpdate}
                     composeUpdate={resource.docker?.composeUpdate}
                     agentId={updateAction().agentId}
                     containerId={updateAction().containerId}

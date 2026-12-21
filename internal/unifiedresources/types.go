@@ -1213,6 +1213,7 @@ type DockerData struct {
 	Accelerators            []string                         `json:"accelerators,omitempty"`
 	Filesystems             []filesystem.Observation         `json:"filesystems,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
+	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerUpdateStatusMeta          `json:"updateStatus,omitempty"`
 

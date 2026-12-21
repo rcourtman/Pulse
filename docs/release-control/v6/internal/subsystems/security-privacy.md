@@ -3103,6 +3103,16 @@ Unmatched exposure is reported rather than pooled, and the specific 6.4.0
 versus 6.3.2 comparison is rejected as schema-incompatible instead of presenting
 legacy alert volume as alert quality.
 
+### Development VPN update authority
+
+The unified agent bridge delegates read-only membership checks separately
+from mutation. Require a development receiver, a development agent and an
+explicit admin review for the full, ordered VPN group. Recheck ownership,
+image identity, configuration and attachment on the daemon. No arbitrary
+create configuration, environment values or credentials cross this boundary.
+Retain only public review facts, identifiers and configuration hashes in
+local recovery records. Do not replay interrupted changes.
+
 ### Docker update preflight remains read-only across the unified-agent bridge
 
 The `pulse-agent` late-bound Docker updater delegates the typed, read-only

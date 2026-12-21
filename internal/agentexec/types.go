@@ -338,8 +338,10 @@ const (
 // the plan observed; the agent refuses when the container no longer runs that
 // digest, then pulls the container's own configured image reference and
 // recreates it from its inspected configuration. It never carries command
-// text, flags, a pull reference, or a user-controlled container name.
+// text or flags. Network group names and image references must match the
+// agent's own live inspection before the first pull.
 type DockerContainerUpdatePayload struct {
+	Network             *agentsdocker.NetworkChange      `json:"network,omitempty"`
 	Compose             *agentsdocker.ComposeImageChange `json:"compose,omitempty"`
 	RequestID           string                           `json:"request_id"`
 	ActionID            string                           `json:"action_id"`
@@ -352,11 +354,22 @@ type DockerContainerUpdatePayload struct {
 	Timeout             int                              `json:"timeout,omitempty"`
 }
 
+type DockerNetworkReadback struct {
+	OriginalID  string `json:"original_id"`
+	ContainerID string `json:"container_id"`
+	ImageID     string `json:"image_id"`
+	ProviderID  string `json:"provider_id,omitempty"`
+	Running     bool   `json:"running"`
+	Health      string `json:"health,omitempty"`
+}
+
 // DockerContainerUpdateResultPayload reports an update outcome. ContainerID
 // is the container the request targeted; a successful update recreates it, so
 // NewContainerID carries the replacement identity and the compensation fields
 // say whether a backup existed and whether rollback was applied on failure.
 type DockerContainerUpdateResultPayload struct {
+	Network           *agentsdocker.NetworkChange      `json:"network,omitempty"`
+	NetworkResults    []DockerNetworkReadback          `json:"network_results,omitempty"`
 	SourceStage       string                           `json:"source_stage,omitempty"`
 	ProposalCommit    string                           `json:"proposal_commit,omitempty"`
 	ProposalBranch    string                           `json:"proposal_branch,omitempty"`
@@ -388,6 +401,7 @@ type DockerContainerUpdateResultPayload struct {
 // module's update implementation and the typed command channel, so the host
 // command client does not import the Docker module directly.
 type DockerContainerUpdateOutcome struct {
+	NetworkResults        []DockerNetworkReadback
 	SourceStage           string
 	ProposalCommit        string
 	ProposalBranch        string

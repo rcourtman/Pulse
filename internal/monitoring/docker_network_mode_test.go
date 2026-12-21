@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
@@ -64,5 +65,43 @@ func TestDockerNetworkModeFromReportKeepsTheLongestRealValue(t *testing.T) {
 	atLimit := strings.Repeat("n", maxDockerNetworkModeLength)
 	if got := dockerNetworkModeFromReport(atLimit); got != atLimit {
 		t.Fatalf("a value at the limit was dropped")
+	}
+}
+
+func TestDockerNetworkUpdateReport(t *testing.T) {
+	for _, version := range []string{"dev", "v6.11.0-beta.1"} {
+		t.Run(version, func(t *testing.T) {
+			m := newTestMonitor(t)
+			report := supersedeTestReport("group", version, time.Now().UTC())
+			id, client := strings.Repeat("a", 64), strings.Repeat("b", 64)
+			hash := "sha256:" + id
+			g := &agentsdocker.NetworkGroup{Members: []agentsdocker.NetworkMember{
+				{ID: id, Name: "vpn", Running: true, Image: "qmcgaw/gluetun", ImageID: hash, Target: hash, ConfigHash: hash},
+				{ID: client, Name: "app", Image: "app:latest", ImageID: hash, ConfigHash: hash},
+			}}
+			g.Revision = g.Fingerprint()
+			report.Containers = []agentsdocker.Container{
+				{ID: id, Name: "vpn", NetworkUpdate: g, State: "running", NetworkMode: "bridge", ImageDigest: hash},
+				{ID: client, Name: "app", State: "exited", NetworkMode: "container:" + id, ImageDigest: hash},
+			}
+			host, err := m.ApplyDockerReport(report, &config.APITokenRecord{ID: "group", CreatedAt: time.Now().Add(-time.Hour)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.Members[1].Name = "changed"
+			for _, row := range host.Containers {
+				if row.ID != id {
+					continue
+				}
+				if (row.NetworkUpdate != nil) != (featurerelease.DockerNetworkUpdate() && version == "dev") {
+					t.Fatal("incorrect build gate")
+				}
+				if row.NetworkUpdate != nil && row.NetworkUpdate.Members[1].Name != "app" {
+					t.Fatal("retained mutable report")
+				}
+				return
+			}
+			t.Fatal("provider missing")
+		})
 	}
 }

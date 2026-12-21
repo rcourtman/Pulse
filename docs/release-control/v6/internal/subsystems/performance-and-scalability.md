@@ -82,6 +82,13 @@ cell, full-drawer and clock tests cover the remaining consumers. Desktop/narrow
 production-row browser proof is separate from source results and establishes
 no native guest, backup, restore or installed recovery.
 
+### Docker update details in Workloads
+
+Carry the provider's bounded `networkUpdate` reference through
+`useWorkloads` alongside Compose metadata. Never scan the list to infer
+clients or fetch a review per row. Load the dialog and snapshot its members
+on demand. The mapping proof lives in `useWorkloads.test.ts`.
+
 ### Workloads maps backup instants once per resource update
 
 The REST and owning-snapshot adapters use the shared strict backup timestamp

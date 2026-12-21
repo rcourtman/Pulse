@@ -7385,6 +7385,15 @@ configured image reference from inspect for display and repository matching.
 The local image ID still identifies the image to inspect for its digests.
 `TestCollectContainerKeepsUpdateStatusWhenImageInspectFails` covers this case.
 
+### Docker VPN group reports in development
+
+The `dockerNetworkUpdate` build switch gates collection and receipt. A
+development server also requires the original development agent version.
+The provider carries a bounded, ordered snapshot of direct network users.
+Copy it on ingestion and snapshot cloning. Never reconstruct membership
+from visible rows or accept Compose ownership for this path.
+`TestDockerNetworkUpdateReport` covers mixed builds and copy isolation.
+
 ### Docker container network mode is runtime-authored evidence (18 November 2026)
 
 Report ingest carries the agent's `networkMode` onto

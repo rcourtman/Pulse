@@ -844,6 +844,17 @@ export interface ResourceDockerMeta {
   composeProject?: string;
   composeService?: string;
   composeSourceRegistered?: boolean;
+  networkUpdate?: {
+    revision: string;
+    members: Array<{
+      id: string;
+      name: string;
+      image: string;
+      imageId: string;
+      target?: string;
+      running: boolean;
+    }>;
+  };
   composeUpdate?: {
     project: string;
     service: string;

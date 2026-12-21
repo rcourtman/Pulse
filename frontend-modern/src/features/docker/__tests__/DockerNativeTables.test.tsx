@@ -1315,6 +1315,38 @@ describe('Docker native tables', () => {
     setResource('actionReadiness', []);
     await waitFor(() => expect(screen.queryByText(reason)).not.toBeInTheDocument());
     expect(screen.getAllByRole('button', { name: /click to review and update/i })).toHaveLength(2);
+    // The list and open details share the same live group. The drawer must
+    // never offer an ordinary single-container review for a group.
+    setResource('docker', {
+      ...resource.docker,
+      networkUpdate: {
+        revision: 'vpn-review',
+        members: [
+          {
+            id: 'native-vpn',
+            name: 'vpn',
+            image: 'qmcgaw/gluetun:latest',
+            imageId: 'old',
+            target: 'new',
+            running: true,
+          },
+          {
+            id: 'client',
+            name: 'torrent',
+            image: 'torrent:latest',
+            imageId: 'same',
+            running: false,
+          },
+        ],
+      },
+    });
+    const triggers = await screen.findAllByRole('button', { name: /Update together/ });
+    expect(triggers).toHaveLength(2);
+    fireEvent.click(triggers[1]);
+    const dialog = await screen.findByRole('dialog', { name: 'Update together' });
+    expect(within(dialog).getByText('torrent (stopped)')).toBeVisible();
+    expect(within(dialog).getByText('Reconnect only')).toBeVisible();
+    fireEvent.click(within(dialog).getByText('Cancel'));
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
   });
 

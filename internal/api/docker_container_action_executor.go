@@ -13,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 const (
@@ -293,6 +294,26 @@ func dockerContainerUpdateRequest(attemptID, actionID, runtime string, resource 
 		RequestID: attemptID, ActionID: actionID, Runtime: runtime,
 		ContainerID: dockerContainerRef(resource), ExpectedImageDigest: expectedDigest,
 	}
+	group := resource.Docker.NetworkUpdate
+	_, hasRevision := params["networkRevision"]
+	_, hasClients := params["upgradeClients"]
+	_, hasNames := params["networkMembers"]
+	if group != nil || hasRevision || hasClients || hasNames {
+		selected, ok := params["upgradeClients"].(string)
+		if !group.Valid(req.ContainerID) || params["networkRevision"] != group.Revision || hasClients && !ok || resource.Docker.ComposeSourceRegistered || resource.Docker.ComposeUpdate != nil || !resource.Docker.UpdateStatus.UpdateAvailable || resource.Docker.UpdateStatus.Error != "" || resource.Docker.UpdateStatus.LatestDigest != group.Members[0].Target || resource.Docker.ImageID != group.Members[0].ImageID || runtime != "docker" {
+			return req, fmt.Errorf("VPN group changed or is unavailable. Review it again.")
+		}
+		review, err := operationreceipt.DigestCanonicalJSON(params["networkMembers"])
+		expected, _ := operationreceipt.DigestCanonicalJSON(group.Review())
+		if err != nil || review != expected {
+			return req, fmt.Errorf("review every member of the VPN group")
+		}
+		req.ExpectedImageDigest = group.Members[0].ImageID
+		req.Network = &docker.NetworkChange{Group: *group.Clone(), UpgradeClients: selected}
+		if !req.Network.Valid(req.ContainerID) {
+			return req, fmt.Errorf("invalid client selection")
+		}
+	}
 	change := resource.Docker.ComposeUpdate
 	hash, hasHash := params["sourceHash"].(string)
 	image, hasImage := params["afterImage"].(string)
@@ -432,12 +453,75 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 		return unavailableDockerActionReadiness(operation, "operation_receipt_unsupported", "The Pulse agent on this host cannot run reviewed actions: it is on an older version, or its durable state directory is unavailable. Update the agent, or check the agent logs if it is already current, then retry.")
 	}
 	if isDockerContainerUpdateOperation(operation) {
-		if users := e.dockerNetworkDependents(ctx, resource); len(users) > 0 {
+		if group := resource.Docker.NetworkUpdate; group != nil {
+			if !e.networkGroupAvailable(ctx, resource, group, req.Params) {
+				return unavailableDockerActionReadiness(operation, agentexec.ActionRefusalDockerNetworkShared, "The VPN group changed or a client cannot be managed. Refresh before reviewing it.")
+			}
+		} else if users := e.dockerNetworkDependents(ctx, resource); len(users) > 0 {
 			return unavailableDockerActionReadiness(operation, agentexec.ActionRefusalDockerNetworkShared,
 				fmt.Sprintf("Replacing %s alone would disconnect containers that use its network (%s). Update %s on the host and recreate those containers against its new network.", resource.Name, strings.Join(users, ", "), resource.Name))
 		}
 	}
 	return readiness
+}
+
+// Approval is tenant-wide. Check command eligibility and inventory for
+// every affected resource, including clients hidden by the current table.
+func (e dockerContainerActionExecutor) networkGroupAvailable(ctx context.Context, root unified.Resource, g *docker.NetworkGroup, params map[string]any) bool {
+	if !g.Valid(root.Docker.ContainerID) || root.Docker.ComposeSourceRegistered || root.Docker.ComposeUpdate != nil {
+		return false
+	}
+	if len(params) != 0 {
+		if _, err := dockerContainerUpdateRequest("review", "review", "docker", root, params); err != nil {
+			return false
+		}
+	}
+	users := e.dockerNetworkDependents(ctx, root)
+	if len(users) != len(g.Members)-1 {
+		return false
+	}
+	registry, _ := e.dockerReadinessRegistry(ctx)
+	if registry == nil {
+		return false
+	}
+	siblings := map[string]string{}
+	for _, v := range registry.DockerContainers() {
+		if v.HostSourceID() == root.Docker.HostSourceID {
+			siblings[v.ContainerID()] = v.ID()
+		}
+	}
+	for i, m := range g.Members {
+		r, ok := registry.Get(siblings[m.ID])
+		if !ok || r == nil || r.Docker == nil || r.Docker.AgentID != root.Docker.AgentID || r.Docker.TokenID != root.Docker.TokenID || r.Docker.ImageID != m.ImageID || r.Name != m.Name || r.Docker.ComposeSourceRegistered || r.Docker.ComposeUpdate != nil {
+			return false
+		}
+		if i == 0 {
+			if r.ID != root.ID {
+				return false
+			}
+			continue
+		}
+		if users[i-1] != m.Name || r.Docker.NetworkMode != "container:"+root.Docker.ContainerID {
+			return false
+		}
+		op := "start"
+		if m.Running {
+			op = "stop"
+		}
+		if _, err := e.executableDockerContainerResource(ctx, *r, op); err != nil {
+			return false
+		}
+		if m.Target != "" {
+			u := r.Docker.UpdateStatus
+			if u == nil || !u.UpdateAvailable || u.Error != "" || u.LatestDigest != m.Target {
+				return false
+			}
+			if _, err := e.executableDockerContainerResource(ctx, *r, "update"); err != nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (e dockerContainerActionExecutor) CheckActionFeasible(ctx context.Context, actionID string, req unified.ActionRequest, resource unified.Resource) unified.ResourceActionReadiness {
@@ -490,6 +574,9 @@ func (e dockerContainerActionExecutor) currentDockerContainerResource(ctx contex
 	resource, ok := registry.Get(resourceID)
 	if !ok || resource == nil {
 		return unified.Resource{}, fmt.Errorf("resource %q is no longer present", resourceID)
+	}
+	if isDockerContainerUpdateOperation(operation) && resource.Docker != nil && resource.Docker.NetworkUpdate != nil && !e.networkGroupAvailable(ctx, *resource, resource.Docker.NetworkUpdate, nil) {
+		return unified.Resource{}, fmt.Errorf("VPN group is no longer available")
 	}
 	return e.executableDockerContainerResource(ctx, *resource, operation)
 }

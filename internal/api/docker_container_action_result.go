@@ -97,6 +97,12 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 	}
 
 	verification := unified.ActionVerificationTruth{Status: unified.ActionVerificationInconclusive, EvidenceClass: unified.ActionEvidenceNone, ReasonCode: "agent_readback_unavailable", Summary: "The typed operation did not return a usable replacement-container readback."}
+	// Lifecycle v1 omits health on the wire. The group receipt includes
+	// the validated provider probe alongside the client observations.
+	group := facts.OperationVersion == agentexec.DockerNetworkUpdateOperationVersion
+	if group && len(facts.NetworkResults) > 0 && facts.After.Health == "" {
+		facts.After.Health = facts.NetworkResults[0].Health
+	}
 	if facts.ReadbackRan {
 		if !freshDockerUpdateObservation(facts.After.ObservedAt, receivedAt) {
 			verification.ReasonCode = "stale_agent_readback"
@@ -179,11 +185,25 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 		if status == unified.ActionVerificationContradicted && !dockerUpdateFactsMatch(facts, independent.Snapshot.ContainerID) {
 			outcome = "Pulse found a different container than the one the update created."
 		}
-		verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceIndependent, ReasonCode: reason, Summary: outcome, Evidence: []unified.ActionEvidence{evidence}}
+		// A failed provider check contradicts the group result. A healthy
+		// provider alone cannot upgrade the evidence for its clients.
+		if !group || status != unified.ActionVerificationConfirmed {
+			verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceIndependent, ReasonCode: reason, Summary: outcome, Evidence: []unified.ActionEvidence{evidence}}
+		}
 	}
 
+	// A separate observation of the provider cannot independently attest
+	// to the network attachments of the entire group.
+	if group && verification.Status == unified.ActionVerificationConfirmed {
+		verification.Summary = execution.Summary
+		if !facts.After.Running || len(facts.NetworkResults) < 2 || facts.NetworkResults[0].Health != "healthy" {
+			verification.Status = unified.ActionVerificationContradicted
+			verification.ReasonCode = "postcondition_contradicted"
+			verification.Summary = "The latest VPN health check did not confirm the update."
+		}
+	}
 	var restoredObservation *dockerContainerPostconditionObservation
-	if !facts.MutationCompleted && facts.RollbackAttempted {
+	if !group && !facts.MutationCompleted && facts.RollbackAttempted {
 		restoredObservation = independent
 	}
 	canonical := unified.ActionResultV2{
@@ -376,6 +396,21 @@ func dockerContainerUpdateFactSummary(facts agentexec.DockerContainerUpdateResul
 		shortDockerDigest(facts.OldImageDigest), shortDockerDigest(facts.NewImageDigest),
 		strings.TrimSpace(facts.BackupContainer), facts.RollbackAttempted, facts.RolledBack,
 	)
+	if facts.Network != nil && len(facts.NetworkResults) == len(facts.Network.Group.Members) {
+		for i, r := range facts.NetworkResults {
+			state := "stopped"
+			if r.Running {
+				state = "running (no health check)"
+			}
+			if r.Health == "healthy" {
+				state = "healthy"
+			}
+			summary += fmt.Sprintf("\n%s, %s, container %s", facts.Network.Group.Members[i].Name, state, shortDockerDigest(r.ContainerID))
+			if i != 0 {
+				summary += ", VPN " + shortDockerDigest(r.ProviderID)
+			}
+		}
+	}
 	if errText := strings.TrimSpace(facts.Error); errText != "" {
 		summary += "; error=" + errText
 	}
@@ -625,6 +660,16 @@ func dockerLifecycleOutcomeSummary(operation string, status unified.ActionVerifi
 }
 
 func dockerUpdateExecutionSummary(facts agentexec.DockerContainerUpdateResultPayload) string {
+	if facts.OperationVersion == agentexec.DockerNetworkUpdateOperationVersion {
+		switch {
+		case facts.MutationCompleted:
+			return "The agent verified the VPN and all client network attachments. Clients without a health check were checked for running state only."
+		case facts.RolledBack:
+			return "The update failed. The agent restored the original VPN group." + dockerAgentErrorSentence(facts.Error)
+		case facts.RollbackAttempted:
+			return "VPN group recovery is incomplete." + dockerAgentErrorSentence(facts.Error)
+		}
+	}
 	var summary string
 	switch {
 	case facts.MutationCompleted:

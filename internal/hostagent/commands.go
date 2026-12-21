@@ -1179,7 +1179,18 @@ func (c *CommandClient) preflightDockerUpdate(ctx context.Context, payload agent
 		return false, agentexec.ActionRefusalCapabilityUnavailable
 	}
 	var err error
-	if payload.Compose != nil {
+	if payload.Network != nil {
+		updater, ok := c.dockerUpdater.(NetworkGroupUpdater)
+		if !ok {
+			return false, agentexec.ActionRefusalCapabilityUnavailable
+		}
+		release := c.reserveDockerMutation(true)
+		if release == nil {
+			return false, agentexec.ActionRefusalTargetPreconditionFailed
+		}
+		defer release()
+		err = updater.TypedNetworkUpdatePreflight(ctx, payload)
+	} else if payload.Compose != nil {
 		updater, ok := c.dockerUpdater.(ComposeServiceUpdater)
 		if !ok {
 			return false, agentexec.ActionRefusalCapabilityUnavailable
@@ -1318,7 +1329,12 @@ func (c *CommandClient) handleDockerContainerLifecycle(ctx context.Context, conn
 	} else if c.dockerLifecycle == nil {
 		result.Error = "typed container lifecycle service is unavailable"
 	} else {
-		result = c.dockerLifecycle.Apply(operationCtx, payload)
+		if release := c.reserveDockerMutation(false); release != nil {
+			defer release()
+			result = c.dockerLifecycle.Apply(operationCtx, payload)
+		} else {
+			result.Error = "Docker maintenance is active or awaiting recovery"
+		}
 	}
 	result.Error = sanitizeDockerLifecycleError(result.Error)
 	encoded, err := json.Marshal(result)

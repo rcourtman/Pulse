@@ -2188,6 +2188,15 @@ containers and explains the manual update. Consumers of the network remain
 eligible for their own updates. Registered Compose changes retain their own
 review path. See `TestDockerReadinessSharedNetworkUpdate`.
 
+Only in development, the existing update capability can require a full
+`networkMembers` array and `networkRevision` with optional `upgradeClients`.
+Compare all public rows with the agent review before binding version 3.
+Every client must belong to the same host and command identity and support
+the required lifecycle operation. Only the reviewed upgrades may change
+images. Require per-member observations for completion and restoration.
+Keep group confirmation agent-attested even with a provider observer.
+See `TestDockerNetworkUpdateReview` and `TestDockerNetworkUpdateEvidence`.
+
 ### Independent Docker update readback
 
 `dockerContainerUpdateExecutionResult` must not promote replacement-ID equality

@@ -2018,6 +2018,30 @@ func (b *lateBoundDockerUpdater) TypedContainerUpdatePreflight(ctx context.Conte
 	return updater.TypedContainerUpdatePreflight(ctx, runtime, containerID, expectedImageDigest)
 }
 
+func (b *lateBoundDockerUpdater) networkUpdater() (hostagent.NetworkGroupUpdater, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	u, ok := b.updater.(hostagent.NetworkGroupUpdater)
+	if !ok {
+		return nil, agentexec.NewActionPreflightError(agentexec.ActionRefusalCapabilityUnavailable, fmt.Errorf("network update unavailable"))
+	}
+	return u, nil
+}
+func (b *lateBoundDockerUpdater) TypedNetworkUpdatePreflight(ctx context.Context, p agentexec.DockerContainerUpdatePayload) error {
+	u, err := b.networkUpdater()
+	if err != nil {
+		return err
+	}
+	return u.TypedNetworkUpdatePreflight(ctx, p)
+}
+func (b *lateBoundDockerUpdater) TypedNetworkUpdate(ctx context.Context, p agentexec.DockerContainerUpdatePayload, dir string) (agentexec.DockerContainerUpdateOutcome, error) {
+	u, err := b.networkUpdater()
+	if err != nil {
+		return agentexec.DockerContainerUpdateOutcome{}, err
+	}
+	return u.TypedNetworkUpdate(ctx, p, dir)
+}
+
 func (b *lateBoundDockerUpdater) composeUpdater() (hostagent.ComposeServiceUpdater, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()

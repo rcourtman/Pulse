@@ -103,6 +103,7 @@ export type WorkloadGuest = (VM | Container) & {
    */
   networkInterfacesFromAgent?: boolean;
   updateStatus?: DockerContainerUpdateStatus;
+  networkUpdate?: ResourceDockerMeta['networkUpdate'];
   composeUpdate?: ResourceDockerMeta['composeUpdate'];
   // Server-evaluated capability refusals from the unified resource. The
   // update button reads this to disable itself with the refusal reason

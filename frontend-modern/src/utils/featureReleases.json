@@ -1,4 +1,9 @@
 {
+  "dockerNetworkUpdate": {
+    "name": "Update together",
+    "stage": "build",
+    "guides": []
+  },
   "softwareUpdates": {
     "name": "Software updates",
     "stage": "build",
