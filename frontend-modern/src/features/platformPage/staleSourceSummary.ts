@@ -1,7 +1,10 @@
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
-import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import {
+  getResourceSourceStatus,
+  hasUnrelatedImpairedSourceFor,
+} from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getResourceStaleness } from './resourceStaleness';
 
@@ -142,6 +145,11 @@ export const compareStaleSourceItems = (
   return a.name.localeCompare(b.name);
 };
 
+const safeReportedAgeForSource = (resource: Resource, source: string): string | null =>
+  hasUnrelatedImpairedSourceFor(resource, source, { countSourceErrors: true })
+    ? null
+    : (getResourceStaleness(resource)?.age ?? null);
+
 export const summarizeStaleSourceItems = (
   resources: readonly Resource[],
   source: string,
@@ -154,7 +162,7 @@ export const summarizeStaleSourceItems = (
       id: resource.id,
       name: asTrimmedString(resource.name) || resource.id,
       lastReadingMs: getSourceLastReadingMs(resource, source),
-      reportedAge: getResourceStaleness(resource)?.age ?? null,
+      reportedAge: safeReportedAgeForSource(resource, source),
     }))
     .sort((a, b) => compareStaleSourceItems(a, b, now));
 
@@ -196,7 +204,7 @@ export const summarizePartitionedStaleSourceItems = (
       ...(typeof source === 'string'
         ? {
             lastReadingMs: getSourceLastReadingMs(entry.resource, source),
-            reportedAge: getResourceStaleness(entry.resource)?.age ?? null,
+            reportedAge: safeReportedAgeForSource(entry.resource, source),
           }
         : source(entry.resource)),
     };

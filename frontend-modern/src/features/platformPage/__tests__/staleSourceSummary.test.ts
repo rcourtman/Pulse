@@ -254,6 +254,50 @@ describe('staleSourceSummary', () => {
     expect(grouped.collectionError.map((item) => item.name)).toEqual(['ceph (pve-east)']);
     expect(grouped.stale.map((item) => item.name)).toEqual(['ceph (pve-west)']);
   });
+
+  it('does not borrow an unrelated impaired source telemetry_stale age into banner summaries', () => {
+    const authFailedWithStaleAgent = makeResource('nas-auth-err', {
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: iso(43 * MINUTE) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+    });
+
+    const summarized = summarizeStaleSourceItems(
+      [authFailedWithStaleAgent],
+      'truenas',
+      () => true,
+      NOW,
+    );
+    expect(summarized).toEqual([
+      {
+        id: 'nas-auth-err',
+        name: 'nas-auth-err',
+        lastReadingMs: null,
+        reportedAge: null,
+      },
+    ]);
+    expect(describeStaleSourceItems(summarized, NOW, options)).toBe(
+      'Last TrueNAS reading: nas-auth-err (no reading time reported).',
+    );
+
+    const partitioned = summarizePartitionedStaleSourceItems(
+      [authFailedWithStaleAgent],
+      'truenas',
+      () => 'collection-error',
+      undefined,
+      NOW,
+    );
+    expect(partitioned.collectionError[0]?.reportedAge).toBeNull();
+  });
 });
 
 it('keeps the oldest provider readings and exposes longer reported staleness until catch-up', () => {

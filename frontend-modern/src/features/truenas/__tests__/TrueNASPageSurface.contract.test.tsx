@@ -502,4 +502,43 @@ describe('TrueNASPageSurface contract', () => {
     screen.getByRole('button', { name: 'Clear search' }).click();
     expect(mockSetSearchParams).toHaveBeenCalledWith({ q: null }, { replace: true });
   });
+
+  it('ignores unrelated stale agents on Overview and does not borrow their silence age onto failed TrueNAS connections', () => {
+    const hybridHealthyTrueNAS = makeResource({
+      id: 'nas-agent-stale',
+      type: 'agent',
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: '2026-12-21T15:54:45Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:36:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const failedZeroTimeWithStaleAgent = makeResource({
+      id: 'nas-auth-err',
+      type: 'agent',
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:12:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+    });
+
+    setResources([hybridHealthyTrueNAS, failedZeroTimeWithStaleAgent]);
+    render(() => <TrueNASPageSurface />);
+
+    expect(screen.queryByTestId('truenas-overview-stale-notice')).not.toBeInTheDocument();
+    const collectionNotice = screen.getByTestId('truenas-overview-collection-notice');
+    expect(collectionNotice).toHaveTextContent('nas-auth-err (no reading time reported)');
+    expect(collectionNotice).not.toHaveTextContent('43m');
+  });
 });

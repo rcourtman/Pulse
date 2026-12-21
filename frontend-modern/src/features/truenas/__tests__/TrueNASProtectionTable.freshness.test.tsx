@@ -132,6 +132,82 @@ describe('TrueNAS protection freshness model', () => {
     expect(getTrueNASProtectionStaleNotice(snap, [degradedLiveSystem])).toBeNull();
   });
 
+  it('ignores unrelated stale agents and quiet pending TrueNAS systems without borrowing unrelated ages', () => {
+    const hybridAgentStale = makeSystem({
+      id: 'truenas:agent:system:conn-hybrid',
+      name: 'nas-hybrid',
+      platformId: 'conn-hybrid',
+      agent: { agentId: 'conn-hybrid', hostname: 'nas-hybrid' },
+      truenas: { hostname: 'nas-hybrid' },
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: '2026-12-21T15:54:45Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:36:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const pendingSystem = makeSystem({
+      id: 'truenas:agent:system:conn-pending',
+      name: 'nas-pending',
+      platformId: 'conn-pending',
+      agent: { agentId: 'conn-pending', hostname: 'nas-pending' },
+      truenas: { hostname: 'nas-pending' },
+      sourceStatus: { truenas: { status: 'pending' } },
+    });
+    const authErrWithStaleAgent = makeSystem({
+      id: 'truenas:agent:system:conn-auth',
+      name: 'nas-auth',
+      platformId: 'conn-auth',
+      agent: { agentId: 'conn-auth', hostname: 'nas-auth' },
+      truenas: { hostname: 'nas-auth' },
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:12:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+    });
+
+    const systems = [hybridAgentStale, pendingSystem, authErrWithStaleAgent];
+    const hybridSnap = makePoint({
+      id: 'snap-hybrid',
+      kind: 'snapshot',
+      mode: 'snapshot',
+      details: { connectionId: 'conn-hybrid', hostname: 'nas-hybrid', dataset: 'tank/live' },
+    });
+    const pendingSnap = makePoint({
+      id: 'snap-pending',
+      kind: 'snapshot',
+      mode: 'snapshot',
+      details: { connectionId: 'conn-pending', hostname: 'nas-pending', dataset: 'tank/init' },
+    });
+    const authSnap = makePoint({
+      id: 'snap-auth',
+      kind: 'snapshot',
+      mode: 'snapshot',
+      details: { connectionId: 'conn-auth', hostname: 'nas-auth', dataset: 'tank/auth' },
+    });
+
+    expect(getTrueNASProtectionStaleNotice(hybridSnap, systems)).toBeNull();
+    expect(getTrueNASProtectionStaleNotice(pendingSnap, systems)).toBeNull();
+    expect(getTrueNASProtectionStaleNotice(authSnap, systems)).toEqual(
+      expect.objectContaining({
+        badge: 'Collection error',
+        kind: 'collection-error',
+        detail: 'TrueNAS collection error: API key unauthorized',
+      }),
+    );
+    expect(getTrueNASProtectionStaleNotice(authSnap, systems)?.age).toBeUndefined();
+  });
+
   it('detects backend telemetry_stale and offline systems even when sourceStatus is absent', () => {
     const telemetryStale = makeSystem({
       id: 'agent:nas-telemetry',

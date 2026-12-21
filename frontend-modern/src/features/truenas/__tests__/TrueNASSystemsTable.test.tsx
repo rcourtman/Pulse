@@ -455,4 +455,126 @@ describe('TrueNASSystemsTable', () => {
     expect(screen.getByText('nas-01')).toBeInTheDocument();
     expect((search as HTMLInputElement).value).toBe('');
   });
+
+  it('aligns multi-source freshness attribution, quiet pending discovery, and stale-row dimming', () => {
+    const now = Date.UTC(2026, 11, 21, 15, 55, 0);
+    const isoAgo = (ms: number) => new Date(now - ms).toISOString();
+
+    const hybridAgentStale = makeSystem({
+      id: 'nas-agent-stale',
+      name: 'nas-agent-stale',
+      status: 'online',
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: isoAgo(15_000) },
+        agent: { status: 'stale', lastSeen: isoAgo(19 * 60_000) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const pendingQuiet = makeSystem({
+      id: 'nas-pending',
+      name: 'nas-pending',
+      status: 'online',
+      sources: ['truenas'],
+      sourceStatus: {
+        truenas: { status: 'pending' },
+      },
+    });
+    const authErrWithStaleAgent = makeSystem({
+      id: 'nas-auth-err',
+      name: 'nas-auth-err',
+      status: 'online',
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: isoAgo(43 * 60_000) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+    });
+    const staleApiOnly = makeSystem({
+      id: 'nas-stale-api',
+      name: 'nas-stale-api',
+      status: 'online',
+      sources: ['truenas'],
+      sourceStatus: {
+        truenas: { status: 'stale', lastSeen: isoAgo(25 * 60_000) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '25m' }],
+      },
+    });
+    const hybridLiveAgentErr = makeSystem({
+      id: 'nas-hybrid-live-agent',
+      name: 'nas-hybrid-live-agent',
+      status: 'online',
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          lastSeen: isoAgo(12 * 60_000),
+          error: 'websocket read timeout',
+        },
+        agent: { status: 'online', lastSeen: isoAgo(10_000) },
+      },
+    });
+
+    const systems = [
+      hybridAgentStale,
+      pendingQuiet,
+      authErrWithStaleAgent,
+      staleApiOnly,
+      hybridLiveAgentErr,
+    ];
+    const { container } = render(() => (
+      <TrueNASSystemsTable
+        systems={systems}
+        scope={systems}
+        emptyIcon={<span />}
+        emptyTitle="No systems"
+        emptyDescription="No systems"
+        showToolbar={false}
+      />
+    ));
+
+    const row = (id: string) => container.querySelector(`[data-truenas-system-row="${id}"]`);
+
+    // Healthy TrueNAS + stale linked agent stays online, undimmed, with no stale badge.
+    expect(row('nas-agent-stale')?.querySelector('[title="online"]')).not.toBeNull();
+    expect(row('nas-agent-stale')?.querySelector('[data-truenas-system-stale="true"]')).toBeNull();
+    expect(row('nas-agent-stale')).not.toHaveAttribute('data-truenas-system-metrics-stale');
+    expect(row('nas-agent-stale')?.querySelectorAll('td.opacity-50').length).toBe(0);
+
+    // Initial pending discovery without error stays quiet and undimmed.
+    expect(row('nas-pending')?.querySelector('[title="online"]')).not.toBeNull();
+    expect(row('nas-pending')?.querySelector('[data-truenas-system-stale="true"]')).toBeNull();
+    expect(row('nas-pending')?.querySelectorAll('td.opacity-50').length).toBe(0);
+
+    // Unauthorized TrueNAS (zero lastSeen) + stale agent keeps plain Collection error without
+    // borrowing 43m and dims all 8 metric/inventory cells.
+    const authCue = row('nas-auth-err')?.querySelector('[data-truenas-system-stale="true"]');
+    expect(authCue).toHaveTextContent(/^Collection error$/);
+    expect(authCue).not.toHaveTextContent('43m');
+    expect(row('nas-auth-err')).toHaveAttribute('data-truenas-system-metrics-stale', 'all');
+    expect(row('nas-auth-err')?.querySelectorAll('td.opacity-50').length).toBe(8);
+
+    // API-only stale TrueNAS dims all 8 metric/inventory cells.
+    expect(row('nas-stale-api')).toHaveAttribute('data-truenas-system-metrics-stale', 'all');
+    expect(row('nas-stale-api')?.querySelectorAll('td.opacity-50').length).toBe(8);
+
+    // Hybrid TrueNAS error with connected live Pulse agent keeps host CPU/Memory/Temp crisp
+    // while dimming the 5 TrueNAS-owned columns (Capacity, Inventory, Shares, VMs/Apps, Services).
+    expect(row('nas-hybrid-live-agent')).toHaveAttribute(
+      'data-truenas-system-metrics-stale',
+      'truenas-only',
+    );
+    expect(row('nas-hybrid-live-agent')?.querySelectorAll('td.opacity-50').length).toBe(5);
+  });
 });

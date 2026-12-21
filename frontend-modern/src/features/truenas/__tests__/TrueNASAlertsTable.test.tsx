@@ -302,8 +302,31 @@ describe('TrueNASAlertsTable', () => {
     });
   });
 
-  it('keeps Stale data badge, incident search match, and drawer notice when TrueNAS sourceStatus is online and health is telemetry_stale', async () => {
+  it('keeps Stale data fallback for single-source health staleness while ignoring unrelated stale agents', async () => {
     const onlineHealthStaleDisk = makeDisk({
+      sourceStatus: {
+        truenas: { status: 'online' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const hybridAgentStaleDisk = makeDisk({
+      id: 'truenas-disk-sdd',
+      name: 'sdd',
+      displayName: 'sdd',
+      incidents: [
+        {
+          provider: 'truenas',
+          nativeId: 'alert-hybrid-disk',
+          code: 'truenas_disk_smart',
+          severity: 'warning',
+          source: 'SMART',
+          summary: 'Device /dev/sdd reallocated sector warning.',
+          startedAt: '2026-05-20T12:15:00Z',
+        },
+      ],
       sourceStatus: {
         truenas: { status: 'online' },
         agent: { status: 'stale' },
@@ -313,14 +336,14 @@ describe('TrueNASAlertsTable', () => {
         reasons: [{ code: 'telemetry_stale', detail: '19m' }],
       },
     });
-    const rows = buildTrueNASIncidentRows([onlineHealthStaleDisk]);
+    const rows = buildTrueNASIncidentRows([onlineHealthStaleDisk, hybridAgentStaleDisk]);
     expect(filterTrueNASIncidents(rows, 'stale data', 'all')).toHaveLength(1);
     expect(filterTrueNASIncidents(rows, 'no truenas report for 19m', 'all')).toHaveLength(1);
 
     renderInRouter(() => (
       <TrueNASAlertsTable
         incidents={rows}
-        scope={[onlineHealthStaleDisk]}
+        scope={[onlineHealthStaleDisk, hybridAgentStaleDisk]}
         emptyIcon={<span />}
         emptyTitle="No alerts"
         emptyDescription="No alerts"
@@ -333,6 +356,10 @@ describe('TrueNASAlertsTable', () => {
       'data-platform-alert-stale',
       'truenas',
     );
+    const hybridRow = screen
+      .getByText('Device /dev/sdd reallocated sector warning.')
+      .closest('tr')!;
+    expect(within(hybridRow).queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('truenas-alert-stale-readings-notice');

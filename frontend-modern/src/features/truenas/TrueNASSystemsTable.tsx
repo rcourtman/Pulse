@@ -10,7 +10,9 @@ import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOver
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getTemperatureSymbol } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
   PlatformWindowedRows,
   PLATFORM_HEALTH_FILTER_OPTIONS,
@@ -289,6 +291,13 @@ export const TrueNASSystemsTable: Component<{
               const memoryCache = () =>
                 getPlatformTableFiniteMetric(system.agent?.memory?.cache) ?? 0;
               const canRenderMetrics = () => indicator().variant !== 'muted';
+              const hasLiveAgentHostMetrics = () =>
+                getResourceSourceHealth(system, 'agent') === 'connected' &&
+                system.agent?.stale !== true &&
+                !getResourceStaleness(system);
+              const truenasMetricStaleClass = () => (staleNotice() ? 'opacity-50' : '');
+              const hostMetricStaleClass = () =>
+                staleNotice() && !hasLiveAgentHostMetrics() ? 'opacity-50' : '';
               const isExpanded = () => drawer.isExpanded(system);
               const sysAlertStyles = createMemo(() =>
                 getAlertStyles(system.id, activeAlerts, alertsEnabled(), {
@@ -308,6 +317,13 @@ export const TrueNASSystemsTable: Component<{
                   <TableRow
                     class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${sysAlertBg()}`}
                     data-truenas-system-row={system.id}
+                    data-truenas-system-metrics-stale={
+                      staleNotice()
+                        ? hasLiveAgentHostMetrics()
+                          ? 'truenas-only'
+                          : 'all'
+                        : undefined
+                    }
                     onClick={() => drawer.toggle(system)}
                   >
                     <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -331,7 +347,7 @@ export const TrueNASSystemsTable: Component<{
                       </TrueNASRowLead>
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto`}
+                      class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto ${hostMetricStaleClass()}`}
                     >
                       <ResponsiveMetricCell
                         class="w-full"
@@ -344,7 +360,7 @@ export const TrueNASSystemsTable: Component<{
                       />
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto`}
+                      class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto ${hostMetricStaleClass()}`}
                     >
                       <Show
                         when={canRenderMetrics() && memory().hasMetric}
@@ -362,7 +378,7 @@ export const TrueNASSystemsTable: Component<{
                       </Show>
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('metric-bar')} text-base-content`}
+                      class={`${getPlatformTableCellClassForKind('metric-bar')} text-base-content ${truenasMetricStaleClass()}`}
                     >
                       <span class="md:hidden">
                         <PlatformTablePercentValue value={storagePercent()} />
@@ -377,29 +393,29 @@ export const TrueNASSystemsTable: Component<{
                       </span>
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                      class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${hostMetricStaleClass()}`}
                     >
                       <PlatformTableTemperatureValue value={system.temperature} />
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                      class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                       title={storageInventory()}
                     >
                       <div class="truncate">{storageInventory()}</div>
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell`}
+                      class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                     >
                       <PlatformTableNumberValue value={c().shares} />
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                      class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                       title={workloadInventory()}
                     >
                       <div class="truncate">{workloadInventory()}</div>
                     </TableCell>
                     <TableCell
-                      class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell`}
+                      class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                     >
                       <PlatformTableNumberValue value={c().services} />
                     </TableCell>
