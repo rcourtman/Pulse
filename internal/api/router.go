@@ -441,6 +441,16 @@ func (r *Router) setupRoutes() {
 	)
 	recoveryManager := newRecoveryReadManager(r.multiTenant)
 	r.recoveryHandlers = NewRecoveryHandlers(recoveryManager)
+	r.recoveryHandlers.SetAlertConfigProvider(func(ctx context.Context) (alerts.AlertConfig, bool) {
+		if r.configHandlers == nil || r.configHandlers.Monitor == nil {
+			return alerts.AlertConfig{}, false
+		}
+		mon := r.configHandlers.Monitor(ctx)
+		if mon == nil || mon.GetAlertManager() == nil {
+			return alerts.AlertConfig{}, false
+		}
+		return mon.GetAlertManager().GetConfig(), true
+	})
 	r.attentionHandlers = NewAttentionHandlers(r.configHandlers.Monitor, recoveryManager)
 	if r.mtMonitor != nil {
 		r.mtMonitor.SetRecoveryManager(recoveryManager)

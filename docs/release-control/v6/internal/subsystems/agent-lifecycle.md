@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Recovery posture coverage exclusions leave agent lifecycle unchanged (21 December 2026)
+
+`internal/api/{recovery_handlers.go,attention_handlers.go,router.go}` wire tenant-scoped `AlertConfig` Recovery Coverage exclusions into protection posture reads (`#4909`) without altering agent registration, enrollment, command execution, or token scopes.
+
 ### Per-PBS `verificationExpected` node config leaves agent lifecycle unchanged (21 December 2026)
 
 `internal/api/configapi/{config_handlers.go,config_node_handlers.go}` add the optional PBS boolean `verificationExpected` (`#5181`) without altering agent registration, enrollment, command execution, or token scopes. Covered by `TestPBSVerificationExpectedAPIRoundTrip`.

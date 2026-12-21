@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Per-workload Recovery Coverage exclusion posture state (21 December 2026)
+
+`ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.
+
 ### Per-PBS optional verification expectation in Recovery Coverage (21 December 2026)
 
 `PBSInstance.VerificationExpected` (`*bool`, default `true`) is exposed via `configapi` (`verificationExpected`) and passed into `ProtectionProviderObservation.VerificationExpected` for PBS backup enumeration and discovery-failure observations (`#5181`). Recovery posture derivation (`DeriveProtectionPostureAt`) already evaluates `VerificationExpected: false` as `protected` (`recent`) for fresh unverified backups; existing PBS connections retain `VerificationExpected: true` unless explicitly opted out. Covered by `TestPBSOrdinaryPollOptionalVerificationExpectation` and `TestPBSVerificationExpectedAPIRoundTrip`.

@@ -922,11 +922,14 @@ func (s *Store) ListProtectionPostures(
 
 	requestedIDs := normalizeProtectionStrings(query.SubjectResourceIDs)
 	if len(requestedIDs) > 0 {
-		return s.listRequestedProtectionPostures(ctx, requestedIDs, query.State)
+		return s.listRequestedProtectionPostures(ctx, requestedIDs, query.ExcludedResourceIDs, query.State)
 	}
 
 	limit := normalizeLimit(query.Limit)
 	page := normalizePage(query.Page)
+	if len(query.ExcludedResourceIDs) > 0 {
+		return s.listStoredProtectionPosturesWithExclusions(ctx, query.ExcludedResourceIDs, query.State, page, limit)
+	}
 	offset := (page - 1) * limit
 	whereSQL := ""
 	args := make([]any, 0, 3)
@@ -978,9 +981,90 @@ func (s *Store) ListProtectionPostures(
 	return postures, total, rows.Err()
 }
 
+func (s *Store) listStoredProtectionPosturesWithExclusions(
+	ctx context.Context,
+	excludedIDs map[string]struct{},
+	state recovery.ProtectionState,
+	page int,
+	limit int,
+) ([]recovery.ProtectionPosture, int, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT posture_json
+		FROM protection_postures
+		ORDER BY evaluated_at_ms DESC, subject_resource_id
+	`)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	matched := make([]recovery.ProtectionPosture, 0, limit)
+	for rows.Next() {
+		var postureJSON string
+		if err := rows.Scan(&postureJSON); err != nil {
+			return nil, 0, err
+		}
+		var posture recovery.ProtectionPosture
+		if err := json.Unmarshal([]byte(postureJSON), &posture); err != nil {
+			return nil, 0, err
+		}
+		if _, excluded := excludedIDs[posture.SubjectResourceID]; excluded {
+			posture = posture.WithCoverageExcluded()
+		}
+		if state != "" && posture.State != state {
+			continue
+		}
+		matched = append(matched, posture)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	sort.SliceStable(matched, func(i, j int) bool {
+		iRank := protectionStoreStateRank(matched[i].State)
+		jRank := protectionStoreStateRank(matched[j].State)
+		if iRank != jRank {
+			return iRank < jRank
+		}
+		if !matched[i].EvaluatedAt.Equal(matched[j].EvaluatedAt) {
+			return matched[i].EvaluatedAt.After(matched[j].EvaluatedAt)
+		}
+		return matched[i].SubjectResourceID < matched[j].SubjectResourceID
+	})
+
+	total := len(matched)
+	offset := (page - 1) * limit
+	if offset >= total {
+		return []recovery.ProtectionPosture{}, total, nil
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	return matched[offset:end], total, nil
+}
+
+func protectionStoreStateRank(state recovery.ProtectionState) int {
+	switch state {
+	case recovery.ProtectionStateAttention:
+		return 0
+	case recovery.ProtectionStateUnprotected:
+		return 1
+	case recovery.ProtectionStateUnknown:
+		return 2
+	case recovery.ProtectionStateProtected:
+		return 3
+	case recovery.ProtectionStateExcluded:
+		return 4
+	default:
+		return 5
+	}
+}
+
 func (s *Store) listRequestedProtectionPostures(
 	ctx context.Context,
 	requestedIDs []string,
+	excludedIDs map[string]struct{},
 	state recovery.ProtectionState,
 ) ([]recovery.ProtectionPosture, int, error) {
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(requestedIDs)), ",")
@@ -1068,6 +1152,9 @@ func (s *Store) listRequestedProtectionPostures(
 				recovery.DefaultProtectionPosturePolicy,
 				now,
 			))
+		}
+		if _, excluded := excludedIDs[subjectResourceID]; excluded {
+			posture = posture.WithCoverageExcluded()
 		}
 		if state != "" && posture.State != state {
 			continue

@@ -17,6 +17,7 @@ const (
 	ProtectionStateAttention   ProtectionState = "attention"
 	ProtectionStateUnprotected ProtectionState = "unprotected"
 	ProtectionStateUnknown     ProtectionState = "unknown"
+	ProtectionStateExcluded    ProtectionState = "excluded"
 )
 
 func (state ProtectionState) Valid() bool {
@@ -24,7 +25,8 @@ func (state ProtectionState) Valid() bool {
 	case ProtectionStateProtected,
 		ProtectionStateAttention,
 		ProtectionStateUnprotected,
-		ProtectionStateUnknown:
+		ProtectionStateUnknown,
+		ProtectionStateExcluded:
 		return true
 	default:
 		return false
@@ -109,6 +111,7 @@ const (
 	ProtectionReasonNoHistory               ProtectionReason = "no-history"
 	ProtectionReasonSnapshotsOnly           ProtectionReason = "snapshots-only"
 	ProtectionReasonNoBackup                ProtectionReason = "no-backup"
+	ProtectionReasonExcluded                ProtectionReason = "excluded"
 )
 
 // Valid accepts the empty reason: postures stored before reasons existed
@@ -127,7 +130,8 @@ func (reason ProtectionReason) Valid() bool {
 		ProtectionReasonHistoryUnreadable,
 		ProtectionReasonNoHistory,
 		ProtectionReasonSnapshotsOnly,
-		ProtectionReasonNoBackup:
+		ProtectionReasonNoBackup,
+		ProtectionReasonExcluded:
 		return true
 	default:
 		return false
@@ -341,6 +345,21 @@ func (posture ProtectionPosture) WithUnsettledBackup() ProtectionPosture {
 	return qualified
 }
 
+// WithCoverageExcluded marks a workload posture as intentionally excluded from
+// Recovery Coverage while preserving any observed backup timestamps, provider
+// states, freshness, verification, coverage, repository IDs, and evidence IDs.
+func (posture ProtectionPosture) WithCoverageExcluded() ProtectionPosture {
+	excluded := posture.Clone()
+	excluded.State = ProtectionStateExcluded
+	excluded.Reason = ProtectionReasonExcluded
+	if excluded.LastSuccessfulPointAt != nil {
+		excluded.Explanation = "This resource is excluded from Recovery Coverage. Existing backup history is still shown."
+	} else {
+		excluded.Explanation = "This resource is excluded from Recovery Coverage."
+	}
+	return excluded
+}
+
 func (posture ProtectionPosture) Clone() ProtectionPosture {
 	clone := posture
 	clone.LastAttemptAt = cloneTime(posture.LastAttemptAt)
@@ -517,10 +536,11 @@ func (policy ProtectionPosturePolicy) Payload() ProtectionPosturePolicyPayload {
 }
 
 type ProtectionPostureQuery struct {
-	SubjectResourceIDs []string
-	State              ProtectionState
-	Page               int
-	Limit              int
+	SubjectResourceIDs  []string
+	ExcludedResourceIDs map[string]struct{}
+	State               ProtectionState
+	Page                int
+	Limit               int
 }
 
 type ProtectionProviderSummary struct {

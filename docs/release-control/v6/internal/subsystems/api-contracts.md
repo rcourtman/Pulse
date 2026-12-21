@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Recovery posture `excluded` state and `excludeFromCoverage` alert override (21 December 2026)
+
+`GET /api/recovery/postures` accepts `state=excluded` and evaluates per-workload Recovery Coverage exclusions persisted on `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`PUT /api/alerts/config`, `#4909`). Excluded workloads return `state: "excluded"` and `reason: "excluded"` while retaining any observed backup evidence. `PUT /api/alerts/config` retains existing RBAC/token write enforcement (`viewer` receives HTTP 403). Covered by `TestHandleListProtectionPosturesRespectsCoverageExclusions` and `TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`.
+
 ### Per-PBS `verificationExpected` node configuration field (21 December 2026)
 
 `POST /api/config/nodes`, `PUT /api/config/nodes/:id`, `GET /api/config/nodes`, and the agent capability node-configuration schema expose optional PBS boolean `verificationExpected` (`NodeConfigRequest.VerificationExpected`, `NodeResponse.VerificationExpected`, `#5181`). Omitting the field on create or reading legacy `PBSInstance` records resolves to `true`; partial updates omit-preserve the stored value; PVE and PMG responses omit the field. Covered by `TestPBSVerificationExpectedAPIRoundTrip` and `TestPBSInstanceVerificationExpectedPersistenceAndClone`.

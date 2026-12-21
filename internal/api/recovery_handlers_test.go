@@ -14,11 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	recoverymanager "github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	_ "modernc.org/sqlite"
 )
 
@@ -869,5 +871,116 @@ func TestCleanupTenantReleasesDeletedOrgRecoveryStore(t *testing.T) {
 	var nilHandlers *RecoveryHandlers
 	if err := nilHandlers.CloseTenantStore("acme"); err != nil {
 		t.Fatalf("nil handler CloseTenantStore: %v", err)
+	}
+}
+
+func TestHandleListProtectionPosturesRespectsCoverageExclusions(t *testing.T) {
+	t.Parallel()
+
+	persistence := config.NewMultiTenantPersistence(t.TempDir())
+	manager := recoverymanager.New(persistence)
+	store, err := manager.StoreForOrg("default")
+	if err != nil {
+		t.Fatalf("StoreForOrg() error = %v", err)
+	}
+
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	recent := now.Add(-2 * time.Hour)
+	verified := true
+	obs, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-enumeration", "pbs-1",
+		recovery.OutcomeSuccess, recovery.ProtectionHistoryComplete,
+		operationaltrust.EvidencePermissionsSufficient, true, now, now, nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation() error = %v", err)
+	}
+	if err := store.UpsertProtectionProviderObservations(context.Background(), []recovery.ProtectionProviderObservation{obs}); err != nil {
+		t.Fatalf("UpsertProtectionProviderObservations() error = %v", err)
+	}
+	backedExcluded := "vm-backed-excluded"
+	point := recovery.RecoveryPoint{
+		ID: "pbs:backed-excluded", Provider: recovery.ProviderProxmoxPBS, Kind: recovery.KindBackup,
+		Mode: recovery.ModeRemote, Outcome: recovery.OutcomeSuccess, StartedAt: &recent, CompletedAt: &recent,
+		Verified: &verified, SubjectResourceID: backedExcluded, ProviderScope: "pbs-1",
+	}
+	ev, err := recovery.NewRecoveryPointEvidence(point, "pbs-backup-enumeration", now)
+	if err != nil {
+		t.Fatalf("NewRecoveryPointEvidence() error = %v", err)
+	}
+	point.Evidence = ev
+	if err := store.UpsertPoints(context.Background(), []recovery.RecoveryPoint{point}); err != nil {
+		t.Fatalf("UpsertPoints() error = %v", err)
+	}
+
+	clusterAVM := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster-a", 100)
+	clusterBVM := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster-b", 100)
+
+	handler := NewRecoveryHandlers(manager)
+	handler.SetAlertConfigProvider(func(context.Context) (alerts.AlertConfig, bool) {
+		return alerts.AlertConfig{
+			Overrides: map[string]alerts.ThresholdConfig{
+				backedExcluded:        {Backup: &alerts.BackupAlertConfig{Enabled: true, ExcludeFromCoverage: true}},
+				"guest:cluster-a:100": {Backup: &alerts.BackupAlertConfig{Enabled: false, ExcludeFromCoverage: true}},
+			},
+		}, true
+	})
+
+	query := url.Values{}
+	query.Add("resourceId", backedExcluded)
+	query.Add("resourceId", clusterAVM)
+	query.Add("resourceId", clusterBVM)
+
+	rec := httptest.NewRecorder()
+	handler.HandleListProtectionPostures(rec, httptest.NewRequest(http.MethodGet, "/api/recovery/postures?"+query.Encode(), nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HandleListProtectionPostures() = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Data []recovery.ProtectionPosture `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	byID := make(map[string]recovery.ProtectionPosture, len(payload.Data))
+	for _, posture := range payload.Data {
+		byID[posture.SubjectResourceID] = posture
+	}
+	if p := byID[backedExcluded]; p.State != recovery.ProtectionStateExcluded || p.Reason != recovery.ProtectionReasonExcluded || p.LastSuccessfulPointAt == nil || len(p.ProviderStates) != 1 {
+		t.Fatalf("backed-excluded posture = %+v, want excluded with preserved evidence", p)
+	}
+	if p := byID[clusterAVM]; p.State != recovery.ProtectionStateExcluded || p.Reason != recovery.ProtectionReasonExcluded {
+		t.Fatalf("cluster-a VM 100 posture = %+v, want excluded", p)
+	}
+	if p := byID[clusterBVM]; p.State != recovery.ProtectionStateUnknown {
+		t.Fatalf("cluster-b VM 100 posture = %+v, want unknown (no cross-cluster VMID collision)", p)
+	}
+
+	// state=excluded filter returns only the two excluded workloads.
+	exclQuery := url.Values{}
+	exclQuery.Add("resourceId", backedExcluded)
+	exclQuery.Add("resourceId", clusterAVM)
+	exclQuery.Add("resourceId", clusterBVM)
+	exclQuery.Set("state", "excluded")
+	exclRec := httptest.NewRecorder()
+	handler.HandleListProtectionPostures(exclRec, httptest.NewRequest(http.MethodGet, "/api/recovery/postures?"+exclQuery.Encode(), nil))
+	if exclRec.Code != http.StatusOK {
+		t.Fatalf("state=excluded status = %d body=%s", exclRec.Code, exclRec.Body.String())
+	}
+	var exclPayload struct {
+		Data []recovery.ProtectionPosture `json:"data"`
+	}
+	if err := json.Unmarshal(exclRec.Body.Bytes(), &exclPayload); err != nil {
+		t.Fatalf("json.Unmarshal(state=excluded) error = %v", err)
+	}
+	if len(exclPayload.Data) != 2 {
+		t.Fatalf("state=excluded returned %d postures (%+v), want 2", len(exclPayload.Data), exclPayload.Data)
+	}
+
+	// Invalid state still returns 400.
+	badRec := httptest.NewRecorder()
+	handler.HandleListProtectionPostures(badRec, httptest.NewRequest(http.MethodGet, "/api/recovery/postures?state=bogus", nil))
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid state status = %d, want 400", badRec.Code)
 	}
 }
