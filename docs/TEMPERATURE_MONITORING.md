@@ -87,6 +87,17 @@ datastore row (or the server row itself when it has no datastores), and choose
 show other temperatures and current fan RPM already present in the agent report.
 No SSH setup, driver change or additional permission is needed to open it.
 
+Starting in **v6.12.0**, when the Linux agent reports native hardware sensors
+(`sensors.native`), Pulse groups those temperature and fan readings by exact
+chip identifier instead of flattening them into a single list. On a Proxmox
+node, open the node drawer and expand **Details** to see the **Hardware
+sensors** section with one card per chip. On standalone machines and linked PBS
+hosts, the **Thermals** card renders the same chip-grouped cards (keeping
+duplicate chips separate, disambiguating duplicate channel labels with their
+channel name, and showing **Invalid**, **Unavailable**, or **(last known)**
+when a sensor reading is unusable or the agent stops reporting) while keeping
+GPU, thermal pressure, RAPL power, and SMART disk rows.
+
 With usable `sensors -j` output, the Linux agent also retains positive
 non-CPU temperatures below 150 °C and positive fan RPM. Labels combine the
 chip type and sensor label: an applesmc `TB0T` reading can appear as
