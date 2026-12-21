@@ -9520,6 +9520,36 @@ updates. This static configuration proof does not establish that GitHub has
 regenerated an existing proposal or that any dependency graph has passed runtime
 qualification.
 
+### Frontend Solid dependency proposal isolation
+
+Dependabot's `/frontend-modern` minor/patch version proposals keep `solid-js`
+and `vite-plugin-solid` together in `npm-ui-solid` and exclude them from
+`npm-ui-minor-patch`, with `/frontend-modern`'s `open-pull-requests-limit` set
+to `2` so the two version-update groups do not block each other. Dependabot PR
+#7026 (head `e934cdc361`) bundled `solid-js` 1.9.17 -> 1.9.21 and
+`vite-plugin-solid` 2.11.14 -> 2.11.17 with 16 unrelated UI updates
+(`dompurify`, `marked`, `tailwindcss`, `eslint`, `@typescript-eslint/*`,
+`prettier`, `vite-plugin-sri-gen`, and others). Because `solid-js` 1.9.18+
+raises its declared `seroval` range from `~1.6.8` to `~1.6.11`, PR #7026 failed
+the pinned `seroval` 1.7.3 serialization contract (`scripts/check-frontend-serialization.mjs`
+and `dependencySecurity.test.ts`) across `Frontend build and audit`,
+`Frontend unit tests`, `Script smoke tests`, `Backend tests (rest-0)`, and all
+six `Unified Agent Native Verification` jobs; the coupled `solid-js` /
+`vite-plugin-solid` update also triggered 63 unit test failures across nine
+Vitest files (`You appear to have multiple instances of Solid`), stalling all
+16 unrelated UI updates.
+
+Keeping `solid-js` and `vite-plugin-solid` in `npm-ui-solid` lets the coupled
+Solid runtime/compiler pair move only with a reviewed serialization and Vitest
+compatibility migration, while leaving `npm-ui-minor-patch` free to land
+unrelated UI updates. This is review isolation, not a version pin or ignore:
+`npm-ui-security` still covers every package in `/frontend-modern`, and
+`solid-js` major-version ignore policy is unchanged. `scripts/tests/test_dependabot_config.py`
+verifies the disjoint `npm-ui-solid` and `npm-ui-minor-patch` routing, the
+unchanged `npm-ui-security` coverage, and the bounded `open-pull-requests-limit`.
+This static configuration proof does not establish that GitHub has regenerated
+PR #7026 or that any regenerated dependency graph has passed runtime CI.
+
 ### Governed dependency floors for the go-minor-patch group
 
 The managed `go-minor-patch` group advances three direct modules together with

@@ -114,7 +114,7 @@ updates:
       day: "tuesday"
       time: "04:20"
       timezone: "Europe/London"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 2
     labels:
       - "dependencies"
       - "javascript"
@@ -123,6 +123,24 @@ updates:
         applies-to: "version-updates"
         patterns:
           - "*"
+        exclude-patterns:
+          - "solid-js"
+          - "vite-plugin-solid"
+        update-types:
+          - "minor"
+          - "patch"
+      # solid-js 1.9.18+ raises its declared seroval range (~1.6.8 -> ~1.6.11
+      # in PR 7026), which fails the pinned seroval 1.7.3 serialization
+      # contract until re-qualified, and coupled with vite-plugin-solid
+      # 2.11.17 triggered multiple-Solid-instance Vitest failures. Keep the
+      # Solid runtime/compiler pair in its own version-update group so
+      # unrelated UI updates can land independently. npm-ui-security still
+      # covers every package.
+      npm-ui-solid:
+        applies-to: "version-updates"
+        patterns:
+          - "solid-js"
+          - "vite-plugin-solid"
         update-types:
           - "minor"
           - "patch"
