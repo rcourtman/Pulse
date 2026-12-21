@@ -89,6 +89,38 @@ describe('resourceDetailDrawerOperationalModel', () => {
         docker: { status: 'online' },
       }),
     ).toBeNull();
+    expect(
+      buildSourceSummary(['agent', 'docker'], {
+        agent: { status: 'online' },
+        docker: { status: 'pending' },
+      }),
+    ).toBeNull();
+    expect(
+      buildSourceSummary(['agent', 'docker'], {
+        agent: { status: 'online' },
+        docker: { status: 'unknown' },
+      }),
+    ).toBeNull();
+    expect(
+      buildSourceSummary(['agent', 'docker'], {
+        agent: { status: 'online' },
+        docker: { status: 'pending', error: 'TLS handshake failed' },
+      }),
+    ).toEqual({
+      label: '1/2 unhealthy',
+      className: 'text-red-600 dark:text-red-400',
+      title: 'agent:online • docker:pending',
+    });
+    expect(
+      buildSourceSummary(['agent', 'docker'], {
+        agent: { status: 'online' },
+        docker: { status: 'stale', error: 'heartbeat timed out' },
+      }),
+    ).toEqual({
+      label: '1/2 degraded',
+      className: 'text-amber-600 dark:text-amber-400',
+      title: 'agent:online • docker:stale',
+    });
     expect(buildSourceSummary(['agent', 'docker'], {})).toBeNull();
   });
 

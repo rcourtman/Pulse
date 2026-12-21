@@ -10,6 +10,10 @@ import {
   pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
+import {
+  HOST_AGENT_COLLECTION_FAILED_REASON,
+  HOST_AGENT_STOPPED_REPORTING_REASON,
+} from '@/components/Infrastructure/resourceDetailMappers';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { formatRelativeTime } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -137,6 +141,42 @@ export const hasExplicitBackendAgentStaleness = (machine: Resource | undefined |
       isAgentSourceImpaired(machine)),
   );
 
+// Returns why a host's linked or standalone Pulse Agent readings (disks, RAID,
+// thermals, native sensors, custom metrics) are retained rather than current.
+// Works on both standalone machines and hybrid hosts (e.g. Proxmox/Docker/TrueNAS
+// with a linked agent) without attributing unrelated source staleness to the agent.
+export const getAgentReadingsLastKnownReason = (
+  resource: Resource | undefined | null,
+): string | undefined => {
+  if (!resource || getAgentFirstReportStatusIndicator(resource)) return undefined;
+  const agentSource = getAgentSourceEntry(resource);
+  const sourceStatus = (asTrimmedString(agentSource?.status) ?? '').toLowerCase();
+  const sourceError = asTrimmedString(agentSource?.error);
+
+  if (COLLECTION_ERROR_AGENT_STATUSES.has(sourceStatus)) {
+    return HOST_AGENT_COLLECTION_FAILED_REASON;
+  }
+  if (resource.agent?.stale === true || sourceStatus === 'stale') {
+    return HOST_AGENT_STOPPED_REPORTING_REASON;
+  }
+  if (sourceError && (sourceStatus === '' || QUIET_AGENT_STATUSES.has(sourceStatus))) {
+    return HOST_AGENT_COLLECTION_FAILED_REASON;
+  }
+  if (sourceError && HEALTHY_AGENT_STATUSES.has(sourceStatus)) {
+    return HOST_AGENT_COLLECTION_FAILED_REASON;
+  }
+  if (isAgentSourceImpaired(resource, false)) {
+    return HOST_AGENT_STOPPED_REPORTING_REASON;
+  }
+  if (
+    resource.type === 'agent' &&
+    isBackendHealthStaleForAgent(resource, getResourceStaleness(resource))
+  ) {
+    return HOST_AGENT_STOPPED_REPORTING_REASON;
+  }
+  return undefined;
+};
+
 export const getStandaloneMachineStaleness = (
   machine: Resource | undefined | null,
   nowMs = getServerNow(),
@@ -147,13 +187,18 @@ export const getStandaloneMachineStaleness = (
   }
   if (getSimpleStatusIndicator(machine.status).variant === 'danger') return null;
 
+  const agentSource = getAgentSourceEntry(machine);
   const healthStale = getResourceStaleness(machine);
   const agentHealthStale = isBackendHealthStaleForAgent(machine, healthStale);
+  const agentReportMs =
+    parseStandaloneTimestampMs(machine.agent?.lastReportAt) ??
+    parseStandaloneTimestampMs(agentSource?.lastSeen);
   const lastSeenMs = parseStandaloneTimestampMs(machine.lastSeen);
+  const clockReferenceMs = agentReportMs ?? lastSeenMs;
   const lastSeenStale =
     options?.includeClockStale !== false &&
-    lastSeenMs !== null &&
-    nowMs - lastSeenMs > AGENT_REPORT_STALE_AFTER_MS;
+    clockReferenceMs !== null &&
+    nowMs - clockReferenceMs > AGENT_REPORT_STALE_AFTER_MS;
 
   if (
     !agentHealthStale &&
@@ -164,12 +209,8 @@ export const getStandaloneMachineStaleness = (
     return null;
   }
 
-  const agentSource = getAgentSourceEntry(machine);
   const sourceStatus = (asTrimmedString(agentSource?.status) ?? '').toLowerCase();
-  const candidateMs =
-    parseStandaloneTimestampMs(machine.agent?.lastReportAt) ??
-    parseStandaloneTimestampMs(agentSource?.lastSeen) ??
-    lastSeenMs;
+  const candidateMs = agentReportMs ?? lastSeenMs;
   const reportedAge = agentHealthStale ? (healthStale?.age ?? null) : null;
   const { age, lastReadingMs, rel } = resolveStaleAgeAndTimestamp(candidateMs, reportedAge, nowMs);
   const error = asTrimmedString(agentSource?.error);

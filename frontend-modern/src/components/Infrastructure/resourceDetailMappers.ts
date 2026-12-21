@@ -415,6 +415,7 @@ const buildTypedGPUTemperatureKeys = (gpus?: HostSensorSummary['gpu']) => {
 // Matches the backend's reason for readings a host agent past its reporting
 // lease no longer collects (models.HostAgentStoppedReportingReason).
 export const HOST_AGENT_STOPPED_REPORTING_REASON = 'host agent stopped reporting';
+export const HOST_AGENT_COLLECTION_FAILED_REASON = 'host agent collection failed';
 
 type TemperatureRowsOptions = {
   /**
@@ -655,8 +656,12 @@ const formatCustomSensorAge = (seconds: number): string => {
   return `${Math.floor(normalized / 86400)}d ago`;
 };
 
-export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
-  (sensors?.custom ?? [])
+export const buildCustomSensorRows = (
+  sensors?: HostSensorSummary,
+  options: TemperatureRowsOptions = {},
+) => {
+  const lastKnownReason = options.lastKnownReason?.trim();
+  return (sensors?.custom ?? [])
     .filter((metric) => metric.id?.trim() && metric.name?.trim())
     .sort((a, b) =>
       [a.group, a.subgroup, a.name]
@@ -678,7 +683,11 @@ export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
       } else if (hasValue) {
         measured = formatCustomSensorValue(metric.value as number, metric.unit);
       }
-      const value = metric.stale ? `${measured} (stale)` : measured;
+      const value = metric.stale
+        ? `${measured} (stale)`
+        : lastKnownReason
+          ? `${measured} (last known)`
+          : measured;
       const details = [
         status === 'ok' ? 'OK' : titleCaseDelimitedLabel(status),
         metric.error?.trim(),
@@ -687,12 +696,16 @@ export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
         .map((part) => part?.trim())
         .filter(Boolean)
         .join(' / ');
+      const baseTitle = details.length > 0 ? `${value} · ${details.join(' · ')}` : value;
       return {
         label,
         value,
-        valueTitle: details.length > 0 ? `${value} · ${details.join(' · ')}` : value,
+        valueTitle: lastKnownReason
+          ? `${baseTitle} · Last known reading, not current: ${lastKnownReason}`
+          : baseTitle,
       };
     });
+};
 
 export const formatInteger = (value?: number): string => {
   if (value === undefined || value === null || Number.isNaN(value)) return '—';

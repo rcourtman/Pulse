@@ -1765,6 +1765,7 @@ export const AgentsMachinesTable: Component<{
                         ? null
                         : getStandaloneMachineStaleness(machine, now());
                     const agentStale = () => Boolean(staleNotice());
+                    const staleMetricClass = () => (agentStale() ? 'opacity-50' : '');
                     const agentStaleTitle = () => staleNotice()?.detail ?? '';
                     const olderAgentTitle = () =>
                       agentStale()
@@ -2056,7 +2057,7 @@ export const AgentsMachinesTable: Component<{
                             </TableCell>
                           </Show>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('cpu')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('cpu')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && cpuPercent() !== undefined}
@@ -2073,7 +2074,7 @@ export const AgentsMachinesTable: Component<{
                           </TableCell>
                           <Show when={columnVisibility.isColumnVisible('gpu')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('gpu')}`}
+                              class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('gpu')} ${staleMetricClass()}`}
                               title={gpuTitle()}
                             >
                               <Show
@@ -2090,7 +2091,7 @@ export const AgentsMachinesTable: Component<{
                             </TableCell>
                           </Show>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('memory')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('memory')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && hasMemoryMetric()}
@@ -2111,7 +2112,7 @@ export const AgentsMachinesTable: Component<{
                             </Show>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('disk')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('disk')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && hasDiskMetric()}
@@ -2127,7 +2128,7 @@ export const AgentsMachinesTable: Component<{
                           </TableCell>
                           <Show when={columnVisibility.isColumnVisible('network')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('network')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('network')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={canRenderMetrics() && networkTotal() !== undefined}
@@ -2143,7 +2144,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('diskio')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('diskio')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('diskio')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={
@@ -2163,7 +2164,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('uptime')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('uptime')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('uptime')} text-base-content ${staleMetricClass()}`}
                             >
                               {formatPlatformTableUptimeValue(
                                 canRenderMetrics()
@@ -2174,7 +2175,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('temp')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('temp')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('temp')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={canRenderMetrics()}
@@ -2216,7 +2217,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('raid')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('raid')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('raid')} text-base-content ${staleMetricClass()}`}
                             >
                               <AgentMachineRaidCell
                                 arrays={raidArrays()}
