@@ -1889,6 +1889,43 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 with self.subTest(path=rel_path, marker=marker):
                     self.assertIn(marker, source)
 
+    def test_host_reporting_lease_expiry_alert_run_help_matches_runtime(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+        norm = " ".join(text.split())
+
+        for phrase in (
+            "Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's reporting lease expires",
+            "restarts pending CPU, memory, and filesystem usage alert runs as well as active recovery windows without opening or resolving the alert.",
+            "an open memory alert needs a full recovery window (300 seconds by default) of healthy reports after the gap before it clears",
+            "a pending sustained-for alert cannot fire on the first breaching report after the gap just because wall-clock time passed during the silence.",
+            "Brief pauses shorter than the reporting lease are not treated as gaps, and open usage alerts keep their existing lifecycle until a confirmed connectivity transition.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        runtime_checks = {
+            "internal/alerts/host.go": (
+                "func (m *Manager) interruptHostUsageMetricRuns(hostID string)",
+                "m.interruptHostUsageMetricRuns(host.ID)",
+                'for _, metric := range []string{"cpu", "memory"}',
+                'filesystemPrefix := resourceID + "/disk:"',
+                "m.interruptMetricRunNoLock(",
+            ),
+            "internal/alerts/host_telemetry_gap_test.go": (
+                "TestHostMetricRecoveryWindowRestartsAfterReportingLeaseExpires",
+                "TestHostMetricSustainedForRunRestartsAfterReportingLeaseExpires",
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()
