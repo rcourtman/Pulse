@@ -70,7 +70,13 @@ describe('source-owned stale agent memory', () => {
     },
   );
 
-  it.each(['guest-agent-meminfo', 'guest-agent-meminfo-derived', 'status-mem', 'available-field'])(
+  it.each([
+    'guest-agent-meminfo',
+    'guest-agent-meminfo-derived',
+    'status-mem',
+    'available-field',
+    'truenas',
+  ])(
     'does not downgrade independent current %s memory when the linked agent is stale',
     (source) => {
       const input = guest(source);

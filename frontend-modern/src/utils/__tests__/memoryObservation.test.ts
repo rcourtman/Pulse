@@ -374,3 +374,67 @@ describe('current workload memory selection', () => {
     expect(getCurrentWorkloadMemoryUsage(input)).toBeNull();
   });
 });
+
+describe('TrueNAS API memory source', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-01T12:00:00Z'));
+  });
+
+  const truenasGuest = (state = 'current', changes: Partial<WorkloadGuest> = {}) =>
+    guest({
+      memory: {
+        total: 100,
+        used: 32,
+        free: 28,
+        cache: 40,
+        usage: 32,
+        observation: { state, source: 'truenas', observedAt },
+      },
+      ...changes,
+    });
+
+  it('labels current TrueNAS API observations without a cache-inclusive caveat', () => {
+    const input = truenasGuest('current');
+    const presentation = getWorkloadMemoryObservationPresentation(input)!;
+    expect(presentation).toMatchObject({
+      state: 'current',
+      mayIncludeCache: false,
+      summary: 'Current · TrueNAS API · 2026-09-30 11:00:00 UTC',
+      message: 'Current. Source: TrueNAS API. Observed: 2026-09-30 11:00:00 UTC.',
+    });
+    expect(presentation.cacheNote).toBeUndefined();
+    expect(getWorkloadMemoryObservationPresentation(input, { includeCurrent: false })).toBeNull();
+    expect(getCurrentWorkloadMemoryUsage(input)).toBe(32);
+  });
+
+  it('keeps TrueNAS API source provenance on retained and unavailable readings', () => {
+    const retained = getWorkloadMemoryObservationPresentation(truenasGuest('last-known'), {
+      includeCurrent: false,
+    })!;
+    expect(retained).toMatchObject({
+      state: 'last-known',
+      mayIncludeCache: false,
+      summary: 'Last known · TrueNAS API · 2026-09-30 11:00:00 UTC',
+      message:
+        'Last known. Source: TrueNAS API. Observed: 2026-09-30 11:00:00 UTC. Not a current measurement.',
+    });
+    expect(getCurrentWorkloadMemoryUsage(truenasGuest('last-known'))).toBeNull();
+
+    const unavailable = getWorkloadMemoryObservationPresentation(truenasGuest('unavailable'))!;
+    expect(unavailable).toMatchObject({
+      state: 'unavailable',
+      mayIncludeCache: false,
+      summary: 'Unavailable · TrueNAS API · 2026-09-30 11:00:00 UTC',
+      message: 'Unavailable. Source: TrueNAS API. Observed: 2026-09-30 11:00:00 UTC.',
+    });
+  });
+
+  it('does not downgrade a current TrueNAS API observation when agentStale is set', () => {
+    const input = truenasGuest('current', { agentStale: true });
+    const presentation = getWorkloadMemoryObservationPresentation(input)!;
+    expect(presentation.state).toBe('current');
+    expect(presentation.summary).toBe('Current · TrueNAS API · 2026-09-30 11:00:00 UTC');
+    expect(presentation.message).not.toContain('stopped reporting');
+    expect(getCurrentWorkloadMemoryUsage(input)).toBe(32);
+  });
+});
