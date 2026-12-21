@@ -8,8 +8,11 @@ import (
 	containertypes "github.com/moby/moby/api/types/container"
 )
 
-// cleanupOrphanedBackups searches for and removes any Pulse backup containers
-// (created during updates) that are older than 15 minutes.
+// cleanupOrphanedBackups searches for and removes Pulse backup containers
+// (created during updates) that are older than 15 minutes and still exactly as
+// the update left them. A backup that was renamed, started after the update or
+// cannot be identified belongs to the operator and is kept, matching the
+// delayed cleanup scheduled by the update itself.
 func (a *Agent) cleanupOrphanedBackups(ctx context.Context) {
 	if a.cfg.HelperInventory != nil {
 		a.logger.Debug().Msg("Skipping orphaned backup cleanup in monitoring-only collector profile")
@@ -68,12 +71,12 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 		// valid stale backups as fresh on non-UTC systems.
 		backupTime, err := time.ParseInLocation("20060102_150405", timestampStr, time.Local)
 		if err != nil {
-			// If we can't parse the timestamp, fall back to creation date as a safety
-			created := time.Unix(c.Created, 0)
-			if time.Since(created) < 15*time.Minute {
-				continue
-			}
-			backupTime = created
+			// Pulse always stamps the backup name, so an unreadable stamp means
+			// the container was renamed and no longer identifies as our backup.
+			a.logger.Debug().
+				Str("container", c.Names[0]).
+				Msg("Retaining backup container because its name has no Pulse backup timestamp")
+			continue
 		}
 
 		if time.Since(backupTime) > 15*time.Minute {
@@ -102,13 +105,23 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 				continue
 			}
 
+			if reason := a.backupRetainedByOperator(ctx, c, backupTime); reason != "" {
+				a.logger.Warn().
+					Str("container", c.Names[0]).
+					Str("reason", reason).
+					Msg("Retaining backup container because it no longer matches the update's backup")
+				continue
+			}
+
 			a.logger.Info().
 				Str("container", c.Names[0]).
 				Time("backupTime", backupTime).
 				Msg("removing orphaned backup container")
 
+			// Without force, the daemon refuses to remove a backup that an
+			// operator starts between the inspect above and this call.
 			_, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (struct{}, error) {
-				err := a.docker.ContainerRemove(callCtx, c.ID, dockerContainerRemoveOptions{Force: true})
+				err := a.docker.ContainerRemove(callCtx, c.ID, dockerContainerRemoveOptions{})
 				return struct{}{}, err
 			})
 			if err != nil {
@@ -126,4 +139,40 @@ func replacementUnsafeForBackupCleanup(replacement containertypes.Summary) bool 
 	}
 	status := strings.ToLower(strings.TrimSpace(replacement.Status))
 	return strings.Contains(status, "(unhealthy)") || strings.Contains(status, "(health: starting)")
+}
+
+// backupRetainedByOperator re-reads a stale backup immediately before periodic
+// removal and returns why it must be kept, or "" when it is still the stopped
+// container the update renamed. A start after the backup's name stamp, even
+// followed by a stop, means the operator took it over, so it is kept. Any
+// unreadable state is kept too: removal needs positive identification.
+func (a *Agent) backupRetainedByOperator(ctx context.Context, listed containertypes.Summary, backupTime time.Time) string {
+	backup, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, listed.ID)
+	})
+	if err != nil {
+		return "inspect failed"
+	}
+	if backup.ID != listed.ID {
+		return "identity changed"
+	}
+	listedName := strings.TrimPrefix(strings.TrimSpace(listed.Names[0]), "/")
+	if strings.TrimPrefix(strings.TrimSpace(backup.Name), "/") != listedName {
+		return "renamed"
+	}
+	if backup.State == nil {
+		return "state unavailable"
+	}
+	if backup.State.Running || backup.State.Restarting || backup.State.Paused {
+		return "running"
+	}
+	// The daemon reports the zero time for a container that never started.
+	started, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(backup.State.StartedAt))
+	if err != nil {
+		return "start time unreadable"
+	}
+	if !started.Before(backupTime) {
+		return "started after update"
+	}
+	return ""
 }
