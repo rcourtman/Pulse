@@ -620,7 +620,7 @@ jobs:
             & $signtool verify /pa /v $source
             if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $name." }
             $signature = Get-AuthenticodeSignature $source
-            if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate) { throw "Invalid Authenticode status for $name: $($signature.Status)." }
+            if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate) { throw "Invalid Authenticode status for ${name}: $($signature.Status)." }
             if ($env:WINDOWS_SIGNING_BACKEND -eq 'signpath' -and $signature.SignerCertificate.Subject -ne $env:SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT) { throw "Unexpected Authenticode signer subject for ${name}: $($signature.SignerCertificate.Subject)." }
             Copy-Item $source (Join-Path native-agent-binaries $name)
             $files += [ordered]@{
