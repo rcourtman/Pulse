@@ -39,7 +39,6 @@ import {
   buildCustomSensorRows,
   buildNativeSensorChipGroups,
   buildTemperatureRows,
-  HOST_AGENT_STOPPED_REPORTING_REASON,
   toAgentFromResource,
   toNodeFromProxmox,
   type AgentPlatformData,
@@ -47,6 +46,7 @@ import {
   type KubernetesPlatformData,
   type PlatformData,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { getAgentReadingsLastKnownReason } from '@/features/standalone/standaloneStaleness';
 import {
   getResourceGuestReadPrecaution,
   toDiscoveryConfig,
@@ -224,10 +224,9 @@ export const useResourceDetailDrawerDerivedState = (
       ?.networkInterfaces ??
     [];
   const agentInfo = createMemo(() => toAgentFromResource(resource(), agentMeta()));
-  // A silent agent's sensors and disk usage are its last report, even on a
-  // row another source keeps online.
-  const agentReadingsLastKnownReason = () =>
-    resource().agent?.stale ? HOST_AGENT_STOPPED_REPORTING_REASON : undefined;
+  // A silent or failing agent's sensors, custom metrics, disks, and RAID arrays
+  // are its last report, even on a row another source keeps online.
+  const agentReadingsLastKnownReason = () => getAgentReadingsLastKnownReason(resource());
   const temperatureRows = createMemo(() =>
     buildTemperatureRows(agentInfo()?.sensors, {
       lastKnownReason: agentReadingsLastKnownReason(),
@@ -240,7 +239,11 @@ export const useResourceDetailDrawerDerivedState = (
   );
   const nativeSensorRowCount = () =>
     nativeSensorGroups().reduce((total, group) => total + group.rows.length, 0);
-  const customSensorRows = createMemo(() => buildCustomSensorRows(agentInfo()?.sensors));
+  const customSensorRows = createMemo(() =>
+    buildCustomSensorRows(agentInfo()?.sensors, {
+      lastKnownReason: agentReadingsLastKnownReason(),
+    }),
+  );
 
   const dockerHostData = () => platformData()?.docker as DockerPlatformData | undefined;
   const dockerHostSourceId = () => (dockerHostData()?.hostSourceId || '').trim() || null;

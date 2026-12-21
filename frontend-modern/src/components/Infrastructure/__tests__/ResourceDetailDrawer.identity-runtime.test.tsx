@@ -981,4 +981,112 @@ describe('ResourceDetailDrawer runtime and identity cards', () => {
     expect(getByText('Updated canonical config')).toBeInTheDocument();
     expect(latestChangeItem).toHaveTextContent(/just now|m ago|h ago|d ago/);
   });
+
+  it('qualifies drawer disks, RAID, thermals, native sensors, and custom metrics when canonical sourceStatus.agent is stale or failed, and keeps quiet pending sources out of Pulse coverage', async () => {
+    const staleCanonical = baseResource({
+      id: 'agent:edge-stale',
+      type: 'agent',
+      platformType: 'agent',
+      sourceType: 'agent',
+      status: 'online',
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: new Date(Date.now() - 18 * 60_000).toISOString() },
+      },
+      agent: {
+        agentId: 'edge-stale',
+        hostname: 'edge-stale.lan',
+        stale: false,
+        disks: [
+          {
+            device: '/dev/nvme0n1p2',
+            mountpoint: '/',
+            type: 'ext4',
+            total: 500 * 1024 ** 3,
+            used: 340 * 1024 ** 3,
+            free: 160 * 1024 ** 3,
+          },
+        ],
+        raid: [
+          {
+            device: '/dev/md0',
+            name: 'md0',
+            level: 'raid1',
+            state: 'clean',
+            totalDevices: 2,
+            activeDevices: 2,
+            workingDevices: 2,
+            failedDevices: 0,
+            spareDevices: 0,
+            devices: [],
+          },
+        ],
+        sensors: {
+          temperatureCelsius: { cpu_package: 58 },
+          native: [
+            {
+              id: 'spd5118-i2c-0-50/temp1',
+              chip: 'spd5118-i2c-0-50',
+              channel: 'temp1',
+              label: 'DIMM A1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 46.5,
+              status: 'ok',
+            },
+          ],
+          custom: [
+            {
+              id: 'ups-load',
+              group: 'UPS',
+              name: 'Load',
+              kind: 'number',
+              unit: '%',
+              value: 24,
+              status: 'ok',
+              observedAt: '2026-12-21T18:00:00Z',
+            },
+          ],
+        },
+      },
+      platformData: {
+        sources: ['agent'],
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(Date.now() - 18 * 60_000).toISOString() },
+        },
+      },
+    });
+
+    const { getByTestId, unmount } = render(() => (
+      <ResourceDetailDrawer resource={staleCanonical} initialShowHostDetails />
+    ));
+
+    const hostSection = getByTestId('resource-host-details-section');
+    expect(hostSection).toHaveTextContent('46.5°C (last known)');
+    expect(hostSection).toHaveTextContent('24% (last known)');
+    expect(hostSection).toHaveTextContent(/Disks.*last known/i);
+    expect(hostSection).toHaveTextContent(/RAID.*last known/i);
+    unmount();
+
+    const pendingSecondary = baseResource({
+      id: 'agent:prod-live',
+      type: 'agent',
+      platformType: 'agent',
+      sourceType: 'hybrid',
+      status: 'online',
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date().toISOString() },
+        docker: { status: 'pending' },
+      },
+      platformData: {
+        sources: ['agent', 'docker'],
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date().toISOString() },
+          docker: { status: 'pending' },
+        },
+      },
+    });
+    const renderedPending = render(() => <ResourceDetailDrawer resource={pendingSecondary} />);
+    expect(renderedPending.queryByText('Pulse coverage')).toBeNull();
+    expect(renderedPending.queryByText(/unhealthy/i)).toBeNull();
+  });
 });

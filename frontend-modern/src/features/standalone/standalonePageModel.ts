@@ -6,6 +6,12 @@ import {
 } from '@/utils/agentResources';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { buildStandalonePath, STANDALONE_VMS_PATH } from '@/routing/resourceLinks';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceSourceStatus,
+  hasUnrelatedImpairedSourceFor,
+} from '@/utils/resourceSourceHealth';
+import { asTrimmedString } from '@/utils/stringUtils';
 
 export type StandaloneTabId = 'machines' | 'vms' | 'availability';
 
@@ -106,6 +112,59 @@ export const buildStandaloneMachineVmCounts = (
 };
 
 const AGENT_REPORT_STALE_AFTER_MS = 5 * 60 * 1000;
+const MIN_VALID_AGENT_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+const HEALTHY_AGENT_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const QUIET_AGENT_SOURCE_STATUSES = new Set(['pending', 'unknown']);
+const COLLECTION_ERROR_AGENT_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+
+const parseAgentReportMs = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_VALID_AGENT_TIMESTAMP_MS ? value : null;
+  }
+  const trimmed = asTrimmedString(value);
+  if (!trimmed) return null;
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) && ms >= MIN_VALID_AGENT_TIMESTAMP_MS ? ms : null;
+};
+
+const getStandaloneAgentFreshnessIndicator = (resource: Resource, nowMs: number) => {
+  const agentSource = getResourceSourceStatus(resource, 'agent') ?? resource.sourceStatus?.agent;
+  const sourceStatus = (asTrimmedString(agentSource?.status) ?? '').toLowerCase();
+  const sourceError = asTrimmedString(agentSource?.error);
+  const agentConnected =
+    Boolean(agentSource) && !sourceError && HEALTHY_AGENT_SOURCE_STATUSES.has(sourceStatus);
+  const sourceImpaired =
+    Boolean(sourceError) ||
+    (Boolean(sourceStatus) &&
+      !HEALTHY_AGENT_SOURCE_STATUSES.has(sourceStatus) &&
+      !QUIET_AGENT_SOURCE_STATUSES.has(sourceStatus) &&
+      sourceStatus !== 'offline');
+  const agentHealthStale =
+    Boolean(getResourceStaleness(resource)) &&
+    !agentConnected &&
+    !hasUnrelatedImpairedSourceFor(resource, 'agent', { countSourceErrors: true });
+  const clockReferenceMs =
+    parseAgentReportMs(resource.agent?.lastReportAt) ??
+    parseAgentReportMs(agentSource?.lastSeen) ??
+    parseAgentReportMs(resource.lastSeen);
+  const clockStale =
+    clockReferenceMs !== null && nowMs - clockReferenceMs > AGENT_REPORT_STALE_AFTER_MS;
+
+  if (!agentHealthStale && !sourceImpaired && resource.agent?.stale !== true && !clockStale) {
+    return null;
+  }
+  const explicitCollectionError =
+    COLLECTION_ERROR_AGENT_SOURCE_STATUSES.has(sourceStatus) ||
+    (Boolean(sourceError) &&
+      resource.agent?.stale !== true &&
+      !agentHealthStale &&
+      !clockStale &&
+      (sourceStatus === '' || QUIET_AGENT_SOURCE_STATUSES.has(sourceStatus)));
+  return {
+    variant: 'warning' as const,
+    label: explicitCollectionError ? 'Collection error' : 'Stale',
+  };
+};
 
 export const getStandaloneResourceStatusIndicator = (resource: Resource, nowMs = Date.now()) => {
   const waiting = getAgentFirstReportStatusIndicator(resource);
@@ -129,14 +188,9 @@ export const getStandaloneResourceStatusIndicator = (resource: Resource, nowMs =
             : 'Identity unresolved',
     };
   }
-  if (
-    resource.type === 'agent' &&
-    (resource.agent?.stale === true ||
-      (Number.isFinite(resource.lastSeen) &&
-        resource.lastSeen > 0 &&
-        nowMs - resource.lastSeen > AGENT_REPORT_STALE_AFTER_MS))
-  ) {
-    return { variant: 'warning' as const, label: 'Stale' };
+  if (resource.type === 'agent') {
+    const agentFreshness = getStandaloneAgentFreshnessIndicator(resource, nowMs);
+    if (agentFreshness) return agentFreshness;
   }
   return indicator;
 };
