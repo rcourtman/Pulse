@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "9388dda9335ed2ed9c2c90b7ee8093a864fcef57",
+  "verified_at": "2026-12-21T17:27:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "5ea6a24de69e244cf046bd30de4a1c94a2819387deb2ef23b2def6e7d8d4ec6e",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "be76544ee2e05dfff57c4aca75e57b6b4098e76ee2c12f0b82cc1b7c88d40d04",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "dc3f3a8d67c7c9552572ec2720444de46b82be5bee111da442f3fe00352345f4",
+    "frontend-modern/src/utils/featureReleases.json": "c364b50d27db7264c250c3400496613f1c909ba17b65bc7d799b21941ddd7d6e"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/infrastructure",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 900,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production frontend in Chromium with alpha and beta server identities, visible Software updates heading and Preview tag, active navigation and reloaded page",
+    "Stable and release candidate identities with no navigation entry, page or tab title and no global APT warning",
+    "Initial connection, forced read failure, successful retry, empty estate, mixed package and image coverage, missing reports and checks off after upgrade",
+    "Collapsed and expanded APT guidance in Infrastructure settings and setup, with freshness disclosure on Preview and no kernel option"
+  ],
+  "interactions": [
+    "Hovered and focused the header link, pressed Enter, inspected the tag at three widths and reloaded the active route",
+    "Filtered by coverage, searched for a package, cleared search with Escape and inspected versions, guest setup and mobile image digests",
+    "Opened setup, inspected data sharing and separate opt-in and withdrawal instructions, switched to container images and checked dismissal by Escape, close button and outside click with focus return",
+    "Retried after a simulated 503 and opened the empty estate setup guide",
+    "Opened Infrastructure settings with the keyboard, toggled local instructions with Enter and Space, checked focus and confirmed help closed on reload"
+  ]
+}

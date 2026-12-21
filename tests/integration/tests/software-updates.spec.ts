@@ -17,7 +17,7 @@ test.use({
   },
 });
 
-test("release builds have no software updates entry, page or title", async ({
+test("non-Preview builds have no software updates entry, page or title", async ({
   page,
 }) => {
   await page.goto(path);
@@ -120,6 +120,8 @@ test("upgrades stay quiet and explain optional checks in Infrastructure settings
   await summary.press("Enter");
   await expect(help.getByText(/Older agents checked automatically/)).toBeVisible();
   await expect(help.getByText(/PULSE_ENABLE_APT/)).toHaveCount(0);
+  await help.getByRole("button", { name: "What the agent checks and shares" }).click();
+  await expect(help.getByText(/Preview and development agents/)).toHaveCount(0);
   const list = help.getByRole("region", { name: "APT checks by agent" });
   await expect(list.getByText("mercury")).toHaveCount(1);
   await expect(list.getByText("No report")).toBeVisible();
@@ -151,13 +153,13 @@ test("upgrades stay quiet and explain optional checks in Infrastructure settings
   await expect(list).toBeVisible();
 });
 
-test("development builds open software updates from the header and on reload", async ({
+test("Preview builds open software updates from the header and on reload", async ({
   page,
 }) => {
   const version = await (await page.request.get("/api/version")).json();
   await page.route("**/api/version", async (route) => {
     await route.fulfill({
-      json: { ...version, featureReleaseTestBuild: true },
+      json: { ...version, featurePreview: true },
     });
   });
   const checkedAt = new Date().toISOString();
@@ -359,6 +361,8 @@ test("development builds open software updates from the header and on reload", a
   await entry.press("Enter");
   await expect(page).toHaveURL(/\/software-updates$/);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const preview = page.locator("[data-page-header]").getByText("Preview", { exact: true });
+  await expect(preview).toBeVisible();
   await expect(page).toHaveTitle(/Software updates/);
   const setup = page.getByRole("button", { name: "Setup guide" });
   await setup.focus();
@@ -379,6 +383,8 @@ test("development builds open software updates from the header and on reload", a
   await expect(grant).toBeVisible();
   await expect(guide.getByText(/CHECKS=false/)).toHaveCount(0);
   await guide.getByRole("button", { name: "What the agent checks and shares" }).click();
+  await expect(guide.getByText(/Preview and development agents/)).toBeVisible();
+  await expect(guide.getByText(/Kernel inventory/)).toHaveCount(0);
   await expect(
     page.getByText("apt-get -s -o Debug::NoLocking=1 upgrade", { exact: true }),
   ).toBeVisible();
@@ -560,5 +566,6 @@ test("development builds open software updates from the header and on reload", a
     .toBe(0);
   await page.reload();
   await expect(entry).toHaveAttribute("aria-current", "page");
+  await expect(preview).toBeVisible();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 });

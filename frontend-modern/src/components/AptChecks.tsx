@@ -1,6 +1,7 @@
 import { For, Show, createSignal, type JSX } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import type { Resource, ResourceAgentMeta } from '@/types/resource';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
 // A linked machine can appear on more than one resource. Count the reporting
 // agent once and don't attribute permission to a conflicting identity.
@@ -150,7 +151,7 @@ function LocalSteps(props: { enable: boolean; expanded: boolean; onToggle: () =>
   );
 }
 
-export function AptCheckInstructions(props: { children?: JSX.Element }) {
+export function AptCheckInstructions() {
   // Keep opposing service overrides out of the same set of instructions.
   const [choice, setChoice] = createSignal<'on' | 'off'>();
   const toggle = (value: 'on' | 'off') =>
@@ -169,7 +170,15 @@ export function AptCheckInstructions(props: { children?: JSX.Element }) {
           200 packages, an inventory fingerprint, check time, error status and whether a restart is
           needed.
         </p>
-        {props.children}
+        <Show when={isFeatureAvailable('softwareUpdates')}>
+          <p>
+            Preview and development agents also read local package list names, sizes and dates.
+            They report when the lists were refreshed or why that time is unknown.
+          </p>
+          <Show when={import.meta.env.DEV}>
+            <p>Kernel inventory requires a separate opt-in on a development agent.</p>
+          </Show>
+        </Show>
       </GuideSection>
       <LocalSteps enable expanded={choice() === 'on'} onToggle={() => toggle('on')} />
       <LocalSteps enable={false} expanded={choice() === 'off'} onToggle={() => toggle('off')} />

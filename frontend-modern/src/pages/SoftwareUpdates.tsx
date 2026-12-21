@@ -3,6 +3,7 @@ import { useResources } from '@/hooks/useResources';
 import { UpdateCoverage } from '@/features/softwareUpdates/UpdateCoverage';
 import { FilterActionButton } from '@/components/shared/FilterToolbar';
 import { Card } from '@/components/shared/Card';
+import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { PageHeader } from '@/components/shared/PageHeader';
 import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import { SearchField } from '@/components/shared/SearchField';
@@ -82,7 +83,11 @@ export default function SoftwareUpdates() {
   );
   return (
     <section class="space-y-3 text-base-content" aria-label="Software updates">
-      <PageHeader title="Software updates" class="sr-only" updateDocumentTitle={false} />
+      <PageHeader
+        title="Software updates"
+        titleMeta={<FeaturePreviewTag feature="softwareUpdates" />}
+        updateDocumentTitle={false}
+      />
       <Switch>
         <Match when={error?.()}>
           <div role="alert">
