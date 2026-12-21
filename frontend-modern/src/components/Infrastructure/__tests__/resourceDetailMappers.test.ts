@@ -769,6 +769,52 @@ describe('resourceDetailMappers', () => {
         },
       ]);
     });
+
+    it('qualifies custom metrics as last known when the host agent is stale or errored without duplicating per-metric stale labels', () => {
+      expect(
+        buildCustomSensorRows(
+          {
+            custom: [
+              {
+                id: 'ups_load',
+                name: 'Load',
+                group: 'UPS',
+                kind: 'number',
+                value: 24,
+                unit: '%',
+                status: 'ok',
+                observedAt: '2026-12-21T18:00:00Z',
+              },
+              {
+                id: 'ups_temp',
+                name: 'Temp',
+                group: 'UPS',
+                kind: 'number',
+                value: 31,
+                unit: '°C',
+                status: 'warning',
+                stale: true,
+                observedAt: '2026-12-21T18:00:00Z',
+              },
+            ],
+          },
+          { lastKnownReason: 'host agent stopped reporting' },
+        ),
+      ).toEqual([
+        {
+          label: 'UPS / Load',
+          value: '24% (last known)',
+          valueTitle:
+            '24% (last known) · OK · Last known reading, not current: host agent stopped reporting',
+        },
+        {
+          label: 'UPS / Temp',
+          value: '31°C (stale)',
+          valueTitle:
+            '31°C (stale) · Warning · Last known reading, not current: host agent stopped reporting',
+        },
+      ]);
+    });
   });
 
   describe('toNodeFromProxmox', () => {

@@ -10,11 +10,17 @@ import {
   describeCollectionErrorStandaloneMachines,
   describeStaleStandaloneMachines,
   describeStaleStandaloneVMs,
+  getAgentReadingsLastKnownReason,
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
   getStandaloneVMStaleness,
   hasExplicitBackendAgentStaleness,
 } from '../standaloneStaleness';
+import {
+  buildStandalonePostureSummary,
+  getStandaloneResourceStatusIndicator,
+  sortStandaloneResourcesByAttention,
+} from '../standalonePageModel';
 import { getResourceMetricsHistoryDeferredMetrics } from '@/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel';
 import { filterStandaloneVMs, mapStandaloneVMStatus } from '../standaloneVmTableModel';
 
@@ -1011,5 +1017,191 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
     } finally {
       resetServerClockOffset();
     }
+  });
+
+  it('prefers agent-owned report timestamps over stale multi-source lastSeen and aligns posture and attention sort with canonical sourceStatus', () => {
+    const hybridLive = makeMachine({
+      id: 'agent:hybrid-live',
+      name: 'hybrid-live',
+      lastSeen: NOW - 12 * 60_000,
+      sources: ['agent', 'docker'],
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(NOW - 20_000).toISOString() },
+        docker: { status: 'stale', lastSeen: new Date(NOW - 12 * 60_000).toISOString() },
+      },
+      agent: {
+        agentVersion: '6.11.0',
+        stale: false,
+        lastReportAt: new Date(NOW - 20_000).toISOString(),
+      },
+    });
+    const canonicalStale = makeMachine({
+      id: 'agent:canonical-stale',
+      name: 'canonical-stale',
+      lastSeen: NOW - 15_000,
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: new Date(NOW - 18 * 60_000).toISOString() },
+      },
+      agent: {
+        agentVersion: '6.11.0',
+        stale: false,
+        lastReportAt: new Date(NOW - 18 * 60_000).toISOString(),
+      },
+    });
+    const collectionError = makeMachine({
+      id: 'agent:collection-err',
+      name: 'collection-err',
+      lastSeen: NOW - 15_000,
+      sourceStatus: {
+        agent: {
+          status: 'unauthorized',
+          lastSeen: new Date(NOW - 12 * 60_000).toISOString(),
+          error: 'agent token revoked',
+        },
+      },
+      agent: {
+        agentVersion: '6.11.0',
+        stale: false,
+        lastReportAt: new Date(NOW - 12 * 60_000).toISOString(),
+      },
+    });
+
+    expect(getStandaloneMachineStaleness(hybridLive, NOW)).toBeNull();
+    expect(getStandaloneResourceStatusIndicator(hybridLive, NOW)).toEqual({
+      variant: 'success',
+      label: 'Online',
+    });
+    expect(getStandaloneResourceStatusIndicator(canonicalStale, NOW)).toEqual({
+      variant: 'warning',
+      label: 'Stale',
+    });
+    expect(getStandaloneResourceStatusIndicator(collectionError, NOW)).toEqual({
+      variant: 'warning',
+      label: 'Collection error',
+    });
+
+    expect(
+      buildStandalonePostureSummary([hybridLive, canonicalStale, collectionError], NOW),
+    ).toMatchObject({
+      total: 3,
+      normal: 1,
+      warning: 2,
+      attention: 2,
+    });
+    expect(
+      sortStandaloneResourcesByAttention([hybridLive, canonicalStale, collectionError], NOW).map(
+        (item) => item.id,
+      ),
+    ).toEqual(['agent:canonical-stale', 'agent:collection-err', 'agent:hybrid-live']);
+  });
+
+  it('derives last-known reasons for standalone and hybrid agents from canonical sourceStatus without false-triggering on unrelated stale sources', () => {
+    const staleCanonical = makeMachine({
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: new Date(NOW - 18 * 60_000).toISOString() },
+      },
+      agent: { stale: false },
+    });
+    const collectionFailed = makeMachine({
+      sourceStatus: { agent: { status: 'unauthorized', error: 'token revoked' } },
+      agent: { stale: false },
+    });
+    const hybridTrueNASWithStaleAgent = makeMachine({
+      id: 'truenas:nas-01',
+      platformType: 'truenas',
+      sources: ['truenas', 'agent'],
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: new Date(NOW - 10_000).toISOString() },
+        agent: { status: 'stale', lastSeen: new Date(NOW - 19 * 60_000).toISOString() },
+      },
+      agent: { stale: false },
+    });
+    const hybridLiveAgentWithStaleDocker = makeMachine({
+      sources: ['agent', 'docker'],
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(NOW - 10_000).toISOString() },
+        docker: { status: 'stale', lastSeen: new Date(NOW - 12 * 60_000).toISOString() },
+      },
+      agent: { stale: false },
+    });
+    const quietPendingAgent = makeMachine({
+      sourceStatus: { agent: { status: 'pending' } },
+      agent: { stale: false },
+    });
+
+    expect(getAgentReadingsLastKnownReason(staleCanonical)).toBe('host agent stopped reporting');
+    expect(getAgentReadingsLastKnownReason(collectionFailed)).toBe('host agent collection failed');
+    expect(getAgentReadingsLastKnownReason(hybridTrueNASWithStaleAgent)).toBe(
+      'host agent stopped reporting',
+    );
+    expect(getAgentReadingsLastKnownReason(hybridLiveAgentWithStaleDocker)).toBeUndefined();
+    expect(getAgentReadingsLastKnownReason(quietPendingAgent)).toBeUndefined();
+  });
+
+  it('dims retained metric cells on stale and collection-errored machine rows and restores opacity on live recovery', () => {
+    const [machines, setMachines] = createStore<Resource[]>([
+      makeMachine({
+        id: 'agent:live-row',
+        name: 'live-row',
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(NOW - 10_000).toISOString() },
+        },
+      }),
+      makeMachine({
+        id: 'agent:stale-row',
+        name: 'stale-row',
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 18 * 60_000).toISOString() },
+        },
+        agent: {
+          agentVersion: '6.11.0',
+          stale: false,
+          lastReportAt: new Date(NOW - 18 * 60_000).toISOString(),
+        },
+      }),
+      makeMachine({
+        id: 'agent:error-row',
+        name: 'error-row',
+        sourceStatus: {
+          agent: {
+            status: 'unauthorized',
+            lastSeen: new Date(NOW - 12 * 60_000).toISOString(),
+            error: 'agent token revoked',
+          },
+        },
+        agent: {
+          agentVersion: '6.11.0',
+          stale: false,
+          lastReportAt: new Date(NOW - 12 * 60_000).toISOString(),
+        },
+      }),
+    ]);
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        emptyIcon={<span />}
+        emptyTitle="No machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    const dimmedCount = (id: string) =>
+      document.querySelectorAll(`[data-agents-machine-row="${id}"] td.opacity-50`).length;
+
+    expect(dimmedCount('agent:live-row')).toBe(0);
+    expect(dimmedCount('agent:stale-row')).toBeGreaterThanOrEqual(3);
+    expect(dimmedCount('agent:error-row')).toBeGreaterThanOrEqual(3);
+
+    // Live recovery restores full opacity on the recovered row.
+    setMachines(1, {
+      sourceStatus: { agent: { status: 'online', lastSeen: new Date(NOW).toISOString() } },
+      lastSeen: NOW,
+      agent: { agentVersion: '6.11.0', stale: false, lastReportAt: new Date(NOW).toISOString() },
+    });
+    expect(dimmedCount('agent:stale-row')).toBe(0);
+    expect(dimmedCount('agent:error-row')).toBeGreaterThanOrEqual(3);
   });
 });
