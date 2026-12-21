@@ -716,14 +716,19 @@ jobs:
           retention-days: 7
 
   frontend-unit:
-    name: Frontend unit tests
+    name: Frontend unit tests (shard ${{ matrix.shard }}/2)
     # Vitest needs source and locked dependencies. It does not consume the
-    # built bundle. Request one runner when code is classified, alongside
-    # the build, so the suite and separate native proof can overlap.
+    # built bundle. Split across two runners as soon as changes are classified,
+    # alongside the build, so the 1,250+ file unit suite finishes before or
+    # alongside the separate native proof without requesting four+ workers.
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -745,10 +750,11 @@ jobs:
       - name: Frontend unit tests
         working-directory: frontend-modern
         env:
-          PULSE_UNIT_RECEIPT: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json
+          PULSE_UNIT_RECEIPT: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json
           PULSE_UNIT_SOURCE_SHA: ${{ github.sha }}
         run: >-
           npm run test --
+          --shard=${{ matrix.shard }}/2
           --reporter=default --reporter=./scripts/ci-unit-receipts.mjs
 
       # Flush after each module, not only at run end. A partial receipt names
@@ -757,8 +763,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: frontend-unit-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json
+          name: frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json
           if-no-files-found: warn
           retention-days: 7
 
