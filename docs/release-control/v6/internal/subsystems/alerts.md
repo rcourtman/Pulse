@@ -3545,6 +3545,18 @@ instance name in `Instance`.
 The real monitor lifecycle/History route is exercised by
 `TestMonitorReportedAgentHandoverUsesActualMetricOwner` in
 `internal/monitoring/monitor_alert_handling_test.go`.
+Disabling Proxmox node connectivity alerts (`DisableAllNodesOffline` globally or
+per-node `DisableConnectivity`) suppresses only node offline tracking and alerts
+(clearing both active offline alerts and pending confirmation runs in the
+reducer mirrors). It does not disable CPU, memory, disk, or CPU temperature
+evaluation or linked host-agent deduplication while the node is online, and
+going offline/unreachable still clears active node metric alerts and interrupts
+pending sustained-for metric runs so pre-outage silence cannot satisfy a delay
+when the node returns.
+`TestCheckNodeEvaluatesMetricsWhenOfflineAlertsDisabled`,
+`TestCheckNodeDisableConnectivityClearsPendingOfflineConfirmations`, and
+`TestCheckNodeOfflineDropsPendingMetricSustainedRuns` in
+`internal/alerts/node_connectivity_disable_test.go` pin these rules.
 Host-agent alert evaluation now lives in `internal/alerts/host.go`. That file
 owns host identity, host-agent metric projection, host disk/SMART/RAID/Unraid
 health handling, host cleanup, and host offline lifecycle handling; future host

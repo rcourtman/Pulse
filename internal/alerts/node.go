@@ -56,70 +56,88 @@ func (m *Manager) CheckNode(node models.Node) {
 		return
 	}
 
+	nodeOffline := node.Status == "offline" || node.ConnectionHealth == "error" || node.ConnectionHealth == "failed"
+
 	if disableNodesOffline || thresholds.DisableConnectivity {
-		// Clear tracking and any existing offline alerts when globally disabled
-		m.mu.Lock()
-		m.mu.Unlock()
+		// Clear pending offline confirmations and any existing offline alert
+		// without suppressing online metric evaluation or offline metric clearing.
 		m.clearAlert(canonicalConnectivityStateID(node.ID))
-	} else {
-		// CRITICAL: Check if node is offline first
-		if node.Status == "offline" || node.ConnectionHealth == "error" || node.ConnectionHealth == "failed" {
-			m.checkNodeOffline(node)
-
-			// Clear resource alerts if node is offline/unreachable.
-			// This prevents stale alerts from persisting when we can't get new data.
-			metrics := []string{"cpu", "memory", "disk", "temperature"}
-			for _, metric := range metrics {
-				m.clearAlert(canonicalMetricStateID(node.ID, metric))
-			}
-		} else {
-			// Clear any existing offline alert if node is back online
-			m.clearNodeOfflineAlert(node)
-
-			// Check each metric (only if node is online and reachable)
-			// Check for host agent deduplication: a usage metric that a linked host
-			// agent evaluates belongs to the agent resource (CheckHost raises it), so
-			// the node releases its own copy instead of alerting twice. A metric the
-			// agent does not evaluate (agent alerts disabled, threshold off, usage
-			// unknown) stays with the node, so the machine is never left unmonitored.
-			owners := m.linkedHostAgentsForNode(node.ID)
-			input := &UnifiedResourceInput{
-				ID:       node.ID,
-				Type:     "node",
-				Name:     node.Name,
-				Node:     node.Name,
-				Instance: node.Instance,
-			}
-			released := make([]string, 0, 3)
-			if owners.cpu.cpu {
-				released = append(released, "cpu")
-			} else {
-				input.CPU = &UnifiedResourceMetric{Percent: node.CPU * 100}
-			}
-			if owners.memory.memory {
-				released = append(released, "memory")
-			} else if node.Memory.HasKnownUsage() {
-				input.Memory = &UnifiedResourceMetric{Percent: node.Memory.Usage}
-			}
-			if owners.disk.disk {
-				released = append(released, "disk")
-			} else if percent, observed := unifiedresources.DiskUsagePercent(node.Disk); observed {
-				input.Disk = &UnifiedResourceMetric{Percent: percent}
-			} else if !liveHysteresisThreshold(thresholds.Disk) {
-				// Explicit policy still releases the alert, even without a
-				// reading. Otherwise leave it unknown: missing capacity or
-				// contradictory used space is not measured zero/recovery.
-				input.Disk = &UnifiedResourceMetric{}
-			}
-			m.releaseNodeMetricAlerts(node, owners, released...)
-			m.evaluateUnifiedMetrics(input, thresholds, nil, "temperature") // checkNodeTemperature owns its observation gaps.
-
-			// CPU temperature stays with the node even when a host agent runs on it:
-			// CheckHost has no CPU temperature metric, and the node poll already
-			// merges the agent's sensor readings into node.Temperature.
-			m.checkNodeTemperature(node, thresholds.Temperature)
+		m.mu.Lock()
+		now := m.policyNow()
+		connectivitySpecID := canonicalConnectivitySpecID(node.ID)
+		for _, state := range m.mirrorStatesNoLock() {
+			state.Forget(node.ID, connectivitySpecID, now)
 		}
+		m.mu.Unlock()
+	} else if nodeOffline {
+		m.checkNodeOffline(node)
+	} else {
+		// Clear any existing offline alert if node is back online
+		m.clearNodeOfflineAlert(node)
 	}
+
+	if nodeOffline {
+		// Clear resource alerts and drop pending sustained-for runs if node is
+		// offline/unreachable. This prevents stale alerts or pre-outage timing
+		// runs from persisting when we can't get new data.
+		metrics := []string{"cpu", "memory", "disk", "temperature"}
+		m.mu.Lock()
+		intentChanged := false
+		for _, metric := range metrics {
+			intentChanged = m.interruptMetricRunNoLock(node.ID, canonicalMetricSpecID(node.ID, metric), canonicalMetricStateID(node.ID, metric)) || intentChanged
+		}
+		m.mu.Unlock()
+		if intentChanged {
+			m.saveActiveAlertsAsync("node offline")
+		}
+		for _, metric := range metrics {
+			m.clearAlert(canonicalMetricStateID(node.ID, metric))
+		}
+		return
+	}
+
+	// Check each metric (only if node is online and reachable)
+	// Check for host agent deduplication: a usage metric that a linked host
+	// agent evaluates belongs to the agent resource (CheckHost raises it), so
+	// the node releases its own copy instead of alerting twice. A metric the
+	// agent does not evaluate (agent alerts disabled, threshold off, usage
+	// unknown) stays with the node, so the machine is never left unmonitored.
+	owners := m.linkedHostAgentsForNode(node.ID)
+	input := &UnifiedResourceInput{
+		ID:       node.ID,
+		Type:     "node",
+		Name:     node.Name,
+		Node:     node.Name,
+		Instance: node.Instance,
+	}
+	released := make([]string, 0, 3)
+	if owners.cpu.cpu {
+		released = append(released, "cpu")
+	} else {
+		input.CPU = &UnifiedResourceMetric{Percent: node.CPU * 100}
+	}
+	if owners.memory.memory {
+		released = append(released, "memory")
+	} else if node.Memory.HasKnownUsage() {
+		input.Memory = &UnifiedResourceMetric{Percent: node.Memory.Usage}
+	}
+	if owners.disk.disk {
+		released = append(released, "disk")
+	} else if percent, observed := unifiedresources.DiskUsagePercent(node.Disk); observed {
+		input.Disk = &UnifiedResourceMetric{Percent: percent}
+	} else if !liveHysteresisThreshold(thresholds.Disk) {
+		// Explicit policy still releases the alert, even without a
+		// reading. Otherwise leave it unknown: missing capacity or
+		// contradictory used space is not measured zero/recovery.
+		input.Disk = &UnifiedResourceMetric{}
+	}
+	m.releaseNodeMetricAlerts(node, owners, released...)
+	m.evaluateUnifiedMetrics(input, thresholds, nil, "temperature") // checkNodeTemperature owns its observation gaps.
+
+	// CPU temperature stays with the node even when a host agent runs on it:
+	// CheckHost has no CPU temperature metric, and the node poll already
+	// merges the agent's sensor readings into node.Temperature.
+	m.checkNodeTemperature(node, thresholds.Temperature)
 }
 
 // checkNodeTemperature evaluates the node CPU temperature alert.
