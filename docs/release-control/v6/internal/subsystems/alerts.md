@@ -3571,6 +3571,21 @@ host-connectivity alert. Persisted operation alerts also obey the durable
 accepted-telemetry lease after server restart, so restart cannot make a stale
 parity or rebuild alert immortal and missing telemetry is never represented as
 healthy reporting.
+An expired reporting lease is also a gap in usage evidence. On every
+`HandleHostTelemetryExpired` pass, `interruptHostUsageMetricRuns` drops the
+host agent's pending CPU, memory and `/disk:` filesystem usage runs and restarts
+their firing recovery runs through `interruptMetricRunNoLock`. It walks
+reducer-pending, active and intent-pending identities and neither opens nor
+resolves an alert. The first report after the lease therefore starts a fresh
+run. A memory alert needs its full recovery window, 300 seconds by default, of
+healthy reports after the silence before it resolves, and a pending
+sustained-for run cannot open on the first breaching report merely because the
+silence moved wall time past its delay. A pause shorter than the lease is not
+detected as a gap. Open usage alerts keep their existing lifecycle until the
+confirmed connectivity transition.
+`TestHostMetricRecoveryWindowRestartsAfterReportingLeaseExpires` and
+`TestHostMetricSustainedForRunRestartsAfterReportingLeaseExpires` in
+`internal/alerts/host_telemetry_gap_test.go` pin this.
 Snapshot and backup-age alert evaluation now lives in
 `internal/alerts/backup_snapshot.go`. That file owns snapshot age/size
 evaluation, backup rollup age evaluation, backup inventory readiness, PVE

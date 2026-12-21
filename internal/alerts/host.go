@@ -858,16 +858,54 @@ func (m *Manager) HandleHostRemoved(host models.Host) {
 	m.clearHostDiskTemperatureAlerts(host.ID)
 }
 
+// interruptHostUsageMetricRuns drops pending CPU, memory and filesystem usage
+// runs and restarts firing recovery runs for one host agent, without opening or
+// resolving anything. The first report after the gap starts a fresh run.
+func (m *Manager) interruptHostUsageMetricRuns(hostID string) {
+	resourceID := hostResourceID(hostID)
+	filesystemPrefix := resourceID + "/disk:"
+	m.mu.Lock()
+	changed := false
+	for _, metric := range []string{"cpu", "memory"} {
+		changed = m.interruptMetricRunNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric)) || changed
+	}
+	filesystems := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.CollectPendingResourceIDs(filesystems, func(id string) bool { return strings.HasPrefix(id, filesystemPrefix) })
+	}
+	for _, alert := range m.activeAlerts {
+		if alert != nil && alert.Type == "disk" && strings.HasPrefix(alert.ResourceID, filesystemPrefix) {
+			filesystems[alert.ResourceID] = struct{}{}
+		}
+	}
+	diskSignal := MetricAlertIntentSignal("disk")
+	for _, pending := range m.intentPending {
+		if pending.Signal == diskSignal && strings.HasPrefix(pending.ResourceID, filesystemPrefix) {
+			filesystems[pending.ResourceID] = struct{}{}
+		}
+	}
+	for filesystem := range filesystems {
+		changed = m.interruptMetricRunNoLock(filesystem, canonicalMetricSpecID(filesystem, "disk"), canonicalMetricStateID(filesystem, "disk")) || changed
+	}
+	m.mu.Unlock()
+	if changed {
+		m.saveActiveAlertsAsync("host telemetry expired")
+	}
+}
+
 // HandleHostTelemetryExpired re-evaluates transient storage-operation evidence
 // after the host reporting lease ends. Connectivity remains a separate signal
-// evaluated by HandleHostOffline; non-transient metric and disk alerts retain
-// their existing confirmation policy until that connectivity transition.
+// evaluated by HandleHostOffline; non-transient metric and disk alerts stay
+// open under their existing confirmation policy until that connectivity
+// transition, but their sustained-for and recovery runs restart: an expired
+// lease is a gap in evidence, and no delay may count the silence.
 func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	if host.ID == "" {
 		return
 	}
 
 	// Expiry interrupts timing, not the separate connectivity confirmation.
+	m.interruptHostUsageMetricRuns(host.ID)
 	m.interruptHostDiskTemperatureRuns(host.ID)
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
