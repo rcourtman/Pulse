@@ -9495,13 +9495,30 @@ moves only with a reviewed `internal/api` migration and its own proof. This is
 review isolation, not a pin or ignore: v0.5.2 (GO-2026-6909) stays until that
 migration lands, and `go-security` still proposes any advisory fix for it.
 
+`k8s.io/*` minor/patch proposals (`k8s.io/api`, `k8s.io/apimachinery`,
+`k8s.io/client-go`) likewise sit together in `go-kubernetes` and are excluded
+from `go-minor-patch`. Dependabot PR #7182 (head `a66e176fd5`) bundled
+`k8s.io/*` v0.37.2 -> v0.38.0 with 14 Go 1.26.12-compatible module updates;
+because Kubernetes v0.38.0 requires `go 1.27.0`, Dependabot rewrote `go.mod`
+from `go 1.26.0` / `toolchain go1.26.12` to `go 1.27.0`, failing governed
+toolchain checks (`TestGoContainerBuildersUseGovernedToolchain`,
+`TestReleaseScriptsRequireGovernedToolchain`, script smoke tests) and Go 1.27
+stdlib JSON tests (`TestBroadcastDirectJSONEncodersMatchStdlib`,
+`TestClient_GetNodeStatus_PreservesTypeError`) and stalling the other 14
+updates. Keeping `k8s.io/*` in `go-kubernetes` lets those coupled modules move
+with a governed Go toolchain upgrade when `GO_BUILD_INPUTS` advances, while
+leaving `go-minor-patch` free to land Go 1.26.12-compatible updates. This is
+review isolation, not a pin or ignore: `go-security` still covers `k8s.io/*`.
+
 `scripts/tests/test_dependabot_config.py`, run by `scripts/tests/run.sh`, checks
 the disjoint groups against the SQLite/libc and Prometheus combination seen in
 PR #3178, the crewjam/saml split from PR #6974 (with go-oidc and goxmldsig still
-in `go-minor-patch`), the remaining modernc runtime family and other Go patches.
-It also checks unchanged security coverage and individual major updates. This
-static configuration proof does not establish that GitHub has regenerated an
-existing proposal or that any dependency graph has passed runtime qualification.
+in `go-minor-patch`), the `k8s.io/*` split from PR #7182 (with `moby/moby/client`
+still in `go-minor-patch`), the remaining modernc runtime family and other Go
+patches. It also checks unchanged security coverage and individual major
+updates. This static configuration proof does not establish that GitHub has
+regenerated an existing proposal or that any dependency graph has passed runtime
+qualification.
 
 ### Governed dependency floors for the go-minor-patch group
 

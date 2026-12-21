@@ -59,6 +59,20 @@ updates:
         exclude-patterns:
           - "modernc.org/*"
           - "github.com/crewjam/saml"
+          - "k8s.io/*"
+        update-types:
+          - "minor"
+          - "patch"
+      # k8s.io/{api,apimachinery,client-go} minor releases advance with
+      # Kubernetes's Go toolchain line (v0.38.0 requires go 1.27.0, rewriting
+      # go.mod and dropping toolchain go1.26.12 in PR 7182). Keep the coupled
+      # k8s.io/* modules in their own version-update group so they move with a
+      # governed Go toolchain upgrade without stalling Go 1.26.12-compatible
+      # patches. go-security still covers k8s.io/*.
+      go-kubernetes:
+        applies-to: "version-updates"
+        patterns:
+          - "k8s.io/*"
         update-types:
           - "minor"
           - "patch"
