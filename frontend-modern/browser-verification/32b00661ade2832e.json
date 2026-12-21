@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "aba11dbc4d09714d9e3e15655df0f0dbc16a2989",
+  "verified_at": "2026-12-21T22:25:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/memoryObservation.ts": "ef4e1ffffa23b45d2d6f05a781eadd29f338d6f844c3079a3ed9c8a47ef7e136"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired BEFORE (base aba11dbc4d09714d9e3e15655df0f0dbc16a2989) and AFTER production frontend builds served against identical deterministic Proxmox VE fixtures via pulse-worker-browser (headless Chromium) with two API-only TrueNAS SCALE VMs carrying MemoryObservation.source = 'truenas' and ZFS ARC memoryCache.",
+    "Current TrueNAS API VM (truenas-prod, 1280x900 light, 1280x900 dark, and 390x844 mobile light): BEFORE rendered 'Current · Unknown source · 2026-12-21 20:14:30 UTC' in SUMMARY > Memory reading; AFTER renders 'Current · TrueNAS API · 2026-12-21 20:14:30 UTC' with Reclaimable cache (36.0 GB), no false cache-inclusive 'About this reading' caveat, and 0px horizontal overflow.",
+    "Retained TrueNAS API VM (truenas-dr, state='last-known', 1280x900 light): BEFORE rendered 'Last known · Unknown source · 2026-12-21 19:50:00 UTC' in SUMMARY and 'Memory reading: Last known. Source: Unknown source. Observed: 2026-12-21 19:50:00 UTC. Not a current measurement.' in the UTILIZATION deferred chart notice; AFTER renders 'TrueNAS API' in both places with Reclaimable cache (16.0 GB) and zero 'Unknown source' text.",
+    "Zero console errors, zero page errors, zero failed requests, and zero horizontal overflow across all 4 BEFORE and 4 AFTER scenarios. All 8 PNG captures directly pixel-reviewed."
+  ],
+  "interactions": [
+    "Navigated to /proxmox/overview, clicked each Proxmox VM row (truenas-prod and truenas-dr) to expand the inline GuestDrawer, clicked the Details disclosure to reveal SUMMARY and MEMORY tables, verified DOM text and horizontal overflow, and captured paired BEFORE/AFTER screenshots at 1280x900 (light and dark) and 390x844 (light)."
+  ]
+}

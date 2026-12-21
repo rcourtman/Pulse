@@ -147,6 +147,7 @@ const memorySourceLabels: Record<string, string> = {
   'status-freemem': 'Proxmox',
   'cluster-resources': 'Proxmox',
   'previous-snapshot': 'Previous snapshot',
+  truenas: 'TrueNAS API',
 };
 
 // Both guest and canonical resource drawers must honour the original observation,

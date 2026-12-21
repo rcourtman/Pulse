@@ -146,7 +146,7 @@ describe('guest drawer cache-inclusive memory note', () => {
     expect(screen.getByText('Memory reading').closest('tr')).toHaveTextContent('Last known');
   });
 
-  it.each(['guest-agent-meminfo', 'agent'])(
+  it.each(['guest-agent-meminfo', 'agent', 'truenas'])(
     'adds no note to a cache-aware %s reading',
     (source) => {
       render(() => <GuestDrawerOverview {...overviewProps(guest(source))} />);
@@ -154,4 +154,37 @@ describe('guest drawer cache-inclusive memory note', () => {
       expect(screen.queryByText('About this reading')).not.toBeInTheDocument();
     },
   );
+
+  it('labels current and retained TrueNAS API readings with reclaimable cache and no unknown source', () => {
+    const truenasVm = guest('truenas', {
+      memory: {
+        total: 64 * 1024 ** 3,
+        used: 20 * 1024 ** 3,
+        cache: 36 * 1024 ** 3,
+        free: 8 * 1024 ** 3,
+        usage: 31.25,
+        observation: { state: 'current', source: 'truenas', observedAt },
+      },
+    });
+    const [value, setValue] = createSignal(truenasVm);
+    render(() => <GuestDrawerOverview {...overviewProps(value())} />);
+
+    const memoryReadingRow = () => screen.getByText('Memory reading').closest('tr')!;
+    expect(memoryReadingRow()).toHaveTextContent('Current · TrueNAS API · 2026-10-04 13:00:00 UTC');
+    expect(memoryReadingRow()).not.toHaveTextContent('Unknown source');
+    expect(screen.queryByText('About this reading')).not.toBeInTheDocument();
+    expect(screen.getByText('Reclaimable cache').closest('tr')).toHaveTextContent('36.0 GB');
+
+    setValue({
+      ...truenasVm,
+      memory: {
+        ...truenasVm.memory,
+        observation: { state: 'last-known', source: 'truenas', observedAt },
+      },
+    });
+    expect(memoryReadingRow()).toHaveTextContent(
+      'Last known · TrueNAS API · 2026-10-04 13:00:00 UTC',
+    );
+    expect(memoryReadingRow()).not.toHaveTextContent('Unknown source');
+  });
 });
