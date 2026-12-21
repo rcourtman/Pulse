@@ -155,9 +155,9 @@ scheduled poll or agent report, including normal retry delays.
   the binary (see [Auto-update](UNIFIED_AGENT.md#auto-update)). On upgraded
   Linux agents, APT package-update checks are off by default until you opt in on
   each machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`). Open **Settings →
-  Infrastructure → How to allow or stop APT checks** to review per-agent status
-  (a missing package count means unknown rather than zero updates, and
-  dismissing the upgrade notice only hides it in your browser).
+  Infrastructure → Package update checks (APT)** to review per-agent status
+  and instructions for turning checks on or off. A missing package count
+  means unknown rather than zero updates.
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged

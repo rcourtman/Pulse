@@ -1914,7 +1914,7 @@ its estate is, and no estate data crosses the bootstrap.
     scope-limited session even when kiosk is off.
 ## Current State
 
-The APT upgrade notice follows the settings access and kiosk boundaries in the application shell. Dismissal stays in the browser for the current organization and operator. It changes no subscription or agent setting.
+An agent upgrade does not trigger a global package warning. Local permission instructions stay in Infrastructure settings under its existing access boundary. No account, browser or subscription setting grants agent permission.
 
 ### Workspace creation uses current admission authority
 

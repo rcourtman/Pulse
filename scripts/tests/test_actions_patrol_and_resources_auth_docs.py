@@ -882,9 +882,6 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         operator_state_tsx = (
             ROOT / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
         ).read_text(encoding="utf-8")
-        apt_checks_tsx = (ROOT / "frontend-modern/src/components/AptChecks.tsx").read_text(
-            encoding="utf-8"
-        )
         outdated_agent_tsx = (
             ROOT / "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx"
         ).read_text(encoding="utf-8")
@@ -916,7 +913,6 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanEditOperatorStateRemediation()"),
             ("ResourceOperatorStateSection.tsx", operator_state_tsx, "sessionCanEditOperatorStateRemediation"),
             ("ResourceOperatorStateSection.tsx", operator_state_tsx, "operator-state-remediation-readonly-notice"),
-            ("AptChecks.tsx", apt_checks_tsx, "sessionCanReadInfrastructureSettings"),
             ("PlatformOutdatedAgentNotice.tsx", outdated_agent_tsx, "sessionCanReadInfrastructureSettings"),
             ("PlatformOutdatedSensorSetupNotice.tsx", outdated_sensor_tsx, "sessionCanReadInfrastructureSettings"),
         ):
@@ -936,7 +932,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "Creating (**Create rule from this**) or removing manual Patrol suppression rules (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`)",
             "the review button shows **View action** instead of **Review and approve** or **Review and run**",
             "the install-command link in Patrol's commands-off diagnosis notice",
-            "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
+            "shared platform health notices (outdated agent and outdated sensor setup)",
             "In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove`",
             "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",
             "can still update monitoring mode, priority, notes, and maintenance windows cleanly",
@@ -961,7 +957,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "proposed-action review buttons labeled **View action**",
             "**Create rule from this**",
             "`settingsCapabilities.infrastructureRead`",
-            "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
+            "shared platform health notices (outdated agent and outdated sensor setup)",
             "**Resource Manage tab:**",
             "browser and proxy sessions require `settingsCapabilities.actionApprove`",
             "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",

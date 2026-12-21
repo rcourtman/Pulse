@@ -7,11 +7,70 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
+
+func TestDemoPackageReportsFollowReleaseAndRefresh(t *testing.T) {
+	cfg := DefaultConfig
+	cfg.RandomMetrics = false
+	now := time.Now().UTC().Truncate(time.Minute)
+	graph := buildFixtureGraph(cfg, now)
+	verify := func(at time.Time) {
+		t.Helper()
+		resources, _ := graph.UnifiedResourceSnapshot()
+		found := 0
+		for _, r := range resources {
+			a := r.Agent
+			if a == nil || (a.PackageUpdates == nil && a.APTCheckState == "") {
+				continue
+			}
+			found++
+			if a.CommandsEnabled {
+				t.Fatalf("package example enabled commands on %s", a.Hostname)
+			}
+			p := a.PackageUpdates
+			if a.Hostname == "pve4" {
+				if p != nil || a.APTCheckState != "disabled" {
+					t.Fatal("disabled fixture exposed package data")
+				}
+				continue
+			}
+			if p == nil || a.APTCheckState != "enabled" || !p.Supported || p.Manager != "apt" ||
+				!p.CheckedAt.Equal(at.Truncate(30*time.Minute)) || !p.ObservedAt.Equal(p.CheckedAt) ||
+				p.APTRefreshMarkerAt.IsZero() || p.PendingCount != len(p.Packages) {
+				t.Fatalf("unexpected report for %s: %+v", a.Hostname, p)
+			}
+			stale := at.Sub(p.APTRefreshMarkerAt) > 24*time.Hour
+			switch a.Hostname {
+			case "pve1":
+				if stale || p.PendingCount != 2 || !p.RebootRequired || p.Packages[0].Name != "curl" {
+					t.Fatal("missing updates or restart")
+				}
+			case "pve2", "pve3":
+				if stale != (a.Hostname == "pve3") || p.PendingCount != 0 || p.RebootRequired {
+					t.Fatalf("wrong freshness or package count for %s", a.Hostname)
+				}
+			default:
+				t.Fatalf("unexpected package fixture on %s", a.Hostname)
+			}
+		}
+		want := 0
+		if featurerelease.SoftwareUpdates() {
+			want = 4
+		}
+		if found != want {
+			t.Fatalf("got %d package examples, want %d", found, want)
+		}
+	}
+	verify(now)
+	later := now.Add(48 * time.Hour)
+	graph.UpdateMetricCohort(cfg, later, 0, 4)
+	verify(later)
+}
 
 func TestBuildFixtureGraphAppliesCuratedDemoScenarioAcrossEstate(t *testing.T) {
 	t.Parallel()

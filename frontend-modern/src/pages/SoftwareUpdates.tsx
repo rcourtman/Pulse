@@ -18,6 +18,7 @@ import {
   primarySections,
   coverageSections,
   softwareUpdateRows,
+  type UpdateRow,
   type CoverageFilter,
   type Section,
 } from '@/features/softwareUpdates/model';
@@ -43,10 +44,10 @@ export default function SoftwareUpdates() {
   };
   const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
   const groups = createMemo(() => groupUpdates(visible()));
-  const hasAptCounts = () =>
-    visible().some((row) =>
-      row.checks.some((check) => check.source === 'APT' && check.count !== undefined),
-    );
+  const introduction =
+    'See pending package updates and container image changes in one place. You choose which machines report packages. These checks never install updates.';
+  const hasAptCount = (row: UpdateRow) =>
+    row.checks.some((check) => check.source === 'APT' && check.count !== undefined);
   const partial = () => {
     const selected = filter();
     if (typeof selected === 'object' && selected.kind === 'images') return false;
@@ -102,11 +103,20 @@ export default function SoftwareUpdates() {
           <EmptyState
             headingLevel={2}
             title="No machines or containers to check yet."
-            description="See pending packages on your machines and image changes for your containers. Pulse won’t install updates."
+            description={introduction}
             actions={<UpdateSetup />}
           />
         </Match>
         <Match when={rows().length}>
+          <Show
+            when={
+              !rows().some(
+                (row) => row.resource.agent?.aptCheckState === 'enabled' || hasAptCount(row),
+              )
+            }
+          >
+            <p class="text-sm text-muted">{introduction}</p>
+          </Show>
           <Card padding="sm" class="space-y-2">
             <div class="flex flex-wrap items-center gap-2">
               <div class="w-full sm:min-w-80 sm:flex-1">
@@ -140,7 +150,7 @@ export default function SoftwareUpdates() {
             <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
           </Card>
           <p class="text-xs text-muted">
-            <Show when={hasAptCounts()}>
+            <Show when={visible().some(hasAptCount)}>
               APT counts need a check and list refresh within 24 hours. Some repositories may still
               be out of date.{' '}
             </Show>

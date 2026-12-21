@@ -355,11 +355,11 @@ command, URL or report.
   in the agent service environment or `--enable-apt-update-checks`, then
   restart). Off or missing means the pending package count is unknown rather
   than zero (independent Proxmox checks can still report updates). Open
-  **Settings → Infrastructure → How to allow or stop APT checks** (or follow the
-  dismissible upgrade notice, which only hides the banner in your browser) to
+  **Settings → Infrastructure → Package update checks (APT)** to
   review per-agent status (`Off after upgrade`, `Off`, `On`, `Automatic on older
   agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No report`, or
-  `Agent stopped reporting`) and local setup steps. Remove any systemd APT
+  `Agent stopped reporting`) and local setup steps. Other monitoring continues with checks off.
+  Remove any systemd APT
   drop-in override before applying or rolling back the safe service profile,
   then restore it and restart afterwards. See
   [Unified Agent](UNIFIED_AGENT.md#features) for the full systemd instructions.

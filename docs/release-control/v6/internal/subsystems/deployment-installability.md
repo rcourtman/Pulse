@@ -3932,6 +3932,8 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    critical risks and required safety actions in Breaking changes or Known
    issues, and keep customer release notes concise and user-focused rather than
    mirroring an exhaustive PR inventory.
+   A release visual can link to /software-updates only when the build makes
+   the page available. This does not trigger a separate upgrade prompt.
    Screenshot URLs must be exact-version public release PNG sidecars, never
    arbitrary remote images or raw PR attachment URLs. Before/now comparisons
    load through the authenticated exact-version release-asset endpoint, which

@@ -1361,7 +1361,10 @@ without the `rbac` capability; the paid RBAC boundary begins at custom-role
 creation and manual user-assignment administration. `docs/RBAC.md` and its
 shipped `frontend-modern/public/docs/RBAC.md` mirror must state this boundary
 identically, and the docs-links proof must pin both the byte synchronization
-and the Community-versus-Pro wording.
+and the Community-versus-Pro wording. The same references distinguish shared
+health notices for outdated agents and sensor setup from local package
+permissions. Reading Infrastructure settings never authorizes an organization
+administrator to turn package checks on or off remotely.
 
 Organization Settings is a browser-session administration surface even when
 first-run also leaves a generated API token in browser storage. Its API client

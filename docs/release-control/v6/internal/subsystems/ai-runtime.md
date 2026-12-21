@@ -4266,7 +4266,7 @@ verdict on its own check.
 
 Incident summaries use the same package notification gate as alert evaluation to distinguish verified recoveries below the minimum. A held build does not interpret package recovery evidence. No change to Patrol access, model calls or advisory publication.
 
-The settings access check in the application shell also bounds the APT upgrade notice. It reads existing resource metadata and grants no permission to execute an action.
+Package check instructions grant no permission to execute an action. They use existing agent metadata and do not require Patrol or remote commands.
 
 ### The guest actions fact carries the start's own reason
 

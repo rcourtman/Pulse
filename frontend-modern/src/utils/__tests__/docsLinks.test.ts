@@ -123,6 +123,10 @@ describe('docsLinks', () => {
       expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', guide), 'utf8'));
       if (guide === 'RBAC.md') {
         expect(shipped).toContain('locked plan preview');
+        expect(shipped).toContain(
+          'shared platform health notices (outdated agent and outdated sensor setup)',
+        );
+        expect(shipped).not.toContain('APT upgrade notices');
       }
       if (guide === 'AVAILABILITY.md') {
         expect(shipped).toContain('Check that DNS answers correctly');

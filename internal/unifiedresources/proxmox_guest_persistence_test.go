@@ -3,6 +3,7 @@
 package unifiedresources
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -20,6 +21,87 @@ func guestIdentitySnapshot(kind ResourceType, instance, node string, number int,
 		s.Containers = []models.Container{{ID: id, Instance: instance, Node: node, VMID: number, GuestUID: uid, Name: "database", Type: "lxc", Status: "running", LastSeen: now}}
 	}
 	return s
+}
+
+func TestGuestIdentityUnverifiedLinkReplay(t *testing.T) {
+	for _, kind := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			open := func() *SQLiteResourceStore {
+				store, err := NewSQLiteResourceStore(dir, "tenant")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return store
+			}
+			store := open()
+			defer func() { store.Close() }()
+			now := time.Now().UTC()
+			// The same VMID and name reappeared with a different UID. Both
+			// occupants had polls without a UID while the old agent was visible.
+			poll := func(uid string) (Resource, string) {
+				t.Helper()
+				s := guestIdentitySnapshot(kind, "test-lab", "pvea", 812, uid)
+				s.Hosts = []models.Host{{
+					ID: "retired", MachineID: "retired", Hostname: "database", Status: "online",
+					LastSeen: now, APTCheckState: "enabled",
+					PackageUpdates: &models.HostPackageUpdateStatus{Supported: true, Manager: "apt", PendingCount: 2, CheckedAt: now},
+				}}
+				a := NewMonitorAdapter(NewRegistry(store))
+				a.PopulateFromSnapshot(s)
+				guests, agents := a.GetByType(kind), a.GetByType(ResourceTypeAgent)
+				if len(guests) != 1 || guests[0].Agent != nil || len(agents) != 1 || agents[0].Agent.PackageUpdates == nil {
+					t.Fatalf("poll %q did not keep retired reporter separate", uid)
+				}
+				return guests[0], agents[0].ID
+			}
+			original, agent := poll("first")
+			pending, _ := poll("")
+			legacy := buildHashID(kind, "proxmox-unverified:"+original.ID)
+			if pending.ID == original.ID || pending.ID == legacy {
+				t.Fatal("temporary guest reused a linkable identity")
+			}
+			for _, id := range []string{pending.ID, " " + pending.ID + " "} {
+				for _, link := range []ResourceLink{{ResourceA: agent, ResourceB: id}, {ResourceA: id, ResourceB: agent}} {
+					for _, db := range []ResourceStore{store, NewMemoryStore()} {
+						if err := db.AddLink(link); !errors.Is(err, ErrUnverifiedGuest) {
+							t.Fatalf("%T accepted temporary link: %v", db, err)
+						}
+					}
+				}
+			}
+			if links, err := store.GetLinks(); err != nil || len(links) != 0 {
+				t.Fatal("failed link was persisted")
+			}
+			// Simulate a saved pre-fix decision and a restored invalid link.
+			for _, id := range []string{legacy, pending.ID} {
+				if _, err := store.db.Exec(`INSERT INTO resource_links
+					(resource_a, resource_b, primary_id, reason, created_by, created_at)
+					VALUES (?, ?, ?, ?, ?, ?)`, id, agent, id, "fixture", "test", now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			store = open()
+			links, err := store.GetLinks()
+			if err != nil || len(links) != 2 {
+				t.Fatalf("missing fixture links: %v", err)
+			}
+			replacement, _ := poll("second")
+			if replacement.ID == original.ID {
+				t.Fatal("replacement kept first identity")
+			}
+			for i := 0; i < 13; i++ {
+				poll("")
+			}
+			restored, _ := poll("second")
+			if restored.ID != replacement.ID {
+				t.Fatal("restoring UID changed the replacement identity")
+			}
+		})
+	}
 }
 
 func TestGuestIdentityAcrossMonitorRebuilds(t *testing.T) {

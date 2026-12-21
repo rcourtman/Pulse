@@ -2548,6 +2548,9 @@ the daemon tally as width shrinks, keeps one five-value phone projection
 (cluster, health, OSDs, pools, capacity) whose values each fit whole, and
 leaves quorum membership and the FSID to the cluster disclosure, where the
 FSID stays searchable and is shown in full.
+The compact OSD ratio is a complete value on phones. Wider layouts append
+the in-service tally separately. Monitor ratios describe running daemons
+only and do not assert quorum membership.
 The Ceph table's shared health classification treats both native `HEALTH_ERR`
 and the server-normalized `ERR` as critical. Row status, status-filter counts,
 and the drawer header use that same classification, including when no manager
@@ -4697,6 +4700,12 @@ including after an empty poll or a database reopen. If a known slot stops
 reporting its UID, withhold the confirmed identity until evidence returns.
 Without any UID observations Pulse cannot distinguish replacement from
 continuity at the same VMID. The first observation preserves the existing ID.
+
+Temporary rows for a known slot without a UID have a reserved
+`proxmox-unverified-` prefix. Never reuse the old linkable fallback ID.
+Reject both link directions in both stores and ignore such edges during
+replay, including after a restart. Preserve existing links to confirmed
+identities and normal behaviour on providers that never supplied a UID.
 
 The registry does not link agents by name or change their local consent.
 Before Preview, validate guest replacement and restore on real Proxmox,

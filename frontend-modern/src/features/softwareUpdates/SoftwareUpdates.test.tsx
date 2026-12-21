@@ -52,6 +52,16 @@ function server(count: number): Resource {
 }
 
 describe('Software updates', () => {
+  it('introduces optional reporting without a prompt and steps aside for existing reports', () => {
+    setResources([{ ...server(1), agent: { aptCheckState: 'disabled-after-upgrade' } }]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByText(/You choose which machines report packages/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    setResources([server(1)]);
+    expect(screen.queryByText(/You choose which machines report packages/)).toBeNull();
+  });
+
   it('dates local zeros from the recorded refresh and expires them while the page is open', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     const resource = server(0);
@@ -206,8 +216,9 @@ describe('Software updates', () => {
     await screen.findByRole('dialog', { name: 'Update checks' });
     expect(screen.getByText(/Ask your Pulse administrator/)).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
+    fireEvent.click(screen.getByRole('button', { name: /How to turn checks off/ }));
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'What the agent checks and shares' }));
     expect(screen.getByText(/Kernel inventory requires a separate opt-in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Container images' }));
     expect(screen.queryByRole('link')).toBeNull();
@@ -241,13 +252,13 @@ describe('Software updates', () => {
     expect(setup()).toBeTruthy();
     fireEvent.click(setup()!);
     await screen.findByRole('dialog', { name: 'Update checks' });
-    fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
+    fireEvent.click(screen.getByRole('button', { name: /How to turn checks off/ }));
     setResources([{ ...guest, lastSeen: Date.now() }]);
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
     setResources([{ ...guest, agent: { aptCheckState: 'enabled' } }]);
     expect(screen.getByText(/APT checks are allowed/)).toBeTruthy();
-    expect(setup()).toBeNull();
+    expect(setup()).toBeTruthy();
     setResources([
       {
         ...guest,
@@ -260,7 +271,7 @@ describe('Software updates', () => {
     expect(screen.getByText(/online again/)).toBeTruthy();
     expect(setup()).toBeNull();
     setResources([{ ...guest, agent: { aptCheckState: 'disabled-after-upgrade' } }]);
-    expect(await screen.findByText(/Reporting now needs your permission/)).toBeTruthy();
+    expect(await screen.findByText(/You can leave checks off/)).toBeTruthy();
     expect(setup()).toBeTruthy();
     setResources([{ ...guest, agent: { aptCheckState: 'unsupported' } }]);
     expect(await screen.findByText(/can’t report APT/)).toBeTruthy();
@@ -286,7 +297,7 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
     const dialog = await screen.findByRole('dialog', { name: 'Update checks' });
     expect(dialog.textContent).toContain('Docker');
-    expect(dialog.textContent).not.toContain('How to allow or stop APT checks');
+    expect(dialog.textContent).not.toContain('How to turn checks on');
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
     fireEvent.input(input, { target: { value: '' } });
     expect(screen.getByText(/APT counts need/)).toBeTruthy();
@@ -307,7 +318,7 @@ describe('Software updates', () => {
     expect(screen.getByRole('link', { name: 'Docker setup' }).getAttribute('href')).toBe(
       '/settings/infrastructure?add=docker',
     );
-    expect(screen.queryByText(/allow or stop APT/)).toBeNull();
+    expect(screen.queryByText(/How to turn checks/)).toBeNull();
   });
 
   it('offers retry on a failed load and only shows empty after a successful load', () => {

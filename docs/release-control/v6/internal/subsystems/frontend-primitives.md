@@ -2903,6 +2903,9 @@ both remain critical, including when no manager daemons are reported. A
 missing service tally must not turn explicit critical provider health into a
 healthy table verdict. Mounted regressions in `ProxmoxCephTable.test.tsx` pin
 the native/normalized vocabulary and selected/unselected critical filtering.
+Keep each Ceph count label in one text node per responsive segment. This
+keeps separators with their values and avoids a separate reactive insertion
+for every number in the lazy table chunk.
 
 
 ### Retained state in bounded platform windows
@@ -5714,7 +5717,7 @@ resolves late` in
 
 ## Current State
 
-The APT upgrade notice reuses the settings-only shell banner and links to the shared disclosure in Settings > Infrastructure. Dismissing it leaves the instructions available. Neither surface depends on a feature release stage.
+Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.
 

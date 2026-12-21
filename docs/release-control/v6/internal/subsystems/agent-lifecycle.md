@@ -5923,7 +5923,7 @@ Only an unstamped Linux development collector with local APT permission inspects
 
 Installed kernel inventory is a separate Linux development permission. Set `PULSE_ENABLE_KERNEL_INVENTORY=true` or `--enable-kernel-inventory` locally alongside APT opt-in and restart the collector. Explicit denial wins. Set the inventory variable to `false` and restart to revoke only this permission. With both permissions, each successful uncached APT simulation allows one set of fixed `/usr/bin/dpkg-query` status and file list queries at the collector's current privileges, at most once per 30-minute cache period. The inventory has a 10-second limit within the shared inspection budget and checks at most 32 versioned candidates. No action runner or remote setting can grant consent.
 
-APT checks default to off on agent upgrade. Normal builds show the transition and local opt-in steps in Settings > Infrastructure. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
+APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
 
 - Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
 
@@ -11689,6 +11689,13 @@ treatment. Agent connections never take the `degraded` state, so
 removal and report identity are unchanged. The rendered rows are pinned in
 `InfrastructureWorkspace.test.tsx` ("shows a partial read as a degraded
 source..." and "keeps an outage error banner critical").
+
+### Temporary guest observations cannot own an agent
+
+While the development identity check is active, a previously identified
+Proxmox guest missing its UID must keep its agent separate. Reusing a
+number or a name does not establish ownership of a heartbeat, package
+report or command capability.
 
 ### Host snapshots report a linked agent's own heartbeat
 

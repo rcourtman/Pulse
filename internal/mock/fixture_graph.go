@@ -135,6 +135,7 @@ func (g *FixtureGraph) UpdateMetricCohort(
 		includeProxmoxClusterScope: proxmoxCohortIndex == 0,
 	})
 	if includeSupplemental {
+		applyDemoPackageReports(g.State.Hosts, now)
 		rebaseMockReplicationJobs(g.State.ReplicationJobs, now)
 		g.PlatformFixtures = rebasePlatformFixtures(g.PlatformFixtures, now)
 		g.AvailabilityFixtures = rebaseAvailabilityFixtures(g.AvailabilityFixtures, now)

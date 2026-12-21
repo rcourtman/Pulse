@@ -2,6 +2,7 @@ package unifiedresources
 
 import (
 	"database/sql"
+	"errors"
 	"log"
 	"strings"
 	"sync"
@@ -199,8 +200,19 @@ func (rr *ResourceRegistry) prepareGuestIdentities(snapshot models.StateSnapshot
 	}
 }
 
-// Missing evidence after an established UID cannot borrow the first
-// occupant's identity. Pre-UID installations retain their existing IDs.
+// An observation without a UID in a previously identified slot represents
+// neither a confirmed occupant nor a new one. Keep it out of the durable
+// identity namespace, including when a link arrives after the next poll.
+const unverifiedGuestPrefix = "proxmox-unverified-"
+
+// ErrUnverifiedGuest is returned before a manual link can replace an exclusion.
+var ErrUnverifiedGuest = errors.New("unverified Proxmox guest identity")
+
+func unverifiedGuestLink(link ResourceLink) bool {
+	return featurerelease.SoftwareUpdates() && (strings.HasPrefix(CanonicalResourceID(link.ResourceA), unverifiedGuestPrefix) ||
+		strings.HasPrefix(CanonicalResourceID(link.ResourceB), unverifiedGuestPrefix))
+}
+
 func (rr *ResourceRegistry) pinnedGuestIDLocked(r *Resource, slot string) string {
 	h := rr.guestHistory
 	p := r.Proxmox
@@ -235,7 +247,9 @@ func (rr *ResourceRegistry) pinnedGuestIDLocked(r *Resource, slot string) string
 	} else if h.pins["slot:"+slot] == "" {
 		return ""
 	}
-	return buildHashID(r.Type, "proxmox-unverified:"+slot)
+	// Earlier development builds used the bare hash as a linkable ID.
+	// Never reuse it: it may still carry a retired agent's link.
+	return unverifiedGuestPrefix + buildHashID(r.Type, "proxmox-unverified:"+slot)
 }
 
 func (rr *ResourceRegistry) seedGuestIdentityLocked(r *Resource) {

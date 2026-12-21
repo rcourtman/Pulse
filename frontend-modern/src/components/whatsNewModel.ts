@@ -1,4 +1,5 @@
 // Model logic for the release preview and post-update changelog.
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { marked } from 'marked';
 import { normalizeReleaseVersion } from './updateVersion';
 
@@ -217,6 +218,8 @@ export const sanitizeAppRoute = (raw: string): string | undefined => {
   }
   const pathname = trimmed.split(/[?#]/, 1)[0];
   if (pathname === '/') return '/';
+  if (pathname === '/software-updates')
+    return isFeatureAvailable('softwareUpdates') ? pathname : undefined;
   const matchesAllowed = ALLOWED_APP_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
@@ -226,6 +229,8 @@ export const sanitizeAppRoute = (raw: string): string | undefined => {
 
 export const routeActionLabel = (route: string): string => {
   const pathname = route.split(/[?#]/, 1)[0].toLowerCase();
+  if (pathname === '/software-updates' && isFeatureAvailable('softwareUpdates'))
+    return 'Open Software updates';
   if (pathname === '/map' || pathname.startsWith('/map/')) return 'Open Map';
   if (pathname.startsWith('/alerts')) return 'Open Alerts';
   if (pathname.startsWith('/proxmox/backups') || pathname.startsWith('/backups')) {
@@ -256,9 +261,18 @@ const normalizeVisualSection = (raw: string): string | undefined => {
   return CHANGELOG_SECTION_LABELS[normalized];
 };
 
+// A held feature's route is release metadata, never a visible caption.
+const visualRoute = (raw: string) => {
+  const route = sanitizeAppRoute(raw);
+  if (!route && raw.trim().split(/[?#]/, 1)[0] === '/software-updates') {
+    return { hidden: true, consumed: true };
+  }
+  return { route, consumed: !!route };
+};
+
 const parseVisualMetaParagraph = (
   paragraph: { text: string; tokens?: { type: string; text?: string }[] } | undefined,
-): { section?: string; route?: string; consumed: boolean } => {
+): { section?: string; route?: string; consumed: boolean; hidden?: boolean } => {
   if (!paragraph?.tokens?.length) return { consumed: false };
   const tokens = paragraph.tokens;
 
@@ -270,8 +284,7 @@ const parseVisualMetaParagraph = (
 
   // Format 2: `/route`
   if (tokens.length === 1 && tokens[0].type === 'codespan' && tokens[0].text) {
-    const route = sanitizeAppRoute(tokens[0].text);
-    if (route) return { route, consumed: true };
+    return visualRoute(tokens[0].text);
   }
 
   // Format 3: _Section_ · `/route`
@@ -285,8 +298,8 @@ const parseVisualMetaParagraph = (
     tokens[2].text
   ) {
     const section = normalizeVisualSection(tokens[0].text);
-    const route = sanitizeAppRoute(tokens[2].text);
-    if (section || route) return { section, route, consumed: true };
+    const meta = visualRoute(tokens[2].text);
+    return { ...meta, section, consumed: !!section || meta.consumed };
   }
 
   return { consumed: false };
@@ -317,6 +330,7 @@ export const extractReleaseVisuals = (markdown: string, version: string): Releas
         token.type === 'paragraph' && !token.tokens?.some((child) => child.type === 'image'),
     );
     const meta = parseVisualMetaParagraph(textParagraphs[0]);
+    if (meta.hidden) return [];
     const descriptionParagraph = meta.consumed ? textParagraphs[1] : textParagraphs[0];
     return [
       {

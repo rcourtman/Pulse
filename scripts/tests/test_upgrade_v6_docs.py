@@ -579,12 +579,12 @@ class UpgradeV6DocsTest(unittest.TestCase):
                     'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
                     '--enable-apt-update-checks',
                     'unknown rather than zero',
-                    'Settings → Infrastructure → How to allow or stop APT checks',
+                    'Settings → Infrastructure → Package update checks (APT)',
                     'Off after upgrade',
                     'Automatic on older agent',
                     'Waiting for a report',
                     'Agent stopped reporting',
-                    'only hides',
+                    'Other monitoring continues with checks off',
                     'safe service profile',
                     'UNIFIED_AGENT.md#features',
                 ):
@@ -597,9 +597,10 @@ class UpgradeV6DocsTest(unittest.TestCase):
             "'Automatic on older agent'",
             "'Waiting for a report'",
             "return 'Agent stopped reporting'",
-            'title="How to allow or stop APT checks"',
-            'dismissLabel="Dismiss APT upgrade notice"',
-            'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
+            'title="Package update checks (APT)"',
+            'title="What the agent checks and shares"',
+            'How to turn checks on',
+            'How to turn checks off',
             'Remove the systemd override before changing the agent',
         ):
             with self.subTest(marker=marker):

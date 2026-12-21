@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -11,6 +12,30 @@ import {
   routeActionLabel,
   sanitizeAppRoute,
 } from '../whatsNewModel';
+
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
+
+it('only links a release visual to Software updates in a build with the page', () => {
+  const visual = [
+    '## See the difference',
+    '### Check for updates',
+    '',
+    '`/software-updates`',
+    '',
+    '![Updates](https://github.com/rcourtman/Pulse/releases/download/v6.11.0/release-note-updates-now.png)',
+  ].join('\n');
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(extractReleaseVisuals(visual, '6.11.0')).toEqual([]);
+  expect(sanitizeAppRoute('/software-updates')).toBeUndefined();
+  expect(routeActionLabel('/software-updates')).toBe('Open in Pulse');
+  available.mockImplementation((feature) => feature === 'softwareUpdates');
+  expect(extractReleaseVisuals(visual, '6.11.0')[0].route).toBe('/software-updates');
+  expect(sanitizeAppRoute('/software-updates?example=1')).toBe('/software-updates');
+  expect(sanitizeAppRoute('/software-updates/other')).toBeUndefined();
+  expect(routeActionLabel('/software-updates')).toBe('Open Software updates');
+  available.mockReset();
+});
 
 describe('extractHighlights', () => {
   it('extracts the Highlights section from a release body', () => {
@@ -518,7 +543,7 @@ describe('authored release notification packets', () => {
     {
       file: 'RELEASE_NOTES_UNRELEASED.md',
       version: 'unreleased',
-      changes: ['APT checks now require permission'],
+      changes: ['Package update checks are optional'],
       breakingChanges: ['off by default'],
       upgradeNotes: [
         'Settings > Infrastructure',
