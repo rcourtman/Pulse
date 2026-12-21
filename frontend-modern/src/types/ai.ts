@@ -16,9 +16,9 @@ export type AIProvider =
   | 'codex-subscription'
   | 'claude-subscription';
 export type AuthMethod = 'api_key' | 'oauth';
-export type PatrolReadinessStatus = 'ready' | 'warning' | 'not_ready';
+type PatrolReadinessStatus = 'ready' | 'warning' | 'not_ready';
 
-export interface AIProviderDefinition {
+interface AIProviderDefinition {
   id: AIProvider | string;
   display_name: string;
   description: string;
@@ -44,7 +44,7 @@ export interface AIProviderDefinition {
   suggested_model_equivalents?: string[];
 }
 
-export interface PatrolReadinessCheck {
+interface PatrolReadinessCheck {
   id: string;
   status: PatrolReadinessStatus;
   cause?: string;
@@ -141,7 +141,7 @@ export interface AISettings {
   patrol_model_readiness?: PatrolModelReadinessSnapshot;
 }
 
-export interface PatrolPreflightSnapshot {
+interface PatrolPreflightSnapshot {
   success: boolean;
   provider?: string;
   model?: string;
@@ -155,10 +155,10 @@ export interface PatrolPreflightSnapshot {
   recorded_at_unix: number;
 }
 
-export type PatrolModelReadinessStatus = 'pass' | 'warning' | 'fail' | 'not_assessed';
-export type PatrolModeSuitabilityStatus = 'verified' | 'warning' | 'not_suitable' | 'not_assessed';
+type PatrolModelReadinessStatus = 'pass' | 'warning' | 'fail' | 'not_assessed';
+type PatrolModeSuitabilityStatus = 'verified' | 'warning' | 'not_suitable' | 'not_assessed';
 
-export interface PatrolModelReadinessDimension {
+interface PatrolModelReadinessDimension {
   status: PatrolModelReadinessStatus;
   summary: string;
   attempts?: number;
@@ -171,7 +171,7 @@ export interface PatrolModelReadinessDimension {
   continuation_observed?: boolean;
 }
 
-export interface PatrolModeSuitability {
+interface PatrolModeSuitability {
   status: PatrolModeSuitabilityStatus;
   summary: string;
 }
@@ -321,7 +321,7 @@ export const PROVIDER_DESCRIPTIONS: Record<AIProvider, string> = {
 };
 
 // Tool execution info
-export interface AIToolExecution {
+interface AIToolExecution {
   name: string; // "run_command", "read_file"
   input: string; // The command or file path
   output: string; // Result of execution
@@ -338,7 +338,7 @@ export interface AIExecuteResponse {
 }
 
 // Streaming event types
-export type AIStreamEventType =
+type AIStreamEventType =
   | 'tool_start'
   | 'tool_progress'
   | 'tool_cancel'
@@ -352,32 +352,32 @@ export type AIStreamEventType =
   | 'workflow_state'
   | 'processing';
 
-export interface AIStreamToolStartData {
+interface AIStreamToolStartData {
   name: string;
   input: string;
 }
 
-export interface AIStreamToolProgressData {
+interface AIStreamToolProgressData {
   name: string;
   input?: string;
   phase?: string;
   message?: string;
 }
 
-export interface AIStreamToolCancelData {
+interface AIStreamToolCancelData {
   id: string;
   name: string;
   reason?: string;
 }
 
-export interface AIStreamToolEndData {
+interface AIStreamToolEndData {
   name: string;
   input: string;
   output: string;
   success: boolean;
 }
 
-export interface AIStreamApprovalNeededData {
+interface AIStreamApprovalNeededData {
   command: string;
   tool_id: string;
   tool_name: string;
@@ -416,7 +416,7 @@ export interface AIStreamApprovalNeededData {
   };
 }
 
-export interface AIStreamWorkflowStateData {
+interface AIStreamWorkflowStateData {
   phase: string;
   message: string;
   state?: string;
@@ -436,7 +436,7 @@ export interface AIStreamEvent {
     | AIStreamWorkflowStateData;
 }
 
-export interface AIStreamCompleteData {
+interface AIStreamCompleteData {
   model: string;
   input_tokens: number;
   output_tokens: number;
@@ -444,7 +444,7 @@ export interface AIStreamCompleteData {
 }
 
 // AI cost/usage summary types
-export interface AICostProviderModelSummary {
+interface AICostProviderModelSummary {
   provider: string;
   model: string;
   input_tokens: number;
@@ -454,7 +454,7 @@ export interface AICostProviderModelSummary {
   pricing_known: boolean;
 }
 
-export interface AICostDailySummary {
+interface AICostDailySummary {
   date: string;
   input_tokens: number;
   output_tokens: number;
@@ -462,7 +462,7 @@ export interface AICostDailySummary {
   estimated_usd?: number;
 }
 
-export interface AICostUseCaseSummary {
+interface AICostUseCaseSummary {
   use_case: string;
   input_tokens: number;
   output_tokens: number;
@@ -471,7 +471,7 @@ export interface AICostUseCaseSummary {
   pricing_known: boolean;
 }
 
-export interface AICostTargetSummary {
+interface AICostTargetSummary {
   target_type: string;
   target_id: string;
   calls: number;
@@ -499,15 +499,15 @@ export interface AICostSummary {
 // Patrol cost preview and model guidance
 // ============================================
 
-export interface PatrolCostIntervalEstimate {
+interface PatrolCostIntervalEstimate {
   interval_minutes: number;
   scheduled_runs_per_day: number;
   projected_30d_usd: number;
 }
 
-export type PatrolCostPerRunSource = 'history' | 'default';
+type PatrolCostPerRunSource = 'history' | 'default';
 
-export type PatrolCostRecommendationReason =
+type PatrolCostRecommendationReason =
   | 'keep'
   | 'fits_budget_share'
   | 'exceeds_budget_share_even_daily'
@@ -562,7 +562,7 @@ export interface PatrolModelGuidanceRule {
   evidence?: string;
 }
 
-export interface PatrolModelVerifiedGuidance {
+interface PatrolModelVerifiedGuidance {
   provider: string;
   model: string;
   max_verified_mode?: string;

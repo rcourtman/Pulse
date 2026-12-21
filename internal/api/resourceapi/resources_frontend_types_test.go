@@ -13,6 +13,8 @@ import (
 )
 
 func TestResourceContractType(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		r    unified.Resource
@@ -104,6 +106,8 @@ func TestResourceContractType(t *testing.T) {
 }
 
 func TestApplyResourceContractTypes(t *testing.T) {
+	t.Parallel()
+
 	resources := []unified.Resource{
 		{Type: unified.ResourceTypeAgent, Proxmox: &unified.ProxmoxData{NodeName: "pve1"}},
 		{Type: unified.ResourceTypeAgent, Docker: &unified.DockerData{Hostname: "dock1"}},
@@ -124,6 +128,8 @@ func TestApplyResourceContractTypes(t *testing.T) {
 }
 
 func TestComputeResourceContractByType(t *testing.T) {
+	t.Parallel()
+
 	resources := []unified.Resource{
 		{Type: unified.ResourceTypeAgent, Proxmox: &unified.ProxmoxData{NodeName: "pve1"}},
 		{Type: unified.ResourceTypeAgent, Proxmox: &unified.ProxmoxData{NodeName: "pve2"}},
@@ -165,6 +171,8 @@ func TestComputeResourceContractByType(t *testing.T) {
 }
 
 func TestParseResourceTypesNodeAlias(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		input string
@@ -266,6 +274,8 @@ func TestParseResourceTypesNodeAlias(t *testing.T) {
 }
 
 func TestUnsupportedResourceTypeFilterTokensRejectsLegacyAliases(t *testing.T) {
+	t.Parallel()
+
 	unsupported := unsupportedResourceTypeFilterTokens(
 		"vm,lxc,qemu,system-container,system_container,app_container,container,docker-container,docker_service,swarm_service,k8s,kubernetes,k8s-pod,deployment,deployments,k8s_pod,k8s_cluster,k8s_node,k8s_deployment,kubernetes-pod,kubernetes-cluster,kubernetes-node,kubernetes-deployment",
 	)
@@ -306,6 +316,8 @@ func TestUnsupportedResourceTypeFilterTokensRejectsLegacyAliases(t *testing.T) {
 // canonical resource types, even when legacy filter aliases are accepted at the
 // request boundary.
 func TestResourceListUsesCanonicalContractTypes(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -563,6 +575,8 @@ func TestResourceListUsesCanonicalContractTypes(t *testing.T) {
 // TestResourceGetUsesCanonicalContractType verifies that GET /api/resources/{id}
 // returns the canonical resource contract type.
 func TestResourceGetUsesCanonicalContractType(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{

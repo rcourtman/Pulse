@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "9879a1a2c0957534ed2b02eef4b55029aad60a41",
+  "verified_at": "2026-12-17T00:30:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "e30c19916852568ce1eefbc4f8c78d7d229910f4fe41cfef7b2dba4f592372fa",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "9e5d6d87e7421077eec1f0542f532276019d610bc2ef469cac7d7cc7a78468fe",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "3748804eea6d78295fd4f48821c36d6ceb8dea46e493b230d9591881a22329c9"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 600,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 568
+    }
+  ],
+  "states": [
+    "Proxmox node readings and history at 1440, 1024 and 390 pixels. Active and stale rows, unchanged bar identity and height after a preview, open and closed node details, Trends and Bars after reload.",
+    "Docker host and volume storage at all five sizes. Visible byte units, cache in host details, full volume identity in details, stale readings and empty filtered results."
+  ],
+  "interactions": [
+    "Hovered adjacent Proxmox rows, moved away and compared the measured bars. Opened and closed details with Enter and touch. Moved focus out of the row and checked the readings returned. Switched between Details and History hover modes and persisted Trends and Bars across reloads.",
+    "Opened and closed host and volume rows, inspected the cache section, sorted by size, searched for a missing volume, cleared the filter and reloaded. Checked both phone widths with mobile Chrome and Safari."
+  ]
+}

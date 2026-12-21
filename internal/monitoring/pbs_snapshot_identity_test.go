@@ -37,6 +37,7 @@ func conflictingPBSSnapshotBody(kind, failure string, at int64) string {
 }
 
 func TestPBSConflictingSnapshotIdentityRetainsUnreadScope(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		for _, failure := range []string{"wrong-kind", "wrong-id", "missing-kind", "missing-id", "identical-repeat", "conflicting-repeat"} {
 			for _, warm := range []bool{false, true} {

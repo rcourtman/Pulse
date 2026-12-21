@@ -9,6 +9,7 @@ import (
 )
 
 func TestRBACIsolation_RoleNotVisibleAcrossOrgs(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	orgB := "org-b"
@@ -59,6 +60,7 @@ func TestRBACIsolation_RoleNotVisibleAcrossOrgs(t *testing.T) {
 }
 
 func TestRBACIsolation_UserAssignmentNotVisibleAcrossOrgs(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	orgB := "org-b"
@@ -121,6 +123,7 @@ func TestRBACIsolation_UserAssignmentNotVisibleAcrossOrgs(t *testing.T) {
 }
 
 func TestRBACIsolation_SameUsernameIndependentRoles(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	orgB := "org-b"
@@ -173,6 +176,7 @@ func TestRBACIsolation_SameUsernameIndependentRoles(t *testing.T) {
 }
 
 func TestRBACIsolation_ChangelogScopedToOrg(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	orgB := "org-b"
@@ -219,6 +223,7 @@ func TestRBACIsolation_ChangelogScopedToOrg(t *testing.T) {
 }
 
 func TestRBACIsolation_DefaultOrgIsolatedFromNamedOrgs(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	mustCreateIsolationOrgDir(t, baseDir, orgA)
@@ -271,6 +276,7 @@ func TestRBACIsolation_DefaultOrgIsolatedFromNamedOrgs(t *testing.T) {
 }
 
 func TestRBACIsolation_OrgDeletionRemovesRBACData(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	mustCreateIsolationOrgDir(t, baseDir, orgA)

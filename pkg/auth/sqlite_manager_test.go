@@ -15,6 +15,7 @@ import (
 )
 
 func TestSQLiteRoleDetailReadPreservesCompleteRoles(t *testing.T) {
+	t.Parallel()
 	m, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestSQLiteRoleDetailReadPreservesCompleteRoles(t *testing.T) {
 }
 
 func TestSQLiteRoleDetailReadRejectsIncompleteResults(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"closed store", "permission query", "permission conditions", "role scan"} {
 		t.Run(failure, func(t *testing.T) {
 			m, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
@@ -98,6 +100,7 @@ func TestSQLiteRoleDetailReadRejectsIncompleteResults(t *testing.T) {
 }
 
 func TestSQLiteManagerAddsIdentityMetadataColumnsOnUpgrade(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	rbacDir := filepath.Join(tmpDir, "rbac")
 	if err := os.MkdirAll(rbacDir, 0700); err != nil {
@@ -146,6 +149,7 @@ func TestSQLiteManagerAddsIdentityMetadataColumnsOnUpgrade(t *testing.T) {
 }
 
 func TestManagersRecordRoleMappingOrigin(t *testing.T) {
+	t.Parallel()
 	sqliteManager, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -180,6 +184,7 @@ func TestManagersRecordRoleMappingOrigin(t *testing.T) {
 }
 
 func TestSQLiteManager(t *testing.T) {
+	t.Parallel()
 	// Create temp directory for tests
 	tmpDir, err := os.MkdirTemp("", "rbac-sqlite-test-*")
 	if err != nil {
@@ -412,6 +417,7 @@ func TestSQLiteManager(t *testing.T) {
 }
 
 func TestSQLiteManagerMigration(t *testing.T) {
+	t.Parallel()
 	// Create temp directory for tests
 	tmpDir, err := os.MkdirTemp("", "rbac-migration-test-*")
 	if err != nil {
@@ -491,6 +497,7 @@ func TestSQLiteManagerMigration(t *testing.T) {
 }
 
 func TestSQLiteManagerMigrationPreservesZeroRoleIdentities(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	fileManager, err := NewFileManager(tmpDir)
 	if err != nil {
@@ -526,6 +533,7 @@ func TestSQLiteManagerMigrationPreservesZeroRoleIdentities(t *testing.T) {
 }
 
 func TestSQLiteManagerMigrationPreservesExistingBackups(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	fileManager, err := NewFileManager(tmpDir)
 	if err != nil {
@@ -571,6 +579,7 @@ func TestSQLiteManagerMigrationPreservesExistingBackups(t *testing.T) {
 }
 
 func TestSQLiteManagerMigrationRejectsCorruptAndStaleData(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		roles       string
@@ -663,6 +672,7 @@ func TestSQLiteManagerMigrationRejectsCorruptAndStaleData(t *testing.T) {
 }
 
 func TestSQLiteManagerMigrationRejectsCurrentStateConflicts(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	current, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: tmpDir})
 	if err != nil {
@@ -721,6 +731,7 @@ func TestSQLiteManagerMigrationRejectsCurrentStateConflicts(t *testing.T) {
 }
 
 func TestSQLiteManagerMigrationMergesDistinctLegacyAndV6State(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	current, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: tmpDir})
 	if err != nil {
@@ -781,6 +792,7 @@ func TestSQLiteManagerMigrationMergesDistinctLegacyAndV6State(t *testing.T) {
 }
 
 func TestSQLiteManagerKeepsIdentityWhenRolesAreEmptyOrDeleted(t *testing.T) {
+	t.Parallel()
 	manager, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -833,6 +845,7 @@ func TestSQLiteManagerKeepsIdentityWhenRolesAreEmptyOrDeleted(t *testing.T) {
 }
 
 func TestSQLiteManagerIdentityMetadataSurvivesRoleUpdatesAndDeprovisions(t *testing.T) {
+	t.Parallel()
 	manager, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -873,6 +886,7 @@ func TestSQLiteManagerIdentityMetadataSurvivesRoleUpdatesAndDeprovisions(t *test
 }
 
 func TestSQLiteManagerIdentityMigrationRejectsConflictingGrant(t *testing.T) {
+	t.Parallel()
 	manager, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -909,6 +923,7 @@ func mustJSON(t *testing.T, value interface{}) string {
 }
 
 func TestSQLiteManagerCircularInheritance(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-circular-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -948,6 +963,7 @@ func TestSQLiteManagerCircularInheritance(t *testing.T) {
 }
 
 func TestSQLiteManagerContextOperations(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-context-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -1013,6 +1029,7 @@ func TestSQLiteManagerContextOperations(t *testing.T) {
 }
 
 func TestSQLiteManagerPersistence(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-persist-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -1075,6 +1092,7 @@ func TestSQLiteManagerPersistence(t *testing.T) {
 }
 
 func TestSQLiteManagerDenyPermission(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-deny-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -1125,6 +1143,7 @@ func TestSQLiteManagerDenyPermission(t *testing.T) {
 }
 
 func TestSQLiteManagerChangeLogRetention(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-retention-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -1183,6 +1202,7 @@ func TestSQLiteManagerChangeLogRetention(t *testing.T) {
 // The RBAC store must take the shared page cache bound instead of a private
 // 32 MB cache held outside the Go heap (#1803).
 func TestSQLiteManagerUsesSharedPageCacheBound(t *testing.T) {
+	t.Parallel()
 	manager, err := NewSQLiteManager(SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -1232,6 +1252,7 @@ func newInheritedPolicyFixture(t *testing.T, inherited bool) *SQLiteManager {
 }
 
 func TestSQLiteInheritedPolicyReadPreservesCompleteChain(t *testing.T) {
+	t.Parallel()
 	m := newInheritedPolicyFixture(t, true)
 	var _ ErrorAwareInheritedRoleReader = m
 	other := Role{ID: "other-child", Name: "Other child", ParentID: "policy-restriction", Priority: 7, Permissions: []Permission{{Action: "read", Resource: "backups", Conditions: map[string]string{"owner": "${user}"}, Effect: EffectAllow}}}
@@ -1293,6 +1314,7 @@ func TestSQLiteInheritedPolicyReadPreservesCompleteChain(t *testing.T) {
 }
 
 func TestSQLiteInheritedPolicyReadFailsClosed(t *testing.T) {
+	t.Parallel()
 	failures := []struct{ name, statement string }{
 		{"closed store", ""},
 		{"assignment query", `ALTER TABLE rbac_user_assignments RENAME TO unavailable_assignments`},
@@ -1360,6 +1382,7 @@ func TestSQLiteInheritedPolicyReadFailsClosed(t *testing.T) {
 }
 
 func TestSQLiteInheritedPolicyMissingReferencesFailClosed(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct{ name, statement string }{
 		{"missing parent", `UPDATE rbac_roles SET parent_id = 'missing-role' WHERE id = 'policy-grant'`},
 		{"missing assignment role", `UPDATE rbac_user_assignments SET role_id = 'missing-role' WHERE username = 'policy-user'`},

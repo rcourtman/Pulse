@@ -233,7 +233,7 @@ describe('shell view', function() {
                   state: 'active',
                   healthy: true,
                   health_status: 'healthy',
-                  last_health_check: '2026-03-26T10:10:00Z',
+                  last_health_check: new Date(Date.now() - 60_000).toISOString(),
                   created_at: '2026-03-26T10:00:00Z',
                 },
                 {
@@ -929,13 +929,14 @@ describe('shell view', function() {
     expect(html).toContain('Pulse Account owns the commercial handoff for self-hosted upgrades from the app.');
     expect(html).toContain('Compare self-hosted plans');
     expect(html).toContain(
-      'Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume.',
+      'Compare self-hosted Community and Pro plans instead of by monitored-system volume.',
     );
     expect(html).toContain('Plan comparison');
     expect(html).toContain('id="upgrade-billing-root"');
     expect(html).toContain(
-      'Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse.',
+      'Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse.',
     );
+    expect(html).not.toContain('Relay');
     expect(html).toContain('Pulse Account owns self-hosted plan selection and checkout for self-hosted upgrades.');
     expect(html).not.toContain('id="open-manage-billing"');
     expect(html).not.toContain('id="open-retrieve-billing"');
@@ -1021,5 +1022,225 @@ describe('shell view', function() {
     expect(html).toContain('portal-shell-main');
     expect(html).toContain('portal-tab-bar');
     expect(html).not.toContain('portal-shell-layout');
+  });
+
+  it('renders hosted MSP plan, trial end date, and client quota in Clients and Billing', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_solo',
+              name: 'Northwind MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              hosted_plan: {
+                plan_version: 'msp_solo',
+                plan_name: 'Solo',
+                workspace_limit: 3,
+                subscription_state: 'trial',
+                trial_ends_at: '2026-12-22T00:00:00Z',
+              },
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_1',
+                  display_name: 'Acme Client',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                  created_at: '2026-12-08T10:00:00Z',
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('Solo trial');
+    expect(html).toContain('1 of 3 clients');
+    expect(html).toContain('Solo plan · 1 of 3 clients · Trial ends Dec 22, 2026');
+    expect(html).toContain('data-action="toggle-add-workspace"');
+    expect(html).not.toContain('Upgrade plan');
+  });
+
+  it('shows Upgrade plan and disables Add client when an MSP hits its hosted client limit', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_full',
+              name: 'Full Solo MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              hosted_plan: {
+                plan_version: 'msp_solo',
+                plan_name: 'Solo',
+                workspace_limit: 2,
+                subscription_state: 'active',
+                current_period_end: '2027-01-08T00:00:00Z',
+              },
+              members: [],
+              workspaces: [
+                { id: 'ws_1', display_name: 'Client One', state: 'active', healthy: true, health_status: 'healthy' },
+                { id: 'ws_2', display_name: 'Client Two', state: 'active', healthy: true, health_status: 'healthy' },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('2 of 2 clients');
+    expect(html).toContain('Upgrade plan');
+    expect(html).toContain('Renews Jan 8, 2027');
+    expect(html).not.toContain('data-action="toggle-add-workspace"');
+  });
+
+  it('avoids inline styles in empty MSP workspace state and sets aria state on tabs, unknown alert badges, and access tasks', function() {
+    var emptyHtml = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_empty',
+              name: 'Empty MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [],
+            },
+          ],
+        }),
+        activeSection: 'workspaces',
+      })
+    );
+
+    expect(emptyHtml).not.toContain('style="');
+    expect(emptyHtml).toContain('class="empty-state-actions"');
+    expect(emptyHtml).toContain('data-shell-section="workspaces" aria-current="page"');
+    expect(emptyHtml).not.toContain('data-shell-section="access" aria-current="page"');
+    expect(emptyHtml).toContain('data-access-job="invite" aria-pressed="false"');
+
+    var unknownAlertsHtml = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_alerts',
+              name: 'Alert MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                { id: 'ws_1', display_name: 'Client One', state: 'active', healthy: true, health_status: 'healthy' },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(unknownAlertsHtml).toContain('class="badge badge-alert-unknown" title="No alert data yet" aria-label="No alert data yet"');
+  });
+
+  it('surfaces stale health checks, last agent recency, readable alert ages, and mobile status labels', function() {
+    var now = Date.now();
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_stale',
+              name: 'Ridgeline Managed IT',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_stale',
+                  display_name: 'Meridian Dental',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                  setup_status: 'ready',
+                  agent_count: 3,
+                  alert_route_count: 1,
+                  report_schedule_count: 1,
+                  active_critical_alert_count: 0,
+                  active_warning_alert_count: 0,
+                  active_alerts_updated_at: new Date(now - 18 * 60 * 60_000).toISOString(),
+                  last_agent_seen_at: new Date(now - 22 * 60_000).toISOString(),
+                  last_health_check: new Date(now - 18 * 60_000).toISOString(),
+                  created_at: '2026-09-04T09:00:00Z',
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('0 ready clients');
+    expect(html).toContain('1 client to review');
+    expect(html).toContain('class="badge badge-stale" title="Last health check was healthy 18m ago (stale)">Stale · 18m</span>');
+    expect(html).toContain('Last agent 22m ago');
+    expect(html).toContain('title="0 active alerts · as of 18h ago"');
+    expect(html).toContain('data-label="Setup"');
+    expect(html).toContain('data-label="Alerts"');
+    expect(html).toContain('data-label="Health"');
+    expect(html).not.toContain('1080 min ago');
+  });
+
+  it('includes active alerts fact and alerts handoff action in client onboarding markup', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_1',
+              name: 'Ridgeline MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_1',
+                  display_name: 'Hilltop Care',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    expect(html).toContain('id="workspace-management-active-alerts-fact-acct_1"');
+    expect(html).toContain('id="workspace-management-active-alerts-acct_1"');
+    expect(html).toContain('id="workspace-management-alerts-form-acct_1"');
+    expect(html).toContain('id="workspace-management-alerts-btn-acct_1"');
+    expect(html).toContain('id="workspace-management-reporting-form-acct_1"');
   });
 });

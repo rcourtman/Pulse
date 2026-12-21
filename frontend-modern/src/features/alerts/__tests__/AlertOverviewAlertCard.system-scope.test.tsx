@@ -72,6 +72,101 @@ describe('Pulse system-alert overview scope', () => {
     expect(screen.queryByText('Resource monitoring policy')).toBeNull();
   });
 
+  it('offers recovery checks for the monitoring stall without implying watchdog receipt', () => {
+    const alert = makeSystemAlert('deadman-monitoring-stalled', {
+      level: 'critical',
+      message:
+        'The external watchdog is still running. Pulse monitoring has stopped making progress.',
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+
+    expect(screen.getByText('(Monitoring stalled)')).toBeVisible();
+    expect(screen.getByText(alert.message)).toBeVisible();
+    const help = screen.getByRole('link', { name: 'Check monitoring progress' });
+    expect(help).toHaveAttribute('href', '/docs/ALERTING#detect-an-outage-of-pulse-itself');
+    expect(help.parentElement).toHaveTextContent('does not confirm it received');
+  });
+
+  it('removes stall guidance when a different system alert or a resource alert is rendered', () => {
+    const stall = makeSystemAlert('deadman-monitoring-stalled');
+    const alerts = [
+      makeSystemAlert('deadman-delivery'),
+      { ...stall, id: 'ordinary-alert', resourceId: 'vm-pulse', metadata: undefined },
+    ];
+    for (const alert of alerts) {
+      const { unmount } = render(() => (
+        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+      ));
+      expect(screen.queryByRole('link', { name: 'Check monitoring progress' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it.each([
+    {
+      type: 'notification-delivery',
+      typeLabel: '(Notification Delivery)',
+      linkName: 'Review delivery activity',
+      href: '/alerts/notifications#notification-delivery-activity',
+    },
+    {
+      type: 'deadman-delivery',
+      typeLabel: '(Watchdog Delivery)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'deadman-interruption',
+      typeLabel: '(Monitoring Interruption)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'deadman-state',
+      typeLabel: '(Watchdog State)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'backup-evaluation',
+      typeLabel: '(Backup Evaluation)',
+      linkName: 'Open Proxmox Backups',
+      href: '/proxmox/backups',
+    },
+    {
+      type: 'metrics-persistence',
+      typeLabel: '(Metrics Persistence)',
+      linkName: 'Check metrics storage health',
+      href: '/docs/METRICS_HISTORY#persistence-health-and-stall-detection',
+    },
+  ])(
+    'shows plain-language label and recovery link for system alert $type',
+    ({ type, typeLabel, linkName, href }) => {
+      const alert = makeSystemAlert(type);
+      render(() => (
+        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+      ));
+      expect(screen.getByText(typeLabel)).toBeVisible();
+      expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+    },
+  );
+
+  it('does not render system recovery links for ordinary resource alerts', () => {
+    const alert = makeSystemAlert('notification-delivery', {
+      id: 'ordinary-resource-alert',
+      resourceId: 'vm-pulse',
+      resourceName: 'vm-pulse',
+      metadata: { resourceType: 'vm' },
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+    expect(screen.queryByRole('link', { name: 'Review delivery activity' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open external watchdog' })).toBeNull();
+  });
+
   it('preserves the actual link and metric limit for a monitored resource called Pulse', () => {
     const alert = makeSystemAlert('cpu', {
       id: 'resource-cpu',
@@ -125,6 +220,9 @@ describe('Pulse system-alert overview scope', () => {
     expect(screen.getByText('Temperature 72°C now, recovering')).toHaveAttribute(
       'title',
       expect.stringMatching(/^Last reading at or above 80°C: 80°C, /),
+    );
+    expect(screen.getByTestId('alert-overview-last-breach')).toHaveTextContent(
+      /^Last reading at or above 80°C: 80°C, /,
     );
     expect(
       screen.getByText('Clears after 5 minutes at 75°C or lower, 2 minutes so far.'),
@@ -234,7 +332,7 @@ describe('Pulse system-alert overview scope', () => {
     ));
     expect(screen.getByRole('link', { name: 'Edge Stateful' })).toHaveAttribute(
       'href',
-      '/vmware/overview',
+      '/vmware/networks',
     );
   });
 
@@ -287,7 +385,7 @@ describe('Pulse system-alert overview scope', () => {
         incidentCode: 'pool_degraded',
         resourceSources: ['truenas'],
       },
-      href: '/truenas/overview',
+      href: '/truenas/storage',
       platformType: 'truenas',
     },
     {
@@ -313,7 +411,7 @@ describe('Pulse system-alert overview scope', () => {
       resourceName: 'api-7d9f',
       message: 'Kubernetes Pod api-7d9f disk at 93%',
       metadata: { resourceType: 'Kubernetes Pod', platformType: 'kubernetes' },
-      href: '/kubernetes/overview',
+      href: '/kubernetes/workloads',
       platformType: 'kubernetes',
     },
     {
@@ -322,7 +420,16 @@ describe('Pulse system-alert overview scope', () => {
       resourceName: 'sql-prod-01',
       message: 'vSphere VM sql-prod-01 CPU at 95%',
       metadata: { resourceType: 'vSphere VM', platformType: 'vmware-vsphere' },
-      href: '/vmware/overview',
+      href: '/vmware/overview?resource=vm%3Avc-1%3Avm-2041',
+      platformType: 'vmware-vsphere',
+    },
+    {
+      name: 'a vSphere datastore alert',
+      resourceId: 'datastore:vc-1:ds-10',
+      resourceName: 'nvme-shared',
+      message: 'vSphere datastore nvme-shared usage at 92%',
+      metadata: { resourceType: 'vmware-datastore', platformType: 'vmware-vsphere' },
+      href: '/vmware/storage?resource=datastore%3Avc-1%3Ads-10',
       platformType: 'vmware-vsphere',
     },
     {
@@ -366,12 +473,76 @@ describe('Pulse system-alert overview scope', () => {
       platformType: 'agent',
     },
     {
-      name: 'a TrueNAS pool metric alert to TrueNAS',
+      name: 'an agent disk alert to Machines instead of falling through to Proxmox',
+      resourceId: 'agent:host-12/disk:/var',
+      resourceType: 'agent-disk',
+      message: 'Disk usage at 93%',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'an agent RAID/Unraid storage alert to Machines',
+      resourceId: 'agent:host-12/raid:md0',
+      resourceType: 'agent-storage',
+      message: 'RAID array degraded',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'an agent custom sensor alert to Machines',
+      resourceId: 'agent:host-12/sensor:temp1',
+      resourceType: 'agent-sensor',
+      message: 'Sensor temperature high',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'a TrueNAS pool metric alert to TrueNAS Storage',
       resourceId: 'truenas-1:pool:tank',
       resourceType: 'truenas-pool',
       message: 'Usage at 92%',
-      href: '/truenas/overview',
+      href: '/truenas/storage',
       platformType: 'truenas',
+    },
+    {
+      name: 'a PBS server alert to Proxmox Backups',
+      resourceId: 'pbs-main',
+      resourceType: 'pbs',
+      message: 'PBS server pbs-main is offline',
+      href: '/proxmox/backups',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a PMG gateway alert to Proxmox Mail',
+      resourceId: 'pmg-eu',
+      resourceType: 'pmg',
+      message: 'PMG queue age exceeded',
+      href: '/proxmox/mail',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Ceph cluster alert to Proxmox Ceph',
+      resourceId: 'ceph-cluster-1',
+      resourceType: 'ceph',
+      message: 'Ceph cluster degraded',
+      href: '/proxmox/ceph',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Proxmox physical disk alert to Proxmox Storage Disks',
+      resourceId: 'pve1/disk:nvme0n1',
+      resourceType: 'proxmox-disk',
+      message: 'SSD wearout below 10%',
+      href: '/proxmox/storage?tab=disks',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Docker Swarm service alert to Docker Swarm',
+      resourceId: 'docker:swarm-1/service:api',
+      resourceType: 'docker-service',
+      message: 'Docker service unhealthy',
+      href: '/docker/swarm',
+      platformType: 'docker',
     },
     {
       // Guest ids embed the cluster and node names the user chose.
@@ -679,6 +850,71 @@ describe('Pulse system-alert overview scope', () => {
       expect(timeline).toHaveAttribute('type', 'button');
       expect(timeline.className).toContain('min-h-11');
       expect(timeline.className).toContain('focus-visible:ring-2');
+    });
+
+    it('renders semantic <time> for start/snooze timestamps and omits Go zero-time metadata', () => {
+      const zeroStartAlert = makeSystemAlert('cpu', {
+        id: 'resource-cpu-zero-start',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        startTime: '0001-01-01T00:00:00Z',
+        metadata: { resourceType: 'vm' },
+      });
+      const { container } = render(() => (
+        <AlertOverviewAlertCard
+          alert={zeroStartAlert}
+          state={state}
+          timelineState={timelineState}
+        />
+      ));
+      const zeroTimeEl = container.querySelector('time');
+      expect(zeroTimeEl).not.toBeNull();
+      expect(zeroTimeEl).not.toHaveAttribute('datetime');
+      expect(zeroTimeEl).not.toHaveAttribute('title');
+      expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+
+      cleanup();
+
+      const futureExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+      const validSnoozeAlert = makeSystemAlert('cpu', {
+        id: 'resource-cpu-valid-snooze',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        startTime: '2026-12-06T12:00:00Z',
+        metadata: { resourceType: 'vm' },
+        operationalRecord: {
+          id: 'op-cpu-valid-snooze',
+          canonicalSpecId: 'spec-cpu',
+          subjectResourceId: 'vm-101',
+          state: 'suppressed',
+          severity: 'warning',
+          firstObservedAt: '2026-12-06T12:00:00Z',
+          lastObservedAt: '2026-12-06T12:05:00Z',
+          stateChangedAt: '2026-12-06T12:05:00Z',
+          evidenceIds: [],
+          causeKey: 'cpu',
+          relatedResourceIds: [],
+          suppression: {
+            at: '2026-12-06T12:05:00Z',
+            by: 'admin',
+            reason: 'maintenance',
+            expiresAt: futureExpiry,
+          },
+        },
+      });
+      const validResult = render(() => (
+        <AlertOverviewAlertCard
+          alert={validSnoozeAlert}
+          state={state}
+          timelineState={timelineState}
+        />
+      ));
+      expect(
+        validResult.container.querySelector('time[datetime="2026-12-06T12:00:00Z"]'),
+      ).not.toBeNull();
+      expect(
+        validResult.container.querySelector(`time[datetime="${futureExpiry}"]`),
+      ).toHaveTextContent(/Snoozed until/);
     });
   });
 });

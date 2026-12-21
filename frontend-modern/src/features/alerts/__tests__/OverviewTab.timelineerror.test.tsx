@@ -76,8 +76,13 @@ describe('OverviewTab incident timeline error state', () => {
 
     // Click the Timeline button to expand
     fireEvent.click(screen.getByText('More'));
-    const timelineBtn = screen.getByText('Timeline');
+    const timelineBtn = screen.getByRole('button', { name: 'Timeline' });
+    expect(timelineBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(timelineBtn);
+    expect(screen.getByRole('button', { name: 'Hide Timeline' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
 
     // Wait for the error state to appear
     await waitFor(() => {

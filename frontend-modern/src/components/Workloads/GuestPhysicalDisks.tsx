@@ -21,15 +21,20 @@ import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import {
   extractPhysicalDiskPresentationData,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskInlineStaleLabel,
+  getPhysicalDiskStaleAge,
   getPhysicalDiskStaleDetail,
+  isPhysicalDiskFreshnessVerdictLabel,
 } from '@/features/storageBackups/diskPresentation';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
+import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from './guestDrawerModel';
 
@@ -75,8 +80,21 @@ const GuestPhysicalDiskRow: Component<{
       detectionEnabled(),
       props.reportingAgentId,
     );
-  const health = () => getPhysicalDiskHealthStatus(data());
-  const temperature = () => getPhysicalDiskTemperaturePresentation(data());
+  const isStale = createMemo(() => data().freshness === 'stale');
+  const staleClock = createMemo(() => (isStale() ? useRelativeTimeNow() : null));
+  const staleAge = createMemo(() =>
+    isStale() ? getPhysicalDiskStaleAge(data(), staleClock()?.()) : null,
+  );
+  const staleDetail = createMemo(() =>
+    isStale() ? getPhysicalDiskStaleDetail(data(), staleClock()?.()) : '',
+  );
+  const health = () => getPhysicalDiskHealthStatus(data(), staleClock()?.());
+  const temperature = () => {
+    const current = data();
+    return getPhysicalDiskTemperaturePresentation(
+      isStale() ? { ...current, freshnessReason: staleDetail() } : current,
+    );
+  };
   const label = () => data().model || data().devPath || props.disk.name;
 
   return (
@@ -91,15 +109,21 @@ const GuestPhysicalDiskRow: Component<{
           <span class="font-mono text-muted">{data().devPath}</span>
         </Show>
         <span class={health().tone} title={health().summary}>
-          {health().label}
+          {isStale() && isPhysicalDiskFreshnessVerdictLabel(health().label)
+            ? formatStorageStaleLabel(health().label, staleAge())
+            : health().label}
         </span>
-        <Show when={data().freshness === 'stale' && health().label !== 'Stale'}>
+        <Show
+          when={
+            data().freshness === 'stale' && !isPhysicalDiskFreshnessVerdictLabel(health().label)
+          }
+        >
           <span
             class="font-medium text-amber-800 dark:text-amber-300"
-            title={getPhysicalDiskStaleDetail(data())}
+            title={staleDetail()}
             data-disk-stale-cue
           >
-            Stale data
+            {formatStorageStaleLabel(getPhysicalDiskInlineStaleLabel(data()), staleAge())}
           </span>
         </Show>
         <Show when={temperature()}>

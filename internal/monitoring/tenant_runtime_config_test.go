@@ -85,6 +85,7 @@ func TestLoadTenantRuntimeConfigUsesScopedResourcesAndPreservesInstanceSettings(
 }
 
 func TestLoadTenantRuntimeConfigEmptyInventoryDoesNotInheritCredentials(t *testing.T) {
+	t.Parallel()
 	p := config.NewConfigPersistence(t.TempDir())
 	base := &config.Config{PVEInstances: []config.PVEInstance{{Name: "default"}}, APITokens: []config.APITokenRecord{{ID: "default", Hash: "synthetic-hash"}}, APIToken: "synthetic-hash"}
 	cfg, err := loadTenantRuntimeConfig(base, p)

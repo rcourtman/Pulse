@@ -16,6 +16,7 @@ import (
 )
 
 func TestCollectorLifecycleCommandReducesAuthorityWithFileBearer(t *testing.T) {
+	t.Parallel()
 	const bearer = "file-only-collector-bearer"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost || request.URL.Path != "/api/agents/collector/reduce-authority" {
@@ -45,6 +46,7 @@ func TestCollectorLifecycleCommandReducesAuthorityWithFileBearer(t *testing.T) {
 }
 
 func TestCollectorLifecycleCommandRejectsBearerArgument(t *testing.T) {
+	t.Parallel()
 	const bearer = "must-not-enter-argv"
 	var stdout, stderr bytes.Buffer
 	err := runCollectorLifecycleCommand(context.Background(), collectorReduceAuthorityCommand, []string{
@@ -59,6 +61,7 @@ func TestCollectorLifecycleCommandRejectsBearerArgument(t *testing.T) {
 }
 
 func TestCollectorLifecycleCommandPrintsAuthoritativeLastSeen(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"success":true,"agent":{"id":"agent-1","hostname":"host.local","lastSeen":"2026-08-30T12:00:01.123456789Z"}}`))
@@ -81,6 +84,7 @@ func TestCollectorLifecycleCommandPrintsAuthoritativeLastSeen(t *testing.T) {
 }
 
 func TestCollectorLifecycleCommandSafelyReadsAgentIdentity(t *testing.T) {
+	t.Parallel()
 	identityFile := writeCollectorLifecycleToken(t, "agent-file-bound")
 	var stdout, stderr bytes.Buffer
 	err := runCollectorLifecycleCommand(context.Background(), collectorReadAgentIDCommand, []string{
@@ -96,6 +100,7 @@ func TestCollectorLifecycleCommandSafelyReadsAgentIdentity(t *testing.T) {
 }
 
 func TestCollectorLifecycleCommandSafelyReadsCollectorToken(t *testing.T) {
+	t.Parallel()
 	tokenFile := writeCollectorLifecycleToken(t, "collector-file-bound")
 	var stdout, stderr bytes.Buffer
 	err := runCollectorLifecycleCommand(context.Background(), collectorReadTokenCommand, []string{
@@ -111,6 +116,7 @@ func TestCollectorLifecycleCommandSafelyReadsCollectorToken(t *testing.T) {
 }
 
 func TestCollectorLifecycleCommandDownloadsInstallerThroughPublicTransport(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/install.sh" || request.Header.Get("Authorization") != "" {
 			t.Errorf("request path=%q authorization=%q", request.URL.Path, request.Header.Get("Authorization"))
@@ -143,6 +149,7 @@ func TestCollectorLifecycleCommandDownloadsInstallerThroughPublicTransport(t *te
 }
 
 func TestCollectorLifecycleCommandExitCodeDistinguishesRejectedCredential(t *testing.T) {
+	t.Parallel()
 	if got := collectorLifecycleExitCode(nil); got != 0 {
 		t.Fatalf("nil exit code = %d", got)
 	}

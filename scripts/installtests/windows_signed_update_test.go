@@ -181,6 +181,7 @@ func signedWindowsResult(refusal string, report host.AgentInfo) bool {
 // service. Its actual auto-updater receives exact Linux production responses
 // through a TLS-only transport shim, then SCM must run the replacement itself.
 func TestWindowsSignedAutomaticUpdate(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_WINDOWS_SIGNED_UPDATE") != "1" {
 		t.Skip("dedicated native Windows hosted fixture required")
 	}
@@ -376,9 +377,13 @@ for ($i=0; $i -lt 30; $i++) {
 					t.Fatal("refused update left replacement/provenance state")
 				}
 			}
-			staging, err := filepath.Glob(filepath.Join(root, "pulse-agent-*.tmp"))
-			if err != nil || len(staging) != 0 {
-				t.Fatal("refused update did not clean its staged download")
+			// Current agents stage pulse-agent-*.exe on Windows; older agents
+			// staged pulse-agent-*.tmp. Neither pattern matches pulse-agent.exe.
+			for _, pattern := range []string{"pulse-agent-*.exe", "pulse-agent-*.tmp"} {
+				staging, err := filepath.Glob(filepath.Join(root, pattern))
+				if err != nil || len(staging) != 0 {
+					t.Fatal("refused update did not clean its staged download")
+				}
 			}
 		}
 		for path, original := range saved {

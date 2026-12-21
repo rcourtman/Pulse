@@ -14,6 +14,7 @@ import (
 // Sys.Audit on it. So an empty window is "nothing happened" only when the
 // audit permission is confirmed, the request was not cut off, and it worked.
 func TestGetGuestTasksSaysWhetherTheWindowIsTheWholeOfIt(t *testing.T) {
+	t.Parallel()
 	stop := `{"upid":"UPID:member:1","node":"member","type":"vzstop","id":"110","user":"root@pam","starttime":1700000100,"endtime":1700000102,"status":"OK"}`
 	other := `{"upid":"UPID:member:2","node":"member","type":"vzstop","id":"111","user":"root@pam","starttime":1700000100,"endtime":1700000102,"status":"OK"}`
 	full := make([]string, 0, guestTaskPageLimit)
@@ -75,6 +76,7 @@ func TestGetGuestTasksSaysWhetherTheWindowIsTheWholeOfIt(t *testing.T) {
 }
 
 func TestGetGuestTasksNeedsANodeAndAGuest(t *testing.T) {
+	t.Parallel()
 	client := backupTestClient(t, "http://127.0.0.1:1")
 	for _, tc := range []struct {
 		node string

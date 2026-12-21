@@ -9,7 +9,7 @@ import type { WorkloadWebLinkDrafts, WorkloadWebLinksSource } from './workloadWe
 // WorkloadsSurface chunk and do no work while the editor is closed.
 const WorkloadWebLinksDialog = lazy(() => import('./WorkloadWebLinksDialog'));
 
-export interface WorkloadWebLinksActionProps {
+interface WorkloadWebLinksActionProps {
   source: WorkloadWebLinksSource;
 }
 
@@ -39,7 +39,7 @@ export const WorkloadWebLinksAction: Component<WorkloadWebLinksActionProps> = (p
         <Link2Icon class="h-3.5 w-3.5" aria-hidden="true" />
         Edit links
         <Show when={Object.keys(drafts()).length > 0}>
-          <span class="text-amber-600 dark:text-amber-400">(unsaved)</span>
+          <span class="text-amber-700 dark:text-amber-300">(unsaved)</span>
         </Show>
       </button>
       <Show when={open()}>

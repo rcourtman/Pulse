@@ -2,7 +2,12 @@ import { layoutServiceDiagram } from './infrastructureMapDiagram';
 import type { MapDensity, MapLayoutMode, MapScene } from './infrastructureMapLayout';
 import { formatMapTotalLabel, type InfrastructureMapModel } from './infrastructureMapModel';
 import { MAP_PALETTES, renderMapSceneToSvg, type MapPalette } from './infrastructureMapRender';
-import { buildServiceDiagram, DIAGRAM_MAX_TILES_PER_GROUP } from './infrastructureMapServices';
+import {
+  buildServiceDiagram,
+  countDiagramResources,
+  DIAGRAM_MAX_TILES_PER_GROUP,
+  type ServiceDiagramFilter,
+} from './infrastructureMapServices';
 
 /**
  * The shareable image: the same model the page draws, laid out at a poster
@@ -20,11 +25,14 @@ const EXPORT_SCALE = 2;
 // image is still saved, as the SVG it was drawn from.
 const MAX_CANVAS_SIDE = 16000;
 
-export interface MapExportOptions {
+interface MapExportOptions {
   title: string;
   density: MapDensity;
   palette: MapPalette;
   layoutMode?: MapLayoutMode;
+  filter?: ServiceDiagramFilter;
+  visibleCollectionErrorCount?: number;
+  visibleStaleCount?: number;
   now?: Date;
 }
 
@@ -43,26 +51,75 @@ export const resolveMapPalette = (palette: MapPalette, dark: boolean): MapPalett
   const style = getComputedStyle(document.documentElement);
   const resolved = { ...fallback };
   for (const key of Object.keys(palette) as Array<keyof MapPalette>) {
-    const name = /^var\((--[\w-]+)\)$/.exec(palette[key])?.[1];
-    const value = name ? style.getPropertyValue(name).trim() : '';
-    if (value) resolved[key] = value;
+    let candidate = palette[key].trim();
+    for (let depth = 0; depth < 4; depth += 1) {
+      const match = /^var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)$/.exec(candidate);
+      if (!match) break;
+      const next = style.getPropertyValue(match[1]).trim();
+      candidate = next || (match[2]?.trim() ?? '');
+      if (!candidate) break;
+    }
+    if (candidate && !candidate.includes('var(')) resolved[key] = candidate;
   }
   return resolved;
+};
+
+const resolveExportDate = (now?: Date): string => {
+  const candidate = now && Number.isFinite(now.getTime()) ? now : new Date();
+  return candidate.toISOString().slice(0, 10);
 };
 
 export function buildMapExportSvg(
   model: InfrastructureMapModel,
   options: MapExportOptions,
 ): { svg: string; width: number; height: number } {
-  const date = (options.now ?? new Date()).toISOString().slice(0, 10);
+  const date = resolveExportDate(options.now);
   const diagram = buildServiceDiagram(model, {
     maxTilesPerGroup: resolveDiagramTileLimit(options.density),
+    ...(options.filter ? { filter: options.filter } : {}),
   });
+  // The picture can travel without the page. Never include raw search
+  // strings, resource identifiers or network names in its scope.
+  const filters = [
+    options.filter?.attentionOnly && 'Critical & warning',
+    options.filter?.activeTrafficOnly && 'Active traffic',
+    options.filter?.networkId && 'Network filter',
+    options.filter?.query?.trim() && 'Search results',
+  ].filter(Boolean);
+  const latest = model.latestSampleAtMs && new Date(model.latestSampleAtMs);
+  const facts = [
+    model.liveSamplesExpired
+      ? options.visibleCollectionErrorCount
+        ? 'Collections failed and readings are stale'
+        : 'Stale readings'
+      : options.visibleCollectionErrorCount && options.visibleStaleCount
+        ? 'Some collections failed and other readings are stale'
+        : options.visibleCollectionErrorCount
+          ? 'Some collections failed'
+          : options.visibleStaleCount
+            ? 'Some readings are stale'
+            : '',
+    latest && Number.isFinite(latest.getTime())
+      ? 'Latest sample ' + latest.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+      : '',
+  ].filter(Boolean);
+  if (filters.length) {
+    const total = countDiagramResources(buildServiceDiagram(model));
+    const shown = Math.min(countDiagramResources(diagram), total);
+    facts.push(
+      'Filtered (' + filters.join(', ') + ')',
+      'Showing ' + shown.toLocaleString() + ' of ' + total.toLocaleString() + ' resources',
+    );
+  } else {
+    facts.push(
+      ...model.totals.map(
+        (total) => `${total.count.toLocaleString()} ${formatMapTotalLabel(total)}`,
+      ),
+    );
+  }
   const header = {
     title: options.title,
-    facts: model.totals.map(
-      (total) => `${total.count.toLocaleString()} ${formatMapTotalLabel(total)}`,
-    ),
+    facts,
     footer: `Drawn by Pulse · ${date}`,
     ...(diagram.hasLinkSpeeds ? { showLinkSpeedKey: true } : {}),
   };
@@ -128,7 +185,7 @@ const svgToPngBlob = (svg: string, width: number, height: number): Promise<Blob>
     image.src = url;
   });
 
-export type MapExportFormat = 'png' | 'svg';
+type MapExportFormat = 'png' | 'svg';
 
 /** Saves the map as an image and reports which format was written. */
 export async function downloadMapImage(
@@ -136,7 +193,7 @@ export async function downloadMapImage(
   options: MapExportOptions,
 ): Promise<MapExportFormat> {
   const { svg, width, height } = buildMapExportSvg(model, options);
-  const date = (options.now ?? new Date()).toISOString().slice(0, 10);
+  const date = resolveExportDate(options.now);
   const basename = `pulse-map-${date}`;
   const fits = width * EXPORT_SCALE <= MAX_CANVAS_SIDE && height * EXPORT_SCALE <= MAX_CANVAS_SIDE;
   if (fits) {

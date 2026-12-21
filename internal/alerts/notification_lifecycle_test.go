@@ -12,6 +12,7 @@ import (
 )
 
 func TestNotificationOccurrenceLifecycleRequiresPositiveAuthority(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	m := &Manager{activeAlerts: map[string]*Alert{"key": {ID: "same-id", StartTime: start}}}
 	if state := m.NotificationOccurrenceLifecycle("same-id", start); state.State != NotificationOccurrenceActive {
@@ -30,6 +31,7 @@ func TestNotificationOccurrenceLifecycleRequiresPositiveAuthority(t *testing.T) 
 }
 
 func TestNotificationOccurrenceLifecycleDoesNotOwnPatrolFindings(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir(), WithDurableAlertStore())
 	t.Cleanup(m.Stop)
 	state := m.NotificationOccurrenceLifecycle(PatrolFindingNotificationIDPrefix+"fixture", time.Now())
@@ -39,6 +41,7 @@ func TestNotificationOccurrenceLifecycleDoesNotOwnPatrolFindings(t *testing.T) {
 }
 
 func TestNotificationOccurrenceLifecycleHealthyHistoryAndRefire(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	m.activeStateAuthoritative.Store(true)
 	m.eventHistoryAuthoritative.Store(true)
@@ -86,6 +89,7 @@ func TestNotificationOccurrenceLifecycleHealthyHistoryAndRefire(t *testing.T) {
 }
 
 func TestNotificationOccurrenceLifecycleMalformedSnapshotAndClosedStore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := NewManagerWithDataDir(dir)
 	t.Cleanup(m.Stop)
@@ -132,6 +136,7 @@ func TestNotificationOccurrenceLifecycleMalformedSnapshotAndClosedStore(t *testi
 }
 
 func TestNotificationOccurrenceLifecycleCurrentAbsenceDoesNotResolveHistory(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	m.activeStateAuthoritative.Store(true)
 	m.eventHistoryAuthoritative.Store(false)

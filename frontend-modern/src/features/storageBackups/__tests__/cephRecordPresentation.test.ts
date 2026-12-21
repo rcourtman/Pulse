@@ -261,7 +261,37 @@ describe('cephRecordPresentation', () => {
       id: 'mount-fresh',
       health: 'warning',
       freshness: 'stale',
+      freshnessWarning: 'stale',
       freshnessError: 'Ceph poll timed out',
+    });
+  });
+
+  it('preserves collection failure warning precedence when folding a failed Ceph pool onto a stale mount', () => {
+    const failedPool = makeRecord({
+      id: 'pool-failed',
+      name: 'vm-pool',
+      health: 'warning',
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'Ceph API returned 403',
+      details: { type: 'ceph', node: 'cluster', status: 'online' },
+    });
+    const staleMount = makeRecord({
+      id: 'mount-stale',
+      name: 'fast-rbd',
+      health: 'warning',
+      freshness: 'stale',
+      freshnessWarning: 'stale',
+      freshnessError: 'No report for 15m',
+      details: { type: 'rbd', node: 'shared', pool: 'vm-pool', status: 'online' },
+    });
+
+    const [survivor] = consolidateCephClusterPoolRecords([failedPool, staleMount]);
+    expect(survivor).toMatchObject({
+      id: 'mount-stale',
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'Ceph API returned 403',
     });
   });
 });

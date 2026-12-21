@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 )
 
 func TestAvailabilityHandlersCRUDPersistsTargets(t *testing.T) {
@@ -340,11 +339,7 @@ func TestAvailabilityHandlersRedactAndPreserveHTTPContractSecrets(t *testing.T) 
 }
 
 func TestAvailabilityHandlersListReturnsMockTargetsInMockMode(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	handler := NewAvailabilityHandlers(
 		func(context.Context) *config.ConfigPersistence {
@@ -403,11 +398,7 @@ func TestAvailabilityHandlersListReturnsMockTargetsInMockMode(t *testing.T) {
 }
 
 func TestAvailabilityHandlersTestSavedMockTargetUsesSyntheticStatus(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	handler := NewAvailabilityHandlers(nil, nil, nil)
 

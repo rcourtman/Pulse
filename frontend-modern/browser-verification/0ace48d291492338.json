@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "0058113bef2ac7618e2a86761d5848ee47890050",
+  "verified_at": "2026-12-20T11:26:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "979d09576cdb03b2a1686aa1a47453f7940649fe36a2e0f241cccd90f80fd164",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "405ee05442e2ffabb8aeabad9d0362601b33f6132841d15c5670937f58f5a77e"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (0058113bef) and after production bundles verified in Chromium 141.0.7390.37 via pulse-worker-browser with 0 page errors, 0 console errors, and 0px horizontal overflow across 1440x900 desktop and 390x844 phone in light and dark themes",
+    "Collapsed Delivery rehearsal panel with a completed rehearsal containing 3 failed destinations: red Last rehearsal: 3 failed badge renders beside Rehearse alert delivery, and phone summary touch height increased from 20px to 48px (44px expanded)",
+    "Expanded Delivery rehearsal report across 5 destinations (active failing Discord Ops webhook, disabled suppressed ntfy Backup webhook, removed failing Old PagerDuty webhook, disabled failing Email, active passing Apprise): Alert delivery and Recovery delivery summary lines render cleanly, inline Not retried and plain-language failure categories render on failing rows, Disabled and Removed badges render truthfully, and Open settings appears on active/disabled failing or suppressed destinations (44px tap height on phone) while omitted on Removed and healthy Passed destinations",
+    "Expanded Delivery details for Discord Ops on desktop light and phone dark: actionable failure-cause guidance renders beside Attempts and provider diagnostics without repeating the surfaced failure category label"
+  ],
+  "interactions": [
+    "Expanded Rehearse alert delivery disclosure and confirmed collapsed failure badge clears once opened while Recovery delivery summary and destination diagnostics render",
+    "Clicked Open settings for Discord Ops and verified scroll and keyboard focus landed on [data-webhook-id=wh-discord]",
+    "Expanded Delivery details on Discord Ops at both 1440x900 desktop light and 390x844 phone dark and confirmed actionable rejected-payload recovery guidance is visible"
+  ]
+}

@@ -105,7 +105,7 @@ export const formatAvailabilityPercent = (value: number): string =>
 const MIN_UPTIME_COVERAGE_PERCENT = 90;
 const MIN_DETERMINATE_SHARE = 0.9;
 
-export type AvailabilityUptimeVerdict =
+type AvailabilityUptimeVerdict =
   | { kind: 'ok'; percent: number }
   | { kind: 'thin'; observedMinutes: number }
   | { kind: 'inconclusive' };

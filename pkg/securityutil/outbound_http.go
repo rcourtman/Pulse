@@ -19,6 +19,20 @@ type RestrictedOutboundHTTPOptions struct {
 	AllowedSchemes  []string
 	AllowPrivateIPs bool
 	AllowLoopback   bool
+	// TreatSpecialUseAsPrivate holds the IsSpecialUseInternalIP ranges
+	// (100.64.0.0/10 shared address space, 192.0.0.0/24, 198.18.0.0/15 and
+	// the rest) to the private-address rule, so they are refused unless
+	// AllowPrivateIPs is set. net.IP.IsPrivate covers only RFC 1918 and
+	// fc00::/7. Set it where "no private addresses" must mean no network
+	// that is not public, such as Pulse Cloud tenant destinations.
+	TreatSpecialUseAsPrivate bool
+	// LocalAddressOrigins lets requests to these exact https origins use
+	// loopback and link-local unicast addresses, for an operator whose
+	// trusted service shares the host with Pulse. Build it only with
+	// ParseLocalAddressOrigins. Cloud metadata and credential endpoints stay
+	// refused, every other rule still applies, and other origins (including
+	// the same host over http or on another port) keep the default refusal.
+	LocalAddressOrigins LocalAddressOriginSet
 	// ResponseHeaderTimeout bounds the wait for response headers without
 	// imposing an overall deadline on a streaming response body.
 	ResponseHeaderTimeout time.Duration
@@ -48,17 +62,99 @@ func isAllowedOutboundScheme(scheme string, allowed []string) bool {
 	return false
 }
 
+// neverAllowedOutboundNetworks are cloud instance metadata, credential and
+// platform service addresses. No option relaxes them, and they are checked
+// ahead of every allow flag: several sit inside ranges a caller may permit
+// (the IPv6 ones are in fc00::/7, so AllowPrivateIPs would otherwise pass
+// them), and the link-local ones must not depend on the link-local rule.
+var neverAllowedOutboundNetworks = mustParseOutboundNetworks(
+	"169.254.169.254",  // AWS, Azure, GCP, OpenStack and others: instance metadata
+	"169.254.169.0/24", // AWS DNS (.253), time sync (.123) and neighbouring platform services
+	"169.254.170.0/24", // AWS ECS task credentials (.2) and EKS Pod Identity (.23)
+	"fd00:ec2::/64",    // AWS over IPv6: metadata (::254), DNS, time sync, EKS Pod Identity (::23)
+	"fd20:ce::254",     // GCP metadata server over IPv6
+	"100.100.100.200",  // Alibaba Cloud instance metadata
+	"192.0.0.192",      // Oracle Cloud instance metadata
+	"168.63.129.16",    // Azure WireServer (guest agent configuration and host platform)
+)
+
+// mustParseOutboundNetworks accepts CIDRs and single addresses.
+func mustParseOutboundNetworks(entries ...string) []*net.IPNet {
+	networks := make([]*net.IPNet, 0, len(entries))
+	for _, entry := range entries {
+		if ip := net.ParseIP(entry); ip != nil {
+			bits := 8 * net.IPv6len
+			if v4 := ip.To4(); v4 != nil {
+				ip, bits = v4, 8*net.IPv4len
+			}
+			networks = append(networks, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, network, err := net.ParseCIDR(entry)
+		if err != nil {
+			panic(fmt.Sprintf("invalid outbound policy network %q: %v", entry, err))
+		}
+		networks = append(networks, network)
+	}
+	return networks
+}
+
+func isNeverAllowedOutboundIP(ip net.IP) bool {
+	for _, network := range neverAllowedOutboundNetworks {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsCloudMetadataIP reports whether ip is a cloud instance metadata,
+// credential or platform service address, or an IPv6 transition address
+// (NAT64, 6to4, Teredo and friends) that embeds one. It is the same floor the
+// restricted outbound policy applies ahead of every allow flag, for guards
+// that keep their own allow lists: no operator allowlist may admit these.
+func IsCloudMetadataIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if isNeverAllowedOutboundIP(ip) {
+		return true
+	}
+	for _, embedded := range EmbeddedIPv4Candidates(ip) {
+		if isNeverAllowedOutboundIP(embedded) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsCloudMetadataHostname reports the names that reach a cloud metadata
+// service through the platform resolver, in any letter case and with or
+// without the trailing dot of a fully qualified name.
+func IsCloudMetadataHostname(host string) bool {
+	return isMetadataServiceHostname(host)
+}
+
 func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
+	return validateOutboundIPFor(ip, opts, false)
+}
+
+// validateOutboundIPFor applies the policy to ip. localAddressOrigin reports
+// that the destination is one of opts.LocalAddressOrigins, which admits
+// loopback and link-local unicast addresses but nothing else.
+func validateOutboundIPFor(ip net.IP, opts RestrictedOutboundHTTPOptions, localAddressOrigin bool) error {
 	if ip == nil {
 		return fmt.Errorf("invalid IP address")
 	}
-	if ip.IsLoopback() && !opts.AllowLoopback {
-		return fmt.Errorf("loopback addresses are not allowed")
-	}
-	if ip.Equal(net.ParseIP("169.254.169.254")) {
+	// The common instance metadata address is named on its own as well as
+	// through the set, so the documented boundary stays readable here.
+	if ip.Equal(net.ParseIP("169.254.169.254")) || isNeverAllowedOutboundIP(ip) {
 		return fmt.Errorf("metadata service address is not allowed")
 	}
-	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+	if ip.IsLoopback() && !opts.AllowLoopback && !localAddressOrigin {
+		return fmt.Errorf("loopback addresses are not allowed")
+	}
+	if (ip.IsLinkLocalUnicast() && !localAddressOrigin) || ip.IsLinkLocalMulticast() {
 		return fmt.Errorf("link-local addresses are not allowed")
 	}
 	if ip.IsMulticast() {
@@ -70,15 +166,29 @@ func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 	if !opts.AllowPrivateIPs && ip.IsPrivate() {
 		return fmt.Errorf("private addresses are not allowed")
 	}
+	if !opts.AllowPrivateIPs && opts.TreatSpecialUseAsPrivate && IsSpecialUseInternalIP(ip) {
+		return fmt.Errorf("special-use internal addresses are not allowed")
+	}
 	// Every check above reads the literal address bytes, so an IPv6 transition
 	// address hides its real IPv4 destination from all of them. Hold the
 	// embedded destination to the same policy.
 	for _, embedded := range EmbeddedIPv4Candidates(ip) {
-		if err := validateOutboundIP(embedded, opts); err != nil {
+		if err := validateOutboundIPFor(embedded, opts, localAddressOrigin); err != nil {
 			return fmt.Errorf("IPv6 transition address embeds a blocked destination: %w", err)
 		}
 	}
 	return nil
+}
+
+// isMetadataServiceHostname reports the names that reach a cloud metadata
+// service through the platform resolver. A fully qualified name with its
+// trailing dot resolves the same way, so it is refused the same way.
+func isMetadataServiceHostname(host string) bool {
+	switch strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), ".")) {
+	case "metadata.google.internal", "metadata.goog":
+		return true
+	}
+	return false
 }
 
 func resolveOutboundIPAddrs(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions) ([]net.IPAddr, error) {
@@ -93,19 +203,21 @@ func resolveOutboundIPAddrs(ctx context.Context, host string, opts RestrictedOut
 // "localhost" can resolve to ::1 first while the service listens only on
 // 127.0.0.1, so pinning the first permitted IP alone turns an address-family
 // mismatch into a hard connection failure.
-func resolvePermittedOutboundIPs(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions) ([]net.IP, error) {
+//
+// localAddressOrigin reports that the caller matched the destination against
+// opts.LocalAddressOrigins; see validateOutboundIPFor.
+func resolvePermittedOutboundIPs(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions, localAddressOrigin bool) ([]net.IP, error) {
 	host = strings.TrimSpace(host)
 	if host == "" {
 		return nil, fmt.Errorf("URL hostname is required")
 	}
 
-	switch strings.ToLower(host) {
-	case "metadata.google.internal", "metadata.goog":
+	if isMetadataServiceHostname(host) {
 		return nil, fmt.Errorf("metadata service host is not allowed")
 	}
 
 	if ip := net.ParseIP(host); ip != nil {
-		if err := validateOutboundIP(ip, opts); err != nil {
+		if err := validateOutboundIPFor(ip, opts, localAddressOrigin); err != nil {
 			return nil, err
 		}
 		return []net.IP{ip}, nil
@@ -129,7 +241,7 @@ func resolvePermittedOutboundIPs(ctx context.Context, host string, opts Restrict
 	var permitted []net.IP
 	var blockedErr error
 	for _, addr := range addrs {
-		if err := validateOutboundIP(addr.IP, opts); err != nil {
+		if err := validateOutboundIPFor(addr.IP, opts, localAddressOrigin); err != nil {
 			blockedErr = err
 			continue
 		}
@@ -145,8 +257,10 @@ func resolvePermittedOutboundIPs(ctx context.Context, host string, opts Restrict
 	return nil, fmt.Errorf("hostname %s did not resolve", host)
 }
 
-func resolvePermittedOutboundIP(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions) (net.IP, error) {
-	ips, err := resolvePermittedOutboundIPs(ctx, host, opts)
+// resolvePermittedOutboundURLIP resolves u's host under the policy for u's
+// origin and returns the first permitted IP.
+func resolvePermittedOutboundURLIP(ctx context.Context, u *url.URL, opts RestrictedOutboundHTTPOptions) (net.IP, error) {
+	ips, err := resolvePermittedOutboundIPs(ctx, u.Hostname(), opts, opts.LocalAddressOrigins.allowsURL(u))
 	if err != nil {
 		return nil, err
 	}
@@ -171,8 +285,7 @@ func resolveValidatedOutboundIPs(ctx context.Context, host string, opts Restrict
 	if host == "" {
 		return nil, fmt.Errorf("hostname is required")
 	}
-	switch strings.ToLower(strings.TrimSuffix(host, ".")) {
-	case "metadata.google.internal", "metadata.goog":
+	if isMetadataServiceHostname(host) {
 		return nil, fmt.Errorf("metadata service host is not allowed")
 	}
 	if ip := net.ParseIP(host); ip != nil {
@@ -252,7 +365,7 @@ func ValidateOutboundFetchURL(ctx context.Context, raw string, opts RestrictedOu
 		return nil, fmt.Errorf("URL fragments are not allowed")
 	}
 
-	if _, err := resolvePermittedOutboundIP(ctx, parsed.Hostname(), opts); err != nil {
+	if _, err := resolvePermittedOutboundURLIP(ctx, parsed, opts); err != nil {
 		return nil, err
 	}
 
@@ -345,14 +458,49 @@ type restrictedRoundTripper struct {
 }
 
 func (r *restrictedRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	host := req.URL.Hostname()
-	if host == "" {
+	if req.URL.Hostname() == "" {
 		return nil, fmt.Errorf("URL hostname is required")
 	}
-	if _, err := resolvePermittedOutboundIP(req.Context(), host, r.opts); err != nil {
+	if _, err := resolvePermittedOutboundURLIP(req.Context(), req.URL, r.opts); err != nil {
 		return nil, err
 	}
-	return r.base.RoundTrip(req)
+	return r.base.RoundTrip(withLocalAddressOriginDecision(req, r.opts.LocalAddressOrigins))
+}
+
+// localAddressOriginDialKey carries the round tripper's origin decision to the
+// pinned dialer, which sees only host and port.
+type localAddressOriginDialKey struct{}
+
+// withLocalAddressOriginDecision records whether req's full URL (scheme, host
+// and port) is one of origins. Only a request that passed allowsURL carries a
+// non-empty marker; every other request carries an explicit empty one, so a
+// context inherited from an earlier request cannot relax a later dial.
+func withLocalAddressOriginDecision(req *http.Request, origins LocalAddressOriginSet) *http.Request {
+	if origins.Len() == 0 {
+		return req
+	}
+	marker := ""
+	if origins.allowsURL(req.URL) {
+		port := req.URL.Port()
+		if port == "" {
+			port = "443"
+		}
+		marker = localAddressOriginKey(req.URL.Hostname(), port)
+	}
+	return req.WithContext(context.WithValue(req.Context(), localAddressOriginDialKey{}, marker))
+}
+
+// dialAllowsLocalAddressOrigin reports whether a dial to host:port may use
+// loopback and link-local unicast addresses. It requires both that host:port
+// is one of origins and that the request being dialled for was itself matched
+// by scheme, host and port. Host and port alone are not enough: a plain-http
+// request to a trusted host:port must not reach a local address.
+func dialAllowsLocalAddressOrigin(ctx context.Context, origins LocalAddressOriginSet, host, port string) bool {
+	if !origins.allowsHostPort(host, port) {
+		return false
+	}
+	marker, _ := ctx.Value(localAddressOriginDialKey{}).(string)
+	return marker != "" && marker == localAddressOriginKey(host, port)
 }
 
 // NewRestrictedOutboundHTTPClient returns an HTTP client that validates redirects and pins direct outbound dials
@@ -365,7 +513,11 @@ func NewRestrictedOutboundHTTPClient(timeout time.Duration, opts RestrictedOutbo
 			return nil, fmt.Errorf("parse outbound address %q: %w", addr, err)
 		}
 
-		permittedIPs, err := resolvePermittedOutboundIPs(ctx, host, opts)
+		// The dialer sees only host and port, so it relaxes the local-address
+		// rules only when the round tripper matched this request's full
+		// origin (scheme included) and left that decision in the context.
+		// Dials through a proxy target the proxy's host:port and never match.
+		permittedIPs, err := resolvePermittedOutboundIPs(ctx, host, opts, dialAllowsLocalAddressOrigin(ctx, opts.LocalAddressOrigins, host, port))
 		if err != nil {
 			return nil, err
 		}

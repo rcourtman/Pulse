@@ -12,6 +12,8 @@ import (
 )
 
 func TestDockerContainerLifecycleWireCarriesFactsNotActionTruth(t *testing.T) {
+	t.Parallel()
+
 	typeOf := reflect.TypeOf(DockerContainerLifecycleResultPayload{})
 	for _, forbidden := range []string{"Success", "Verification", "Evidence", "EvidenceClass", "Compensation", "Independent"} {
 		if _, ok := typeOf.FieldByName(forbidden); ok {
@@ -30,6 +32,8 @@ func TestDockerContainerLifecycleWireCarriesFactsNotActionTruth(t *testing.T) {
 }
 
 func TestDockerAgentWireAndRuntimeDeclareNoLocalActionTruthModel(t *testing.T) {
+	t.Parallel()
+
 	paths := []string{"docker_lifecycle_codec.go", "../hostagent/docker_lifecycle.go"}
 	for _, path := range paths {
 		source, err := os.ReadFile(path)
@@ -45,6 +49,8 @@ func TestDockerAgentWireAndRuntimeDeclareNoLocalActionTruthModel(t *testing.T) {
 }
 
 func TestPendingDockerOperationBindsFullIdentityAndRejectsCrossTypeReuse(t *testing.T) {
+	t.Parallel()
+
 	server := NewServer(func(string, string, string) bool { return true })
 	identity := operationreceipt.Identity{AttemptID: "action.dispatch.1", ActionID: "action", OperationKind: DockerContainerOperationRestart, OperationVersion: DockerContainerLifecycleOperationVersion, RequestDigest: "sha256:" + strings.Repeat("a", 64), AgentID: "agent-1"}
 	key, err := server.claimPendingDockerOperation(identity, "0123456789ab")
@@ -105,6 +111,8 @@ func validDockerUpdateResult(t *testing.T, req DockerContainerUpdatePayload) Doc
 }
 
 func TestDockerContainerUpdatePayloadBindAndValidate(t *testing.T) {
+	t.Parallel()
+
 	payload := validDockerUpdatePayload(t)
 	if payload.Operation != DockerContainerOperationUpdate || payload.OperationVersion != DockerContainerUpdateOperationVersion {
 		t.Fatalf("bind did not stamp operation identity: %+v", payload)
@@ -130,6 +138,8 @@ func TestDockerContainerUpdatePayloadBindAndValidate(t *testing.T) {
 }
 
 func TestDockerContainerUpdateResultContract(t *testing.T) {
+	t.Parallel()
+
 	req := validDockerUpdatePayload(t)
 	result := validDockerUpdateResult(t, req)
 	if err := ValidateDockerContainerUpdateResultForRequest(req, result); err != nil {
@@ -160,6 +170,8 @@ func TestDockerContainerUpdateResultContract(t *testing.T) {
 }
 
 func TestDockerContainerUpdateWireCarriesFactsNotActionTruth(t *testing.T) {
+	t.Parallel()
+
 	typeOf := reflect.TypeOf(DockerContainerUpdateResultPayload{})
 	for _, forbidden := range []string{"Success", "Verification", "Evidence", "EvidenceClass", "Compensation", "Independent"} {
 		if _, ok := typeOf.FieldByName(forbidden); ok {
@@ -178,6 +190,8 @@ func TestDockerContainerUpdateWireCarriesFactsNotActionTruth(t *testing.T) {
 }
 
 func TestDockerContainerUpdateOperationQueryEnvelope(t *testing.T) {
+	t.Parallel()
+
 	req := validDockerUpdatePayload(t)
 	result := validDockerUpdateResult(t, req)
 	encoded, err := json.Marshal(result)

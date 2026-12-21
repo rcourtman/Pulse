@@ -81,7 +81,15 @@ export const consolidateCephClusterPoolRecords = (records: StorageRecord[]): Sto
     }
     if (pool.freshness === 'stale') {
       const existingStale = stalePoolBySiblingId.get(sibling.id);
-      if (!existingStale || (!existingStale.freshnessError && pool.freshnessError)) {
+      const poolIsCollectionFailure = pool.freshnessWarning === 'collection';
+      const existingIsCollectionFailure = existingStale?.freshnessWarning === 'collection';
+      if (
+        !existingStale ||
+        (poolIsCollectionFailure && !existingIsCollectionFailure) ||
+        (poolIsCollectionFailure === existingIsCollectionFailure &&
+          !existingStale.freshnessError &&
+          pool.freshnessError)
+      ) {
         stalePoolBySiblingId.set(sibling.id, pool);
       }
     }
@@ -95,6 +103,18 @@ export const consolidateCephClusterPoolRecords = (records: StorageRecord[]): Sto
       const pool = liftBySiblingId.get(record.id);
       if (!pool) return record;
       const stalePool = stalePoolBySiblingId.get(record.id);
+      const staleObservedAt = (() => {
+        const left =
+          record.freshness === 'stale' && typeof record.freshnessObservedAt === 'number'
+            ? record.freshnessObservedAt
+            : null;
+        const right =
+          stalePool && typeof stalePool.freshnessObservedAt === 'number'
+            ? stalePool.freshnessObservedAt
+            : null;
+        if (left !== null && right !== null) return Math.min(left, right);
+        return left ?? right;
+      })();
       const absorbed: StorageRecord = {
         ...record,
         absorbedAlertResourceIds: Array.from(
@@ -103,12 +123,25 @@ export const consolidateCephClusterPoolRecords = (records: StorageRecord[]): Sto
             ...(absorbedAlertIdsBySiblingId.get(record.id) ?? []),
           ]),
         ),
-        ...(stalePool && record.freshness !== 'stale'
+        ...(stalePool
           ? {
               freshness: 'stale' as const,
-              freshnessError: stalePool.freshnessError || record.freshnessError,
+              freshnessWarning:
+                record.freshnessWarning === 'collection' ||
+                stalePool.freshnessWarning === 'collection'
+                  ? ('collection' as const)
+                  : ('stale' as const),
+              freshnessError:
+                record.freshnessWarning === 'collection'
+                  ? record.freshnessError || stalePool.freshnessError
+                  : stalePool.freshnessWarning === 'collection'
+                    ? stalePool.freshnessError || record.freshnessError
+                    : record.freshnessError || stalePool.freshnessError,
+              freshnessObservedAt: staleObservedAt,
+              freshnessReportedAge: record.freshnessReportedAge || stalePool.freshnessReportedAge,
               health:
-                record.health === 'healthy' || record.health === 'unknown'
+                record.freshness !== 'stale' &&
+                (record.health === 'healthy' || record.health === 'unknown')
                   ? ('warning' as const)
                   : record.health,
             }

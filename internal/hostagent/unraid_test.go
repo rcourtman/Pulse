@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseUnraidStatusOutput(t *testing.T) {
+	t.Parallel()
 	output := `
 mdState=STARTED
 mdResyncAction=check
@@ -65,6 +66,7 @@ rdevStatus.2=DISK_DSBL
 }
 
 func TestParseUnraidStatusOutputStaleSyncAction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		output         string
@@ -132,6 +134,7 @@ mdResyncPos=500
 }
 
 func TestParseUnraidStatusOutputSkipsEmptyNoPresentSlots(t *testing.T) {
+	t.Parallel()
 	output := `
 mdState=STARTED
 mdNumDisabled=2
@@ -182,6 +185,7 @@ rdevId.29=ata-_
 }
 
 func TestParseUnraidStatusOutputPreservesExplicitMissingMember(t *testing.T) {
+	t.Parallel()
 	storage, err := parseUnraidStatusOutput(`
 mdState=STARTED
 mdNumMissing=1
@@ -204,6 +208,7 @@ rdevId.6=ata-_
 }
 
 func TestReconcileUnraidDiskCountsIgnoresNamedEmptySlots(t *testing.T) {
+	t.Parallel()
 	storage, err := parseUnraidStatusOutput(`
 mdState=STARTED
 mdNumProtected=0
@@ -241,6 +246,7 @@ rdevStatus.29=DISK_NP_DSBL
 }
 
 func TestParseUnraidDisksINIAddsNativeTopologyFields(t *testing.T) {
+	t.Parallel()
 	input := `
 ["disk1"]
 idx="1"
@@ -387,6 +393,7 @@ func TestCollectUnraidStorageUsesResolvedMdcmd(t *testing.T) {
 }
 
 func TestParseUnraidStatusArrayDiskCount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, field string
 		want        *int

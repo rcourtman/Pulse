@@ -53,6 +53,7 @@ func (p *failingReadinessProvider) ChatStream(context.Context, providers.ChatReq
 }
 
 func TestIssue1624ReadinessProbesPinRuntimeContextTemperatureAndPatrolIdleTimeout(t *testing.T) {
+	t.Parallel()
 	provider := &requestCapturingReadinessProvider{scriptedReadinessProvider: scriptedReadinessProvider{contextWindow: 32768}}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -86,6 +87,7 @@ func TestIssue1624ReadinessProbesPinRuntimeContextTemperatureAndPatrolIdleTimeou
 }
 
 func TestIssue1624ReadinessClampsRuntimeContextToTrainedWindow(t *testing.T) {
+	t.Parallel()
 	provider := &requestCapturingReadinessProvider{scriptedReadinessProvider: scriptedReadinessProvider{contextWindow: 12000}}
 	runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -101,6 +103,7 @@ func TestIssue1624ReadinessClampsRuntimeContextToTrainedWindow(t *testing.T) {
 }
 
 func TestIssue1624ReadinessSurfacesValidatorErrorsAndDoneReason(t *testing.T) {
+	t.Parallel()
 	provider := &cutOffReadinessProvider{}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -121,6 +124,7 @@ func TestIssue1624ReadinessSurfacesValidatorErrorsAndDoneReason(t *testing.T) {
 }
 
 func TestIssue1614ReadinessWrongProtocolDetailsNameEachScenario(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, wrongProtocol: true}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -137,6 +141,7 @@ func TestIssue1614ReadinessWrongProtocolDetailsNameEachScenario(t *testing.T) {
 }
 
 func TestIssue1614ReadinessProbeFailureKeepsSpecificDiagnosis(t *testing.T) {
+	t.Parallel()
 	provider := &failingReadinessProvider{err: errors.New("stream chunk timed out after 12s")}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -157,6 +162,7 @@ func TestIssue1614ReadinessProbeFailureKeepsSpecificDiagnosis(t *testing.T) {
 }
 
 func TestIssue1624ReadinessDetailsSurviveCacheCloneAndPersistence(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	cfg := readinessTestConfig()
 	service := NewService(persistence, nil)

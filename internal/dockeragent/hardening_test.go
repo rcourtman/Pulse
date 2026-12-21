@@ -105,6 +105,7 @@ func TestAnnotateDockerConnectionError(t *testing.T) {
 }
 
 func TestCollectCycleWatchdogFiresWhenNotStopped(t *testing.T) {
+	t.Parallel()
 	var out syncBuffer
 	logger := zerolog.New(&out)
 
@@ -129,6 +130,7 @@ func TestCollectCycleWatchdogFiresWhenNotStopped(t *testing.T) {
 }
 
 func TestCollectCycleWatchdogSilentWhenStopped(t *testing.T) {
+	t.Parallel()
 	var out syncBuffer
 	logger := zerolog.New(&out)
 

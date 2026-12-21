@@ -1,5 +1,6 @@
 import { For, Show, createMemo, type Component } from 'solid-js';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   compactDetailRows,
   compactDetailSections,
@@ -24,6 +25,15 @@ import {
   PlatformResponsiveTableLabel,
   PlatformTableNumberValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { formatBytes } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -33,7 +43,6 @@ import type {
   PMGMailStats,
   PMGNodeStatus,
   PMGQuarantineTotals,
-  PMGQueueStatus,
   PMGRelayDomain,
   PMGSpamBucket,
 } from '@/types/api';
@@ -59,9 +68,16 @@ async function fetchPMGInstance(id: string, signal?: AbortSignal): Promise<PMGIn
   return payload?.data?.[0] ?? null;
 }
 
-function classifyNode(node: PMGNodeStatus): { variant: StatusIndicatorVariant; label: string } {
+function classifyNode(
+  node: PMGNodeStatus,
+  isStale = false,
+): { variant: StatusIndicatorVariant; label: string } {
   const raw = (node.status ?? '').toLowerCase();
-  if (raw === 'online' || raw === 'ok') return { variant: 'success', label: 'Online' };
+  if (raw === 'online' || raw === 'ok') {
+    return isStale
+      ? { variant: 'muted', label: 'Last reported online' }
+      : { variant: 'success', label: 'Online' };
+  }
   if (raw === 'degraded' || raw === 'warning') return { variant: 'warning', label: 'Degraded' };
   if (raw === 'offline' || raw === 'down') return { variant: 'danger', label: 'Offline' };
   return { variant: 'muted', label: raw || '—' };
@@ -73,14 +89,6 @@ function formatAge(seconds: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
   return `${Math.floor(seconds / 86_400)}d`;
-}
-
-function queueCell(queue: PMGQueueStatus | undefined): { count: number; label: string } {
-  if (!queue) return { count: 0, label: '—' };
-  return {
-    count: queue.total,
-    label: `${queue.active}/${queue.deferred}/${queue.hold}/${queue.incoming}`,
-  };
 }
 
 const inOut = (inValue: number | undefined, outValue: number | undefined): string =>
@@ -152,37 +160,59 @@ function StackedBar(props: { segments: StackedSegment[]; ariaLabel: string; lege
   );
 }
 
-// SpamHistogram renders a small bar chart of count per spam-score
-// bucket. The bucket label (eg "0", "1-3", "10+") sits below each bar;
-// the count sits above on hover via title. Tones use the canonical
-// metric severity palette: 0 = clean = normal, mid-score = warning,
-// high-score = critical.
+// SpamHistogram renders a compact bar chart of count per spam-score bucket.
+// The bucket label (eg "0", "1-3", "10+") sits below each bar and its compact
+// count sits visibly above so touch and keyboard users do not depend on hover
+// tooltips. Tones use the canonical metric severity palette based on the
+// bucket's numeric floor: <=0 = clean = normal, >=5 = warning, >=10 = critical.
+export function classifySpamScoreTone(score: string): string {
+  const match = score.trim().match(/-?\d+(?:\.\d+)?/);
+  const numeric = match ? Number(match[0]) : Number.NaN;
+  if (Number.isFinite(numeric)) {
+    if (numeric <= 0) return 'bg-metric-normal-bg';
+    if (numeric >= 10) return 'bg-metric-critical-bg';
+    if (numeric >= 5) return 'bg-metric-warning-bg';
+    return 'bg-blue-500/60';
+  }
+  return 'bg-blue-500/60';
+}
+
+export function formatCompactSpamCount(count: number): string {
+  const safe = Math.max(0, Math.round(count));
+  if (safe < 1_000) return formatPlatformTableIntegerValue(safe);
+  if (safe < 10_000) return `${(safe / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  if (safe < 1_000_000) return `${Math.round(safe / 1_000)}k`;
+  return `${(safe / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
 function SpamHistogram(props: { buckets: PMGSpamBucket[] }) {
   const maxCount = createMemo(() => Math.max(0, ...props.buckets.map((b) => Math.max(0, b.count))));
   return (
-    <div class="flex h-20 items-end gap-1.5" role="img" aria-label="Spam score distribution">
+    <div class="flex h-24 items-end gap-1.5" role="img" aria-label="Spam score distribution">
       <For each={props.buckets}>
         {(bucket) => {
-          const heightPct = maxCount() > 0 ? (bucket.count / maxCount()) * 100 : 0;
-          const tone =
-            bucket.score === '0' || bucket.score.startsWith('0')
-              ? 'bg-metric-normal-bg'
-              : Number(bucket.score) >= 10 || bucket.score.includes('10')
-                ? 'bg-metric-critical-bg'
-                : Number(bucket.score) >= 5 || bucket.score.includes('5')
-                  ? 'bg-metric-warning-bg'
-                  : 'bg-blue-500/60';
+          const count = Math.max(0, bucket.count);
+          const heightPct = maxCount() > 0 ? (count / maxCount()) * 100 : 0;
+          const tone = classifySpamScoreTone(bucket.score);
+          const exactCount = formatPlatformTableIntegerValue(count);
           return (
             <div
               class="flex h-full min-w-[20px] flex-1 flex-col items-center justify-end gap-1"
               data-spam-histogram-bucket={bucket.score}
             >
-              <div class="flex w-full flex-1 items-end">
+              <span
+                class="shrink-0 text-[9px] leading-none font-medium text-base-content tabular-nums sm:text-[10px]"
+                data-spam-histogram-count={bucket.score}
+                title={`Score ${bucket.score}: ${exactCount}`}
+              >
+                {formatCompactSpamCount(count)}
+              </span>
+              <div class="flex min-h-0 w-full flex-1 items-end">
                 <div
                   class={`min-h-[2px] w-full rounded-xs ${tone}`}
                   style={{ height: `${Math.max(heightPct, 4)}%` }}
                   data-spam-histogram-bar={bucket.score}
-                  title={`Score ${bucket.score}: ${formatPlatformTableIntegerValue(bucket.count)}`}
+                  title={`Score ${bucket.score}: ${exactCount}`}
                 />
               </div>
               <span class="shrink-0 text-[10px] text-muted font-mono tabular-nums">
@@ -240,7 +270,7 @@ const relayDomainLabel = (domain: PMGRelayDomain): string => {
 
 // The mail-flow content cards: each figure is a detail row, and the two
 // pictures (inbound disposition, spam scores) sit under their card's rows.
-export const buildMailGatewayMailFlowSections = (instance: PMGInstance): DetailSection[] => {
+const buildMailGatewayMailFlowSections = (instance: PMGInstance): DetailSection[] => {
   const stats = instance.mailStats;
   const quarantine = instance.quarantine;
   const spamBuckets = instance.spamDistribution ?? [];
@@ -357,10 +387,97 @@ const readPmgExtendedMeta = (resource: Resource): PMGExtendedMeta | undefined =>
   return platformPmg;
 };
 
+const CONNECTED_PMG_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
+
+// Whether a gateway's PMG poll explicitly failed (API error, authentication
+// rejected) or merely went quiet. Each calls for a different response: a
+// failure points at the connection in Settings, silence at the network or
+// the gateway itself.
+type MailGatewayFreshnessKind = 'stale' | 'collection-error';
+
+interface MailGatewayStaleNotice {
+  kind: MailGatewayFreshnessKind;
+  connectionFailed?: true;
+  badge: string;
+  age: string | null;
+  detail: string;
+  error?: string;
+  lastReadingMs?: number;
+}
+
 // A passing availability check can keep the gateway online without updating
-// its mail readings. Use the PMG poll's own delivery state.
+// its mail readings. Use the PMG poll's own delivery state and backend health
+// staleness so collection errors and silent PMG polls never read as current,
+// while keeping initial pending discovery quiet.
+export const getMailGatewayStaleNotice = (
+  resource: Resource,
+  nowMs = getServerNow(),
+): MailGatewayStaleNotice | null => {
+  const explicitTopLevelStale = resource.sourceStatus?.pmg?.status === 'stale';
+  const entry = getResourceSourceStatus(resource, 'pmg');
+  const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  const error = asTrimmedString(entry?.error);
+  // The monitor publishes an offline PMG record with a new LastSeen on a
+  // connection failure. A recent source sighting here is not a mail reading.
+  const connectionHealth = asTrimmedString(readPmgExtendedMeta(resource)?.connectionHealth);
+  if (connectionHealth?.toLowerCase() === 'unhealthy') {
+    return {
+      kind: 'collection-error',
+      connectionFailed: true,
+      badge: 'Poll failed',
+      age: null,
+      detail: error ? `PMG API connection failed: ${error}` : 'PMG API connection failed',
+      ...(error ? { error } : {}),
+    };
+  }
+  if (!explicitTopLevelStale && CONNECTED_PMG_SOURCE_STATUSES.has(status)) return null;
+
+  if (!explicitTopLevelStale && status === 'pending' && !error) return null;
+
+  const healthStale = getResourceStaleness(resource);
+  const impairedSource =
+    explicitTopLevelStale ||
+    (Boolean(entry) && status !== 'pending' && status !== 'unknown' && status !== '');
+  const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedSourceFor(resource, 'pmg');
+  if (!impairedSource && !error && !staleFromHealth) return null;
+
+  const explicitFailure = ERROR_PMG_SOURCE_STATUS.test(status);
+  const kind: MailGatewayFreshnessKind =
+    explicitFailure ||
+    (Boolean(error) &&
+      !explicitTopLevelStale &&
+      (status === '' || status === 'unknown') &&
+      !healthStale)
+      ? 'collection-error'
+      : 'stale';
+
+  const lastReadingMs = getSourceLastReadingMs(resource, 'pmg');
+  const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
+  const ageSuffix = age ? ` (last report ${age} ago)` : '';
+  const prefix =
+    error && explicitFailure ? 'PMG collection error' : 'PMG has not updated this gateway recently';
+  const detail = error
+    ? `${prefix}: ${error}${ageSuffix}`
+    : status === 'unauthorized'
+      ? `PMG API authentication failed${ageSuffix}`
+      : explicitFailure
+        ? `PMG collection failed${ageSuffix}`
+        : age
+          ? `No PMG report for ${age}`
+          : prefix;
+  return {
+    kind,
+    badge: age ? `Readings stale · ${age}` : 'Readings stale',
+    age,
+    detail,
+    ...(error ? { error } : {}),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+  };
+};
+
 export const hasStaleMailGatewayReadings = (resource: Resource): boolean =>
-  resource.sourceStatus?.pmg?.status === 'stale';
+  Boolean(getMailGatewayStaleNotice(resource));
 
 const isBadMailGatewayConnection = (status: string): boolean =>
   status === 'degraded' || status === 'warning' || status === 'offline' || status === 'error';
@@ -406,9 +523,12 @@ export function describeMailGatewayDegradation(
     const parts: string[] = [];
     if (deferred > 0) parts.push(`${formatPlatformTableIntegerValue(deferred)} deferred`);
     if (hold > 0) parts.push(`${formatPlatformTableIntegerValue(hold)} on hold`);
+    const partial = rawNodes.some((node) => !node.queueStatus);
     const totalSuffix =
       totalQueued > 0 ? ` (${formatPlatformTableIntegerValue(totalQueued)} total queued)` : '';
-    reasons.push(`Mail queue backlog: ${parts.join(', ')}${totalSuffix}.`);
+    reasons.push(
+      `Mail queue backlog${partial ? ' on reporting nodes' : ''}: ${parts.join(', ')}${totalSuffix}.`,
+    );
   }
 
   if (impairedConnection && unhealthyNodes.length === 0) {
@@ -458,6 +578,7 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
   const degradationReasons = createMemo(() =>
     describeMailGatewayDegradation(props.resource, loaded() ?? null),
   );
+  const staleReadings = createMemo(() => hasStaleMailGatewayReadings(props.resource));
   const name = () =>
     asTrimmedString(props.resource.displayName) ||
     asTrimmedString(props.resource.name) ||
@@ -573,8 +694,7 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                   <PlatformDetailTableBody>
                     <For each={nodes()}>
                       {(node) => {
-                        const cls = classifyNode(node);
-                        const queue = queueCell(node.queueStatus);
+                        const cls = classifyNode(node, staleReadings());
                         return (
                           <TableRow>
                             <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -609,18 +729,31 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                             <TableCell
                               class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                             >
-                              <span class="font-semibold">
-                                <PlatformTableNumberValue
-                                  value={queue.count}
-                                  format={formatPlatformTableIntegerValue}
-                                />
-                              </span>
-                              <span
-                                class="ml-1 text-muted text-[10px] font-mono"
-                                title="active/deferred/hold/incoming"
+                              <Show
+                                when={node.queueStatus}
+                                fallback={
+                                  <span class="block whitespace-normal break-words text-[10px] text-muted">
+                                    Not reported
+                                  </span>
+                                }
                               >
-                                {queue.label}
-                              </span>
+                                {(queue) => (
+                                  <>
+                                    <span class="font-semibold">
+                                      <PlatformTableNumberValue
+                                        value={queue().total}
+                                        format={formatPlatformTableIntegerValue}
+                                      />
+                                    </span>
+                                    <span
+                                      class="ml-1 text-muted text-[10px] font-mono"
+                                      title="active/deferred/hold/incoming"
+                                    >
+                                      {`${queue().active}/${queue().deferred}/${queue().hold}/${queue().incoming}`}
+                                    </span>
+                                  </>
+                                )}
+                              </Show>
                             </TableCell>
                             <TableCell
                               class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden text-base-content`}

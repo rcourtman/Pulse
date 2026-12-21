@@ -1329,10 +1329,11 @@ func TestHandleForcePatrol_ScopedRequestBypassesFullRunCadenceGate(t *testing.T)
 	// full-run gate, so a fleet-wide request would be rate-limited.
 	recentHistory := ai.NewPatrolRunHistoryStore(ai.MaxPatrolRunHistory)
 	recentHistory.Add(ai.PatrolRunRecord{
-		ID:          "run-recent-success",
-		Type:        "patrol",
-		CompletedAt: time.Now().Add(-10 * time.Minute),
-		Status:      "healthy",
+		ID:               "run-recent-success",
+		Type:             "patrol",
+		CompletedAt:      time.Now().Add(-10 * time.Minute),
+		Status:           "healthy",
+		ResourcesChecked: 1,
 	})
 	setUnexportedField(t, patrol, "runHistoryStore", recentHistory)
 	setUnexportedField(t, patrol, "lastFullPatrol", time.Now().Add(-10*time.Minute))

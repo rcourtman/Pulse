@@ -75,23 +75,39 @@ func TestAgent_collectRAIDArrays_GuardsAndErrors(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		if got := a.collectRAIDArrays(context.Background()); got != nil {
-			t.Fatalf("collectRAIDArrays() = %#v, want nil", got)
+		got, complete := a.collectRAIDArrays(context.Background())
+		if got != nil || complete {
+			t.Fatalf("collectRAIDArrays() = %#v, %v, want nil, false", got, complete)
 		}
 		if called {
 			t.Fatal("raidArraysFn should not be called on non-linux hosts")
 		}
 	})
 
-	t.Run("collector error returns nil", func(t *testing.T) {
+	t.Run("collector error returns nil and an unknown inventory", func(t *testing.T) {
 		mc := &mockCollector{
 			goos:         "linux",
 			raidArraysFn: func(context.Context) ([]agentshost.RAIDArray, error) { return nil, errors.New("mdadm missing") },
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		if got := a.collectRAIDArrays(context.Background()); got != nil {
-			t.Fatalf("collectRAIDArrays() = %#v, want nil", got)
+		// #7015: a failed read must not look like the arrays went away.
+		got, complete := a.collectRAIDArrays(context.Background())
+		if got != nil || complete {
+			t.Fatalf("collectRAIDArrays() = %#v, %v, want nil, false", got, complete)
+		}
+	})
+
+	t.Run("readable inventory with no arrays is complete", func(t *testing.T) {
+		mc := &mockCollector{
+			goos:         "linux",
+			raidArraysFn: func(context.Context) ([]agentshost.RAIDArray, error) { return nil, nil },
+		}
+		a := &Agent{logger: zerolog.Nop(), collector: mc}
+
+		got, complete := a.collectRAIDArrays(context.Background())
+		if len(got) != 0 || !complete {
+			t.Fatalf("collectRAIDArrays() = %#v, %v, want empty, true", got, complete)
 		}
 	})
 
@@ -105,9 +121,9 @@ func TestAgent_collectRAIDArrays_GuardsAndErrors(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		got := a.collectRAIDArrays(context.Background())
-		if len(got) != 1 || got[0].Name != "md0" || got[0].State != "clean" {
-			t.Fatalf("collectRAIDArrays() = %#v, want %#v", got, want)
+		got, complete := a.collectRAIDArrays(context.Background())
+		if len(got) != 1 || got[0].Name != "md0" || got[0].State != "clean" || !complete {
+			t.Fatalf("collectRAIDArrays() = %#v, %v, want %#v, true", got, complete, want)
 		}
 	})
 }

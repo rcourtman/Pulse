@@ -39,6 +39,31 @@ func (s *stubDockerLifecycleOperator) MutateDockerContainerLifecycle(_ context.C
 	return s.mutationError
 }
 
+func TestDockerLifecycleVPNStartRechecksBeforeDispatch(t *testing.T) {
+	before := time.Now().UTC()
+	req := dockerLifecycleTestRequest(t, before)
+	req.Operation = agentexec.DockerContainerOperationStart
+	req.ExpectedState = "exited"
+	if err := agentexec.BindDockerContainerLifecyclePayload(&req); err != nil {
+		t.Fatal(err)
+	}
+	ready := agentexec.DockerContainerLifecycleSnapshot{ContainerID: req.ContainerID, State: "exited", StartedAt: before, ObservedAt: before}
+	blocked := ready
+	blocked.StartBlocked = true
+	op := &stubDockerLifecycleOperator{snapshots: []agentexec.DockerContainerLifecycleSnapshot{blocked, ready, blocked}}
+	m := newLocalDockerLifecycleManager(op)
+	if ok, _ := m.Preflight(context.Background(), req); ok {
+		t.Fatal("blocked retry admitted")
+	}
+	if ok, _ := m.Preflight(context.Background(), req); !ok {
+		t.Fatal("recovered client refused")
+	}
+	result := m.Apply(context.Background(), req)
+	if result.MutationStarted || len(op.mutations) > 0 || result.ReasonCode != agentexec.ActionRefusalTargetStateChanged {
+		t.Fatal("stale retry started client")
+	}
+}
+
 func TestDockerLifecycleManagerReconcilesLostMutationAcknowledgement(t *testing.T) {
 	before := time.Now().UTC().Add(-time.Minute)
 	after := before.Add(time.Minute)

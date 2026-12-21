@@ -8,6 +8,7 @@ import (
 )
 
 func TestDerivePollTimeout(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *config.Config
@@ -75,6 +76,7 @@ func TestDerivePollTimeout(t *testing.T) {
 }
 
 func TestTaskExecutionTimeout(t *testing.T) {
+	t.Parallel()
 	t.Run("uses configured timeout when set", func(t *testing.T) {
 		monitor := &Monitor{pollTimeout: 42 * time.Second}
 		if got := monitor.taskExecutionTimeout(InstanceTypePVE); got != 42*time.Second {

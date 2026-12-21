@@ -33,14 +33,34 @@ jobs:
           path: repos/pulse
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: repos/pulse/go.mod
           cache: true
           cache-dependency-path: repos/pulse/go.sum
 
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and most of cmd/pulse's dependency graph) read-only so
+      # governance Go audits and changed-line golangci-lint do not rebuild
+      # unchanged packages from scratch. Go validates every object by content
+      # hash, and -count=1 executes every test fresh; no verdict is cached.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}-
+
       - name: Set up Node.js for frontend governance
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -153,108 +173,139 @@ jobs:
           python3 scripts/release_control/browser_verification_guard.py \
             --base "${range%%...*}" --commit "${range##*...}"
 
-      - name: Validate Pulse Intelligence release-gate schema
-        run: python3 scripts/release_control/pulse_intelligence_gate.py --validate-only --matrix docs/release-control/v6/internal/pulse-intelligence-release-gate.json
-
-      - name: Run Pulse Intelligence release-gate unit tests
-        run: python3 scripts/release_control/pulse_intelligence_gate_test.py
-
-      - name: Run registry audit
-        # Pull requests have only the public checkout. Audit every public path
-        # here; the push-only private workflow audits the complete repo set.
-        run: python3 scripts/release_control/registry_audit.py --check --repo-scope pulse
-
       - name: Run canonical mutation registry audits
         run: go test ./internal/mutationregistry ./internal/ai/tools -run 'Test(EveryRegisteredMutationHasDisposition|InfrastructureAPIRoutesResolveToRegistry|TransportCommandCatalogsResolveToRegistry|PatrolJobRegistrationResolvesToRegistry|RuntimeCandidateAuditNegativeFixtures|ActionRouteMethodAuthorityIsExactAndLookalikesFailClosed|NonAdmittingTransportMessagesCannotCarryDispatchAuthority|UnknownTransportLookalikeFailsClosed|RegisteredModelMutationSchemasResolveToClosedRegistry|RetiredMutationAliasesCannotShadowExtensions)' -count=1
 
-      - name: Run contract audit
-        # Cross-repository path existence is checked with the credential-isolated
-        # sibling checkouts after merge. Keep PR validation scoped to public truth.
-        run: python3 scripts/release_control/contract_audit.py --check --repo-scope pulse
+      # Run the remaining independent read-only governance audits and unit tests
+      # concurrently across the 4-vCPU runner (longest-first to avoid tail skew).
+      # Every check executes with shell=False, retains complete grouped output in
+      # declared order, and fails closed if any check exits non-zero.
+      # Pull requests have only the public checkout, so registry/contract audits
+      # stay scoped to pulse; the push-only private workflow audits all repos.
+      - name: Run governance audits and unit tests
+        shell: bash
+        run: |
+          python3 scripts/release_control/run_parallel_checks.py --jobs 4 <<'EOF'
+          Run subsystem lookup unit tests :: python3 scripts/release_control/subsystem_lookup_test.py
+          Run release promotion policy unit tests :: python3 scripts/release_control/release_promotion_policy_test.py
+          Run Helm Pages publication retry tests :: python3 scripts/release_control/helm_pages_retry_test.py
+          Run workflow PowerShell parse check unit tests :: python3 scripts/release_control/workflow_powershell_parse_test.py
+          Run browser verification guard unit tests :: python3 scripts/release_control/browser_verification_guard_test.py
+          Run rootful installer source-binding tests :: python3 scripts/release_control/secure_runtime_rootful_attestation_v1_test.py
+          Run release container identity verifier unit tests :: python3 scripts/release_control/verify_release_container_images_test.py
+          Run repo governance guardrail unit tests :: go test ./internal/repoctl -count=1
+          Run canonical completion guard unit tests :: python3 scripts/release_control/canonical_completion_guard_test.py
+          Run control plane audit unit tests :: python3 scripts/release_control/control_plane_audit_test.py
+          Parse workflow PowerShell run blocks with pwsh :: python3 scripts/release_control/workflow_powershell_parse.py
+          Verify mechanical stable patch source :: python3 scripts/release_control/stable_patch_test.py
+          Validate Pulse Intelligence release-gate schema :: python3 scripts/release_control/pulse_intelligence_gate.py --validate-only --matrix docs/release-control/v6/internal/pulse-intelligence-release-gate.json
+          Run Pulse Intelligence release-gate unit tests :: python3 scripts/release_control/pulse_intelligence_gate_test.py
+          Run registry audit :: python3 scripts/release_control/registry_audit.py --check --repo-scope pulse
+          Run contract audit :: python3 scripts/release_control/contract_audit.py --check --repo-scope pulse
+          Run canonical completion history unit tests :: python3 scripts/release_control/canonical_completion_history_test.py
+          Run rehearsal source selection unit tests :: python3 scripts/release_control/rehearsal_source_test.py
+          Run contract audit unit tests :: python3 scripts/release_control/contract_audit_test.py
+          Run staged Go formatter unit tests :: python3 scripts/release_control/format_staged_go_test.py
+          Run staged frontend formatter unit tests :: python3 scripts/release_control/format_staged_frontend_test.py
+          Run governance stage guard unit tests :: python3 scripts/release_control/governance_stage_guard_test.py
+          Run staged commit shape guard unit tests :: python3 scripts/release_control/staged_commit_shape_guard_test.py
+          Run registry audit unit tests :: python3 scripts/release_control/registry_audit_test.py
+          Run repo file IO unit tests :: python3 scripts/release_control/repo_file_io_test.py
+          Run release promotion policy support unit tests :: python3 scripts/release_control/release_promotion_policy_support_test.py
+          Run release convergence reconciler unit tests :: python3 scripts/release_control/reconcile_release_convergence_test.py
+          Run stable container alias verifier unit tests :: python3 scripts/release_control/verify_stable_container_aliases_test.py
+          Run immutable release integrity unit tests :: python3 scripts/release_control/verify_github_release_integrity_test.py
+          Run immutable release setting unit tests :: python3 scripts/release_control/check_github_release_immutability_test.py
+          Run stable release continuity diagnostic unit tests :: python3 scripts/release_control/release_continuity_test.py
+          Helm publication version binding :: python3 scripts/release_control/helm_publish_version_test.py
+          Run status audit unit tests :: python3 scripts/release_control/status_audit_test.py
+          Run subsystem contract helper unit tests :: python3 scripts/release_control/subsystem_contracts_test.py
+          Run active-target automated readiness assertion proofs :: python3 scripts/release_control/readiness_assertion_guard.py --active-target --proof-type automated
+          Run active-target hybrid readiness assertion proofs :: python3 scripts/release_control/readiness_assertion_guard.py --active-target --proof-type hybrid
+          Run readiness assertion guard unit tests :: python3 scripts/release_control/readiness_assertion_guard_test.py
+          Run parallel checks runner unit tests :: python3 scripts/release_control/run_parallel_checks_test.py
+          EOF
 
-      - name: Run canonical completion guard unit tests
-        run: python3 scripts/release_control/canonical_completion_guard_test.py
+      # The commit hook's golangci-lint block is a heavy check: it runs only
+      # where the linter is installed, and pulse.heavyHooks=defer skips it.
+      # These steps are its enforcement for every pull request, with the same
+      # .golangci.yml and the same changed-lines rule (scripts/lint-changed-go.sh).
+      - name: Select Go packages changed by this pull request
+        id: go-lint
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" = "refs/heads/main" ]; then
+            # A pull request can only read caches saved on its base branch, so
+            # main keeps the pinned linter binary warm. Nothing is linted here:
+            # every change on main was linted in its pull request.
+            echo "warm=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Not a pull request; changed-line Go lint does not apply."
+            exit 0
+          fi
+          # The checkout is the merge of the pull request into its base, so the
+          # first parent is exactly the base this change is measured against.
+          # The event's base SHA can be older than that and would blame this
+          # pull request for lines other merged changes introduced.
+          if git rev-parse --verify --quiet 'HEAD^2^{commit}' >/dev/null; then
+            base="$(git rev-parse --verify 'HEAD^1^{commit}')"
+          else
+            base="$PR_BASE_SHA"
+          fi
+          targets="$(bash scripts/lint-changed-go.sh --list "$base")"
+          if [ -z "$targets" ]; then
+            echo "This pull request changes no Go package; nothing to lint."
+            exit 0
+          fi
+          printf 'Go packages to lint, by module:\n%s\n' "$targets"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "needed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Run canonical completion history unit tests
-        run: python3 scripts/release_control/canonical_completion_history_test.py
+      # Cache transport is optional; a miss builds the linter below.
+      - name: Restore pinned golangci-lint
+        id: go-lint-cache
+        if: steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/golangci-lint
+          key: golangci-lint-v1.64.8-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-lint.outputs.go }}
 
-      - name: Run rootful installer source-binding tests
-        # The test binary compiles the whole installtests package, not just
-        # the selected runtime probe. Keep every added input in its manifest.
-        # These validator tests do not execute native/rootful qualification.
-        run: python3 scripts/release_control/secure_runtime_rootful_attestation_v1_test.py
+      # .golangci.yml is a golangci-lint v1 configuration. The published v1
+      # binaries were built with an older Go than go.mod targets and refuse to
+      # load this module, so build the pinned version with this job's toolchain.
+      # The Go checksum database verifies the module.
+      - name: Build pinned golangci-lint
+        if: (steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true') && steps.go-lint-cache.outputs.cache-hit != 'true'
+        env:
+          GOBIN: ${{ runner.temp }}/golangci-lint
+        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
 
-      - name: Run browser verification guard unit tests
-        run: python3 scripts/release_control/browser_verification_guard_test.py
+      - name: Save pinned golangci-lint
+        if: (steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true') && steps.go-lint-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/golangci-lint
+          key: ${{ steps.go-lint-cache.outputs.cache-primary-key }}
 
-      - name: Run control plane audit unit tests
-        run: python3 scripts/release_control/control_plane_audit_test.py
-
-      - name: Run rehearsal source selection unit tests
-        run: python3 scripts/release_control/rehearsal_source_test.py
-
-      - name: Run contract audit unit tests
-        run: python3 scripts/release_control/contract_audit_test.py
-
-      - name: Run staged Go formatter unit tests
-        run: python3 scripts/release_control/format_staged_go_test.py
-
-      - name: Run governance stage guard unit tests
-        run: python3 scripts/release_control/governance_stage_guard_test.py
-
-      - name: Run registry audit unit tests
-        run: python3 scripts/release_control/registry_audit_test.py
-
-      - name: Run repo file IO unit tests
-        run: python3 scripts/release_control/repo_file_io_test.py
-
-      - name: Run release promotion policy unit tests
-        run: python3 scripts/release_control/release_promotion_policy_test.py
-
-      - name: Verify mechanical stable patch source
-        run: python3 scripts/release_control/stable_patch_test.py
-
-      - name: Run release convergence reconciler unit tests
-        run: python3 scripts/release_control/reconcile_release_convergence_test.py
-
-      - name: Run release container identity verifier unit tests
-        run: python3 scripts/release_control/verify_release_container_images_test.py
-
-      - name: Run stable container alias verifier unit tests
-        run: python3 scripts/release_control/verify_stable_container_aliases_test.py
-
-      - name: Run immutable release integrity unit tests
-        run: python3 scripts/release_control/verify_github_release_integrity_test.py
-
-      - name: Run immutable release setting unit tests
-        run: python3 scripts/release_control/check_github_release_immutability_test.py
-
-      - name: Run stable release continuity diagnostic unit tests
-        run: python3 scripts/release_control/release_continuity_test.py
-
-      - name: Run Helm Pages publication retry tests
-        run: python3 scripts/release_control/helm_pages_retry_test.py
-
-      - name: Helm publication version binding
-        run: python3 scripts/release_control/helm_publish_version_test.py
-
-      - name: Run status audit unit tests
-        run: python3 scripts/release_control/status_audit_test.py
-
-      - name: Run subsystem contract helper unit tests
-        run: python3 scripts/release_control/subsystem_contracts_test.py
-
-      - name: Run subsystem lookup unit tests
-        run: python3 scripts/release_control/subsystem_lookup_test.py
-
-      - name: Run repo governance guardrail unit tests
-        run: go test ./internal/repoctl -count=1
-
-      - name: Run active-target automated readiness assertion proofs
-        run: python3 scripts/release_control/readiness_assertion_guard.py --active-target --proof-type automated
-
-      - name: Run active-target hybrid readiness assertion proofs
-        run: python3 scripts/release_control/readiness_assertion_guard.py --active-target --proof-type hybrid
-
-      - name: Run readiness assertion guard unit tests
-        run: python3 scripts/release_control/readiness_assertion_guard_test.py
+      - name: Lint Go lines changed by this pull request
+        if: steps.go-lint.outputs.needed == 'true'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          LINT_BASE: ${{ steps.go-lint.outputs.base }}
+          LINTER_DIR: ${{ runner.temp }}/golangci-lint
+        run: |
+          set -euo pipefail
+          export PATH="${LINTER_DIR}:${PATH}"
+          golangci-lint --version
+          bash scripts/lint-changed-go.sh "$LINT_BASE"

@@ -21,6 +21,7 @@ PULSE_PROVIDER_MSP_OWNER_EMAIL="${PULSE_PROVIDER_MSP_OWNER_EMAIL:-}"
 PULSE_PROVIDER_MSP_LICENSE_URL="${PULSE_PROVIDER_MSP_LICENSE_URL:-https://license.pulserelay.pro}"
 PULSE_PROVIDER_MSP_SKIP_EVAL_LICENSE="${PULSE_PROVIDER_MSP_SKIP_EVAL_LICENSE:-0}"
 PULSE_PROVIDER_MSP_EVAL_EMAIL="${PULSE_PROVIDER_MSP_EVAL_EMAIL:-}"
+PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY="${PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY:-}"
 PULSE_PROVIDER_MSP_SIGNUP_SOURCE="${PULSE_PROVIDER_MSP_SIGNUP_SOURCE:-provider_msp_setup}"
 # The values only a provider can supply. Seeded into a new .env; an interactive
 # run asks for any left blank before installing anything.
@@ -656,6 +657,21 @@ EOF
       echo
       [[ -n "${PULSE_PROVIDER_MSP_CF_DNS_API_TOKEN}" ]] || PULSE_PROVIDER_MSP_ACME_CHALLENGE=http
     fi
+    if [[ -z "${PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY}" ]] && ! truthy "${PULSE_PROVIDER_MSP_SKIP_EVAL_LICENSE}" && [[ -z "${PULSE_PROVIDER_MSP_OWNER_EMAIL}" ]]; then
+      cat <<'EOF'
+
+Optional for evaluations. For up to 30 days, Pulse can count whether you add
+a client, receive agent data within 30 minutes or later, enable alert delivery,
+generate a report and receive data again after seven days. A random receipt
+keeps retries from counting twice. No client names, inventory, report contents
+or licence details are sent with these counts. Leave this off in a lab.
+EOF
+      local answer=""
+      read -r -p "Share these milestones with Pulse? [y/N] " answer || answer=""
+      case "${answer}" in
+        y|Y|yes|Yes|YES) PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true ;;
+      esac
+    fi
   fi
 
   if truthy "${PULSE_PROVIDER_MSP_TRIAL_ADDRESS}"; then
@@ -728,6 +744,9 @@ ensure_env_file() {
   chmod 0600 "${env_path}"
 
   FIRST_RUN_ENV_CREATED=1
+  if [[ "${PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY}" == true && -z "${PULSE_PROVIDER_MSP_OWNER_EMAIL}" ]]; then
+    set_env_value CP_MSP_ONBOARDING_TELEMETRY true "${env_path}"
+  fi
   local key var missing=0
   for key in DOMAIN ACME_EMAIL CF_DNS_API_TOKEN; do
     var="PULSE_PROVIDER_MSP_${key}"

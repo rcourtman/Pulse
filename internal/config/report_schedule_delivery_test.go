@@ -33,6 +33,7 @@ func TestReportScheduleDeliverySurvivesReload(t *testing.T) {
 }
 
 func TestLegacyReportScheduleHasNoInventedDeliveryOutcome(t *testing.T) {
+	t.Parallel()
 	store, err := parseReportScheduleStoreJSON([]byte(`[{"id":"old","last_run_status":"ok"}]`))
 	require.NoError(t, err)
 	require.Equal(t, ReportScheduleLastRunOK, store.Schedules[0].LastRunStatus)
@@ -42,6 +43,7 @@ func TestLegacyReportScheduleHasNoInventedDeliveryOutcome(t *testing.T) {
 }
 
 func TestVMInventoryScheduleKindSurvivesEncryptedReload(t *testing.T) {
+	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	s := ReportSchedule{ID: "inventory", Kind: ReportScheduleKindVMInventory, Format: "csv"}
 	require.NoError(t, p.SaveReportScheduleStore(ReportScheduleStore{Schedules: []ReportSchedule{s}}))

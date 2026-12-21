@@ -31,7 +31,7 @@ export interface DockerUpdateCommands {
   composeUpCommand: string;
 }
 
-export type ProRuntimeSwitchReason =
+type ProRuntimeSwitchReason =
   | 'already_pro'
   | 'not_activated'
   | 'not_eligible'
@@ -50,7 +50,7 @@ export interface ProRuntimeSwitch {
   docker?: DockerUpdateCommands;
 }
 
-export interface ReleaseNotesInfo {
+interface ReleaseNotesInfo {
   version: string;
   releaseNotes: string;
   releaseDate: string;
@@ -70,6 +70,7 @@ export interface VersionInfo {
   build: string;
   runtime: string;
   channel?: UpdateChannel;
+  featurePreview?: boolean;
   isDocker: boolean;
   isSourceBuild: boolean;
   isDevelopment: boolean;
@@ -77,8 +78,8 @@ export interface VersionInfo {
   agentUpdateTargetVersion?: string;
 }
 
-export type UpdateReadinessStatus = 'ready' | 'attention' | 'blocked';
-export type UpdateReadinessCheckStatus = 'pass' | 'warning' | 'blocked';
+type UpdateReadinessStatus = 'ready' | 'attention' | 'blocked';
+type UpdateReadinessCheckStatus = 'pass' | 'warning' | 'blocked';
 
 export interface UpdateReadinessCheck {
   id: string;
@@ -105,7 +106,7 @@ export interface UpdatePlan {
   readiness?: UpdateReadiness;
 }
 
-export interface UpdateHistoryEntryError {
+interface UpdateHistoryEntryError {
   message: string;
   code?: string;
   details?: string;

@@ -672,6 +672,8 @@ func (r *Router) registerAuthSecurityInstallRoutes() {
 	})
 	// Agent WebSocket for AI command execution
 	r.mux.HandleFunc("/api/agent/ws", r.handleAgentWebSocket)
+	// Strictly read-only agent WebSocket for zero-VPN Proxmox VE and PBS polling
+	r.mux.HandleFunc("/api/agent/proxmox-proxy/ws", r.handleAgentProxmoxProxyWebSocket)
 
 	// Unified Agent endpoints (public but rate limited)
 	r.mux.HandleFunc("/install.sh", r.downloadLimiter.Middleware(r.handleDownloadUnifiedInstallScript))

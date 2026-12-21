@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "f7f228e4f4ad658e5edf651876419becd08407d3",
+  "verified_at": "2026-12-05T08:41:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "f35daed6dcea4123c34d9d666ce4fb5a2a56e867f590bf30390d7fb33376d5b8",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "29287ffea1ca2a4ec3daae06378aa407b2827f711e6754150140d0e6ba3c5011",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "c577f343858b55d38998a8f13260cb5e03af9774ce75524be72389b2d5ac785d",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "8e70331086207f5dea031823b54d077be93c18d506380b10cf80705d01cd60d9"
+  },
+  "routes": [
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "vSphere Datastores (/vmware/storage) with six datastores across five vCenters (two stale datastores on EU vCenter 5h/3h with online linked agent, US vCenter 2h, AP vCenter 45m error, DR vCenter Go zero-time + 19m reportedAge, fresh Live vCenter): deduplicates per vCenter, ignores linked agent lastSeen, orders longest silence first, caps at 3 ('Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago, AP vCenter 45 mins ago and 1 more vCenter.'), and +61m live clock fast-forward updates to '6 hours ago, 3 hours ago, 1 hour ago'",
+    "vSphere Networks (/vmware/networks) with six networks across five vCenters (two stale networks on EU vCenter 4h/2h with online linked agent, US vCenter 90m, AP vCenter 35m error, DR vCenter Go zero-time + 15m reportedAge, fresh Live vCenter): deduplicates per vCenter, ignores linked agent lastSeen, orders longest silence first, caps at 3 ('Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago, AP vCenter 35 mins ago and 1 more vCenter.'), and +61m live clock fast-forward updates to '5 hours ago, 2 hours ago, 1 hour ago'",
+    "vSphere Activity (/vmware/activity) with six tasks/events across five vCenters (two stale hosts on EU vCenter 6h/3h with online linked agent, US vCenter 2h, AP vCenter 40m error, DR vCenter Go zero-time + 21m reportedAge, fresh Live vCenter): deduplicates per vCenter, ignores linked agent lastSeen, orders longest silence first, caps at 3 ('Last vCenter reading: EU vCenter 6 hours ago, US vCenter 2 hours ago, AP vCenter 40 mins ago and 1 more vCenter.'), and +61m live clock fast-forward updates to '7 hours ago, 3 hours ago, 1 hour ago'",
+    "paired unmodified base (f7f228e4f4) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900 (24 captures visually inspected); detail lines inside role=status notices carry aria-live=off; 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /vmware/storage, /vmware/networks, and /vmware/activity on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verified banner text, aria-live=off, and 0px horizontal overflow, and fast-forwarded the fake clock by 61 minutes on each route to confirm live relative-time updates"
+  ]
+}

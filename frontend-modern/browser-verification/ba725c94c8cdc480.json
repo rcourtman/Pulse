@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "cfed729e389532cea502ca7c0ec546fc33b36ad5",
+  "verified_at": "2026-12-06T07:53:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/pages/Actions.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "66df08e13236167c8bbd7570ddbc86575f74d2d92fdde7dcc3b7af520c8a7bc4",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts": "22ff57378a440bcf8462ce5f236a900ba7cf40c8e64382435d56e64d0a68c482",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "b767abf1edfba27ab685378bf6002280120797bdd740bf3cb3e75dc5d8267cdc",
+    "frontend-modern/src/pages/Actions.tsx": "ad94448779b35a50a88acb47e64d5fbda9e7acfaf2b826e623898e2d6073ecca"
+  },
+  "routes": [
+    "/docker",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base cfed729e38 (before) vs candidate build (after) at fixed clock 2026-12-06T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (18 paired captures, 0px horizontal overflow, 0 page/console errors).",
+    "/docker Containers table (UpdateButton -> ContainerUpdateBadge): before left Check failed, Current, Pinned, Local, read-only Update, and UpdateIcon mouse-hover-only without tabindex=0 or row-toggle isolation, so tapping Check failed on touch mobile showed no tooltip and expanded the row drawer instead; after makes all passive update badges focusable (tabindex=0) and tappable via showPressedTooltip without toggling the row drawer, revealing Update check failed: registry unauthorized (401) / Checked 3 hours ago on both desktop and touch mobile while ticking Current check ages live (Checked 2 mins ago -> Checked 3 mins ago).",
+    "/actions Open queue (pages/Actions.tsx): before rendered a blank area while loading, froze relative row timestamps at mount (2 mins ago -> 2 mins ago after +60s) with no absolute-time title, and left a dangling middle dot on Go zero-time updatedAt (legacy-unset \u00b7 Docker container \u00b7); after shows a role=status loading card (Loading open actions\u2026), renders semantic <time dateTime title=...> elements that tick live (2 mins ago -> 3 mins ago, 18 mins ago -> 19 mins ago), and omits the trailing separator when updatedAt is unset."
+  ],
+  "interactions": [
+    "Loaded /docker and /actions in light and dark themes at 1440x900 desktop and 390x900 touch mobile for both unmodified base and candidate production builds.",
+    "Captured /actions initial loading state while /api/actions was held pending, then released it and fast-forwarded the Playwright virtual clock by 60 seconds to confirm live timestamp updates on both /docker Current check age and /actions row ages.",
+    "Tapped/clicked the Check failed badge on /docker at desktop and touch mobile to verify tooltip display without triggering row drawer expansion."
+  ]
+}

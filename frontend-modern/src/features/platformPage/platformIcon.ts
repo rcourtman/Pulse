@@ -18,7 +18,7 @@ export type PlatformIconKey =
   | 'availability'
   | 'systems';
 
-export type PlatformIcon = (props: { class?: string }) => JSX.Element;
+type PlatformIcon = (props: { class?: string }) => JSX.Element;
 
 // Single source of truth for the icon shown per platform. Brand marks (Proxmox,
 // Docker, Kubernetes, TrueNAS) come from inlined simple-icons SVGs; vSphere has

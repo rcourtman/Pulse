@@ -33,6 +33,7 @@ import (
 // If store.go's schema or queries change, these tests must be updated in
 // lockstep — a mismatch means they validate stale SQL.
 func TestQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 
 	// farFuture is an int64 timestamp safe on 32-bit platforms.
@@ -170,6 +171,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 // Query, QueryAll and both batch variants share this exact runtime SQL. The
 // display step is applied in SQLite after tier reconciliation.
 func TestRetainedQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{}
 	for _, window := range []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
@@ -210,6 +212,7 @@ func TestRetainedQueryPlansUseIndexes(t *testing.T) {
 // A single present tier uses direct aggregation. It must retain the same
 // bounded identity/tier/time lookup as the reconciled multi-tier query.
 func TestRetainedSingleTierQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	end := time.Unix(2000000000, 0)
 	for _, tier := range []Tier{TierRaw, TierMinute, TierHourly, TierDaily} {
@@ -235,6 +238,7 @@ func TestRetainedSingleTierQueryPlansUseIndexes(t *testing.T) {
 }
 
 func TestAvailabilityHistoryQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 
 	tests := []struct {
@@ -629,6 +633,29 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			idIndex := make(map[string]int, len(ids))
+			for i, id := range ids {
+				idIndex[id] = i
+			}
+			shiftSeries := func(base map[string][]MetricPoint, delta float64) map[string][]MetricPoint {
+				if base == nil {
+					return nil
+				}
+				shifted := make(map[string][]MetricPoint, len(base))
+				for metric, pts := range base {
+					cp := make([]MetricPoint, len(pts))
+					for j, pt := range pts {
+						if pt.Min == pt.Value && pt.Max == pt.Value {
+							pt.Min += delta
+							pt.Max += delta
+						}
+						pt.Value += delta
+						cp[j] = pt
+					}
+					shifted[metric] = cp
+				}
+				return shifted
+			}
 			check := func(requested, filters []string, step int64) {
 				t.Helper()
 				full, err := store.QueryMetricTypesBatch("vm", requested, filters, start, end, step)
@@ -641,18 +668,44 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 				}
 				assertMetricValueProjection(t, full, values)
 				seen := make(map[string]bool)
+				var baseSingle map[string][]MetricPoint
+				var singleChecked map[string]bool
+				if len(requested) > 16 {
+					one0, err := store.QueryMetricTypesBatch("vm", []string{ids[0]}, filters, start, end, step)
+					if err != nil {
+						t.Fatal(err)
+					}
+					baseSingle = one0[ids[0]]
+					singleChecked = map[string]bool{
+						ids[0]:                        true,
+						ids[1]:                        true,
+						ids[queryAllBatchChunkSize-1]: true,
+						ids[queryAllBatchChunkSize]:   true,
+						ids[len(ids)-1]:               true,
+						"missing":                     true,
+					}
+				}
 				for _, id := range requested {
 					id = normalizeMetricIdentifier(id)
 					if id == "" || seen[id] {
 						continue
 					}
 					seen[id] = true
-					one, err := store.QueryMetricTypesBatch("vm", []string{id}, filters, start, end, step)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if !reflect.DeepEqual(full[id], one[id]) {
-						t.Fatalf("scope/order changed for %q step=%d: batch=%+v single=%+v", id, step, full[id], one[id])
+					if singleChecked == nil || singleChecked[id] {
+						one, err := store.QueryMetricTypesBatch("vm", []string{id}, filters, start, end, step)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !reflect.DeepEqual(full[id], one[id]) {
+							t.Fatalf("scope/order changed for %q step=%d: batch=%+v single=%+v", id, step, full[id], one[id])
+						}
+					} else if idx, ok := idIndex[id]; ok {
+						want := shiftSeries(baseSingle, float64(idx))
+						if !reflect.DeepEqual(full[id], want) {
+							t.Fatalf("scope/order changed for %q step=%d: batch=%+v want=%+v", id, step, full[id], want)
+						}
+					} else if full[id] != nil {
+						t.Fatalf("unexpected rows for absent %q step=%d: %+v", id, step, full[id])
 					}
 				}
 				if _, exists := full["outside-scope"]; exists {
@@ -899,6 +952,83 @@ func TestRetainedNumberedAssemblyMatchesSingleResourceReads(t *testing.T) {
 					full[ids[0]][names[0]][0].Value = -999
 					if values[ids[0]][names[0]][0].Value != 12 {
 						t.Fatal("reader outputs alias each other")
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestRetainedPackedKnownMetricsPreservesCustomAndOverflow(t *testing.T) {
+	t.Parallel()
+	for _, clustered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("clustered=%t", clustered), func(t *testing.T) {
+			t.Parallel()
+			db := newPlanTestDB(t)
+			if clustered {
+				if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			store := &Store{db: pdb.Wrap(db, "packed-known-metrics")}
+			store.clusteredMetrics.Store(clustered)
+			ids := []string{"b':p2", "a:p4", "empty"}
+			metricNames := []string{"cpu", "memory", "netin", "custom_metric", ":p4"}
+			const maximum = int64(^uint64(0) >> 1)
+			const minimum = -maximum - 1
+			slotWidth := int64(len(ids)) * int64(len(retainedKnownMetrics))
+			cases := []struct {
+				name   string
+				start  int64
+				packed bool
+			}{
+				{name: "negative epoch", start: -100, packed: true},
+				{name: "ordinary epoch", start: 1_800_003_600, packed: true},
+				{name: "near positive bound", start: (maximum-slotWidth+1)/slotWidth - 2, packed: true},
+				{name: "positive overflow", start: (maximum - slotWidth + 1) / slotWidth, packed: false},
+				{name: "near negative bound", start: minimum / slotWidth, packed: true},
+				{name: "negative overflow", start: minimum/slotWidth - 1, packed: false},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					start := time.Unix(tc.start, 0)
+					end := time.Unix(tc.start+2, 0)
+					if got := retainedQueryUsesPackedKnownMetrics(len(ids), 0, start, end, 0, false, true); got != tc.packed {
+						t.Fatalf("packed=%t want %t", got, tc.packed)
+					}
+					for i, id := range ids[:2] {
+						for j, metric := range metricNames {
+							for offset := int64(0); offset <= 2; offset++ {
+								if _, err := db.Exec(`INSERT OR REPLACE INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value) VALUES ('node',?,?,'raw',?,?)`, id, metric, tc.start+offset, float64(i*100+j*10)+float64(offset)/2); err != nil {
+									t.Fatal(err)
+								}
+							}
+						}
+					}
+					full, err := store.QueryMetricTypesBatch("node", ids, nil, start, end, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					values, err := store.QueryMetricValuesBatch("node", ids, nil, start, end, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertMetricValueProjection(t, full, values)
+					if len(values) != 2 {
+						t.Fatalf("unexpected non-empty resources: %d", len(values))
+					}
+					for _, id := range ids[:2] {
+						for _, metric := range metricNames {
+							pts := values[id][metric]
+							if len(pts) != 3 {
+								t.Fatalf("%s/%s got %d points want 3", id, metric, len(pts))
+							}
+							for idx, pt := range pts {
+								if pt.Timestamp.Unix() != tc.start+int64(idx) {
+									t.Fatalf("bad timestamp: %v", pt.Timestamp.Unix())
+								}
+							}
+						}
 					}
 				})
 			}

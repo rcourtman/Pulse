@@ -195,6 +195,7 @@ func (c *pveMixedBackupRepositoryClient) GetStorageContent(ctx context.Context, 
 }
 
 func TestPVEBackupSharedScopeNeedsSharedRead(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"skipped", "failed", "denied"} {
 		for _, reverse := range []bool{false, true} {
 			for _, cold := range []bool{false, true} {
@@ -301,6 +302,7 @@ func TestPVEBackupSharedScopeNeedsSharedRead(t *testing.T) {
 }
 
 func TestPVEBackupPBSConfirmationNeedsPBSRead(t *testing.T) {
+	t.Parallel()
 	for _, unread := range []string{"skipped", "content", "catalogue"} {
 		t.Run(unread, func(t *testing.T) {
 			f := newPVEReconciliationFixture(t)
@@ -347,6 +349,7 @@ func TestPVEBackupPBSConfirmationNeedsPBSRead(t *testing.T) {
 // A detached write cannot be drained by Monitor.Stop, so it can land after
 // shutdown and after the data directory has started being removed.
 func TestPersistGuestIdentityQueuesADrainableWrite(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	store := config.NewGuestMetadataStore(dataPath, nil)
 
@@ -366,6 +369,7 @@ func TestPersistGuestIdentityQueuesADrainableWrite(t *testing.T) {
 // An unchanged identity must not queue a write at all, so a steady-state poll
 // cycle does no disk work.
 func TestPersistGuestIdentitySkipsUnchangedIdentities(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	store := config.NewGuestMetadataStore(dataPath, nil)
 
@@ -416,6 +420,7 @@ func (c *skippedBackupStorageClient) GetStorageContent(ctx context.Context, node
 }
 
 func TestPVEProtectionDisabledStorageIsNotAnEmptyRead(t *testing.T) {
+	t.Parallel()
 	for _, cold := range []bool{false, true} {
 		for _, allDisabled := range []bool{false, true} {
 			t.Run(fmt.Sprintf("cold=%t/all-disabled=%t", cold, allDisabled), func(t *testing.T) {
@@ -538,6 +543,7 @@ func (c *nodeRestrictedBackupStorageClient) GetStorageContent(ctx context.Contex
 }
 
 func TestPVEProtectionNodeRestrictedStorageReadElsewhereIsComplete(t *testing.T) {
+	t.Parallel()
 	for _, reversed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reversed=%t", reversed), func(t *testing.T) {
 			f := newPVEReconciliationFixture(t)

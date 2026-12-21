@@ -108,6 +108,7 @@ func newTestMultiTenantRuntime(t *testing.T) (*config.MultiTenantPersistence, *m
 }
 
 func TestAIHandler_SetTenantPointersConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mtp, mtm := newTestMultiTenantRuntime(t)
 	h := NewAIHandler(nil, nil, nil)
 	legacyDir := t.TempDir()
@@ -147,6 +148,7 @@ func TestAIHandler_SetTenantPointersConcurrentAccess(t *testing.T) {
 }
 
 func TestAISettingsHandler_StateSettersConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mtp, mtm := newTestMultiTenantRuntime(t)
 	h := NewAISettingsHandler(mtp, mtm, nil)
 
@@ -191,6 +193,7 @@ func TestAISettingsHandler_StateSettersConcurrentAccess(t *testing.T) {
 }
 
 func TestAISettingsHandler_ProviderSettersConcurrentServiceCreation(t *testing.T) {
+	t.Parallel()
 	mtp, mtm := newTestMultiTenantRuntime(t)
 	h := NewAISettingsHandler(mtp, mtm, nil)
 

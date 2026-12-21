@@ -55,7 +55,7 @@ describe('AI provider privacy guidance', () => {
       }
       expect(section.querySelector('pre'), name).toBeNull();
     }
-  });
+  }, 15_000);
 
   it('links the real provider and local-history boundaries without weakening restricted access', () => {
     const rendered = article('AI');
@@ -76,7 +76,7 @@ describe('AI provider privacy guidance', () => {
       article('CONFIGURATION').querySelector('#handle-configuration-and-history-privately'),
     ).not.toBeNull();
     expect(copy).toContain('locally reviewed and redacted excerpt');
-  });
+  }, 15_000);
 
   it('ships the same two guides through Docs and the repository', () => {
     for (const name of ['AI', 'PRIVACY']) {

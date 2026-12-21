@@ -12,6 +12,7 @@ import (
 )
 
 func TestStringFromAny(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input interface{}
@@ -70,6 +71,7 @@ func TestStringFromAny(t *testing.T) {
 }
 
 func TestIntFromAny(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  interface{}
@@ -142,6 +144,7 @@ func TestIntFromAny(t *testing.T) {
 }
 
 func TestBoolFromAny(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  interface{}
@@ -215,6 +218,7 @@ func TestBoolFromAny(t *testing.T) {
 }
 
 func TestFloatFromAny(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  interface{}
@@ -272,6 +276,7 @@ func TestFloatFromAny(t *testing.T) {
 }
 
 func TestParseReplicationTime(t *testing.T) {
+	t.Parallel()
 	// Fixed reference time for testing
 	refTime := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
 	refUnix := refTime.Unix()
@@ -368,6 +373,7 @@ func TestParseReplicationTime(t *testing.T) {
 }
 
 func TestParseDurationSeconds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		input     interface{}
@@ -421,6 +427,7 @@ func TestParseDurationSeconds(t *testing.T) {
 }
 
 func TestParseHHMMSSToSeconds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  string
@@ -463,6 +470,7 @@ func TestParseHHMMSSToSeconds(t *testing.T) {
 }
 
 func TestDecodeRaw(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input json.RawMessage
@@ -488,6 +496,7 @@ func TestDecodeRaw(t *testing.T) {
 }
 
 func TestFirstNonNilRaw(t *testing.T) {
+	t.Parallel()
 	entry := map[string]json.RawMessage{
 		"key1": nil,
 		"key2": json.RawMessage(`"value2"`),
@@ -517,6 +526,7 @@ func TestFirstNonNilRaw(t *testing.T) {
 }
 
 func TestCopyFloat(t *testing.T) {
+	t.Parallel()
 	val := 3.14159
 	got := copyFloat(val)
 
@@ -535,6 +545,7 @@ func TestCopyFloat(t *testing.T) {
 }
 
 func TestParseReplicationJob(t *testing.T) {
+	t.Parallel()
 	entry := map[string]json.RawMessage{
 		"id":         json.RawMessage(`"100-0"`),
 		"guest":      json.RawMessage(`100`),
@@ -590,6 +601,7 @@ func TestParseReplicationJob(t *testing.T) {
 }
 
 func TestParseReplicationJob_Disabled(t *testing.T) {
+	t.Parallel()
 	// Test disabled via "disable" field
 	entry := map[string]json.RawMessage{
 		"id":      json.RawMessage(`"100-0"`),
@@ -614,6 +626,7 @@ func TestParseReplicationJob_Disabled(t *testing.T) {
 }
 
 func TestParseReplicationJob_AlternateFieldNames(t *testing.T) {
+	t.Parallel()
 	// Test alternate field names like source-storage vs source_storage
 	entry := map[string]json.RawMessage{
 		"id":             json.RawMessage(`"100-0"`),
@@ -640,6 +653,7 @@ func TestParseReplicationJob_AlternateFieldNames(t *testing.T) {
 }
 
 func TestParseReplicationJob_JobNumberFromID(t *testing.T) {
+	t.Parallel()
 	// Test parsing job number from ID when jobnum field is missing
 	entry := map[string]json.RawMessage{
 		"id": json.RawMessage(`"100-5"`),
@@ -653,6 +667,7 @@ func TestParseReplicationJob_JobNumberFromID(t *testing.T) {
 }
 
 func TestParseReplicationJob_StatusFallback(t *testing.T) {
+	t.Parallel()
 	// Test status fallback from state when status is empty
 	entry := map[string]json.RawMessage{
 		"id":    json.RawMessage(`"100-0"`),
@@ -667,6 +682,7 @@ func TestParseReplicationJob_StatusFallback(t *testing.T) {
 }
 
 func TestParseReplicationJob_JobIDFallback(t *testing.T) {
+	t.Parallel()
 	// Test fallback from "id" to "jobid" field when id is missing
 	entry := map[string]json.RawMessage{
 		"jobid": json.RawMessage(`"200-1"`),
@@ -684,6 +700,7 @@ func TestParseReplicationJob_JobIDFallback(t *testing.T) {
 }
 
 func TestParseReplicationJob_JobNumField(t *testing.T) {
+	t.Parallel()
 	// Test jobnum field takes precedence over parsing from ID
 	entry := map[string]json.RawMessage{
 		"id":     json.RawMessage(`"100-0"`),
@@ -698,6 +715,7 @@ func TestParseReplicationJob_JobNumField(t *testing.T) {
 }
 
 func TestParseReplicationJob_DurationFields(t *testing.T) {
+	t.Parallel()
 	// Test last_sync_duration field
 	entry := map[string]json.RawMessage{
 		"id":                 json.RawMessage(`"100-0"`),
@@ -716,6 +734,7 @@ func TestParseReplicationJob_DurationFields(t *testing.T) {
 }
 
 func TestParseReplicationJob_DurationFallback(t *testing.T) {
+	t.Parallel()
 	// Test fallback to last-sync-duration when last_sync_duration is missing
 	entry := map[string]json.RawMessage{
 		"id":                 json.RawMessage(`"100-0"`),
@@ -730,6 +749,7 @@ func TestParseReplicationJob_DurationFallback(t *testing.T) {
 }
 
 func TestParseReplicationJob_NextSyncFields(t *testing.T) {
+	t.Parallel()
 	// Test next_sync field
 	entry := map[string]json.RawMessage{
 		"id":        json.RawMessage(`"100-0"`),
@@ -747,6 +767,7 @@ func TestParseReplicationJob_NextSyncFields(t *testing.T) {
 }
 
 func TestParseReplicationJob_NextSyncFallback(t *testing.T) {
+	t.Parallel()
 	// Test fallback to next-sync when next_sync is missing
 	entry := map[string]json.RawMessage{
 		"id":        json.RawMessage(`"100-0"`),
@@ -764,6 +785,7 @@ func TestParseReplicationJob_NextSyncFallback(t *testing.T) {
 // fetches job config from /cluster/replication AND enriches with status data from
 // /nodes/{node}/replication/{id}/status. This tests the fix for issue #992.
 func TestGetReplicationStatus_EnrichesWithStatusData(t *testing.T) {
+	t.Parallel()
 	// Track which endpoints were called
 	var calledClusterReplication bool
 	var calledStatusEndpoint bool
@@ -891,6 +913,7 @@ func TestGetReplicationStatus_EnrichesWithStatusData(t *testing.T) {
 // TestGetReplicationStatus_StatusEndpointFails tests that GetReplicationStatus
 // still returns job config even if the per-node status endpoint fails.
 func TestGetReplicationStatus_StatusEndpointFails(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 
@@ -965,6 +988,7 @@ func TestGetReplicationStatus_StatusEndpointFails(t *testing.T) {
 }
 
 func TestReplicationObservedSyncOutcome(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, status, want string }{
 		{"successful native status", `{"last_sync":1735689600,"fail_count":0,"state":"ok"}`, "ok"},
 		{"successful without state", `{"last_sync":1735689600,"fail_count":0}`, "ok"},
@@ -997,6 +1021,7 @@ func TestReplicationObservedSyncOutcome(t *testing.T) {
 }
 
 func TestReplicationStatusBindsOutcomeToSourceJob(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, body, outcome string
 		httpStatus          int

@@ -23,15 +23,10 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
-	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
-
-// testEnvMu protects concurrent access to PULSE_DATA_DIR during parallel tests.
-// newTestManager updates process-wide env vars, so tests using it are serialized.
-var testEnvMu sync.Mutex
 
 func ptrTime(t time.Time) *time.Time {
 	tt := t
@@ -39,6 +34,7 @@ func ptrTime(t time.Time) *time.Time {
 }
 
 func TestAlertEventLogDoesNotInventFiringFromActiveStorage(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	addEventLogAlert(manager, &Alert{
 		ID:           "restored-alert",
@@ -56,6 +52,7 @@ func TestAlertEventLogDoesNotInventFiringFromActiveStorage(t *testing.T) {
 }
 
 func TestAlertEventLogBoundsRequestDerivedLimit(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	manager.recordAlertEvent(eventlog.TypeResolved, nil, "bounded-event", "resolved", "resolved", nil)
 
@@ -66,6 +63,7 @@ func TestAlertEventLogBoundsRequestDerivedLimit(t *testing.T) {
 }
 
 func TestGuestAlertIncludesTagsForNotificationRouting(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -95,6 +93,7 @@ func TestGuestAlertIncludesTagsForNotificationRouting(t *testing.T) {
 }
 
 func TestPBSOfflineNormalizesStatusAndConnectionHealth(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		pbs  models.PBSInstance
@@ -137,6 +136,7 @@ func TestPBSOfflineNormalizesStatusAndConnectionHealth(t *testing.T) {
 }
 
 func TestFormatZFSDeviceResourceNamePreservesDevicePath(t *testing.T) {
+	t.Parallel()
 	got := formatZFSDeviceResourceName("local-zfs", "data", "/dev/sda4")
 	if got != "local-zfs (data, /dev/sda4)" {
 		t.Fatalf("formatZFSDeviceResourceName() = %q, want %q", got, "local-zfs (data, /dev/sda4)")
@@ -147,34 +147,13 @@ func TestFormatZFSDeviceResourceNamePreservesDevicePath(t *testing.T) {
 }
 
 // newTestManager creates a Manager with an isolated temp directory for testing.
-// It uses os.Setenv with a mutex to safely handle parallel tests that call // t.Parallel()
-// before invoking this function (t.Setenv cannot be used after t.Parallel).
-//
-// IMPORTANT: The mutex is held for the entire duration of the test to avoid
-// environment races with other tests that also rely on PULSE_DATA_DIR.
+// Using NewManagerWithDataDir avoids mutating process-wide PULSE_DATA_DIR so
+// parallel tests can construct and run managers concurrently.
 func newTestManager(t *testing.T) *Manager {
 	t.Helper()
 
-	tmpDir := t.TempDir()
-
-	testEnvMu.Lock()
-	oldVal, hadOld := os.LookupEnv("PULSE_DATA_DIR")
-	os.Setenv("PULSE_DATA_DIR", tmpDir)
-
-	m := NewManager()
-
-	// Restore env var and release mutex when test completes.
-	t.Cleanup(func() {
-		m.Stop()
-
-		if hadOld {
-			os.Setenv("PULSE_DATA_DIR", oldVal)
-		} else {
-			os.Unsetenv("PULSE_DATA_DIR")
-		}
-		testEnvMu.Unlock()
-	})
-
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
 	return m
 }
 
@@ -239,6 +218,7 @@ func captureTestLogs(t *testing.T) func(zerolog.Level, string) int {
 }
 
 func TestAcknowledgePersistsThroughCheckMetric(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	// Set config fields directly to bypass UpdateConfig's default value enforcement
@@ -275,6 +255,7 @@ func TestAcknowledgePersistsThroughCheckMetric(t *testing.T) {
 }
 
 func TestMetricRuntimeStoresOptionsOnCanonicalAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -305,6 +286,7 @@ func TestMetricRuntimeStoresOptionsOnCanonicalAlert(t *testing.T) {
 }
 
 func TestCheckMetricUsesCanonicalTrackingKeyForExistingAlertState(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -357,6 +339,7 @@ func TestCheckMetricUsesCanonicalTrackingKeyForExistingAlertState(t *testing.T) 
 }
 
 func TestCheckMetricClearsAlertWhenThresholdDisabled(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -410,6 +393,7 @@ func TestCheckMetricClearsAlertWhenThresholdDisabled(t *testing.T) {
 }
 
 func TestGetActiveAlertsKeepsInstanceScopedNodeDisplayNames(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -444,6 +428,7 @@ func TestGetActiveAlertsKeepsInstanceScopedNodeDisplayNames(t *testing.T) {
 }
 
 func TestNodeDisplayNameCacheKeyTrimsParts(t *testing.T) {
+	t.Parallel()
 	got := nodeDisplayNameCacheKey(" cluster-a ", " pve ")
 	if got != "cluster-a\x00pve" {
 		t.Fatalf("nodeDisplayNameCacheKey() = %q, want %q", got, "cluster-a\x00pve")
@@ -451,6 +436,7 @@ func TestNodeDisplayNameCacheKeyTrimsParts(t *testing.T) {
 }
 
 func TestAlertHistoryUsesDisplayNameForPriorNativeAlias(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	node := models.Node{
 		ID: "production-pve-old", NodeIdentity: "production-pve-old",
@@ -471,6 +457,7 @@ func TestAlertHistoryUsesDisplayNameForPriorNativeAlias(t *testing.T) {
 }
 
 func TestHostResourceIDTrimsID(t *testing.T) {
+	t.Parallel()
 	if got := hostResourceID(" host-1 "); got != "agent:host-1" {
 		t.Fatalf("hostResourceID() = %q, want %q", got, "agent:host-1")
 	}
@@ -480,6 +467,7 @@ func TestHostResourceIDTrimsID(t *testing.T) {
 }
 
 func TestBuildBackupPVETemplateSubjectKeyTrimsParts(t *testing.T) {
+	t.Parallel()
 	got := BuildBackupPVETemplateSubjectKey(" inst ", " VM ", " node ", 702)
 	if got != "inst\x00qemu\x00node\x00702" {
 		t.Fatalf("BuildBackupPVETemplateSubjectKey() = %q, want %q", got, "inst\x00qemu\x00node\x00702")
@@ -487,6 +475,7 @@ func TestBuildBackupPVETemplateSubjectKeyTrimsParts(t *testing.T) {
 }
 
 func TestProxmoxDiskCanonicalResourceIDTrimsIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, instance, node, path, want string
 	}{
@@ -504,6 +493,7 @@ func TestProxmoxDiskCanonicalResourceIDTrimsIdentity(t *testing.T) {
 }
 
 func TestQuietHoursCategoryForResourceIncidentUsesIncidentCategoryMetadata(t *testing.T) {
+	t.Parallel()
 	availability := &Alert{
 		Type: "resource-incident",
 		Metadata: map[string]interface{}{
@@ -526,7 +516,9 @@ func TestQuietHoursCategoryForResourceIncidentUsesIncidentCategoryMetadata(t *te
 }
 
 func TestShouldSuppressNotificationTreatsQuietHoursEndMinuteAsInclusive(t *testing.T) {
+	t.Parallel()
 	m := fixedQuietHoursTestManager(
+		t,
 		time.Date(2026, time.April, 12, 23, 59, 31, 0, time.UTC),
 		QuietHours{
 			Enabled:  true,
@@ -551,6 +543,7 @@ func TestShouldSuppressNotificationTreatsQuietHoursEndMinuteAsInclusive(t *testi
 }
 
 func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	vmID := "instance-node-101"
@@ -676,6 +669,7 @@ func TestCheckGuestSkipsAlertsWhenMetricDisabled(t *testing.T) {
 }
 
 func TestPulseNoAlertsSuppressesGuestAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -716,6 +710,7 @@ func TestPulseNoAlertsSuppressesGuestAlerts(t *testing.T) {
 }
 
 func TestPulseMonitorOnlySkipsDispatchButRetainsAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -757,6 +752,7 @@ func TestPulseMonitorOnlySkipsDispatchButRetainsAlert(t *testing.T) {
 }
 
 func TestPulseRelaxedThresholdsIncreaseCpuTrigger(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -794,6 +790,7 @@ func TestPulseRelaxedThresholdsIncreaseCpuTrigger(t *testing.T) {
 // re-judged it by the Off threshold and resolved it, and the next poll raised
 // it again. Relaxing a guest must not raise an alert its config turned off.
 func TestPulseRelaxedKeepsOffGuestThresholdOff(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -829,6 +826,7 @@ func TestPulseRelaxedKeepsOffGuestThresholdOff(t *testing.T) {
 // notification and the next poll raised it again. The tags are read back in
 // the shape a restart restores them.
 func TestConfigSaveJudgesRelaxedGuestAlertByRelaxedThresholds(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -881,6 +879,7 @@ func TestConfigSaveJudgesRelaxedGuestAlertByRelaxedThresholds(t *testing.T) {
 // Judged by the guest's relaxed floor on save, a filesystem alert over its
 // lower override resolved and the next poll raised it again.
 func TestConfigSaveKeepsRelaxedGuestFilesystemOverride(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	guestID := BuildGuestKey("pve1", "node1", 108)
 	m.mu.Lock()
@@ -921,6 +920,7 @@ func TestConfigSaveKeepsRelaxedGuestFilesystemOverride(t *testing.T) {
 }
 
 func TestClearAlertMarksResolutionAndReturnsStatus(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -964,6 +964,7 @@ func TestClearAlertMarksResolutionAndReturnsStatus(t *testing.T) {
 }
 
 func TestClearAlertByCanonicalAliasRemovesActiveState(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := "guest-200"
 	canonicalState := buildCanonicalStateID(resourceID, "metric-threshold:cpu")
@@ -1008,6 +1009,7 @@ func TestClearAlertByCanonicalAliasRemovesActiveState(t *testing.T) {
 }
 
 func TestAddRecentlyResolvedUsesCanonicalStorageKey(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "res1"
@@ -1047,6 +1049,7 @@ func TestAddRecentlyResolvedUsesCanonicalStorageKey(t *testing.T) {
 }
 
 func TestHandleDockerHostRemovedClearsAlertsAndTracking(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	host := models.DockerHost{ID: "host1", DisplayName: "Host One", Hostname: "host-one"}
 	containerResourceID := "docker:host1/container1"
@@ -1085,6 +1088,7 @@ func TestHandleDockerHostRemovedClearsAlertsAndTracking(t *testing.T) {
 }
 
 func TestCheckHostGeneratesMetricAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1165,6 +1169,7 @@ func TestCheckHostGeneratesMetricAlerts(t *testing.T) {
 }
 
 func TestCheckHostDiskTemperatureAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1211,6 +1216,7 @@ func TestCheckHostDiskTemperatureAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestHandleHostOfflineRequiresConfirmations(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	host := models.Host{ID: "host-2", DisplayName: "Second Host", Hostname: "host-two"}
@@ -1256,6 +1262,7 @@ func TestHandleHostOfflineRequiresConfirmations(t *testing.T) {
 }
 
 func TestHandleHostOfflineNamesSilentAgentNotHostOutage(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	// A Proxmox node keeps reporting through its API while its linked agent
@@ -1285,6 +1292,7 @@ func TestHandleHostOfflineNamesSilentAgentNotHostOutage(t *testing.T) {
 }
 
 func TestHandleHostOfflineWithCorrelationPreservesHostLifecycleIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	host := models.Host{ID: "host-correlated", Hostname: "pve-1"}
 	correlation := NewSharedSystemAlertCorrelation(
@@ -1307,6 +1315,7 @@ func TestHandleHostOfflineWithCorrelationPreservesHostLifecycleIdentity(t *testi
 }
 
 func TestCheckHostDisabledOverrideClearsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1362,6 +1371,7 @@ func TestCheckHostDisabledOverrideClearsAlerts(t *testing.T) {
 }
 
 func TestCheckSnapshotsForInstanceCreatesAndClearsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1454,6 +1464,7 @@ func TestCheckSnapshotsForInstanceCreatesAndClearsAlerts(t *testing.T) {
 }
 
 func TestCheckSnapshotsRespectsConfiguredGuestTagBlacklist(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1499,6 +1510,7 @@ func TestCheckSnapshotsRespectsConfiguredGuestTagBlacklist(t *testing.T) {
 }
 
 func TestCheckSnapshotsRespectsOverrides(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1561,6 +1573,7 @@ func TestCheckSnapshotsRespectsOverrides(t *testing.T) {
 }
 
 func TestCheckSnapshotsForInstanceTriggersOnSnapshotSize(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1641,6 +1654,7 @@ func TestCheckSnapshotsForInstanceTriggersOnSnapshotSize(t *testing.T) {
 }
 
 func TestCheckSnapshotsForInstanceIncludesAgeAndSizeReasons(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1713,6 +1727,7 @@ func TestCheckBackupsRequiresObservedSuccessDates(t *testing.T) {
 }
 
 func TestCheckBackupsCreatesAndClearsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1813,6 +1828,7 @@ func TestCheckBackupsCreatesAndClearsAlerts(t *testing.T) {
 }
 
 func TestCheckBackupsRespectsOverrides(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1920,6 +1936,7 @@ func TestCheckBackupsRespectsOverrides(t *testing.T) {
 }
 
 func TestCheckBackupsHandlesPbsOnlyGuests(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -1962,6 +1979,7 @@ func TestCheckBackupsHandlesPbsOnlyGuests(t *testing.T) {
 }
 
 func TestCheckBackupsDisambiguatesWithNamespace(t *testing.T) {
+	t.Parallel()
 	// Test that when multiple guests have the same VMID from different instances,
 	// the subject ref's connection label is used to match the backup to the
 	// correct guest. This addresses issue #1095 where users have multiple PVE
@@ -2054,6 +2072,7 @@ func TestCheckBackupsDisambiguatesWithNamespace(t *testing.T) {
 }
 
 func TestCheckBackupsRemapsStaleSubjectRefToUniqueLiveGuest(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2130,6 +2149,7 @@ func TestCheckBackupsRemapsStaleSubjectRefToUniqueLiveGuest(t *testing.T) {
 // share a VMID and the PBS backup namespace matches none of them, the alert uses the
 // generic PBS key rather than falsely attributing to a specific guest.
 func TestCheckBackupsVMIDCollisionNonMatchingNamespace(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2213,6 +2233,7 @@ func TestCheckBackupsVMIDCollisionNonMatchingNamespace(t *testing.T) {
 }
 
 func TestCheckBackupsDisambiguatesClusterEntrypointByNodeNamespace(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2294,6 +2315,7 @@ func TestCheckBackupsDisambiguatesClusterEntrypointByNodeNamespace(t *testing.T)
 // TestCheckBackupsVMIDCollisionNoNamespace verifies that when multiple guests
 // share a VMID and the PBS backup has no namespace, the alert uses the generic PBS key.
 func TestCheckBackupsVMIDCollisionNoNamespace(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2377,6 +2399,7 @@ func TestCheckBackupsVMIDCollisionNoNamespace(t *testing.T) {
 // ref of an unlinked PBS rollup carries the PBS instance name in Namespace,
 // and loose matching let it cross-attribute clusters sharing a VMID.
 func TestCheckBackupsIssue1639PBSInstanceLabelDoesNotCrossAttribute(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2452,6 +2475,7 @@ func TestCheckBackupsIssue1639PBSInstanceLabelDoesNotCrossAttribute(t *testing.T
 }
 
 func TestCheckBackupsTypeMismatchDoesNotAttributeToWrongGuest(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2520,6 +2544,7 @@ func TestCheckBackupsTypeMismatchDoesNotAttributeToWrongGuest(t *testing.T) {
 }
 
 func TestCheckBackupsHandlesPmgBackups(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2566,6 +2591,7 @@ func TestCheckBackupsHandlesPmgBackups(t *testing.T) {
 // system chose, so one that looks like a VMID or a guest source ID must not
 // pass its fresh success time to a Proxmox guest whose own backup is stale.
 func TestCheckBackupsKeepsNonProxmoxSubjectsOffGuests(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	key := BuildGuestKey("inst", "node", 100)
 	guestsByKey := map[string]GuestLookup{
@@ -2657,6 +2683,7 @@ func TestCheckBackupsKeepsNonProxmoxSubjectsOffGuests(t *testing.T) {
 // otherwise looks like a stale guest and notifies forever even though the
 // node's guests are backed up.
 func TestCheckBackupsIgnoresPBSHostBackupSubject(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2700,6 +2727,7 @@ func TestCheckBackupsIgnoresPBSHostBackupSubject(t *testing.T) {
 // a genuinely orphaned PBS guest backup (numeric VMID, no live guest) must keep
 // alerting, so the host-backup exclusion above does not silence real staleness.
 func TestCheckBackupsStillAlertsOnOrphanedGuestPBSBackup(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2742,6 +2770,7 @@ func TestCheckBackupsStillAlertsOnOrphanedGuestPBSBackup(t *testing.T) {
 }
 
 func TestCheckBackupsSkipsOrphanedWhenDisabled(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2804,6 +2833,7 @@ func TestCheckBackupsSkipsOrphanedWhenDisabled(t *testing.T) {
 }
 
 func TestCheckBackupsSkipsPVEOrphanUntilInventoryReady(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2849,6 +2879,7 @@ func TestCheckBackupsSkipsPVEOrphanUntilInventoryReady(t *testing.T) {
 }
 
 func TestCheckBackupsCreatesPVEOrphanWhenInventoryReady(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2894,6 +2925,7 @@ func TestCheckBackupsCreatesPVEOrphanWhenInventoryReady(t *testing.T) {
 }
 
 func TestCheckBackupsSkipsKnownPVETemplateBackupSubject(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -2945,6 +2977,7 @@ func TestCheckBackupsSkipsKnownPVETemplateBackupSubject(t *testing.T) {
 }
 
 func TestCheckBackupsIgnoresVMIDs(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3112,6 +3145,7 @@ func TestAlertEvaluationLeavesTheLiveConfigToTheLock(t *testing.T) {
 }
 
 func TestCheckDockerHostIgnoresContainersByPrefix(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -3148,6 +3182,7 @@ func TestCheckDockerHostIgnoresContainersByPrefix(t *testing.T) {
 }
 
 func TestCheckDockerHostContainerCPUUsesCapacityNormalizedPercent(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Enabled = true
@@ -3201,6 +3236,7 @@ func TestCheckDockerHostContainerCPUUsesCapacityNormalizedPercent(t *testing.T) 
 }
 
 func TestDockerServiceReplicaAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3272,6 +3308,7 @@ func TestDockerServiceReplicaAlerts(t *testing.T) {
 }
 
 func TestDockerServiceAlertDoesNotRenotifyWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3320,6 +3357,7 @@ func TestDockerServiceAlertDoesNotRenotifyWhenUnchanged(t *testing.T) {
 }
 
 func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3372,6 +3410,7 @@ func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
 }
 
 func TestDockerServiceAlertRenotifiesOnEscalationToCritical(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3429,6 +3468,7 @@ func TestDockerServiceAlertRenotifiesOnEscalationToCritical(t *testing.T) {
 }
 
 func TestDockerServiceUpdateStateAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Enabled = true
@@ -3474,6 +3514,7 @@ func TestDockerServiceUpdateStateAlert(t *testing.T) {
 }
 
 func TestDockerContainerStateUsesDockerDefaults(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.DockerDefaults.StatePoweredOffSeverity = AlertLevelCritical
@@ -3507,6 +3548,7 @@ func TestDockerContainerStateUsesDockerDefaults(t *testing.T) {
 }
 
 func TestDockerContainerStateRespectsDisableDefault(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.DockerDefaults.StateDisableConnectivity = true
@@ -3536,6 +3578,7 @@ func TestDockerContainerStateRespectsDisableDefault(t *testing.T) {
 }
 
 func TestDockerContainerMemoryLimitHysteresis(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	hostID := "host-mem"
@@ -3595,6 +3638,7 @@ func TestDockerContainerMemoryLimitHysteresis(t *testing.T) {
 }
 
 func TestDockerContainerDiskUsageAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	cfg := m.GetConfig()
@@ -3662,6 +3706,7 @@ func TestDockerContainerDiskUsageAlert(t *testing.T) {
 }
 
 func TestUpdateConfigClampsDockerServiceCriticalGap(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	m := newTestManager(t)
@@ -3697,6 +3742,7 @@ func TestUpdateConfigClampsDockerServiceCriticalGap(t *testing.T) {
 }
 
 func TestDockerServiceAlertUsesClampedCriticalGap(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -3754,6 +3800,7 @@ func TestDockerServiceAlertUsesClampedCriticalGap(t *testing.T) {
 // Host Agent thresholds to 0 is preserved (fixes GitHub issue #864).
 // Setting a threshold to 0 should disable alerting for that metric.
 func TestNormalizeAgentDefaultsPreservesZeroTrigger(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("nil AgentDefaults get factory defaults", func(t *testing.T) {
@@ -3890,6 +3937,7 @@ func TestNormalizeAgentDefaultsPreservesZeroTrigger(t *testing.T) {
 // TestNormalizeStorageDefaultsPreservesZeroTrigger verifies that setting
 // StorageDefault threshold to 0 is preserved to disable storage alerting.
 func TestNormalizeStorageDefaultsPreservesZeroTrigger(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("negative trigger gets factory defaults", func(t *testing.T) {
@@ -3962,6 +4010,7 @@ func TestNormalizeStorageDefaultsPreservesZeroTrigger(t *testing.T) {
 // TestNormalizeNodeDefaultsTemperaturePreservesZeroTrigger verifies that setting
 // NodeDefaults.Temperature threshold to 0 is preserved to disable temperature alerting.
 func TestNormalizePBSDefaultsPreservesZeroTrigger(t *testing.T) {
+	t.Parallel()
 	t.Run("nil PBSDefaults get factory defaults", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -4021,6 +4070,7 @@ func TestNormalizePBSDefaultsPreservesZeroTrigger(t *testing.T) {
 }
 
 func TestNormalizeNodeDefaultsTemperaturePreservesZeroTrigger(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("nil Temperature gets factory defaults", func(t *testing.T) {
@@ -4103,6 +4153,7 @@ func TestNormalizeNodeDefaultsTemperaturePreservesZeroTrigger(t *testing.T) {
 // TestNormalizeDockerThresholdPreservesZeroTrigger verifies that Docker
 // container thresholds can be set to 0 to disable alerting.
 func TestNormalizeDockerThresholdPreservesZeroTrigger(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("Trigger=0 disables Docker CPU alerting", func(t *testing.T) {
@@ -4162,6 +4213,7 @@ func TestNormalizeDockerThresholdPreservesZeroTrigger(t *testing.T) {
 }
 
 func TestNormalizeDockerIgnoredPrefixes(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4205,6 +4257,7 @@ func TestNormalizeDockerIgnoredPrefixes(t *testing.T) {
 }
 
 func TestCheckDockerHostIgnoredPrefixClearsExistingAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	container := models.DockerContainer{
@@ -4256,6 +4309,7 @@ func TestCheckDockerHostIgnoredPrefixClearsExistingAlerts(t *testing.T) {
 }
 
 func TestUpdateConfigNormalizesDockerIgnoredPrefixes(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("nil input remains nil", func(t *testing.T) {
@@ -4297,6 +4351,7 @@ func TestUpdateConfigNormalizesDockerIgnoredPrefixes(t *testing.T) {
 }
 
 func TestMatchesDockerIgnoredPrefix(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4342,6 +4397,7 @@ func TestMatchesDockerIgnoredPrefix(t *testing.T) {
 }
 
 func TestDockerInstanceName(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4367,6 +4423,7 @@ func TestDockerInstanceName(t *testing.T) {
 }
 
 func TestDockerContainerDisplayName(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4392,6 +4449,7 @@ func TestDockerContainerDisplayName(t *testing.T) {
 }
 
 func TestDockerContainerResourceID(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4435,6 +4493,7 @@ func TestDockerContainerResourceID(t *testing.T) {
 // reference, so cleanup, removal and the policy switches reach them like any
 // other container or service.
 func TestDockerAlertsWithoutIDsUseTheirOwnReferences(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := m.GetConfig()
 	config.Enabled = true
@@ -4549,6 +4608,7 @@ func TestDockerAlertsWithoutIDsUseTheirOwnReferences(t *testing.T) {
 // never take the reference of the host named "<base>", and a restored alert
 // whose reference was cut short there is not that host's to clear.
 func TestDockerHostIDWithSeparatorKeepsItsAlertReferences(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := m.GetConfig()
 	config.Enabled = true
@@ -4589,6 +4649,7 @@ func TestDockerHostIDWithSeparatorKeepsItsAlertReferences(t *testing.T) {
 // recover their reference on restore, so the owning host's report clears them
 // and carries the age of a pending update.
 func TestDockerAlertsRestoredWithCutShortReferencesRecover(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := m.GetConfig()
 	config.Enabled = true
@@ -4641,6 +4702,7 @@ func TestDockerAlertsRestoredWithCutShortReferencesRecover(t *testing.T) {
 // image update was recorded under its host's reference. The first report
 // after the upgrade keeps that age instead of restarting the delay.
 func TestDockerContainerWithoutIDKeepsPendingUpdateAgeAcrossUpgrade(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := m.GetConfig()
 	config.Enabled = true
@@ -4669,6 +4731,7 @@ func TestDockerContainerWithoutIDKeepsPendingUpdateAgeAcrossUpgrade(t *testing.T
 }
 
 func TestHasKnownFirmwareBug(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -4701,6 +4764,7 @@ func TestHasKnownFirmwareBug(t *testing.T) {
 }
 
 func TestCheckDiskHealthSkipsSamsung980FalseAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -4740,6 +4804,7 @@ func TestCheckDiskHealthSkipsSamsung980FalseAlerts(t *testing.T) {
 }
 
 func TestCheckDiskHealthClearsExistingSamsung980Alerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -4780,6 +4845,7 @@ func TestCheckDiskHealthClearsExistingSamsung980Alerts(t *testing.T) {
 }
 
 func TestCheckDiskHealthHealthyDiskNoAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -4816,6 +4882,7 @@ func TestCheckDiskHealthHealthyDiskNoAlert(t *testing.T) {
 }
 
 func TestCheckDiskHealthFailedDiskCreatesAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -4862,6 +4929,7 @@ func TestCheckDiskHealthFailedDiskCreatesAlert(t *testing.T) {
 }
 
 func TestCheckDiskHealthRecoveryAlertCleared(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -4898,6 +4966,7 @@ func TestCheckDiskHealthRecoveryAlertCleared(t *testing.T) {
 }
 
 func TestCheckDiskHealthLowWearoutCreatesAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5048,6 +5117,7 @@ func TestCheckDiskHealthLogsAlertOpeningOnce(t *testing.T) {
 }
 
 func TestCheckDiskHealthWearoutRecoveryAlertCleared(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5090,6 +5160,7 @@ func TestCheckDiskHealthWearoutRecoveryAlertCleared(t *testing.T) {
 }
 
 func TestCheckDiskHealthEmptyOrUnknownHealthNoAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5138,6 +5209,7 @@ func TestCheckDiskHealthEmptyOrUnknownHealthNoAlert(t *testing.T) {
 }
 
 func TestCheckHostCreatesSMARTDiskHealthAlertForAgentOnlyHost(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	pending := int64(2)
@@ -5178,6 +5250,7 @@ func TestCheckHostCreatesSMARTDiskHealthAlertForAgentOnlyHost(t *testing.T) {
 }
 
 func TestCheckHostCreatesSMARTDiskWearoutAlertForAgentOnlyHost(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	used := 96
@@ -5218,6 +5291,7 @@ func TestCheckHostCreatesSMARTDiskWearoutAlertForAgentOnlyHost(t *testing.T) {
 }
 
 func TestCheckHostSMARTDiskHealthAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	pending := int64(2)
@@ -5258,6 +5332,7 @@ func TestCheckHostSMARTDiskHealthAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckHostSMARTDiskAlertRequiresRelevantRecoveryEvidence(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5325,6 +5400,7 @@ func TestCheckHostSMARTDiskAlertRequiresRelevantRecoveryEvidence(t *testing.T) {
 }
 
 func TestCheckHostSkipsSMARTDiskRiskAlertsWhenLinkedToProxmoxNode(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	pending := int64(2)
@@ -5358,6 +5434,7 @@ func TestCheckHostSkipsSMARTDiskRiskAlertsWhenLinkedToProxmoxNode(t *testing.T) 
 }
 
 func TestCheckHostCreatesUnraidStorageTopologyAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5391,6 +5468,7 @@ func TestCheckHostCreatesUnraidStorageTopologyAlert(t *testing.T) {
 }
 
 func TestCheckHostClearsUnraidStorageTopologyAlertOnRecovery(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5418,6 +5496,7 @@ func TestCheckHostClearsUnraidStorageTopologyAlertOnRecovery(t *testing.T) {
 }
 
 func TestCheckHostUnraidStorageAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -5451,6 +5530,7 @@ func TestCheckHostUnraidStorageAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	storageID := "local-lvm"
@@ -5568,6 +5648,7 @@ func TestDisableAllStorageClearsExistingAlerts(t *testing.T) {
 }
 
 func TestUpdateConfigPreservesZeroDockerThresholds(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 
 	m := newTestManager(t)
@@ -5588,6 +5669,7 @@ func TestUpdateConfigPreservesZeroDockerThresholds(t *testing.T) {
 }
 
 func TestReevaluateClearsDockerContainerAlertWhenOverrideDisabled(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "docker:host-1/container-1"
@@ -5636,6 +5718,7 @@ func TestReevaluateClearsDockerContainerAlertWhenOverrideDisabled(t *testing.T) 
 }
 
 func TestUpdateConfigPreservesAcknowledgedProviderIncident(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "truenas:system-1:app-container:plex"
@@ -5694,6 +5777,7 @@ func TestUpdateConfigPreservesAcknowledgedProviderIncident(t *testing.T) {
 }
 
 func TestReevaluateClearsDockerContainerAlertWhenIgnoredPrefixAdded(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "docker:host-2/container-abc123"
@@ -5742,6 +5826,7 @@ func TestReevaluateClearsDockerContainerAlertWhenIgnoredPrefixAdded(t *testing.T
 }
 
 func TestBuildGuestKey(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -5800,6 +5885,7 @@ func TestBuildGuestKey(t *testing.T) {
 }
 
 func TestCheckFlapping(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -5908,6 +5994,7 @@ func TestCheckFlapping(t *testing.T) {
 }
 
 func TestCheckFlappingAlreadyFlapping(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	m := newTestManager(t)
@@ -5954,6 +6041,7 @@ func TestCheckFlappingAlreadyFlapping(t *testing.T) {
 }
 
 func TestCheckFlappingWindowExpiry(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	m := newTestManager(t)
@@ -5992,6 +6080,7 @@ func TestCheckFlappingWindowExpiry(t *testing.T) {
 }
 
 func TestGetGlobalMetricTimeThreshold(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -6118,6 +6207,7 @@ func TestGetGlobalMetricTimeThreshold(t *testing.T) {
 }
 
 func TestGetBaseTimeThreshold(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -6216,6 +6306,7 @@ func TestGetBaseTimeThreshold(t *testing.T) {
 }
 
 func TestGetMetricTimeThreshold(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -6364,6 +6455,7 @@ func TestGetMetricTimeThreshold(t *testing.T) {
 }
 
 func TestCheckRateLimit(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("no rate limit when MaxAlertsHour is zero", func(t *testing.T) {
@@ -6519,6 +6611,7 @@ func TestCheckRateLimit(t *testing.T) {
 }
 
 func TestApplyRelaxedGuestThresholds(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("nil thresholds get defaults", func(t *testing.T) {
@@ -6669,6 +6762,7 @@ func TestApplyRelaxedGuestThresholds(t *testing.T) {
 }
 
 func TestShouldNotifyAfterCooldown(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("cooldown disabled allows first-time notification", func(t *testing.T) {
@@ -6794,6 +6888,7 @@ func TestShouldNotifyAfterCooldown(t *testing.T) {
 }
 
 func TestDockerServiceDisplayName(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -6855,6 +6950,7 @@ func TestDockerServiceDisplayName(t *testing.T) {
 }
 
 func TestDockerServiceResourceID(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -6985,6 +7081,7 @@ func TestDockerServiceResourceID(t *testing.T) {
 }
 
 func TestClearStorageOfflineAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears existing offline alert", func(t *testing.T) {
@@ -7100,6 +7197,7 @@ func TestClearStorageOfflineAlert(t *testing.T) {
 }
 
 func TestClearHostMetricAlerts(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears specified metrics", func(t *testing.T) {
@@ -7192,6 +7290,7 @@ func TestClearHostMetricAlerts(t *testing.T) {
 }
 
 func TestClearHostDiskAlerts(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears all disk alerts for host", func(t *testing.T) {
@@ -7310,6 +7409,7 @@ func TestClearHostDiskAlerts(t *testing.T) {
 }
 
 func TestCleanupHostDiskAlerts(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears alerts not in seen set", func(t *testing.T) {
@@ -7449,6 +7549,7 @@ func TestCleanupHostDiskAlerts(t *testing.T) {
 }
 
 func TestHandleDockerHostRemovedEmptyID(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -7476,6 +7577,7 @@ func TestHandleDockerHostRemovedEmptyID(t *testing.T) {
 }
 
 func TestHandleDockerHostOnline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears offline alert and tracking", func(t *testing.T) {
@@ -7555,6 +7657,7 @@ func TestHandleDockerHostOnline(t *testing.T) {
 }
 
 func TestCleanupDockerContainerAlerts(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears alerts not in seen set", func(t *testing.T) {
@@ -7682,6 +7785,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 // "<manager ID>/service" share the prefix of the manager's service references.
 // Its reports and its removal must leave the manager's service alerts alone.
 func TestDockerHostCleanupLeavesAlertsRecordedForAnotherHost(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Enabled = true
@@ -7718,6 +7822,7 @@ func TestDockerHostCleanupLeavesAlertsRecordedForAnotherHost(t *testing.T) {
 }
 
 func TestSafeCallEscalateCallback(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("calls callback with alert and level", func(t *testing.T) {
@@ -7827,6 +7932,7 @@ func TestSafeCallEscalateCallback(t *testing.T) {
 }
 
 func TestSafeCallResolvedAlertCallback(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("calls callback with alert ID synchronously", func(t *testing.T) {
@@ -7935,6 +8041,7 @@ func TestSafeCallResolvedAlertCallback(t *testing.T) {
 }
 
 func TestHandleHostOnline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears offline alert and confirmation tracking", func(t *testing.T) {
@@ -8016,6 +8123,7 @@ func TestHandleHostOnline(t *testing.T) {
 }
 
 func TestAcknowledgeAlertNotFound(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8030,6 +8138,7 @@ func TestAcknowledgeAlertNotFound(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertNotFound(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8044,6 +8153,7 @@ func TestUnacknowledgeAlertNotFound(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertSuccess(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8084,6 +8194,7 @@ func TestUnacknowledgeAlertSuccess(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertByCanonicalAlias(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "res1"
@@ -8124,6 +8235,7 @@ func TestUnacknowledgeAlertByCanonicalAlias(t *testing.T) {
 }
 
 func TestClearActiveAlertsEmptyMaps(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8222,6 +8334,7 @@ func TestClearActiveAlertsWithExistingAlerts(t *testing.T) {
 }
 
 func TestClearBackupAlertsLocked(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears backup-age alerts only", func(t *testing.T) {
@@ -8249,7 +8362,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		// Should have removed backup-age alerts, keeping cpu alert
@@ -8280,7 +8393,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 1 {
@@ -8296,7 +8409,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		m := newTestManager(t)
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 0 {
@@ -8306,6 +8419,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 }
 
 func TestClearBackupAlerts(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8333,6 +8447,7 @@ func TestClearBackupAlerts(t *testing.T) {
 }
 
 func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears snapshot alerts for specific instance", func(t *testing.T) {
@@ -8357,7 +8472,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("instance1")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "instance1", nil)
 		m.mu.Unlock()
 
 		// Should keep instance2 snapshot and cpu alert
@@ -8394,7 +8509,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 		m.mu.Unlock()
 
 		// Should keep only cpu alert
@@ -8419,7 +8534,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("inst1")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "inst1", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 1 {
@@ -8432,6 +8547,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 }
 
 func TestClearSnapshotAlertsForInstance(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -8451,6 +8567,7 @@ func TestClearSnapshotAlertsForInstance(t *testing.T) {
 }
 
 func TestApplyGlobalOfflineSettingsLocked(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("DisableAllNodesOffline clears node offline alerts", func(t *testing.T) {
@@ -8649,6 +8766,7 @@ func TestApplyGlobalOfflineSettingsLocked(t *testing.T) {
 }
 
 func TestHandleHostOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("empty host ID returns early", func(t *testing.T) {
@@ -8854,6 +8972,7 @@ func TestHandleHostOffline(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsLocked(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("empty alerts map is no-op", func(t *testing.T) {
@@ -9152,6 +9271,7 @@ func TestReevaluateActiveAlertsLocked(t *testing.T) {
 }
 
 func TestHandleHostRemoved(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("empty host ID is no-op", func(t *testing.T) {
@@ -9293,6 +9413,7 @@ func TestHandleHostRemoved(t *testing.T) {
 }
 
 func TestReevaluateGuestAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("no active alerts is no-op", func(t *testing.T) {
@@ -9549,6 +9670,7 @@ func TestReevaluateGuestAlert(t *testing.T) {
 }
 
 func TestHandleDockerHostOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("empty host ID is no-op", func(t *testing.T) {
@@ -9829,6 +9951,7 @@ func TestSetMetricHooks(t *testing.T) {
 }
 
 func TestNotifyExistingAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("non-existent alert is no-op", func(t *testing.T) {
@@ -9870,6 +9993,7 @@ func TestNotifyExistingAlert(t *testing.T) {
 }
 
 func TestGetResolvedAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns nil for non-existent alert", func(t *testing.T) {
@@ -9974,6 +10098,7 @@ func TestGetResolvedAlert(t *testing.T) {
 }
 
 func TestGetAlertHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns history from history manager", func(t *testing.T) {
@@ -10007,6 +10132,7 @@ func TestGetAlertHistory(t *testing.T) {
 }
 
 func TestGetAlertHistorySince(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("zero time returns all history", func(t *testing.T) {
@@ -10037,6 +10163,7 @@ func TestGetAlertHistorySince(t *testing.T) {
 }
 
 func TestClearAlertHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("clears all history", func(t *testing.T) {
@@ -10060,6 +10187,7 @@ func TestClearAlertHistory(t *testing.T) {
 }
 
 func TestClearNodeOfflineAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("no alert and no count is no-op", func(t *testing.T) {
@@ -10169,6 +10297,7 @@ func TestClearNodeOfflineAlert(t *testing.T) {
 // clear*OfflineAlert functions call the callback synchronously while holding
 // m.mu.Lock(), Go's non-reentrant RWMutex deadlocks.
 func TestClearOfflineAlertNoDeadlock(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	type testCase struct {
@@ -10293,6 +10422,7 @@ func TestClearOfflineAlertNoDeadlock(t *testing.T) {
 }
 
 func TestClearPBSOfflineAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("no alert and no count is no-op", func(t *testing.T) {
@@ -10399,6 +10529,7 @@ func TestClearPBSOfflineAlert(t *testing.T) {
 }
 
 func TestClearPMGOfflineAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("no alert and no count is no-op", func(t *testing.T) {
@@ -10505,6 +10636,7 @@ func TestClearPMGOfflineAlert(t *testing.T) {
 }
 
 func TestCheckNodeOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("override DisableConnectivity clears alert and returns", func(t *testing.T) {
@@ -10667,6 +10799,7 @@ func TestCheckNodeOffline(t *testing.T) {
 }
 
 func TestCheckPBSOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("override Disabled clears alert and returns", func(t *testing.T) {
@@ -10797,6 +10930,7 @@ func TestCheckPBSOffline(t *testing.T) {
 }
 
 func TestCheckPMGOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("override Disabled clears alert and returns", func(t *testing.T) {
@@ -10925,6 +11059,7 @@ func TestCheckPMGOffline(t *testing.T) {
 }
 
 func TestCalculateTrimmedBaseline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("less than 12 samples returns untrustworthy", func(t *testing.T) {
@@ -11074,6 +11209,7 @@ func TestCalculateTrimmedBaseline(t *testing.T) {
 }
 
 func TestCheckPMGQueueDepths(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	totalQueueState := buildCanonicalStateID("pmg1", "pmg1-queue-total")
 	deferredQueueState := buildCanonicalStateID("pmg1", "pmg1-queue-deferred")
@@ -11410,6 +11546,7 @@ func TestCheckPMGQueueDepths(t *testing.T) {
 }
 
 func TestCheckPMGOldestMessage(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	oldestMessageState := buildCanonicalStateID("pmg1", "pmg1-oldest-message")
 
@@ -11680,6 +11817,7 @@ func TestCheckPMGOldestMessage(t *testing.T) {
 }
 
 func TestCheckStorageOffline(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("first poll increments confirmation but does not create alert", func(t *testing.T) {
@@ -11833,6 +11971,7 @@ func TestCheckStorageOffline(t *testing.T) {
 }
 
 func TestCheckGuestPoweredOff(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("first poll increments confirmation but does not create alert", func(t *testing.T) {
@@ -12056,6 +12195,7 @@ func TestCheckGuestPoweredOff(t *testing.T) {
 }
 
 func TestCleanup(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("auto-acknowledges old alerts", func(t *testing.T) {
@@ -12461,6 +12601,7 @@ func TestCleanup(t *testing.T) {
 }
 
 func TestCheckEscalations(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("does nothing when escalation is disabled", func(t *testing.T) {
@@ -12741,6 +12882,7 @@ func TestCheckEscalations(t *testing.T) {
 // A config save re-judges open TrueNAS disk temperature alerts against the
 // threshold the next evaluation applies to each disk's type.
 func TestTrueNASDiskTemperatureAlertsReevaluatePerDiskType(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.TrueNASDiskDefaults = ThresholdConfig{}
@@ -12774,6 +12916,7 @@ func TestTrueNASDiskTemperatureAlertsReevaluatePerDiskType(t *testing.T) {
 // per-type trigger, so a save never resolves an alert the next evaluation
 // raises again.
 func TestTrueNASDiskTemperatureAlertWithoutDiskTypeHeldAtLowestTrigger(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.TrueNASDiskDefaults = ThresholdConfig{}
@@ -13130,6 +13273,7 @@ func TestCleanupAlertsForNodes(t *testing.T) {
 // and vSphere metric alerts alone. Their Node is a cluster or platform host,
 // never a Proxmox node, and their resourceType is a display label.
 func TestCleanupAlertsForNodesKeepsPlatformMetricAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -13188,6 +13332,7 @@ func TestCleanupAlertsForNodesKeepsPlatformMetricAlerts(t *testing.T) {
 
 // The cleanup still removes a Proxmox guest alert whose node left the estate.
 func TestCleanupAlertsForNodesStillRemovesMissingProxmoxNodeAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -13202,6 +13347,7 @@ func TestCleanupAlertsForNodesStillRemovesMissingProxmoxNodeAlerts(t *testing.T)
 }
 
 func TestCheckZFSPoolHealth(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	poolStateAlertID := buildCanonicalStateID("local-zfs/zfs-pool:rpool", "local-zfs/zfs-pool:rpool-state")
 	poolErrorsAlertID := buildCanonicalStateID("local-zfs/zfs-pool:rpool", "local-zfs/zfs-pool:rpool-errors")
@@ -13717,6 +13863,7 @@ func TestCheckZFSPoolHealth(t *testing.T) {
 }
 
 func TestCheckPMGNodeQueues(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	totalQueueState := buildCanonicalStateID("pmg1", "pmg1-node1-queue-total")
 
@@ -14075,6 +14222,7 @@ func TestCheckPMGNodeQueues(t *testing.T) {
 }
 
 func TestDockerContainerHealthAlert(t *testing.T) {
+	t.Parallel()
 	t.Run("healthy container - no alert", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -14348,6 +14496,7 @@ func TestDockerContainerHealthAlert(t *testing.T) {
 }
 
 func TestDockerContainerOOMKillAlert(t *testing.T) {
+	t.Parallel()
 	t.Run("running container - no alert", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -15106,6 +15255,7 @@ func TestDockerContainerRestartLoopAlert(t *testing.T) {
 }
 
 func TestApplyThresholdOverride(t *testing.T) {
+	t.Parallel()
 	t.Run("empty override returns base unchanged", func(t *testing.T) {
 		m := newTestManager(t)
 		base := ThresholdConfig{
@@ -15285,6 +15435,7 @@ func TestApplyThresholdOverride(t *testing.T) {
 }
 
 func TestSuppressGuestAlerts(t *testing.T) {
+	t.Parallel()
 	t.Run("no alerts for guest returns false", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -15476,6 +15627,7 @@ func TestSuppressGuestAlerts(t *testing.T) {
 }
 
 func TestGuestHasMonitorOnlyAlerts(t *testing.T) {
+	t.Parallel()
 	t.Run("no alerts returns false", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -15585,6 +15737,7 @@ func TestGuestHasMonitorOnlyAlerts(t *testing.T) {
 }
 
 func TestCheckNode(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early when alerts disabled", func(t *testing.T) {
@@ -16153,6 +16306,7 @@ func TestCheckNode(t *testing.T) {
 }
 
 func TestCheckGuest(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early when alerts disabled", func(t *testing.T) {
@@ -16981,6 +17135,7 @@ func TestCheckGuest(t *testing.T) {
 }
 
 func TestCheckHostComprehensive(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early for empty host ID", func(t *testing.T) {
@@ -17762,6 +17917,7 @@ func TestCheckHostComprehensive(t *testing.T) {
 }
 
 func TestCheckPBSComprehensive(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early when alerts disabled", func(t *testing.T) {
@@ -18250,6 +18406,7 @@ func TestCheckPBSComprehensive(t *testing.T) {
 }
 
 func TestCheckPMGComprehensive(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early when alerts disabled", func(t *testing.T) {
@@ -18672,6 +18829,7 @@ func TestCheckPMGComprehensive(t *testing.T) {
 }
 
 func TestCheckStorageComprehensive(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns early when alerts disabled", func(t *testing.T) {
@@ -19050,6 +19208,7 @@ func TestCheckStorageComprehensive(t *testing.T) {
 }
 
 func TestSyncStorageAlertsForInstance(t *testing.T) {
+	t.Parallel()
 	t.Run("clears missing storage alerts while preserving other alert types", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -19329,6 +19488,7 @@ func TestSyncStorageAlertsForInstance(t *testing.T) {
 }
 
 func TestDispatchAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("returns false when onAlert is nil", func(t *testing.T) {
@@ -19627,6 +19787,7 @@ func TestDispatchAlert(t *testing.T) {
 }
 
 func TestPreserveAlertState(t *testing.T) {
+	t.Parallel()
 	t.Run("nil updated alert is handled", func(t *testing.T) {
 		m := newTestManager(t)
 		// Should not panic
@@ -19733,6 +19894,7 @@ func TestPreserveAlertState(t *testing.T) {
 }
 
 func TestCheckPMGQuarantineBacklog(t *testing.T) {
+	t.Parallel()
 	spamQuarantineState := buildCanonicalStateID("pmg1", "pmg1-quarantine-spam")
 	virusQuarantineState := buildCanonicalStateID("pmg1", "pmg1-quarantine-virus")
 
@@ -20025,6 +20187,7 @@ func TestCheckPMGQuarantineBacklog(t *testing.T) {
 }
 
 func TestCheckPMGAnomalies(t *testing.T) {
+	t.Parallel()
 	buildTracker := func(start time.Time, samples int, spamIn float64) *pmgAnomalyTracker {
 		tracker := &pmgAnomalyTracker{
 			Samples:        make([]pmgMailMetricSample, 0, samples),
@@ -20174,6 +20337,7 @@ func TestCheckPMGAnomalies(t *testing.T) {
 }
 
 func TestLoadActiveAlerts(t *testing.T) {
+	t.Parallel()
 	t.Run("no file returns nil error", func(t *testing.T) {
 		m := newTestManager(t)
 		m.ClearActiveAlerts()
@@ -20255,7 +20419,7 @@ func TestLoadActiveAlerts(t *testing.T) {
 			},
 		}
 
-		alertsDir := filepath.Join(utils.GetDataDir(), "alerts")
+		alertsDir := m.alertsDir
 		if err := os.MkdirAll(alertsDir, 0755); err != nil {
 			t.Fatalf("failed to create alerts dir: %v", err)
 		}
@@ -20451,7 +20615,7 @@ func TestLoadActiveAlerts(t *testing.T) {
 		m.ClearActiveAlerts()
 
 		// Write invalid JSON to the alerts file
-		alertsDir := filepath.Join(utils.GetDataDir(), "alerts")
+		alertsDir := m.alertsDir
 		if err := os.MkdirAll(alertsDir, 0755); err != nil {
 			t.Fatalf("failed to create alerts dir: %v", err)
 		}
@@ -20471,7 +20635,7 @@ func TestLoadActiveAlerts(t *testing.T) {
 		m := newTestManager(t)
 		m.ClearActiveAlerts()
 
-		alertsDir := filepath.Join(utils.GetDataDir(), "alerts")
+		alertsDir := m.alertsDir
 		if err := os.MkdirAll(alertsDir, 0o755); err != nil {
 			t.Fatalf("failed to create alerts dir: %v", err)
 		}
@@ -20502,7 +20666,7 @@ func TestLoadActiveAlerts(t *testing.T) {
 		m.ClearActiveAlerts()
 
 		// Write JSON with duplicate alert IDs
-		alertsDir := filepath.Join(utils.GetDataDir(), "alerts")
+		alertsDir := m.alertsDir
 		if err := os.MkdirAll(alertsDir, 0755); err != nil {
 			t.Fatalf("failed to create alerts dir: %v", err)
 		}
@@ -20642,6 +20806,7 @@ func TestSaveAndLoadActiveAlerts_UsesManagerDataDirAndSecurePermissions(t *testi
 }
 
 func TestLoadActiveAlertsHardensExistingFilePermissions(t *testing.T) {
+	t.Parallel()
 	alertsDir := filepath.Join(t.TempDir(), "alerts")
 	if err := os.MkdirAll(alertsDir, 0o755); err != nil {
 		t.Fatalf("failed to create alerts dir: %v", err)
@@ -20701,6 +20866,7 @@ func TestLoadActiveAlertsHardensExistingFilePermissions(t *testing.T) {
 }
 
 func TestNamespaceMatchesLocation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		namespace string
@@ -20760,6 +20926,7 @@ func TestNamespaceMatchesLocation(t *testing.T) {
 }
 
 func TestSaveActiveAlertsBackfillsCanonicalIdentityOnDiskWithoutMutatingLiveAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	liveAlert := &Alert{
@@ -20813,6 +20980,7 @@ func TestSaveActiveAlertsBackfillsCanonicalIdentityOnDiskWithoutMutatingLiveAler
 }
 
 func TestSetAckRecordUsesCanonicalKeyWithoutMutatingLiveAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	alert := &Alert{
@@ -20850,6 +21018,7 @@ func TestSetAckRecordUsesCanonicalKeyWithoutMutatingLiveAlert(t *testing.T) {
 }
 
 func TestDefaultAlertConfigUsesIndependentBackupAlertOrphanedPointer(t *testing.T) {
+	t.Parallel()
 	first := DefaultAlertConfig()
 	second := DefaultAlertConfig()
 
@@ -20874,6 +21043,7 @@ func TestDefaultAlertConfigUsesIndependentBackupAlertOrphanedPointer(t *testing.
 // auto-acknowledge control, so the factory must never acknowledge a firing
 // alert on the user's behalf.
 func TestDefaultAlertConfigLeavesFiringAlertsUnacknowledged(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	now := time.Now()
@@ -20899,6 +21069,7 @@ func TestDefaultAlertConfigLeavesFiringAlertsUnacknowledged(t *testing.T) {
 // quiet-hours timezone is empty; a factory zone would replace it with one
 // fixed city for every fresh install.
 func TestDefaultAlertConfigLeavesQuietHoursTimezoneUnset(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultAlertConfig()
 	if cfg.Schedule.QuietHours.Timezone != "" {
 		t.Fatalf("factory quiet-hours timezone = %q, want unset", cfg.Schedule.QuietHours.Timezone)
@@ -20906,8 +21077,8 @@ func TestDefaultAlertConfigLeavesQuietHoursTimezoneUnset(t *testing.T) {
 }
 
 func TestUpdateConfigNormalizesNotificationDeliveryTargets(t *testing.T) {
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	t.Parallel()
+	manager := newTestManager(t)
 
 	config := manager.GetConfig()
 	config.Schedule.InitialNotify = " APPRISE "
@@ -20930,6 +21101,7 @@ func TestUpdateConfigNormalizesNotificationDeliveryTargets(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliveryReady(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	alert := addDeliveryDiagnosisAlert(manager, &Alert{
 		ID:           "alert-ready",
@@ -20959,6 +21131,7 @@ func TestDiagnoseAlertDeliveryReady(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliverySuppressesAcknowledged(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	alert := addDeliveryDiagnosisAlert(manager, &Alert{
 		ID:           "alert-acked",
@@ -20983,6 +21156,7 @@ func TestDiagnoseAlertDeliverySuppressesAcknowledged(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliveryDefersQuietHours(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	cfg := manager.GetConfig()
 	cfg.Schedule.QuietHours.Enabled = true
@@ -21020,6 +21194,7 @@ func TestDiagnoseAlertDeliveryDefersQuietHours(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliverySuppressesCooldown(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	lastNotified := now.Add(-2 * time.Minute)
 	alert := addDeliveryDiagnosisAlert(manager, &Alert{
@@ -21048,6 +21223,7 @@ func TestDiagnoseAlertDeliverySuppressesCooldown(t *testing.T) {
 }
 
 func TestDiagnoseActiveAlertDeliveriesCoversEveryActiveAlert(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	ready := addDeliveryDiagnosisAlert(manager, &Alert{
 		ID:           "alert-bulk-ready",
@@ -21096,6 +21272,7 @@ func TestDiagnoseActiveAlertDeliveriesCoversEveryActiveAlert(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliverySuppressesRateLimitWithoutMutating(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	cfg := manager.GetConfig()
 	cfg.Schedule.MaxAlertsHour = 1
@@ -21137,6 +21314,7 @@ func TestDiagnoseAlertDeliverySuppressesRateLimitWithoutMutating(t *testing.T) {
 }
 
 func TestDiagnoseAlertDeliverySuppressesFlappingWithoutMutatingRateLimit(t *testing.T) {
+	t.Parallel()
 	manager, now := newDeliveryDiagnosisManager(t)
 	alert := addDeliveryDiagnosisAlert(manager, &Alert{
 		ID:           "alert-flapping",
@@ -21179,11 +21357,23 @@ func TestDiagnoseAlertDeliverySuppressesFlappingWithoutMutatingRateLimit(t *test
 	}
 }
 
+func TestDeliveryDiagnosisFixtureIgnoresSharedAlertState(t *testing.T) {
+	// CI gives multiple packages the same PULSE_DATA_DIR. Simulate a sibling
+	// package having already checkpointed an alert there.
+	sharedDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", sharedDir)
+	writeActiveAlertsFixture(t, sharedDir)
+
+	manager, _ := newDeliveryDiagnosisManager(t)
+	if got := manager.DiagnoseActiveAlertDeliveries(); len(got) != 0 {
+		t.Fatalf("delivery diagnosis fixture restored shared alerts: got %d, want 0", len(got))
+	}
+}
+
 func newDeliveryDiagnosisManager(t *testing.T) (*Manager, time.Time) {
 	t.Helper()
 
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	manager := newTestManager(t)
 
 	now := time.Date(2026, 6, 29, 12, 0, 0, 0, time.UTC)
 	manager.now = func() time.Time { return now }
@@ -21211,8 +21401,8 @@ func addDeliveryDiagnosisAlert(manager *Manager, alert *Alert) *Alert {
 }
 
 func TestRecentlyResolvedPrunesExpiredEntriesOnInsert(t *testing.T) {
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	t.Parallel()
+	manager := newTestManager(t)
 
 	manager.addRecentlyResolvedUnlocked(&ResolvedAlert{
 		Alert:        &Alert{ID: "expired-alert"},
@@ -21225,8 +21415,8 @@ func TestRecentlyResolvedPrunesExpiredEntriesOnInsert(t *testing.T) {
 }
 
 func TestRecentlyResolvedCapsNewestEntries(t *testing.T) {
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	t.Parallel()
+	manager := newTestManager(t)
 
 	start := time.Now().Add(-time.Minute)
 	for i := 0; i < maxRecentlyResolvedAlerts+3; i++ {
@@ -21255,6 +21445,7 @@ func TestRecentlyResolvedCapsNewestEntries(t *testing.T) {
 // nothing while the Physical Disks view showed it critical. Alerting now gates
 // on the same storagehealth.WearoutReported predicate the risk projection uses.
 func TestCheckDiskHealthAlertsOnSpentSSD(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -21280,6 +21471,7 @@ func TestCheckDiskHealthAlertsOnSpentSSD(t *testing.T) {
 // -1 is the unreported sentinel and a rotational 0 means the device reports no
 // endurance at all. Neither is evidence, so neither may raise an alert.
 func TestCheckDiskHealthDoesNotAlertOnAbsentWearoutEvidence(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		diskType string
@@ -21342,6 +21534,7 @@ func writeActiveAlertsFixture(t *testing.T, dataDir string) {
 }
 
 func TestManagerRestoresPersistedAlertsByDefault(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	writeActiveAlertsFixture(t, dataDir)
 
@@ -21354,6 +21547,7 @@ func TestManagerRestoresPersistedAlertsByDefault(t *testing.T) {
 }
 
 func TestManagerSkipsPersistedAlertRestoreForMockMode(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	writeActiveAlertsFixture(t, dataDir)
 
@@ -21366,6 +21560,7 @@ func TestManagerSkipsPersistedAlertRestoreForMockMode(t *testing.T) {
 }
 
 func TestDockerContainerOverrideSurvivesContainerRecreate(t *testing.T) {
+	t.Parallel()
 	// #1601: the disable toggle must key on host+name, not the container ID,
 	// because the ID changes on every recreate (image update, compose up).
 	exitedContainer := func(id string) models.DockerContainer {
@@ -21421,6 +21616,7 @@ func TestDockerContainerOverrideSurvivesContainerRecreate(t *testing.T) {
 }
 
 func TestDockerContainerOverrideLegacyIDKeyStillHonoured(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	container := models.DockerContainer{
@@ -21488,6 +21684,7 @@ func backupTestFixtures(now time.Time, ageDays int) (
 // A sparse enabled-only override must inherit the global thresholds instead of
 // zeroing them out (#1126).
 func TestGuestBackupOverrideInheritsGlobalThresholds(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -21544,6 +21741,7 @@ func findBackupOverride(t *testing.T, m *Manager) BackupAlertConfig {
 // frozen artifact of the legacy toggle. It must be rewritten to sparse so a
 // later global threshold change applies to the guest (#1126).
 func TestFrozenBackupOverrideMigratesToSparse(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -21596,6 +21794,7 @@ func TestFrozenBackupOverrideMigratesToSparse(t *testing.T) {
 // Overrides whose thresholds differ from the globals are deliberate and must
 // survive migration and win at evaluation.
 func TestDeliberateBackupOverridePreserved(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -21636,6 +21835,7 @@ func TestDeliberateBackupOverridePreserved(t *testing.T) {
 }
 
 func TestMergeSnapshotOverrideInheritsZeroFields(t *testing.T) {
+	t.Parallel()
 	defaults := SnapshotAlertConfig{
 		Enabled:         true,
 		WarningDays:     20,
@@ -21662,6 +21862,7 @@ func TestMergeSnapshotOverrideInheritsZeroFields(t *testing.T) {
 // is the recovery path for shared storages that were wrongly matched to a
 // node-local pool before the matcher gained its shared-type gate (#1731).
 func TestCheckStorageClearsZFSAlertsWhenPoolDetaches(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	degraded := &models.ZFSPool{
@@ -21721,6 +21922,7 @@ func TestCheckStorageClearsZFSAlertsWhenPoolDetaches(t *testing.T) {
 // cooldown actually gates dispatch, rather than being recorded and ignored.
 
 func TestFlappingCooldownSuppressesAfterWindowDrains(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	const trackingKey = "cooldown-holds"
@@ -21767,6 +21969,7 @@ func TestFlappingCooldownSuppressesAfterWindowDrains(t *testing.T) {
 }
 
 func TestFlappingCooldownReleasesAndCanReArm(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	const trackingKey = "cooldown-releases"
@@ -21816,6 +22019,7 @@ func TestFlappingCooldownReleasesAndCanReArm(t *testing.T) {
 }
 
 func TestFlappingDisabledIgnoresCooldown(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	const trackingKey = "flapping-off"
@@ -21838,6 +22042,7 @@ func TestFlappingDisabledIgnoresCooldown(t *testing.T) {
 // the clear path.
 
 func TestRaiseSystemAlertIsIdempotentForAnUnchangedCondition(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	input := SystemAlertInput{
@@ -21883,6 +22088,7 @@ func TestRaiseSystemAlertIsIdempotentForAnUnchangedCondition(t *testing.T) {
 }
 
 func TestRaiseSystemAlertFingerprintKeepsCountDriftSilent(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	if raised := m.RaiseSystemAlert(SystemAlertInput{
@@ -21932,6 +22138,7 @@ func TestRaiseSystemAlertFingerprintKeepsCountDriftSilent(t *testing.T) {
 }
 
 func TestCleanupAlertsForNodesPreservesSystemAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.RaiseSystemAlert(SystemAlertInput{
@@ -21957,6 +22164,7 @@ func TestCleanupAlertsForNodesPreservesSystemAlerts(t *testing.T) {
 }
 
 func TestRaiseSystemAlertReportsAChangedCondition(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.RaiseSystemAlert(SystemAlertInput{
@@ -21990,6 +22198,7 @@ func TestRaiseSystemAlertReportsAChangedCondition(t *testing.T) {
 }
 
 func TestClearSystemAlertRemovesItAndIsSafeWhenAbsent(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	if cleared := m.ClearSystemAlert(NotificationDeliveryAlertType); cleared {
@@ -22013,6 +22222,7 @@ func TestClearSystemAlertRemovesItAndIsSafeWhenAbsent(t *testing.T) {
 }
 
 func TestSystemAlertIDRejectsAnEmptyType(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	if id := SystemAlertID("  "); id != "" {
@@ -22024,6 +22234,7 @@ func TestSystemAlertIDRejectsAnEmptyType(t *testing.T) {
 }
 
 func TestCheckHostAlertsWhenSMARTCRCCountIncreases(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -22081,6 +22292,7 @@ func TestCheckHostAlertsWhenSMARTCRCCountIncreases(t *testing.T) {
 }
 
 func TestCheckHostUsesConfiguredSMARTCounterThresholds(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	config := m.GetConfig()
@@ -22123,6 +22335,7 @@ func TestCheckHostUsesConfiguredSMARTCounterThresholds(t *testing.T) {
 }
 
 func TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -22158,6 +22371,7 @@ func TestCheckHostSMARTCRCCounterResetEstablishesNewBaseline(t *testing.T) {
 }
 
 func TestCleanupRemovesOnlyStaleSMARTCounterSnapshots(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now()
 
@@ -22187,6 +22401,7 @@ func TestCleanupRemovesOnlyStaleSMARTCounterSnapshots(t *testing.T) {
 }
 
 func TestCheckStorageForecastUsesCanonicalUsageAlertIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.TimeThresholds = map[string]int{}
@@ -22212,6 +22427,7 @@ func TestCheckStorageForecastUsesCanonicalUsageAlertIdentity(t *testing.T) {
 
 // Empty capacity requires consistent byte evidence, not a default zero usage.
 func TestStorageEmptyCapacityRecovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name              string
 		total, used, free int64
@@ -22261,6 +22477,7 @@ func TestStorageEmptyCapacityRecovery(t *testing.T) {
 }
 
 func TestStorageUnknownConnectivityDoesNotRecover(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"", "unknown", " UNKNOWN "} {
 		t.Run(status, func(t *testing.T) {
 			m := newTestManager(t)
@@ -22293,6 +22510,7 @@ func TestStorageUnknownConnectivityDoesNotRecover(t *testing.T) {
 }
 
 func TestStorageKnownConnectivityRecoveryCompatibility(t *testing.T) {
+	t.Parallel()
 	// Inactive shared storage and disabled storage are intentionally not
 	// connectivity failures; retain the existing treatment of these statuses.
 	for _, status := range []string{"available", "online", "active", "inactive", "disabled"} {
@@ -22316,6 +22534,7 @@ func TestStorageKnownConnectivityRecoveryCompatibility(t *testing.T) {
 }
 
 func TestStorageNormalizedOfflineSkipsCapacityEvaluation(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{" OFFLINE ", " UnAvAiLaBlE "} {
 		t.Run(status, func(t *testing.T) {
 			m := newTestManager(t)
@@ -22339,6 +22558,7 @@ func TestStorageNormalizedOfflineSkipsCapacityEvaluation(t *testing.T) {
 
 // Exercise only the JSON recovery writer: no database or background workers.
 func TestActiveMirrorUnchangedCheckpoint(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("unchanged fast path requires POSIX 0600 mode; Windows retains write-through replacement")
 	}
@@ -22413,6 +22633,7 @@ func TestActiveMirrorUnchangedCheckpoint(t *testing.T) {
 }
 
 func TestActiveMirrorFailedWriteRetries(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "active-alerts.json")
 	if err := os.Mkdir(path, 0700); err != nil {
@@ -22450,6 +22671,7 @@ func TestActiveMirrorFailedWriteRetries(t *testing.T) {
 // A legacy copy already divergent on load is indistinguishable from an explicit
 // override. Do not erase intentional settings to guess at their provenance.
 func TestBackupDivergentDefaultsOnLoad(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		override  *BackupAlertConfig
@@ -22500,6 +22722,7 @@ func TestBackupDivergentDefaultsOnLoad(t *testing.T) {
 
 // The unchanged-content fast path must not accept unsafe directory permissions.
 func TestActiveMirrorUnchangedRepairsDirectoryPermissions(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX directory permissions")
 	}
@@ -22543,6 +22766,7 @@ func TestActiveMirrorUnchangedRepairsDirectoryPermissions(t *testing.T) {
 // Use the complete JSON-only checkpoint, not just the active-alert mirror:
 // unchanged pending-policy state must not undo the mirror's write reduction.
 func TestIntentCheckpointUnchanged(t *testing.T) {
+	t.Parallel()
 	m := &Manager{alertsDir: t.TempDir()}
 	save := func() {
 		t.Helper()
@@ -22632,6 +22856,7 @@ func TestIntentCheckpointUnchanged(t *testing.T) {
 }
 
 func TestIntentCheckpointRetriesFailedWrite(t *testing.T) {
+	t.Parallel()
 	m := &Manager{alertsDir: t.TempDir()}
 	path := filepath.Join(m.alertsDir, intentPendingFileName)
 	if err := os.Mkdir(path, 0700); err != nil {
@@ -22658,6 +22883,8 @@ func TestIntentCheckpointRetriesFailedWrite(t *testing.T) {
 // A slow checkpoint must not turn an alert burst into one blocked worker per
 // mutation. Exercise the real asynchronous entry point and real JSON writer.
 func TestAsyncActiveCheckpointBurstIsBounded(t *testing.T) {
+	// The goroutine profile below includes workers from other managers.
+	// Keep this test serial so parallel checkpoint tests cannot inflate it.
 	dir := t.TempDir()
 	id, alert := testNewCanonicalAlert("checkpoint-host", "metric-threshold:cpu", "host", "cpu")
 	now := time.Now().UTC()
@@ -22733,6 +22960,7 @@ func TestAsyncActiveCheckpointBurstIsBounded(t *testing.T) {
 }
 
 func TestCleanupRetentionRequiresObservationInactivity(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	old := now.Add(-48 * time.Hour)
 	recent := now.Add(-5 * time.Minute)
@@ -22783,6 +23011,7 @@ func TestCleanupRetentionRequiresObservationInactivity(t *testing.T) {
 }
 
 func TestMetricStatusStaysOutOfDurableAlertSnapshots(t *testing.T) {
+	t.Parallel()
 	m, clock := newMetricStatusTestManager(t)
 	fired := fireNodeTemperatureAlert(t, m, clock, 85)
 	clock.advance(30 * time.Second)
@@ -22826,6 +23055,7 @@ func TestMetricStatusStaysOutOfDurableAlertSnapshots(t *testing.T) {
 }
 
 func TestStaleCleanupKeepsThresholdAlertStillBeingEvaluated(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now()
 	breachedLongAgo := now.Add(-StaleTrackingThreshold - time.Hour)
@@ -22862,6 +23092,7 @@ func TestStaleCleanupKeepsThresholdAlertStillBeingEvaluated(t *testing.T) {
 // identifier. Both must match what CheckDiskHealth and
 // CheckProxmoxDiskTemperature produce.
 func TestCheckDiskHealthAlertsCarryHistoryOwnershipIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -22919,6 +23150,7 @@ func proxmoxDiskTemperatureResolution(m *Manager, devPath string) (*models.Alert
 // temperature alerts to the disk temperature policy that judges an agent's
 // disks, TrueNAS disks and the Physical Disks verdict.
 func TestProxmoxDiskTemperatureAlertsFollowDiskTemperaturePolicy(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -22970,6 +23202,7 @@ func TestProxmoxDiskTemperatureAlertsFollowDiskTemperaturePolicy(t *testing.T) {
 // policy the agent Disk Temp default switched off, closes it as a plain clear.
 // A disk with no current reading keeps its alert.
 func TestProxmoxDiskTemperatureAlertOwnershipAndHolds(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	disk := proxmoxTemperatureDisk("/dev/sda", "sata")
@@ -23026,6 +23259,7 @@ func TestProxmoxDiskTemperatureAlertOwnershipAndHolds(t *testing.T) {
 // a noisy gauge, as agent and TrueNAS disk temperature warnings do; a critical
 // reading bypasses it.
 func TestProxmoxDiskTemperatureWarningWaitsOutStabilityWindow(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	m.UpdateConfig(cfg)
@@ -23053,6 +23287,7 @@ func TestProxmoxDiskTemperatureWarningWaitsOutStabilityWindow(t *testing.T) {
 // disk type's trigger, as the next poll does; one without a recorded disk type
 // is held to the lowest per-type trigger.
 func TestProxmoxDiskTemperatureAlertsReevaluatePerDiskType(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.AgentDefaults.DiskTemperature = &HysteresisThreshold{Trigger: 70, Clear: 65}
@@ -23096,6 +23331,7 @@ func exitedDockerHost(hostID, containerID, name string) models.DockerHost {
 // DisableConnectivity, and used to turn that container's state alerts back
 // on although the operator had turned them off for every container.
 func TestDockerContainerThresholdOverrideKeepsDisabledStateDefault(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.DockerDefaults.StateDisableConnectivity = true
@@ -23117,6 +23353,7 @@ func TestDockerContainerThresholdOverrideKeepsDisabledStateDefault(t *testing.T)
 // The row's own offline control stores a severity, and that alone turns
 // state alerts back on over a disabled default.
 func TestDockerContainerSeverityOverrideReenablesStateAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.DockerDefaults.StateDisableConnectivity = true
@@ -23155,6 +23392,7 @@ func restartingDockerHost(hostID, containerID string, restarts int) models.Docke
 }
 
 func TestDockerRestartLoopOffAtZero(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name          string
 		count, window int
@@ -23201,6 +23439,7 @@ func memoryLimitDockerHost(hostID, containerID string, usedPct int64) models.Doc
 }
 
 func TestDockerMemoryLimitLevelsOffAtZero(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		warn, crit int
@@ -23243,6 +23482,7 @@ func TestDockerMemoryLimitLevelsOffAtZero(t *testing.T) {
 // The settings Off toggle sends -1. The normalizer used to turn it, and 0,
 // back into the factory value, so Off never stuck for these thresholds.
 func TestConfigUpdateKeepsDockerAndPMGThresholdsOff(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	update := []byte(`{
 		"dockerDefaults": {"cpu": {"trigger": 80, "clear": 75}, "restartCount": -1, "restartWindow": 300, "memoryWarnPct": 0, "memoryCriticalPct": 95},
@@ -23277,6 +23517,7 @@ func TestConfigUpdateKeepsDockerAndPMGThresholdsOff(t *testing.T) {
 // One half of a quarantine growth level set to Off used to make the spec
 // invalid, which skipped the whole check, absolute thresholds included.
 func TestPMGQuarantineGrowthHalfOffKeepsAbsoluteCheck(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	defaults := m.GetConfig().PMGDefaults
 	defaults.QuarantineGrowthWarnMin = 0 // Off; QuarantineGrowthWarnPct stays 25
@@ -23292,6 +23533,7 @@ func TestPMGQuarantineGrowthHalfOffKeepsAbsoluteCheck(t *testing.T) {
 // The node temperature alert judges the primary CPU reading, the value the
 // node's table, drawer headline and history show: a core above the package wins.
 func TestCheckNodeTemperatureJudgesPrimaryCPUReading(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -23327,6 +23569,7 @@ func TestCheckNodeTemperatureJudgesPrimaryCPUReading(t *testing.T) {
 // that the resource registry cannot open; each names its storage so the
 // Alerts overview can open the pool on the Storage page.
 func TestZFSAlertsNameTheirStorage(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	storage := models.Storage{
 		ID:       "pve1-local-zfs",
@@ -23360,6 +23603,7 @@ func TestZFSAlertsNameTheirStorage(t *testing.T) {
 }
 
 func TestCapitalizeFirstMakesAStandaloneSummary(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"":             "",
 		"paused":       "Paused",

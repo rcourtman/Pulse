@@ -10,6 +10,7 @@ import (
 )
 
 func TestPreviousGuestContextKeepsScopedCarryInViewOrder(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	vm := func(site, name string, id int) models.VM {
 		return models.VM{
@@ -76,6 +77,7 @@ func TestPreviousGuestContextKeepsScopedCarryInViewOrder(t *testing.T) {
 }
 
 func TestPreviousProxmoxMemoryKeepsPercentagePoints(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		used int64

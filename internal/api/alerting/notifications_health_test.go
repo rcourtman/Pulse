@@ -14,6 +14,7 @@ import (
 )
 
 func TestGetNotificationHealthReportsRetainedTerminalFailures(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -94,6 +95,7 @@ func TestGetNotificationHealthReportsRetainedTerminalFailures(t *testing.T) {
 }
 
 func TestGetNotificationHealthFailsClosedWhenQueueStatsAreUnavailable(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -143,6 +145,7 @@ func TestGetNotificationHealthFailsClosedWhenQueueStatsAreUnavailable(t *testing
 }
 
 func TestGetDeliveryLogReturnsEntriesWithRedactedErrors(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockMonitor.On("GetNotificationManager").Return(mockManager)
@@ -220,6 +223,7 @@ func TestGetDeliveryLogReturnsEntriesWithRedactedErrors(t *testing.T) {
 }
 
 func TestGetDeliveryLogRejectsInvalidLimit(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockMonitor.On("GetNotificationManager").Return(mockManager)
@@ -238,6 +242,7 @@ func TestGetDeliveryLogRejectsInvalidLimit(t *testing.T) {
 }
 
 func TestGetDeliveryLogFailsClosedWhenQueueUnavailable(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockMonitor.On("GetNotificationManager").Return(mockManager)
@@ -262,6 +267,7 @@ func TestGetDeliveryLogFailsClosedWhenQueueUnavailable(t *testing.T) {
 // A test send bypasses the activation gate real alerts honor, so its result
 // must say when real delivery is paused instead of reporting bare success.
 func TestTestNotificationReportsPausedDeliveryInResult(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockMonitor.On("GetNotificationManager").Return(mockManager)
@@ -298,6 +304,7 @@ func TestTestNotificationReportsPausedDeliveryInResult(t *testing.T) {
 }
 
 func TestTestNotificationOmitsPausedFlagWhenDeliveryActive(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockMonitor.On("GetNotificationManager").Return(mockManager)
@@ -333,6 +340,7 @@ func containsAny(value string, needles ...string) bool {
 
 // These are response-boundary checks, not just URL-helper checks.
 func TestGetDeliveryLogDiagnosticContext(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, input, want string }{
 		{"plain", "connection refused", "connection refused"},
 		{"apprise CLI", `process queued apprise notification "apprise-1" (alert): apprise CLI send failed: execute apprise CLI: executable file not found in PATH`, `process queued apprise notification "apprise-1" (alert): apprise CLI send failed: execute apprise CLI: executable file not found in PATH`},

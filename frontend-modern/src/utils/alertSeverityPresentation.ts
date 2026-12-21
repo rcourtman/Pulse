@@ -49,7 +49,7 @@ export function getAlertSeverityIndicator(
   };
 }
 
-export type AlertSeverityDetailTone = 'danger' | 'warning' | 'muted';
+type AlertSeverityDetailTone = 'danger' | 'warning' | 'muted';
 
 export function getAlertSeverityDetailTone(
   level?: Alert['level'] | string | null,

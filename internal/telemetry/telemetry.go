@@ -1070,39 +1070,6 @@ func normalizeUpdateCheckOutcomeForTelemetry(outcome string) string {
 	}
 }
 
-func classifyUpdateFailureCategory(entry updates.UpdateHistoryEntry) string {
-	switch entry.Status {
-	case updates.StatusRolledBack:
-		return "rolled_back"
-	case updates.StatusCancelled:
-		return "cancelled"
-	}
-	text := ""
-	if entry.Error != nil {
-		text = strings.ToLower(strings.TrimSpace(entry.Error.Code + " " + entry.Error.Message + " " + entry.Error.Details))
-	}
-	switch {
-	case strings.Contains(text, "signature"):
-		return "signature"
-	case strings.Contains(text, "checksum"):
-		return "checksum"
-	case strings.Contains(text, "download"):
-		return "download"
-	case strings.Contains(text, "disk space") || strings.Contains(text, "insufficient disk"):
-		return "disk_space"
-	case strings.Contains(text, "extract") || strings.Contains(text, "archive"):
-		return "extract"
-	case strings.Contains(text, "backup"):
-		return "backup"
-	case strings.Contains(text, "apply"):
-		return "apply"
-	case strings.Contains(text, "restart"):
-		return "restart"
-	default:
-		return "unknown"
-	}
-}
-
 const (
 	PulseIntelligenceProActivationValueProofNotStarted               = "not_started"
 	PulseIntelligenceProActivationValueProofInProgress               = "in_progress"
@@ -2374,10 +2341,6 @@ func sendEvent(ctx context.Context, cfg Config, event string) {
 	if err := sendGuardedWithDir(ctx, cfg.DataDir, ping, cfg.IsEnabled, true, consentGenBefore, true, mockGenBefore, commit); err != nil {
 		log.Debug().Err(err).Msg("Telemetry ping failed (will retry at next heartbeat)")
 	}
-}
-
-func buildPingNow(cfg Config, event string, deferPersist bool) (Ping, func(), error) {
-	return buildPingNowWithContext(context.Background(), cfg, event, deferPersist)
 }
 
 func buildPingNowWithContext(ctx context.Context, cfg Config, event string, deferPersist bool) (Ping, func(), error) {

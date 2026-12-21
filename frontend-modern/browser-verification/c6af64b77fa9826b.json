@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "2103eff58da1ff61f6aa8f1b70e43ae0e9790fe5",
+  "verified_at": "2026-12-04T13:34:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "77640f5526f2ce2767c5141420e5d9c244fd2fc211f86984b93feca6daf9f588",
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx": "b08f55c92e754bc45a7e1e204cca0b9411be6aed65bc38969ed5bff3eddf9e5c"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/overview?kiosk=1",
+    "/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"
+  ],
+  "viewports": [
+    {
+      "width": 1600,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds of base 872cba875ca545a65ae4832075da880ef94d9f0f vs this candidate, loaded through pulse-worker-browser Chromium with a synthetic API and WebSocket fixture (no live server or credentials); 0 page errors and 0px horizontal overflow in all 12 captures",
+    "Server-reported stall (/api/health websocketStateStalled true): base shows only the header badge 'Updates stalled'; candidate also shows a warning notice under the header inside a role=status live region: 'Live updates have stalled ... Readings on this page are from the last refresh at 13:02:07.' with a 'What to check' link, at 1600x900 light and dark and 390x900 light (link target 75x44 at 390)",
+    "Kiosk mode (?kiosk=1) with the header auto-hidden (translateY -40px): base shows no sign of the stall anywhere on screen; candidate keeps the notice visible at the top of the page outside the hidden header",
+    "Server unreachable (socket closed, every API request refused) for 33 seconds: base shows only the 'Reconnecting...' badge; candidate shows 'Pulse is not answering ... Readings on this page are from the last refresh at 13:02:07.' with no help link, at 1600x900 light and 390x900 dark",
+    "Unchanged: header badge label, navigation, page content and footer 'Last refresh' are identical between base and candidate apart from the notice row"
+  ],
+  "interactions": [
+    "Loaded /alerts/overview, waited for the health poll to report the stall, captured base and candidate; clicked 'What to check' in the candidate and confirmed in-app navigation to /docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled with that heading scrolled to 80px from the top",
+    "Loaded /alerts/overview?kiosk=1, moved the pointer away so the kiosk header hid, then captured base and candidate",
+    "Loaded /alerts/overview, then closed the socket, refused all later API requests and socket reconnects, waited 33 seconds and captured base and candidate"
+  ]
+}

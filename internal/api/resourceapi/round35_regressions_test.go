@@ -10,6 +10,8 @@ import (
 )
 
 func TestRound35_QueryServiceStoreReadOnlyRaceWithConfigDataPathReload(t *testing.T) {
+	t.Parallel()
+
 	dirA := t.TempDir()
 	dirB := t.TempDir()
 	cfg := &config.Config{DataPath: dirA}
@@ -47,6 +49,8 @@ func TestRound35_QueryServiceStoreReadOnlyRaceWithConfigDataPathReload(t *testin
 }
 
 func TestRound39_ColdStoreReadOnlyReadsCommittedAuditsAndCoordinatesWithWritableOpen(t *testing.T) {
+	t.Parallel()
+
 	baseDir := t.TempDir()
 	orgID := "cold-org-r39"
 
@@ -116,6 +120,8 @@ func TestRound39_ColdStoreReadOnlyReadsCommittedAuditsAndCoordinatesWithWritable
 // Round 40 Medium #5 regression: holding a cold StoreReadOnly open for tenant A
 // must NOT block access to an unrelated warm tenant B.
 func TestRound40_ColdStoreReadOnlyDoesNotBlockWarmSecondTenant(t *testing.T) {
+	t.Parallel()
+
 	baseDir := t.TempDir()
 	orgA := "org-r40-cold-a"
 	orgB := "org-r40-warm-b"
@@ -175,6 +181,8 @@ func TestRound40_ColdStoreReadOnlyDoesNotBlockWarmSecondTenant(t *testing.T) {
 // store returns a strictly read-only view that does not satisfy ResourceStore
 // and whose Close does not close the cached production writer.
 func TestRound45_WarmStoreReadOnlyReturnsNonWritableView(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	qs := NewQueryService(&config.Config{DataPath: dir})
 	t.Cleanup(func() { _ = qs.CloseStores() })

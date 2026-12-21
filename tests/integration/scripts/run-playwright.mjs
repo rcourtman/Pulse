@@ -82,6 +82,57 @@ function reportFailure(phase, err) {
   if (exitCode === 0) exitCode = 1;
 }
 
+async function resolvePlaywrightInvocation(args, env) {
+  const tier = String(env.PULSE_E2E_TIER || '').trim().toLowerCase();
+  const hasShard = args.some((arg) => arg === '--shard' || arg.startsWith('--shard='));
+  if (!hasShard || (tier !== 'stable' && tier !== 'probation')) {
+    return { args, env };
+  }
+
+  if (tier === 'stable') {
+    let helper;
+    try {
+      helper = await import(new URL('./e2e-stable-shards.mjs', import.meta.url));
+    } catch (err) {
+      if (err?.code === 'ERR_MODULE_NOT_FOUND' || err?.code === 'ENOENT') {
+        return { args, env };
+      }
+      throw err;
+    }
+
+    const resolved = await helper.resolveWeightedStableShardArgs(args, env);
+    if (resolved.weighted) {
+      console.log(
+        `[integration] stable shard ${resolved.shardIndex}/${resolved.totalShards}: ${resolved.specCount} weighted specs (est ${resolved.estimatedSeconds.toFixed(1)}s)`,
+      );
+      return { args: resolved.args, env };
+    }
+    return { args, env };
+  }
+
+  let helper;
+  try {
+    helper = await import(new URL('./e2e-probation-shards.mjs', import.meta.url));
+  } catch (err) {
+    if (err?.code === 'ERR_MODULE_NOT_FOUND' || err?.code === 'ENOENT') {
+      return { args, env };
+    }
+    throw err;
+  }
+
+  const resolved = await helper.resolveWeightedProbationShardArgs(args, env);
+  if (resolved.weighted) {
+    console.log(
+      `[integration] probation shard ${resolved.shardIndex}/${resolved.totalShards}: ${resolved.unitCount} weighted project-specs across ${resolved.projectCount} project(s) (est ${resolved.estimatedSeconds.toFixed(1)}s)`,
+    );
+    return {
+      args: resolved.args,
+      env: { ...env, ...resolved.envPatch },
+    };
+  }
+  return { args, env };
+}
+
 try {
   verifyLock = await writeManagedVerifyLock(childEnv);
   setupStarted = true;
@@ -89,7 +140,8 @@ try {
   // A failed setup may already have started a managed runtime. Keep its
   // failure, skip Playwright, and still reach the existing teardown below.
   if (exitCode === 0) {
-    exitCode = await run(npxCmd, ['playwright', 'test', ...playwrightArgs], { env: childEnv });
+    const invocation = await resolvePlaywrightInvocation(playwrightArgs, childEnv);
+    exitCode = await run(npxCmd, ['playwright', 'test', ...invocation.args], { env: invocation.env });
   }
 } catch (err) {
   reportFailure('setup or test launch', err);

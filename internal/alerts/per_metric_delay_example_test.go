@@ -8,6 +8,7 @@ import (
 // TestPerMetricDelayConfiguration demonstrates the per-metric delay feature
 // This test shows how to configure different alert delays for different metrics
 func TestPerMetricDelayConfiguration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		config        AlertConfig
@@ -150,6 +151,7 @@ func TestPerMetricDelayConfiguration(t *testing.T) {
 
 // TestPerMetricDelayJSON demonstrates JSON serialization/deserialization
 func TestPerMetricDelayJSON(t *testing.T) {
+	t.Parallel()
 	config := AlertConfig{
 		TimeThresholds: map[string]int{
 			"vm":   60,
@@ -198,6 +200,7 @@ func TestPerMetricDelayJSON(t *testing.T) {
 
 // TestPerMetricDelayUseCases documents common use cases
 func TestPerMetricDelayUseCases(t *testing.T) {
+	t.Parallel()
 	t.Log("=== Per-Metric Delay Configuration Use Cases ===\n")
 
 	useCases := []struct {

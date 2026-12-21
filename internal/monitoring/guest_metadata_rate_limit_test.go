@@ -22,6 +22,7 @@ import (
 // Rate refusal is not a completed OS-command failure. Exercise the real HTTP
 // clients and both ordinary builders without a guest, database, backup or restart.
 func TestGuestMetadataRateLimitRecoveryContract(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		for _, collector := range []string{"cluster", "node"} {
 			for _, seeded := range []bool{false, true} {

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "657619c4fd42b161d620bb4c134a3e3db168cbcb",
+  "verified_at": "2026-12-20T11:24:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/updates.ts",
+    "frontend-modern/src/utils/featureReleases.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/updates.ts": "ae1217be7b8e0aaf055ba65c3fb7da825eb12b60b728e086c57c1e6fbf124637",
+    "frontend-modern/src/utils/featureReleases.ts": "0c4ea44139334572e2478b968c4d13f09bd083b6b5c3c4a2259c0030d028ad08"
+  },
+  "routes": [
+    "/software-updates",
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/settings/system-cloud-companion",
+    "/docs/CLOUD_COMPANION",
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production frontend with stamped version fields from alpha, beta, RC and stable handlers and an older server with no eligibility field",
+    "Alpha and beta show the Preview setting and guide. RC, stable and legacy replies withhold both",
+    "Software updates absent on every packaged identity, with separate APT upgrade help available",
+    "Development-only machine and image checks, mixed reports and setup guidance"
+  ],
+  "interactions": [
+    "Open the Preview settings route directly, reload the panel, focus and hover the guide link, follow it by keyboard and click",
+    "Check redirect and unavailable guide on held builds at desktop and phone widths",
+    "Check packaged route absence and independent upgrade guidance, then use development search, filters, detail expansion, reset, Escape and setup focus return, save and disable a notification threshold"
+  ]
+}

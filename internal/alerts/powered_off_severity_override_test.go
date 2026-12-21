@@ -9,6 +9,7 @@ import (
 // following the global default instead of being stamped with "warning" by
 // override normalization. Refs #1738.
 func TestPoweredOffSeverityOverrideResolution(t *testing.T) {
+	t.Parallel()
 	run := func(t *testing.T, global, override, want AlertLevel) {
 		m := newTestManager(t)
 
@@ -48,6 +49,7 @@ func TestPoweredOffSeverityOverrideResolution(t *testing.T) {
 // (DisableConnectivity=true) must stay off regardless of any severity the
 // override also carries. Refs #1738.
 func TestPoweredOffOverrideReenablesDisabledDefault(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T, override ThresholdConfig) *Manager {
 		m := newTestManager(t)
 

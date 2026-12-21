@@ -1,6 +1,8 @@
 import { Show, createMemo } from 'solid-js';
 import { AlertTriangle, ArrowRight } from 'lucide-solid';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
 import type { OutdatedSensorSetupNode } from './sensorSetup';
 
 type PlatformOutdatedSensorSetupNoticeProps = {
@@ -26,6 +28,11 @@ export function PlatformOutdatedSensorSetupNotice(props: PlatformOutdatedSensorS
   const count = createMemo(() => props.nodes.length);
   const names = createMemo(() => props.nodes.map(formatNodeLabel).join(', '));
   const actionLabel = createMemo(() => props.actionLabel || 'Open Infrastructure settings');
+  const actionHref = createMemo(() =>
+    !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings()
+      ? props.actionHref
+      : undefined,
+  );
 
   const message = createMemo(() => {
     if (count() === 1) {
@@ -41,9 +48,9 @@ export function PlatformOutdatedSensorSetupNotice(props: PlatformOutdatedSensorS
         data-testid="platform-outdated-sensor-setup-notice"
         tone="warning"
         icon={<AlertTriangle aria-hidden="true" />}
-        actionHref={props.actionHref}
-        actionLabel={actionLabel()}
-        actionIcon={<ArrowRight aria-hidden="true" />}
+        actionHref={actionHref()}
+        actionLabel={actionHref() ? actionLabel() : undefined}
+        actionIcon={actionHref() ? <ArrowRight aria-hidden="true" /> : undefined}
       >
         {message()}
       </InlineNotice>

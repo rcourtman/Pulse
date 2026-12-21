@@ -28,14 +28,14 @@ type AIModelPickerDefaultOption = {
   description?: string;
 };
 
-export type AIModelPickerExtraOption = {
+type AIModelPickerExtraOption = {
   id: string;
   label: string;
   description?: string;
   hidden?: boolean;
 };
 
-export type AIModelPickerModelSection = {
+type AIModelPickerModelSection = {
   title: string;
   modelIds: string[];
 };
@@ -51,7 +51,7 @@ export type AIModelPickerAnnotation = {
   tone?: 'positive' | 'warning' | 'neutral';
 };
 
-export interface AIModelPickerProps {
+interface AIModelPickerProps {
   models: ModelInfo[];
   selectedModel: string;
   onModelSelect: (modelId: string) => void;

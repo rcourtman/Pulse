@@ -21,17 +21,32 @@ const (
 	steadyStateResources = 60
 	steadyStateHistory   = 360 // one hour of 10-second raw samples per series
 	steadyStateTicks     = 30
+
+	// Under -race, pure-Go modernc.org/sqlite runs ~35x slower. Keeping >1 full
+	// 4 KiB leaf page of history per series (120 samples) across 192 series still
+	// gives every series its own metric-major insertion page and enforces the
+	// same <=35% WAL-frame invariant without spending ~110s seeding in CI.
+	steadyStateRaceResources = 24
+	steadyStateRaceHistory   = 120
+	steadyStateRaceTicks     = 12
 )
+
+func steadyStateShape() (resources, history, ticks int) {
+	if raceEnabled {
+		return steadyStateRaceResources, steadyStateRaceHistory, steadyStateRaceTicks
+	}
+	return steadyStateResources, steadyStateHistory, steadyStateTicks
+}
 
 var steadyStateMetricTypes = []string{"cpu", "memory", "disk", "netin", "netout", "diskread", "diskwrite", "temperature"}
 
 var steadyStateBase = time.Unix(1_700_000_000, 0).UTC()
 
-// newSteadyStateStore returns a store holding one hour of raw history for
-// every series. layout "metric-major" reinstalls the retired unique
-// idx_metrics_lookup beside a non-unique time-major index; any other value
-// keeps the store's own schema.
-func newSteadyStateStore(tb testing.TB, layout string) (*Store, string) {
+// newSteadyStateStore returns a store holding retained raw history for every
+// series. layout "metric-major" reinstalls the retired unique idx_metrics_lookup
+// beside a non-unique time-major index; any other value keeps the store's own
+// schema.
+func newSteadyStateStore(tb testing.TB, layout string, resources, history int) (*Store, string) {
 	tb.Helper()
 	dir := tb.TempDir()
 	cfg := DefaultConfig(dir)
@@ -72,14 +87,14 @@ func newSteadyStateStore(tb testing.TB, layout string) (*Store, string) {
 	if _, err := tx.Exec(`CREATE TEMP TABLE seed_series (resource_id TEXT, metric_type TEXT, metric_index INTEGER)`); err != nil {
 		tb.Fatal(err)
 	}
-	for resource := 0; resource < steadyStateResources; resource++ {
+	for resource := 0; resource < resources; resource++ {
 		for i, metric := range steadyStateMetricTypes {
 			if _, err := tx.Exec(`INSERT INTO seed_series VALUES (?, ?, ?)`, steadyStateResourceID(resource), metric, i); err != nil {
 				tb.Fatalf("seed series: %v", err)
 			}
 		}
 	}
-	for sample := 0; sample < steadyStateHistory; sample++ {
+	for sample := 0; sample < history; sample++ {
 		ts := steadyStateBase.Add(time.Duration(sample) * 10 * time.Second).Unix()
 		if _, err := tx.Exec(`
 			INSERT INTO metrics(resource_type, resource_id, metric_type, value, timestamp, tier)
@@ -102,11 +117,11 @@ func steadyStateResourceID(resource int) string {
 	return fmt.Sprintf("cluster-a:pve-%d:%d", resource%4, 100+resource)
 }
 
-// steadyStateWALFrames writes steadyStateTicks polls, one commit each, through
-// the production ingestion path and returns the WAL frames they produced.
-func steadyStateWALFrames(t *testing.T, layout string) int64 {
+// steadyStateWALFrames writes ticks polls, one commit each, through the
+// production ingestion path and returns the WAL frames they produced.
+func steadyStateWALFrames(t *testing.T, layout string, resources, history, ticks int) int64 {
 	t.Helper()
-	store, dbPath := newSteadyStateStore(t, layout)
+	store, dbPath := newSteadyStateStore(t, layout, resources, history)
 	if _, err := store.db.Exec(`PRAGMA wal_autocheckpoint=0`); err != nil {
 		t.Fatalf("disable auto-checkpoint: %v", err)
 	}
@@ -114,10 +129,10 @@ func steadyStateWALFrames(t *testing.T, layout string) int64 {
 		t.Fatalf("reset WAL: %v", err)
 	}
 
-	for tick := 0; tick < steadyStateTicks; tick++ {
-		ts := steadyStateBase.Add(time.Duration(steadyStateHistory+tick) * 10 * time.Second)
-		batch := make([]WriteMetric, 0, steadyStateResources*len(steadyStateMetricTypes))
-		for resource := 0; resource < steadyStateResources; resource++ {
+	for tick := 0; tick < ticks; tick++ {
+		ts := steadyStateBase.Add(time.Duration(history+tick) * 10 * time.Second)
+		batch := make([]WriteMetric, 0, resources*len(steadyStateMetricTypes))
+		for resource := 0; resource < resources; resource++ {
 			for i, metric := range steadyStateMetricTypes {
 				batch = append(batch, WriteMetric{
 					ResourceType: "vm",
@@ -136,8 +151,8 @@ func steadyStateWALFrames(t *testing.T, layout string) int64 {
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM metrics`).Scan(&persisted); err != nil {
 		t.Fatalf("count persisted metrics: %v", err)
 	}
-	series := steadyStateResources * len(steadyStateMetricTypes)
-	if want := series * (steadyStateHistory + steadyStateTicks); persisted != want {
+	series := resources * len(steadyStateMetricTypes)
+	if want := series * (history + ticks); persisted != want {
 		t.Fatalf("persisted rows=%d, want %d", persisted, want)
 	}
 	pageSize := issue1124PragmaInt(t, store, "page_size")
@@ -150,18 +165,19 @@ func steadyStateWALFrames(t *testing.T, layout string) int64 {
 // the time-major layout over 30 polls of 480 series.
 func TestMetricsIdentityIndexSteadyStateWrites(t *testing.T) {
 	t.Parallel()
+	resources, history, ticks := steadyStateShape()
 	var metricMajor, timeMajor int64
 	t.Run("measure", func(t *testing.T) {
 		t.Run("metric-major", func(t *testing.T) {
 			t.Parallel()
-			metricMajor = steadyStateWALFrames(t, "metric-major")
+			metricMajor = steadyStateWALFrames(t, "metric-major", resources, history, ticks)
 		})
 		t.Run("time-major", func(t *testing.T) {
 			t.Parallel()
-			timeMajor = steadyStateWALFrames(t, "")
+			timeMajor = steadyStateWALFrames(t, "", resources, history, ticks)
 		})
 	})
-	t.Logf("WAL frames over %d polls: metric-major=%d time-major=%d", steadyStateTicks, metricMajor, timeMajor)
+	t.Logf("WAL frames over %d polls (%d series, %d seed samples): metric-major=%d time-major=%d", ticks, resources*len(steadyStateMetricTypes), history, metricMajor, timeMajor)
 	if timeMajor*100 > metricMajor*35 {
 		t.Fatalf(
 			"time-major identity index wrote %d WAL frames against %d for the metric-major layout; want at most 35%%",
@@ -178,7 +194,7 @@ func BenchmarkQuerySingleMetricOfWideResource(b *testing.B) {
 	logger := log.Logger
 	log.Logger = zerolog.Nop()
 	b.Cleanup(func() { log.Logger = logger })
-	store, _ := newSteadyStateStore(b, "")
+	store, _ := newSteadyStateStore(b, "", steadyStateResources, steadyStateHistory)
 	store.db.SetMaxOpenConns(4)
 	store.db.SetMaxIdleConns(4)
 	start := steadyStateBase.Add(-time.Second)

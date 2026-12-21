@@ -49,9 +49,9 @@ def recipe(source):
     shell = "\n".join(line[10:] for line in shell.splitlines()) + "\n"
     for command in ('test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"',
                     "git diff --quiet HEAD",
-                    "diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist",
+                    "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
                     "-ldflags='-X main.Version=v0.0.1'", "-ldflags='-X main.Version=v0.0.2'",
-                    "go build -mod=readonly -p=2", "sudo env -i",
+                    "go build -mod=readonly", "sudo env -i",
                     "GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted GITHUB_REPOSITORY=rcourtman/Pulse",
                     "python3 scripts/installtests/auto_update_systemd.py",
                     '--receipt "$RUNNER_TEMP/pulse-native-updater.json"'):
@@ -533,11 +533,17 @@ class NativeContracts(unittest.TestCase):
     def run_recipe(self, failure="", mismatch=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); tools = root / "tools"; tools.mkdir()
+            (root / "scripts").mkdir()
+            shutil.copy2(ROOT / "scripts/verify_frontend_embed.py", root / "scripts/verify_frontend_embed.py")
             for name in ("frontend-modern/dist", "internal/api/frontend-modern/dist"):
                 (root / name).mkdir(parents=True); (root / name / "index.html").write_text("real-embed fixture\n")
             trace = root / "trace"
-            fake = '''#!/usr/bin/python3
-import json, os, pathlib, sys
+            # Run the doubles with the contract interpreter the job supplied, not
+            # the platform's /usr/bin/python3. On macOS that path is the Xcode
+            # shim for a different Python; about 20 starts under parallel load
+            # pushed the containing Go check past its deadline (macOS Intel).
+            # -S skips site setup; the doubles use only the standard library.
+            fake = f'#!{sys.executable} -S\n' + '''import json, os, pathlib, sys
 args = sys.argv[1:]; name = pathlib.Path(sys.argv[0]).name
 with pathlib.Path(os.environ["TRACE"]).open("a") as out: out.write(json.dumps([name, *args])+"\\n")
 if name == "git":

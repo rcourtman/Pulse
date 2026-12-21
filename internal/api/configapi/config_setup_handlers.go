@@ -600,20 +600,20 @@ func (a agentAutoRegisterAuthority) mayChangeHost(host string) bool {
 
 // configuredAutoRegisterSourceAddress returns the stored address of the
 // connection or cluster member configured at one of candidates.
-func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, candidates []string) string {
+func (dns registrationDNS) configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, candidates []string) string {
 	if cfg == nil {
 		return ""
 	}
 	switch nodeType {
 	case "pve":
 		for _, instance := range cfg.PVEInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) {
 				return instance.Host
 			}
 		}
 		for _, instance := range cfg.PVEInstances {
 			for _, endpoint := range instance.ClusterEndpoints {
-				if autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
+				if dns.autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
 					if address := strings.TrimSpace(endpoint.Host); address != "" {
 						return address
 					}
@@ -623,7 +623,7 @@ func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, ca
 		}
 	case "pbs":
 		for _, instance := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) {
 				return instance.Host
 			}
 		}
@@ -633,20 +633,20 @@ func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, ca
 
 // ownsConfiguredSource reports whether a connection configured at one of
 // candidates is one this authority may change, mirroring completion.
-func (a agentAutoRegisterAuthority) ownsConfiguredSource(cfg *config.Config, nodeType string, candidates []string) bool {
+func (a agentAutoRegisterAuthority) ownsConfiguredSource(dns registrationDNS, cfg *config.Config, nodeType string, candidates []string) bool {
 	if cfg == nil {
 		return false
 	}
 	switch nodeType {
 	case "pve":
 		for _, instance := range cfg.PVEInstances {
-			if matched, _ := autoRegisterPVEInstanceMatchesCandidates(instance, candidates); matched && a.mayChangePVEInstance(instance) {
+			if matched, _ := dns.autoRegisterPVEInstanceMatchesCandidates(instance, candidates); matched && a.mayChangePVEInstance(instance) {
 				return true
 			}
 		}
 	case "pbs":
 		for _, instance := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) && a.mayChangeHost(instance.Host) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) && a.mayChangeHost(instance.Host) {
 				return true
 			}
 		}
@@ -1341,6 +1341,7 @@ type AutoRegisterRequest struct {
 	ServerName        string   `json:"serverName,omitempty"`        // Hostname or IP
 	AuthToken         string   `json:"authToken,omitempty"`         // One-time setup token from setup/install flows
 	Source            string   `json:"source,omitempty"`            // "agent" or "script" - indicates how the node was registered
+	ProxyAgentID      string   `json:"proxyAgentId,omitempty"`      // Optional connected agent ID for outbound read-only API proxying
 	CheckRegistration bool     `json:"checkRegistration,omitempty"` // Check whether a matching registered node already exists without completing registration
 }
 
@@ -1466,7 +1467,7 @@ func normalizeAutoRegisterHostCandidates(nodeType, primary string, alternates []
 // the caller may not change is never contacted, so the fetch cannot be used to
 // test which addresses Pulse can reach. When no permitted candidate answers,
 // the first candidate is returned with no fingerprint.
-func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool) (string, string, bool) {
+func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool, fetchTLSFingerprint func(string) (string, error)) (string, string, bool) {
 	if len(candidates) == 0 {
 		return "", "", false
 	}
@@ -1612,7 +1613,7 @@ func autoRegisterCandidates[T any](instances []T, view func(T) canonicalAutoRegi
 // resolved host identity, then DHCP continuity by node name plus token
 // identity. A candidate whose stored host a resolved-identity match would keep
 // is skipped unless autoRegisterCredentialStaysWithStoredHost holds.
-func findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegisterIdentity, candidates []canonicalAutoRegisterCandidate) (int, bool, bool) {
+func (dns registrationDNS) findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegisterIdentity, candidates []canonicalAutoRegisterCandidate) (int, bool, bool) {
 	for i, node := range candidates {
 		if node.Host == incoming.host {
 			return i, false, false
@@ -1627,7 +1628,7 @@ func findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegis
 				Msg("Canonical auto-register rejected inferred node match because TLS fingerprints conflict")
 			continue
 		}
-		if hostsShareResolvedIdentity(node.Host, incoming.host) {
+		if dns.matches(node.Host, incoming.host) {
 			preserveHost := shouldPreserveExistingAutoRegisterHost(node.Host, incoming.candidateHosts)
 			if preserveHost && !autoRegisterCredentialStaysWithStoredHost(nodeType, node, incoming) {
 				log.Warn().
@@ -1693,10 +1694,10 @@ func clusterMemberOverrideIdentity(value string) string {
 // authoritative; a corosync node-name match (agent hostnames may be FQDNs
 // while corosync names are short) is accepted only when it is unambiguous
 // across every configured instance.
-func findCanonicalAutoRegisterClusterMember(instances []config.PVEInstance, serverName string, candidateHosts []string) (int, int, bool) {
+func (dns registrationDNS) findCanonicalAutoRegisterClusterMember(instances []config.PVEInstance, serverName string, candidateHosts []string) (int, int, bool) {
 	for i := range instances {
 		for j := range instances[i].ClusterEndpoints {
-			if autoRegisterClusterEndpointMatchesCandidates(instances[i].ClusterEndpoints[j], candidateHosts) {
+			if dns.autoRegisterClusterEndpointMatchesCandidates(instances[i].ClusterEndpoints[j], candidateHosts) {
 				return i, j, true
 			}
 		}
@@ -1769,7 +1770,7 @@ var readAutoRegisterClusterView = func(ctx context.Context, clientConfig proxmox
 // claim. Pulse asks only the selected host whose certificate it just captured,
 // pinned to that certificate, so this contacts no address the registration
 // could not already make Pulse contact.
-func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
+func (h *ConfigHandlers) autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
 	if strings.TrimSpace(selectedHost) == "" || strings.TrimSpace(fingerprint) == "" || tokenValue == "" {
 		return false
 	}
@@ -1778,7 +1779,7 @@ func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance con
 		return false
 	}
 	clientConfig := config.CreateProxmoxConfigFromFields(selectedHost, "", "", tokenID, tokenValue, fingerprint, true)
-	isCluster, endpoints := readAutoRegisterClusterView(ctx, clientConfig, serverName)
+	isCluster, endpoints := h.readAutoRegisterClusterView(ctx, clientConfig, serverName)
 	if !isCluster {
 		return false
 	}
@@ -1862,10 +1863,10 @@ func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSIn
 }
 
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Context, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
-	return adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
+	return h.adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
 }
 
-func adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
+func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
 	}
@@ -1888,7 +1889,7 @@ func adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instanc
 	}
 
 	refreshesSecret := tokenID != "" && instance.TokenName == tokenID && tokenValue != "" && tokenValue != instance.TokenValue
-	if refreshesSecret && !confirmedSecretRefresh && !autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
+	if refreshesSecret && !confirmedSecretRefresh && !h.autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
 		log.Warn().
 			Str("cluster", instance.Name).
 			Str("node", endpoint.NodeName).
@@ -2170,7 +2171,7 @@ func (h *ConfigHandlers) authenticateSetupScriptTeardownRequest(r *http.Request,
 }
 
 func autoUnregisterNodeMatch(nodeHost string, candidateHosts []string, nodeTokenID string, requestedTokenID string) bool {
-	if !autoRegisterHostMatchesCandidates(nodeHost, candidateHosts) {
+	if !registrationDNS(nil).autoRegisterHostMatchesCandidates(nodeHost, candidateHosts) {
 		return false
 	}
 	trimmedRequestedTokenID := strings.TrimSpace(requestedTokenID)
@@ -2196,7 +2197,7 @@ func stageRemoveAutoRegisteredNode(req *AutoUnregisterRequest, candidateHosts []
 				config.EnsurePVEClusterNodeIdentities(nextPVE)
 				return nextPVE, nextPBS, true, actualName, removedHost
 			}
-			if hostOnlyFallback == -1 && autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
+			if hostOnlyFallback == -1 && registrationDNS(nil).autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
 				hostOnlyFallback = i
 			}
 		}
@@ -2220,7 +2221,7 @@ func stageRemoveAutoRegisteredNode(req *AutoUnregisterRequest, candidateHosts []
 				nextPBS = append(nextPBS[:i], nextPBS[i+1:]...)
 				return nextPVE, nextPBS, true, actualName, removedHost
 			}
-			if hostOnlyFallback == -1 && autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
+			if hostOnlyFallback == -1 && registrationDNS(nil).autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
 				hostOnlyFallback = i
 			}
 		}
@@ -2233,25 +2234,6 @@ func stageRemoveAutoRegisteredNode(req *AutoUnregisterRequest, candidateHosts []
 		}
 	}
 	return nextPVE, nextPBS, false, "", ""
-}
-
-func (h *ConfigHandlers) removeAutoRegisteredNode(ctx context.Context, req *AutoUnregisterRequest, candidateHosts []string) (removed bool, actualName string, removedHost string) {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return false, "", ""
-	}
-	config.Mu.RLock()
-	stagedPVE := clonePVEInstancesForStaging(cfg.PVEInstances)
-	stagedPBS := append([]config.PBSInstance(nil), cfg.PBSInstances...)
-	config.Mu.RUnlock()
-	nextPVE, nextPBS, removed, actualName, removedHost := stageRemoveAutoRegisteredNode(req, candidateHosts, stagedPVE, stagedPBS)
-	if removed {
-		config.Mu.Lock()
-		cfg.PVEInstances = nextPVE
-		cfg.PBSInstances = nextPBS
-		config.Mu.Unlock()
-	}
-	return removed, actualName, removedHost
 }
 
 func (h *ConfigHandlers) notifyAutoUnregisterSuccess(ctx context.Context, req *AutoUnregisterRequest) {
@@ -2294,7 +2276,7 @@ type autoRegisterCheckResponse struct {
 	CanRegister  bool `json:"canRegister"`
 }
 
-func autoRegisterHostMatchesCandidates(existingHost string, candidates []string) bool {
+func (dns registrationDNS) autoRegisterHostMatchesCandidates(existingHost string, candidates []string) bool {
 	trimmedExisting := strings.TrimSpace(existingHost)
 	if trimmedExisting == "" {
 		return false
@@ -2304,45 +2286,45 @@ func autoRegisterHostMatchesCandidates(existingHost string, candidates []string)
 		if trimmedCandidate == "" {
 			continue
 		}
-		if trimmedExisting == trimmedCandidate || hostsShareResolvedIdentity(trimmedExisting, trimmedCandidate) {
+		if trimmedExisting == trimmedCandidate || dns.matches(trimmedExisting, trimmedCandidate) {
 			return true
 		}
 	}
 	return false
 }
 
-func autoRegisterClusterEndpointMatchesCandidates(endpoint config.ClusterEndpoint, candidates []string) bool {
+func (dns registrationDNS) autoRegisterClusterEndpointMatchesCandidates(endpoint config.ClusterEndpoint, candidates []string) bool {
 	for _, endpointHost := range []string{
 		endpoint.Host,
 		endpoint.GuestURL,
 		endpoint.IPOverride,
 		endpoint.IP,
 	} {
-		if autoRegisterHostMatchesCandidates(endpointHost, candidates) {
+		if dns.autoRegisterHostMatchesCandidates(endpointHost, candidates) {
 			return true
 		}
-		if normalized, err := normalizeNodeHost(endpointHost, "pve"); err == nil && autoRegisterHostMatchesCandidates(normalized, candidates) {
+		if normalized, err := normalizeNodeHost(endpointHost, "pve"); err == nil && dns.autoRegisterHostMatchesCandidates(normalized, candidates) {
 			return true
 		}
 	}
 	return false
 }
 
-func autoRegisterPVEInstanceMatchesCandidates(node config.PVEInstance, candidates []string) (matched bool, primary bool) {
-	if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+func (dns registrationDNS) autoRegisterPVEInstanceMatchesCandidates(node config.PVEInstance, candidates []string) (matched bool, primary bool) {
+	if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 		return true, true
 	}
 	for _, endpoint := range node.ClusterEndpoints {
-		if autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
+		if dns.autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
 			return true, false
 		}
 	}
 	return false, false
 }
 
-func autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuses map[string]bool, candidates []string) bool {
+func (dns registrationDNS) autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuses map[string]bool, candidates []string) bool {
 	for _, node := range instances {
-		matched, primary := autoRegisterPVEInstanceMatchesCandidates(node, candidates)
+		matched, primary := dns.autoRegisterPVEInstanceMatchesCandidates(node, candidates)
 		if !matched {
 			continue
 		}
@@ -2357,7 +2339,7 @@ func autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuse
 	return false
 }
 
-func autoRegisteredNodeExistsInConfig(cfg *config.Config, m *monitoring.Monitor, req *AutoRegisterRequest, candidates []string) bool {
+func (dns registrationDNS) autoRegisteredNodeExistsInConfig(cfg *config.Config, m *monitoring.Monitor, req *AutoRegisterRequest, candidates []string) bool {
 	if req == nil || cfg == nil {
 		return false
 	}
@@ -2367,10 +2349,10 @@ func autoRegisteredNodeExistsInConfig(cfg *config.Config, m *monitoring.Monitor,
 	}
 	switch req.Type {
 	case "pve":
-		return autoRegisteredPVEInstanceExists(cfg.PVEInstances, connStatuses, candidates)
+		return dns.autoRegisteredPVEInstanceExists(cfg.PVEInstances, connStatuses, candidates)
 	case "pbs":
 		for _, node := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 				if isKnownDisconnected(connStatuses, "pbs", node.Name, node.Host) {
 					return false
 				}
@@ -2381,33 +2363,25 @@ func autoRegisteredNodeExistsInConfig(cfg *config.Config, m *monitoring.Monitor,
 	return false
 }
 
-func autoRegisteredNodeConfiguredInConfig(cfg *config.Config, req *AutoRegisterRequest, candidates []string) bool {
+func (dns registrationDNS) autoRegisteredNodeConfiguredInConfig(cfg *config.Config, req *AutoRegisterRequest, candidates []string) bool {
 	if req == nil || cfg == nil {
 		return false
 	}
 	switch req.Type {
 	case "pve":
 		for _, node := range cfg.PVEInstances {
-			if matched, _ := autoRegisterPVEInstanceMatchesCandidates(node, candidates); matched {
+			if matched, _ := dns.autoRegisterPVEInstanceMatchesCandidates(node, candidates); matched {
 				return true
 			}
 		}
 	case "pbs":
 		for _, node := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func (h *ConfigHandlers) autoRegisteredNodeExists(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	return autoRegisteredNodeExistsInConfig(h.getConfig(ctx), h.getMonitor(ctx), req, candidates)
-}
-
-func (h *ConfigHandlers) autoRegisteredNodeConfigured(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	return autoRegisteredNodeConfiguredInConfig(h.getConfig(ctx), req, candidates)
 }
 
 // isKnownDisconnected reports whether the monitor has a definitive "unhealthy"
@@ -2702,10 +2676,18 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 	authenticated := false
 	setupToken := strings.TrimSpace(req.AuthToken)
 
-	log.Debug().
-		Bool("hasAuthToken", setupToken != "").
-		Bool("hasConfigToken", h.getConfig(r.Context()).HasAPITokens()).
-		Msg("Checking authentication for auto-register")
+	if event := log.Debug(); event.Enabled() {
+		cfg := h.getConfig(r.Context())
+		// Snapshot only the diagnostic flag; registration can replace the token
+		// inventory under config.Mu, and the log sink must not hold that lock.
+		config.Mu.RLock()
+		hasConfigToken := cfg != nil && cfg.HasAPITokens()
+		config.Mu.RUnlock()
+		event.
+			Bool("hasAuthToken", setupToken != "").
+			Bool("hasConfigToken", hasConfigToken).
+			Msg("Checking authentication for auto-register")
+	}
 
 	// First check for the one-time setup token in the request.
 	if setupToken != "" {
@@ -2878,8 +2860,14 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	tokenValue := strings.TrimSpace(req.TokenValue)
 	serverName := strings.TrimSpace(req.ServerName)
 	registrationSource := strings.TrimSpace(req.Source)
+	proxyAgentID := strings.TrimSpace(req.ProxyAgentID)
 	hasTokenID := tokenID != ""
 	hasTokenValue := tokenValue != ""
+
+	if len(proxyAgentID) > 128 || strings.ContainsAny(proxyAgentID, "\x00\r\n") {
+		http.Error(w, "invalid proxyAgentId", http.StatusBadRequest)
+		return
+	}
 
 	if registrationSource == "" {
 		http.Error(w, "source is required", http.StatusBadRequest)
@@ -2901,10 +2889,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	req.ServerName = serverName
 	req.Source = registrationSource
 
-	// Serialize checks and completions. Checks can bind or consume an install
-	// grant, and must not race the source mutation performed by completion.
-	h.autoRegisterMutex.Lock()
-	defer h.autoRegisterMutex.Unlock()
+	if req.CheckRegistration {
+		inflight := registrationCheckMetrics.inflight.WithLabelValues(typeValue)
+		inflight.Inc()
+		defer inflight.Dec()
+	}
 
 	if req.CheckRegistration {
 		if typeValue == "" || hostValue == "" || serverName == "" {
@@ -2923,6 +2912,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		dns := h.lockRegistration(r.Context(), req, normalizedCandidates)
+		if dns == nil {
+			return
+		}
+		defer h.autoRegisterMutex.Unlock()
 		if _, err := h.prepareProxmoxInstallBootstrap(r.Context(), req); err != nil {
 			log.Error().
 				Err(err).
@@ -2945,11 +2939,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			}
 			config.Mu.RUnlock()
 		}
-		sourceExists := autoRegisteredNodeConfiguredInConfig(snapCfg, req, normalizedCandidates)
-		registered := autoRegisteredNodeExistsInConfig(snapCfg, h.getMonitor(r.Context()), req, normalizedCandidates)
+		sourceExists := dns.autoRegisteredNodeConfiguredInConfig(snapCfg, req, normalizedCandidates)
+		registered := dns.autoRegisteredNodeExistsInConfig(snapCfg, h.getMonitor(r.Context()), req, normalizedCandidates)
 		sourceAddress := ""
 		if registered {
-			sourceAddress = configuredAutoRegisterSourceAddress(snapCfg, req.Type, normalizedCandidates)
+			sourceAddress = dns.configuredAutoRegisterSourceAddress(snapCfg, req.Type, normalizedCandidates)
 		}
 		if registered {
 			actualName := ""
@@ -2979,7 +2973,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		canRegister := !isAgentAutoRegAuth(r.Context()) || h.proxmoxInstallBootstrapAvailable(r.Context(), req)
 		if !canRegister && sourceExists {
 			authority := h.agentAutoRegisterAuthority(r.Context(), req)
-			canRegister = authority.ownsConfiguredSource(snapCfg, req.Type, normalizedCandidates)
+			canRegister = authority.ownsConfiguredSource(dns, snapCfg, req.Type, normalizedCandidates)
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -2989,6 +2983,8 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			CanRegister:  canRegister,
 		}); err != nil {
 			log.Error().Err(err).Msg("Failed to encode auto-register registration check response")
+		} else {
+			registrationCheckMetrics.responses.WithLabelValues(typeValue).Inc()
 		}
 		return
 	}
@@ -3023,6 +3019,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	dns := h.lockRegistration(r.Context(), req, candidateHosts)
+	if dns == nil {
+		return
+	}
+	defer h.autoRegisterMutex.Unlock()
 	if _, err := h.prepareProxmoxInstallBootstrap(r.Context(), req); err != nil {
 		log.Error().
 			Err(err).
@@ -3050,7 +3051,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			mayProbe = agentAuthority.mayProbe
 		}
 	}
-	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe)
+	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, h.fetchTLSFingerprint)
+	effectiveProxyAgentID := ""
+	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
+		effectiveProxyAgentID = proxyAgentID
+	}
 
 	log.Info().
 		Str("requestedHost", req.Host).
@@ -3131,13 +3136,14 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorStorage:    true,
 			MonitorBackups:    true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
-		existingIndex, preserveHost, continuityMatch := findCanonicalAutoRegisterMatch("pve", incomingIdentity,
+		existingIndex, preserveHost, continuityMatch := dns.findCanonicalAutoRegisterMatch("pve", incomingIdentity,
 			autoRegisterCandidates(stagedPVE, pveAutoRegisterCandidate))
 		memberInstance, memberEndpoint, memberFound := -1, -1, false
 		if existingIndex < 0 {
-			memberInstance, memberEndpoint, memberFound = findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts)
+			memberInstance, memberEndpoint, memberFound = dns.findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts)
 		}
 		confirmedMemberSecretRefresh := false
 		var (
@@ -3189,7 +3195,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				// sending the submitted token to the cluster's saved host.
 				refreshesSecret := fullTokenID != "" && cluster.TokenName == fullTokenID && tokenValue != "" && tokenValue != cluster.TokenValue
 				if refreshesSecret {
-					if !autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
+					if !h.autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
 						log.Warn().
 							Str("cluster", cluster.Name).
 							Str("node", endpoint.NodeName).
@@ -3210,7 +3216,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 						return
 					}
 					preProbeMemberEffectiveClient = probeClientCfg
-					if err := verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
+					if err := h.verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
 						refuseAgentAutoRegisterCredential(w, "pve", serverName, cluster.Name, err)
 						return
 					}
@@ -3270,6 +3276,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				if pveNode.Source != "" {
 					inst.Source = pveNode.Source
 				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
 				if fpToApply != "" &&
 					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
 					inst.Fingerprint = fpToApply
@@ -3290,7 +3301,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, fpErr)
 					return
 				}
-				if err := verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3409,7 +3420,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 						return
 					}
 				}
-				if adopted, memberRecordedHost := adoptCanonicalAutoRegisterClusterMemberInSlice(r.Context(), stagedPVE, reCluster, reEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh); adopted {
+				if adopted, memberRecordedHost := h.adoptCanonicalAutoRegisterClusterMemberInSlice(r.Context(), stagedPVE, reCluster, reEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh); adopted {
 					if memberRecordedHost != "" {
 						recordedHost = memberRecordedHost
 					}
@@ -3449,13 +3460,17 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
 			// Repeat host/cluster match under the edit lock so a concurrent add
 			// cannot cause duplicate PVE endpoints.
-			reMatchIdx, _, _ := findCanonicalAutoRegisterMatch("pve", incomingIdentity,
+			if !dns.covers(registrationNames(req.Type, stagedPVE, stagedPBS)) {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			reMatchIdx, _, _ := dns.findCanonicalAutoRegisterMatch("pve", incomingIdentity,
 				autoRegisterCandidates(stagedPVE, pveAutoRegisterCandidate))
 			if reMatchIdx >= 0 {
 				http.Error(w, "target node was registered concurrently", http.StatusConflict)
 				return
 			}
-			if _, _, foundMember := findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts); foundMember {
+			if _, _, foundMember := dns.findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts); foundMember {
 				http.Error(w, "target node was registered concurrently", http.StatusConflict)
 				return
 			}
@@ -3478,9 +3493,10 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorVerifyJobs: true,
 			MonitorPruneJobs:  true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
-		existingIndex, preserveHost, _ := findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
+		existingIndex, preserveHost, _ := dns.findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
 			autoRegisterCandidates(stagedPBS, pbsAutoRegisterCandidate))
 		if agentAuth && existingIndex >= 0 {
 			current := stagedPBS[existingIndex]
@@ -3520,6 +3536,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				if pbsNode.Source != "" {
 					inst.Source = pbsNode.Source
 				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
 				if fpToApply != "" &&
 					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
 					inst.Fingerprint = fpToApply
@@ -3533,7 +3554,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			origName, origHost := current.Name, current.Host
 			probeInstance := applyPBSAutoRegisterUpdate(current)
 			if agentAuth {
-				if err := verifyAutoRegisterCredential(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance))); err != nil {
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3600,7 +3621,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
 			// Repeat host match under the edit lock so concurrent registrations
 			// or operator additions cannot create duplicate PBS endpoints.
-			reMatchIdx, _, _ := findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
+			if !dns.covers(registrationNames(req.Type, stagedPVE, stagedPBS)) {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			reMatchIdx, _, _ := dns.findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
 				autoRegisterCandidates(stagedPBS, pbsAutoRegisterCandidate))
 			if reMatchIdx >= 0 {
 				http.Error(w, "target node was registered concurrently", http.StatusConflict)

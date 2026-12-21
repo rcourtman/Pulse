@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "2c5dc07fe20689d37e38b4251fe8468f4303730b",
+  "verified_at": "2026-12-09T22:58:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "cef5d2d53f6216b67cab3962a97f7a919e45d8f334b7a23a7fae649653cac5c2"
+  },
+  "routes": [
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1 on the actual Proxmox Backups route with the same synthetic resource and inventory data before and after.",
+    "Reachable PBS with one unavailable datastore shows an amber header and names the capacity gap. The two store rows, independent inventory count and readable sibling capacity are preserved.",
+    "After a valid capacity reading, the header returns to its previous healthy presentation. Both recovered captures are byte-identical to the parent."
+  ],
+  "interactions": [
+    "Desktop opened and closed the affected datastore by keyboard; phone tapped the datastore row then tapped Collapse.",
+    "Confirmed the drawer still distinguishes unavailable capacity from an empty datastore and reports one listed entry without leaking provider error text.",
+    "Reloaded the same route with the recovered fixture. No horizontal overflow or uncaught page errors on either viewport."
+  ]
+}

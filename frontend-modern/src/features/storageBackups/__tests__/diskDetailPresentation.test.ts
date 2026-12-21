@@ -6,6 +6,40 @@ import {
 } from '@/features/storageBackups/diskDetailPresentation';
 
 describe('diskDetailPresentation', () => {
+  it('does not present a saturated NVMe counter as a precise number', () => {
+    const saturated = JSON.parse('9223372036854775807') as number;
+    const cards = getDiskDetailAttributeCards({
+      node: 'tower',
+      instance: 'cluster-main',
+      devPath: '/dev/nvme0n1',
+      model: 'NVMe',
+      serial: 'FIXTURE-1',
+      wwn: '',
+      size: 1,
+      health: 'PASSED',
+      wearout: 72,
+      type: 'nvme',
+      temperature: 0,
+      rpm: 0,
+      used: '',
+      riskReasons: [],
+      smartAttributes: {
+        powerOnHours: saturated,
+        powerCycles: saturated,
+        mediaErrors: saturated,
+        unsafeShutdowns: saturated,
+      },
+    });
+    expect(cards).toEqual(
+      [
+        ['Power-On Time', true],
+        ['Power Cycles', true],
+        ['Media Errors', false],
+        ['Unsafe Shutdowns', true],
+      ].map(([label, ok]) => ({ label, value: 'At or above reporting limit', ok })),
+    );
+  });
+
   it('labels a retained temperature as last known without a health tone', () => {
     const disk = {
       node: 'tower',

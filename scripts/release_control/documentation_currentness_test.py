@@ -131,7 +131,7 @@ class DocumentationCurrentnessTest(unittest.TestCase):
         pulse_pro_doc = read("docs/PULSE_PRO.md")
 
         self.assertIn(
-            "| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / hosted Cloud |",
+            "| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud |",
             ai_doc,
         )
         self.assertIn(
@@ -148,7 +148,7 @@ class DocumentationCurrentnessTest(unittest.TestCase):
         )
         self.assertNotIn("Upgrade to Assisted", autonomy_doc)
         self.assertIn(
-            "| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / hosted Cloud |",
+            "| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud |",
             pulse_pro_doc,
         )
         self.assertNotIn(

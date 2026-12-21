@@ -4,11 +4,13 @@ import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import ClockIcon from 'lucide-solid/icons/clock';
+import InfoIcon from 'lucide-solid/icons/info';
 import LockIcon from 'lucide-solid/icons/lock';
 import XIcon from 'lucide-solid/icons/x';
 import { ActionIconButton, Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { Dialog } from '@/components/shared/Dialog';
+import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
 import { UpdateReadinessChecksPanel, getUpdateReadinessCounts } from './UpdateReadinessChecksPanel';
 
 interface UpdateConfirmationModalProps {
@@ -62,9 +64,9 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
       closeOnBackdrop={!props.isApplying}
       ariaLabel="Confirm update"
     >
-      <div class="w-full max-h-[90vh] overflow-y-auto">
+      <div class="flex min-h-0 w-full flex-1 flex-col">
         {/* Header */}
-        <div class="px-6 py-4 border-b border-border">
+        <div class="shrink-0 px-6 py-4 border-b border-border">
           <div class="flex items-center justify-between">
             <h2 class="text-xl font-semibold text-base-content">Confirm Update</h2>
             <ActionIconButton
@@ -82,7 +84,7 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
         </div>
 
         {/* Body */}
-        <div class="px-6 py-4 space-y-4">
+        <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4 space-y-4">
           {/* Version Jump */}
           <CalloutCard tone="info" scale="compact" padding="md" title="Version Update">
             <div class="flex items-center gap-3 text-sm text-blue-800 dark:text-blue-200">
@@ -137,6 +139,31 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
             </div>
           </Show>
 
+          {/* Low-memory hosts: the in-app update extracts while Pulse keeps
+              running, which can stall a 1 GiB LXC (#5422). Say so before the
+              update starts, not only once the progress window has stalled. */}
+          <Show when={props.plan.canAutoUpdate}>
+            <p
+              data-testid="update-low-memory-note"
+              class="flex items-start gap-2 text-sm text-muted"
+            >
+              <InfoIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                On a host or LXC with about 1&nbsp;GiB of memory the update can stall, because Pulse
+                keeps running while it is extracted. There, use the{' '}
+                <a
+                  class="font-medium text-base-content underline underline-offset-2"
+                  href={LOW_MEMORY_UPDATE_DOC_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  low-memory update steps
+                </a>
+                , which stop Pulse first.
+              </span>
+            </p>
+          </Show>
+
           {/* Root Required Warning */}
           <Show when={props.plan.requiresRoot}>
             <CalloutCard
@@ -187,7 +214,7 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
         </div>
 
         {/* Footer */}
-        <div class="px-6 py-4 bg-surface-alt border-t border-border flex items-center justify-end gap-3">
+        <div class="shrink-0 px-6 py-4 bg-surface-alt border-t border-border flex items-center justify-end gap-3">
           <Button
             onClick={handleClose}
             disabled={props.isApplying}

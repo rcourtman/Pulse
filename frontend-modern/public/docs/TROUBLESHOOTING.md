@@ -40,6 +40,10 @@ establish safe recovery.
   [agent authentication and reporting evidence](UNIFIED_AGENT.md#agent-lookup-returns-http-401-or-403)
   before replacing a token or reinstalling. Installer success is not an accepted
   report.
+- **Agent stays on an older version, fails to update, or splits identity:** use
+  [agent fleet update and identity checks](#agent-fleet-update-or-identity-issue)
+  and **Agent Doctor** before reinstalling or revoking credentials. A current
+  Pulse server does not prove every agent updated.
 - **Proxmox or PBS rejects an HTTP → HTTPS redirect:** use the
   [direct HTTPS recovery](#proxmox-or-pbs-rejects-an-http-to-https-redirect)
   on the existing connection, without replacing credentials or weakening trust.
@@ -307,7 +311,8 @@ Use observations from the original failure, not a new diagnostic run:
 | --- | --- |
 | Pulse's page does not open | Check the [installation and service distinction](INSTALL.md#installation-did-not-reach-a-usable-server) and [connection path](#connection-refused). A healthy response from another address, proxy or earlier time does not establish this page's availability. |
 | Sign-in succeeds and the page stays on “Connecting to Pulse” | Authentication worked for that attempt; the dashboard still did not become usable. A successful `/ws` upgrade or welcome message opens the transport, but does not establish receipt of initial state. It does not identify a lock owner or prove a proxy, browser-cache or credential fault. |
-| The dashboard opens but readings stop advancing | Compare the affected resource's last visible observation with the original incident time. An open connection does not prove that collection or delivery continues; a current value, a retained value and stored History are separate evidence. Follow the [missing-data checks](FAQ.md#no-data-showing) for the affected source. |
+| The dashboard opens but readings stop advancing | Compare the affected resource's last visible observation with the original incident time. An open connection does not prove that collection or delivery continues. A current value, a retained value and stored History are separate evidence. On the [Map](MAP.md#read-the-map), healthy green dots switch to **not reporting** after two minutes without a new sample while keeping warnings, critical findings and powered-off states visible. Follow the [missing-data checks](FAQ.md#no-data-showing) for the affected source. |
+| Resources look **Stale** or show an offset `...m ago` age on one browser or behind a reverse proxy | Compare the same resource on another device or check whether the workstation or proxy clock is ahead or behind the Pulse server. Live metrics with an offset age point to browser or proxy clock skew rather than stopped collection. Current builds anchor relative ages and staleness checks to live Pulse server wall time using same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps (published releases through `v6.10.0` still compare against the raw browser clock). See [stale telemetry and server-anchored clocks](UNIFIED_RESOURCES.md#stale-workload-telemetry) and [reverse-proxy clock checks](REVERSE_PROXY.md#other-issues). |
 
 Keep the failure time and timezone, running server version and exact displayed
 message when already available. If you already have browser network evidence,
@@ -330,6 +335,14 @@ Pulse, it means one dashboard state build held the WebSocket slot for at least
 30 seconds. The flag clears when the slot is released. Hosted and
 multi-workspace servers omit it. A missing flag does not prove the dashboard
 was ready.
+
+**Checking server logs?** Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse automatically logs `action: "state_build_stalled"` (with a
+rate-limited grouped goroutine profile once per hour) when a WebSocket state
+build holds the slot for at least 30 seconds, and
+`action: "state_build_stall_cleared"` when the slot is released. Preserve those
+log entries before restarting and see [System Health](API.md#system-health) for
+the exact fields and size limits.
 
 ### Proxmox or PBS rejects an HTTP to HTTPS redirect
 
@@ -520,8 +533,22 @@ Identify which request failed before clearing cookies or changing credentials:
   expired session, not a wrong password. Open the same public Pulse URL in a
   fresh browser session and sign in through the configured method. Preserve any
   working administrator session; do not clear unrelated sites' cookies.
-- **SSO or proxy login:** see [OIDC `invalid_client` after saving](OIDC.md#invalid_client-after-saving-an-oidc-provider).
-  For other SSO errors, ask your provider or Pulse admin. Proxy signed you in
+- **SSO or proxy login:** see [OIDC `invalid_client` after saving](OIDC.md#invalid_client-after-saving-an-oidc-provider)
+  and the [OIDC and SAML error reference](OIDC.md#-troubleshooting). The login
+  screen maps known OIDC and SAML redirect error codes (`oidc_error` and
+  `saml_error`, such as `oidc_init_failed`, `nonce_mismatch`, `missing_subject`,
+  `provider_not_initialized`, and standard OAuth2/OIDC provider errors like
+  `access_denied`) to specific messages and falls back to a safe generic notice
+  for unrecognised codes without reflecting arbitrary query text. When a
+  self-hosted identity provider runs on the same machine as Pulse (for example
+  over loopback or rootless Podman's `169.254.1.1` host gateway), server-side
+  OIDC and SAML fetches block loopback and link-local addresses by default and
+  require same-origin redirects. See
+  [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches)
+  for the `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in (ignored on
+  hosted Pulse Cloud, with `NO_PROXY` needed if an outbound proxy is set) and
+  the 15-second OIDC IdP request timeout. For other SSO
+  errors, ask your provider or Pulse admin. Proxy signed you in
   but Pulse refused? See [proxy authentication](PROXY_AUTH.md). A local lockout
   reset does not repair provider accounts or missing trusted proxy headers.
 - **Local login form:** an **Account locked** response gives the remaining wait.
@@ -637,7 +664,9 @@ Clear the Event, user search, Outcome and Verification filters (or use
 **Clear all filters** in the empty-state message), and check the selected
 organisation first. A query error is not an empty history. **Pulse Pro runtime
 required** means an active licence is running on the public community runtime;
-follow the panel's **Download Pulse Pro** link rather than buying another
+use the panel's **Switch to Pulse Pro** button, which opens **Plans &
+Billing**, or **Download Pulse Pro** from `https://pulserelay.pro/download.html`
+on a deployment the Plan tab cannot switch, rather than buying another
 licence or resetting storage. Without the audit capability, reads and exports
 are gated, but Pulse still attempts to capture events persistently on all
 plans. **Console Logging Only** can also reflect unavailable persistent
@@ -793,6 +822,26 @@ interface; a raw network or configuration dump is not needed.
 - A current Pulse server does not prove fleet convergence. Eligible agents
   update asynchronously. PVE, legacy, disabled, and failed updates require
   manual handling.
+- If an agent fails to update or stays on an older build, follow
+  [Agent Not Updating](UNIFIED_AGENT.md#agent-not-updating). On Windows,
+  `Access is denied` or file-in-use staging errors require keeping endpoint
+  protection and TLS verification enabled and updating in place with the
+  **Agent Doctor** command rather than disabling security controls.
+- If reinstalling an agent leaves remote commands or re-registration blocked by
+  an older token, check the server warning for `bound_by_token_ids` and
+  `bound_by_token_names` and revoke the conflicting token in **Settings →
+  Security → API Access** instead of reinstalling again (see
+  [Commands enabled but remote control blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
+- On TrueNAS SCALE systems where `/tmp` and `/data` are mounted `noexec`, use
+  [Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)
+  rather than remounting system paths or moving `--state-dir` onto a pool.
+- If Proxmox VE or PBS `/api/auto-register` requests pile up because agent
+  hostnames do not resolve on the Pulse server, check the
+  [Auto-Register endpoint rules](API.md#auto-register-public).
+- For Pulse server updates rather than agent updates, open **Settings → System
+  → Updates → Update History** to read the inline failure cause badge
+  (including `Interrupted` when a restart or out-of-memory stop ended the run)
+  and follow [Update History](AUTO_UPDATE.md#update-history).
 
 #### Removed Pulse server but `pulse-agent` still logs connection failures
 
@@ -932,6 +981,17 @@ clear rule together:
   previous breach, not current usage. Older versions or a restored incident
   may lack live detail; missing detail does not establish a current breach.
 
+Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host or Docker
+agent's reporting lease expires, Pulse restarts pending metric alert runs and
+active recovery windows so silence during a disconnect cannot satisfy a delay,
+even when offline alerts are disabled. On Proxmox nodes, turning off node
+offline alerts suppresses only offline tracking and alerts. Pulse still
+evaluates online node CPU, memory, disk, and CPU temperature alerts, and clears
+active node metric alerts and drops pending sustained-for runs when the node
+goes offline or becomes unreachable. See
+[wait before a CPU or memory alert fires](ALERTING.md#wait-before-a-cpu-or-memory-alert-fires)
+for the exact rules.
+
 Acknowledgement and snooze affect attention or notification delivery; they are
 not required for a threshold alert to recover. A retained failed notification
 can outlive its incident, so use [delivery recovery](#recover-retained-delivery-failures)
@@ -1021,7 +1081,7 @@ row is not proof that Proxmox deleted the job.
 | Observation in Pulse | What to compare | What it does not establish |
 | --- | --- | --- |
 | **Pending**, with current sync times | The same job's outcome, failures and error in Proxmox. Pulse can retain sync times without a usable outcome for its Healthy/Pending classification. | Pending alone does not prove a job is waiting or failed. A recent time, zero displayed failures or no displayed error alone does not prove success. |
-| Old sync times or an overdue next sync | The same job's existing native last/next sync and outcome. Record whether actual sync times advance during ordinary polling. | A changing “ago” or “overdue” label is the browser clock advancing, not evidence of a new poll. A Healthy pill does not establish current inventory or a running scheduler. |
+| Old sync times or an overdue next sync | The same job's existing native last/next sync and outcome. Record whether actual sync times advance during ordinary polling. | A changing “ago” or “overdue” label reflects advancing server-anchored time, not evidence of a new poll. Relative ages and schedule countdowns anchor to live Pulse server wall time (from same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`, with a 2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset), so workstation clock skew does not turn live syncs falsely overdue. A Healthy pill does not establish current inventory or a running scheduler. |
 | Empty inventory, missing tab or load error | Whether the expected jobs still exist in Proxmox, which Pulse connection owns them, and any displayed read error. | Missing or failed collection is unknown, not an empty healthy result. Correcting a status pill does not establish lifecycle or polling recovery. |
 
 For one affected job, expand its row using the control beside **Guest**;
@@ -1100,6 +1160,20 @@ prove thaw; a frozen or unresponsive guest needs the separate
 - Use the [bounded local reading check](TEMPERATURE_MONITORING.md#check-existing-linux-readings-safely)
   on the monitored host, not the Pulse container. Linux agents can use existing
   recognised CPU/SoC sysfs readings without `lm-sensors`; unavailable is not zero.
+- A Proxmox cluster node without its own fresh agent reading can take node
+  temperatures from another member's agent, which reads the peer over the
+  cluster's existing root SSH keys. Check that reporting agent's log for a
+  warning naming the peer and the reason (`authentication refused`, `timed out`
+  or `connection failed`), then use
+  [cluster peer sensor collection](TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
+- If CPU temperatures appear but other motherboard, DIMM, NIC or fan sensors
+  reported by the Linux agent (`sensors.native`) seem missing, starting in
+  `v6.12.0` (not in `v6.10.0` or `v6.11.0`) check **Details → Hardware sensors**
+  in a Proxmox node drawer or **Details → Machine/Host → Thermals** on a
+  standalone machine or linked PBS host for chip-grouped sensor cards. For
+  standalone machine temperature alert thresholds, check **Alerts → Thresholds →
+  Machines** (**Machine Sensors**), where unconfigured sensors start **Off**.
+  See [other Linux sensors and fan readings](TEMPERATURE_MONITORING.md#other-linux-sensors-and-fan-readings).
 - Do not run automatic hardware detection, load drivers, reboot or loosen SSH
   restrictions merely to fill a temperature row. Retain output privately and
   follow the [platform-specific guide](TEMPERATURE_MONITORING.md) for any needed
@@ -1514,6 +1588,21 @@ displayed units are rounded. Container, process and whole-device counters have
 different scopes and must not be added together or compared as interchangeable
 measurements. A failed, denied or empty read is unavailable, not zero activity.
 
+For supported write-rate controls and storage health, see
+[Disk Write Tuning](METRICS_HISTORY.md#advanced-disk-write-tuning)
+(`PULSE_METRICS_ROLLUP_INTERVAL` to lengthen aggregation rollups, and the
+storage-lifetime boundaries for `PULSE_METRICS_DB_PATH`),
+[Persistence Health and Stall Detection](METRICS_HISTORY.md#persistence-health-and-stall-detection),
+and [Store Health Stats](METRICS_HISTORY.md#store-health-stats-apimetrics-storestats)
+(`GET /api/metrics-store/stats` for `writeStalled`, `consecutiveWriteErrors`,
+and `droppedBatches` if a `metrics-persistence` alert appears). Starting in
+`v6.11.0` builds, primary-key ordered `metrics.db` flush batches and incremental
+auto-vacuum reduce SQLite WAL write amplification and reclaim freed pages
+without manual `VACUUM`. Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse also skips unchanged 1-minute SQLite active-alert checkpoints,
+idle alerts-directory `fsync` calls, and unchanged 5-minute JSON-fallback
+`alert-history.json` rewrites.
+
 Keep persistent data on durable storage. Do not delete or truncate history,
 incident, queue or audit files, remove database indexes, or move the data
 directory to tmpfs as a diagnostic workaround. These actions can lose evidence
@@ -1564,7 +1653,23 @@ alert was generated, routed or delivered to the intended recipient.
 
 - Open **Alerts → Notifications**. If **Notifications are paused** is shown,
   configured destinations and a successful test do not enable real delivery.
-  Turn delivery on there only when you intend to send alerts.
+  Turn delivery on there only when you intend to send alerts. The
+  **Notifications** tab and destination links (**Review delivery activity**,
+  **Set up where alerts go**, **Manage destinations**) require an
+  organization-manager or instance-administrator browser session (or an API
+  token with `settings:read`) and are hidden in read-only sessions. The
+  **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
+  delivery**, and **Clear All History** follow alert-policy write authority
+  (`settingsCapabilities.alertPolicyWrite`: instance administrators,
+  organization owners/admins, browser/proxy users holding an explicit RBAC
+  `write` grant on `alerts` such as the built-in `operator` role, or API tokens
+  with `monitoring:write`, plus `settings:read` for scoped API tokens on
+  configuration tabs) and are hidden in read-only sessions. Non-admin RBAC
+  alert operators save threshold and schedule edits via
+  `PUT /api/alerts/config` without accessing `/api/notifications/*`, while
+  existing escalation targets are preserved on **Schedule**. Viewers without
+  notification-health access skip `GET /api/notifications/health` checks so
+  they do not see a false `Notification delivery status is unavailable` banner.
 - Check the affected alert, the destination's **Enabled** state and
   [minimum severity and tag filters](CONFIGURATION.md#destination-severity-and-tag-routing).
   Both must match: an empty tag filter does not bypass minimum severity, and
@@ -1579,18 +1684,56 @@ alert was generated, routed or delivered to the intended recipient.
   delivery to that destination. Their absence does not establish whether the
   workload recovered: check fresh readings and the incident state separately.
 - Use **Recent delivery activity** to correlate the original alert, destination
-  and absolute timestamp, including held-notification reasons. An empty window
+  and absolute timestamp, including plain-language suppression and
+  held-notification reasons (also shown in **Alerts → Overview**). An empty window
   is not proof of healthy delivery; an **unavailable** read is not an empty log.
   Do not create an outage or repeat a notification storm to populate it.
+- If a change to **Thresholds**, **Schedule → Quiet hours**, or enabled
+  **Notifications** destinations does not take effect, check the unsaved-changes
+  bar: pre-save validation shows the blocking error with a one-click **Open**
+  jump button to the affected tab and card, and a server save failure keeps a
+  dismissible error banner that distinguishes a partial save (**Thresholds and
+  schedule were saved, but notification destinations failed to save**) from a
+  full save failure.
+- For escalation levels that never fire, open **Alerts → Schedule → Alert
+  escalation**. Each level flags disabled or removed destinations inline with
+  one-click **Use enabled destinations**, **Remove unavailable**, and **Open
+  Notifications** actions so broken targets can be repaired directly. See
+  [control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
+- To test real firing and recovery routing through the persistent queue without
+  waiting for an outage, expand **Delivery rehearsal** in **Alerts →
+  Notifications**. Failing rows show inline failure categories, **Not retried**,
+  **Disabled**, and **Removed** badges, **Open settings** links, and a
+  **Recovery delivery** summary. See
+  [rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path).
 
 #### Recover retained delivery failures
 
 Pulse shows a delivery warning for failed or dead-lettered notifications in its
 persistent queue, not for every recoverable retry. Authentication,
-configuration and rejected failures stop automatic retries as soon as they are
-classified, even with attempts left. A terminal failure can therefore appear
-without exhausting the retry budget; waiting alone will not resend it. See
-[webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
+configuration, rejected, and TLS failures stop automatic retries as soon as they
+are classified, even with attempts left. On **Alerts → Notifications**,
+non-retryable causes (**Authentication failure**, **Configuration problem**,
+**Rejected by destination**, and **TLS failure**) carry a **Not retried** tag
+next to their count in **Failure causes (last 7 days)** and on failed rows in
+**Recent delivery activity**, where you can select a cause or use the **Cause
+(recent list)** filter chips to isolate matching attempts. When a cause is
+selected while the degraded-delivery banner is absent, **Recent delivery
+activity** shows that cause's troubleshooting guidance directly beneath the
+cause chips. When attempts span multiple destinations (outside **Held &
+deferred**), a **Destination:** filter bar (**All destinations** plus
+per-destination chips, grouping deleted webhooks under **Removed webhook**)
+narrows the list to one destination alongside the status and cause filters. When
+saved destination settings have loaded, rows for turned-off destinations show a
+**Disabled** badge, rows for deleted webhooks show a **Removed** badge, and
+failing or retrying rows for existing destinations include **Open settings** to
+jump straight to that Email, Apprise, or webhook card. If destination settings
+failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open
+settings** links rather than mislabelling destinations or jumping to hidden
+editors. A terminal failure can therefore appear without exhausting the retry
+budget, and waiting alone will not resend it. See
+[Alerting delivery health](ALERTING.md#read-delivery-health-and-status-banners)
+and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
 transient failures and the normal queued attempt limit.
 
 **Recent delivery activity** masks recognised credentials in URLs, **not all
@@ -1639,7 +1782,13 @@ alert instead; do not use a batch retry to test a settings edit.
 Use **Dismiss retained failures** only when those deliveries should not be sent.
 Dismissal clears the warning without retrying them; delivery history remains.
 Neither action deletes the audit trail. Do not delete `notification_queue.db`
-or audit data to clear the warning.
+or audit data to clear the warning. Because the persistent notification queue is
+instance-shared, **Retry retained deliveries** and **Dismiss retained failures**
+require an instance-administrator session (or an API token with `settings:write`
+or `*`) and are hidden in read-only sessions. Organization-scoped managers can
+still inspect delivery health and **Recent delivery activity**, while sessions
+that cannot open **Alerts → Notifications** see summary copy asking an
+administrator with notification settings access to review delivery activity.
 
 #### Pause and cancellation limits
 
@@ -1677,17 +1826,41 @@ require an app password). Keep passwords in the settings form, not a diagnostic
 command or report. If the delivery error is insufficient, inspect
 [bounded notification logs](#inspect-notification-logs) locally.
 
+Starting in `v6.12.0`, Pulse introduces itself in `EHLO` with a valid ASCII
+FQDN (preferring the host's FQDN, then the configured **From** address domain,
+then `pulse.local`), emits a unique RFC 5322 `Message-ID` on the **From**
+address domain (or on that FQDN when the **From** domain is not a valid FQDN),
+and recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` server advertisements. On
+`v6.11.0` and earlier, strict mail relays can reject `EHLO localhost`, a
+non-FQDN `Message-ID`, or legacy `AUTH=` lines (for example with SMTP `504` or
+`550`). Even on `v6.12.0+`, setting a **From** address with a real domain
+supplies a valid FQDN when Pulse runs inside a Docker or LXC container whose
+hostname is not an FQDN.
+
 #### Webhooks failing
 
 Follow [retained-failure recovery](#recover-retained-delivery-failures) first.
 Use the failure class and HTTP status to check the provider's endpoint and
 payload requirements. Verify reachability from the Pulse server. For an intended
-private destination, review **Settings → System → Network → Webhook Security**;
-do not broadly weaken network or TLS controls just to make a test pass.
+private destination, review **Settings → System → Network → Webhook Security**
+and do not broadly weaken network or TLS controls just to make a test pass.
+
+Starting in `v6.12.0`, Pulse automatically fits **Discord**, **Pushover**,
+**Slack**, **PagerDuty**, and **ntfy** payloads to provider limits before
+sending, including Slack Block Kit block, field, context, and text caps and
+PagerDuty Events API v2 `summary`, `source`, `dedup_key`, and `links` rules
+(with deterministic `dedup_key` shortening across trigger and resolve, and
+omitting empty `AlertURL` links). Oversized grouped Slack and PagerDuty batches
+keep whole entries and end with `… and K more not shown`. Built-in and custom
+**ntfy** bodies are fitted to valid UTF-8 within ntfy's 4,096-byte
+`message-size-limit` before signing so large grouped firing or recovery batches
+do not arrive as `attachment.txt` or fail with HTTP 400 on servers without an
+attachment cache. See [ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit)
+and [Webhooks](WEBHOOKS.md) for provider-specific setup and limits.
 
 Prefer the redacted delivery error over raw provider response bodies. A provider
-can echo credentials or private content in its response; do not post it wholesale
-or enable debug logging just to collect it. If needed, inspect
+can echo credentials or private content in its response, so do not post it
+wholesale or enable debug logging just to collect it. If needed, inspect
 [bounded notification logs](#inspect-notification-logs) and share only the
 consequential, manually redacted error.
 
@@ -1773,7 +1946,12 @@ a successful **Test Connection** does not prove collection has recovered.
   (`/truenas/storage`) for pools, datasets and disks, and **TrueNAS → Protection**
   (`/truenas/protection`) for snapshots and replication. These are tabs within
   TrueNAS, not separate top-level Storage or Recovery pages.
-- For data that stops refreshing, use the [TrueNAS polling checks](TRUENAS.md#stale-truenas-data)
+- For data that stops refreshing, check whether **TrueNAS → Storage**,
+  **Services**, **Apps**, **VMs**, or **Shares** shows a collection-failure
+  banner (`Some TrueNAS ... collections failed.`) or a staleness banner
+  (`Some TrueNAS ... readings are stale.`), each with a live-ticking
+  `Last TrueNAS reading: ...` detail line, and follow the
+  [TrueNAS polling checks](TRUENAS.md#stale-truenas-data)
   before testing or restarting. A stale badge is not proof of an invalid key,
   and a successful connection test is not proof that collection has recovered.
 
@@ -2205,6 +2383,15 @@ connection has failed.
 | --- | --- | --- |
 | `GET /nodes/{node}/apt/update` | Pending package updates | `Sys.Modify` is broader than read-only monitoring; an unavailable badge is a valid choice. See [pending-update access](#proxmox-pending-update-access). |
 | `/nodes/{node}/qemu/{vmid}/agent/file-read` for `/proc/meminfo` | Linux guest-memory detail | On PVE 9+, `VM.GuestAgent.FileRead` is separate from inventory and guest-audit access and is intentionally not granted by Pulse setup because Proxmox cannot restrict it to a single path. Keep it denied if file reads are not intended. |
+| `GET /nodes/{node}/status` | Per-node status and memory usage on an out-of-scope cluster member | A token scoped to some members of a cluster still sees every member in `GET /nodes`. Keep the token restricted to its intended nodes: Pulse logs the first Proxmox `403` warning per instance and node (`Proxmox denied node status - check API token permissions for this node; memory usage unavailable, repeats logged at debug for an hour`), logs repeats at `debug` for one hour, and re-arms the warning after a successful read. |
+| `GET /nodes/{node}/disks/list` | Physical disk inventory on an out-of-scope cluster member | Keep the token restricted to its intended nodes: Pulse logs the first Proxmox `403` warning per instance and node (`Insufficient permissions to access disk information - check API token permissions; repeats logged at debug for an hour`), logs repeats at `debug` for one hour, and re-arms the warning after a successful read. |
+
+That hourly warning limit applies only to Proxmox's own HTTP `403` response for
+the `status` and `disks` reads (keyed by instance, node and read). HTTP `401`
+authentication failures, a `403` quoted in a response body, and other API or
+transport errors keep warning on every failure. Polling, fallbacks and published
+node data are unchanged. The rate limit only keeps expected cluster-boundary
+denials from burying other warnings in the server log.
 
 Repeated refusals can be a polling-backoff defect, as reported in
 [#3546](https://github.com/rcourtman/Pulse/issues/3546), rather than a reason to

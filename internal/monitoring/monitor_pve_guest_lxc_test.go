@@ -23,6 +23,7 @@ import (
 )
 
 func TestGuestMemoryCarryForwardExpiryContract(t *testing.T) {
+	t.Parallel()
 	t.Run("original-age", testGuestMemoryCarryForwardOriginalAge)
 	t.Run("repeated-polls", testGuestMemoryCarryForwardRepeatedPollsDoNotExtendAge)
 	t.Run("ordinary-deferral-recovery", testGuestMemoryCarryForwardOrdinaryDeferralAndRecovery)
@@ -869,6 +870,7 @@ func TestIssue2148LXCRejectsAgentMemoryWithMismatchedTotal(t *testing.T) {
 }
 
 func TestGuestFilesystemStatusDoesNotDiagnoseFromErrorText(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		err  error
 		want string

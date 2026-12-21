@@ -29,6 +29,7 @@ func (policyBlockedEvidenceAgentServer) ExecuteCommand(context.Context, string, 
 }
 
 func TestRequiresOrderedPatrolFindingLifecycleExecution(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		calls []providers.ToolCall
@@ -50,6 +51,7 @@ func TestRequiresOrderedPatrolFindingLifecycleExecution(t *testing.T) {
 }
 
 func TestWithoutProviderToolRemovesOnlyNamedCapability(t *testing.T) {
+	t.Parallel()
 	available := []providers.Tool{
 		{Name: agentcapabilities.PatrolGetFindingsToolName},
 		{Name: agentcapabilities.PatrolReportFindingToolName},
@@ -65,6 +67,7 @@ func TestWithoutProviderToolRemovesOnlyNamedCapability(t *testing.T) {
 }
 
 func TestAgenticLoop_Setters(t *testing.T) {
+	t.Parallel()
 	loop := &AgenticLoop{}
 	loop.SetMaxTurns(7)
 	if loop.maxTurns != 7 {
@@ -108,6 +111,7 @@ func TestAgenticLoop_Setters(t *testing.T) {
 }
 
 func TestPatrolDetectionInferenceAllowanceDoesNotConstrainInvestigation(t *testing.T) {
+	t.Parallel()
 	detection := providers.ChatRequest{}
 	applyExecutionInferenceAllowance(&detection, tools.ProfilePatrolDetection, false, 0)
 	if detection.MaxTokens != patrolDetectionTurnOutputAllowance || detection.ReasoningEffort != providers.ReasoningEffortLow {
@@ -128,6 +132,7 @@ func TestPatrolDetectionInferenceAllowanceDoesNotConstrainInvestigation(t *testi
 }
 
 func TestInvestigationEvidenceBudgetHelpers(t *testing.T) {
+	t.Parallel()
 	available := []providers.Tool{
 		{Name: agentcapabilities.PulseQueryToolName},
 		{Name: agentcapabilities.PulseAlertsToolName},
@@ -176,6 +181,7 @@ func TestInvestigationEvidenceBudgetHelpers(t *testing.T) {
 }
 
 func TestAgenticLoopPatrolInvestigationRejectsUnadvertisedToolBeforeExecution(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	var requests []providers.ChatRequest
 	turn := 0
@@ -235,6 +241,7 @@ func TestAgenticLoopPatrolInvestigationRejectsUnadvertisedToolBeforeExecution(t 
 }
 
 func TestAgenticLoopPatrolInvestigationEnforcesEvidenceBudget(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	var requests []providers.ChatRequest
 	turn := 0
@@ -293,6 +300,7 @@ func TestAgenticLoopPatrolInvestigationEnforcesEvidenceBudget(t *testing.T) {
 }
 
 func TestIsPatrolFindingLifecycleWrite(t *testing.T) {
+	t.Parallel()
 	for _, toolName := range []string{
 		agentcapabilities.PatrolReportFindingToolName,
 		agentcapabilities.PatrolAssessFindingToolName,
@@ -318,6 +326,7 @@ func TestIsPatrolFindingLifecycleWrite(t *testing.T) {
 }
 
 func TestPatrolFinalFindingDecisionRequestNarrowsWatchTools(t *testing.T) {
+	t.Parallel()
 	req := providers.ChatRequest{
 		System:     "full Patrol prompt",
 		ToolChoice: &providers.ToolChoice{Type: providers.ToolChoiceRequired},
@@ -356,6 +365,7 @@ func TestPatrolFinalFindingDecisionRequestNarrowsWatchTools(t *testing.T) {
 }
 
 func TestFilterRepeatedPatrolFindingLifecycleCallsPreservesDistinctDecisions(t *testing.T) {
+	t.Parallel()
 	first := providers.ToolCall{ID: "report-a", Name: agentcapabilities.PatrolReportFindingToolName, Input: map[string]interface{}{
 		"key": "health-a", "resource_id": "app-container-a",
 	}}
@@ -383,6 +393,7 @@ func TestFilterRepeatedPatrolFindingLifecycleCallsPreservesDistinctDecisions(t *
 }
 
 func TestAgenticLoopRemovesPatrolFindingsReadAfterSuccess(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -431,6 +442,7 @@ func TestAgenticLoopRemovesPatrolFindingsReadAfterSuccess(t *testing.T) {
 }
 
 func TestAgenticLoopUsesCorePatrolFindingSnapshotOnFirstTurn(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -491,6 +503,7 @@ func TestAgenticLoopUsesCorePatrolFindingSnapshotOnFirstTurn(t *testing.T) {
 }
 
 func TestAgenticLoopRecoversTruncatedPatrolDecisionWithGovernedFindingTurn(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -579,6 +592,7 @@ func (p *objectiveRecoveryProposer) ProposeObserver(input tools.PatrolObserverPr
 }
 
 func TestAgenticLoopRecoversTruncatedObjectiveMissionWithProposalOnlyTurn(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -651,6 +665,7 @@ func TestAgenticLoopRecoversTruncatedObjectiveMissionWithProposalOnlyTurn(t *tes
 }
 
 func TestPatrolObjectiveOutputLimitRecoveryRejectsMixedWatchTools(t *testing.T) {
+	t.Parallel()
 	req := providers.ChatRequest{System: "normal Watch"}
 	available := []providers.Tool{
 		{Name: agentcapabilities.PatrolProposeObserverToolName},
@@ -666,6 +681,7 @@ func TestPatrolObjectiveOutputLimitRecoveryRejectsMixedWatchTools(t *testing.T) 
 }
 
 func TestAgenticLoopFailsClosedAfterRepeatedTruncatedObjectiveRecovery(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -701,6 +717,7 @@ func TestAgenticLoopFailsClosedAfterRepeatedTruncatedObjectiveRecovery(t *testin
 }
 
 func TestAgenticLoopFailsClosedAfterRepeatedTruncatedPatrolDecision(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -740,6 +757,7 @@ func TestAgenticLoopFailsClosedAfterRepeatedTruncatedPatrolDecision(t *testing.T
 }
 
 func TestAgenticLoop_FinalWatchTurnRetainsOnlyFindingDecisions(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	loop := NewAgenticLoop(provider, nil, "full Patrol prompt")
 	loop.SetExecutionProfile(tools.ProfilePatrolDetection)
@@ -798,6 +816,7 @@ func TestPruneMessagesForModel_Stateless(t *testing.T) {
 }
 
 func TestPruneMessagesForModel_SkipsOrphanedToolResults(t *testing.T) {
+	t.Parallel()
 	// Build a message list longer than MaxContextMessagesLimit so pruning occurs.
 	messages := make([]Message, 0, MaxContextMessagesLimit+2)
 	messages = append(messages, Message{Role: "user", Content: "a"})
@@ -818,6 +837,7 @@ func TestPruneMessagesForModel_SkipsOrphanedToolResults(t *testing.T) {
 }
 
 func TestPruneMessagesForModel_SkipsAssistantWithToolCalls(t *testing.T) {
+	t.Parallel()
 	// Ensure assistant tool calls at the start of the pruned window are skipped.
 	messages := make([]Message, 0, MaxContextMessagesLimit+3)
 	messages = append(messages, Message{Role: "user", Content: "seed"})
@@ -928,6 +948,7 @@ func (s *stubStreamingProvider) ListModels(ctx context.Context) ([]providers.Mod
 }
 
 func TestAgenticLoopOrdersSameTurnPatrolFindingReadBeforeAssessment(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1007,6 +1028,7 @@ func TestAgenticLoopOrdersSameTurnPatrolFindingReadBeforeAssessment(t *testing.T
 }
 
 func TestAgenticLoopRepairsRejectedSiblingAfterMixedPatrolFindingBatch(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1122,6 +1144,7 @@ func TestAgenticLoopRepairsRejectedSiblingAfterMixedPatrolFindingBatch(t *testin
 }
 
 func TestAgenticLoopAllowsEvidenceReadsBetweenIndependentFindings(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{StateProvider: &mockStateProvider{}})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1217,6 +1240,7 @@ func TestAgenticLoopAllowsEvidenceReadsBetweenIndependentFindings(t *testing.T) 
 }
 
 func TestAgenticLoopPreservesAcceptedFindingAndProviderFailure(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1282,6 +1306,7 @@ func TestAgenticLoopPreservesAcceptedFindingAndProviderFailure(t *testing.T) {
 }
 
 func TestAgenticLoopSuppressesExactRepeatedAcceptedPatrolReport(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1387,6 +1412,7 @@ func TestAgenticLoopSuppressesExactRepeatedAcceptedPatrolReport(t *testing.T) {
 }
 
 func TestEnsureFinalTextResponse(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	loop := &AgenticLoop{provider: provider, baseSystemPrompt: "prompt"}
 
@@ -1470,6 +1496,7 @@ func TestEnsureFinalTextResponse(t *testing.T) {
 }
 
 func TestEnsureFinalTextResponseRequiresAssistantTextAfterLatestToolResult(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	loop := &AgenticLoop{provider: provider, baseSystemPrompt: "prompt"}
 
@@ -1530,6 +1557,7 @@ func TestEnsureFinalTextResponseRequiresAssistantTextAfterLatestToolResult(t *te
 }
 
 func TestHasFinalAssistantText(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		messages []Message
@@ -1579,6 +1607,7 @@ func TestHasFinalAssistantText(t *testing.T) {
 }
 
 func TestEnsureFinalTextResponseAppliesRequestSanitizer(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	loop := &AgenticLoop{provider: provider, baseSystemPrompt: "raw-host"}
 	loop.SetRequestSanitizer(func(req providers.ChatRequest) providers.ChatRequest {
@@ -1607,6 +1636,7 @@ func TestEnsureFinalTextResponseAppliesRequestSanitizer(t *testing.T) {
 }
 
 func TestBuildAutomaticFallbackSummary(t *testing.T) {
+	t.Parallel()
 	summary := buildAutomaticFallbackSummary([]Message{
 		{Role: "user", ToolResult: &ToolResult{ToolUseID: "pulse_query_0", Content: "nodes ok", IsError: false}},
 		{Role: "user", ToolResult: &ToolResult{ToolUseID: "pulse_query_1", Content: "containers ok", IsError: false}},
@@ -1626,6 +1656,7 @@ func TestBuildAutomaticFallbackSummary(t *testing.T) {
 }
 
 func TestBuildAutomaticFallbackSummary_UsesToolNamesNotCallIDsOrRawOutput(t *testing.T) {
+	t.Parallel()
 	// Reproduces the real OpenRouter shape that produced the ugly chat dump:
 	// tool results carry opaque provider call ids, and the real tool name lives
 	// on the assistant tool call. The fallback must name the tools, not leak the
@@ -1650,6 +1681,7 @@ func TestBuildAutomaticFallbackSummary_UsesToolNamesNotCallIDsOrRawOutput(t *tes
 }
 
 func TestBuildAutomaticFallbackSummary_InvestigationUsesGroundedReceipt(t *testing.T) {
+	t.Parallel()
 	summary := buildAutomaticFallbackSummary([]Message{
 		{
 			Role: "user",
@@ -1700,6 +1732,7 @@ func TestBuildAutomaticFallbackSummary_InvestigationUsesGroundedReceipt(t *testi
 }
 
 func TestBuildAutomaticFallbackSummary_InvestigationDoesNotTreatFailedProposalAsRecorded(t *testing.T) {
+	t.Parallel()
 	summary := buildAutomaticFallbackSummary([]Message{
 		{Role: "user", Content: `## Finding Details
 - **Title**: Disk is filling up
@@ -1731,6 +1764,7 @@ func TestBuildAutomaticFallbackSummary_InvestigationDoesNotTreatFailedProposalAs
 }
 
 func TestExecuteToolSafely_RecoversPanic(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	exec.RegisterTool(tools.RegisteredTool{
 		Invocation: tools.StaticInvocation(agentcapabilities.ToolCallKindRead, agentcapabilities.MutationNone),
@@ -1760,6 +1794,7 @@ func TestExecuteToolSafely_RecoversPanic(t *testing.T) {
 }
 
 func TestAgenticLoop_RetriesProviderStreamBeforeEvents(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -1814,6 +1849,7 @@ func TestAgenticLoop_RetriesProviderStreamBeforeEvents(t *testing.T) {
 }
 
 func TestAgenticLoop_RetriesProviderStreamAfterOnlySuppressedArtifacts(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -1878,6 +1914,7 @@ func TestAgenticLoop_RetriesProviderStreamAfterOnlySuppressedArtifacts(t *testin
 }
 
 func TestAgenticLoop_DoesNotRetryAfterPartialEvents(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -1899,6 +1936,7 @@ func TestAgenticLoop_DoesNotRetryAfterPartialEvents(t *testing.T) {
 }
 
 func TestAgenticLoop_RetriesIncompleteNonInteractiveStreamAfterPartialEvent(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
@@ -1938,6 +1976,7 @@ func TestAgenticLoop_RetriesIncompleteNonInteractiveStreamAfterPartialEvent(t *t
 }
 
 func TestAgenticLoop_RecoversTruncatedInvestigationConclusionFromExistingEvidence(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolInvestigation)
@@ -1997,6 +2036,7 @@ func TestAgenticLoop_RecoversTruncatedInvestigationConclusionFromExistingEvidenc
 }
 
 func TestAgenticLoop_FailsClosedWhenInvestigationRecoveryAlsoTruncates(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	executor.ApplyExecutionProfile(tools.ProfilePatrolInvestigation)
@@ -2027,6 +2067,7 @@ func TestAgenticLoop_FailsClosedWhenInvestigationRecoveryAlsoTruncates(t *testin
 }
 
 func TestAgenticLoop_EmitsFallbackErrorEventOnTransportFailure(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -2064,6 +2105,7 @@ func TestAgenticLoop_EmitsFallbackErrorEventOnTransportFailure(t *testing.T) {
 }
 
 func TestAgenticLoop_IgnoresErrorAfterDoneEvent(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -2089,6 +2131,7 @@ func TestAgenticLoop_IgnoresErrorAfterDoneEvent(t *testing.T) {
 }
 
 func TestAgenticLoop_RetriesOnErrorEventBeforeVisibleOutput(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -2118,6 +2161,7 @@ func TestAgenticLoop_RetriesOnErrorEventBeforeVisibleOutput(t *testing.T) {
 }
 
 func TestAgenticLoop_DoesNotRetryErrorEventAfterVisibleOutput(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -2140,6 +2184,7 @@ func TestAgenticLoop_DoesNotRetryErrorEventAfterVisibleOutput(t *testing.T) {
 }
 
 func TestCommandExtraction(t *testing.T) {
+	t.Parallel()
 	if cmd := getCommandFromInput(map[string]interface{}{"command": "ls"}); cmd != "ls" {
 		t.Fatalf("expected command to be extracted")
 	}
@@ -2149,6 +2194,7 @@ func TestCommandExtraction(t *testing.T) {
 }
 
 func TestAgenticLoop_DoesNotAutoRecoverStructuredToolCall(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	failCalls := 0
 	recoveryCalls := 0
@@ -2255,6 +2301,7 @@ func TestAgenticLoop_DoesNotAutoRecoverStructuredToolCall(t *testing.T) {
 }
 
 func TestAgenticLoop_NormalizesProviderToolCallsThroughSharedProjection(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	var capturedArgs map[string]interface{}
 	executor.RegisterTool(tools.RegisteredTool{
@@ -2337,6 +2384,7 @@ func TestAgenticLoop_NormalizesProviderToolCallsThroughSharedProjection(t *testi
 }
 
 func TestAgenticLoop_CancelsUnavailableCurrentResourcePendingToolCall(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	provider := &stubStreamingProvider{}
 	loop := NewAgenticLoop(provider, executor, "prompt")
@@ -2441,6 +2489,7 @@ func TestAgenticLoop_CancelsUnavailableCurrentResourcePendingToolCall(t *testing
 // The model can interpret seed observations or explicitly report an access
 // limit without a successful tool-call count certifying that interpretation.
 func TestPatrolInvestigationCanConcludeFromSeedContext(t *testing.T) {
+	t.Parallel()
 	for _, seed := range []string{
 		"Current observation: the service endpoint is unreachable. No host agent is connected. The cause is unknown.",
 		"Collection is unavailable. No current service or host observation is supplied. The cause is unknown.",
@@ -2555,6 +2604,7 @@ func TestPatrolInvestigationPreservesFailedReadsAndUncertainty(t *testing.T) {
 // A multi-resource investigation may need several tool-only turns. Call counts
 // must neither alter observations nor stand in for the model's conclusion.
 func TestAgenticLoopPreservesEvidenceThroughLongReadSequence(t *testing.T) {
+	t.Parallel()
 	for _, profile := range []tools.ExecutionProfile{tools.ProfileInteractiveAssistant, tools.ProfilePatrolDetection} {
 		t.Run(fmt.Sprint(profile), func(t *testing.T) {
 			const conclusion = "No matching resources were found. The requested diagnosis remains unknown."

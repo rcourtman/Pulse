@@ -163,6 +163,7 @@ func (f *pveReconciliationFixture) assertHistory(t *testing.T, history recovery.
 }
 
 func TestPVEBackupIncompletePollRetainsRecoveryHistory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		change      func(*pveReconciliationFixture)
@@ -213,6 +214,7 @@ func TestPVEBackupIncompletePollRetainsRecoveryHistory(t *testing.T) {
 }
 
 func TestPVEBackupRetainedRowsCannotRenewRecoveryEvidence(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	f.poll(t)
 	before := f.points(t)
@@ -233,6 +235,7 @@ func TestPVEBackupRetainedRowsCannotRenewRecoveryEvidence(t *testing.T) {
 }
 
 func TestPVEBackupCompletePollStillReconcilesOnlyItsScope(t *testing.T) {
+	t.Parallel()
 	for _, noStorages := range []bool{false, true} {
 		t.Run(fmt.Sprintf("no-storages=%t", noStorages), func(t *testing.T) {
 			f := newPVEReconciliationFixture(t)
@@ -266,6 +269,7 @@ func TestPVEBackupCompletePollStillReconcilesOnlyItsScope(t *testing.T) {
 }
 
 func TestPVEBackupCancelledPollCannotPublishAnEmptySuccess(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	f.poll(t)
 	beforePoints, beforePostures := f.points(t), f.postures(t)
@@ -287,6 +291,7 @@ func TestPVEBackupCancelledPollCannotPublishAnEmptySuccess(t *testing.T) {
 }
 
 func TestPVEBackupReconciliationProducer(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_PVE_RECONCILIATION_EXPORT") != "1" {
 		t.Skip("producer export is opt-in")
 	}

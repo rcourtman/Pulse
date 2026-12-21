@@ -87,6 +87,14 @@ class UpgradeV5DocsTest(unittest.TestCase):
                        "INSTALL.md", "do not downgrade to v5"):
             self.assertIn(phrase, intro)
 
+    def test_historical_page_sends_current_v5_installs_to_the_v6_upgrade_guide(self):
+        intro = " ".join(upgrade_guide().split("## Before You Upgrade", 1)[0].split())
+        for phrase in ("If you still run Pulse v5", "(UPGRADE_v6.md)",
+                       "UPGRADE_v6.md#v5-to-v6-operator-faq", "stall or are refused"):
+            self.assertIn(phrase, intro)
+        v6 = (ROOT / "docs" / "UPGRADE_v6.md").read_text(encoding="utf-8")
+        self.assertIn("\n## v5 to v6 Operator FAQ\n", v6)
+
     def test_existing_login_recovery_does_not_reset_auth_or_expose_bootstrap_token(self):
         auth = " ".join(section("### Bootstrap token on fresh auth setup").split())
         for phrase in ("Do not delete `.env`", "repeat first-time setup",

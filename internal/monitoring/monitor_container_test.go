@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseContainerMountMetadata(t *testing.T) {
+	t.Parallel()
 	config := map[string]interface{}{
 		"rootfs": "local-lvm:vm-100-disk-0,size=8G",
 		"mp0":    "/mnt/pve/media/subvol-100-disk-1,mp=/mnt/media,acl=1",
@@ -55,6 +56,7 @@ func TestParseContainerMountMetadata(t *testing.T) {
 }
 
 func TestConvertContainerDiskInfoUsesMountMetadata(t *testing.T) {
+	t.Parallel()
 	status := &proxmox.Container{
 		RootFS: "local-lvm:vm-200-disk-0,size=20G",
 		DiskInfo: map[string]proxmox.ContainerDiskUsage{
@@ -105,6 +107,7 @@ func TestConvertContainerDiskInfoUsesMountMetadata(t *testing.T) {
 }
 
 func TestConvertContainerDiskInfoFallsBackWithoutMetadata(t *testing.T) {
+	t.Parallel()
 	status := &proxmox.Container{
 		RootFS: "local-lvm:vm-300-disk-0,size=16G",
 		DiskInfo: map[string]proxmox.ContainerDiskUsage{

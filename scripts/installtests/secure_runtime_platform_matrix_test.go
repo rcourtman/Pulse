@@ -8,6 +8,7 @@ import (
 )
 
 func TestSecureRuntimePlatformMatrixRemainsExplicitAndShipped(t *testing.T) {
+	t.Parallel()
 	canonical, err := os.ReadFile(repoFile("docs", "AGENT_SECURITY.md"))
 	if err != nil {
 		t.Fatalf("read canonical agent security documentation: %v", err)

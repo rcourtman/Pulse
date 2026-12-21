@@ -11,6 +11,7 @@ import (
 )
 
 func TestDiagnosticSnapshotNotesOwnProducerStorage(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	notes := []string{"original evidence", "capacity observed"}
 	at := time.Now().Add(-time.Minute)
@@ -26,6 +27,7 @@ func TestDiagnosticSnapshotNotesOwnProducerStorage(t *testing.T) {
 }
 
 func TestDiagnosticSnapshotNotesOwnReaderStorage(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.recordGuestSnapshot("pve", "qemu", "node", 101, GuestMemorySnapshot{Notes: []string{"original evidence"}})
 	first := m.GetDiagnosticSnapshots()
@@ -98,6 +100,7 @@ func diagnosticSnapshotFleet(n int) *Monitor {
 }
 
 func TestDiagnosticSnapshotCopyPreservesWireValues(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{0, 1, 1000} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			m := diagnosticSnapshotFleet(n)
@@ -137,6 +140,7 @@ func TestDiagnosticSnapshotCopyPreservesWireValues(t *testing.T) {
 }
 
 func TestDiagnosticSnapshotConcurrentIndependentNotes(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.recordGuestSnapshot("pve", "qemu", "node", 101, GuestMemorySnapshot{Notes: []string{"original evidence"}})
 	var wg sync.WaitGroup

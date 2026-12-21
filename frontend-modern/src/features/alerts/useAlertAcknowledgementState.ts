@@ -17,12 +17,13 @@ import {
   getAlertOverviewRestoredNotification,
 } from '@/utils/alertOverviewPresentation';
 import { logger } from '@/utils/logger';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import { getCanonicalAlertId } from './identity';
 
 type BulkAcknowledgeResult = Awaited<ReturnType<typeof AlertsAPI.bulkAcknowledge>>;
 
-export interface UseAlertAcknowledgementStateProps {
+interface UseAlertAcknowledgementStateProps {
   alerts: Accessor<Alert[]>;
   // The shared alert store owns the optimistic acknowledgement: it holds back
   // stale payloads until the server confirms, then lets later server changes
@@ -60,7 +61,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       return;
     }
 
-    const acknowledgedAt = new Date().toISOString();
+    const acknowledgedAt = new Date(getServerNow()).toISOString();
     const successes = result.results.filter((entry) => entry.success);
     const failures = result.results.filter((entry) => !entry.success);
 
@@ -117,7 +118,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
         if (requests.isCurrent(request)) {
           props.updateAlert(alertIdentifier, {
             acknowledged: true,
-            ackTime: new Date().toISOString(),
+            ackTime: new Date(getServerNow()).toISOString(),
             ackUser: undefined,
           });
           notificationStore.success(getAlertOverviewAcknowledgedNotification());

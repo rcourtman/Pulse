@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
@@ -133,5 +134,156 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     expect(screen.getByText('web-edge-01').className).toContain('text-muted');
     expect(container.querySelector('.text-slate-500')).toBeNull();
     expect(container.querySelector('.text-slate-400')).toBeNull();
+  });
+
+  it('exposes global default reset, per-metric alert delays, and bulk selection in card layout', () => {
+    const onResetDefaults = vi.fn();
+    const onMetricDelayChange = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    const toggleSelection = vi.fn();
+    const toggleAll = vi.fn();
+    const [showDelayRow, setShowDelayRow] = createSignal(false);
+    const [selectedIds] = createSignal(new Set<string>(['vm-101']));
+
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: [
+            makeResource({
+              id: 'vm-101',
+              name: 'web-edge-01',
+              hasOverride: true,
+              note: 'Database failover headroom',
+            }),
+            makeResource({ id: 'vm-102', name: 'db-primary-02' }),
+          ],
+          columns: ['CPU %', 'Memory %', 'Backup'],
+          globalDefaults: { cpu: 92, memory: 85 },
+          factoryDefaults: { cpu: 80, memory: 85 },
+          onResetDefaults,
+          showDelayColumn: true,
+          globalDelaySeconds: 10,
+          metricDelaySeconds: { cpu: 25 },
+          onMetricDelayChange,
+          setHasUnsavedChanges,
+          onBulkEdit: vi.fn(),
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => true}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+        showDelayRow={showDelayRow}
+        setShowDelayRow={setShowDelayRow}
+        selectedIds={selectedIds}
+        toggleSelection={toggleSelection}
+        toggleAll={toggleAll}
+        allSelected={() => false}
+        someSelected={() => true}
+      />
+    ));
+
+    // Reset factory defaults button
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to factory defaults' }));
+    expect(onResetDefaults).toHaveBeenCalledTimes(1);
+
+    // Overridden card shows Custom badge and saved override note
+    expect(screen.getAllByText('Custom')).toHaveLength(2);
+    expect(screen.getByText('Database failover headroom')).toBeTruthy();
+
+    // Per-metric alert delay settings expand and save changes (omitting Backup)
+    fireEvent.click(screen.getByRole('button', { name: 'Show alert delay settings' }));
+    const cpuDelayInput = screen.getByLabelText('CPU % alert delay in seconds') as HTMLInputElement;
+    expect(cpuDelayInput.value).toBe('25');
+    expect(screen.queryByLabelText('Backup alert delay in seconds')).toBeNull();
+    fireEvent.input(cpuDelayInput, { target: { value: '45' } });
+    expect(onMetricDelayChange).toHaveBeenCalledWith('cpu', 45);
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+
+    // Bulk selection toolbar + per-card checkboxes
+    const selectAll = screen.getByRole('checkbox', {
+      name: 'Select all resources',
+    }) as HTMLInputElement;
+    expect(selectAll.indeterminate).toBe(true);
+    fireEvent.click(selectAll);
+    expect(toggleAll).toHaveBeenCalledWith(true);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select db-primary-02' }));
+    expect(toggleSelection).toHaveBeenCalledWith('vm-102', true);
+  });
+
+  it('respects editable=false, shows dockerHost revert, and renders empty filter state in card layout', () => {
+    const onRemoveOverride = vi.fn();
+
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: [
+            makeResource({
+              id: 'k8s-ns-1',
+              name: 'production',
+              type: 'k8sNamespace',
+              editable: false,
+            }),
+            makeResource({
+              id: 'docker-host-1',
+              name: 'docker-prod-01',
+              type: 'dockerHost',
+              editable: false,
+              disableConnectivity: true,
+            }),
+          ],
+          columns: ['CPU %'],
+          onRemoveOverride,
+          onToggleNodeConnectivity: vi.fn(),
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+      />
+    ));
+
+    expect(screen.queryByRole('button', { name: /Edit thresholds for production/i })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Edit CPU % threshold for production/i }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Revert to defaults for docker-prod-01' }));
+    expect(onRemoveOverride).toHaveBeenCalledWith('docker-host-1');
+    expect(screen.getByText('Custom')).toBeTruthy();
+
+    cleanup();
+
+    // Filtered zero-match state shows emptyMessage even when globalDefaults is set
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: [],
+          emptyMessage: 'No guests match your filter.',
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+      />
+    ));
+    expect(screen.getByText('No guests match your filter.')).toBeTruthy();
+
+    cleanup();
+
+    // Global-defaults-only tables (no resources/groupedResources props) do not render a bogus empty box
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: undefined,
+          groupedResources: undefined,
+          emptyMessage: 'No backup defaults.',
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+      />
+    ));
+    expect(screen.queryByText('No backup defaults.')).toBeNull();
   });
 });

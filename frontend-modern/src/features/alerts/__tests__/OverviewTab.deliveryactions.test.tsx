@@ -51,6 +51,7 @@ vi.mock('@/components/Alerts/InvestigateAlertButton', () => ({
 }));
 
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 
 import { OverviewTab } from '../OverviewTab';
 
@@ -118,6 +119,7 @@ describe('OverviewTab delivery health actions', () => {
   });
 
   afterEach(() => {
+    syncSessionPresentationPolicy({ requiresAuth: false });
     cleanup();
     vi.restoreAllMocks();
     setActiveLocale(DEFAULT_LOCALE);
@@ -134,19 +136,32 @@ describe('OverviewTab delivery health actions', () => {
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Refresh delivery status' })).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent('Most recent failures: connectivity (1).');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Most common failure (7d): Connectivity failure (1).',
+    );
   });
   for (const action of [
-    { name: 'Retry retained deliveries', api: retryTerminalFailures },
-    { name: 'Dismiss retained failures', api: dismissTerminalFailures },
+    {
+      name: 'Retry retained deliveries',
+      confirmName: 'Confirm retry',
+      api: retryTerminalFailures,
+    },
+    {
+      name: 'Dismiss retained failures',
+      confirmName: 'Confirm dismiss',
+      api: dismissTerminalFailures,
+    },
   ]) {
-    it(`does not mutate or refresh when ${action.name} is cancelled`, async () => {
+    it(`does not mutate or refresh when ${action.name} is cancelled inline`, async () => {
       getHealth.mockResolvedValue(degradedHealth());
-      const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const confirmation = vi.spyOn(window, 'confirm');
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      expect(screen.getByTestId('delivery-health-confirm')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-      expect(confirmation).toHaveBeenCalledOnce();
+      expect(confirmation).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
       expect(action.api).not.toHaveBeenCalled();
       expect(getHealth).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -154,15 +169,17 @@ describe('OverviewTab delivery health actions', () => {
 
     it(`retains attention and enables another attempt when ${action.name} fails`, async () => {
       getHealth.mockResolvedValue(degradedHealth());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const confirmation = vi.spyOn(window, 'confirm');
       action.api.mockRejectedValue(new Error('queue action unavailable'));
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       await waitFor(() => expect(notificationStore.error).toHaveBeenCalledOnce());
+      expect(confirmation).not.toHaveBeenCalled();
       expect(notificationStore.success).not.toHaveBeenCalled();
       expect(getHealth).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole('alert')).toHaveTextContent('connectivity (1)');
+      expect(screen.getByRole('alert')).toHaveTextContent('Connectivity failure (1)');
       expect(screen.getByRole('button', { name: action.name })).not.toBeDisabled();
     });
 
@@ -171,9 +188,9 @@ describe('OverviewTab delivery health actions', () => {
         .mockResolvedValueOnce(degradedHealth())
         .mockRejectedValueOnce(new Error('health unavailable'));
       action.api.mockResolvedValue({ affected: 85 });
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       const refresh = await screen.findByRole('button', { name: 'Refresh delivery status' });
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -219,9 +236,9 @@ describe('OverviewTab delivery health actions', () => {
           completeHealth = resolve;
         }),
       );
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       const expectActionsDisabled = () => {
         const buttons = screen.getByRole('alert').querySelectorAll('button');
@@ -242,4 +259,45 @@ describe('OverviewTab delivery health actions', () => {
       expect(notificationStore.error).not.toHaveBeenCalled();
     });
   }
+
+  it('skips GET /api/notifications/health for monitoring:read tokens and non-admin viewers so no false unavailable alert appears', async () => {
+    getHealth.mockRejectedValue(new Error('Forbidden'));
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false } as never,
+    });
+    const tokenView = render(() => <OverviewTab {...defaultProps()} />);
+    await Promise.resolve();
+    expect(getHealth).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notification delivery status is unavailable')).toBeNull();
+    tokenView.unmount();
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false } as never,
+    });
+    render(() => <OverviewTab {...defaultProps()} />);
+    await Promise.resolve();
+    expect(getHealth).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notification delivery status is unavailable')).toBeNull();
+  });
+
+  it('loads delivery health for org managers while withholding instance-admin retry and dismiss buttons', async () => {
+    getHealth.mockResolvedValue(degradedHealth());
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, discoveryRead: false } as never,
+    });
+
+    render(() => <OverviewTab {...defaultProps()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(getHealth).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss retained failures' })).toBeNull();
+  });
 });

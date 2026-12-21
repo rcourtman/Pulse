@@ -19,6 +19,7 @@ func fullCounterSample(at time.Time, diskRead, diskWrite, networkIn, networkOut 
 }
 
 func TestRateTrackerConstantRatesUseActualElapsedTime(t *testing.T) {
+	t.Parallel()
 	for _, interval := range []time.Duration{30 * time.Second, 60 * time.Second, 90 * time.Second} {
 		t.Run(interval.String(), func(t *testing.T) {
 			tracker := NewRateTracker()
@@ -44,6 +45,7 @@ func TestRateTrackerConstantRatesUseActualElapsedTime(t *testing.T) {
 }
 
 func TestRateTrackerBurstUsesAdjacentObservationInterval(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("guest", fullCounterSample(start, 0, 0, 0, 0))
@@ -60,6 +62,7 @@ func TestRateTrackerBurstUsesAdjacentObservationInterval(t *testing.T) {
 }
 
 func TestRateTrackerMissingAndExplicitZeroAreDistinct(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	diskOnly := models.IOCounterPresence{Explicit: true, DiskRead: true}
@@ -83,6 +86,7 @@ func TestRateTrackerMissingAndExplicitZeroAreDistinct(t *testing.T) {
 }
 
 func TestRateTrackerPartialSampleKeepsIndependentBaseline(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("guest", fullCounterSample(start, 0, 0, 0, 0))
@@ -113,6 +117,7 @@ func TestRateTrackerPartialSampleKeepsIndependentBaseline(t *testing.T) {
 }
 
 func TestRateTrackerUsesEachCounterReceiptTimeForPartialSources(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("guest", fullCounterSample(start, 0, 0, 0, 0))
@@ -137,6 +142,7 @@ func TestRateTrackerUsesEachCounterReceiptTimeForPartialSources(t *testing.T) {
 }
 
 func TestRateTrackerResetOrWrapRebasesCounterEpoch(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("guest", fullCounterSample(start, math.MaxInt64-1_000, 50_000, 10_000, 20_000))
@@ -156,6 +162,7 @@ func TestRateTrackerResetOrWrapRebasesCounterEpoch(t *testing.T) {
 }
 
 func TestRateTrackerUptimeRollbackRebasesEvenWhenCounterSurpassesOldValue(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	beforeRestart := fullCounterSample(start, 1_000, 2_000, 3_000, 4_000)
@@ -178,6 +185,7 @@ func TestRateTrackerUptimeRollbackRebasesEvenWhenCounterSurpassesOldValue(t *tes
 }
 
 func TestRateTrackerRejectsOutOfOrderSamplesWithoutChangingBaseline(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("guest", fullCounterSample(start, 0, 0, 0, 0))
@@ -194,6 +202,7 @@ func TestRateTrackerRejectsOutOfOrderSamplesWithoutChangingBaseline(t *testing.T
 }
 
 func TestRateTrackerCleanupUsesLatestSampleEvenWhenIdleOrPartial(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	now := time.Now()
 	tracker.CalculateRates("idle", fullCounterSample(now.Add(-2*time.Hour), 100, 100, 100, 100))
@@ -212,6 +221,7 @@ func TestRateTrackerCleanupUsesLatestSampleEvenWhenIdleOrPartial(t *testing.T) {
 }
 
 func TestRateTrackerCleanupRechecksOlderInsertionsAndKeepsCutoffSample(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	cutoff := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRates("current", fullCounterSample(cutoff, 10, 0, 0, 0))
@@ -247,6 +257,7 @@ func TestRateTrackerCleanupRechecksOlderInsertionsAndKeepsCutoffSample(t *testin
 }
 
 func TestRateTrackerDiskBusyUsesElapsedMilliseconds(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	start := time.Unix(1_700_000_000, 0)
 	tracker.CalculateRatesWithBusy("disk", models.IOMetrics{DiskBusy: 100, Timestamp: start})
@@ -260,6 +271,7 @@ func TestRateTrackerDiskBusyUsesElapsedMilliseconds(t *testing.T) {
 }
 
 func TestRateTrackerClearRestoresFirstSampleUnknown(t *testing.T) {
+	t.Parallel()
 	tracker := NewRateTracker()
 	now := time.Now()
 	tracker.CalculateRates("guest", fullCounterSample(now, 1, 2, 3, 4))

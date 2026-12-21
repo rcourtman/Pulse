@@ -73,6 +73,7 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 		batch = append(batch, a)
 		manager.SendAlert(a)
 	}
+	manager.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	manager.StartQueueProcessing()
 	want := map[string][]string{
 		"/alpha":    {"alpha-warning", "alpha-critical"},

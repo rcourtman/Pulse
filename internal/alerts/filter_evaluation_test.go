@@ -7,8 +7,9 @@ import (
 )
 
 func TestEvaluateVMCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:         "test-vm-1",
@@ -375,7 +376,8 @@ func TestEvaluateVMCondition(t *testing.T) {
 }
 
 func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
-	manager := NewManager()
+	t.Parallel()
+	manager := newTestManager(t)
 	vm := models.VM{
 		DiskRead:       0,
 		IORateValidity: models.IORateValidity{Explicit: true},
@@ -397,8 +399,9 @@ func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
 }
 
 func TestEvaluateContainerCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	testContainer := models.Container{
 		ID:         "test-ct-1",
@@ -652,8 +655,9 @@ func TestEvaluateContainerCondition(t *testing.T) {
 }
 
 func TestEvaluateFilterStack(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:     "test-vm",
@@ -870,8 +874,9 @@ func TestEvaluateFilterStack(t *testing.T) {
 }
 
 func TestEvaluateFilterCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:     "test-vm",
@@ -971,8 +976,9 @@ func TestEvaluateFilterCondition(t *testing.T) {
 
 // TestMetricOperators tests all metric operators thoroughly
 func TestMetricOperators(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	testVM := models.VM{
 		CPU:    0.50, // 50%
@@ -1035,8 +1041,9 @@ func TestMetricOperators(t *testing.T) {
 
 // TestEdgeCases tests various edge cases
 func TestEdgeCases(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	tests := []struct {
 		name      string
@@ -1121,6 +1128,7 @@ func TestEdgeCases(t *testing.T) {
 }
 
 func TestGetGuestThresholds(t *testing.T) {
+	t.Parallel()
 	t.Run("returns defaults when no overrides or rules", func(t *testing.T) {
 		m := &Manager{
 			config: AlertConfig{
@@ -1697,6 +1705,7 @@ func TestGetGuestThresholds(t *testing.T) {
 }
 
 func TestExtractGuestMetrics_Default(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	_, ok := extractGuestMetrics("invalid-type")
 	if ok {
@@ -1705,8 +1714,9 @@ func TestExtractGuestMetrics_Default(t *testing.T) {
 }
 
 func TestGetGuestThresholds_AllFields(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	// Define a custom rule that sets all fields
 	trigger := 90.0
@@ -1777,8 +1787,9 @@ func TestGetGuestThresholds_AllFields(t *testing.T) {
 }
 
 func TestGetGuestThresholds_Override(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	trigger := 88.0
 	threshold := &HysteresisThreshold{Trigger: trigger, Clear: trigger - 5.0}
@@ -1817,8 +1828,9 @@ func TestGetGuestThresholds_Override(t *testing.T) {
 }
 
 func TestGetGuestThresholds_InvalidGuest(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	// Should return defaults for non-guest inputs.
 	thresholds := m.getGuestThresholds("invalid-guest-struct", "guest-1")

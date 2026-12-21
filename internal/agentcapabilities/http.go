@@ -214,13 +214,6 @@ func SanitizedAnonymizedErrorCode(code string) (string, bool) {
 	return "", false
 }
 
-// IsSafeAnonymizedErrorCode reports whether an error code belongs to the
-// fixed non-identifying allowlist safe to echo when anonymize=true is set.
-func IsSafeAnonymizedErrorCode(code string) bool {
-	_, ok := SanitizedAnonymizedErrorCode(code)
-	return ok
-}
-
 func topologyAnonymizeRequested(cap Capability, args map[string]any) bool {
 	if cap.Name != GetTopologyCapabilityName || args == nil {
 		return false

@@ -31,6 +31,7 @@ func blockedRunStateProvider() *mockStateProvider {
 }
 
 func TestPatrol_BlockedScheduledRun_RaisesDedupedRuntimeFinding(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, blockedRunStateProvider())
 
 	notified := 0
@@ -55,6 +56,7 @@ func TestPatrol_BlockedScheduledRun_RaisesDedupedRuntimeFinding(t *testing.T) {
 }
 
 func TestPatrol_ReadinessBlockedRun_RaisesRuntimeFindingWithoutRunRecord(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, blockedRunStateProvider())
 
 	cfg := DefaultPatrolConfig()
@@ -77,6 +79,7 @@ func TestPatrol_ReadinessBlockedRun_RaisesRuntimeFindingWithoutRunRecord(t *test
 }
 
 func TestPatrol_ProviderInitFailure_UsesHonestBlockedReason(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	// Configured (Ollama base URL) but the explicit model routes to a provider
 	// with no credentials, so provider init fails deterministically offline.
@@ -106,6 +109,7 @@ func TestPatrol_ProviderInitFailure_UsesHonestBlockedReason(t *testing.T) {
 }
 
 func TestService_RetryProviderInit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	unconfigured := NewService(nil, nil)
@@ -146,6 +150,7 @@ func TestService_RetryProviderInit(t *testing.T) {
 }
 
 func TestPatrol_DisablingPatrolResolvesRuntimeFinding(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, blockedRunStateProvider())
 
 	ps.runPatrol(context.Background())

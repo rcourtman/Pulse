@@ -3,11 +3,11 @@ package models
 // GetAgentLookupSnapshot is only for the producer's temporary host-identity
 // lookup registry, never for publication, alerting or a complete inventory.
 // Keep the ordinary snapshot's lock, ownership and all other source fields;
-// omit only these known Kubernetes metadata kinds before deep copying them.
-// They cannot merge into a host. Nodes and workloads still contribute the
-// same identity, source selection, relationships and freshness evidence.
+// omit known Kubernetes metadata kinds that cannot merge into a host, and
+// the PBS artifact details the registry does not consume. Keep nodes,
+// workloads and PBS attribution evidence.
 func (s *State) GetAgentLookupSnapshot() StateSnapshot {
-	return s.getSnapshot(cloneKubernetesClustersForAgentLookup, clonePBSBackups)
+	return s.getSnapshot(cloneKubernetesClustersForAgentLookup, clonePBSBackupsForResourceRefresh)
 }
 
 func cloneKubernetesClustersForAgentLookup(src []KubernetesCluster) []KubernetesCluster {

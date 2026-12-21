@@ -123,6 +123,14 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 // NewClientWithContext binds initial password authentication to its caller.
 // Later polling remains independent of this construction context.
 func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error) {
+	return NewClientWithTransport(ctx, cfg, nil)
+}
+
+// NewClientWithTransport creates a PBS API client backed by an optional custom
+// http.RoundTripper (such as an outbound agent WebSocket proxy). When
+// transport is non-nil and no local credentials are provided, authentication
+// is delegated to the transport.
+func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport http.RoundTripper) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -181,6 +189,8 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 		if user == "" {
 			return nil, fmt.Errorf("could not parse user information from token name")
 		}
+	} else if transport != nil && cfg.User == "" && cfg.Password == "" {
+		// Outbound agent proxy injects its local read-only token on the host.
 	} else {
 		// Password authentication - user@realm format is required
 		parts := strings.Split(cfg.User, "@")
@@ -197,7 +207,15 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
-	httpClient := tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	var httpClient *http.Client
+	if transport != nil {
+		httpClient = &http.Client{
+			Transport: transport,
+			Timeout:   timeout,
+		}
+	} else {
+		httpClient = tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	}
 
 	client := &Client{
 		baseURL:    baseAPIURL.String(),
@@ -837,19 +855,37 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 	}
 	defer statusResp.Body.Close()
 
-	// Read the response body to log it
+	// Keep the bounded body for decoding and the optional Debug diagnostic.
 	body, err := readResponseBodyLimited(statusResp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read status response: %w", err)
 	}
 
-	log.Debug().Str("response", string(body)).Msg("PBS node status response")
+	if event := log.Debug(); event.Enabled() {
+		event.Str("response", string(body)).Msg("PBS node status response")
+	}
 
 	var statusResult struct {
-		Data *NodeStatus `json:"data"`
+		Data *struct {
+			NodeStatus
+			CPU    *float64 `json:"cpu"`
+			Memory struct {
+				Memory
+				Used  *int64 `json:"used"`
+				Total *int64 `json:"total"`
+			} `json:"memory"`
+		} `json:"data"`
 	}
 
 	if err := json.Unmarshal(body, &statusResult); err != nil {
+		// Keep the diagnostic's original type and field names, not the
+		// private wire struct used by the fast path.
+		var legacy struct {
+			Data *NodeStatus `json:"data"`
+		}
+		if legacyErr := json.Unmarshal(body, &legacy); legacyErr != nil {
+			err = legacyErr
+		}
 		return nil, fmt.Errorf("failed to decode status response: %w", err)
 	}
 
@@ -859,10 +895,37 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 		return nil, fmt.Errorf("node status response contains no data")
 	}
 
-	// The poller has one availability flag for CPU and memory. Require both
-	// measurements before marking the snapshot available; omitted JSON numbers
-	// otherwise decode to zero and can fabricate recovery. Do not require
-	// unrelated fields (load, swap, root, etc.) or reject measured zero usage.
+	// The wire fields shadow the scalar fields for the three required
+	// measurements. Decode their presence with the other readings, without
+	// interpreting omitted or null usage as measured zero.
+	m := statusResult.Data
+	if m.CPU == nil || m.Memory.Used == nil || m.Memory.Total == nil {
+		// Preserve the old decoder's handling of a repeated data object
+		// separated by null. A normal complete response does not need this.
+		if err := validateIncompleteNodeStatus(body); err != nil {
+			return nil, err
+		}
+	} else if err := validateNodeMeasurements(m.CPU, m.Memory.Used, m.Memory.Total); err != nil {
+		return nil, err
+	}
+
+	status := &m.NodeStatus
+	status.Memory = m.Memory.Memory // Preserve optional fields such as free bytes.
+	if m.CPU != nil {
+		status.CPU = *m.CPU
+	}
+	if m.Memory.Used != nil {
+		status.Memory.Used = *m.Memory.Used
+	}
+	if m.Memory.Total != nil {
+		status.Memory.Total = *m.Memory.Total
+	}
+	return status, nil
+}
+
+// The old admission check decoded data into a value, not a pointer. Null can
+// clear the actual reading but does not clear the value used for validation.
+func validateIncompleteNodeStatus(body []byte) error {
 	var measurements struct {
 		Data struct {
 			CPU    *float64 `json:"cpu"`
@@ -873,22 +936,34 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &measurements); err != nil {
-		return nil, fmt.Errorf("failed to decode node measurements: %w", err)
+		return fmt.Errorf("failed to decode node measurements: %w", err)
 	}
 	m := measurements.Data
-	if m.CPU == nil || m.Memory.Used == nil || m.Memory.Total == nil {
-		return nil, fmt.Errorf("node status response contains incomplete CPU or memory measurements")
-	}
-	if *m.CPU < 0 || *m.Memory.Used < 0 || *m.Memory.Total <= 0 {
-		return nil, fmt.Errorf("node status response contains invalid CPU or memory measurements")
-	}
+	return validateNodeMeasurements(m.CPU, m.Memory.Used, m.Memory.Total)
+}
 
-	return statusResult.Data, nil
+func validateNodeMeasurements(cpu *float64, used, total *int64) error {
+	if cpu == nil || used == nil || total == nil {
+		return fmt.Errorf("node status response contains incomplete CPU or memory measurements")
+	}
+	if *cpu < 0 || *used < 0 || *total <= 0 {
+		return fmt.Errorf("node status response contains invalid CPU or memory measurements")
+	}
+	return nil
 }
 
 // GetDatastores returns all datastores with their status.
 func (c *Client) GetDatastores(ctx context.Context) ([]Datastore, error) {
 	return c.GetDatastoresFiltered(ctx, nil)
+}
+
+// Release each detail response before decoding or issuing another request.
+// After a read error the body may not be at EOF. Do not retain that transport
+// work until the entire scan returns. As before, only the read result governs
+// detail admission; the authoritative inventory has its own stricter checks.
+func readDatastoreDetailBody(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+	return readResponseBodyLimited(resp.Body)
 }
 
 // GetDatastoresFiltered returns datastores with their status, applying include
@@ -952,8 +1027,7 @@ func (c *Client) GetDatastoresFiltered(
 		rrdResp, err := c.get(ctx, rrdPath)
 		var dedupFactor float64
 		if err == nil {
-			defer rrdResp.Body.Close()
-			rrdBody, err := readResponseBodyLimited(rrdResp.Body)
+			rrdBody, err := readDatastoreDetailBody(rrdResp)
 			if err != nil {
 				log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore RRD response that exceeds size limit")
 				rrdBody = nil
@@ -985,9 +1059,7 @@ func (c *Client) GetDatastoresFiltered(
 			})
 			continue
 		}
-		defer statusResp.Body.Close()
-
-		statusBody, err := readResponseBodyLimited(statusResp.Body)
+		statusBody, err := readDatastoreDetailBody(statusResp)
 		if err != nil {
 			log.Error().Str("store", ds.Store).Err(err).Msg("Failed to read datastore status response")
 			datastores = append(datastores, Datastore{
@@ -1042,8 +1114,7 @@ func (c *Client) GetDatastoresFiltered(
 		if dedupFactor == 0 {
 			gcResp, err := c.get(ctx, fmt.Sprintf("/admin/datastore/%s/gc", ds.Store))
 			if err == nil {
-				defer gcResp.Body.Close()
-				gcBody, err := readResponseBodyLimited(gcResp.Body)
+				gcBody, err := readDatastoreDetailBody(gcResp)
 				if err != nil {
 					log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore GC response that exceeds size limit")
 					gcBody = nil
@@ -1666,17 +1737,15 @@ func (c *Client) listTaskHistoryPage(ctx context.Context, query taskHistoryQuery
 		}
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data []map[string]interface{} `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	// An unread page must not replace an already observed result or be
+	// mistaken for the end of history. Only admit a whole inventory.
+	rows, err := readBackupInventory[map[string]interface{}](resp)
+	if err != nil {
 		return nil, err
 	}
 
-	tasks := make([]JobHealthEvidence, 0, len(result.Data))
-	for _, raw := range result.Data {
+	tasks := make([]JobHealthEvidence, 0, len(rows))
+	for _, raw := range rows {
 		task := JobHealthEvidence{
 			UPID:           stringJobField(raw, "upid"),
 			WorkerType:     stringJobField(raw, "worker-type", "worker_type", "type"),
@@ -1688,8 +1757,10 @@ func (c *Client) listTaskHistoryPage(ctx context.Context, query taskHistoryQuery
 			EvidenceSource: JobEvidenceSourcePBSTaskHistory,
 			EvidenceScope:  JobEvidenceScopeObservedTask,
 		}
-		if task.UPID == "" && task.WorkerType == "" && task.WorkerID == "" {
-			continue
+		// Publication and deduplication both require the run's identity.
+		// An unidentifiable row can hide a result; it is not an empty page.
+		if task.UPID == "" {
+			return nil, errInvalidBackupInventoryResponse
 		}
 		tasks = append(tasks, task)
 	}
@@ -1760,6 +1831,7 @@ func partialPermissionJobEvidence(family, path string, err error) JobHealthEvide
 func partialTaskHistoryEvidence(family string, query taskHistoryQuery, err error) JobHealthEvidence {
 	partial := partialPermissionJobEvidence(family, taskHistoryQueryPath(query), err)
 	partial.ID = family + ":task-history-partial"
+	partial.Store = query.Store
 	partial.EvidenceSource = JobEvidenceSourcePBSTaskHistory
 	return partial
 }

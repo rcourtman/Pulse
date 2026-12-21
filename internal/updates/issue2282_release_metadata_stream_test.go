@@ -160,6 +160,8 @@ func issue2282Response(body string) *http.Response {
 }
 
 func TestIssue2282DecodeReleaseListShapes(t *testing.T) {
+	t.Parallel()
+
 	releases, err := decodeReleaseList(issue2282Response(`[
 		{"tag_name":"v6.4.1","name":null,"body":null,"published_at":null,"assets":null,
 		 "author":{"nested":[{"deep":[1,2,{"x":"y"}]}]},"draft":false,"prerelease":false},
@@ -199,6 +201,8 @@ func TestIssue2282DecodeReleaseListShapes(t *testing.T) {
 }
 
 func TestIssue2282StreamedDecodeKeepsTypedByteBound(t *testing.T) {
+	t.Parallel()
+
 	body := `[{"tag_name":"v9.9.9","body":"` + strings.Repeat("x", int(maxReleaseMetadataBytes)) + `"}]`
 	_, err := decodeReleaseList(issue2282Response(body))
 	if !securityutil.IsResponseBodyTooLarge(err) {
@@ -207,6 +211,8 @@ func TestIssue2282StreamedDecodeKeepsTypedByteBound(t *testing.T) {
 }
 
 func TestIssue2282OnlyServerArchivesAreRetained(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name string
 		want bool

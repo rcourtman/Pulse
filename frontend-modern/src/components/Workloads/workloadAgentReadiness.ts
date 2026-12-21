@@ -5,7 +5,7 @@ import { resolveWorkloadType } from '@/utils/workloads';
 const isOciSystemContainer = (guest: WorkloadGuest): boolean =>
   guest.type === 'oci-container' || (guest as { isOci?: boolean }).isOci === true;
 
-export const hasInGuestPulseAgent = (guest: WorkloadGuest): boolean =>
+const hasInGuestPulseAgent = (guest: WorkloadGuest): boolean =>
   (guest.agentVersion || '').trim().length > 0;
 
 export const hasExplicitWorkloadActionAgent = (guest: WorkloadGuest): boolean => {
@@ -38,10 +38,6 @@ export const shouldShowInGuestAgentInstallCue = (
   !hasExplicitWorkloadActionAgent(guest) &&
   isGuestRunning(guest, parentNodeOnline);
 
-export const IN_GUEST_AGENT_INSTALL_SUMMARY_LABEL = 'Install agent';
-export const IN_GUEST_AGENT_INSTALL_ACTION_LABEL = 'Add agent for AI actions';
-export const IN_GUEST_AGENT_INSTALL_TITLE =
-  'Install Pulse Agent for this workload path to unlock deep telemetry and AI actions.';
 export const WORKLOAD_ACTION_AGENT_LABEL = 'Node agent assigned';
 export const getWorkloadActionAgentTitle = (guest: WorkloadGuest): string => {
   const node = (guest.node || '').trim();

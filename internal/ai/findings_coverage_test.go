@@ -32,6 +32,7 @@ func (p *recordingPersistence) LoadFindings() (map[string]*Finding, error) {
 }
 
 func TestFindingsStore_SetPersistence_LoadError(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	loadErr := errors.New("load error")
 
@@ -42,6 +43,7 @@ func TestFindingsStore_SetPersistence_LoadError(t *testing.T) {
 }
 
 func TestFindingsStore_SetPersistence_LoadsFindings(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 	resolvedAt := now.Add(-time.Hour)
@@ -79,6 +81,7 @@ func TestFindingsStore_SetPersistence_LoadsFindings(t *testing.T) {
 }
 
 func TestFindingsStore_SetPersistence_NormalizesRegressedAcknowledgementState(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	now := time.Now()
@@ -124,6 +127,7 @@ func TestFindingsStore_SetPersistence_NormalizesRegressedAcknowledgementState(t 
 }
 
 func TestFindingsStore_SetPersistence_RetiresLegacyAlertMirrorFindings(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	now := time.Now()
@@ -254,6 +258,7 @@ func TestFindingsStore_SetPersistence_RetiresLegacyAlertMirrorFindings(t *testin
 }
 
 func TestFindingsStore_SetPersistence_ResetsRegressionCounterPollutedByBogusCycles(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	now := time.Now()
@@ -432,6 +437,7 @@ func TestFindingsStore_SetPersistence_ResetsRegressionCounterPollutedByBogusCycl
 }
 
 func TestFindingsStore_scheduleSave_NoPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	store.scheduleSave()
@@ -442,6 +448,7 @@ func TestFindingsStore_scheduleSave_NoPersistence(t *testing.T) {
 }
 
 func TestFindingsStore_scheduleSave_SavePending(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.persistence = &recordingPersistence{saved: make(chan map[string]*Finding, 1)}
 	store.savePending = true
@@ -456,6 +463,7 @@ func TestFindingsStore_scheduleSave_SavePending(t *testing.T) {
 }
 
 func TestFindingsStore_scheduleSave_SavesAndSkipsDemo(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	saved := make(chan map[string]*Finding, 1)
@@ -480,6 +488,7 @@ func TestFindingsStore_scheduleSave_SavesAndSkipsDemo(t *testing.T) {
 }
 
 func TestFindingsStore_scheduleSave_SaveError(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	saved := make(chan map[string]*Finding, 1)
@@ -508,6 +517,7 @@ func TestFindingsStore_scheduleSave_SaveError(t *testing.T) {
 }
 
 func TestFindingsStore_SetOnSaveError(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	saved := make(chan map[string]*Finding, 1)
@@ -546,6 +556,7 @@ func TestFindingsStore_SetOnSaveError(t *testing.T) {
 }
 
 func TestFindingsStore_GetPersistenceStatus_NoPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	lastErr, lastSaveTime, hasPersistence := store.GetPersistenceStatus()
@@ -562,6 +573,7 @@ func TestFindingsStore_GetPersistenceStatus_NoPersistence(t *testing.T) {
 }
 
 func TestFindingsStore_GetPersistenceStatus_WithPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveDebounce = 5 * time.Millisecond
 	saved := make(chan map[string]*Finding, 1)
@@ -595,6 +607,7 @@ func TestFindingsStore_GetPersistenceStatus_WithPersistence(t *testing.T) {
 }
 
 func TestFindingsStore_ForceSave_NoPersistenceStopsTimer(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.saveTimer = time.AfterFunc(time.Hour, func() {})
 
@@ -604,6 +617,7 @@ func TestFindingsStore_ForceSave_NoPersistenceStopsTimer(t *testing.T) {
 }
 
 func TestFindingsStore_ForceSave_SaveError(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.persistence = &recordingPersistence{saveErr: errors.New("save error")}
 	store.findings["real-1"] = &Finding{ID: "real-1", Title: "Real"}
@@ -614,6 +628,7 @@ func TestFindingsStore_ForceSave_SaveError(t *testing.T) {
 }
 
 func TestFindingsStore_ForceSave_SkipsDemo(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	saved := make(chan map[string]*Finding, 1)
 	store.persistence = &recordingPersistence{saved: saved}
@@ -638,6 +653,7 @@ func TestFindingsStore_ForceSave_SkipsDemo(t *testing.T) {
 }
 
 func TestFindingsStore_ClearAll(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "f1", Severity: FindingSeverityWarning, ResourceID: "res-1", Title: "Test"})
 	store.Add(&Finding{ID: "f2", Severity: FindingSeverityCritical, ResourceID: "res-2", Title: "Test"})
@@ -659,6 +675,7 @@ func TestFindingsStore_ClearAll(t *testing.T) {
 }
 
 func TestFindingsStore_Undismiss(t *testing.T) {
+	t.Parallel()
 	t.Run("missing", func(t *testing.T) {
 		store := NewFindingsStore()
 		if store.Undismiss("missing") {
@@ -711,6 +728,7 @@ func TestFindingsStore_Undismiss(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedForContext_SnoozedAndOld(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 
@@ -742,6 +760,7 @@ func TestFindingsStore_GetDismissedForContext_SnoozedAndOld(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedForContext_SuppressedNoteAndDismissed(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 
@@ -783,6 +802,7 @@ func TestFindingsStore_GetDismissedForContext_SuppressedNoteAndDismissed(t *test
 }
 
 func TestFindingsStore_GetSuppressionRules_DismissedRule(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 
@@ -809,6 +829,7 @@ func TestFindingsStore_GetSuppressionRules_DismissedRule(t *testing.T) {
 }
 
 func TestFindingsStore_DeleteSuppressionRule_Explicit(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	rule := store.AddSuppressionRule("res-1", "Res 1", FindingCategoryCapacity, "Manual")
 
@@ -821,6 +842,7 @@ func TestFindingsStore_DeleteSuppressionRule_Explicit(t *testing.T) {
 }
 
 func TestFindingsStore_DeleteSuppressionRule_ReactivatesFinding(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	remindAt := time.Now().Add(24 * time.Hour)
 	store.findings["f1"] = &Finding{

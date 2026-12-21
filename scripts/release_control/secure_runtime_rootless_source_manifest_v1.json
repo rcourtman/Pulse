@@ -17,12 +17,14 @@
     "scripts/release_control/secure_runtime_rootless_attestation_v1.py",
     "scripts/release_control/secure_runtime_rootless_source_manifest_v1.json",
     "scripts/run-secure-runtime-rootless-qualification.sh",
+    "frontend-modern/src/utils/featureReleases.json",
     "internal/agentidentity/version-pattern.txt",
     "cmd/verify-agent-release/main.go"
   ],
   "recursive_roots": [
     "cmd/pulse-agent",
     "cmd/pulse-agent-helper",
+    "frontend-modern/src/utils",
     "internal/actionrunner",
     "internal/agentexec",
     "internal/agenthelper",
@@ -33,6 +35,7 @@
     "internal/collectorlifecycle",
     "internal/config",
     "internal/dockeragent",
+    "internal/featurerelease",
     "internal/hostagent",
     "internal/operationreceipt",
     "internal/securityutil",

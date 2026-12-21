@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	"github.com/rcourtman/pulse-go-rewrite/internal/platformsupport"
@@ -72,6 +73,7 @@ func resourceFromProxmoxNode(node models.Node, linkedHost *models.Host) (Resourc
 		PVEVersion:                   node.PVEVersion,
 		KernelVersion:                node.KernelVersion,
 		Uptime:                       node.Uptime,
+		CPUs:                         node.CPUInfo.Cores,
 		CPUInfo:                      &CPUInfo{Model: node.CPUInfo.Model, Cores: node.CPUInfo.Cores, Sockets: node.CPUInfo.Sockets},
 		LoadAverage:                  append([]float64(nil), node.LoadAverage...),
 		NetworkInterfaces:            convertInterfaces(node.NetworkInterfaces),
@@ -192,6 +194,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 
 	agent := &AgentData{
 		AgentID:                 host.ID,
+		APTCheckState:           agentAPTCheckState(host),
 		AgentVersion:            host.AgentVersion,
 		AgentUpdate:             cloneAgentUpdateStatus(host.AgentUpdate),
 		Hostname:                host.Hostname,
@@ -240,15 +243,22 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			}
 		}
 		agent.PackageUpdates = &AgentPackageUpdateMeta{
-			Supported:      host.PackageUpdates.Supported,
-			Manager:        host.PackageUpdates.Manager,
-			InventoryHash:  host.PackageUpdates.InventoryHash,
-			PendingCount:   host.PackageUpdates.PendingCount,
-			Packages:       packages,
-			CheckedAt:      host.PackageUpdates.CheckedAt,
-			ObservedAt:     host.PackageUpdates.ObservedAt,
-			RebootRequired: host.PackageUpdates.RebootRequired,
-			Error:          host.PackageUpdates.Error,
+			Supported:       host.PackageUpdates.Supported,
+			Manager:         host.PackageUpdates.Manager,
+			InventoryHash:   host.PackageUpdates.InventoryHash,
+			PendingCount:    host.PackageUpdates.PendingCount,
+			Packages:        packages,
+			CheckedAt:       host.PackageUpdates.CheckedAt,
+			KernelInventory: host.PackageUpdates.KernelInventory.Clone(),
+			ObservedAt:      host.PackageUpdates.ObservedAt,
+			RebootRequired:  host.PackageUpdates.RebootRequired,
+			Error:           host.PackageUpdates.Error,
+		}
+		// A downgrade can restore a host last seen in a Preview build.
+		if featurerelease.SoftwareUpdates() && host.APTCheckState == "enabled" {
+			agent.PackageUpdates.APTRefreshMarkerAt = host.PackageUpdates.APTRefreshMarkerAt
+			agent.PackageUpdates.APTMetadataIssue = host.PackageUpdates.APTMetadataIssue
+			agent.PackageUpdates.APTInspectionIssue = host.PackageUpdates.APTInspectionIssue
 		}
 	}
 	if host.StorageCleanup != nil {
@@ -654,6 +664,22 @@ func hostPackageUpdateCapabilities(host models.Host) []ResourceCapability {
 		Platform:             "linux",
 		InternalHandler:      hostPackageUpdateHandler,
 	}}
+}
+
+// Reuse the collector's existing APT availability observation. Permission
+// alone does not mean the machine has APT, and a first report can still be
+// waiting for that observation. Neither warrants a new probe.
+func agentAPTCheckState(host models.Host) string {
+	switch host.APTCheckState {
+	case "disabled", "disabled-after-upgrade":
+		if host.StorageCleanup == nil {
+			return ""
+		}
+		if !host.StorageCleanup.Supported || host.StorageCleanup.Provider != "apt-package-cache" {
+			return "unsupported"
+		}
+	}
+	return host.APTCheckState
 }
 
 func hostStorageCleanupCapability(host models.Host) (ResourceCapability, bool) {
@@ -1869,10 +1895,28 @@ func resourceFromPMGInstance(instance models.PMGInstance) (Resource, ResourceIde
 	return resource, identity
 }
 
+type proxmoxGuestIngestBundle struct {
+	proxmox      ProxmoxData
+	memory       models.Memory
+	cpuSlab      vmCPUMetricSlab
+	hostnames    [1]string
+	capabilities [3]ResourceCapability
+}
+
+var emptyProxmoxHostnames = []string{}[:0:0]
+
 func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
-	sourceID := proxmoxVMSourceID(vm)
-	metrics := metricsFromVM(vm)
-	proxmox := &ProxmoxData{
+	return resourceFromVMWithBundle(&vm, &proxmoxGuestIngestBundle{})
+}
+
+func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (Resource, ResourceIdentity) {
+	if bundle == nil {
+		bundle = &proxmoxGuestIngestBundle{}
+	}
+	sourceID := proxmoxVMSourceID(*vm)
+	metrics := metricsFromVMInto(vm, &bundle.cpuSlab)
+	bundle.memory = vm.Memory
+	bundle.proxmox = ProxmoxData{
 		SourceID:           sourceID,
 		RuntimeStatus:      vm.Status,
 		NodeName:           vm.Node,
@@ -1901,7 +1945,7 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		SwapTotal:          vm.Memory.SwapTotal,
 		Balloon:            vm.Memory.Balloon,
 		MemoryCache:        vm.Memory.Cache,
-		Memory:             &vm.Memory,
+		Memory:             &bundle.memory,
 		Lock:               vm.Lock,
 	}
 	resource := Resource{
@@ -1912,17 +1956,26 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		LastSeen:   vm.LastSeen,
 		UpdatedAt:  time.Now().UTC(),
 		Metrics:    metrics,
-		Proxmox:    proxmox,
+		Proxmox:    &bundle.proxmox,
 		Tags:       vm.Tags,
 	}
-	if incident, ok := vmGuestAgentIncident(vm); ok {
+	if incident, ok := vmGuestAgentIncident(*vm); ok {
 		resource.Incidents = append(resource.Incidents, incident)
 		resource.Status = incidentsStatus(resource.Status, resource.Incidents)
 	}
-	resource.Capabilities = proxmoxGuestLifecycleCapabilities("vm", "qemu", vm.Status, vm.Template, vm.Lock)
+	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("vm", "qemu", vm.Status, vm.Template, vm.Lock, &bundle.capabilities)
+	hostnames := emptyProxmoxHostnames
+	if name := strings.TrimSpace(vm.Name); name != "" {
+		bundle.hostnames[0] = name
+		hostnames = bundle.hostnames[:1:1]
+	}
+	ipAddresses := []string{}
+	if len(vm.IPAddresses) > 0 {
+		ipAddresses = uniqueStrings(vm.IPAddresses)
+	}
 	identity := ResourceIdentity{
-		Hostnames:       uniqueStrings([]string{vm.Name}),
-		IPAddresses:     uniqueStrings(vm.IPAddresses),
+		Hostnames:       hostnames,
+		IPAddresses:     ipAddresses,
 		ProxmoxGuestKey: ProxmoxGuestIdentityKey(vm.Instance, vm.VMID),
 		ProxmoxGuestUID: strings.TrimSpace(vm.GuestUID),
 	}
@@ -1945,9 +1998,17 @@ func vmGuestAgentIncident(vm models.VM) (ResourceIncident, bool) {
 }
 
 func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
-	sourceID := proxmoxContainerSourceID(ct)
-	metrics := metricsFromContainer(ct)
-	proxmox := &ProxmoxData{
+	return resourceFromContainerWithBundle(&ct, &proxmoxGuestIngestBundle{})
+}
+
+func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestIngestBundle) (Resource, ResourceIdentity) {
+	if bundle == nil {
+		bundle = &proxmoxGuestIngestBundle{}
+	}
+	sourceID := proxmoxContainerSourceID(*ct)
+	metrics := metricsFromContainerInto(ct, &bundle.cpuSlab)
+	bundle.memory = ct.Memory
+	bundle.proxmox = ProxmoxData{
 		SourceID:          sourceID,
 		RuntimeStatus:     ct.Status,
 		NodeName:          ct.Node,
@@ -1974,7 +2035,7 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		SwapTotal:         ct.Memory.SwapTotal,
 		Balloon:           ct.Memory.Balloon,
 		MemoryCache:       ct.Memory.Cache,
-		Memory:            &ct.Memory,
+		Memory:            &bundle.memory,
 		Lock:              ct.Lock,
 	}
 	resource := Resource{
@@ -1985,27 +2046,73 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		LastSeen:   ct.LastSeen,
 		UpdatedAt:  time.Now().UTC(),
 		Metrics:    metrics,
-		Proxmox:    proxmox,
+		Proxmox:    &bundle.proxmox,
 		Tags:       ct.Tags,
 	}
-	resource.Capabilities = proxmoxGuestLifecycleCapabilities("ct", "lxc", ct.Status, ct.Template, ct.Lock)
+	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("ct", "lxc", ct.Status, ct.Template, ct.Lock, &bundle.capabilities)
+	hostnames := emptyProxmoxHostnames
+	if name := strings.TrimSpace(ct.Name); name != "" {
+		bundle.hostnames[0] = name
+		hostnames = bundle.hostnames[:1:1]
+	}
+	ipAddresses := []string{}
+	if len(ct.IPAddresses) > 0 {
+		ipAddresses = uniqueStrings(ct.IPAddresses)
+	}
 	identity := ResourceIdentity{
-		Hostnames:       uniqueStrings([]string{ct.Name}),
-		IPAddresses:     uniqueStrings(ct.IPAddresses),
+		Hostnames:       hostnames,
+		IPAddresses:     ipAddresses,
 		ProxmoxGuestKey: ProxmoxGuestIdentityKey(ct.Instance, ct.VMID),
 		ProxmoxGuestUID: strings.TrimSpace(ct.GuestUID),
 	}
 	return resource, identity
 }
 
+var (
+	proxmoxVMRunningCapabilities = []ResourceCapability{
+		{Name: "shutdown", Type: CapabilityTypeCommon, Description: "Gracefully shut down this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+		{Name: "reboot", Type: CapabilityTypeCommon, Description: "Reboot this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+		{Name: "stop", Type: CapabilityTypeCommon, Description: "Hard stop this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+	}
+	proxmoxVMStoppedCapabilities = []ResourceCapability{
+		{Name: "start", Type: CapabilityTypeCommon, Description: "Start this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+	}
+	proxmoxLXCRunningCapabilities = []ResourceCapability{
+		{Name: "shutdown", Type: CapabilityTypeCommon, Description: "Gracefully shut down this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+		{Name: "reboot", Type: CapabilityTypeCommon, Description: "Reboot this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+		{Name: "stop", Type: CapabilityTypeCommon, Description: "Hard stop this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+	}
+	proxmoxLXCStoppedCapabilities = []ResourceCapability{
+		{Name: "start", Type: CapabilityTypeCommon, Description: "Start this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+	}
+)
+
+func cloneCapabilitiesInto(src []ResourceCapability, buf *[3]ResourceCapability) []ResourceCapability {
+	if buf != nil && len(src) <= len(buf) {
+		dst := buf[:len(src):len(src)]
+		copy(dst, src)
+		return dst
+	}
+	out := make([]ResourceCapability, len(src))
+	copy(out, src)
+	return out
+}
+
 func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template bool, lock string) []ResourceCapability {
+	return proxmoxGuestLifecycleCapabilitiesInto(kind, platform, status, template, lock, nil)
+}
+
+func proxmoxGuestLifecycleCapabilitiesInto(kind, platform, status string, template bool, lock string, buf *[3]ResourceCapability) []ResourceCapability {
 	if template || strings.TrimSpace(lock) != "" {
 		return nil
 	}
+	trimmedPlatform := strings.TrimSpace(platform)
+	isVM := false
 	handler := ""
 	subject := ""
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "vm", "qemu":
+		isVM = true
 		handler = "proxmox.vm.lifecycle"
 		subject = "VM"
 	case "ct", "lxc", "container":
@@ -2015,15 +2122,32 @@ func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template b
 		return nil
 	}
 
-	status = strings.ToLower(strings.TrimSpace(status))
-	operations := []string{}
-	switch status {
+	running := false
+	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "running", "online":
-		operations = []string{"shutdown", "reboot", "stop"}
+		running = true
 	case "stopped", "offline":
-		operations = []string{"start"}
+		running = false
 	default:
 		return nil
+	}
+
+	if isVM && trimmedPlatform == "qemu" {
+		if running {
+			return cloneCapabilitiesInto(proxmoxVMRunningCapabilities, buf)
+		}
+		return cloneCapabilitiesInto(proxmoxVMStoppedCapabilities, buf)
+	}
+	if !isVM && trimmedPlatform == "lxc" {
+		if running {
+			return cloneCapabilitiesInto(proxmoxLXCRunningCapabilities, buf)
+		}
+		return cloneCapabilitiesInto(proxmoxLXCStoppedCapabilities, buf)
+	}
+
+	operations := []string{"start"}
+	if running {
+		operations = []string{"shutdown", "reboot", "stop"}
 	}
 
 	capabilities := make([]ResourceCapability, 0, len(operations))
@@ -2033,7 +2157,7 @@ func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template b
 			Type:                 CapabilityTypeCommon,
 			Description:          proxmoxGuestLifecycleDescription(subject, operation),
 			MinimumApprovalLevel: ApprovalAdmin,
-			Platform:             strings.TrimSpace(platform),
+			Platform:             trimmedPlatform,
 			InternalHandler:      handler,
 		})
 	}
@@ -2510,6 +2634,7 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		HealthProbe:             cloneDockerHealthProbe(ct.HealthProbe),
 		FailureLog:              ct.FailureLog.Clone(),
 		ComposeSourceRegistered: ct.ComposeSourceRegistered,
+		NetworkUpdate:           ct.NetworkUpdate.Clone(),
 		ComposeUpdate:           ct.ComposeUpdate.Clone(),
 		RestartCount:            ct.RestartCount,
 		ExitCode:                ct.ExitCode,
@@ -2525,6 +2650,9 @@ func resourceFromDockerContainer(ct models.DockerContainer, host models.DockerHo
 		DockerVersion:           host.DockerVersion,
 		CollectionMode:          host.CollectionMode,
 		Security:                cloneDockerHostSecurity(host.Security),
+	}
+	if featurerelease.DockerNetworkUpdate() && runtime == "docker" && ct.State == "exited" && ct.VPNStart.Valid() {
+		docker.VPNStart = ct.VPNStart
 	}
 	if !ct.CreatedAt.IsZero() {
 		docker.CreatedAt = ct.CreatedAt.UTC().Format(time.RFC3339)
@@ -2652,7 +2780,9 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 		running = true
 		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "stop", "restart")
 	case "created", "exited", "dead", "stopped":
-		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")
+		if !featurerelease.DockerNetworkUpdate() || !ct.VPNStart.Blocked() {
+			capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")
+		}
 	default:
 		return nil
 	}
@@ -2661,7 +2791,21 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 			return capabilities
 		}
 		capability := dockerContainerUpdateCapability(runtime, running)
-		if change := ct.ComposeUpdate; change.Valid() {
+		if group := ct.NetworkUpdate; group.Valid(ct.ID) && runtime == "docker" && running && !ct.ComposeSourceRegistered && ct.ComposeUpdate == nil {
+			var names []string
+			for _, m := range group.Members {
+				names = append(names, m.Name)
+			}
+			// Retain the automatic restore declaration. A group still
+			// requires an explicit approval even though it can roll back.
+			capability.AutoAuthorization = AutoAuthorizeNever
+			capability.Description = "Update together on " + host.Hostname + ". Downtime for " + strings.Join(names, ", ") + ". Clients start only after VPN health and attachment checks. Restoring containers cannot reverse data changes."
+			capability.Params = []CapabilityParam{
+				{Name: "networkMembers", Type: "array", Required: true, Description: "All affected containers and reviewed images"},
+				{Name: "networkRevision", Type: "string", Required: true, Enum: []string{group.Revision}, Description: "Reviewed VPN group"},
+				{Name: "upgradeClients", Type: "string", Description: "Clients receiving new images"},
+			}
+		} else if change := ct.ComposeUpdate; change.Valid() {
 			capability.SupportsRollback = false
 			capability.AutoAuthorization = AutoAuthorizeNever
 			owner := "the registered local Compose file"
@@ -3514,6 +3658,10 @@ func resourceFromKubernetesIngress(cluster models.KubernetesCluster, ingress mod
 	data.Namespace = ingress.Namespace
 	data.ClassName = ingress.ClassName
 	data.Hosts = append([]string(nil), ingress.Hosts...)
+	data.ServiceNames = append([]string(nil), ingress.ServiceNames...)
+	if len(ingress.ServiceNames) > 0 {
+		data.ServiceName = ingress.ServiceNames[0]
+	}
 	data.Addresses = append([]string(nil), ingress.Addresses...)
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(ingress.CreatedAt)
@@ -4166,7 +4314,44 @@ func aggregatePMGQueue(nodes []models.PMGNodeStatus) models.PMGQueueStatus {
 }
 
 func uniqueStrings(values []string) []string {
-	seen := make(map[string]struct{})
+	if len(values) == 0 {
+		return []string{}
+	}
+	if len(values) == 1 {
+		v := strings.TrimSpace(values[0])
+		if v == "" {
+			return []string{}
+		}
+		return []string{v}
+	}
+	if len(values) <= 8 {
+		var buf [8]string
+		n := 0
+		for _, v := range values {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			dup := false
+			for _, prev := range buf[:n] {
+				if prev == v {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				buf[n] = v
+				n++
+			}
+		}
+		if n == 0 {
+			return []string{}
+		}
+		out := make([]string, n)
+		copy(out, buf[:n])
+		return out
+	}
+	seen := make(map[string]struct{}, len(values))
 	out := make([]string, 0, len(values))
 	for _, v := range values {
 		v = strings.TrimSpace(v)

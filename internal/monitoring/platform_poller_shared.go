@@ -93,8 +93,8 @@ func startPollerLoop(
 // loadActiveInstanceConfigs resolves the active platform connection configs
 // for an org: prefer the poller's cached map, otherwise load from per-org
 // persistence and keep enabled instances keyed by trimmed connection ID with
-// defaults applied. Shared by the TrueNAS and VMware pollers so the "what
-// counts as an active connection" policy stays single-sourced.
+// defaults applied. The boolean distinguishes a known roster (including a
+// successful empty read) from a roster we could not read.
 func loadActiveInstanceConfigs[T any](
 	cached map[string]T,
 	multiTenant *config.MultiTenantPersistence,
@@ -103,18 +103,18 @@ func loadActiveInstanceConfigs[T any](
 	applyDefaults func(*T),
 	enabled func(T) bool,
 	connID func(T) string,
-) map[string]T {
+) (map[string]T, bool) {
 	if len(cached) > 0 || multiTenant == nil {
-		return cached
+		return cached, true
 	}
 
 	persistence, err := multiTenant.GetPersistence(orgID)
 	if err != nil || persistence == nil {
-		return cached
+		return nil, false
 	}
 	instances, err := load(persistence)
 	if err != nil {
-		return cached
+		return nil, false
 	}
 
 	active := make(map[string]T)
@@ -130,5 +130,5 @@ func loadActiveInstanceConfigs[T any](
 		}
 		active[id] = instance
 	}
-	return active
+	return active, true
 }

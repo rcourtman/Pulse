@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "206a73fdcb0d279381b539b90c72cb0b20db7ee5",
+  "verified_at": "2026-12-03T20:53:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "83793b4c48d6734bb380c11d19846d27218b13baaa384431e650f41377972d6e",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "03871bce1194eafc5dee71808604a2d691ed991cd8616d694d23069793cfb0d3",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "f1abcc97bd6806ceff273586937c36f2bea58e51bb190aa749657a0b73723e53"
+  },
+  "routes": [
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/proxmox/backups Backup servers with collection-errored pbs-errored (sourceStatus.pbs=error HTTP 503, connectionHealth=healthy, online linked agent): unpatched showed false-green dot on server header, capacity dot, and drawer header with no PBS data stale notice; patched moves to amber PBS data stale with muted capacity dot, Last reading, Last report, and drawer PBS data naming Last error: HTTP 503 Service Unavailable.",
+    "/proxmox/backups Backup servers with stale connectionHealth pbs-stale-conn (22m, i/o timeout, archive datastore with 64.0% usage, 2.8x dedup, Full in ~4d forecast): unpatched printed duplicate grey Stale chip beside PBS data stale and wiped capacity/forecast/dedup/mobile state to Unknown; patched shows single amber PBS data stale · 22m, restores 64.0%, Full in ~4d (Last reading & forecast on desktop, Last forecast on mobile), 2.8x dedup, OK (Last report), and full drawer capacity plus Stale (22m) and i/o timeout error.",
+    "/proxmox/backups Backup servers with hybrid control pbs-hybrid-ok (healthy PBS connectionHealth, absent sourceStatus.pbs, stale linked host agent 9m): unpatched falsely included pbs-hybrid-ok in the stale backup banner and amber PBS data stale row state; patched keeps pbs-hybrid-ok cleanly green Healthy and excludes it from the stale banner."
+  ],
+  "interactions": [
+    "expanded pbs-errored · datastore production detail drawer (button click on 1440x900 desktop-light, row tap on 390x900 mobile-dark) and inspected PBS data, Capacity, Jobs, and Backup entries",
+    "collapsed production drawer and expanded pbs-stale-conn · datastore archive detail drawer on both desktop-light and mobile-dark, verifying restored capacity, Fill forecast, and i/o timeout detail with 0 console/page errors and 0 horizontal overflow",
+    "visually inspected all 8 paired before/after PNG captures via native image reading"
+  ]
+}

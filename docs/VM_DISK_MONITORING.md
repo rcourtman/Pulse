@@ -296,6 +296,27 @@ procedure; a reboot interrupts its workloads.
    sending `qm agent` commands from the hypervisor. A configured agent is not
    proof it responded, and a retained disk value is not proof of a fresh poll.
 
+### Check QEMU guest-agent versions in Workloads
+
+On a wide screen, **Workloads** offers an optional **QEMU agent** column so you
+can compare guest-agent versions across Proxmox VMs without opening each VM's
+details drawer.
+
+- **How to show it:** open **View** in the Workloads toolbar and enable **QEMU
+  agent** under **Table**. The column is hidden by default, including for saved
+  column layouts, and is only offered when at least one VM in the current view
+  reports a QEMU guest-agent version. It does not appear on narrow or phone
+  layouts, or on views without QEMU data such as Docker, Kubernetes or vSphere.
+- **Sorting and search:** sorting orders versions naturally (for example
+  `9.2.0` before `9.10.0` before `10.1.0`) with unreported versions last, and
+  Workloads search matches the reported version string.
+- **What it shows and does not show:** the column reports only the Proxmox QEMU
+  guest-agent version for VMs. It is separate from an in-guest **Pulse Agent**,
+  so a version here does not mean a Pulse Agent is installed. Non-VM rows and
+  VMs where Proxmox reports no version show `—`, which is not proof that the
+  guest agent is absent or stopped. Checking or sorting this column uses already
+  collected data and sends no guest-agent probes.
+
 ## ⚙️ Permissions
 
 Use the dedicated account and token actually configured for that Pulse
@@ -342,6 +363,16 @@ that Windows filesystem collection needs `VM.GuestAgent.FileRead` or that the
 guest agent is stopped. Keep memory-file access separate from filesystem access;
 see [Windows readings after a Pulse restart](#windows-readings-after-a-pulse-restart)
 before changing permissions or services.
+
+If Pulse sends the `/proc/meminfo` read but can't confirm that it finished,
+for example because the guest agent timed out or sent an incomplete reply,
+Pulse pauses every guest-agent read for that VM for about a minute. Disk
+readings can show as paused during that minute. When the VM has never returned
+a memory reading, Pulse now waits five minutes before sending that memory read
+again, so a read that never completes no longer pauses disk readings on every
+poll. A VM with an earlier successful memory reading keeps it, with its
+original time, and Pulse tries again after the pause. Fewer repeated commands
+do not change [Backup safety](#backup-safety).
 
 Do not grant Administrator or guest execution/write permissions to diagnose a
 missing disk value. The built-in `PVEAuditor` role cannot be modified; use a
@@ -415,19 +446,71 @@ working Machines view does not prove that the QEMU-only path recovered. Use
 [existing Machines readings](#use-existing-machines-readings-without-changing-the-guest)
 only with those distinctions, without installing another agent.
 
+When a workload's primary provider stops reporting fresh readings, **Workloads**
+derives the silence age from that provider's own `lastSeen` timestamp (ignoring
+unset or pre-2000 zero timestamps, and falling back to any backend-reported
+`telemetry_stale` age when no unrelated source is impaired or generic `Stale
+data` label when unset). Affected rows
+show a live-ticking `Stale · <age>` cue (or `Stale data` when no age is
+available) for quiet staleness, or `Collection error · <age>` (or `Collection
+error` when no age is available) when the primary provider reports an explicit
+`error`, `failed`, or `unauthorized` status or an error before a status is
+established (an explicit `stale` status keeps quiet staleness even if an older
+error lingers), and update their tooltip and status-dot label as the outage
+lengthens, while healthy rows stay unsubscribed from the clock. Opening the
+guest drawer shows a **Readings are stale** warning notice whose silence age
+ticks live without re-announcing the status region (`aria-live="off"`) for
+quiet staleness (or a **Collection error** heading for explicit collection
+failures), alongside live-ticking deferred-metric notices (`Last value received
+<age> ago.` or `Last value received before polling stopped.` when unset for
+quiet staleness, or `Collection error. Last value received <age> ago.` or `Last
+value received before collection failed.` for explicit collection errors when
+unset) for provider-backed metrics while keeping active linked-agent disk
+readings separate.
+
 Linked physical disks shown in a guest drawer follow the same freshness rules
 when their host agent or Proxmox source stops updating. On **Storage → Physical
 Disks**, any visible stale disk triggers a filter-aware warning banner above the
 table (**Some physical disk readings are stale.** `SMART health, temperature,
 and wear for affected disks show the last successful poll, not current
 conditions.`), hiding automatically when filters narrow to current-only disks or
-live reporting recovers. Clear stale disks switch
+live reporting recovers. Visible disks with an explicit collection failure
+(`error`, `failed`, or `unauthorized`) trigger a separate filter-aware warning
+banner (**Some physical disk collections failed.** `SMART health, temperature,
+and wear for affected disks show the last successful poll because Pulse could
+not refresh disk data.`), so a stale source cannot hide a collection failure.
+Both banners can appear together with independent live-ticking detail lines and
+clear independently when filtered out or when live updates recover. Clear stale
+disks switch
 from **Healthy** to an amber **Stale** verdict, while **Replace Now** and
 **Needs Attention** disks keep their fault verdict beside an inline amber
-**Stale data** cue. Retained temperatures stay muted as last-known values
-without triggering live **Running Hot**, and opening the disk drawer displays an
-inline stale-readings warning and defers temperature and SMART history charts
-until live reporting recovers.
+**Stale data** cue. Both rows and linked guest physical disks append a
+live-ticking silence age (`Stale · <age>` on desktop, stacked `Stale` and
+`<age>` on mobile, or `Stale data · <age>` on faulted rows) derived from
+validated provider timestamps (rejecting pre-2000 zero timestamps and falling
+back to backend `telemetry_stale` age when unset), while healthy disk rows stay
+unsubscribed from the clock. Retained temperatures stay muted as last-known
+values without triggering live **Running Hot**, and opening the disk drawer
+displays an inline stale-readings warning and defers temperature and SMART
+history charts until live reporting recovers. Inside the open disk drawer, the
+stale refresh age ticks live inside `aria-live="off"` within the status notice.
+When a disk reports an explicit collection failure, the affected disk row and
+linked guest physical disk show **Poll failed** instead of **Stale** or
+**Stale data** (with the last reading age when known and without hiding
+**Replace Now** or **Needs Attention**), and the expanded disk drawer leads with
+**Poll failed.** and the reported poll error.
+
+Across **Workloads**, **Storage → Physical Disks**, and **Machines**
+(`/standalone/machines`), those live-ticking silence ages anchor to live Pulse
+server wall time rather than raw browser clock time. The web UI measures
+browser-to-server clock offset from same-origin non-cached HTTP `Date` headers
+(ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never
+monitoring snapshot `lastUpdate` timestamps. A hysteresis deadband (engaging
+above 2.5 seconds of measured skew and releasing below 1.5 seconds) keeps
+NTP-synced browsers at a `0 ms` offset while stopping a skewed workstation
+clock, such as a one-hour DST offset, from distorting reported silence ages.
+Published releases through `v6.10.0` do not yet include this server-clock
+anchoring.
 
 Use normally collected observations and the guest's established filesystem
 view for capacity decisions. Do not run Diagnostics, guest-agent probes,
@@ -549,10 +632,17 @@ its observation time: a retained History sample or an agent's recent contact
 is not proof of a current disk reading. When a Pulse Agent stops reporting,
 **Machines** (`/standalone/machines`) moves that host out of **Healthy** into
 **Degraded** with an amber **Stale** status indicator, shows a table-level
-warning banner (`Telemetry is stale for ...`), places a compact amber
+warning banner (`Telemetry is stale for ...`, naming up to three quiet hosts
+with `+N more`, ranking hosts with no reported reading time first as
+`(no reading time reported)` and then longest silence first with live-ticking
+ages, while treating unset pre-2000 zero timestamps as missing so never-reported
+hosts show `Stale data` and `—` instead of a bogus age), places a compact amber
 `Stale · <age>` or `Stale data` cue beneath the machine name (**Stale** on
 phones), and shows an expanded warning notice (`Agent has stopped reporting.`
-with `Showing last known readings.` and any recorded `Last error:`). Explicit
+with `Showing last known readings.` and any recorded `Last error:`). Both the
+table banner and the expanded drawer notice wrap their live-ticking silence ages
+in `aria-live="off"` so screen readers announce the status lead once without
+re-announcing every tick. Explicit
 **Offline** and awaiting-first-report states remain distinct. Use available,
 current readings there as an interim view. This does not repair the missing
 Proxmox reading or prove that the two entries are linked correctly. If the guest

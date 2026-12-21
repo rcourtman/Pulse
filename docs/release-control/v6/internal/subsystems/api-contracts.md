@@ -21,6 +21,53 @@
 
 ## Purpose
 
+### Self-hosted Cloud Companion 14-day trial API routes (Stage 2 Build, 16 December 2026)
+
+`internal/api/licensing_handlers.go`, `router_routes_licensing.go`, `demo_mode_commercial.go`, and `frontend-modern/src/api/license.ts` add two admin-only routes: `POST /api/license/trials/companion/request` and `POST /api/license/trials/companion/confirm`. Both routes refuse hosted workspaces (HTTP 403) and demo/mock commercial mode (HTTP 403), map upstream HTTP 401 responses to HTTP 400 so invalid verification codes render inline without triggering a Pulse admin logout, and activate signed `companion_trial` grants directly into the licensing service. Covered by `internal/api/license_handlers_test.go` and `internal/api/route_inventory_test.go`.
+
+### Patrol run observations
+
+A completed run can return `status: "observations"` and the measured filesystem usage in `findings_summary` with zero errors and zero findings. History preserves this status and summary on reload. The service reports `healthy: false` when this is the latest run.
+
+### Patrol run coverage errors
+
+The run history API returns `error_code: "no_resources"` for a full check
+that could not assess any enabled resources. The optional code survives
+history reload. A zero resource count alone does not identify the cause of a
+historical failure. Clients can still offer provider settings for earlier
+runs with a provider error.
+
+### Licence status and monitored-system ledger require read scopes (14 December 2026)
+
+`GET /api/license/status` requires `settings:read` for API tokens, in addition
+to instance-admin authority, matching `settings:write` on
+`/api/license/activate` and `/api/license/clear`. The response carries the
+licensee email, plan, expiry and payment state, so a token that holds only
+report or monitoring scopes receives `403 missing_scope`.
+`GET /api/license/monitored-system-ledger` and `POST
+/api/license/monitored-system-ledger/explain` and `/preview` require
+`monitoring:read`, like `/api/resources` and `/api/state`, because they list
+every counted system with its name, type, status and source. Report-only
+`agent:report`, `docker:report` and `kubernetes:report` tokens are refused.
+Browser sessions keep their existing authority, and the first-run setup token
+is full-access, so the setup Pro activation pointer is unchanged. Covered by
+`internal/api/license_route_scope_test.go` and
+`scripts/tests/test_api_reference_routes.py`.
+
+`GET /api/license/entitlements` stays open to every authenticated caller,
+because API-token clients read its plan, capabilities and limits. For an API
+token without `settings:read` it omits the licensee fields that
+`/api/license/status` guards: `licensed_email`, `expires_at`,
+`days_remaining`, `in_grace_period`, `grace_period_end` and `payment_failed`.
+Browser sessions, the full-access setup token and `settings:read` tokens get
+the full payload. The only frontend reader is the Settings plan panel, and
+`monitoring:read` kiosk tokens cannot open Settings, so no rendered surface
+changes. `GET /api/license/commercial-posture` is unchanged and stays readable
+by every authenticated caller. The global payment-failed banner, which kiosk
+sessions also render, needs it. It still returns `payment_failed`,
+`payment_grace_end`, subscription state and trial end, but no licensee email,
+licence expiry or capabilities.
+
 ### Hosted Cloud Companion admin API routes (Stage 2 Build, 1 December 2026)
 
 `internal/api/companion_handlers.go`, `router_routes_ai_relay.go`, and `frontend-modern/src/api/companion.ts` add five admin-only, `relay`-entitled routes: `GET /api/settings/companion`, `PUT /api/settings/companion`, `POST /api/settings/companion/test-alert`, `POST /api/settings/companion/browser-token`, and `DELETE /api/settings/companion/browser-token`. Responses set `Cache-Control: no-store`, redact saved webhook URLs to host-only display, validate public HTTPS webhook targets against loopback/private/link-local addresses, store only SHA-256 browser token hashes in encrypted `relay.enc`, and expose generated remote links once at creation time. Covered by `internal/api/companion_handlers_test.go`, `internal/api/route_inventory_test.go`, and `frontend-modern/src/api/__tests__/companion.test.ts`.
@@ -884,6 +931,13 @@ Existing PVE `monitorVMs`, `monitorContainers`, `monitorStorage` and
 scope would make the editor substitute its new-connection defaults and enable
 collectors during an unrelated trust save.
 `TestPVEEndpointTrustEditorPreservesDisabledCollectors` verifies the round-trip.
+PBS responses likewise include `monitorBackups`, `monitorDatastores` and the
+four job collector flags when false. The PBS editor reads `monitorBackups`
+from the saved connection and sends it back in the same update as the other
+PBS collection flags, so a rename or token change keeps backup snapshot
+collection off. `TestPBSEditorPreservesDisabledCollectors` sends that editor
+body, and the `NodesAPI` test keeps a false PBS `monitorBackups` through GET
+normalisation and the PUT payload.
 
 ### Scoped Proxmox trust edits and connection tests
 
@@ -1377,6 +1431,13 @@ uses an HTTP appliance analogue through the actual client, poller and handlers,
 including prior inventory followed by required-method failure and no initial poll.
 This is diagnostic truthfulness, not native appliance/session recovery.
 
+### Temporary Proxmox guest links
+
+With the development identity check active, a manual resource link to or
+from an unverified guest observation returns HTTP 409. Retry with the
+confirmed guest after Proxmox reports its UID. Neither direction may
+create a link or replace an existing exclusion on failure.
+
 ### Resource maintenance API reference
 
 The canonical and shipped API references document the existing authenticated
@@ -1665,7 +1726,9 @@ the JSON fallback (#1803). `operationalRecord.evidenceIds` and
 envelopes the entry omits. The alert event log keeps every snapshot whole, and
 `GET /api/alerts/active` returns an open alert's full evidence.
 Notification configuration
-round-trips destination minimum severity as `all`, `warning`, or `critical`.
+round-trips destination minimum severity as `all`, `warning`, `warning-only`,
+or `critical`; `warning-only` excludes critical alerts (#2430), and a server
+that predates it normalizes the value to `all`.
 The Relay adapter has a deliberately narrower persisted floor of `all` or
 `critical`, but an all-alert mobile payload still preserves canonical `info`
 severity rather than rewriting it as warning.
@@ -1848,8 +1911,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.
@@ -2051,6 +2116,24 @@ show `message`.
 
 ## Shared Boundaries
 
+The MSP onboarding report milestone derives from a consented, persisted
+`generated` activity event. Partial downloads, denied exports and schedules
+alone do not count. No request, report, destination or delivery result is
+projected into the onboarding receipt.
+
+The precise availability response includes `intervals[].windowReadings`.
+Zero is explicit. A client missing the field must withhold the in-window
+verdict. Fleet summaries and preset ranges keep their existing shape.
+
+The monitoring read at `POST /api/availability-history` accepts a
+single-target `window` instead of a named range. The precise mode returns
+bounded intervals and the current revision as specified in
+`docs/AVAILABILITY_HISTORY_CONTRACT.md`. The fleet response stays unchanged.
+PVE inventory admits the optional `guestTimingRecorded` flag for direct
+tasks and for explicit guest clock pairs validated against a scheduled
+parent. An omitted flag still leaves timing unverified. No raw provider
+log or node time zone is added to the response.
+
 ### CLI API redirects retain their configured authority
 
 The existing authenticated `pulse fleet connections` and `pulse actions`
@@ -2093,6 +2176,26 @@ record from the same authoritative audit and does not publish duplicate updates.
 The API regression for expired hydration covers missed callbacks and unchanged
 historical evidence. The linked action remains discoverable after its outcome
 stops being queued.
+
+### Docker network owners require a coordinated update
+
+For direct image updates, the executor checks the tenant's full Docker
+inventory, scoped by runtime host, even when the requested rows omit network
+users. The availability pass indexes the references once. Planning reads fresh
+inventory and agent preflight still checks live dependencies. A known network
+owner gets a `docker_network_shared` refusal that identifies the affected
+containers and explains the manual update. Consumers of the network remain
+eligible for their own updates. Registered Compose changes retain their own
+review path. See `TestDockerReadinessSharedNetworkUpdate`.
+
+Only in development, the existing update capability can require a full
+`networkMembers` array and `networkRevision` with optional `upgradeClients`.
+Compare all public rows with the agent review before binding version 3.
+Every client must belong to the same host and command identity and support
+the required lifecycle operation. Only the reviewed upgrades may change
+images. Require per-member observations for completion and restoration.
+Keep group confirmation agent-attested even with a provider observer.
+See `TestDockerNetworkUpdateReview` and `TestDockerNetworkUpdateEvidence`.
 
 ### Independent Docker update readback
 
@@ -2254,6 +2357,16 @@ dependency flags do not change. Do not cache the transient response.
 `TestContract_HealthObservesWebSocketStateStallWithoutChangingLiveness` pins the
 wire shape during a controlled initial-state stall through the real hub, and
 `TestStateBuildStallFollowsCurrentSlotHolder` pins owner handoff and recovery.
+The hub's own stall watch reads the same owner start time without locks and
+never touches the slot. It samples every 5 seconds and writes one local
+Error entry per stalled owner (`action` `state_build_stalled`). The first such
+entry in any hour carries a grouped goroutine profile (debug=1, no argument
+values), cut at 256 KiB with a `[truncated]` marker. Later entries in that hour
+set `stacks_omitted`. When that owner releases the slot, one Warn entry
+(`state_build_stall_cleared`) follows. This puts the owner's stack in
+ordinary logs without a process-terminating dump (#3105). It changes nothing
+in the health response. `TestStateBuildStallWatchLogsHolderStackOncePerOwner`
+and `TestBoundedGoroutineProfileMarksTruncation` pin this.
 
 Invalidation coalescing is a throttle, not a restart-on-signal debounce. The
 first invalidation after a quiet period broadcasts after the 100 ms coalesce
@@ -4681,7 +4794,12 @@ a new API state machine, queue contract, or verification-accounting field.
    new API field. A `paid_runtime_required` block is presentation input only:
    when the security-status presentation policy hides commercial surfaces,
    Patrol mode and container update risk both render their neutral lock and
-   the browser must not surface the block's Pro download URL
+   the browser must not surface the block's Pro download URL.
+   When commercial surfaces are shown, the block's `action_url` is still not
+   the destination: the Patrol header, Patrol settings and the audit panels
+   route a `paid_runtime_required` block to the Plan tab, which reads
+   `GET /api/updates/pro-runtime` and decides what the install can do. The
+   field stays in the payload for older clients
    and the Patrol run-record copy, so `finding_ids` remains the API-owned
    fail-closed scoping input while the frontend presents selected history as a
    Patrol run record instead of a generic findings filter or snapshot workflow
@@ -5439,7 +5557,7 @@ or 403 a remote client gets. `internal/api/loopback_trust_test.go` and
 20. Backend config/settings handlers pointing operator guidance at GitHub `main` docs when the running build already ships that guidance locally under `/docs/`
 21. Telemetry preview or reset endpoints drifting from the exact server-owned telemetry runtime contract instead of reusing the same source-of-truth snapshot and install-ID state the background sender uses
 22. Shared SSO test or metadata-preview handlers open-coding outbound metadata/discovery URLs, allowing userinfo-bearing HTTP(S) inputs, or rebuilding `/.well-known/openid-configuration` with origin-root string concatenation instead of the shared validated URL helpers before any outbound request
-23. AI settings handlers echoing raw provider secrets or testing the wrong provider model: `/api/settings/ai` may expose masked provider-auth presence such as `ollama_password_set`, but backend payloads must never echo stored secrets back to clients, and provider-specific test routes must stay bound to the selected provider's own configured model instead of whichever other provider currently owns the default `model` field; per-provider base URL overrides (`openai_base_url`, `zai_base_url`, and Ollama's `ollama_base_url`) round-trip through the same settings payload and take precedence over the registry default, so a provider can be retargeted (e.g. Z.ai standard versus coding endpoint) without code changes
+23. AI settings handlers echoing raw provider secrets or testing the wrong provider model: `/api/settings/ai` may expose masked provider-auth presence such as `ollama_password_set`, but backend payloads must never echo stored secrets back to clients, and provider-specific test routes must stay bound to the selected provider's own configured model instead of whichever other provider currently owns the default `model` field; per-provider base URL overrides (`openai_base_url`, `zai_base_url`, and Ollama's `ollama_base_url`) round-trip through the same settings payload and take precedence over the registry default, so a provider can be retargeted (e.g. Z.ai standard versus coding endpoint) without code changes; update requests validate every non-empty base URL override through `securityutil.NormalizeHTTPBaseURL` before saving, rejecting non-HTTP(S) schemes, embedded userinfo, query strings, fragments, and non-host-local paths with HTTP 400 naming the field, storing the normalized value without a trailing slash, and treating an empty string as a return to the registry default
 24. `/api/diagnostics` exposing maintainer/admin analytics such as commercial
     funnel, sales funnel, pricing/checkout conversion, or infrastructure
     onboarding telemetry. Customer diagnostics may expose runtime health,
@@ -6447,6 +6565,14 @@ auto-register mutation boundary.
 
 ## Current State
 
+`/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
+
+Development builds may include `host.packageUpdates.aptInspectionIssue` on a failed, opted-in APT check. The resource projects it as `agent.packageUpdates.aptInspectionIssue`. Allowed values are `tmp-read-only`, `tmp-denied`, `tmp-full`, `timeout` and `output-limit`. Keep `error` set for older readers. Absent or unknown reasons mean the cause is unspecified. No command output or temporary filenames cross this boundary.
+
+The optional `agent.packageUpdates.aptRefreshMarkerAt` is the UTC time of a recorded local APT list refresh. `checkedAt` dates the simulation and `observedAt` dates server receipt. Neither timestamp substitutes for a missing marker. The development field is omitted when unknown and excluded from package action payloads. When the marker is absent, development reports can carry `agent.packageUpdates.aptMetadataIssue` with one of `lists-missing`, `refresh-unknown`, `unverifiable` or `incomplete`. Absence of both fields remains compatible with older agents and gives no specific reason. The reason is independent of simulation errors and excluded from action payloads.
+
+Development reports can pair `host.kernelInventoryEnabled` with `host.aptChecksEnabled`. Only when both are true can Pulse and configured observers receive `packageUpdates.kernelInventory`. The resource field `agent.packageUpdates.kernelInventory` shares the parent check time and contains either `images` with `package`, `version`, `architecture` and `release`, or `unverified` set to true without images. Omission supplies no evidence. Exclude raw paths, command output and diagnostics.
+
 - Unattended Pulse Pro settings contract (2026-11-30): `GET /api/system/settings`, `POST /api/system/settings/update`, `/api/config`, and `configapi` now carry `autoUpdateProConsent`, report `autoUpdateCapability.mechanism` (`systemd_timer` or `in_app`) plus `env_disabled`, `pro_not_activated`, and `binary_not_writable` reasons, normalize dormant Pro `autoUpdateEnabled: true` configs off without explicit `autoUpdateProConsent`, expose `envOverrides.autoUpdateEnabled` when `PULSE_DISABLE_AUTO_UPDATE` is active, and return HTTP 409 `env_locked` if a request attempts to enable auto-updates while the host env veto is set.
 
 ### Token revocation preserves its saved inventory position
@@ -7147,6 +7273,11 @@ SSO certificate/key file reads are privileged operator configuration and must
 pass the bounded non-symlink regular-file boundary in
 `internal/api/sso_outbound.go`. Cloud handoff redirects consume the shared
 host-local redirect validator rather than carrying route-local prefix checks.
+SSO identity-provider fetches take loopback and link-local permission only
+from the `PULSE_SSO_TRUSTED_ORIGINS` server environment variable, read in
+`internal/api/sso_outbound.go` and ignored in hosted mode. No SSO provider
+request body, settings response or route may add, read back or widen those
+origins; provider configuration keeps the default outbound boundary.
 
 A handler that performs a caller-requested write behind a route whose mux
 pattern carries no method must refuse `GET` and `HEAD` itself.
@@ -13444,7 +13575,12 @@ fields.
 
 The API `resourceapi.QueryService` owns and caches SQLite handles per org.
 `ResourceHandlers.getStore` delegates to that owner. `CloseTenantStore` releases
-and evicts one org's handle and is called from `Router.CleanupTenant` alongside the other per-tenant teardown;
+and evicts one org's handle. Both `Router.CleanupTenant` and owner-initiated
+deletion use `Router.stopTenantServices`. The deletion handler stops services
+after credential revocation and before directory removal so final writes
+can still use the tenant key. A reported service shutdown error returns
+`503 tenant_shutdown_incomplete` and retains the directory.
+The handler checks credential revocation again after removal.
 `CloseStores`, exposed as `Router.ShutdownResourceStores`, releases all of them.
 Without this an offboarded tenant kept its file descriptors and its
 `unified_resources.db-wal`/`-shm` files alive and its directory could not be
@@ -13453,6 +13589,7 @@ a fresh handle rather than using a closed one
 (`TestResourceHandlers_CloseTenantStoreReleasesTheHandle`), and both entry points
 are idempotent and nil-safe
 (`TestResourceHandlers_CloseIsIdempotentAndNilSafe`).
+
 ### Unified-agent report ack optionally carries serverVersion
 
 The `POST /api/agents/agent/report` acknowledgement now includes a
@@ -13903,6 +14040,34 @@ response boundary. `PUT /api/alerts/deadman/config` requires monitoring-write
 scope, accepts the sentinel as preserve, an empty string as explicit removal,
 or a validated replacement URL, and reports success only after encrypted
 persistence commits. Validation and persistence errors never echo the URL.
+Validation refuses cloud metadata hostnames and addresses for every caller
+(HTTP 400). `/api/alerts/` carries `withTenantOutboundPolicy`, so an
+organization administrator without instance authority is also held to
+`CheckTenantOutboundDestination` and receives HTTP 403 before persistence for
+a refused URL (private addresses only on Pulse Cloud). Instance administrators
+and self-hosted private watchdogs are unchanged
+(`TestDeadManConfigurationHonoursTenantOutboundPolicy`).
+`POST /api/config/import` holds an archive's `deadMan.pingUrl` to the same
+policy (15 December 2026): `checkTenantImport` in
+`internal/api/configapi/config_import_tenant_limits.go` refuses a non-empty
+ping URL that `CheckTenantOutboundDestination` excludes, and the import answers
+HTTP 403 naming the External watchdog before anything is staged, so the saved
+watchdog is unchanged. Instance-authority and self-hosted private imports still
+restore it (`TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy`,
+`TestTenantImportRefusesPrivateWatchdogWithoutPersisting`).
+
+### Scheduler health is a monitoring read
+
+`GET /api/monitoring/scheduler/health` names each connection with its URL,
+poll errors, circuit-breaker state and dead-letter tasks, so an API token
+must carry `monitoring:read` (`RequireScope(config.ScopeMonitoringRead, ...)`
+inside `RequireAuth`), like the other monitoring reads. A token without it,
+such as an `agent:report` or `settings:read`-only token, receives HTTP 403
+naming the missing scope before any scheduler state is read; signed-in
+browser sessions are unchanged. `docs/API.md`,
+`docs/api/SCHEDULER_HEALTH.md` and `docs/monitoring/ADAPTIVE_POLLING.md`
+state the requirement (`TestSchedulerHealthRequiresMonitoringReadScope`,
+`scripts/tests/test_scheduler_health_api_help_docs.py`).
 
 `GET /api/alerts/deadman/status` requires monitoring-read scope and returns the
 tenant-scoped operational read model: configured flag, state, heartbeat and
@@ -14104,6 +14269,10 @@ separate retry classification. Reporting also inherits the notification-owned
 [provider authentication and per-delivery envelope boundary](notifications.md#smtp-authentication-and-envelopes-belong-to-each-delivery).
 It must not suppress a supported provider's default SMTP username or mutate
 another delivery's configuration when preparing a report.
+Report attachment delivery and `POST /api/notifications/test` also inherit the
+shared SMTP client's valid-FQDN `EHLO` greeting (never `net/smtp`'s default
+`localhost`), unique sender-domain FQDN `Message-ID` headers, and legacy
+`AUTH=LOGIN` / `AUTH=PLAIN` negotiation (`email_smtp_identity_test.go`).
 That transport stops on authentication,
 configuration, or rejection failures and preserves temporary-failure retries.
 Its returned failure retains the structured cause and actual attempt count.
@@ -15302,3 +15471,82 @@ Verified by `internal/api/agent_topology_test.go`, `internal/api/route_inventory
 - `autoUpdatePreviewConsent` (boolean, optional): validated as boolean on write, persisted only when `updateChannel == "rc"` and `autoUpdateEnabled == true`, and cleared when switching back to `stable` or disabling auto-updates.
 - `autoUpdateCapability` (object on `GET /api/system/settings`): reports `{supported, previewSupported, reason?, previewReason?}` from `internal/updates/auto_update_capability.go`.
 - `GET /api/config` and `internal/api/configapi/config_system_handlers.go` resolve effective `autoUpdateEnabled` through `EffectiveAutoUpdateEnabledForChannel` so dormant `rc + true` without explicit consent continues to report `false`.
+
+### Failed-payment fields on licence entitlement and posture payloads (5 December 2026)
+
+Two additive, optional fields. Existing clients that ignore them are unaffected.
+
+- `GET /api/license/entitlements` gains `payment_failed` (boolean, omitted when
+  false): the grace period reported by `in_grace_period` and
+  `grace_period_end` exists because a subscription payment failed.
+- `GET /api/license/commercial-posture` gains `payment_failed` (boolean,
+  omitted when false) and `payment_grace_end` (RFC3339 string, present only
+  with `payment_failed`): the time paid features stop unless the payment
+  recovers.
+
+`frontend-modern/src/api/license.ts` mirrors both on
+`LicenseCommercialPosture`. Neither payload gains billing identity.
+
+### Installable web app metadata (18 December 2026)
+
+The embedded frontend ships a web app manifest at `/manifest.webmanifest`
+(`frontend-modern/public/manifest.webmanifest`), linked from `index.html`
+together with `/apple-touch-icon.png` and the iOS/Android standalone meta
+tags. The manifest uses relative `id`, `start_url` and `scope` (`./`) so
+it resolves against the serving origin, declares `display: standalone`,
+and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
+`/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
+and no offline cache: an installed Pulse is the same online app in its own
+window.
+
+`internal/api/frontend_embed.go` serves `.webmanifest` as
+`application/manifest+json` and `.png` as `image/png` instead of the
+`application/octet-stream` fallback, so the `nosniff` frontend responses
+carry their real types. `TestServeFrontendHandler_StaticAndSPA` pins both
+types.
+
+### Email configuration `hasPassword` indicator on `GET /api/notifications/email` (20 December 2026)
+
+Additive boolean field `hasPassword` on `GET /api/notifications/email`
+(`emailConfigResponse` in `internal/api/alerting/notifications.go`), matching
+`hasApiKey` on `GET /api/notifications/apprise`. `password` remains empty in
+every response; existing clients that ignore `hasPassword` are unaffected.
+`frontend-modern/src/api/notifications.ts` maps `hasPassword` on read and omits
+it on `PUT /api/notifications/email`. Verified by
+`internal/api/alerting/notifications_test.go` and
+`frontend-modern/src/api/__tests__/notifications.test.ts`.
+
+### Authoritative `failureClass` on notification test error responses (20 December 2026)
+
+Additive string field `failureClass` on `400` JSON error responses from
+`POST /api/notifications/test` (`writeTestNotificationError`) and
+`POST /api/notifications/webhooks/test` (`TestWebhook`) in
+`internal/api/alerting/notifications.go`, populated from
+`notifications.ClassifyNotificationFailureError(err)` (with
+`notifications.ClassFromHTTPStatus(status)` for non-2xx webhook responses).
+`frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
+preserves bounded `failureClass` on thrown API errors, and `docs/API.md` plus
+`frontend-modern/public/docs/API.md` document the contract. Existing clients
+that ignore `failureClass` are unaffected. Verified by
+`TestWriteTestNotificationError`,
+`TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
+`docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
+
+### Backup inventory `meta.collection` disabled-collection status (20 December 2026)
+
+`GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs`
+(`internal/api/pbs_backups.go`) now include optional `meta.collection`
+(`{pollingEnabled, disabledConnections?: [{instance, reason}]}`) whenever a
+monitor configuration is attached, reading the effective runtime backup polling
+override and per-connection `MonitorBackups` / PBS `MonitorDatastores` flags via
+`Monitor.PVEBackupCollectionStatus` and `Monitor.PBSBackupCollectionStatus`
+(`internal/monitoring/monitor_accessors.go`). When an `instance` query parameter
+is supplied, `disabledConnections` is filtered to that connection. Reasons are
+bounded to `backups_disabled` and `datastores_disabled`. Frontend types
+(`frontend-modern/src/types/api.ts`), strict parsers
+(`frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts`), and
+`docs/API.md` + `frontend-modern/public/docs/API.md` stay synchronized; older
+payloads omitting `meta.collection` remain accepted. Verified by
+`TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`,
+`proxmoxBackupInventory.test.ts`, `docsLinks.test.ts`, and
+`scripts/tests/test_api_reference_routes.py`.

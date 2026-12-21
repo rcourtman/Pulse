@@ -12,6 +12,7 @@ import (
 
 // Heuristic flags are supplied evidence, not a quota of findings or model runs.
 func TestPatrolDetectionKeepsOneConversationAcrossFlagCounts(t *testing.T) {
+	t.Parallel()
 	var normalLimit int
 	for _, count := range []int{0, 1, 15} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {

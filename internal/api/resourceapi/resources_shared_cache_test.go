@@ -16,6 +16,8 @@ import (
 )
 
 func TestPruneResourceForListResponseDoesNotMutateSharedPMG(t *testing.T) {
+	t.Parallel()
+
 	sharedPMG := &unifiedresources.PMGData{
 		InstanceID:      "pmg-1",
 		RelayDomains:    []unifiedresources.PMGRelayDomainMeta{{Domain: "example.com"}},
@@ -37,6 +39,8 @@ func TestPruneResourceForListResponseDoesNotMutateSharedPMG(t *testing.T) {
 }
 
 func TestSharedResourceListsCachedPerGenerationAndImmuneToRequestDecoration(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	defer h.CloseStores()

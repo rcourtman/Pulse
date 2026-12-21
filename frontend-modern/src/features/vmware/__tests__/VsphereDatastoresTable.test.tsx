@@ -344,4 +344,211 @@ describe('VsphereDatastoresTable', () => {
 
     expect(screen.queryByTestId('vsphere-datastores-stale-banner')).not.toBeInTheDocument();
   });
+
+  it('qualifies backend health-stale datastores, keeps pending sightings quiet, and indexes stale/error text in search', async () => {
+    const healthStale = makeDatastore({
+      id: 'nvme-health-stale',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+    });
+    const errored = makeDatastore({
+      id: 'nfs-errored',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'vCenter session expired' },
+      },
+    });
+    const pending = makeDatastore({
+      id: 'nvme-pending',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const hybrid = makeDatastore({
+      id: 'nvme-hybrid',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+    });
+    const rows = [healthStale, errored, pending, hybrid];
+
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(screen.getByTestId('vsphere-datastores-stale-banner')).toBeInTheDocument();
+    expect(row('nvme-health-stale').getByText('Stale data · 12m')).toBeInTheDocument();
+    expect(row('nfs-errored').getByText('Collection error')).toBeInTheDocument();
+    expect(row('nfs-errored').queryByText(/Stale data/)).not.toBeInTheDocument();
+    expect(row('nvme-pending').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('nvme-pending').getByTitle('Online')).toBeInTheDocument();
+    expect(row('nvme-hybrid').queryByText('Stale data')).not.toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere datastores');
+    await fireEvent.input(search, { target: { value: 'session expired' } });
+    expect(screen.getByText('nfs-errored', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('nvme-health-stale', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('nvme-pending', { exact: true })).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(screen.getByText('nvme-health-stale', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('nfs-errored', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('nvme-pending', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('names stale vCenter connections longest silence first, deduplicates datastores, ticks live, and reacts to filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+
+      const rows = [
+        makeDatastore({
+          id: 'ds-fresh',
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-live',
+            connectionName: 'Live vCenter',
+            vcenterHost: 'vcsa-live.local',
+          },
+          sourceStatus: { vmware: { status: 'online', lastSeen: agoIso(5_000) } },
+        }),
+        makeDatastore({
+          id: 'ds-eu-a',
+          lastSeen: now - 5_000,
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(5 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeDatastore({
+          id: 'ds-eu-b',
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(3 * HOUR) } },
+        }),
+        makeDatastore({
+          id: 'ds-us',
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-us',
+            connectionName: 'US vCenter',
+            vcenterHost: 'vcsa-us.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) } },
+        }),
+        makeDatastore({
+          id: 'ds-ap',
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-ap',
+            connectionName: 'AP vCenter',
+            vcenterHost: 'vcsa-ap.local',
+          },
+          sourceStatus: { vmware: { status: 'error', lastSeen: agoIso(45 * MIN) } },
+        }),
+        makeDatastore({
+          id: 'ds-dr',
+          vmware: {
+            entityType: 'datastore',
+            datastoreAccessible: true,
+            connectionId: 'vc-dr',
+            connectionName: 'DR vCenter',
+            vcenterHost: 'vcsa-dr.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '19m' }] },
+        }),
+      ];
+
+      render(() => (
+        <VsphereDatastoresTable
+          datastores={rows}
+          scope={rows}
+          emptyIcon={<span />}
+          emptyTitle="No datastores"
+          emptyDescription="No datastores"
+        />
+      ));
+
+      const detail = screen.getByTestId('vsphere-datastores-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 19m).',
+      );
+      // AP vCenter reports an explicit collection error, so it is named in the
+      // separate collections-failed banner instead of the stale one.
+      expect(detail).not.toHaveTextContent('AP vCenter');
+      expect(screen.getByTestId('vsphere-datastores-collection-banner')).toHaveTextContent(
+        'Some vSphere datastore collections failed.',
+      );
+      const collectionDetail = screen.getByTestId('vsphere-datastores-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 45 mins ago.');
+      expect(collectionDetail).not.toHaveTextContent('EU vCenter');
+      expect(detail).not.toHaveTextContent('Live vCenter');
+      const apRow = within(screen.getByText('ds-ap', { exact: true }).closest('tr')!);
+      // The row names the failure like the banner does and keeps the reading age.
+      expect(apRow.getByText('Collection error · 45m')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 3 hours ago and DR vCenter (no report for 19m).',
+      );
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
+      expect(apRow.getByText('Collection error · 1h')).toBeInTheDocument();
+
+      const search = screen.getByPlaceholderText('Search vSphere datastores');
+      await fireEvent.input(search, { target: { value: 'ds-dr' } });
+      expect(screen.queryByTestId('vsphere-datastores-collection-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vsphere-datastores-stale-banner-detail')).toHaveTextContent(
+        'Last vCenter reading: DR vCenter (no report for 19m).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    const rows = [makeDatastore({ id: 'nvme-primary', name: 'nvme-primary' })];
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere datastores');
+    await fireEvent.input(search, { target: { value: 'no-such-ds-xyz' } });
+    expect(screen.getByText('No datastores match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('nvme-primary')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

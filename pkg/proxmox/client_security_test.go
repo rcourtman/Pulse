@@ -9,6 +9,7 @@ import (
 )
 
 func TestGetNodesRejectsOversizedErrorBody(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api2/json/nodes" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -36,6 +37,7 @@ func TestGetNodesRejectsOversizedErrorBody(t *testing.T) {
 }
 
 func TestGetNodesRejectsOversizedSuccessBody(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api2/json/nodes" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)

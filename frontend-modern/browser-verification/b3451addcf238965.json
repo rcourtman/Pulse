@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "71e68ce2c1a47ea36472c4acac15ccd62a3e9796",
+  "verified_at": "2026-12-03T19:41:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "6df01bc5d5f4c1cc3532536ee85a0e1992cb3f68da2c5640c4aad86cfcd48e6d",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "0f120c42105d062816a3e719eff7ed0a197d31f89e1f6057617dcc2e5536c6a3",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "af917bd880dc8984f5e9bed4fb90bbe3c20bf8bc74e16bcac8ac83c0e1de3259",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "d5e38679dab5b614e150958198c0e2db1d95a2084e1118409e5af9a966e104f4",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "dce14aa5a76aa32355e9bff897fe455e8e02f44051e24090fb4d86b7ad3ba1bf",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "c91e3ee5dc72177987eae429df99452e0135bd47870bbe9a5bd24298ef38d482"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/proxmox/overview with collection-errored PVE node and VM (proxmox error + online linked agent): unpatched hid the Overview stale banner; patched displays Some Proxmox VE readings are stale at 1440x900 light and 390x900 dark with 0 console/page errors and 0 horizontal overflow",
+    "/proxmox/ceph with backend health-stale ceph-lab (14m), pending ceph-edge, and fresh ceph-prod: unpatched showed false-green Healthy on ceph-lab with bright green MON/MGR Services rows and falsely marked pending ceph-edge Stale data; patched moves ceph-lab to Warning/Stale with Stale \u00b7 14m, lifts Readings into Worth checking, demotes Services rows to neutral, and keeps pending ceph-edge quiet",
+    "/proxmox/mail with collection-errored and health-stale mail-gateway-eu (PMG API 503 Service Unavailable, 11m) and fresh mail-gateway-us: unpatched showed Healthy 2 / Degraded 0 with no banner or drawer notice; patched displays Some Mail Gateway readings are stale, Healthy 1 / Degraded 1, Readings stale \u00b7 11m, and drawer context naming the 503 error and 11m age while demoting online cluster node dots to neutral",
+    "/proxmox/storage Physical Disks tab with backend health-stale Samsung PM9A3 (14m) and fresh Micron 7450 PRO: unpatched showed no banner and bright green Healthy/96%/41C; patched displays Some physical disk readings are stale, amber Stale health, and muted last-known 96%/41C indicators while keeping Micron 7450 PRO green"
+  ],
+  "interactions": [
+    "expanded ceph-lab detail row (button click on desktop, row tap on mobile) and inspected Worth checking and Services cards",
+    "expanded mail-gateway-eu detail row, opened Mail subtab, and inspected drawer stale/error context and mail-flow cards",
+    "switched from Storage to Physical Disks subtab on /proxmox/storage and inspected stale banner and disk rows",
+    "visually inspected all 16 paired before/after PNG captures across 1440x900 light and 390x900 dark"
+  ]
+}

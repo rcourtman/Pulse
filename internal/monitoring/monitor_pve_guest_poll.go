@@ -39,7 +39,7 @@ func pveGuestEnrichmentContext(ctx context.Context) (context.Context, context.Ca
 // This works on both clustered and standalone nodes for efficient polling
 // When the instance is part of a cluster, the cluster name is used for guest IDs to prevent duplicates
 // when multiple cluster nodes are configured as separate PVE instances.
-func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodeEffectiveStatus map[string]string) bool {
+func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) bool {
 	log.Debug().
 		Str("instance", instanceName).
 		Str("clusterName", clusterName).
@@ -72,7 +72,12 @@ func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceNam
 		prevGuests.hostAgentsByVMID,
 	)
 
-	allVMs, allContainers = m.preserveGuestsForGracePeriod(instanceName, resources, prevGuests.vms, prevGuests.containers, nodeEffectiveStatus, allVMs, allContainers)
+	retention := newGuestRetention(nodeEffectiveStatus)
+	if retention == nil {
+		allVMs, allContainers = m.preserveGuestsForGracePeriod(instanceName, resources, prevGuests.vms, prevGuests.containers, nodeEffectiveStatus, allVMs, allContainers)
+	} else {
+		retention.cluster(nodes, resources, prevGuests, len(nodeEffectiveStatus) == 0)
+	}
 
 	// Check Docker presence for containers that need it (new, restarted, started)
 	allContainers = m.CheckContainersForDocker(enrichmentCtx, allContainers)
@@ -81,7 +86,10 @@ func (m *Monitor) pollVMsAndContainersEfficient(ctx context.Context, instanceNam
 	// Publish the complete guest generation only after both VM and container
 	// collection/enrichment has finished. Empty authoritative results still
 	// remove genuinely deleted guests.
-	stagePVEGuestEffect(ctx, func() { m.recordGuestMetrics(allVMs, allContainers, cycleStart) })
+	// Only observations from this poll belong in the staged history write.
+	observedVMs, observedContainers := allVMs, allContainers
+	stagePVEGuestEffect(ctx, func() { m.recordGuestMetrics(observedVMs, observedContainers, cycleStart) })
+	allVMs, allContainers = m.retainUnobservedGuests(instanceName, retention, prevGuests, allVMs, allContainers)
 	m.publishPVEGuests(ctx, instanceName, allVMs, allContainers)
 
 	log.Debug().
@@ -198,7 +206,7 @@ func preserveVMOptionalEnrichment(current models.VM, previous *models.VM) models
 	}
 	// A row built without guest detail can still carry devices known from
 	// configuration; those alone do not replace what the guest last reported.
-	if len(guestReportedInterfaces(current.NetworkInterfaces)) == 0 && len(previous.NetworkInterfaces) > 0 {
+	if len(previous.NetworkInterfaces) > 0 && !hasGuestReportedInterface(current.NetworkInterfaces) {
 		current.NetworkInterfaces = cloneGuestNetworkInterfaces(previous.NetworkInterfaces)
 	}
 	if current.OSName == "" {

@@ -21,6 +21,7 @@ import {
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   resolveTrueNASAttentionNote,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
@@ -33,6 +34,7 @@ import {
   filterTrueNASVMs,
   getTrueNASResourceDisplayStatus,
   mapTrueNASVMStatus,
+  partitionTrueNASResourceWarningSystems,
   type TrueNASVMStatusFilter,
 } from './truenasPageModel';
 
@@ -77,7 +79,7 @@ const flagLabels = (vm: ResourceTrueNASVMMeta | undefined): string[] => {
 // for a state TrueNAS flags. Rows stay single-line (the shared platform-table
 // rhythm), so the full sentence rides on the title. Bootloader and device
 // counts are configuration, not condition, so they live in the drawer.
-const vmStateNote = (resource: Resource): TrueNASStateNote | null => {
+const vmStateNote = (resource: Resource, nowMs?: number): TrueNASStateNote | null => {
   const status = mapTrueNASVMStatus(resource);
   if (status === 'stopped') {
     return vmMeta(resource)?.autostart
@@ -88,6 +90,7 @@ const vmStateNote = (resource: Resource): TrueNASStateNote | null => {
     ? resolveTrueNASAttentionNote(
         resource,
         vmMeta(resource)?.state || vmMeta(resource)?.domainState,
+        nowMs,
       )
     : null;
 };
@@ -168,6 +171,10 @@ export const TrueNASVirtualMachinesTable: Component<{
     descendingFirst: ['cpu', 'memory'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASVMSortValue));
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
+  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -177,6 +184,8 @@ export const TrueNASVirtualMachinesTable: Component<{
       searchPlaceholder="Search TrueNAS VMs"
       statusOptions={TRUENAS_VM_STATUS_OPTIONS}
       rowNoun="VMs"
+      freshnessKind="vms"
+      freshness={displayedFreshness()}
       title="Virtual Machines"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
@@ -236,7 +245,7 @@ export const TrueNASVirtualMachinesTable: Component<{
               const indicator = () => getSimpleStatusIndicator(displayStatus());
               const stateLabel = () =>
                 formatPlatformTableTitleCaseValue(vm()?.state || vm()?.domainState);
-              const note = () => vmStateNote(resource);
+              const note = () => vmStateNote(resource, readStaleNow()());
               const flags = createMemo(() => flagLabels(vm()));
               const isExpanded = () => drawer.isExpanded(resource);
               return (

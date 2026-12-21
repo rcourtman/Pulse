@@ -1,4 +1,4 @@
-export type TableSortDirection = 'asc' | 'desc';
+type TableSortDirection = 'asc' | 'desc';
 
 /**
  * Canonical visual sort marker for table headers.

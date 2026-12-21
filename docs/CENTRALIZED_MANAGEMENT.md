@@ -34,6 +34,16 @@ agent's displayed hostname is not its unique Agent ID.
   local flags/environment, except explicit local privacy opt-outs. A local
   `--enable-docker=false` or `PULSE_ENABLE_DOCKER=false` remains a hard opt-out;
   a profile cannot turn Docker/Podman collection back on.
+- **Host-local security opt-outs**: `--disable-cluster-peer-sensors` /
+  `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` (skip Proxmox inter-node SSH peer
+  temperature reads while keeping local host, SMART, Ceph, and Proxmox reporting
+  active) and `--disable-registry-credentials` /
+  `PULSE_DISABLE_REGISTRY_CREDENTIALS=true` (prevent the Docker module from
+  reading host Docker `config.json` or credential helpers for registry update
+  checks and local `X-Registry-Auth` pull forwarding) stay local to each host.
+  Neither is a supported profile key. Profile validation flags unknown keys as
+  warnings and the agent ignores them. Configure those opt-outs on the host
+  service itself.
 
 ## Supported Configuration Keys
 
@@ -60,7 +70,12 @@ below also support live refresh when the host module is running:
 
 `interval` must be a positive duration string such as `30s` or `1m`. Numeric
 values are rejected when a profile is validated or saved; an agent still reads a
-numeric interval in an older saved profile as seconds. Do not enable Debug, shorten intervals or change monitoring scope just
+numeric interval in an older saved profile as seconds. `disable_docker_update_checks`
+disables background Docker image update detection only. It does not revoke
+container-update command authority or change the host-local
+`--disable-registry-credentials` boundary. Assigned Availability checks
+(`availabilityTargets`) travel in the same desired-configuration response when
+configured on **Availability**, and are not edited as profile keys here. Do not enable Debug, shorten intervals or change monitoring scope just
 to collect a report. Use the [bounded agent log readers](UNIFIED_AGENT.md#collect-agent-logs-safely)
 and evidence already available.
 
@@ -78,8 +93,14 @@ changing a profile or adding a token scope cannot promote that runtime.
 
 Leave commands off for monitoring. Do not enable them, reinstall with broader
 privileges or replace the token to fix missing metrics. A switch saved on the
-server is not proof of an admitted command channel. See
-[Agent Security](AGENT_SECURITY.md) and
+server is not proof of an admitted command channel. If a commands-enabled agent
+was reinstalled with a fresh token while an older unexpired token is still
+bound to the same agent ID under exclusive ownership, Pulse refuses the command
+channel on reconnect and logs the conflicting `bound_by_token_ids` and
+`bound_by_token_names` in the server warning (without credential material). Do
+not generate another install command in a loop: revoke the superseded token in
+**Settings → Security → API Access** so the running agent is admitted on its
+next reconnect. See [Agent Security](AGENT_SECURITY.md) and
 [blocked remote control](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)
 for the separate authority checks.
 
@@ -96,7 +117,13 @@ for the separate authority checks.
    Read back both records after saving.
 4. Observe normal config fetches and fresh reports from each affected agent.
    A saved profile, deployment-status row or successful config response is not
-   proof that every setting was applied or that readings recovered.
+   proof that every setting was applied or that readings recovered. On
+   **Machines** (`/standalone/machines`), Pulse separates an explicit **Agent
+   collection failed** banner (and per-row **Collection error** label, or
+   **Agent authentication failed** when unauthorized) from quiet **Telemetry is
+   stale** status, and anchors relative ages to server wall time rather than
+   the browser clock so a skewed local clock does not mask a recovery or invent
+   staleness.
 5. For startup-only keys, arrange an agent restart through its existing
    deployment during a suitable maintenance window, preserving its image,
    credentials and state. Do not restart, re-enrol or change a host identity

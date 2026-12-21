@@ -29,6 +29,8 @@ func seededHostFilesystem() *fakeHostFilesystem {
 // says "test": a real image name, a real container name and no script in the
 // container command.
 func TestFixtureContainersLookLikeTheRealService(t *testing.T) {
+	t.Parallel()
+
 	manifest := faultSetManifest(t, "response.app-unhealthy-database-stopped")
 	docker := newFakeDocker()
 	driver := NewDockerLab(docker, DockerTarget{Context: "lab"})
@@ -114,6 +116,8 @@ func TestFixtureContainersLookLikeTheRealService(t *testing.T) {
 }
 
 func TestFaultSetInjectorsAndOracles(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		scenario string
 		check    func(t *testing.T, docker *fakeDocker, applied bool)
@@ -188,6 +192,8 @@ func TestFaultSetInjectorsAndOracles(t *testing.T) {
 }
 
 func TestFixtureImagesAreBuiltOnceAndNeverReplaceARealImage(t *testing.T) {
+	t.Parallel()
+
 	manifests := FaultSetManifests(loadFaultSetCatalog(t), "v1")
 	ctx := context.Background()
 
@@ -246,6 +252,8 @@ func TestFixtureImagesAreBuiltOnceAndNeverReplaceARealImage(t *testing.T) {
 }
 
 func TestHostFilesystemGuardRefusesAnythingButADedicatedMount(t *testing.T) {
+	t.Parallel()
+
 	manifest := faultSetManifest(t, "response.host-disk-one-folder")
 	ctx := context.Background()
 	prepare := func(target DockerTarget, mutate func(*fakeDocker)) (*fakeDocker, error) {
@@ -286,6 +294,8 @@ func TestHostFilesystemGuardRefusesAnythingButADedicatedMount(t *testing.T) {
 }
 
 func TestHostFilesystemFillGrowsOneFolderAndRevertsExactly(t *testing.T) {
+	t.Parallel()
+
 	manifest := faultSetManifest(t, "response.host-disk-one-folder")
 	docker := newFakeDocker()
 	docker.host = seededHostFilesystem()
@@ -343,6 +353,8 @@ func TestHostFilesystemFillGrowsOneFolderAndRevertsExactly(t *testing.T) {
 }
 
 func TestSeedHostFilesystemIsExplicitAndIdempotent(t *testing.T) {
+	t.Parallel()
+
 	docker := newFakeDocker()
 	docker.host = &fakeHostFilesystem{MountPath: "/mnt/nvr", TotalMiB: 400, Mounted: true, Files: map[string]int{}}
 	driver := NewDockerLab(docker, DockerTarget{Context: "lab", HostFilesystems: []string{"/mnt/nvr"}})
@@ -363,6 +375,8 @@ func TestSeedHostFilesystemIsExplicitAndIdempotent(t *testing.T) {
 }
 
 func TestResponseManifestValidation(t *testing.T) {
+	t.Parallel()
+
 	base := func() Manifest { return faultSetManifest(t, "response.app-unhealthy-database-stopped") }
 	for name, tc := range map[string]struct {
 		mutate func(*Manifest)

@@ -26,13 +26,14 @@ type cleanupDiagnostic struct {
 
 // Cleanup removes old acknowledged alerts and cleans up tracking maps.
 func (m *Manager) Cleanup(maxAge time.Duration) {
-	autoAcked, diagnostics := m.cleanupActiveAlerts(maxAge)
+	autoAcked, diagnostics, eventLogs := m.cleanupActiveAlerts(maxAge)
 	if len(autoAcked) > 0 {
 		m.saveActiveAlertsAsync("auto acknowledge")
 	}
 	for _, alert := range autoAcked {
 		m.safeCallAcknowledgedCallback(alert, "system-auto")
 	}
+	eventLogs.emit()
 	for _, diagnostic := range diagnostics {
 		event := log.WithLevel(diagnostic.level).Str(diagnostic.idField, diagnostic.id)
 		if diagnostic.level == zerolog.InfoLevel {
@@ -45,13 +46,14 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 	}
 }
 
-func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanupDiagnostic) {
+func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanupDiagnostic, notificationPolicyDiagnostics) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	// A slow diagnostic sink must not hold up alert reads or evaluation.
 	// Preserve diagnostic fields without keeping pointers to live alert state.
 	var diagnostics []cleanupDiagnostic
+	var eventLogs notificationPolicyDiagnostics
 	info := logging.IsLevelEnabled(zerolog.InfoLevel)
 	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
 	recordInfo := func(id, message string, age time.Duration) {
@@ -116,7 +118,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 				now.Sub(*alert.AckTime) > acknowledgedTTL &&
 				lastSeenTooOld(alert, acknowledgedTTL) {
 				recordInfo(id, "Cleaning up old acknowledged alert (TTL)", now.Sub(*alert.AckTime))
-				m.retireActiveAlertNoLock(id, "acknowledged-retention")
+				m.retireActiveAlertNoLock(id, "acknowledged-retention", &eventLogs)
 			}
 		}
 	}
@@ -130,7 +132,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 			if !alert.Acknowledged && now.Sub(alert.StartTime) > alertTTL &&
 				lastSeenTooOld(alert, alertTTL) {
 				recordInfo(id, "Cleaning up old unacknowledged alert (TTL)", now.Sub(alert.StartTime))
-				m.retireActiveAlertNoLock(id, "inactive-retention")
+				m.retireActiveAlertNoLock(id, "inactive-retention", &eventLogs)
 			}
 		}
 	}
@@ -139,7 +141,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		if alert.Acknowledged && alert.AckTime != nil &&
 			now.Sub(*alert.AckTime) > maxAge &&
 			lastSeenTooOld(alert, maxAge) {
-			m.retireActiveAlertNoLock(id, "acknowledged-retention")
+			m.retireActiveAlertNoLock(id, "acknowledged-retention", &eventLogs)
 		}
 	}
 
@@ -255,7 +257,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		}
 	}
 
-	return autoAcked, diagnostics
+	return autoAcked, diagnostics, eventLogs
 }
 
 func alertMetadataResourceType(alert *Alert) string {
@@ -270,6 +272,11 @@ func alertMetadataResourceType(alert *Alert) string {
 
 func shouldPreserveAlertOutsideNodeCleanup(alertID string, alert *Alert) bool {
 	if alert == nil {
+		return true
+	}
+	// Package alerts reconcile against the complete registry, including
+	// guests that do not belong to a Proxmox node.
+	if alert.Type == packageUpdateAlert {
 		return true
 	}
 	// System alerts have no node, so the empty-node removal below would
@@ -338,12 +345,14 @@ type nodeAlertCleanup struct {
 	remaining    int
 	removedCount int
 	removed      []removedNodeAlert
+	eventLogs    notificationPolicyDiagnostics
 }
 
 // CleanupAlertsForNodes removes stale Proxmox node-scoped alerts.
 func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
 	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
 	result := m.cleanupAlertsForNodes(existingNodes, debug)
+	result.eventLogs.emit()
 	if !debug {
 		return
 	}
@@ -385,7 +394,7 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 
 		node := alert.Node
 		if node == "" || !existingNodes[node] {
-			m.retireActiveAlertNoLock(alertID, "resource-removed")
+			m.retireActiveAlertNoLock(alertID, "resource-removed", &result.eventLogs)
 			result.removedCount++
 			if captureDebug {
 				result.removed = append(result.removed, removedNodeAlert{id: alertID, node: node})
@@ -402,14 +411,16 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 
 // ClearActiveAlerts removes all active and pending alerts, resetting the manager state.
 func (m *Manager) ClearActiveAlerts() {
+	var eventLogs notificationPolicyDiagnostics
 	m.mu.Lock()
+	m.packageChecks = nil
 	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 {
 		m.resetActiveRecoveryState()
 		m.mu.Unlock()
 		return
 	}
 	for id := range m.activeAlerts {
-		m.retireActiveAlertNoLock(id, "state-reset")
+		m.retireActiveAlertNoLock(id, "state-reset", &eventLogs)
 	}
 	m.resetActiveRecoveryState()
 	m.activeAlerts = make(map[string]*Alert)
@@ -440,6 +451,7 @@ func (m *Manager) ClearActiveAlerts() {
 	m.resolvedAlias = make(map[string]string)
 	m.resolvedMutex.Unlock()
 
+	eventLogs.emit()
 	log.Info().Msg("cleared all active and pending alerts")
 
 	m.saveActiveAlertsAsync("clear active alerts")
@@ -447,10 +459,10 @@ func (m *Manager) ClearActiveAlerts() {
 
 // Retirement records removal by housekeeping/reset without inventing detector
 // recovery or dispatching resolution callbacks. The caller holds m.mu.
-func (m *Manager) retireActiveAlertNoLock(id, reason string) {
+func (m *Manager) retireActiveAlertNoLock(id, reason string, diagnostics *notificationPolicyDiagnostics) {
 	alert, ok := m.getActiveAlertNoLock(id)
 	m.removeActiveAlertNoLock(id)
 	if ok && alert != nil {
-		m.recordAlertEvent(eventlog.TypeActiveRetired, alert, id, reason, "Active alert retired without detector recovery.", nil)
+		m.recordAlertEventWithDiagnostics(eventlog.TypeActiveRetired, alert, id, reason, "Active alert retired without detector recovery.", nil, diagnostics)
 	}
 }

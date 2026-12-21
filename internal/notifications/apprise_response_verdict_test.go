@@ -42,6 +42,7 @@ func TestAppriseInterruptedResponseRetainsVerdict(t *testing.T) {
 }
 
 func TestQueuedAppriseInterruptedResponseDoesNotInventReceipt(t *testing.T) {
+	t.Parallel()
 	for _, complete := range []bool{false, true} {
 		t.Run(strconv.FormatBool(complete), func(t *testing.T) {
 			var requests atomic.Int32

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "1e249b7d08e4b5fce2d7546080888eac3629de11",
+  "verified_at": "2026-12-07T01:59:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "b3379fb70f2831eb9afc0c17e32af56deabdf74e1514003e7c7c678f58815b19",
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx": "9f160c0ad36f25e249b9143d824ce2aff61d34243224aaf94506612b79a9a646",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "a4b7c67942a9900040f558ae4bcfe7bfb50ab878af7e216fd232eaf787f4a422",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "1747400a8a5949144203ac2e7294c258c38559feee6f3526a1d1024d3510f975",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx": "acdaa974ffea2dc520da19a57c1987217d92ef90b907f974e0fbeda4b515d02a",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "5e891495a7a02efaa79436828b8f1d7ff8046af753b4ae895627bda3deb63b19",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "18b7cf6c8fa4d8a5fc6ffb0cdff454286f5c7d4b7bed92a1d87be82a05aca834",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx": "f5cbdffaa2b4bddeb1f7915346a5cd085092433100b13f32f14e39e7289dd602",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx": "74184b0d9bda42335b12a7492e38a8a3991d74c8861495a9639cde48c5ab14d4",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "100a45832199a601239247407f0b9aacbcf7c515e7406bb00ade9f7da14e33dc"
+  },
+  "routes": [
+    "/docker/applications",
+    "/docker/images",
+    "/docker/networks",
+    "/docker/storage",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (2eda501fca) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (42 matched before/after pairs = 84 captures, 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/docker/swarm (Swarm Nodes table at 390x900 mobile): Reachability column header widened from platform-table-mobile-w-15 to platform-table-mobile-w-25, eliminating header clipping (REACHABILIT' 62px/67px scrollWidth -> REACHABILITY 0px overflow) and full red unreachable status visible without truncation while keeping all 5 mobile columns intact",
+    "/docker/storage (Engine Storage Usage table at 390x900 mobile): bucket cells use PlatformResponsiveTableLabel so mobile displays complete byte units (6.40 GB, 1.10 GB, 18.2 GB, 4.50 GB) instead of truncating mid-unit (6.40 G...) while desktop retains full count suffix (6.40 GB \u00b7 8/14)",
+    "/docker/applications, /docker/images, /docker/networks (main table and expanded attached-containers drawer), and /docker/swarm (Services, Tasks, Nodes, Secrets, Configs): all 9 live zero-match filtered states render canonical Reset filters buttons and wire toolbar Clear filters recovery"
+  ],
+  "interactions": [
+    "Inspected populated /docker/storage and /docker/swarm tables at 1440x900 and 390x900 in light and dark themes to verify zero clipped headers and complete mobile byte units and Swarm reachability labels",
+    "Typed non-matching search queries into Applications, Images, Networks, expanded Network attached containers, and Swarm Services/Tasks/Nodes/Secrets/Configs across all 4 viewport/theme combinations (36 filtered empty-state checks) and clicked each inline Reset filters button to verify search clears and rows return"
+  ]
+}

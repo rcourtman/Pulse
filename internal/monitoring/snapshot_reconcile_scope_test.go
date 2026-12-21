@@ -33,6 +33,7 @@ func showSnapshotFixtureGuests(m *Monitor, kind string, showFirst bool) {
 // evidence still knows it exists. Use the same actual snapshot HTTP reader
 // and reconcile path in both cases.
 func TestPVESnapshotColdSubsetDoesNotReconcileUnqueriedGuest(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newSnapshotInventoryHTTPFixture(t, kind)

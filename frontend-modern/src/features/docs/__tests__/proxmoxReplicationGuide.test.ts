@@ -54,7 +54,8 @@ describe('shipped Proxmox replication disagreement guidance', () => {
     for (const row of rows) expect(row.querySelectorAll('td')).toHaveLength(3);
     expect(prose(rows[0])).toContain('Pending alone does not prove a job is waiting or failed');
     expect(prose(rows[0])).toContain('alone does not prove success');
-    expect(prose(rows[1])).toContain('browser clock advancing, not evidence of a new poll');
+    expect(prose(rows[1])).toContain('advancing server-anchored time, not evidence of a new poll');
+    expect(prose(rows[1])).toContain('anchor to live Pulse server wall time');
     expect(prose(rows[2])).toContain('unknown, not an empty healthy result');
     expect(prose(rows[2])).toContain('does not establish lifecycle or polling recovery');
   });

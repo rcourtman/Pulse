@@ -7,6 +7,7 @@ import { AlertsAPI } from '@/api/alerts';
 import {
   AlertDeadManDestinationSection,
   DEAD_MAN_STATUS_POLL_MS,
+  formatInterruptionDuration,
 } from '../AlertDeadManDestinationSection';
 
 vi.mock('@/api/alerts', () => ({
@@ -57,6 +58,7 @@ describe('AlertDeadManDestinationSection', () => {
     ));
 
     expect(container.textContent).not.toContain('credential-token');
+    expect(container.querySelector('#external-watchdog')).toHaveClass('scroll-mt-24');
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
     expect(input).toHaveAttribute('type', 'password');
     expect(input).toHaveValue('');
@@ -65,6 +67,7 @@ describe('AlertDeadManDestinationSection', () => {
     await waitFor(() => expect(screen.getByText('Heartbeat healthy')).toBeInTheDocument());
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.queryByText('Last ping attempt')).not.toBeInTheDocument();
 
     const removeButton = screen.getByRole('button', { name: 'Remove' });
     expect(removeButton).toHaveClass('min-h-11', 'sm:min-h-0');
@@ -178,15 +181,23 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.queryByText('Not configured')).not.toBeInTheDocument();
   });
 
-  it('keeps the last confirmed stall when a healthy response lacks heartbeat evidence', async () => {
+  it('keeps stall guidance when a healthy response lacks heartbeat evidence', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
     const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
     const base = await readStatus();
+    const stalledAttempt = '2026-08-27T14:00:20+02:00';
+    const recoveredAttempt = '2026-08-27T12:00:28Z';
     readStatus
-      .mockResolvedValueOnce({ ...base, state: 'monitor_stalled', lastError: 'Monitor stopped' })
+      .mockResolvedValueOnce({
+        ...base,
+        state: 'monitor_stalled',
+        lastError: 'Monitor stopped',
+        lastAttemptAt: stalledAttempt,
+      })
       .mockResolvedValueOnce({ ...base, lastSuccessAt: undefined, lastInterruption: undefined })
       .mockResolvedValueOnce({
         ...base,
+        lastAttemptAt: recoveredAttempt,
         lastSuccessAt: '2026-08-27T12:00:29Z',
         lastInterruption: {
           from: '2026-08-27T11:57:00Z',
@@ -203,10 +214,21 @@ describe('AlertDeadManDestinationSection', () => {
       />
     ));
 
+    const guidance = /A stall status does not confirm delivery/;
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Monitoring stalled'));
+    expect(screen.getByText(guidance)).toHaveTextContent(
+      'Check for errors below and verify the failure signal and any notifications at the external watchdog.',
+    );
+    expect(screen.getByText(guidance)).toHaveTextContent(
+      'Last success is the last accepted healthy heartbeat.',
+    );
+    const attempt = () => screen.getByText('Last ping attempt').nextElementSibling;
+    expect(attempt()).toHaveTextContent('2026-08-27 12:00:20 UTC');
+    expect(attempt()).toHaveAttribute('datetime', stalledAttempt);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Status unavailable'));
     expect(screen.getByText('Last known status: Monitoring stalled.')).toBeInTheDocument();
+    expect(screen.getByText(guidance)).toBeInTheDocument();
     expect(screen.getByText('Monitor stopped')).toBeInTheDocument();
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
     expect(screen.getByText('2026-08-27 11:55:00 UTC').parentElement).toHaveTextContent(
@@ -216,15 +238,19 @@ describe('AlertDeadManDestinationSection', () => {
       'Restarted:',
     );
     expect(screen.getByText('Last success').nextElementSibling).toHaveTextContent('30s ago');
+    expect(attempt()).toHaveAttribute('datetime', stalledAttempt);
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
     expect(screen.queryByText('Last known status: Monitoring stalled.')).not.toBeInTheDocument();
+    expect(screen.queryByText(guidance)).not.toBeInTheDocument();
     expect(screen.queryByText('Monitor stopped')).not.toBeInTheDocument();
     expect(screen.queryByText('5 min (unexpected stop)')).not.toBeInTheDocument();
     expect(screen.queryByText('2026-08-27 11:55:00 UTC')).not.toBeInTheDocument();
     expect(screen.getByText('3 min (clean restart)')).toBeInTheDocument();
     expect(screen.getByText('2026-08-27 12:00:15 UTC')).toBeInTheDocument();
+    expect(attempt()).toHaveTextContent('2026-08-27 12:00:28 UTC');
+    expect(attempt()).toHaveAttribute('datetime', recoveredAttempt);
   });
 
   it('distinguishes an unanswered first read from a confirmed unconfigured watchdog', async () => {
@@ -584,5 +610,179 @@ describe('AlertDeadManDestinationSection', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('formats multi-hour and multi-day interruptions readably, renders UTC time titles, sets aria-busy, and rejects Go zero-time', async () => {
+    expect(formatInterruptionDuration(45)).toBe('1 min');
+    expect(formatInterruptionDuration(300)).toBe('5 min');
+    expect(formatInterruptionDuration(7200)).toBe('2h');
+    expect(formatInterruptionDuration(36900)).toBe('10h 15m');
+    expect(formatInterruptionDuration(97200)).toBe('1d 3h');
+    expect(formatInterruptionDuration(172800)).toBe('2d');
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-06T12:30:00Z') });
+    vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValueOnce({
+      configured: true,
+      state: 'healthy',
+      heartbeatIntervalSeconds: 60,
+      recommendedGraceSeconds: 180,
+      lastSuccessAt: '2026-12-06T12:29:30Z',
+      lastMonitoringProgress: '2026-12-06T12:29:50Z',
+      consecutiveFailures: 0,
+      lastInterruption: {
+        from: '2026-12-06T02:00:00Z',
+        to: '2026-12-06T12:15:00Z',
+        durationSeconds: 36900,
+        cleanShutdown: false,
+      },
+    });
+
+    const { container } = render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => '***REDACTED***'}
+        setPingUrl={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+      />
+    ));
+
+    expect(await screen.findByText('10h 15m (unexpected stop)')).toBeInTheDocument();
+    const times = Array.from(container.querySelectorAll('time'));
+    expect(times.some((el) => el.getAttribute('title') === '2026-12-06 12:29:30 UTC')).toBe(true);
+    expect(times.some((el) => el.getAttribute('title') === '2026-12-06 12:29:50 UTC')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false');
+
+    // Go zero-time payload must be rejected as an invalid status read, not treated as a valid timestamp.
+    vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValueOnce({
+      configured: true,
+      state: 'healthy',
+      heartbeatIntervalSeconds: 60,
+      recommendedGraceSeconds: 180,
+      lastSuccessAt: '0001-01-01T00:00:00Z',
+      consecutiveFailures: 0,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
+  });
+
+  it('validates watchdog URLs inline with one-click fixes and restores saved URLs on accidental removal', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const [pingUrl, setPingUrl] = createSignal('***REDACTED***');
+    const [savedConfigured] = createSignal(true);
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={pingUrl}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        savedConfigured={savedConfigured}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+
+    // Accidental removal shows pending-removal notice and lets the user restore the saved URL.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(pingUrl()).toBe('');
+    expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
+      'Saved watchdog URL will be removed when you save changes.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Keep saved URL' }));
+    expect(pingUrl()).toBe('***REDACTED***');
+    expect(screen.queryByTestId('deadman-pending-change')).not.toBeInTheDocument();
+
+    // Entering a /fail endpoint URL shows an inline alert and one-click base URL fix.
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    fireEvent.input(input, {
+      target: { value: 'https://hc-ping.com/11111111-2222-3333-4444-555555555555/fail' },
+    });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Use the base success ping URL without /fail.',
+    );
+    expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
+      'This URL will replace the saved watchdog URL when you save changes.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(pingUrl()).toBe('https://hc-ping.com/11111111-2222-3333-4444-555555555555');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('refreshes status immediately and resets visibility when a save increments statusRefreshVersion', async () => {
+    const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
+    readStatus
+      .mockResolvedValueOnce({
+        configured: false,
+        state: 'disabled',
+        heartbeatIntervalSeconds: 60,
+        recommendedGraceSeconds: 180,
+        consecutiveFailures: 0,
+      })
+      .mockResolvedValueOnce({
+        configured: true,
+        state: 'starting',
+        heartbeatIntervalSeconds: 60,
+        recommendedGraceSeconds: 180,
+        consecutiveFailures: 0,
+      });
+
+    const [pingUrl, setPingUrl] = createSignal('https://hc-ping.com/new-token');
+    const [savedConfigured, setSavedConfigured] = createSignal(false);
+    const [statusRefreshVersion, setStatusRefreshVersion] = createSignal(0);
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={pingUrl}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={vi.fn()}
+        savedConfigured={savedConfigured}
+        statusRefreshVersion={statusRefreshVersion}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not configured'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByLabelText('Healthchecks-compatible success ping URL')).toHaveAttribute(
+      'type',
+      'text',
+    );
+
+    // Simulate save acknowledgement masking the URL and incrementing the refresh trigger.
+    setPingUrl('***REDACTED***');
+    setSavedConfigured(true);
+    setStatusRefreshVersion(1);
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Starting'));
+    expect(readStatus).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Healthchecks-compatible success ping URL')).toHaveAttribute(
+      'type',
+      'password',
+    );
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+  });
+
+  it('explains that /fail also covers overdue undispatched polls behind an older claim', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => '***REDACTED***'}
+        setPingUrl={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    const helpId = input.getAttribute('aria-describedby');
+    expect(helpId).toBeTruthy();
+    const help = document.getElementById(helpId!);
+    expect(help).toHaveTextContent(
+      'if a poll has run more than two minutes past the poll time limit with no other poll finishing since it started, or if due polls wait that long without any worker picking up or returning work (even when another worker still holds an older claim).',
+    );
+    expect(help).toHaveTextContent(
+      'One stuck system does not trigger it while Pulse keeps polling the others.',
+    );
   });
 });

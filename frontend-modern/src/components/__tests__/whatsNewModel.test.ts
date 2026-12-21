@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -8,7 +9,33 @@ import {
   extractWhatsNew,
   extractReleaseVisuals,
   isReleaseVersion,
+  routeActionLabel,
+  sanitizeAppRoute,
 } from '../whatsNewModel';
+
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
+
+it('only links a release visual to Software updates in a build with the page', () => {
+  const visual = [
+    '## See the difference',
+    '### Check for updates',
+    '',
+    '`/software-updates`',
+    '',
+    '![Updates](https://github.com/rcourtman/Pulse/releases/download/v6.11.0/release-note-updates-now.png)',
+  ].join('\n');
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(extractReleaseVisuals(visual, '6.11.0')).toEqual([]);
+  expect(sanitizeAppRoute('/software-updates')).toBeUndefined();
+  expect(routeActionLabel('/software-updates')).toBe('Open in Pulse');
+  available.mockImplementation((feature) => feature === 'softwareUpdates');
+  expect(extractReleaseVisuals(visual, '6.11.0')[0].route).toBe('/software-updates');
+  expect(sanitizeAppRoute('/software-updates?example=1')).toBe('/software-updates');
+  expect(sanitizeAppRoute('/software-updates/other')).toBeUndefined();
+  expect(routeActionLabel('/software-updates')).toBe('Open Software updates');
+  available.mockReset();
+});
 
 describe('extractHighlights', () => {
   it('extracts the Highlights section from a release body', () => {
@@ -292,11 +319,13 @@ describe('post-update release content', () => {
         label: 'Proxmox, PBS and backups',
         body: '- Open Backups to find guests without protection.',
         itemCount: 1,
+        previewTitles: [],
       },
       {
         label: 'Alerts and notifications',
         body: '- Acknowledgements persist after reconnecting.\n- Delivery retries handle longer outages.',
         itemCount: 2,
+        previewTitles: [],
       },
     ]);
     expect(content?.changes).not.toContain('Spot backup gaps.');
@@ -348,12 +377,99 @@ describe('post-update release content', () => {
   it('reads the release tooling before/now Markdown without losing table images', () => {
     expect(extractReleaseVisuals(visual(), 'v6.6.0')).toEqual([
       {
+        id: 'backups',
         title: 'Clearer backup coverage',
         description: 'Find gaps across nodes.',
         before: `${base}release-note-backups-before.png`,
         after: `${base}release-note-backups-now.png`,
       },
     ]);
+  });
+
+  it('extracts optional category section labels and safe in-app routes from visual subsections', () => {
+    const markdown = [
+      '## See the difference',
+      '### Alert filters in Overview',
+      '',
+      '_Alerts and notifications_ · `/alerts`',
+      '',
+      'Filter active alerts by severity or keyword.',
+      '',
+      `![Alert filters](${base}release-note-alert-filters-now.png)`,
+      '',
+      '### Standalone route without section',
+      '',
+      '`/map`',
+      '',
+      'Inspect live host connections.',
+      '',
+      `![Map](${base}release-note-map-now.png)`,
+      '',
+      '### Unsafe route ignored',
+      '',
+      '_Security_ · `//evil.example/phish`',
+      '',
+      'Keeps external links out of navigation.',
+      '',
+      `![Security](${base}release-note-security-now.png)`,
+    ].join('\n');
+    expect(extractReleaseVisuals(markdown, '6.6.0')).toEqual([
+      {
+        id: 'alert-filters',
+        title: 'Alert filters in Overview',
+        section: 'Alerts and notifications',
+        route: '/alerts',
+        description: 'Filter active alerts by severity or keyword.',
+        before: undefined,
+        after: `${base}release-note-alert-filters-now.png`,
+      },
+      {
+        id: 'map',
+        title: 'Standalone route without section',
+        route: '/map',
+        description: 'Inspect live host connections.',
+        before: undefined,
+        after: `${base}release-note-map-now.png`,
+      },
+      {
+        id: 'security',
+        title: 'Unsafe route ignored',
+        section: 'Security',
+        description: 'Keeps external links out of navigation.',
+        before: undefined,
+        after: `${base}release-note-security-now.png`,
+      },
+    ]);
+    expect(sanitizeAppRoute('/proxmox/backups')).toBe('/proxmox/backups');
+    expect(sanitizeAppRoute('/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected')).toBe(
+      '/proxmox/backups/coverage',
+    );
+    expect(sanitizeAppRoute('/standalone/vms')).toBe('/standalone/vms');
+    expect(sanitizeAppRoute('https://evil.example/alerts')).toBeUndefined();
+    expect(sanitizeAppRoute('/not-a-pulse-page')).toBeUndefined();
+    expect(routeActionLabel('/map')).toBe('Open Map');
+    expect(routeActionLabel('/proxmox/backups')).toBe('Open Backups');
+    expect(routeActionLabel('/standalone/vms')).toBe('Open Machines');
+    expect(routeActionLabel('/alerts')).toBe('Open Alerts');
+  });
+
+  it('extracts up to three bold lead preview titles per change group', () => {
+    const markdown = [
+      '## Alerts and notifications',
+      '- **Search and filter active alerts.** Narrow alerts by keyword or severity.',
+      '- **Save Quiet Hours cleanly:** Invalid windows are flagged before saving.',
+      '- **Delivery Activity explains delays.** Filter by outcome.',
+      '- **Fourth change stays out of preview.** Keeps teasers compact.',
+      '## Disks and storage',
+      '- Plain bullet without bold lead.',
+    ].join('\n');
+    const groups = extractWhatsNew(markdown, '6.12.0')?.changeGroups ?? [];
+    expect(groups[0].previewTitles).toEqual([
+      'Search and filter active alerts',
+      'Save Quiet Hours cleanly',
+      'Delivery Activity explains delays',
+    ]);
+    expect(groups[1].previewTitles).toEqual([]);
   });
 
   it('accepts current-only screenshots and releases without screenshots', () => {
@@ -425,6 +541,17 @@ describe('isReleaseVersion', () => {
 describe('authored release notification packets', () => {
   it.each([
     {
+      file: 'RELEASE_NOTES_UNRELEASED.md',
+      version: 'unreleased',
+      changes: ['Package update checks are optional'],
+      breakingChanges: ['off by default'],
+      upgradeNotes: [
+        'Settings > Infrastructure',
+        'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
+        'restart the agent',
+      ],
+    },
+    {
       file: 'RELEASE_NOTES_v6.4.0-rc.1.md',
       version: '6.4.0-rc.1',
       changes: [
@@ -457,12 +584,15 @@ describe('authored release notification packets', () => {
     },
   ])(
     'preserves authored customer information from $file',
-    ({ file, version, changes, upgradeNotes }) => {
+    ({ file, version, changes, upgradeNotes, breakingChanges }) => {
       const notice = readFileSync(path.resolve(process.cwd(), '../docs/releases', file), 'utf8');
       const packet = extractWhatsNew(notice, version);
       expect(packet).not.toBeNull();
       for (const change of changes) {
         expect(packet?.changes?.replace(/\s+/g, ' ')).toContain(change);
+      }
+      for (const warning of breakingChanges ?? []) {
+        expect(packet?.breakingChanges).toContain(warning);
       }
       for (const note of upgradeNotes) {
         expect(packet?.upgradeNotes?.replace(/\s+/g, ' ')).toContain(note);

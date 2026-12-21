@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "1886e09ec7be986712f320ff97d1b81d011ea899",
+  "verified_at": "2026-12-09T15:40:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "fc5da8bf4ff1ebe70c6844a28d7eb375fa1d5b08938716f9606a5e559bfefee8",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "cf2d31b8bb2026c271801084e3a45012a8f2165083683b70f3a7a81fb37a6b45"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light mode docked Networks inspector beside live map canvas (no modal backdrop)",
+    "Desktop light mode single network detail (vmbr0) with status filters and sort",
+    "Desktop light mode Live traffic docked inspector with inline activity bars",
+    "Desktop light mode Published and routed docked inspector",
+    "Desktop dark mode docked Networks inspector",
+    "Mobile 390x844 Networks slide-over drawer with backdrop and zero horizontal overflow"
+  ],
+  "interactions": [
+    "Opened Networks summary tile and verified map canvas resized beside sticky docked panel",
+    "Drilled into single network row (vmbr0) and verified All networks back action and Filter map button",
+    "Entered search text, pressed Escape once to clear search without closing, pressed Escape again to close panel",
+    "Opened Busiest traffic summary tile and 62 exposed summary tile",
+    "Opened Networks on 390x844 mobile viewport and closed via Close button"
+  ]
+}

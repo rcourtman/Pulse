@@ -21,7 +21,7 @@ const PUSH_INTERVAL_PRESET_VALUES = new Set<string>(
   PUSH_INTERVAL_PRESETS.map((item) => item.value),
 );
 
-export interface AvailabilityPushConfigSectionProps {
+interface AvailabilityPushConfigSectionProps {
   activeTargetId: string;
   justCreated: boolean;
   scheduleType: AvailabilityPushScheduleType;

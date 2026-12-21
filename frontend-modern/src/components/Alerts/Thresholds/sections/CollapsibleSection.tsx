@@ -8,6 +8,7 @@
 import { Component, For, Show, createSignal, createEffect, JSX } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
+import { Button } from '@/components/shared/Button';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import {
@@ -15,7 +16,7 @@ import {
   getAlertThresholdsSectionUnsavedChangesTitle,
 } from '@/utils/alertThresholdsSectionPresentation';
 
-export interface CollapsibleSectionProps {
+interface CollapsibleSectionProps {
   /** Unique identifier for the section */
   id: string;
   /** Section title */
@@ -42,6 +43,10 @@ export interface CollapsibleSectionProps {
   defaultsSummary?: string;
   /** Message to show when section is empty */
   emptyMessage?: string;
+  /** Optional recovery action shown below the empty message (e.g., "Reset filters") */
+  emptyAction?: JSX.Element;
+  /** Optional filter-reset handler shown as a "Reset filters" button in the empty state */
+  onClearFilters?: () => void;
   /** Whether to show a visual indicator for global disable state */
   isGloballyDisabled?: boolean;
   /** Whether the section has unsaved changes */
@@ -125,7 +130,7 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
                   </span>
                 </Show>
                 <Show when={props.isGloballyDisabled}>
-                  <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-900/25 dark:text-yellow-400">
+                  <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
                     {getAlertThresholdsSectionDisabledLabel()}
                   </span>
                 </Show>
@@ -196,6 +201,28 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
             <Show when={showEmpty()}>
               <div class="text-center py-8 text-muted">
                 <p>{props.emptyMessage}</p>
+                <Show
+                  when={props.emptyAction}
+                  fallback={
+                    <Show when={props.onClearFilters}>
+                      {(onClearFilters) => (
+                        <div class="mt-3 flex justify-center">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            class="min-h-11 sm:min-h-0"
+                            onClick={onClearFilters()}
+                          >
+                            Reset filters
+                          </Button>
+                        </div>
+                      )}
+                    </Show>
+                  }
+                >
+                  <div class="mt-3 flex justify-center">{props.emptyAction}</div>
+                </Show>
               </div>
             </Show>
             <Show when={!isEmpty() || !props.emptyMessage}>{props.children}</Show>
@@ -208,7 +235,7 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
 
 /**
  * A button for section header actions (e.g., "Edit Defaults") */
-export interface SectionActionButtonProps {
+interface SectionActionButtonProps {
   label: string;
   onClick: () => void;
   icon?: JSX.Element;
@@ -244,7 +271,7 @@ export const SectionActionButton: Component<SectionActionButtonProps> = (props) 
 /**
  * Nested group header within a section (e.g., node name grouping VMs)
  */
-export interface NestedGroupHeaderProps {
+interface NestedGroupHeaderProps {
   title: string;
   subtitle?: string;
   count?: number;

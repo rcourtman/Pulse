@@ -20,6 +20,7 @@ import (
 // provider delivery or power-loss recovery. An interrupted provider send
 // remains at-least-once.
 func TestQueueResolutionSurvivesAbruptProcessExit(t *testing.T) {
+	t.Parallel()
 	const helperEnv = "PULSE_TEST_QUEUE_RESOLUTION_EXIT_DIR"
 	const exitCode = 23
 	const urlEnv = "PULSE_TEST_QUEUE_RESOLUTION_WEBHOOK_URL"

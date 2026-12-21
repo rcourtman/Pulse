@@ -78,6 +78,7 @@ func optionalDenialClient(t *testing.T, kind string, status int) (*optionalDenia
 }
 
 func TestOptionalAPTDenialKeepsBackoffAndEvidence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		for _, prior := range []string{"none", "zero", "seven"} {
 			t.Run(kind+"/"+prior, func(t *testing.T) {
@@ -109,6 +110,7 @@ func TestOptionalAPTDenialKeepsBackoffAndEvidence(t *testing.T) {
 }
 
 func TestOptionalMemoryDenialUsesLongBackoff(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		t.Run(kind, func(t *testing.T) {
 			f, client := optionalDenialClient(t, kind, http.StatusForbidden)
@@ -136,6 +138,7 @@ func TestOptionalMemoryDenialUsesLongBackoff(t *testing.T) {
 }
 
 func TestOptionalDenialCadenceControls(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		t.Run(kind+"/APT502quoting403", func(t *testing.T) {
 			f, client := optionalDenialClient(t, kind, http.StatusBadGateway)

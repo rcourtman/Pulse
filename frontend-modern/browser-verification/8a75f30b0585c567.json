@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "29d3525c3cbae8144818053811aa1dd983b99c27",
+  "verified_at": "2026-12-07T00:00:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx": "3c50c6ca832998ba67cc58e2d526f33026465b65491b1ce7ff044da649acfb06"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/hosts",
+    "/standalone/vms",
+    "/standalone/machines",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (main 29d3525c3c) and after (ObjectDrawerHeader resolving actions via SolidJS children() with single inline link/button support) headless Chromium captures in light and dark themes across desktop (1440x900) and mobile (390x900), 40 pairs / 80 PNGs, 0 console errors, 0 page errors, 0px horizontal overflow.",
+    "Single Open-link drawers (GuestDrawer on /proxmox/overview, NodeDrawer on /proxmox/overview, DockerHostDrawer on /docker/hosts, ResourceDetailDrawer on /standalone/vms): mobile header returns from two-row 80px (openLinkTop 32px, wrapper 346px) to single-row 52px (openLinkTop 4px, wrapper 65.3px) while desktop stays identical at 40px.",
+    "Empty conditional action slots (GuestDrawer, DockerHostDrawer, ResourceDetailDrawer with wrapped long hostname, AvailabilityChecksTable): empty actions wrapper eliminated (actionsWrapperExists true -> false) and mobile wrapped-title header sheds the extra 8px blank row (80px -> 72px).",
+    "Multi-action and action-group drawers on /standalone/machines (kvm-host-01 with View 3 VMs + Remove from Pulse; edge-storage-appliance-02.lab.local with Remove from Pulse): two-row mobile header preserved verbatim (80px and 104px, wrapper 346x44px) and desktop unchanged at 40px.",
+    "Representative matched before/after PNGs directly pixel-inspected in light and dark themes across mobile and desktop."
+  ],
+  "interactions": [
+    "Expanded each target row across /proxmox/overview, /docker/hosts, /standalone/vms, /standalone/machines, and /availability in desktop and mobile viewports (light and dark), measured ObjectDrawerHeader geometry and action positions, captured matched screenshots, and clicked the header title area to verify collapse closes every drawer cleanly."
+  ]
+}

@@ -44,6 +44,7 @@ func mutateFanoutSnapshot(alert *Alert) {
 }
 
 func TestAlertDeliverySubscriberPanicDoesNotDropPeers(t *testing.T) {
+	t.Parallel()
 	for _, async := range []bool{false, true} {
 		t.Run(map[bool]string{false: "sync", true: "async"}[async], func(t *testing.T) {
 			m := fanoutTestManager(t)
@@ -69,6 +70,7 @@ func TestAlertDeliverySubscriberPanicDoesNotDropPeers(t *testing.T) {
 }
 
 func TestAlertSubscribersOwnPrivateSnapshots(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"delivery", "firing-only", "firing-delivery-inactive", "firing-delivery-active"} {
 		for _, async := range []bool{false, true} {
 			t.Run(route+map[bool]string{false: "/sync", true: "/async"}[async], func(t *testing.T) {
@@ -140,6 +142,7 @@ func TestAlertSubscribersOwnPrivateSnapshots(t *testing.T) {
 // encoding or inspecting its own snapshot must not race with those edits.
 // Run with -race.
 func TestAlertSubscriberRetainedSnapshotsAreConcurrent(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"delivery", "firing"} {
 		t.Run(route, func(t *testing.T) {
 			m := fanoutTestManager(t)
@@ -177,6 +180,7 @@ func TestAlertSubscriberRetainedSnapshotsAreConcurrent(t *testing.T) {
 }
 
 func TestAlertSubscriberStopDrainsPastFault(t *testing.T) {
+	t.Parallel()
 	m := fanoutTestManager(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -213,6 +217,7 @@ func TestAlertSubscriberStopDrainsPastFault(t *testing.T) {
 }
 
 func TestCanonicalMetricAlertNotifiesSubscribersWithoutLegacyCallback(t *testing.T) {
+	t.Parallel()
 	m := fanoutTestManager(t)
 	cfg := m.GetConfig()
 	cfg.TimeThresholds = map[string]int{"guest": 0, "all": 0}

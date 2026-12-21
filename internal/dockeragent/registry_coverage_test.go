@@ -45,6 +45,7 @@ func newStringResponse(status int, headers map[string]string, body string) *http
 }
 
 func TestRegistryChecker_CheckImageUpdate_CacheHits(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("cached error", func(t *testing.T) {
@@ -83,6 +84,7 @@ func TestRegistryChecker_CheckImageUpdate_CacheHits(t *testing.T) {
 }
 
 func TestRegistryChecker_CacheError_RateLimitBacksOffLonger(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	checker := NewRegistryChecker(logger)
 
@@ -105,6 +107,7 @@ func TestRegistryChecker_CacheError_RateLimitBacksOffLonger(t *testing.T) {
 }
 
 func TestRegistryChecker_CheckImageUpdate_ProBrokerRegistrySkipped(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	checker := NewRegistryChecker(logger)
 
@@ -118,6 +121,7 @@ func TestRegistryChecker_CheckImageUpdate_ProBrokerRegistrySkipped(t *testing.T)
 }
 
 func TestRegistryChecker_CheckImageUpdate_FetchPaths(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("fetch error caches error", func(t *testing.T) {
@@ -174,6 +178,7 @@ func TestRegistryChecker_CheckImageUpdate_FetchPaths(t *testing.T) {
 }
 
 func TestRegistryChecker_GetCached_ExpiredEntry(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	checker.cache.entries["expired"] = cacheEntry{
 		latestDigest: "sha256:old",
@@ -186,6 +191,7 @@ func TestRegistryChecker_GetCached_ExpiredEntry(t *testing.T) {
 }
 
 func TestRegistryChecker_ForceCheck(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	checker.MarkChecked()
 	checker.cacheDigest("test-key", "sha256:test")
@@ -208,6 +214,7 @@ func TestRegistryChecker_ForceCheck(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_StatusErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		status  int
@@ -271,6 +278,7 @@ func TestRegistryChecker_FetchDigest_StatusErrors(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_RequestError(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
 			Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
@@ -286,6 +294,7 @@ func TestRegistryChecker_FetchDigest_RequestError(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_RequestCreationError(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{httpClient: &http.Client{}}
 
 	_, _, err := checker.fetchDigest(context.Background(), "bad host", "repo", "tag", "", "", "")
@@ -295,6 +304,7 @@ func TestRegistryChecker_FetchDigest_RequestCreationError(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_DigestHeaders(t *testing.T) {
+	t.Parallel()
 	expectedAccept := strings.Join([]string{
 		"application/vnd.docker.distribution.manifest.list.v2+json",
 		"application/vnd.docker.distribution.manifest.v2+json",
@@ -440,6 +450,7 @@ func TestRegistryChecker_FetchDigest_DigestHeaders(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_AuthPaths(t *testing.T) {
+	t.Parallel()
 	t.Run("auth token error", func(t *testing.T) {
 		checker := &RegistryChecker{
 			httpClient: &http.Client{
@@ -493,6 +504,7 @@ func TestRegistryChecker_FetchDigest_AuthPaths(t *testing.T) {
 }
 
 func TestRegistryChecker_GetAuthToken(t *testing.T) {
+	t.Parallel()
 	t.Run("docker hub", func(t *testing.T) {
 		var gotURL string
 		checker := &RegistryChecker{
@@ -552,6 +564,7 @@ func TestRegistryChecker_GetAuthToken(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchAuthToken(t *testing.T) {
+	t.Parallel()
 	t.Run("bad url", func(t *testing.T) {
 		checker := &RegistryChecker{httpClient: &http.Client{}}
 		_, err := checker.fetchAuthToken(context.Background(), "http://bad host")
@@ -660,6 +673,7 @@ func TestRegistryChecker_FetchAuthToken(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_ChallengeNegotiation(t *testing.T) {
+	t.Parallel()
 	// lscr.io-style flow (#1583): anonymous HEAD gets 401 with a Bearer
 	// challenge naming the token endpoint; the checker must negotiate a
 	// token and retry.
@@ -759,6 +773,7 @@ func TestRegistryChecker_FetchDigest_ChallengeNegotiation(t *testing.T) {
 }
 
 func TestParseBearerChallenge(t *testing.T) {
+	t.Parallel()
 	params := parseBearerChallenge(`Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:linuxserver/sonarr:pull"`)
 	if params["realm"] != "https://ghcr.io/token" || params["service"] != "ghcr.io" || params["scope"] != "repository:linuxserver/sonarr:pull" {
 		t.Fatalf("Unexpected params: %#v", params)

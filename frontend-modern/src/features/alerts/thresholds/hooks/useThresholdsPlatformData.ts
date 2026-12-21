@@ -159,25 +159,30 @@ export function useThresholdsPlatformData(inputs: ThresholdsDataInputs) {
     getDefaults: (resource: Resource) => Record<string, number | undefined>,
     getNode: (resource: Resource) => string,
     getInstance: (resource: Resource) => string,
-  ) =>
-    createMemo<TableResource[]>((prev = []) => {
+  ) => {
+    const allItems = createMemo<TableResource[]>((prev = []) => {
+      if (editingId()) return prev;
+      const overridesMap = overridesMapMemo();
+      return source().map((resource) =>
+        toTableResource({
+          resource,
+          type,
+          resourceType,
+          defaults: getDefaults(resource),
+          overridesMap,
+          node: getNode(resource),
+          instance: getInstance(resource),
+        }),
+      );
+    }, []);
+
+    return createMemo<TableResource[]>((prev = []) => {
       if (editingId()) return prev;
       const search = searchLower();
-      const overridesMap = overridesMapMemo();
-      return source()
-        .map((resource) =>
-          toTableResource({
-            resource,
-            type,
-            resourceType,
-            defaults: getDefaults(resource),
-            overridesMap,
-            node: getNode(resource),
-            instance: getInstance(resource),
-          }),
-        )
-        .filter((resource) => searchResource(resource, search));
+      const items = allItems();
+      return search ? items.filter((resource) => searchResource(resource, search)) : items;
     }, []);
+  };
 
   const emptyDefaults = () => ({});
   const trueNASInstance = () => 'TrueNAS';
@@ -185,6 +190,21 @@ export function useThresholdsPlatformData(inputs: ThresholdsDataInputs) {
   const vmwareUsageDefaults = () => ({ usage: vmwareDefaults().usage ?? 85 });
 
   return {
+    platformTotals: {
+      kubernetesClusters: () => kubernetesModel().clusters.length,
+      kubernetesNodes: () => kubernetesModel().nodes.length,
+      kubernetesNamespaces: () => kubernetesModel().namespaces.length,
+      kubernetesDeployments: () => kubernetesModel().deployments.length,
+      kubernetesPods: () => kubernetesModel().pods.length,
+      trueNASSystems: () => trueNASModel().systems.length,
+      trueNASPools: () => trueNASModel().pools.length,
+      trueNASDatasets: () => trueNASModel().datasets.length,
+      trueNASDisks: () => trueNASModel().disks.length,
+      vmwareHosts: () => vmwareModel().hosts.length,
+      vmwareVMs: () => vmwareModel().vms.length,
+      vmwareDatastores: () => vmwareModel().datastores.length,
+      vmwareNetworks: () => vmwareModel().networks.length,
+    },
     kubernetesClustersWithOverrides: createPlatformList(
       () => kubernetesModel().clusters,
       'kubernetesCluster',

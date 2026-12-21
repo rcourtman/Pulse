@@ -60,7 +60,7 @@ export interface AICostTargetPresentationInput {
   target_id?: string | null;
 }
 
-export interface AICostTargetPresentation {
+interface AICostTargetPresentation {
   label: string;
   detail?: string;
   rawLabel: string;

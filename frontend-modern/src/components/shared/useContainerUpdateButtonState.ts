@@ -1,3 +1,4 @@
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { createMemo, createSignal } from 'solid-js';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import {
@@ -9,20 +10,23 @@ import {
   updateStates,
 } from '@/stores/containerUpdates';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
 import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores/systemSettings';
 import { getActionReadinessRefusal } from '@/utils/actionReadiness';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 import type { EnableRemoteCommandsTarget } from './hostCommandAccessContext';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getUpdateButtonLabel,
   getUpdateButtonTooltip,
   getUpdatePlanErrorMessage,
   getUpdateUnavailableExplanation,
   hasContainerUpdate,
+  hasContainerUpdateCheckedTime,
   hasContainerUpdateCurrent,
   hasContainerUpdateError,
   isContainerUpdateUncheckable,
+  isCommandChannelOfflineUpdateRefusal,
   isHostCommandsDisabledUpdateRefusal,
   type UpdateButtonProps,
   type UpdateState,
@@ -36,13 +40,17 @@ const newUpdateRequestId = (): string =>
 const ACTION_TERMINAL_STATES = ['completed', 'failed', 'rejected', 'expired'];
 
 export function useContainerUpdateButtonState(props: UpdateButtonProps) {
+  type Group = NonNullable<UpdateButtonProps['networkUpdate']>;
+  const group = () => (isFeatureAvailable('dockerNetworkUpdate') ? props.networkUpdate : undefined);
+  const [reviewGroup, setReviewGroup] = createSignal<Group>();
   const [localState, setLocalState] = createSignal<'idle' | 'planning'>('idle');
   const [errorMessage, setErrorMessage] = createSignal('');
   const [reviewDetail, setReviewDetail] = createSignal<ActionDetailResponse | null>(null);
   const [enableCommandsOpen, setEnableCommandsOpen] = createSignal(false);
 
   const settingsLoaded = () => areSystemSettingsLoaded();
-  const shouldHideButton = () => shouldHideDockerUpdateActions();
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+  const shouldHideButton = () => shouldHideDockerUpdateActions() || isReadOnly();
 
   const storeState = createMemo(() => {
     updateStates();
@@ -72,6 +80,19 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     return local === 'planning' ? 'updating' : local;
   };
 
+  // Subscribe to the shared relative-time clock only while an active tooltip
+  // renders a ticking elapsed duration or cached check age.
+  const needsLiveClock = createMemo(
+    () =>
+      currentState() === 'updating' ||
+      (currentState() === 'idle' &&
+        hasContainerUpdate(props.updateStatus) &&
+        hasContainerUpdateCheckedTime(props.updateStatus)),
+  );
+  const readNow = createMemo<() => number | undefined>(() =>
+    needsLiveClock() ? useRelativeTimeNow() : () => undefined,
+  );
+
   const hasUpdate = () =>
     hasContainerUpdate(props.updateStatus) ||
     hasContainerUpdateError(props.updateStatus) ||
@@ -87,6 +108,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   // own presentation.
   const updateUnavailableReason = (): string | undefined => {
     if (currentState() !== 'idle') return undefined;
+    if (props.networkUpdate && !group()) return 'This update is unavailable in this build.';
     return (
       getActionReadinessRefusal(props.actionReadiness, 'update') ??
       (hasContainerUpdate(props.updateStatus) ? props.updateNotOfferedReason : undefined)
@@ -107,10 +129,15 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       reasonCode: updateUnavailableReasonCode(),
       hostCommandsEnabled: effectiveHostCommandsEnabled(),
     });
+  const isCommandChannelOffline = () =>
+    isUpdateUnavailable() &&
+    isCommandChannelOfflineUpdateRefusal({
+      reasonCode: updateUnavailableReasonCode(),
+      hostCommandsEnabled: effectiveHostCommandsEnabled(),
+    });
+  // POST /api/agent-install-command requires RequireOrgAdmin + settings:write.
   const canEnableRemoteCommands = () =>
-    isHostCommandsDisabled() &&
-    !presentationPolicyIsReadOnly() &&
-    sessionCanReadInfrastructureSettings();
+    isHostCommandsDisabled() && !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
   const hostCommandTarget = createMemo<EnableRemoteCommandsTarget | null>(() => {
     if (!enableCommandsOpen()) return null;
     const base = props.hostCommandAccess;
@@ -144,6 +171,8 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     isUpdateUnavailable();
   const buttonTooltip = () => {
     if (!settingsLoaded()) return 'Loading settings...';
+    if (group() && currentState() === 'idle' && !isUpdateUnavailable())
+      return 'Update together. Review the VPN and its clients.';
     const refusal = updateUnavailableReason();
     if (refusal) return `Update unavailable: ${refusal}`;
     const state = currentState();
@@ -152,17 +181,28 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       updateStatus: props.updateStatus,
       storeState: storeState(),
       errorMessage: errorMessage(),
+      now: readNow()(),
     });
     return (state === 'queued' || state === 'inconclusive') && errorMessage()
       ? `${errorMessage()} ${tooltip}`
       : tooltip;
   };
-  const buttonLabel = () => getUpdateButtonLabel(currentState(), settingsLoaded());
+  const buttonLabel = () =>
+    group() && currentState() === 'idle'
+      ? `Update ${group()?.members.length}`
+      : getUpdateButtonLabel(currentState(), settingsLoaded());
 
   // Updates run as audited actions: the update click plans an action for
   // the container's update capability and opens the review dialog, which owns
   // approval and execution. The legacy direct-update endpoint is retired.
-  const planUpdateReview = async () => {
+  const planUpdateReview = async (review?: Group, clients: string[] = []) => {
+    if (
+      (props.networkUpdate && (!review || review.revision !== group()?.revision)) ||
+      (review && !group())
+    )
+      return;
+    if (review && (isButtonDisabled() || shouldHideButton())) return;
+    if (isReadOnly()) return;
     const resourceId = (props.resourceId ?? '').trim();
     if (!resourceId) {
       const message = 'Container update action is unavailable for this row.';
@@ -176,31 +216,54 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
         requestId: newUpdateRequestId(),
         resourceId,
         capabilityName: 'update',
-        params: props.composeUpdate
+        params: review
           ? {
-              composeRuntime: props.agentId,
-              composeProject: props.composeUpdate.project,
-              composeService: props.composeUpdate.service,
-              sourceHash: props.composeUpdate.sourceHash,
-              afterImage: props.composeUpdate.afterImage,
+              networkRevision: review.revision,
+              networkMembers: review.members.map(({ name, running, image, imageId, target }) => ({
+                name,
+                running,
+                image,
+                imageId,
+                target: target ?? '',
+              })),
+              ...(clients.length ? { upgradeClients: clients.join(',') } : {}),
             }
-          : {},
-        reason: props.composeUpdate
-          ? `Review the ${props.composeUpdate.mode === 'git' ? 'Git proposal' : 'local Compose change'} for ${props.composeUpdate.project}/${props.composeUpdate.service}.`
-          : `Update container ${props.containerName} to its latest image.`,
+          : props.composeUpdate
+            ? {
+                composeRuntime: props.agentId,
+                composeProject: props.composeUpdate.project,
+                composeService: props.composeUpdate.service,
+                sourceHash: props.composeUpdate.sourceHash,
+                afterImage: props.composeUpdate.afterImage,
+              }
+            : {},
+        reason: review
+          ? `Update ${props.containerName} and reconnect all reviewed VPN clients. Clients that were stopped will stay stopped.`
+          : props.composeUpdate
+            ? `Review the ${props.composeUpdate.mode === 'git' ? 'Git proposal' : 'local Compose change'} for ${props.composeUpdate.project}/${props.composeUpdate.service}.`
+            : `Update container ${props.containerName} to its latest image.`,
         requestedBy: 'ui:container-update',
       });
       if (!plan.allowed) {
         throw new Error(plan.message || 'Pulse refused the update plan.');
       }
-      setReviewDetail(await ResourceActionsAPI.getAction(plan.actionId));
+      const detail = await ResourceActionsAPI.getAction(plan.actionId);
+      setReviewGroup(undefined);
+      setReviewDetail(detail);
       setLocalState('idle');
     } catch (error) {
       const message = getUpdatePlanErrorMessage(error);
       setErrorMessage(message);
       setLocalState('idle');
-      markContainerUpdateError(props.agentId, props.containerId, message);
+      if (!review) markContainerUpdateError(props.agentId, props.containerId, message);
     }
+  };
+
+  const openReview = () => {
+    const current = group();
+    if (!current) return planUpdateReview();
+    setErrorMessage('');
+    setReviewGroup({ revision: current.revision, members: current.members.map((m) => ({ ...m })) });
   };
 
   // One click plans the governed action and opens the review dialog; the
@@ -227,7 +290,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     if (isUpdateUnavailable()) return;
 
     if (state === 'idle') {
-      await planUpdateReview();
+      await openReview();
     }
   };
 
@@ -245,14 +308,33 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     }
     if (!ACTION_TERMINAL_STATES.includes(state)) return;
     if (state === 'completed') {
+      const verification = detail.audit.result?.actionResultV2?.verification;
+      if (verification?.status === 'inconclusive') {
+        markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
+        props.onUpdateTriggered?.();
+        return;
+      }
+      if (verification?.status === 'contradicted') {
+        const message =
+          verification.summary?.trim() ||
+          'The update ran, but verification failed. Open Actions for details.';
+        setErrorMessage(message);
+        markContainerUpdateError(props.agentId, props.containerId, message);
+        props.onUpdateTriggered?.();
+        return;
+      }
       markContainerUpdateSuccess(props.agentId, props.containerId);
       props.onUpdateTriggered?.();
     } else if (state === 'failed') {
-      if (detail.audit.result?.actionResultV2?.execution.reasonCode === 'operator_force_failed') {
+      const truth = detail.audit.result?.actionResultV2;
+      if (truth?.execution.reasonCode === 'operator_force_failed') {
         markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
         return;
       }
-      const message = 'The update action failed. Open Actions for the audit trail.';
+      const message =
+        truth?.execution.summary?.trim() ||
+        truth?.compensation.summary?.trim() ||
+        'The update action failed. Open Actions for the audit trail.';
       setErrorMessage(message);
       markContainerUpdateError(props.agentId, props.containerId, message);
     }
@@ -262,8 +344,20 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     buttonLabel,
     buttonTooltip,
     canEnableRemoteCommands,
-    continueAfterEnableCommands: () => void planUpdateReview(),
+    continueAfterEnableCommands: () => void openReview(),
+    group,
+    reviewGroup,
+    closeGroup: () => setReviewGroup(undefined),
+    groupError: errorMessage,
+    planGroup: (clients: string[]) => {
+      const snapshot = reviewGroup();
+      if (snapshot) {
+        setErrorMessage('');
+        void planUpdateReview(snapshot, clients);
+      }
+    },
     currentState,
+    effectiveHostName,
     effectiveHostCommandsEnabled,
     enableCommandsOpen,
     handleClick,
@@ -272,6 +366,9 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     hasUpdate,
     hostCommandTarget,
     isButtonDisabled,
+    isCommandChannelOffline,
+    isSharedNetwork: () => updateUnavailableReasonCode() === 'docker_network_shared',
+    isReadOnly,
     isUpdateUnavailable,
     reviewDetail,
     setEnableCommandsOpen,

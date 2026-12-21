@@ -54,6 +54,7 @@ func readPidFile(t *testing.T, path string) int {
 // lxc-attach → docker) survived the timeout and accumulated forever, and
 // cmd.Wait() blocked on the stdout pipe the orphans kept open.
 func TestCommandClient_executeCommand_TimeoutKillsProcessGroup(t *testing.T) {
+	t.Parallel()
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 
 	c := &CommandClient{}
@@ -112,6 +113,7 @@ func TestCommandClient_executeCommand_WaitDelayUnblocksInheritedPipes(t *testing
 // (regression for the minipc incident, where the agent kept probes running
 // for 5+ minutes after the server had abandoned them).
 func TestCommandClient_executeCommand_CancelKillsProcessGroup(t *testing.T) {
+	t.Parallel()
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 
 	c := &CommandClient{logger: zerolog.Nop()}

@@ -92,30 +92,31 @@ type TopologyNetwork struct {
 // TopologyNode is one infrastructure, workload, storage, availability, ingress,
 // or unmonitored gateway node in the topology graph.
 type TopologyNode struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Type           string   `json:"type"`
-	Platform       string   `json:"platform"`
-	Technology     string   `json:"technology,omitempty"`
-	Status         string   `json:"status"`
-	ClusterID      string   `json:"clusterId,omitempty"`
-	ClusterName    string   `json:"clusterName,omitempty"`
-	ParentID       string   `json:"parentId,omitempty"`
-	ParentName     string   `json:"parentName,omitempty"`
-	Addresses      []string `json:"addresses,omitempty"`
-	DefaultGateway string   `json:"defaultGateway,omitempty"`
-	DNSServers     []string `json:"dnsServers,omitempty"`
-	Networks       []string `json:"networks,omitempty"`
-	PublishedPorts []string `json:"publishedPorts,omitempty"`
-	ExposedHosts   []string `json:"exposedHosts,omitempty"`
-	Accelerators   []string `json:"accelerators,omitempty"`
-	ComposeProject string   `json:"composeProject,omitempty"`
-	Namespace      string   `json:"namespace,omitempty"`
-	Unmonitored    bool     `json:"unmonitored,omitempty"`
-	CPUPercent     *float64 `json:"cpuPercent,omitempty"`
-	MemoryPercent  *float64 `json:"memoryPercent,omitempty"`
-	LinkSpeedMbps  int64    `json:"linkSpeedMbps,omitempty"`
-	LinkDownCount  int      `json:"linkDownCount,omitempty"`
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	Type           string          `json:"type"`
+	Platform       string          `json:"platform"`
+	Technology     string          `json:"technology,omitempty"`
+	Status         string          `json:"status"`
+	Health         *ResourceHealth `json:"health,omitempty"`
+	ClusterID      string          `json:"clusterId,omitempty"`
+	ClusterName    string          `json:"clusterName,omitempty"`
+	ParentID       string          `json:"parentId,omitempty"`
+	ParentName     string          `json:"parentName,omitempty"`
+	Addresses      []string        `json:"addresses,omitempty"`
+	DefaultGateway string          `json:"defaultGateway,omitempty"`
+	DNSServers     []string        `json:"dnsServers,omitempty"`
+	Networks       []string        `json:"networks,omitempty"`
+	PublishedPorts []string        `json:"publishedPorts,omitempty"`
+	ExposedHosts   []string        `json:"exposedHosts,omitempty"`
+	Accelerators   []string        `json:"accelerators,omitempty"`
+	ComposeProject string          `json:"composeProject,omitempty"`
+	Namespace      string          `json:"namespace,omitempty"`
+	Unmonitored    bool            `json:"unmonitored,omitempty"`
+	CPUPercent     *float64        `json:"cpuPercent,omitempty"`
+	MemoryPercent  *float64        `json:"memoryPercent,omitempty"`
+	LinkSpeedMbps  int64           `json:"linkSpeedMbps,omitempty"`
+	LinkDownCount  int             `json:"linkDownCount,omitempty"`
 }
 
 // TopologyEdge is one relationship between two topology nodes, with explicit
@@ -205,7 +206,7 @@ var (
 	}
 	knownPlatforms = map[string]bool{
 		"proxmox": true, "docker": true, "kubernetes": true, "truenas": true,
-		"vmware": true, "pbs": true, "pmg": true, "host": true,
+		"vmware": true, "unraid": true, "pbs": true, "pmg": true, "host": true,
 		"availability": true, "network": true, "unknown": true,
 	}
 	knownPortProtocols = map[string]bool{
@@ -288,7 +289,7 @@ func BuildTopology(resources []Resource, opts TopologyOptions) (TopologySnapshot
 	// Build gateways early so an explicit focus on an unmonitored gateway:<ip>
 	// can still resolve, while failing fast on unknown focus IDs before doing
 	// storage, Docker, and Kubernetes joins.
-	focusID := CanonicalResourceID(opts.ResourceID)
+	focusID := b.resolveNodeID(CanonicalResourceID(opts.ResourceID))
 	if focusID != "" && !strings.HasPrefix(focusID, "gateway:") {
 		if _, ok := b.nodes[focusID]; !ok {
 			return TopologySnapshot{
@@ -341,24 +342,32 @@ type dockerLANNetworkInfo struct {
 }
 
 type topologyBuilder struct {
-	raw                  []Resource
-	byID                 map[string]Resource
-	nodes                map[string]*TopologyNode
-	nodeNetworks         map[string]map[string]struct{}
-	nodeIfaceNets        map[string]map[string]struct{}
-	nodeIPNets           map[string]map[string]struct{}
-	edges                map[string]*TopologyEdge
-	edgeDetails          map[string]map[string]struct{}
-	networks             map[string]*TopologyNetwork
-	networkMembers       map[string]map[string]struct{}
-	netNodeSpeed         map[string]int64
-	netNodeDownIfaces    map[string]map[string]struct{}
-	exposed              []TopologyExposure
-	exposedSet           map[string]struct{}
-	hostByScopedKey      map[string]map[string]struct{}
-	hostByName           map[string]map[string]struct{}
-	resolvedCheckSources map[string]bool
-	dockerLANByHostName  map[string]dockerLANNetworkInfo
+	raw                     []Resource
+	byID                    map[string]Resource
+	nodes                   map[string]*TopologyNode
+	nodeNetworks            map[string]map[string]struct{}
+	nodeIfaceNets           map[string]map[string]struct{}
+	nodeIPNets              map[string]map[string]struct{}
+	edges                   map[string]*TopologyEdge
+	edgeDetails             map[string]map[string]struct{}
+	networks                map[string]*TopologyNetwork
+	networkMembers          map[string]map[string]struct{}
+	netNodeSpeed            map[string]int64
+	netNodeDownIfaces       map[string]map[string]struct{}
+	exposed                 []TopologyExposure
+	exposedSet              map[string]struct{}
+	hostByScopedKey         map[string]map[string]struct{}
+	hostByName              map[string]map[string]struct{}
+	resolvedCheckSources    map[string]bool
+	dockerLANByHostName     map[string]dockerLANNetworkInfo
+	foldedDockerHostToGuest map[string]string
+}
+
+func (b *topologyBuilder) resolveNodeID(id string) string {
+	if guestID, ok := b.foldedDockerHostToGuest[id]; ok {
+		return guestID
+	}
+	return id
 }
 
 func newTopologyBuilder(resources []Resource) *topologyBuilder {
@@ -376,25 +385,62 @@ func newTopologyBuilder(resources []Resource) *topologyBuilder {
 	sort.Slice(sorted, func(i, j int) bool {
 		return sorted[i].ID < sorted[j].ID
 	})
+	// Deduplicate synthetic Proxmox LXC Docker hosts (`proxmox-lxc-docker:<sourceId>`)
+	// onto their enclosing Proxmox guest, matching the frontend map model.
+	guestBySourceID := make(map[string]string)
+	for _, r := range sorted {
+		rt := CanonicalResourceType(r.Type)
+		if (rt != ResourceTypeVM && rt != ResourceTypeSystemContainer) || r.Proxmox == nil {
+			continue
+		}
+		src := strings.TrimSpace(r.Proxmox.SourceID)
+		if src == "" {
+			continue
+		}
+		if prev, exists := guestBySourceID[src]; exists && prev != r.ID {
+			guestBySourceID[src] = ""
+		} else {
+			guestBySourceID[src] = r.ID
+		}
+	}
+	foldedDockerHostToGuest := make(map[string]string)
+	for _, r := range sorted {
+		if r.Docker == nil {
+			continue
+		}
+		rawType := strings.TrimSpace(string(r.Type))
+		if rawType != "docker-host" && CanonicalResourceType(r.Type) != ResourceTypeAgent {
+			continue
+		}
+		hostSrc := strings.TrimSpace(r.Docker.HostSourceID)
+		if !strings.HasPrefix(hostSrc, proxmoxLXCDockerHostSourcePrefix) {
+			continue
+		}
+		sourceID := strings.TrimPrefix(hostSrc, proxmoxLXCDockerHostSourcePrefix)
+		if guestID := guestBySourceID[sourceID]; guestID != "" && guestID != r.ID {
+			foldedDockerHostToGuest[r.ID] = guestID
+		}
+	}
 	return &topologyBuilder{
-		raw:                  sorted,
-		byID:                 byID,
-		nodes:                make(map[string]*TopologyNode, len(sorted)),
-		nodeNetworks:         make(map[string]map[string]struct{}, len(sorted)),
-		nodeIfaceNets:        make(map[string]map[string]struct{}),
-		nodeIPNets:           make(map[string]map[string]struct{}),
-		edges:                make(map[string]*TopologyEdge),
-		edgeDetails:          make(map[string]map[string]struct{}),
-		networks:             make(map[string]*TopologyNetwork),
-		networkMembers:       make(map[string]map[string]struct{}),
-		netNodeSpeed:         make(map[string]int64),
-		netNodeDownIfaces:    make(map[string]map[string]struct{}),
-		exposed:              make([]TopologyExposure, 0),
-		exposedSet:           make(map[string]struct{}),
-		hostByScopedKey:      make(map[string]map[string]struct{}),
-		hostByName:           make(map[string]map[string]struct{}),
-		resolvedCheckSources: make(map[string]bool),
-		dockerLANByHostName:  make(map[string]dockerLANNetworkInfo),
+		raw:                     sorted,
+		byID:                    byID,
+		nodes:                   make(map[string]*TopologyNode, len(sorted)),
+		nodeNetworks:            make(map[string]map[string]struct{}, len(sorted)),
+		nodeIfaceNets:           make(map[string]map[string]struct{}),
+		nodeIPNets:              make(map[string]map[string]struct{}),
+		edges:                   make(map[string]*TopologyEdge),
+		edgeDetails:             make(map[string]map[string]struct{}),
+		networks:                make(map[string]*TopologyNetwork),
+		networkMembers:          make(map[string]map[string]struct{}),
+		netNodeSpeed:            make(map[string]int64),
+		netNodeDownIfaces:       make(map[string]map[string]struct{}),
+		exposed:                 make([]TopologyExposure, 0),
+		exposedSet:              make(map[string]struct{}),
+		hostByScopedKey:         make(map[string]map[string]struct{}),
+		hostByName:              make(map[string]map[string]struct{}),
+		resolvedCheckSources:    make(map[string]bool),
+		dockerLANByHostName:     make(map[string]dockerLANNetworkInfo),
+		foldedDockerHostToGuest: foldedDockerHostToGuest,
 	}
 }
 
@@ -450,6 +496,9 @@ func (b *topologyBuilder) buildNodes() {
 		if !topologyIncludesResource(r) {
 			continue
 		}
+		if _, folded := b.foldedDockerHostToGuest[r.ID]; folded {
+			continue
+		}
 
 		node := &TopologyNode{
 			ID:           r.ID,
@@ -458,13 +507,14 @@ func (b *topologyBuilder) buildNodes() {
 			Platform:     topologyPlatform(r),
 			Technology:   strings.TrimSpace(r.Technology),
 			Status:       strings.TrimSpace(string(r.Status)),
+			Health:       cloneResourceHealth(r.Health),
 			Accelerators: extractAccelerators(r),
 		}
 		if node.Status == "" {
 			node.Status = string(StatusUnknown)
 		}
 		if r.ParentID != nil {
-			parentID := CanonicalResourceID(*r.ParentID)
+			parentID := b.resolveNodeID(CanonicalResourceID(*r.ParentID))
 			if parentID != "" && parentID != r.ID {
 				node.ParentID = parentID
 				if parent, ok := b.byID[parentID]; ok {
@@ -473,6 +523,8 @@ func (b *topologyBuilder) buildNodes() {
 					node.ParentName = strings.TrimSpace(r.ParentName)
 				}
 			}
+		} else if parentName := strings.TrimSpace(r.ParentName); parentName != "" {
+			node.ParentName = parentName
 		}
 		if r.Proxmox != nil {
 			node.ClusterID = strings.TrimSpace(r.Proxmox.ClusterID)
@@ -1033,8 +1085,8 @@ func (b *topologyBuilder) buildParentAndStoredRelationships() {
 			if !rel.Active {
 				continue
 			}
-			srcID := CanonicalResourceID(rel.SourceID)
-			dstID := CanonicalResourceID(rel.TargetID)
+			srcID := b.resolveNodeID(CanonicalResourceID(rel.SourceID))
+			dstID := b.resolveNodeID(CanonicalResourceID(rel.TargetID))
 			if srcID == "" || dstID == "" || srcID == dstID {
 				continue
 			}
@@ -3182,12 +3234,19 @@ func anonymizeTopologySnapshot(snap TopologySnapshot) TopologySnapshot {
 		n.ID = nodeIDMap[origID]
 		n.Name = nodeNameMap[origID]
 		if n.ParentID != "" {
-			if mapped, ok := nodeIDMap[n.ParentID]; ok {
+			origParent := n.ParentID
+			if mapped, ok := nodeIDMap[origParent]; ok {
 				n.ParentID = mapped
+				n.ParentName = nodeNameMap[origParent]
 			} else {
 				n.ParentID = ""
 				n.ParentName = ""
 			}
+		} else {
+			n.ParentName = ""
+		}
+		if n.Health != nil {
+			n.Health = sanitizeAnonymizedHealth(n.Health)
 		}
 		if n.ClusterID != "" {
 			n.ClusterID = anonCluster(n.ClusterID)
@@ -3382,13 +3441,6 @@ func anonymizeAcceleratorToken(raw string) string {
 	}
 }
 
-func proxmoxScopeKey(r Resource) string {
-	if scopes := proxmoxScopes(r); len(scopes) > 0 {
-		return scopes[0]
-	}
-	return ""
-}
-
 func proxmoxScopes(r Resource) []string {
 	if r.Proxmox == nil {
 		return nil
@@ -3404,7 +3456,11 @@ func proxmoxScopes(r Resource) []string {
 }
 
 func isPBSDatastore(r Resource) bool {
-	return r.Storage != nil && strings.EqualFold(strings.TrimSpace(r.Storage.Type), "pbs")
+	if r.Storage == nil {
+		return false
+	}
+	storageType := strings.TrimSpace(r.Storage.Type)
+	return strings.EqualFold(storageType, "pbs") || strings.EqualFold(storageType, "pbs-datastore")
 }
 
 func isInferredAvailabilityCorrelation(rel ResourceRelationship) bool {
@@ -3534,6 +3590,11 @@ func topologyPlatform(r Resource) string {
 	if r.Kubernetes != nil {
 		return "kubernetes"
 	}
+	if r.Agent != nil && (strings.EqualFold(strings.TrimSpace(r.Agent.HostProfile), "unraid") ||
+		r.Agent.Unraid != nil ||
+		strings.Contains(strings.ToLower(r.Agent.OSName), "unraid")) {
+		return "unraid"
+	}
 	if r.Docker != nil {
 		return "docker"
 	}
@@ -3553,6 +3614,40 @@ func topologyPlatform(r Resource) string {
 		return tech
 	}
 	return "unknown"
+}
+
+func cloneResourceHealth(in *ResourceHealth) *ResourceHealth {
+	if in == nil {
+		return nil
+	}
+	out := &ResourceHealth{
+		Verdict: in.Verdict,
+	}
+	if len(in.Reasons) > 0 {
+		out.Reasons = append([]ResourceHealthReason(nil), in.Reasons...)
+	}
+	return out
+}
+
+func sanitizeAnonymizedHealth(in *ResourceHealth) *ResourceHealth {
+	if in == nil {
+		return nil
+	}
+	out := &ResourceHealth{
+		Verdict: in.Verdict,
+	}
+	if len(in.Reasons) > 0 {
+		out.Reasons = make([]ResourceHealthReason, 0, len(in.Reasons))
+		for _, reason := range in.Reasons {
+			code := strings.TrimSpace(reason.Code)
+			if code == "" {
+				continue
+			}
+			// Keep only bounded safe reason codes under anonymize; strip free-form details.
+			out.Reasons = append(out.Reasons, ResourceHealthReason{Code: code})
+		}
+	}
+	return out
 }
 
 func isHostNodeType(t string) bool {
@@ -3731,6 +3826,16 @@ func extractPublishedPorts(r Resource) []string {
 					out = appendUnique(out, fmt.Sprintf("%d/%s", p.PublicPort, proto))
 				} else {
 					out = appendUnique(out, strconv.Itoa(p.PublicPort))
+				}
+			}
+		}
+		for _, ep := range r.Docker.EndpointPorts {
+			if ep.PublishedPort > 0 {
+				proto := strings.ToLower(strings.TrimSpace(ep.Protocol))
+				if proto != "" && proto != "tcp" {
+					out = appendUnique(out, fmt.Sprintf("%d/%s", ep.PublishedPort, proto))
+				} else {
+					out = appendUnique(out, strconv.FormatUint(uint64(ep.PublishedPort), 10))
 				}
 			}
 		}

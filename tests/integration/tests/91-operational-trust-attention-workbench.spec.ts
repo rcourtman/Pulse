@@ -858,10 +858,10 @@ test("makes active operational work primary and preserves the evidence boundary"
     new RegExp(`attention=${encodeURIComponent(attentionID)}`),
   );
 
-  await expect(detailPanel.getByText("Decision 1 of 2")).toBeVisible();
+  await expect(detailPanel.getByText("Issue 1 of 2", { exact: true })).toBeVisible();
   await detailPanel.getByRole("button", { name: "Mark reviewed" }).click();
   await expect(queue.getByRole("status")).toContainText(
-    "Marked reviewed. 1 decision remains.",
+    "Marked reviewed. 1 issue remains.",
   );
   await expect(
     queue.getByRole("complementary", {
@@ -917,7 +917,7 @@ test("puts the selected detail in view on a phone without page overflow", async 
     name: "Back to list of Patrol attention",
   });
   await expect(backToList).toBeVisible();
-  await expect(detailPanel.getByText("Decision 1 of 2")).toBeVisible();
+  await expect(detailPanel.getByText("Issue 1 of 2", { exact: true })).toBeVisible();
   const mobileReviewNavigation = detailPanel.locator(
     '[aria-label="Review queue navigation"]',
   );
@@ -956,12 +956,11 @@ test("shows calm only with current coverage and never converts failure into heal
   const fixture = await mockAttention(page, "calm");
   await page.goto("/patrol", { waitUntil: "domcontentloaded" });
 
-  await expect(page.getByText("Nothing needs you right now")).toBeVisible();
-  await expect(
-    page.getByText("The current operational evaluation has no active items.", {
-      exact: false,
-    }),
-  ).toBeVisible();
+  const calm = page.getByRole("heading", { name: "Nothing needs you right now" });
+  const noIssues = page.getByText(/^No active issues found\./);
+  await expect(calm).toBeVisible();
+  await expect(noIssues).toBeVisible();
+  await expect(noIssues).toContainText(/Checked .+\.$/);
 
   fixture.setMode("failed");
   await page.getByRole("button", { name: "Refresh Patrol attention" }).click();
@@ -972,7 +971,8 @@ test("shows calm only with current coverage and never converts failure into heal
       "Pulse has not inferred a calm or healthy state from this failure.",
     ),
   ).toBeVisible();
-  await expect(page.getByText("Nothing needs your attention")).toHaveCount(0);
+  await expect(calm).toHaveCount(0);
+  await expect(noIssues).toHaveCount(0);
 });
 
 type GovernedActionVerification = "confirmed" | "contradicted";

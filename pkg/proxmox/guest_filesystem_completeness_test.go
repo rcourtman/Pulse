@@ -16,6 +16,7 @@ import (
 // completeness failure visible through both ordinary client paths. This is a
 // completed synthetic QGA reply, not a native freeze/recovery experiment.
 func TestVMFilesystemIncompleteInventoryKeepsPeersAndSingleAttempt(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"single", "cluster"} {
 		for name, bad := range map[string]string{
 			"missing-used":   `{"mountpoint":"/data","type":"ext4","total-bytes":9000}`,

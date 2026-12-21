@@ -18,7 +18,7 @@ import {
   isAIProviderConfigured,
 } from '@/components/Settings/aiSettingsModel';
 
-export interface AIProviderConfigurationSectionProps {
+interface AIProviderConfigurationSectionProps {
   settings: Accessor<AISettingsType | null>;
   form: AIProviderCredentialsFormState;
   setForm: SetStoreFunction<AIProviderCredentialsFormState>;

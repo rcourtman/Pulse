@@ -1,4 +1,17 @@
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getPlatformResourceStaleNotice,
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  compareStaleSourceItems,
+  getSourceLastReadingMs,
+  parseStaleReportedAgeMs,
+  pickLongerReportedAge,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
@@ -30,7 +43,7 @@ const DOCKER_CONFIG_TYPES = new Set<ResourceType>(['docker-config']);
 export type DockerPageTabId =
   'overview' | 'applications' | 'images' | 'storage' | 'networks' | 'swarm';
 
-export type DockerTabSpec = {
+type DockerTabSpec = {
   id: DockerPageTabId;
   label: string;
   path: string;
@@ -124,7 +137,7 @@ export const dockerContainerRunState = (resource: Resource): string => {
 // more than this many times needs an operator's eye even while "running".
 // Docker's restart count covers the container's life, not a recent window:
 // the alert engine owns the windowed restart-loop alert.
-export const DOCKER_RESTART_ATTENTION_THRESHOLD = 5;
+const DOCKER_RESTART_ATTENTION_THRESHOLD = 5;
 
 // "7 restarts" for a running container past the restart threshold, the one
 // restart verdict the row dot, the State words, the sort and the drawer share.
@@ -148,7 +161,7 @@ export const DOCKER_CONTAINER_NOT_RESPONDING_LABEL = 'No answer';
 
 // A running container whose attached availability check is failing. A stopped
 // container is left to its own state: nobody expects it to answer.
-export const dockerContainerNotResponding = (resource: Resource): boolean =>
+const dockerContainerNotResponding = (resource: Resource): boolean =>
   dockerContainerRunState(resource) === 'running' && hasFailedAttachedAvailabilityCheck(resource);
 
 export function mapDockerContainerStatus(resource: Resource): StatusIndicator {
@@ -226,45 +239,277 @@ export const dockerServiceReplicaStatus = (resource: Resource): StatusIndicator 
 };
 
 export const DOCKER_STALE_READINGS_LABEL = 'Stale data';
+export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
+
+export type DockerFreshnessKind = 'stale' | 'collection-error';
 
 export interface DockerStaleNotice {
+  kind?: DockerFreshnessKind;
   label: string;
+  age: string | null;
+  detail: string;
+  /** Unix ms of the impaired Docker/agent source's own last reading, when valid. */
+  lastReadingMs?: number | null;
+  /** True when the notice reflects a collection error without explicit staleness. */
+  isErrorOnly?: boolean;
+  /** Underlying impaired source error message, when present. */
+  sourceError?: string;
+}
+
+interface ResolvedDockerStaleNotice {
+  kind: DockerFreshnessKind;
+  label: string;
+  cueLabel: string;
   age: string | null;
   detail: string;
 }
 
+export const isDockerCollectionErrorNotice = (
+  notice: Pick<DockerStaleNotice, 'kind' | 'isErrorOnly'> | null | undefined,
+): boolean => Boolean(notice && (notice.kind === 'collection-error' || notice.isErrorOnly));
+
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const DOCKER_HEALTHY_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const MIN_VALID_DOCKER_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+
+const isHealthyDockerSource = (entry: { status?: unknown; error?: unknown } | undefined): boolean =>
+  Boolean(
+    entry &&
+    !asTrimmedString(entry.error) &&
+    DOCKER_HEALTHY_SOURCE_STATUSES.has(normalizeDockerToken(entry.status)),
+  );
+
+const formatDockerCompactAge = (lastReadingMs: number, nowMs: number): string | null => {
+  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
+// Resolve a compact silence age ("25m", "3h") from the impaired Docker/agent
+// source's own lastSeen timestamp and any backend-reported telemetry_stale age.
+// Prefers the live-ticking timestamp once it reaches or passes the backend age
+// so row cues and open drawers stay in lockstep with the top stale banner.
+export const resolveDockerStaleAge = (
+  lastReadingMs: number | null | undefined,
+  reportedAge: string | null | undefined,
+  nowMs = getServerNow(),
+): string | null => {
+  if (
+    typeof lastReadingMs === 'number' &&
+    Number.isFinite(lastReadingMs) &&
+    lastReadingMs >= MIN_VALID_DOCKER_TIMESTAMP_MS
+  ) {
+    const liveAge = formatDockerCompactAge(lastReadingMs, nowMs);
+    const reportedMs = parseStaleReportedAgeMs(reportedAge ?? null);
+    const elapsedMs = nowMs - lastReadingMs;
+    if (liveAge !== null && (reportedMs === null || elapsedMs >= reportedMs)) {
+      return liveAge;
+    }
+  }
+  return asTrimmedString(reportedAge) || null;
+};
+
+export const formatDockerStaleCueLabel = (
+  age: string | null | undefined,
+  label: string = DOCKER_STALE_READINGS_LABEL,
+): string => (age ? `${label} · ${age}` : label);
+
+export const buildDockerStaleDetail = (
+  isCollectionError: boolean,
+  age: string | null,
+  sourceError?: string,
+): string => {
+  const base = isCollectionError
+    ? age
+      ? `Docker collection error (last report ${age} ago) — showing the last report received.`
+      : 'Docker collection error — showing the last report received.'
+    : age
+      ? `No Docker report for ${age} — showing the last values received.`
+      : 'Showing the last Docker report — no fresh update received recently.';
+  return sourceError ? `${base} Last error: ${sourceError}` : base;
+};
+
+export const resolveDockerStaleNoticeAt = (
+  notice: DockerStaleNotice,
+  nowMs: number,
+): ResolvedDockerStaleNotice => {
+  const isCollectionError = isDockerCollectionErrorNotice(notice);
+  const kind: DockerFreshnessKind = isCollectionError ? 'collection-error' : 'stale';
+  const label =
+    notice.label ||
+    (isCollectionError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL);
+  const age = resolveDockerStaleAge(notice.lastReadingMs, notice.age, nowMs);
+  const hasMetadata =
+    notice.kind !== undefined ||
+    notice.lastReadingMs !== undefined ||
+    notice.isErrorOnly !== undefined ||
+    notice.sourceError !== undefined;
+  return {
+    kind,
+    label,
+    cueLabel: formatDockerStaleCueLabel(age, label),
+    age,
+    detail: hasMetadata
+      ? buildDockerStaleDetail(isCollectionError, age, notice.sourceError)
+      : notice.detail,
+  };
+};
 
 // Backend owns staleness via `health` (`verdict === 'stale'` or `telemetry_stale`)
 // and per-source freshness (`sourceStatus.docker` / `sourceStatus.agent`). Keep
 // last-reported values visible while preventing stale snapshots from reading green.
-export const getDockerStaleNotice = (
+const resolveDockerStaleNotice = (
   resource: Resource | undefined | null,
+  nowMs: number | undefined,
+  scope: 'inventory' | 'storage-usage',
 ): DockerStaleNotice | null => {
   if (!resource) return null;
-  const healthStale = getResourceStaleness(resource);
   const dockerSource = getResourceSourceStatus(resource, 'docker');
-  const agentSource = getResourceSourceStatus(resource, 'agent');
   const dockerStatus = normalizeDockerToken(dockerSource?.status);
+  // Engine storage figures come from Docker, not the linked machine agent.
+  // Older inventory without a Docker verdict keeps its existing fallback.
+  const dockerOnly = scope === 'storage-usage' && Boolean(dockerStatus);
+  const agentSource = dockerOnly ? undefined : getResourceSourceStatus(resource, 'agent');
   const agentStatus = normalizeDockerToken(agentSource?.status);
+  // On multi-source unified hosts (for example a Proxmox node running Docker),
+  // ignore resource-wide backend telemetry_stale when Docker (and any linked
+  // agent) are explicitly healthy and an unrelated source is impaired.
+  const dockerHealthy = isHealthyDockerSource(dockerSource);
+  const agentHealthy = isHealthyDockerSource(agentSource);
+  const hasOwnHealthyCoverage =
+    (dockerHealthy && (!agentSource || agentHealthy)) || (!dockerSource && agentHealthy);
+  const unrelatedImpaired =
+    hasOwnHealthyCoverage &&
+    hasUnrelatedImpairedSourceFor(resource, dockerHealthy ? 'docker' : 'agent', {
+      countSourceErrors: true,
+    });
+  const healthStale = dockerOnly || unrelatedImpaired ? null : getResourceStaleness(resource);
   const isStale = Boolean(healthStale) || dockerStatus === 'stale' || agentStatus === 'stale';
   const isError =
     DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus) || DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus);
   if (!isStale && !isError) return null;
 
   const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
-  const age = healthStale?.age ?? null;
-  const base =
-    isError && !isStale
-      ? 'Docker collection error — showing the last report received.'
-      : age
-        ? `No Docker report for ${age} — showing the last values received.`
-        : 'Showing the last Docker report — no fresh update received recently.';
+  const kind: DockerFreshnessKind = isError ? 'collection-error' : 'stale';
+  const label = isError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL;
+  const isErrorOnly = isError && !isStale;
+  const lastReadingMs = dockerOnly
+    ? getSourceLastReadingMs(resource, 'docker')
+    : getDockerResourceLastReadingMs(resource);
+  // For an explicit collection error, only use the impaired source's own receipt
+  // timestamp rather than a resource-wide health staleness age that may belong
+  // to another source.
+  const reportedAge = isError ? null : (healthStale?.age ?? null);
+  const age =
+    nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
   return {
-    label: DOCKER_STALE_READINGS_LABEL,
+    kind,
+    label,
     age,
-    detail: sourceError ? `${base} Last error: ${sourceError}` : base,
+    detail: buildDockerStaleDetail(isError, age, sourceError || undefined),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+    ...(isErrorOnly ? { isErrorOnly: true } : {}),
+    ...(sourceError ? { sourceError } : {}),
   };
+};
+
+export const getDockerStaleNotice = (
+  resource: Resource | undefined | null,
+  nowMs?: number,
+): DockerStaleNotice | null => resolveDockerStaleNotice(resource, nowMs, 'inventory');
+
+// The Storage tab combines engine usage and volumes. Only engine-usage host
+// rows opt in; keep the volume warning behavior unchanged.
+export const getDockerStorageStaleNotice = (resource: Resource): DockerStaleNotice | null =>
+  resolveDockerStaleNotice(
+    resource,
+    undefined,
+    resource.type === 'docker-volume' ? 'inventory' : 'storage-usage',
+  );
+
+type DockerStaleNoticeReader = (resource: Resource) => DockerStaleNotice | null;
+
+const isImpairedDockerSourceStatus = (status: unknown): boolean => {
+  const normalized = normalizeDockerToken(status);
+  return normalized === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(normalized);
+};
+
+// Read only the impaired source's own lastSeen timestamp so a connected host
+// agent cannot mask a silent Docker collector on the same host.
+export const getDockerResourceLastReadingMs = (resource: Resource | undefined): number | null => {
+  if (!resource) return null;
+  const dockerSource = getResourceSourceStatus(resource, 'docker');
+  const agentSource = getResourceSourceStatus(resource, 'agent');
+  if (isImpairedDockerSourceStatus(dockerSource?.status)) {
+    return getSourceLastReadingMs(resource, 'docker');
+  }
+  if (isImpairedDockerSourceStatus(agentSource?.status)) {
+    return getSourceLastReadingMs(resource, 'agent');
+  }
+  return getSourceLastReadingMs(resource, 'docker') ?? getSourceLastReadingMs(resource, 'agent');
+};
+
+interface DockerStaleApplicationHostEntry {
+  app: {
+    hostId: string;
+    host?: Resource;
+    containers: Resource[];
+  };
+  hostLabel: string;
+  staleness: DockerStaleNotice | null;
+}
+
+export const summarizeStaleDockerApplicationHosts = (
+  entries: readonly DockerStaleApplicationHostEntry[],
+): StaleSourceItem[] => {
+  const byHost = new Map<string, StaleSourceItem>();
+  for (const entry of entries) {
+    if (!entry.staleness) continue;
+    const isCollectionError = isDockerCollectionErrorNotice(entry.staleness);
+    const notices: DockerStaleNotice[] = [];
+    if (entry.app.host) {
+      const notice = getDockerStaleNotice(entry.app.host);
+      if (notice) notices.push(notice);
+    }
+    for (const container of entry.app.containers) {
+      const notice = getDockerStaleNotice(container);
+      if (notice) notices.push(notice);
+    }
+    let lastReadingMs: number | null = entry.staleness.lastReadingMs ?? null;
+    let reportedAge: string | null = entry.staleness.age ?? null;
+    for (const notice of notices) {
+      if (isCollectionError && !isDockerCollectionErrorNotice(notice)) continue;
+      const ms = notice.lastReadingMs ?? null;
+      if (ms !== null && (lastReadingMs === null || ms < lastReadingMs)) {
+        lastReadingMs = ms;
+      }
+      reportedAge = pickLongerReportedAge(reportedAge, notice.age ?? null);
+    }
+    const name =
+      entry.hostLabel !== '—'
+        ? entry.hostLabel
+        : asTrimmedString(entry.app.host?.displayName) ||
+          asTrimmedString(entry.app.host?.name) ||
+          entry.app.hostId;
+    const existing = byHost.get(entry.app.hostId);
+    if (!existing) {
+      byHost.set(entry.app.hostId, {
+        id: entry.app.hostId,
+        name,
+        lastReadingMs,
+        reportedAge,
+      });
+    } else {
+      if (
+        lastReadingMs !== null &&
+        (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+      ) {
+        existing.lastReadingMs = lastReadingMs;
+      }
+      existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
+    }
+  }
+  return [...byHost.values()].sort((a, b) => compareStaleSourceItems(a, b));
 };
 
 // Keep failure/attention verdicts ahead of staleness so operators still see
@@ -273,10 +518,12 @@ export const getDockerStaleNotice = (
 export const applyDockerSourceFreshness = (
   resource: Resource,
   base: StatusIndicator,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): StatusIndicator => {
   if (base.variant === 'danger' || base.variant === 'warning') return base;
-  if (getDockerStaleNotice(resource)) {
-    return { variant: 'warning', label: DOCKER_STALE_READINGS_LABEL };
+  const notice = getNotice(resource);
+  if (notice) {
+    return { variant: 'warning', label: notice.label };
   }
   return base;
 };
@@ -628,7 +875,11 @@ export function dockerComposeMembership(docker?: Resource['docker']) {
 // filtering rows. The shared platformPage helper carries only generic Resource
 // fields; docker.* lookups live here so the cross-platform helper does not
 // have to know which platforms exist.
-export function dockerResourceSearchHaystack(resource: Resource): string {
+export function dockerResourceSearchHaystack(
+  resource: Resource,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
+): string {
+  const notice = getNotice(resource);
   const docker = resource.docker;
   const { project, service } = dockerComposeMembership(docker);
   return [
@@ -719,8 +970,8 @@ export function dockerResourceSearchHaystack(resource: Resource): string {
       ? Object.entries(docker.labels).flatMap(([key, value]) => [key, value])
       : []),
     dockerServiceStack(resource),
-    getDockerStaleNotice(resource)?.label,
-    getDockerStaleNotice(resource)?.detail,
+    notice?.label,
+    notice?.detail,
     ...(resource.tags ?? []),
   ]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
@@ -732,6 +983,7 @@ export function filterDockerResources(
   resources: Resource[],
   search: string,
   status: DockerResourceStatusFilter,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): Resource[] {
   const split = splitSearchExclusions(search);
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
@@ -744,7 +996,7 @@ export function filterDockerResources(
       result.push(resource);
       continue;
     }
-    if (matchesSearchTermSplit(dockerResourceSearchHaystack(resource), split)) {
+    if (matchesSearchTermSplit(dockerResourceSearchHaystack(resource, getNotice), split)) {
       result.push(resource);
     }
   }
@@ -903,7 +1155,7 @@ export function buildDockerIncidentRows(resources: Resource[]): DockerIncidentRo
 }
 
 const dockerIncidentSearchHaystack = (row: DockerIncidentRow): string => {
-  const staleNotice = getDockerStaleNotice(row.resource);
+  const staleNotice = getPlatformResourceStaleNotice('docker', row.resource);
   return [
     row.resourceName,
     row.resourceId,
@@ -1110,7 +1362,7 @@ export function buildDockerPageModel(resources: Resource[]): DockerPageModel {
 
 export type DockerStorageFilter = 'all' | 'reclaimable' | 'active';
 
-export function getDockerHostReclaimableBytes(host: Resource): number {
+function getDockerHostReclaimableBytes(host: Resource): number {
   const docker = host.docker;
   if (!docker) return 0;
   return (
@@ -1121,7 +1373,7 @@ export function getDockerHostReclaimableBytes(host: Resource): number {
   );
 }
 
-export function isDockerStorageReclaimable(resource: Resource): boolean {
+function isDockerStorageReclaimable(resource: Resource): boolean {
   if (resource.type === 'docker-volume') {
     return (resource.docker?.refCount ?? 0) <= 0;
   }
@@ -1133,7 +1385,12 @@ export function filterDockerStorageResources(
   search: string,
   filter: DockerStorageFilter,
 ): Resource[] {
-  const matchingSearch = filterDockerResources(resources, search, 'all');
+  const matchingSearch = filterDockerResources(
+    resources,
+    search,
+    'all',
+    getDockerStorageStaleNotice,
+  );
   if (filter === 'all') return matchingSearch;
   return matchingSearch.filter((resource) => {
     const reclaimable = isDockerStorageReclaimable(resource);

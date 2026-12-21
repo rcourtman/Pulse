@@ -31,6 +31,8 @@ type wsRawMessage struct {
 }
 
 func TestOperationQueryInconclusiveAPTDriftPreservesAdmittedDigest(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	updateReq := HostUpdatePayload{RequestID: "u-drift.dispatch.1", ActionID: "u-drift", Operation: HostUpdateOperationInstall, ExpectedInventoryHash: "sha256:" + strings.Repeat("a", 64)}
 	if err := BindHostUpdatePayload(&updateReq); err != nil {
@@ -183,6 +185,8 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {
 }
 
 func TestHandleWebSocket_RegistrationSuccessAndDisconnectRemovesAgent(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(token string, agentID string, hostname string) bool { return token == "ok" })
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -216,6 +220,8 @@ func TestHandleWebSocket_RegistrationSuccessAndDisconnectRemovesAgent(t *testing
 }
 
 func TestActionRunnerRegistrationRequiresCredentialBoundRuntimeRoleAndCapability(t *testing.T) {
+	t.Parallel()
+
 	admission := AgentAdmission{
 		OrganizationID:   "org-a",
 		TokenID:          "runner-token",
@@ -279,6 +285,8 @@ func TestActionRunnerRegistrationRequiresCredentialBoundRuntimeRoleAndCapability
 }
 
 func TestPreparedActionRunnerReconnectCannotDisplaceActiveDispatchAndExactPromotionSwaps(t *testing.T) {
+	t.Parallel()
+
 	active := AgentAdmission{
 		OrganizationID: "org-a", TokenID: "active-token", AgentID: "machine-a", Hostname: "node.example",
 		RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1,
@@ -380,6 +388,8 @@ func TestPreparedActionRunnerReconnectCannotDisplaceActiveDispatchAndExactPromot
 }
 
 func TestActionRunnerInboundResultsRequireExactActiveSessionAcrossPromotion(t *testing.T) {
+	t.Parallel()
+
 	active := AgentAdmission{
 		OrganizationID: "org-a", TokenID: "active-token", AgentID: "machine-a", Hostname: "node.example",
 		RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1,
@@ -544,6 +554,8 @@ func TestActionRunnerInboundResultsRequireExactActiveSessionAcrossPromotion(t *t
 }
 
 func TestActionRunnerPromotionVersusDisconnectNeverRetainsDeadSession(t *testing.T) {
+	t.Parallel()
+
 	for attempt := 0; attempt < 20; attempt++ {
 		admission := AgentAdmission{
 			OrganizationID: "org-a", TokenID: fmt.Sprintf("pending-%d", attempt), AgentID: "machine-a", Hostname: "node.example",
@@ -591,6 +603,8 @@ func TestActionRunnerPromotionVersusDisconnectNeverRetainsDeadSession(t *testing
 }
 
 func TestStaleActionRunnerPromotionCannotFailCloseLaterSessions(t *testing.T) {
+	t.Parallel()
+
 	admission := AgentAdmission{
 		OrganizationID: "org-a", TokenID: "pending-token", AgentID: "machine-a", Hostname: "node.example",
 		RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1, ActivationPending: true,
@@ -626,6 +640,8 @@ func TestStaleActionRunnerPromotionCannotFailCloseLaterSessions(t *testing.T) {
 }
 
 func TestLegacyCredentialCannotAssertActionRunnerRole(t *testing.T) {
+	t.Parallel()
+
 	s := NewServerWithAdmissionValidator(func(token, _, _ string) (AgentAdmission, bool) {
 		return AgentAdmission{TokenID: token, AgentID: "a1", Hostname: "host1", RuntimeRole: RuntimeRoleLegacyFullTrust}, token == "legacy"
 	}, nil)
@@ -645,6 +661,8 @@ func TestLegacyCredentialCannotAssertActionRunnerRole(t *testing.T) {
 }
 
 func TestHandleWebSocket_RejectsMissingOrigin(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -663,6 +681,8 @@ func TestHandleWebSocket_RejectsMissingOrigin(t *testing.T) {
 }
 
 func TestHandleWebSocket_RejectsPerIPConnectionFlood(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	s.maxConnsPerIP = 1
 	ts := newWSServer(t, s)
@@ -729,6 +749,8 @@ func TestHandleWebSocket_RejectsPerIPConnectionFlood(t *testing.T) {
 }
 
 func TestHandleWebSocket_RegistrationFiresAgentRegisteredNotifier(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(token string, agentID string, hostname string) bool { return token == "ok" })
 	notified := make(chan string, 2)
 	s.SetAgentRegisteredNotifier(func(agentID string) { notified <- agentID })
@@ -775,6 +797,8 @@ func TestHandleWebSocket_RegistrationFiresAgentRegisteredNotifier(t *testing.T) 
 }
 
 func TestHandleWebSocket_InvalidTokenRejected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return false })
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -808,6 +832,8 @@ func TestHandleWebSocket_InvalidTokenRejected(t *testing.T) {
 }
 
 func TestHandleWebSocket_MissingAgentIDRejected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -839,6 +865,8 @@ func TestHandleWebSocket_MissingAgentIDRejected(t *testing.T) {
 }
 
 func TestHandleWebSocket_FirstMessageMustBeRegister(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -859,6 +887,8 @@ func TestHandleWebSocket_FirstMessageMustBeRegister(t *testing.T) {
 }
 
 func TestHandleWebSocket_RejectsOversizedRegistrationMessage(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -882,6 +912,8 @@ func TestHandleWebSocket_RejectsOversizedRegistrationMessage(t *testing.T) {
 }
 
 func TestHandleWebSocket_AgentPingRespondsWithPong(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -960,6 +992,8 @@ func TestSendMessage_AgentThatStopsReadingIsTimedOutAndRetired(t *testing.T) {
 }
 
 func TestExecuteCommand_RoundTripViaWebSocket(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	callerGrant := &CommandApprovalGrant{Signature: "caller-supplied"}
 	s.SetCommandAuthorizationVerifier(func(req CommandAuthorizationRequest) error {
@@ -1067,6 +1101,8 @@ func TestExecuteCommand_RoundTripViaWebSocket(t *testing.T) {
 }
 
 func TestExecuteCommand_InvalidApprovalAuthorizationNeverMintsOrDispatches(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		err  string
@@ -1116,6 +1152,8 @@ func TestExecuteCommand_InvalidApprovalAuthorizationNeverMintsOrDispatches(t *te
 }
 
 func TestExecuteHostUpdateRoundTripUsesTypedCommandFreeEnvelope(t *testing.T) {
+	t.Parallel()
+
 	inventoryHash := "sha256:" + strings.Repeat("a", 64)
 	emptyInventoryHash := "sha256:" + strings.Repeat("b", 64)
 	s := NewServer(allowAllTestTokens)
@@ -1190,6 +1228,8 @@ func TestExecuteHostUpdateRoundTripUsesTypedCommandFreeEnvelope(t *testing.T) {
 }
 
 func TestActionPreflightRoundTripIsReadOnlyAndDigestBound(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -1243,6 +1283,8 @@ func TestActionPreflightRoundTripIsReadOnlyAndDigestBound(t *testing.T) {
 }
 
 func TestDockerContainerObservationRoundTripIsReadOnlyAndActionBound(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -1295,6 +1337,8 @@ func TestDockerContainerObservationRoundTripIsReadOnlyAndActionBound(t *testing.
 }
 
 func TestDockerContainerObservationRejectsUnsupportedAgentBeforeDispatch(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -1321,6 +1365,8 @@ func TestDockerContainerObservationRejectsUnsupportedAgentBeforeDispatch(t *test
 }
 
 func TestValidateHostUpdatePayloadRejectsOpenEndedAuthority(t *testing.T) {
+	t.Parallel()
+
 	for _, req := range []HostUpdatePayload{
 		{RequestID: "r1", ActionID: "a1", Operation: "run_command", ExpectedInventoryHash: "sha256:" + strings.Repeat("a", 64)},
 		{RequestID: "r1", Operation: HostUpdateOperationInstall, ExpectedInventoryHash: "sha256:" + strings.Repeat("a", 64)},
@@ -1335,6 +1381,8 @@ func TestValidateHostUpdatePayloadRejectsOpenEndedAuthority(t *testing.T) {
 }
 
 func TestValidateHostUpdateResultRejectsUnprovenVerifiedClaim(t *testing.T) {
+	t.Parallel()
+
 	result := HostUpdateResultPayload{
 		RequestID: "r1", Success: true, Verification: HostUpdateVerificationVerified,
 		After: HostPackageUpdateSnapshot{
@@ -1347,6 +1395,8 @@ func TestValidateHostUpdateResultRejectsUnprovenVerifiedClaim(t *testing.T) {
 }
 
 func TestExecuteHostStorageCleanupRoundTripUsesPathAndCommandFreeEnvelope(t *testing.T) {
+	t.Parallel()
+
 	fingerprint := "sha256:" + strings.Repeat("a", 64)
 	afterFingerprint := "sha256:" + strings.Repeat("b", 64)
 	s := NewServer(allowAllTestTokens)
@@ -1423,6 +1473,8 @@ func TestExecuteHostStorageCleanupRoundTripUsesPathAndCommandFreeEnvelope(t *tes
 }
 
 func TestValidateHostStorageCleanupRejectsOpenEndedOrUnprovenClaims(t *testing.T) {
+	t.Parallel()
+
 	fingerprint := "sha256:" + strings.Repeat("a", 64)
 	for _, req := range []HostStorageCleanupPayload{
 		{RequestID: "r1", ActionID: "a1", Operation: "delete_path", ExpectedFingerprint: fingerprint},
@@ -1446,6 +1498,8 @@ func TestValidateHostStorageCleanupRejectsOpenEndedOrUnprovenClaims(t *testing.T
 }
 
 func TestHandleWebSocket_ReconnectSameAgentIDClosesOldConnection(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -1533,6 +1587,8 @@ func TestHandleWebSocket_ReconnectSameAgentIDClosesOldConnection(t *testing.T) {
 }
 
 func TestCommandSessionsAreTenantScopedAndDuplicateIdentityFailsClosed(t *testing.T) {
+	t.Parallel()
+
 	admissions := map[string]AgentAdmission{
 		"token-a": {OrganizationID: "org-a", TokenID: "token-a", AgentID: "shared", Hostname: "host-a"},
 		"token-b": {OrganizationID: "org-b", TokenID: "token-b", AgentID: "shared", Hostname: "host-b"},
@@ -1609,6 +1665,8 @@ func TestCommandSessionsAreTenantScopedAndDuplicateIdentityFailsClosed(t *testin
 // organization's, so nothing a default-organization agent calls itself or
 // reports can name another tenant's session or deploy subscription.
 func TestDefaultOrganizationAgentCannotNameAnotherTenantsSession(t *testing.T) {
+	t.Parallel()
+
 	s := NewServerWithAdmissionValidator(func(token, agentID, hostname string) (AgentAdmission, bool) {
 		switch token {
 		case "token-acme":
@@ -1675,6 +1733,8 @@ func TestDefaultOrganizationAgentCannotNameAnotherTenantsSession(t *testing.T) {
 // own identity and each gets only its own commands. tools.ConnectedAgentNamed is
 // where a route holding nothing but the name refuses.
 func TestSameNamedMachinesEachHoldACommandSession(t *testing.T) {
+	t.Parallel()
+
 	admissions := map[string]AgentAdmission{
 		"token-home":    {OrganizationID: "org-a", TokenID: "token-home", AgentID: "agent-home", Hostname: "pmx1"},
 		"token-hetzner": {OrganizationID: "org-a", TokenID: "token-hetzner", AgentID: "agent-hetzner", Hostname: "pmx1"},
@@ -1763,6 +1823,8 @@ func TestSameNamedMachinesEachHoldACommandSession(t *testing.T) {
 }
 
 func TestRevokedAdmissionInvalidatesStaleSocketBeforeDispatch(t *testing.T) {
+	t.Parallel()
+
 	valid := true
 	admission := AgentAdmission{
 		OrganizationID: "org-a",
@@ -1809,6 +1871,8 @@ func TestRevokedAdmissionInvalidatesStaleSocketBeforeDispatch(t *testing.T) {
 }
 
 func TestInvalidateActionRunnerSessionClosesExactSessionAndUnblocksInflightDispatch(t *testing.T) {
+	t.Parallel()
+
 	admission := AgentAdmission{
 		OrganizationID:   "org-a",
 		TokenID:          "runner-token",
@@ -1876,6 +1940,8 @@ func TestInvalidateActionRunnerSessionClosesExactSessionAndUnblocksInflightDispa
 }
 
 func TestActionRunnerAdmissionTombstoneFencesDelayedCanonicalRegistrationAndIsExact(t *testing.T) {
+	t.Parallel()
+
 	cancelled := AgentAdmission{OrganizationID: "org-a", TokenID: "pending-token", AgentID: "agent-a", Hostname: "node.example", RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1, ActivationPending: true}
 	other := cancelled
 	other.TokenID = "other-token"
@@ -1921,6 +1987,8 @@ func TestActionRunnerAdmissionTombstoneFencesDelayedCanonicalRegistrationAndIsEx
 }
 
 func TestActionRunnerAdmissionTombstoneKeyIsolatesEveryBoundField(t *testing.T) {
+	t.Parallel()
+
 	base := AgentAdmission{
 		OrganizationID: "org-a", TokenID: "pending-token", AgentID: "agent-a", Hostname: "node.a.example",
 		RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1,
@@ -1956,6 +2024,8 @@ func TestActionRunnerAdmissionTombstoneKeyIsolatesEveryBoundField(t *testing.T) 
 }
 
 func TestActionRunnerAdmissionTombstoneExpiresAndClosesCurrentExactSession(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	admission := AgentAdmission{OrganizationID: "org-a", TokenID: "pending-token", AgentID: "agent-a", Hostname: "node.example", RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1, ActivationPending: true}
 	s := NewServerWithAdmissionValidator(func(token, _, _ string) (AgentAdmission, bool) { return admission, token == admission.TokenID }, func(AgentAdmission) bool { return true })
@@ -2002,6 +2072,8 @@ func TestActionRunnerAdmissionTombstoneExpiresAndClosesCurrentExactSession(t *te
 }
 
 func TestInvalidateAgentSessionRequiresExactLegacyAdmission(t *testing.T) {
+	t.Parallel()
+
 	admission := AgentAdmission{
 		OrganizationID: "org-a", TokenID: "collector-token", AgentID: "agent-a",
 		Hostname: "node.example", RuntimeRole: RuntimeRoleLegacyFullTrust,
@@ -2095,6 +2167,8 @@ func (c *cancelTestConn) nextMessage(timeout time.Duration) (wsRawMessage, bool)
 // duration 0.05", and the agent was left running the command. An expired
 // context must fail the call before anything reaches the agent.
 func TestExecuteCommand_ExpiredContextNeverDispatches(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -2127,6 +2201,8 @@ func TestExecuteCommand_ExpiredContextNeverDispatches(t *testing.T) {
 // the caller's context), it must tell the agent to abort the execution so the
 // process tree is reaped instead of running on for minutes.
 func TestExecuteCommand_AbandonedCommandSendsCancel(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		timeout int // ExecuteCommandPayload.Timeout in seconds
@@ -2210,6 +2286,8 @@ func TestExecuteCommand_AbandonedCommandSendsCancel(t *testing.T) {
 }
 
 func TestTypedOperations_AbandonedDispatchSendsExactlyOneCancel(t *testing.T) {
+	t.Parallel()
+
 	type dispatchFunc func(context.Context, *Server) error
 	cases := []struct {
 		name        string
@@ -2312,6 +2390,8 @@ func TestTypedOperations_AbandonedDispatchSendsExactlyOneCancel(t *testing.T) {
 }
 
 func TestTypedOperation_TimeoutSendsCancelAndExpiredContextNeverDispatches(t *testing.T) {
+	t.Parallel()
+
 	newTypedServer := func(t *testing.T) (*Server, *httptest.Server, *cancelTestConn) {
 		t.Helper()
 		admission := AgentAdmission{TokenID: "typed-token", AgentID: "typed-a1", Hostname: "typed-host1", RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1}
@@ -2365,6 +2445,8 @@ func TestTypedOperation_TimeoutSendsCancelAndExpiredContextNeverDispatches(t *te
 // socket drops nothing can deliver its receipt. The dispatch must report the
 // disconnect instead of waiting out the operation timeout.
 func TestTypedOperation_SocketDropAfterSendUnblocksDispatch(t *testing.T) {
+	t.Parallel()
+
 	admission := AgentAdmission{TokenID: "typed-token", AgentID: "typed-a1", Hostname: "typed-host1", RuntimeRole: RuntimeRoleActionRunner, ActionCapability: ActionCapabilityTypedV1}
 	s := NewServerWithAdmissionValidator(func(token, _, _ string) (AgentAdmission, bool) {
 		return admission, token == admission.TokenID
@@ -2461,10 +2543,14 @@ func TestRegistrationReservesFirstFrameBeforePublishingSession(t *testing.T) {
 }
 
 func TestVMGuestExecCapabilityBoundToRegisteredSession(t *testing.T) {
+	t.Parallel()
+
 	testVMGuestExecCapabilityGate(t)
 }
 
 func TestExecuteCommand_CanceledDuringApprovalAuthorizationNeverMintsOrDispatches(t *testing.T) {
+	t.Parallel()
+
 	for _, deadline := range []bool{false, true} {
 		t.Run(fmt.Sprintf("deadline_%t", deadline), func(t *testing.T) {
 			var ctx context.Context

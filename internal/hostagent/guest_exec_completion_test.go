@@ -3,6 +3,7 @@ package hostagent
 import "testing"
 
 func TestGuestExecTerminalDictionary(t *testing.T) {
+	t.Parallel()
 	for _, response := range []string{
 		`{"exited":1,"exitcode":0,"out-data":"observation"}`,
 		`{"exited":true,"exitcode":1,"err-data":"command failed"}`,

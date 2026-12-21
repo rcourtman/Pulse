@@ -72,7 +72,7 @@ export interface InfrastructureChartsResponse {
   stats: ChartStats;
 }
 
-export type InfrastructureSummaryMetric =
+type InfrastructureSummaryMetric =
   'cpu' | 'memory' | 'disk' | 'diskread' | 'diskwrite' | 'netin' | 'netout' | 'temperature';
 
 export interface WorkloadChartsResponse {
@@ -112,7 +112,7 @@ export type ResourceType =
   | 'pod'
   | 'disk';
 
-export interface MetricsHistoryBaseParams {
+interface MetricsHistoryBaseParams {
   resourceType: ResourceType;
   resourceId: string;
   metric?: string; // Optional: 'cpu', 'memory', 'disk', etc. Omit for all metrics
@@ -120,13 +120,13 @@ export interface MetricsHistoryBaseParams {
   signal?: AbortSignal;
 }
 
-export interface MetricsHistoryRangeParams extends MetricsHistoryBaseParams {
+interface MetricsHistoryRangeParams extends MetricsHistoryBaseParams {
   range?: HistoryTimeRange; // Default: '24h'
   start?: never;
   end?: never;
 }
 
-export interface MetricsHistoryWindowParams extends MetricsHistoryBaseParams {
+interface MetricsHistoryWindowParams extends MetricsHistoryBaseParams {
   range?: never;
   start: number; // Inclusive Unix timestamp in milliseconds
   end: number; // Inclusive Unix timestamp in milliseconds
@@ -233,7 +233,7 @@ export interface SingleMetricHistoryResponse {
   source?: 'store' | 'memory' | 'live' | 'mock_synthetic' | 'native';
 }
 
-export type DiskMetricHistorySource = 'store' | 'memory' | 'native';
+type DiskMetricHistorySource = 'store' | 'memory' | 'native';
 
 export interface AllMetricsHistoryResponse {
   resourceType: string;
@@ -509,14 +509,14 @@ export class ChartsAPI {
 // Storage summary chart types
 // ---------------------------------------------------------------------------
 
-export interface StoragePoolChartData {
+interface StoragePoolChartData {
   name: string;
   usage: MetricPoint[];
   used: MetricPoint[];
   avail: MetricPoint[];
 }
 
-export interface StorageDiskChartData {
+interface StorageDiskChartData {
   name: string;
   node: string;
   temperature: MetricPoint[];

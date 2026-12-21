@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "56ef82c3759659b3d1df4050643fcb5c5b6f48a3",
+  "verified_at": "2026-12-11T05:42:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx": "62b03c57c8247a767412b81c50914630a4182cb16b14cf747cd72e4f2aaae280"
+  },
+  "routes": [
+    "/standalone?kiosk=1",
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared exact production assets from main 9a9fbfbec7676e758cf878a49d3444e48f74c4ba and runtime 56ef82c3759659b3d1df4050643fcb5c5b6f48a3 on Machines. Playwright 1.56.1 / Chromium 141.0.7390.37; light desktop kiosk at 1440×900 and dark touch at 390×844.",
+    "Both variants first showed the server-confirmed stall. Before the 30-second grace elapsed, a socket restart plus HTTP 200 health changed the state to disconnected live updates. A separate socket restart plus HTTP 503 health changed it to unreachable. In both states main hid the in-page warning; the candidate kept it visible with the current reason and last refresh time.",
+    "Native pixel review of all eight paired captures. At both widths the matched machine row stayed visible and unchanged, the warning text did not clip, and Help was visible only with a reachable server. No horizontal overflow."
+  ],
+  "interactions": [
+    "Signed in to the isolated base-source Pulse backend. Exercised production App runtime with actual WebSocket route open/close events, fixture resource frames and HTTP health mock responses, rather than passing component props.",
+    "Checked keyboard focus and the Help href in desktop kiosk, touch hit target on mobile, then let the live store reconnect and receive a new frame. The notice cleared without reloading the page."
+  ]
+}

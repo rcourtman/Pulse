@@ -56,21 +56,39 @@ describe('ProxmoxCephTable phone cluster readability', () => {
     expect(second).toHaveClass('whitespace-normal', 'wrap-anywhere');
   });
 
-  it('shows Stale data under the cluster name and Stale in Health on compact phone width', () => {
+  it('shows Stale data for quiet clusters and wrapping Poll failed cues for failed polls on compact phone width', () => {
+    const failedCluster: Resource = {
+      ...makeCluster('ceph-failed', 'Mock Cluster East 01'),
+      sourceStatus: {
+        proxmox: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: new Date(Date.now() - 20 * 60_000).toISOString(),
+        },
+      },
+    };
     const staleCluster: Resource = {
-      ...makeCluster('ceph-stale', 'Mock Cluster East 01'),
+      ...makeCluster('ceph-stale', 'Mock Cluster East 02'),
       sourceStatus: { proxmox: { status: 'stale' } },
     };
     render(() => (
       <ProxmoxCephTable
-        resources={[staleCluster, makeCluster('ceph-2', 'Mock Cluster East 02')]}
+        resources={[failedCluster, staleCluster, makeCluster('ceph-3', 'Mock Cluster East 03')]}
         emptyIcon={<span />}
         emptyTitle="No Ceph"
         emptyDescription="No Ceph"
       />
     ));
 
-    expect(screen.getByText('Stale data')).toBeInTheDocument();
+    const failedBadge = screen.getByText('Poll failed · 20m');
+    expect(failedBadge).toBeInTheDocument();
+    expect(failedBadge).toHaveClass('whitespace-normal');
+    expect(failedBadge).not.toHaveClass('truncate');
+    expect(screen.getByRole('cell', { name: 'Poll failed' })).toBeInTheDocument();
+
+    const staleBadge = screen.getByText('Stale data');
+    expect(staleBadge).toBeInTheDocument();
+    expect(staleBadge).toHaveClass('whitespace-normal');
     expect(screen.getByRole('cell', { name: 'Stale' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Healthy' })).toBeInTheDocument();
   });

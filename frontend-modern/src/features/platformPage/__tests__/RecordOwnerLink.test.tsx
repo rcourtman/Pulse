@@ -26,6 +26,12 @@ describe('buildRecordOwnerPath', () => {
     expect(buildRecordOwnerPath({ id: 'ctr-1', name: 'redis', type: 'app-container' })).toBe(
       '/docker/overview?q=redis',
     );
+    expect(buildRecordOwnerPath({ id: 'manager-1', name: 'manager-1', type: 'docker-host' })).toBe(
+      '/docker/overview?host=manager-1',
+    );
+    expect(buildRecordOwnerPath({ id: 'k8s:prod', name: 'prod', type: 'k8s-cluster' })).toBe(
+      '/kubernetes/overview?cluster=k8s%3Aprod',
+    );
     expect(buildRecordOwnerPath({ id: 'ds-1', name: 'tank/apps', type: 'truenas-dataset' })).toBe(
       '/truenas/storage?q=tank%2Fapps',
     );

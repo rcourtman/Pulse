@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rs/zerolog/log"
@@ -26,9 +27,11 @@ func (h *ReportingHandlers) recordReportingActivity(event config.ReportingActivi
 	}
 	if consentRecorder, ok := h.settingsStore.(reportingActivityConsentRecorder); ok {
 		gen := config.TelemetryConsentGeneration()
-		if _, err := consentRecorder.RecordReportingActivityWithRootConsent(nil, event, gen); err != nil {
+		if recorded, err := consentRecorder.RecordReportingActivityWithRootConsent(nil, event, gen); err != nil {
 			// No report, scope, recipient, schedule or error content enters this log.
 			log.Debug().Msg("Unable to retain aggregate reporting activity")
+		} else if recorded && event.Event == "generated" {
+			onboarding.Generated(event.At)
 		}
 		return
 	}

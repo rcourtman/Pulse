@@ -1,4 +1,4 @@
-export type CanonicalFrontendResourceType =
+type CanonicalFrontendResourceType =
   | 'agent'
   | 'ceph'
   | 'vm'

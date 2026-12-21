@@ -24,6 +24,7 @@ func readinessCredentialTestConfig(password string) *config.AIConfig {
 }
 
 func TestPatrolModelReadinessCacheKeyStillTracksCredentialChanges(t *testing.T) {
+	t.Parallel()
 	service := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 
 	first := service.patrolModelReadinessCacheKey(readinessCredentialTestConfig("hunter2"), config.AIProviderOllama, "test-model")
@@ -38,6 +39,7 @@ func TestPatrolModelReadinessCacheKeyStillTracksCredentialChanges(t *testing.T) 
 }
 
 func TestPatrolModelReadinessCacheKeyIsNotAnUnkeyedPasswordDigest(t *testing.T) {
+	t.Parallel()
 	const password = "hunter2"
 	cfg := readinessCredentialTestConfig(password)
 	service := NewService(config.NewConfigPersistence(t.TempDir()), nil)
@@ -75,6 +77,7 @@ func TestPatrolModelReadinessCacheKeyIsNotAnUnkeyedPasswordDigest(t *testing.T) 
 }
 
 func TestPatrolModelReadinessSaltPersistsAtRestAndIsPrivate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := readinessCredentialTestConfig("hunter2")
 
@@ -105,6 +108,7 @@ func TestPatrolModelReadinessSaltPersistsAtRestAndIsPrivate(t *testing.T) {
 }
 
 func TestPatrolModelReadinessCacheKeyWorksWithoutPersistence(t *testing.T) {
+	t.Parallel()
 	// A Service with no persistence falls back to a process-local salt. The
 	// key must still be stable within the process so in-memory caching works.
 	service := &Service{}

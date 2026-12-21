@@ -29,11 +29,17 @@ export function ThresholdsTableAgentSensorsSection(props: ThresholdsTableSection
         onToggle={() => state.toggleSection('agentSensors')}
         icon={<Thermometer class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllAgents()}
-        emptyMessage={state.AGENT_SENSORS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.AGENT_SENSORS_FILTER_EMPTY_STATE
+            : state.AGENT_SENSORS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('agentSensors')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.agentSensorsGroupedByAgent()}
             groupHeaderMeta={state.agentGroupHeaderMeta()}

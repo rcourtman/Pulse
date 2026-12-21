@@ -10,6 +10,7 @@ import (
 // produce a valid, evaluable spec (warning-only, no escalation) instead of
 // being skipped as invalid (#1593 log spam / silent monitoring gap).
 func TestBuildCanonicalMetricSpec_HighPercentageTriggerStaysEvaluable(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []float64{99, 100} {
 		spec, err := buildCanonicalMetricSpec("agent-1", "nas", unifiedresources.ResourceTypeAgent, "memory", &HysteresisThreshold{Trigger: trigger, Clear: trigger - 5})
 		if err != nil {

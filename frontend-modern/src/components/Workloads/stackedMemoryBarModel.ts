@@ -37,21 +37,21 @@ export interface StackedMemoryBarProps {
   detailsLabel?: string;
 }
 
-export interface StackedMemorySegment {
+interface StackedMemorySegment {
   color: string;
   label: string;
   leftPercent: number;
   widthPercent: number;
 }
 
-export interface StackedMemoryTooltipRow {
+interface StackedMemoryTooltipRow {
   borderTop: boolean;
   label: string;
   labelClass: string;
   value: string;
 }
 
-export interface StackedMemoryBarPresentation {
+interface StackedMemoryBarPresentation {
   anomalyClass: string;
   anomalyDescription?: string;
   anomalyRatio: string;

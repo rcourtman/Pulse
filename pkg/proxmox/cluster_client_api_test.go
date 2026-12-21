@@ -13,10 +13,12 @@ import (
 )
 
 func TestClusterRecoveryRequiresUsableSession(t *testing.T) {
+	t.Parallel()
 	testClusterRecoveryRequiresUsableSession(t)
 }
 
 func TestClusterClient_GetCephStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -79,6 +81,7 @@ func TestClusterClient_GetVMMemoryAvailabilityFromAgent(t *testing.T) {
 }
 
 func TestClusterClient_GetVMSnapshots(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -103,6 +106,7 @@ func TestClusterClient_GetVMSnapshots(t *testing.T) {
 }
 
 func TestClusterClient_GetStorageContent(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -127,6 +131,7 @@ func TestClusterClient_GetStorageContent(t *testing.T) {
 }
 
 func TestClusterClient_ConfiguredAuthorityDoesNotWaitForMemberRecovery(t *testing.T) {
+	t.Parallel()
 	var authorityDataCalls atomic.Int32
 	authority := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -268,6 +273,7 @@ func TestClusterClient_ConfiguredAuthorityDoesNotWaitForMemberRecovery(t *testin
 }
 
 func TestClusterClient_RecoverUnhealthyNodes(t *testing.T) {
+	t.Parallel()
 	var callCount int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&callCount, 1)
@@ -303,6 +309,7 @@ func TestClusterClient_RecoverUnhealthyNodes(t *testing.T) {
 }
 
 func TestClusterClient_InitialHealthCheck_Failures(t *testing.T) {
+	t.Parallel()
 	server1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -328,6 +335,7 @@ func TestClusterClient_InitialHealthCheck_Failures(t *testing.T) {
 }
 
 func TestClusterClient_GetNodeRRDData(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -351,6 +359,7 @@ func TestClusterClient_GetNodeRRDData(t *testing.T) {
 }
 
 func TestClusterClient_GetLXCRRDData(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -374,6 +383,7 @@ func TestClusterClient_GetLXCRRDData(t *testing.T) {
 }
 
 func TestClusterClient_GetVMRRDData(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -397,6 +407,7 @@ func TestClusterClient_GetVMRRDData(t *testing.T) {
 }
 
 func TestClusterClient_GetVMs(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -420,6 +431,7 @@ func TestClusterClient_GetVMs(t *testing.T) {
 }
 
 func TestClusterClient_GetContainers(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -443,6 +455,7 @@ func TestClusterClient_GetContainers(t *testing.T) {
 }
 
 func TestClusterClient_GetStorage(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -466,6 +479,7 @@ func TestClusterClient_GetStorage(t *testing.T) {
 }
 
 func TestClusterClient_GetBackupTasks(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -489,6 +503,7 @@ func TestClusterClient_GetBackupTasks(t *testing.T) {
 }
 
 func TestClusterClient_GetContainerSnapshots(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -512,6 +527,7 @@ func TestClusterClient_GetContainerSnapshots(t *testing.T) {
 }
 
 func TestClusterClient_GetContainerConfig(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -535,6 +551,7 @@ func TestClusterClient_GetContainerConfig(t *testing.T) {
 }
 
 func TestClusterClient_GetTaskLog(t *testing.T) {
+	t.Parallel()
 	const upid = "UPID:node1:000E9F2C:0AC734B2:68A1B2C3:vzdump::root@pam:"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -570,6 +587,7 @@ func TestClusterClient_GetTaskLog(t *testing.T) {
 // A new member has no entry and fell back to the primary's pinned
 // fingerprint forever.
 func TestClusterClient_TOFUFirstUse_TrustsNewMemberCert(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes" {
 			w.Header().Set("Content-Type", "application/json")
@@ -622,6 +640,7 @@ func TestClusterClient_TOFUFirstUse_TrustsNewMemberCert(t *testing.T) {
 
 // Non-mismatch errors must not trigger TOFU capture.
 func TestClusterClient_TOFURefresh_IgnoresNonTLSMismatch(t *testing.T) {
+	t.Parallel()
 	cfg := ClientConfig{Host: "https://127.0.0.1:1", TokenName: "u@p!t", TokenValue: "v"}
 	cc := NewClusterClient("issue1664b", cfg, []string{"https://127.0.0.1:1"}, nil)
 
@@ -637,10 +656,12 @@ func TestClusterClient_TOFURefresh_IgnoresNonTLSMismatch(t *testing.T) {
 
 // Keep the trust-boundary proof alongside cluster runtime qualification.
 func TestClusterClientFingerprintTrustContract(t *testing.T) {
+	t.Parallel()
 	testClusterClientFingerprintTrust(t)
 }
 
 func TestClusterClientEndpointOwnershipContract(t *testing.T) {
+	t.Parallel()
 	t.Run("routing-and-first-use-trust", testClusterClientEndpointOwnershipRoutingAndTrust)
 	t.Run("shared-guest-admission", testClusterClientEndpointOwnershipGuestAdmission)
 	t.Run("input-shape", testClusterClientEndpointOwnershipShape)
@@ -649,6 +670,7 @@ func TestClusterClientEndpointOwnershipContract(t *testing.T) {
 
 // Guest admission equivalence must not broaden the existing certificate trust scope.
 func TestGuestAgentIPv4MappedTrustScope(t *testing.T) {
+	t.Parallel()
 	const ipv4 = "https://192.0.2.10:8006/tenant"
 	const mapped = "https://[::ffff:192.0.2.10]:8006/tenant"
 	for _, pair := range [][2]string{{ipv4, mapped}, {mapped, ipv4}} {
@@ -756,6 +778,7 @@ func TestClusterClientFirstUseCaptureCancellation(t *testing.T) {
 // Startup, ordinary recovery and first selection share the same declared-member
 // boundary for password and token authentication, not just post-construction I/O.
 func TestClusterFirstUseSessionAdmission(t *testing.T) {
+	t.Parallel()
 	testClusterFirstUseSessionAdmission(t)
 }
 
@@ -763,6 +786,7 @@ func TestClusterFirstUseSessionAdmission(t *testing.T) {
 // body mentions QGA. Exercise the real constructors/probes in all three phases;
 // none of these handlers can enqueue a guest command or perform a backup.
 func TestClusterNodeProbeRequiresSuccess(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"startup", "recovery", "selection"} {
 		for _, mode := range []string{"token", "json", "form"} {
 			for _, stage := range []string{"nodes", "login"} {
@@ -856,6 +880,7 @@ func TestClusterNodeProbeRequiresSuccess(t *testing.T) {
 // recovery simply for selecting its cached client. A failed read is still a
 // failure; only a later successful ordinary read clears the observed error.
 func TestClusterSingleEndpointFallbackKeepsFailedHealth(t *testing.T) {
+	t.Parallel()
 	f := newNodeProbeFixture(t, "token", "nodes", "QEMU guest agent is not running")
 	cc := NewClusterClient("single-probe", f.config(), []string{f.server.URL}, nil)
 	if _, err := cc.GetNodes(context.Background()); err != nil {
@@ -891,6 +916,7 @@ func TestClusterSingleEndpointFallbackKeepsFailedHealth(t *testing.T) {
 // A genuine temporary nodes rate limit retains the established lazy-selection
 // route: the actual ordinary read, not the failed probe, supplies its readings.
 func TestClusterNodeProbeRateLimitKeepsOrdinaryRead(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api2/json/nodes" {
@@ -928,6 +954,7 @@ func checkedClusterFingerprint(t *testing.T, cc *ClusterClient, endpoint string)
 }
 
 func TestClusterSavedPinResolutionRejectsConflicts(t *testing.T) {
+	t.Parallel()
 	pairs := [][2]string{
 		{"https://MEMBER.example.invalid:0443/tenant/", "https://member.example.invalid/tenant"},
 		{"https://[2001:db8:0:0::1]:8006/tenant/", "https://[2001:db8::1]:08006/tenant"},
@@ -969,6 +996,7 @@ func TestClusterSavedPinResolutionRejectsConflicts(t *testing.T) {
 }
 
 func TestClusterFirstUseCaptureDoesNotReconcileConflictingPins(t *testing.T) {
+	t.Parallel()
 	f := newClusterTrustFixture(t)
 	cc := NewClusterClient("capture-conflict", clusterTrustConfig("https://primary.capture.invalid", clusterTrustPin(clusterTrustCertificate(t))), []string{f.server.URL}, nil)
 	lastErr := clusterTrustMismatch(t, f, cc.config.Fingerprint)
@@ -1005,6 +1033,7 @@ func TestClusterFirstUseCaptureDoesNotReconcileConflictingPins(t *testing.T) {
 }
 
 func TestClusterProducerPinConflictsAreOwnedAndScoped(t *testing.T) {
+	t.Parallel()
 	const original = "https://member.example.invalid:443/tenant/"
 	input := []string{original}
 	if err := CheckEndpointFingerprintConflicts(map[string]string{original: "saved-pin"}, input...); !errors.Is(err, errConflictingEndpointFingerprints) {
@@ -1027,6 +1056,7 @@ func TestClusterProducerPinConflictsAreOwnedAndScoped(t *testing.T) {
 }
 
 func TestClusterExplicitEmptyEndpointTrust(t *testing.T) {
+	t.Parallel()
 	primary := "https://primary.test:8006"
 	member := "https://member.test:8006"
 	cc := &ClusterClient{config: ClientConfig{Host: primary, Fingerprint: "primary-pin"}, endpoints: []string{primary, member}, endpointFingerprints: map[string]string{member: ""}}
@@ -1049,6 +1079,7 @@ func TestClusterExplicitEmptyEndpointTrust(t *testing.T) {
 }
 
 func TestClusterExplicitEmptyTrustCannotEraseMalformedNonemptyPin(t *testing.T) {
+	t.Parallel()
 	endpoint := "https://member.test:8006"
 	for _, malformed := range []string{":", "::", "   "} {
 		pins := map[string]string{endpoint: malformed, "https://MEMBER.test:8006/": ""}

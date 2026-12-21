@@ -11,6 +11,7 @@ import (
 )
 
 func TestMetricsHistoryConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mh := NewMetricsHistory(256, time.Minute)
 
 	const iterations = 1000

@@ -371,13 +371,12 @@ func (mtm *MultiTenantMonitor) GetMonitor(orgID string) (*Monitor, error) {
 		mtm.mu.Unlock()
 		return nil, errors.Join(err, cleanupErr)
 	}
-	// The scheduler's dead letters are current only while this runtime owns
-	// polling. Cancellation fences the metric before shutdown waits for the
-	// loop, even if another caller still holds the old monitor.
-	untrackDeadLetters := monitor.pollMetrics.trackDeadLetterQueue(tenantCtx, monitor.deadLetterQueue)
+	// Cancellation fences queued work and dead letters before shutdown waits
+	// for the loop, even if another caller still holds the old monitor.
+	untrackQueues := monitor.trackSchedulerQueues(tenantCtx)
 	go func() {
 		defer close(tenantDone)
-		defer untrackDeadLetters()
+		defer untrackQueues()
 		monitor.Start(tenantCtx, mtm.wsHub)
 	}()
 	mtm.mu.Unlock()

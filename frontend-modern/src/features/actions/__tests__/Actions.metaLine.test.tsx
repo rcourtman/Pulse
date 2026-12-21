@@ -179,6 +179,8 @@ describe('Actions queue size', () => {
     const refreshButton = screen.getByRole('button', { name: 'Refresh actions' });
     expect(refreshButton).toBeDisabled();
     expect(refreshButton.querySelectorAll('svg')).toHaveLength(1);
+    expect(screen.getByTestId('actions-loading-state')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('actions-loading-state')).toHaveTextContent('Loading open actions…');
 
     resolveList({
       actions: [audit],
@@ -189,5 +191,68 @@ describe('Actions queue size', () => {
 
     const title = await screen.findByText('Restart');
     expect(title.parentElement).toHaveClass('flex-col', 'sm:flex-row');
+    expect(screen.queryByTestId('actions-loading-state')).not.toBeInTheDocument();
+  });
+
+  it('ticks action relative timestamps live, sets absolute time tooltips, and omits unset timestamps cleanly', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseTime = Date.parse('2026-12-06T12:00:00.000Z');
+      vi.setSystemTime(baseTime);
+      const recentUpdatedAt = new Date(baseTime - 65_000).toISOString();
+      vi.mocked(ResourceActionsAPI.listActions).mockResolvedValue({
+        actions: [
+          {
+            ...audit,
+            id: 'recent-update',
+            updatedAt: recentUpdatedAt,
+            request: {
+              ...audit.request,
+              resourceId: 'docker:container:nginx-live',
+              capabilityName: 'update',
+            },
+          },
+          {
+            ...audit,
+            id: 'zero-time-update',
+            updatedAt: '0001-01-01T00:00:00Z',
+            request: {
+              ...audit.request,
+              resourceId: 'docker:container:legacy-unset',
+              capabilityName: 'restart',
+            },
+          },
+        ],
+        count: 2,
+        view: 'pending',
+        readOnly: false,
+      });
+
+      render(() => (
+        <Router>
+          <Route path="*" component={Actions} />
+        </Router>
+      ));
+
+      await vi.waitFor(() => {
+        expect(screen.getByText('nginx-live')).toBeInTheDocument();
+      });
+
+      const liveTime = screen.getByText('1 min ago');
+      expect(liveTime.tagName).toBe('TIME');
+      expect(liveTime).toHaveAttribute('dateTime', recentUpdatedAt);
+      expect(liveTime.getAttribute('title')).toMatch(/\d+ Dec \d{2}:\d{2}/);
+
+      const unsetMetaLine = screen
+        .getByText('legacy-unset')
+        .closest('[title="docker:container:legacy-unset"]')!;
+      expect(unsetMetaLine.querySelector('time')).toBeNull();
+      expect(unsetMetaLine.textContent?.trim().endsWith('·')).toBe(false);
+
+      vi.advanceTimersByTime(60_000);
+      expect(screen.getByText('2 mins ago')).toBe(liveTime);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

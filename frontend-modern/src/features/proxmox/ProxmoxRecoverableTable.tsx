@@ -1,5 +1,6 @@
 import { For, Show, createMemo, type Accessor, type JSX } from 'solid-js';
 
+import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -260,7 +261,11 @@ const RecoverableArtifactDetail = (props: {
     >
       <BackupStaleDrawerNotice
         notice={props.staleNotice}
-        lead="Source telemetry is stale."
+        lead={
+          props.staleNotice?.kind === 'collection-error'
+            ? 'Poll failed.'
+            : 'Source telemetry is stale.'
+        }
         attr="recoverable"
       />
     </InlineDetailPanel>
@@ -290,6 +295,10 @@ export function ProxmoxRecoverableTable(props: {
   retainInspectionFocus?: (content: HTMLElement) => void;
   /** Backend-authoritative stale PVE/PBS notice affecting this restore point. */
   staleNoticeForArtifact?: (artifact: RecoverableArtifact) => BackupStaleNotice | null;
+  /** Resets active parent filters directly from the zero-match empty state. */
+  onResetFilters?: () => void;
+  /** Optional label for the empty-state reset control. */
+  resetFiltersLabel?: string;
 }) {
   let table: HTMLDivElement | undefined;
   const observedWidth = useObservedElementWidth();
@@ -510,6 +519,13 @@ export function ProxmoxRecoverableTable(props: {
               ? props.emptyDescription
               : (props.filteredEmptyDescription ??
                 'Adjust the search or filters to see more artifacts.')
+          }
+          actions={
+            props.hasAnyArtifacts && props.onResetFilters ? (
+              <Button variant="secondary" size="sm" onClick={props.onResetFilters}>
+                {props.resetFiltersLabel ?? 'Reset filters'}
+              </Button>
+            ) : undefined
           }
         />
       }

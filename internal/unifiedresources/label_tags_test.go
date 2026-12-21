@@ -9,6 +9,7 @@ import (
 )
 
 func TestLabelTagsStableAcrossMapIterations(t *testing.T) {
+	t.Parallel()
 	labels := map[string]string{
 		"app": "api", "env": "production", "team": "ops", "tier": "backend",
 		"region": "west", "release": "stable", "managed": "yes", "version": "1",
@@ -26,6 +27,7 @@ func TestLabelTagsStableAcrossMapIterations(t *testing.T) {
 }
 
 func TestLabelTagsRetainExistingValueSemantics(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		labels map[string]string
@@ -47,6 +49,7 @@ func TestLabelTagsRetainExistingValueSemantics(t *testing.T) {
 }
 
 func TestLabelTagsDoNotSortOrderedIdentityInputs(t *testing.T) {
+	t.Parallel()
 	values := []string{" z ", "a", "z", "b", ""}
 	before := append([]string(nil), values...)
 	if got := uniqueStrings(values); !reflect.DeepEqual(got, []string{"z", "a", "b"}) {

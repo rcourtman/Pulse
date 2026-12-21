@@ -86,6 +86,7 @@ func (f *fakeProxmoxActionAgentCommander) ExecuteProxmoxGuestLifecycle(_ context
 }
 
 func TestProxmoxGuestPlanningRejectsLegacySessionAndMissingReceipts(t *testing.T) {
+	t.Parallel()
 	noReceipts := 0
 	for _, tc := range []struct {
 		name   string
@@ -120,6 +121,7 @@ func TestProxmoxGuestPlanningRejectsLegacySessionAndMissingReceipts(t *testing.T
 }
 
 func TestProxmoxTypedMutationAndVerificationRemainSeparate(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, operation string
 		mutate          func(*agentexec.ProxmoxGuestLifecycleResultPayload)
@@ -149,6 +151,7 @@ func TestProxmoxTypedMutationAndVerificationRemainSeparate(t *testing.T) {
 }
 
 func TestProxmoxGuestActionExecutorDispatchesVMShutdownAndVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -185,6 +188,7 @@ func TestProxmoxGuestActionExecutorDispatchesVMShutdownAndVerification(t *testin
 }
 
 func TestProxmoxGuestActionExecutorDispatchesLXCStartAndVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -209,6 +213,7 @@ func TestProxmoxGuestActionExecutorDispatchesLXCStartAndVerification(t *testing.
 }
 
 func TestProxmoxGuestActionExecutorResolvesTypedRunnerByNodeHostname(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := proxmoxGuestActionResource("vm:160", unified.ResourceTypeVM, "running", now)
 	resource.Proxmox.LinkedAgentID = "stale-agent"
@@ -255,6 +260,7 @@ func TestProxmoxGuestActionExecutorResolvesTypedRunnerByNodeHostname(t *testing.
 // carries only the VMID. A runner chosen by the node's name could stop the other
 // machine's guest 160 (#2681).
 func TestProxmoxGuestActionRunsOnlyThroughTheGuestsOwnNodeRunner(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resources := []unified.Resource{}
 	for _, instance := range []string{"home", "hetzner"} {
@@ -330,6 +336,7 @@ func TestProxmoxGuestActionRunsOnlyThroughTheGuestsOwnNodeRunner(t *testing.T) {
 // admin bound to that agent's host must not then change the other node's guest
 // with the same VMID.
 func TestProxmoxGuestActionRefusesLinkedRunnerNamedForAnotherNode(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resources := []unified.Resource{}
 	for _, name := range []string{"pve-a", "pve-b"} {
@@ -382,6 +389,7 @@ func TestProxmoxGuestActionRefusesLinkedRunnerNamedForAnotherNode(t *testing.T) 
 }
 
 func TestProxmoxGuestActionExecutorVerificationContradictionDoesNotRewriteExecution(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -409,6 +417,7 @@ func TestProxmoxGuestActionExecutorVerificationContradictionDoesNotRewriteExecut
 }
 
 func TestProxmoxGuestActionExecutorUsesIndependentControlPlaneVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := proxmoxGuestActionResource("vm:160", unified.ResourceTypeVM, "running", now)
 	resource.Proxmox.Uptime = 3600
@@ -444,6 +453,7 @@ func TestProxmoxGuestActionExecutorUsesIndependentControlPlaneVerification(t *te
 }
 
 func TestProxmoxGuestActionExecutorRequiresUptimeResetToVerifyReboot(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := proxmoxGuestActionResource("vm:160", unified.ResourceTypeVM, "running", now)
 	resource.Proxmox.Uptime = 7200
@@ -469,6 +479,7 @@ func TestProxmoxGuestActionExecutorRequiresUptimeResetToVerifyReboot(t *testing.
 }
 
 func TestProxmoxGuestActionExecutorKeepsIndependentContradictionSeparateFromExecution(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := proxmoxGuestActionResource("vm:160", unified.ResourceTypeVM, "running", now)
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
@@ -496,6 +507,7 @@ func TestProxmoxGuestActionExecutorKeepsIndependentContradictionSeparateFromExec
 }
 
 func TestProxmoxGuestActionExecutorRejectsSameDomainIndependentEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := proxmoxGuestActionResource("vm:160", unified.ResourceTypeVM, "running", now)
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
@@ -549,6 +561,7 @@ func proxmoxGuestActionObservation(observedAt time.Time, status string, uptime u
 }
 
 func TestHandlePlanActionRejectsDisconnectedProxmoxNodeCommandAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -596,6 +609,7 @@ func TestHandlePlanActionRejectsDisconnectedProxmoxNodeCommandAgent(t *testing.T
 }
 
 func TestResourceResponsesFilterDisconnectedProxmoxLifecycleCapabilities(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -743,6 +757,7 @@ func proxmoxGuestActionRecord(actionID, resourceID, operation string) unified.Ac
 }
 
 func TestProxmoxTypedReadbackClockSkewPreservesExecutionAndEvidence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		skew     time.Duration

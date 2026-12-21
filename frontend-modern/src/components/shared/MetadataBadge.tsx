@@ -11,9 +11,9 @@ export type MetadataBadgeTone =
   | 'sky'
   | 'teal'
   | 'indigo';
-export type MetadataBadgeSize = 'xs' | 'sm' | 'md';
-export type MetadataBadgeShape = 'pill' | 'rounded';
-export type MetadataBadgeAppearance = 'filled' | 'outline';
+type MetadataBadgeSize = 'xs' | 'sm' | 'md';
+type MetadataBadgeShape = 'pill' | 'rounded';
+type MetadataBadgeAppearance = 'filled' | 'outline';
 
 export interface MetadataBadgeProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class'> {
   tone?: MetadataBadgeTone;

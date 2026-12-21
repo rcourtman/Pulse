@@ -9,6 +9,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/filesystem"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
@@ -944,15 +945,19 @@ const (
 )
 
 type AgentPackageUpdateMeta struct {
-	Supported      bool                 `json:"supported"`
-	Manager        string               `json:"manager,omitempty"`
-	InventoryHash  string               `json:"inventoryHash,omitempty"`
-	PendingCount   int                  `json:"pendingCount"`
-	Packages       []AgentPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time            `json:"checkedAt,omitempty"`
-	ObservedAt     time.Time            `json:"observedAt,omitempty"`
-	RebootRequired bool                 `json:"rebootRequired,omitempty"`
-	Error          string               `json:"error,omitempty"`
+	Supported          bool                          `json:"supported"`
+	Manager            string                        `json:"manager,omitempty"`
+	InventoryHash      string                        `json:"inventoryHash,omitempty"`
+	PendingCount       int                           `json:"pendingCount"`
+	Packages           []AgentPackageUpdate          `json:"packages,omitempty"`
+	APTRefreshMarkerAt time.Time                     `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string                        `json:"aptMetadataIssue,omitempty"`
+	APTInspectionIssue agentshost.APTInspectionIssue `json:"aptInspectionIssue,omitzero"`
+	KernelInventory    *agentshost.KernelInventory   `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time                     `json:"checkedAt,omitempty"`
+	ObservedAt         time.Time                     `json:"observedAt,omitempty"`
+	RebootRequired     bool                          `json:"rebootRequired,omitempty"`
+	Error              string                        `json:"error,omitempty"`
 }
 
 type AgentPackageUpdate struct {
@@ -1027,6 +1032,7 @@ type AgentData struct {
 	RebuildSummary          string                   `json:"rebuildSummary,omitempty"`
 	CommandsEnabled         bool                     `json:"commandsEnabled,omitempty"`
 	OperationReceiptVersion int                      `json:"-"`
+	APTCheckState           string                   `json:"aptCheckState,omitempty"`
 	PackageUpdates          *AgentPackageUpdateMeta  `json:"packageUpdates,omitempty"`
 	StorageCleanup          *AgentStorageCleanupMeta `json:"storageCleanup,omitempty"`
 	ReportIP                string                   `json:"reportIp,omitempty"`
@@ -1207,6 +1213,8 @@ type DockerData struct {
 	Accelerators            []string                         `json:"accelerators,omitempty"`
 	Filesystems             []filesystem.Observation         `json:"filesystems,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
+	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
+	VPNStart                agentsdocker.VPNStart            `json:"vpnStart,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerUpdateStatusMeta          `json:"updateStatus,omitempty"`
 
@@ -1974,6 +1982,7 @@ type K8sData struct {
 	NumberUnavailable            int32                  `json:"numberUnavailable,omitempty"`
 	NumberMisscheduled           int32                  `json:"numberMisscheduled,omitempty"`
 	ServiceName                  string                 `json:"serviceName,omitempty"`
+	ServiceNames                 []string               `json:"serviceNames,omitempty"`
 	ServiceType                  string                 `json:"serviceType,omitempty"`
 	ClusterIP                    string                 `json:"clusterIp,omitempty"`
 	ExternalIPs                  []string               `json:"externalIps,omitempty"`

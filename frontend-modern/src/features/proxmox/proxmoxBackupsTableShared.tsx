@@ -25,11 +25,7 @@ import {
   getProxmoxBackupSourcePresentation,
   type ProxmoxBackupSourceKind,
 } from './proxmoxBackupSourcePresentation';
-import type {
-  CoverageFilterValue,
-  RecoverableFilterValue,
-  SnapshotFilterValue,
-} from './proxmoxBackupsTableModel';
+import type { CoverageFilterValue, RecoverableFilterValue } from './proxmoxBackupsTableModel';
 
 // Shared presentational pieces for the Proxmox backups tabs: filter option
 // catalogs and the small row/header components reused across the coverage,
@@ -88,10 +84,10 @@ export const getBackupWorkloadDisclosureLabel = (workload: WorkloadReference): s
 };
 
 const recoveryAgeClassByBand: Record<RecoveryAgeBand, string> = {
-  current: 'text-emerald-600 dark:text-emerald-300',
-  aging: 'text-amber-600 dark:text-amber-300',
+  current: 'text-emerald-700 dark:text-emerald-300',
+  aging: 'text-amber-700 dark:text-amber-300',
   stale: 'text-red-600 dark:text-red-300',
-  unknown: 'text-amber-600 dark:text-amber-300',
+  unknown: 'text-amber-700 dark:text-amber-300',
 };
 
 const recoveryAgeTitleByBand: Record<RecoveryAgeBand, string> = {
@@ -100,59 +96,6 @@ const recoveryAgeTitleByBand: Record<RecoveryAgeBand, string> = {
   stale: 'Stale backup age',
   unknown: 'Restore-point date is unavailable or in the future. Its age is unknown.',
 };
-
-export const ARCHIVE_STATUS_FILTERS: FilterOption<
-  'all' | 'protected' | 'verified' | 'unverified'
->[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'protected',
-    label: 'Protected',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-blue-500'),
-  },
-  {
-    value: 'verified',
-    label: 'Verified',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'unverified',
-    label: 'Unverified',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const PBS_STATUS_FILTERS: FilterOption<'all' | 'protected' | 'verified' | 'unverified'>[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'protected',
-    label: 'Protected',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-blue-500'),
-  },
-  {
-    value: 'verified',
-    label: 'Verified',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'unverified',
-    label: 'Unverified',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const TASK_STATUS_FILTERS: FilterOption<'all' | 'ok' | 'failed' | 'running'>[] = [
-  { value: 'all', label: 'All' },
-  { value: 'ok', label: 'OK', tone: 'success', leading: filterChipStatusDot('bg-emerald-500') },
-  { value: 'failed', label: 'Failed', tone: 'danger', leading: filterChipStatusDot('bg-red-500') },
-  { value: 'running', label: 'Running', tone: 'info', leading: filterChipStatusDot('bg-blue-500') },
-];
 
 export const COVERAGE_FILTERS: FilterOption<CoverageFilterValue>[] = [
   { value: 'all', label: 'All' },
@@ -212,28 +155,6 @@ export const RECOVERABLE_FILTERS: FilterOption<RecoverableFilterValue>[] = [
     label: 'Unverified',
     tone: 'warning',
     leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const SNAPSHOT_FILTERS: FilterOption<SnapshotFilterValue>[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'recent',
-    label: 'Recent ≤30d',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'stale',
-    label: 'Stale >30d',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-  {
-    value: 'with-ram',
-    label: 'With RAM',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-violet-500'),
   },
 ];
 
@@ -527,7 +448,11 @@ export const NO_USABLE_SIZE_NOTE =
   'No usable size was reported. Unknown does not mean this restore point is empty.';
 export const SIZE_IN_PROGRESS_NOTE = 'Size will be reported after the backup finishes.';
 
-export function BackupStaleHeaderCue(props: { notice?: string | null; attr: 'verdict' | 'jobs' }) {
+export function BackupStaleHeaderCue(props: {
+  notice?: string | null;
+  kind?: 'stale' | 'collection-error';
+  attr: 'verdict' | 'jobs';
+}) {
   return (
     <Show when={props.notice}>
       {(notice) => (
@@ -537,7 +462,7 @@ export function BackupStaleHeaderCue(props: { notice?: string | null; attr: 'ver
           data-backup-verdict-stale={props.attr === 'verdict' ? '' : undefined}
           data-backup-jobs-stale={props.attr === 'jobs' ? '' : undefined}
         >
-          · Stale data
+          {props.kind === 'collection-error' ? '· Poll failed' : '· Stale data'}
         </span>
       )}
     </Show>
@@ -553,7 +478,7 @@ export function BackupStaleRowCue(props: {
     <Show when={props.notice}>
       {(notice) => (
         <span
-          class="block truncate text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300"
+          class="block whitespace-normal text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300"
           title={notice().detail}
           data-coverage-stale-cue={props.attr === 'coverage' ? '' : undefined}
           data-recoverable-stale-cue={props.attr === 'recoverable' ? '' : undefined}
@@ -580,7 +505,8 @@ export function BackupStaleDrawerNotice(props: {
           data-coverage-stale-notice={props.attr === 'coverage' ? '' : undefined}
           data-recoverable-stale-notice={props.attr === 'recoverable' ? '' : undefined}
         >
-          <span class="font-medium">{props.lead}</span> {notice().detail}
+          <span class="font-medium">{props.lead}</span>{' '}
+          <span aria-live="off">{notice().detail}</span>
         </InlineNotice>
       )}
     </Show>

@@ -213,6 +213,7 @@ func executePythonFixtureControl(ctx context.Context, script, class, name string
 }
 
 func TestPythonFixtureControlsRetainDiscoveryAndRejectFalsePasses(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join(t.TempDir(), "controls.py")
 	const source = `import unittest
 class Controls(unittest.TestCase):

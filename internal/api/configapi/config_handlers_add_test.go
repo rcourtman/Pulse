@@ -20,6 +20,7 @@ import (
 )
 
 func TestHandleAddNode(t *testing.T) {
+	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "pulse-add-node-test")
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +210,7 @@ func TestHandleAddNode(t *testing.T) {
 }
 
 func TestNodeConfigRequestNormalizeTokenAliases(t *testing.T) {
+	t.Parallel()
 	req := NodeConfigRequest{
 		TokenID:     " root@pam!token ",
 		TokenSecret: " secret ",
@@ -236,6 +238,7 @@ func TestNodeConfigRequestNormalizeTokenAliases(t *testing.T) {
 }
 
 func TestHandleAddNode_PBSTurnkeyTokenCreationUsesCanonicalPulseURL(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	var createdTokenPath string
@@ -311,6 +314,7 @@ func TestHandleAddNode_PBSTurnkeyTokenCreationUsesCanonicalPulseURL(t *testing.T
 }
 
 func TestHandleAddNode_PBSTurnkeyTokenCreationHonorsRequestTLSPolicy(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		tls         func(leaf []byte) map[string]any
@@ -520,6 +524,7 @@ func TestHandleAddNode_AllowsWhenUsageUnavailableWithCapsRetired(t *testing.T) {
 }
 
 func TestHandleAddNodeConsolidatesStandaloneOverlapIntoClusterInMemory(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	cfg := &config.Config{

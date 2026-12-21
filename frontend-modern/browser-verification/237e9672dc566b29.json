@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "51224b2143483412cb5dd4fc4d236b9b678bf904",
+  "verified_at": "2026-12-15T15:59:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/SSOReturnError.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/SSOReturnError.tsx": "552b457984f363857e0b667e41f3e99b0c37302a19f91500d412979d23394a2d"
+  },
+  "routes": [
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 51224b2143 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 8 captured PNGs (4 before/after pairs visually inspected via read_file)",
+    "/?oidc=error&oidc_error=oidc_init_failed at 1440x900 light: before rendered generic Single sign-on failed. Please try again or contact an administrator.; after displays Pulse could not reach or initialize the OIDC provider. Check the issuer URL, TLS trust, and outbound network rules in the server log.",
+    "/?oidc=error&oidc_error=nonce_mismatch at 1440x900 dark (html.dark=true): before fell through to generic Single sign-on failed due to invalid_nonce typo; after renders Security validation failed (nonce mismatch). Please try again.",
+    "/?saml=error&saml_error=missing_subject at 390x844 light: before showed generic Single sign-on failed; after renders The SAML assertion did not include a usable NameID subject. Configure your identity provider to send a stable NameID. cleanly wrapped across 3 lines with 0px horizontal overflow",
+    "/?oidc=error&oidc_error=access_denied at 390x844 dark (html.dark=true): before showed generic Single sign-on failed; after renders Sign-in was cancelled or denied by your identity provider. with clear dark-mode contrast and 0px horizontal overflow",
+    "Additional live-bundle checks at 1440x900 light confirmed protocol-specific OIDC missing_subject (sub claim), missing_id_token (openid scope), invalid_config, and unlisted arbitrary query payload safe fallback without reflecting raw input"
+  ],
+  "interactions": [
+    "Navigated to /?oidc=error&oidc_error=oidc_init_failed on both before and after builds at 1440x900 light and confirmed SSO providers loaded and URL query params cleared while preserving the alert message",
+    "Navigated to /?oidc=error&oidc_error=nonce_mismatch on both before and after builds at 1440x900 dark and verified alert text and dark theme contrast",
+    "Navigated to /?saml=error&saml_error=missing_subject on both before and after builds at 390x844 light and verified narrow-viewport wrapping and zero horizontal overflow",
+    "Navigated to /?oidc=error&oidc_error=access_denied on both before and after builds at 390x844 dark and verified narrow-viewport dark-mode rendering",
+    "Navigated to /?oidc=error&oidc_error=missing_subject, missing_id_token, invalid_config, and unlisted_attack_%3Cscript%3E on the after build to verify protocol-specific copy and safe fallback"
+  ]
+}

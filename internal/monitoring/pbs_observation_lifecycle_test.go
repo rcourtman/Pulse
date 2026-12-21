@@ -17,6 +17,7 @@ import (
 // Issue #1882: unrelated poll completions must not multiply PBS history, but
 // deduplication must retain a later observation even when its values are equal.
 func TestPBSObservationHistorySurvivesRebuildsAndStoreReopen(t *testing.T) {
+	t.Parallel()
 	cfg := metrics.DefaultConfig(t.TempDir())
 	persistent, err := metrics.NewStore(cfg)
 	if err != nil {
@@ -106,6 +107,7 @@ func TestPBSObservationHistorySurvivesRebuildsAndStoreReopen(t *testing.T) {
 // observation while PBS is offline must not manufacture a new durable sample;
 // an equal-valued observation after recovery must still be retained.
 func TestPBSObservationHistoryAcrossMonitorReplacement(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("PULSE_PBS_HISTORY_TEST_DIR")
 	child := dir != ""
 	if !child {

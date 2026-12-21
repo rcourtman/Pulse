@@ -647,8 +647,9 @@ type PVEInstance struct {
 	ClusterNodeIdentities []PVEClusterNodeIdentity // Durable presentation identities for cluster members
 
 	// Agent tracking
-	Source      string // "agent" or "script" - how this node was registered (empty = legacy/manual)
-	DisableCeph bool   // Disable Ceph status polling for this instance
+	Source       string // "agent" or "script" - how this node was registered (empty = legacy/manual)
+	ProxyAgentID string `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying (no VPN required)
+	DisableCeph  bool   // Disable Ceph status polling for this instance
 
 	// Lifecycle. Disabled (not Enabled) so the zero value means "poll" —
 	// existing nodes.json records from before this field existed load
@@ -715,8 +716,9 @@ type PBSInstance struct {
 	SSHPort                      int   // SSH port for temperature monitoring (0 = use global default)
 
 	// Agent tracking
-	Source      string // "agent" or "script" - how this node was registered (empty = legacy/manual)
-	DisableCeph bool   // Disable Ceph status polling for this instance
+	Source       string // "agent" or "script" - how this node was registered (empty = legacy/manual)
+	ProxyAgentID string `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying (no VPN required)
+	DisableCeph  bool   // Disable Ceph status polling for this instance
 
 	// Datastore exclusion (for unmounted/removable datastores that cause log noise)
 	ExcludeDatastores []string
@@ -758,9 +760,6 @@ func (i PMGInstance) MailStatsEnabled() bool {
 	return i.MonitorMailStats || (!i.MonitoringConfigured && !i.MonitorQueues &&
 		!i.MonitorQuarantine && !i.MonitorDomainStats)
 }
-
-// Global persistence instance for saving
-var globalPersistence *ConfigPersistence
 
 // defaultDataDir is the fallback config/data directory when PULSE_DATA_DIR is not set.
 // Kept as a var to allow tests to override without requiring /etc/pulse to exist.
@@ -930,8 +929,6 @@ func load(initLogging bool) (*Config, error) {
 	// Initialize persistence
 	persistence := NewConfigPersistence(dataDir)
 	if persistence != nil {
-		// Store global persistence for saving
-		globalPersistence = persistence
 		// Load nodes configuration
 		if nodesConfig, err := persistence.LoadNodesConfig(); err == nil && nodesConfig != nil {
 			cfg.PVEInstances = nodesConfig.PVEInstances

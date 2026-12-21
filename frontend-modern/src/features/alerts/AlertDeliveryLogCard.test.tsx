@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationDeliveryLog, Webhook } from '@/api/notifications';
@@ -68,7 +68,8 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('Ops Discord')).toBeInTheDocument();
     expect(screen.getByText('Email')).toBeInTheDocument();
     expect(screen.getByText('Failed, retries stopped')).toBeInTheDocument();
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
+    expect(screen.getByText(/not confirmed receipt/)).toBeVisible();
     expect(screen.getByText('vm-offline-101 +1 more')).toBeInTheDocument();
     expect(screen.getByText(/Authentication failure/)).toBeInTheDocument();
     expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
@@ -210,7 +211,7 @@ describe('AlertDeliveryLogCard', () => {
           webhooks={webhooks}
         />
       ));
-      expect(screen.getByText('Delivered')).toBeInTheDocument();
+      expect(screen.getByText('Sent')).toBeInTheDocument();
 
       setCurrentLog({
         ...log,
@@ -218,7 +219,7 @@ describe('AlertDeliveryLogCard', () => {
       });
 
       expect(screen.getByText(label)).toBeInTheDocument();
-      expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sent')).not.toBeInTheDocument();
       expect(screen.queryByText('disk-critical-1')).not.toBeInTheDocument();
       expect(screen.getByText('Ops Discord')).toBeInTheDocument();
       expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -300,10 +301,10 @@ describe('AlertDeliveryLogCard', () => {
     ));
 
     expect(screen.getByText('Held')).toBeInTheDocument();
-    expect(screen.getByText('pve1 (cpu)')).toBeInTheDocument();
+    expect(screen.getByText('pve1 (CPU)')).toBeInTheDocument();
     expect(screen.getByText('Flapping')).toBeInTheDocument();
     expect(screen.getByText('Deferred')).toBeInTheDocument();
-    expect(screen.getByText('pve2 (memory)')).toBeInTheDocument();
+    expect(screen.getByText('pve2 (Memory)')).toBeInTheDocument();
     expect(screen.getByText('Quiet hours')).toBeInTheDocument();
 
     const rows = mergeDeliveryLogRows(log.entries, heldEvents);
@@ -360,13 +361,13 @@ describe('AlertDeliveryLogCard', () => {
     setUnavailable(true);
     expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
-    expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
     expect(screen.queryByText(/No alert deliveries were attempted/)).not.toBeInTheDocument();
 
     setCurrentLog({ ...log, entries: [log.entries[1]] });
     setUnavailable(false);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.queryByText('Ops Discord')).not.toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
 
@@ -459,7 +460,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
     expect(screen.getByText('held-known')).toBeInTheDocument();
     expect(screen.getByText('Quiet hours')).toBeInTheDocument();
-    expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
     expect(screen.queryByText(/No alert deliveries were attempted/)).not.toBeInTheDocument();
   });
 
@@ -485,7 +486,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /could not read held or deferred notifications/,
     );
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.getByText('Ops Discord')).toBeInTheDocument();
     expect(screen.queryByText('stale-held')).not.toBeInTheDocument();
   });
@@ -588,6 +589,642 @@ describe('AlertDeliveryLogCard', () => {
     expect(refresh.className).toContain('focus-visible:ring-2');
     expect(refresh.className).toContain('border-border');
     expect(refresh.className).toContain('text-base-content');
+    expect(refresh).toHaveAttribute('aria-busy', 'false');
+    expect(refresh.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(container.innerHTML).not.toMatch(/(?:text|bg|border|divide)-gray-/);
+  });
+
+  it('shows held explanations visibly, retry attempt counts, and expandable multi-alert batches', () => {
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 41,
+        occurredAt: '2026-12-06T12:27:00Z',
+        type: 'notification_deferred',
+        alertId: 'pve-node-2::cpu',
+        resourceName: 'pve-node-2',
+        alertType: 'cpu',
+        reason: 'quiet_hours:performance',
+        message: 'Notification deferred by quiet hours; the queue replays it at 07:00 UTC.',
+      },
+    ];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+      />
+    ));
+
+    expect(
+      screen.getByText('Notification deferred by quiet hours; the queue replays it at 07:00 UTC.'),
+    ).toBeVisible();
+    expect(screen.getByText('3 attempts')).toBeInTheDocument();
+
+    const batchToggle = screen.getByRole('button', { name: 'vm-offline-101 +1 more' });
+    expect(batchToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('vm-offline-102')).not.toBeInTheDocument();
+
+    fireEvent.click(batchToggle);
+    expect(batchToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('vm-offline-101')).toBeInTheDocument();
+    expect(screen.getByText('vm-offline-102')).toBeInTheDocument();
+  });
+
+  it('filters mixed delivery activity by outcome and recovers inline when a refresh empties the filter', () => {
+    const [currentLog, setCurrentLog] = createSignal<NotificationDeliveryLog>(log);
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 42,
+        occurredAt: '2026-12-06T12:27:00Z',
+        type: 'notification_suppressed',
+        alertId: 'pve-node-1::temp',
+        resourceName: 'pve-node-1',
+        alertType: 'temperature',
+        reason: 'flapping',
+        message: 'Notification suppressed: alert is flapping.',
+      },
+    ];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={currentLog()}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+      />
+    ));
+
+    const filterGroup = screen.getByRole('group', { name: 'Filter delivery activity' });
+    expect(filterGroup).toBeInTheDocument();
+    const problemsBtn = screen.getByRole('button', { name: 'Failures & retries (1)' });
+    const heldBtn = screen.getByRole('button', { name: 'Held & deferred (1)' });
+    const sentBtn = screen.getByRole('button', { name: 'Sent (1)' });
+
+    problemsBtn.focus();
+    fireEvent.click(problemsBtn);
+    expect(problemsBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(problemsBtn).toHaveFocus();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Ops Discord')).toBeInTheDocument();
+    expect(screen.queryByText('Email')).not.toBeInTheDocument();
+
+    fireEvent.click(heldBtn);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('pve-node-1 (Temperature)')).toBeInTheDocument();
+
+    fireEvent.click(sentBtn);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Email')).toBeInTheDocument();
+
+    // Switch to Failures & retries, then clear failures on refresh
+    fireEvent.click(problemsBtn);
+    setCurrentLog({ ...log, entries: [log.entries[1]] });
+    expect(screen.getByText('No delivery activity matches this filter.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Email')).toBeInTheDocument();
+  });
+
+  it('omits bogus year-1 timestamps when a Go zero-time is present in activity rows', () => {
+    const { container } = render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [{ ...log.entries[1], timestamp: '0001-01-01T00:00:00Z' }],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    expect(screen.getByText('Time unavailable')).toBeInTheDocument();
+    expect(container.querySelector('time')).toBeNull();
+    expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+  });
+
+  it('formats machine alert types on held and deferred rows into human-readable labels', () => {
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={[
+          {
+            id: 51,
+            occurredAt: '2026-12-06T13:28:00Z',
+            type: 'notification_deferred',
+            alertId: 'db::disk_temperature',
+            resourceName: 'database',
+            alertType: 'disk_temperature',
+            reason: 'quiet_hours',
+          },
+          {
+            id: 52,
+            occurredAt: '2026-12-06T13:22:00Z',
+            type: 'notification_suppressed',
+            alertId: 'node1::host_offline',
+            resourceName: 'pve-node-1',
+            alertType: 'host_offline',
+            reason: 'flapping',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.getByText('database (Temperature)')).toBeInTheDocument();
+    expect(screen.getByText('pve-node-1 (Host Offline)')).toBeInTheDocument();
+    expect(screen.queryByText(/disk_temperature/)).toBeNull();
+    expect(screen.queryByText(/host_offline/)).toBeNull();
+  });
+
+  it('formats all backend suppression reasons into plain-language held labels', () => {
+    const cases = [
+      ['operator_maintenance', 'Maintenance window'],
+      ['operator_muted', 'Resource muted'],
+      ['operator_retired', 'Resource retired'],
+      ['operator_expected_offline', 'Expected offline'],
+      ['docker_runtime_container_mute', 'Container runtime muted'],
+      ['correlated_primary', 'Grouped under primary alert'],
+      ['awaiting_backup_evaluation', 'Awaiting backup check'],
+      ['snoozed', 'Snoozed'],
+    ] as const;
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={cases.map(([reason], idx) => ({
+          id: 200 + idx,
+          occurredAt: `2026-12-15T17:${String(50 - idx).padStart(2, '0')}:00Z`,
+          type: 'notification_suppressed' as const,
+          alertId: `alert-${reason}`,
+          resourceName: `res-${idx}`,
+          alertType: 'cpu',
+          reason,
+        }))}
+      />
+    ));
+
+    for (const [rawReason, label] of cases) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.queryByText(rawReason)).toBeNull();
+    }
+  });
+
+  it('tags non-retryable failure rows as Not retried while leaving retryable causes untagged', () => {
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          ...log.entries[0],
+          notificationId: 'auth-fail',
+          failureClass: 'authentication',
+          attempts: 1,
+          errorMessage: 'HTTP 401 Unauthorized',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rejected-fail',
+          failureClass: 'rejected',
+          attempts: 1,
+          errorMessage: 'HTTP 400 Bad Request',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rate-limit-retry',
+          outcome: 'retry',
+          failureClass: 'rate_limited',
+          attempts: 2,
+          errorMessage: 'HTTP 429 Too Many Requests',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'conn-fail',
+          failureClass: 'connectivity',
+          attempts: 4,
+          errorMessage: 'dial tcp timeout',
+        },
+        log.entries[1],
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items[0].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
+      'Not retried',
+    );
+    expect(items[0]).toHaveTextContent('Not retriedAuthentication failure: HTTP 401 Unauthorized');
+    expect(items[0].textContent).not.toContain(' : ');
+    expect(items[1].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
+      'Not retried',
+    );
+    expect(items[1]).toHaveTextContent('Not retriedRejected by destination: HTTP 400 Bad Request');
+    expect(items[2].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+    expect(items[3].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+    expect(items[4].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+  });
+
+  it('filters multi-cause failures by cause and recovers cleanly when a selected cause has no recent rows', () => {
+    const [selectedCause, setSelectedCause] = createSignal<string | null>(null);
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          ...log.entries[0],
+          notificationId: 'rate-1',
+          outcome: 'retry',
+          failureClass: 'rate_limited',
+          errorMessage: 'HTTP 429 Too Many Requests',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rate-2',
+          outcome: 'dead_letter',
+          failureClass: 'rate_limited',
+          errorMessage: 'SMTP 421 rate limit exceeded',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'auth-1',
+          outcome: 'dead_letter',
+          failureClass: 'authentication',
+          errorMessage: 'HTTP 401 Unauthorized',
+        },
+        log.entries[1],
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        selectedFailureClass={selectedCause()}
+        onSelectFailureClass={setSelectedCause}
+      />
+    ));
+
+    // Cause chips stay tucked away in the default All view so phones keep row density,
+    // then appear when filtering Failures & retries or selecting a cause directly.
+    expect(screen.queryByRole('group', { name: 'Filter failures by cause' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (3)' }));
+    const causeGroup = screen.getByRole('group', { name: 'Filter failures by cause' });
+    expect(causeGroup).toHaveTextContent('Cause (recent list):');
+    const causeButtons = Array.from(causeGroup.querySelectorAll('button')).map(
+      (btn) => btn.textContent,
+    );
+    expect(causeButtons).toEqual([
+      'All causes (3)',
+      'Rate limited (2)',
+      'Authentication failure (1)',
+    ]);
+    expect(screen.getByRole('button', { name: 'All causes (3)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    expect(selectedCause()).toBe('authentication');
+    expect(screen.getByRole('button', { name: 'Failures & retries (3)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
+
+    // Selecting a 7-day cause from AlertDeliveryHealthCard that is absent from recent activity
+    setSelectedCause('tls');
+    expect(
+      screen.getByText('No recent delivery activity matches TLS failure.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'TLS failure (0)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(selectedCause()).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('filters delivery attempts by destination, combines with cause filters, and keeps 44px phone touch targets', () => {
+    const [selectedCause, setSelectedCause] = createSignal<string | null>(null);
+    const multiDestLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          notificationId: 'wh-fail-1',
+          type: 'webhook',
+          destinationId: 'webhook:wh-ops',
+          outcome: 'dead_letter',
+          alertIds: ['vm-101'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 400 Bad Request',
+          timestamp: '2026-12-20T03:50:00Z',
+        },
+        {
+          notificationId: 'email-fail-1',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          alertIds: ['node-1'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:45:00Z',
+        },
+        {
+          notificationId: 'wh-sent-1',
+          type: 'webhook',
+          destinationId: 'webhook:wh-ops',
+          outcome: 'sent',
+          alertIds: ['vm-102'],
+          alertCount: 1,
+          attempts: 1,
+          success: true,
+          timestamp: '2026-12-20T03:40:00Z',
+        },
+      ],
+    };
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 99,
+        occurredAt: '2026-12-20T03:55:00Z',
+        type: 'notification_deferred',
+        alertId: 'pve::cpu',
+        resourceName: 'pve1',
+        alertType: 'cpu',
+        reason: 'quiet_hours',
+      },
+    ];
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={multiDestLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+        selectedFailureClass={selectedCause()}
+        onSelectFailureClass={setSelectedCause}
+      />
+    ));
+
+    const destGroup = screen.getByRole('group', {
+      name: 'Filter delivery attempts by destination',
+    });
+    const destButtons = Array.from(destGroup.querySelectorAll('button'));
+    expect(destButtons.map((btn) => btn.textContent)).toEqual([
+      'All destinations (3)',
+      'Ops Discord (2)',
+      'Email (1)',
+    ]);
+    for (const button of destButtons) {
+      expect(button.className).toContain('min-h-11');
+    }
+
+    // Selecting Ops Discord hides Email and held rows.
+    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText('535 Authentication failed')).toBeNull();
+    expect(screen.queryByText('pve1 (CPU)')).toBeNull();
+
+    // Combining with a cause that only Email hit explains the empty intersection and lets one click reset.
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (2)' }));
+    const causeButtons = Array.from(
+      screen.getByRole('group', { name: 'Filter failures by cause' }).querySelectorAll('button'),
+    );
+    for (const button of causeButtons) {
+      expect(button.className).toContain('min-h-11');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    expect(screen.getByTestId('delivery-log-cause-guidance')).toHaveTextContent(
+      'Check destination credentials, tokens, and account permissions.',
+    );
+    expect(
+      screen.getByText(
+        'No recent delivery activity matches Authentication failure for Ops Discord.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(selectedCause()).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+
+    // Switching to Held & deferred clears any active destination filter and hides the destination bar.
+    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Held & deferred (1)' }));
+    expect(
+      screen.queryByRole('group', { name: 'Filter delivery attempts by destination' }),
+    ).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('pve1 (CPU)')).toBeInTheDocument();
+  });
+
+  it('marks disabled and removed destinations truthfully and links active failures to their settings', () => {
+    const onJumpToDestination = vi.fn();
+    const [destinationsAvailable, setDestinationsAvailable] = createSignal(true);
+    const mixedWebhooks: Webhook[] = [
+      {
+        id: 'wh-active',
+        name: 'Ops Discord',
+        url: 'https://discord.example.test/hook',
+        method: 'POST',
+        headers: {},
+        enabled: true,
+      },
+      {
+        id: 'wh-disabled',
+        name: 'Muted Slack',
+        url: 'https://hooks.slack.com/services/T/B/X',
+        method: 'POST',
+        headers: {},
+        enabled: false,
+      },
+    ];
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          notificationId: 'wh-active-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-active',
+          outcome: 'failed',
+          alertIds: ['a-1'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 400 Bad Request',
+          timestamp: '2026-12-20T03:54:00Z',
+        },
+        {
+          notificationId: 'wh-disabled-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-disabled',
+          outcome: 'retry',
+          alertIds: ['a-2'],
+          alertCount: 1,
+          attempts: 2,
+          success: false,
+          failureClass: 'connectivity',
+          errorMessage: 'dial tcp timeout',
+          timestamp: '2026-12-20T03:53:00Z',
+        },
+        {
+          notificationId: 'wh-removed-fail',
+          type: 'webhook',
+          destinationId: 'webhook:wh-deleted',
+          outcome: 'dead_letter',
+          alertIds: ['a-3'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'rejected',
+          errorMessage: 'HTTP 404 Not Found',
+          timestamp: '2026-12-20T03:52:00Z',
+        },
+        {
+          notificationId: 'email-disabled-fail',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          alertIds: ['a-4'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'authentication',
+          errorMessage: '535 auth failed',
+          timestamp: '2026-12-20T03:51:00Z',
+        },
+        {
+          notificationId: 'apprise-fail',
+          type: 'apprise',
+          destinationId: 'destination:apprise',
+          outcome: 'failed',
+          alertIds: ['a-5'],
+          alertCount: 1,
+          attempts: 1,
+          success: false,
+          failureClass: 'configuration',
+          errorMessage: 'invalid server url',
+          timestamp: '2026-12-20T03:50:00Z',
+        },
+        {
+          notificationId: 'wh-active-sent',
+          type: 'webhook',
+          destinationId: 'webhook:wh-active',
+          outcome: 'sent',
+          alertIds: ['a-6'],
+          alertCount: 1,
+          attempts: 1,
+          success: true,
+          timestamp: '2026-12-20T03:49:00Z',
+        },
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={destinationsAvailable() ? mixedWebhooks : []}
+        destinationsAvailable={destinationsAvailable()}
+        emailEnabled={false}
+        appriseEnabled={true}
+        showFailureCauseGuidance={false}
+        onJumpToDestination={onJumpToDestination}
+      />
+    ));
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(6);
+
+    // Active failed webhook: no Disabled/Removed badge, has Open settings action.
+    expect(items[0].querySelector('[data-testid="delivery-log-destination-state"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Ops Discord' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-active',
+    });
+
+    // Disabled webhook: marked Disabled, still jumps to its settings card.
+    expect(
+      items[1].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Disabled');
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Muted Slack' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-disabled',
+    });
+
+    // Removed webhook: marked Removed, no dead Open settings link, grouped in filter as Removed webhook.
+    expect(
+      items[2].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Removed');
+    expect(items[2].querySelector('[data-testid="delivery-log-jump-destination"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Removed webhook (1)' })).toBeInTheDocument();
+
+    // Disabled email and active apprise: accurate badges and section jumps.
+    expect(
+      items[3].querySelector('[data-testid="delivery-log-destination-state"]'),
+    ).toHaveTextContent('Disabled');
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Email' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'email',
+      sectionId: 'email-notifications',
+    });
+
+    expect(items[4].querySelector('[data-testid="delivery-log-destination-state"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Apprise' }));
+    expect(onJumpToDestination).toHaveBeenCalledWith({
+      type: 'apprise',
+      sectionId: 'apprise-notifications',
+    });
+
+    // Sent row omits Open settings.
+    expect(items[5].querySelector('[data-testid="delivery-log-jump-destination"]')).toBeNull();
+
+    // Fail-closed: when destinations could not load, withdraw Disabled/Removed badges and settings links.
+    setDestinationsAvailable(false);
+    expect(screen.queryAllByTestId('delivery-log-destination-state')).toHaveLength(0);
+    expect(screen.queryAllByTestId('delivery-log-jump-destination')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Removed webhook/ })).toBeNull();
   });
 });

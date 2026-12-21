@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "02347eeb7104b9abc45d468b625b72145358a2a9",
+  "verified_at": "2026-12-10T20:56:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx": "a898e3636ce8ca11d52146f52549acd00409983e0a2fe450750ed2099d6db94d",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "4e681e1e7037e2b0b81d25a072eebc2737fe3a7690ad36acb273e35da556a095",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "014b38eec7367030687d6f4e872e6990cd2d7ae967b81ba25ab874fa4affea5a",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "f7b95999d593fafd23d7beb1fe6258789682541afe67d4f72a79411a45dbb96f",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "3e1474536d2a9ecdc1e713be5fa033592224a89c81d7f434f9e9932f8e70dffb"
+  },
+  "routes": [
+    "TrueNAS Systems, Storage, Protection, Apps and Shares tables (TrueNASSystemsTable, TrueNASStorageTopologyTable, TrueNASProtectionTable, TrueNASAppsTable, TrueNASNetworkSharesTable) mounted together on one fixture page in a Vite production build of the base bde2001047 and of this content (Chromium 141, offline, no backend)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "nas-east whose TrueNAS source reports unauthorized with a 3h-old reading: base rows read 'Stale data · 3h' (phone 'Stale · 3h', Protection outcome 'Stale') under the 'collections failed' banners; now 'Collection error · 3h' on Systems, Storage and Protection at both widths, Protection outcome 'Collection error' on phones, Apps 'Collection error', Shares 'collection error' (desktop note) and 'Collection error' / 'Locked · Collection error' (phone)",
+    "nas-west quiet source stale for 45m: unchanged 'Stale data · 45m' on desktop, 'Stale · 45m' on phones, Protection outcome 'Stale' on phones, Shares 'not updated'",
+    "nas-lab live source: no stale cue at either width in base or change",
+    "390px Systems name column: a single truncating 'Collection error · 3h' line clipped the age during the pass; the shipped badge wraps '· 3h' beneath 'Collection error' and no cue is clipped (the only clip-check hits are the existing 1px sr-only share detail, in base and change alike); no horizontal overflow at either width; desktop light and narrow dark themes; no console or page errors"
+  ],
+  "interactions": [
+    "loaded the fixture page at each viewport and theme, read every visible stale or collection-error cue from the DOM with a per-element clip check (scrollWidth > clientWidth), and compared full-page captures of the base and of this content; recaptured from the final formatted content at 02347eeb71"
+  ]
+}

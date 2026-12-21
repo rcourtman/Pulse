@@ -12,6 +12,7 @@ import (
 )
 
 func TestExtendedHistoryReadActivityPersistsOnlyBoundedDailyCounts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -43,6 +44,7 @@ func TestExtendedHistoryReadActivityPersistsOnlyBoundedDailyCounts(t *testing.T)
 }
 
 func TestExtendedHistoryReadActivitySerializesConcurrentRequests(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	var wg sync.WaitGroup

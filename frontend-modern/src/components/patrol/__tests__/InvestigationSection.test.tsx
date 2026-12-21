@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InvestigationRecord } from '@/api/ai';
 import type { Investigation } from '@/api/patrol';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
   getInvestigationOutcomeBadgeTone,
   getInvestigationOutcomeLabel,
@@ -696,6 +697,96 @@ describe('InvestigationSection', () => {
       expect(screen.getByText('unknown').tagName).toBe('STRONG');
       expect(screen.getAllByRole('listitem')).toHaveLength(2);
       expect(screen.queryByRole('heading', { name: 'Follow-up' }) !== null).toBe(different);
+    },
+  );
+
+  it('restores Re-investigate reactively after cooldown expires and wires thread disclosure ARIA', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-12-07T20:00:00Z'));
+    try {
+      getInvestigationMock.mockResolvedValue({
+        id: 'inv-cooldown',
+        finding_id: 'finding-cooldown',
+        session_id: 'session-cooldown',
+        status: 'completed',
+        outcome: 'unclassified',
+        started_at: '2026-12-07T19:55:00Z',
+        turn_count: 2,
+        summary: 'Needs operator follow-up.',
+      } satisfies Investigation);
+      reinvestigateFindingMock.mockResolvedValue({ success: true });
+
+      render(() => (
+        <InvestigationSection findingId="finding-cooldown" investigationStatus="completed" />
+      ));
+
+      const threadButton = await screen.findByRole('button', {
+        name: 'Show investigation thread',
+      });
+      expect(threadButton).toHaveAttribute('aria-expanded', 'false');
+      expect(threadButton.getAttribute('aria-controls')).toBeTruthy();
+      fireEvent.click(threadButton);
+      expect(screen.getByRole('button', { name: 'Hide investigation thread' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Re-investigate' }));
+      expect(await screen.findByText('Re-investigation started')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Re-investigate' })).not.toBeInTheDocument();
+
+      vi.advanceTimersByTime(60_000);
+      expect(await screen.findByRole('button', { name: 'Re-investigate' })).toBeInTheDocument();
+      expect(screen.queryByText('Re-investigation started')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { label: '+1h fast browser clock', localIso: '2026-12-15T19:49:00.000Z' },
+    { label: '-1h slow browser clock', localIso: '2026-12-15T17:49:00.000Z' },
+  ])(
+    'anchors started age to server time and keeps Re-investigate cooldown at 60s under $label',
+    async ({ localIso }) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      const serverNowMs = Date.parse('2026-12-15T18:49:00.000Z');
+      const localNowMs = Date.parse(localIso);
+      vi.setSystemTime(localNowMs);
+      observeServerClockSample(serverNowMs, { responseReceivedAtMs: localNowMs });
+      try {
+        getInvestigationMock.mockResolvedValue({
+          id: 'inv-skewed',
+          finding_id: 'finding-skewed',
+          session_id: 'session-skewed',
+          status: 'completed',
+          outcome: 'unclassified',
+          started_at: '2026-12-15T18:44:00.000Z',
+          turn_count: 3,
+          summary: 'Checked host logs.',
+        } satisfies Investigation);
+        reinvestigateFindingMock.mockResolvedValue({ success: true });
+
+        render(() => (
+          <InvestigationSection findingId="finding-skewed" investigationStatus="completed" />
+        ));
+
+        expect(await screen.findByText('started 5m ago')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Re-investigate' }));
+        expect(await screen.findByText('Re-investigation started')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Re-investigate' })).not.toBeInTheDocument();
+
+        vi.advanceTimersByTime(30_000);
+        expect(screen.getByText('Re-investigation started')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Re-investigate' })).not.toBeInTheDocument();
+
+        vi.advanceTimersByTime(30_000);
+        expect(await screen.findByRole('button', { name: 'Re-investigate' })).toBeInTheDocument();
+        expect(screen.queryByText('Re-investigation started')).not.toBeInTheDocument();
+      } finally {
+        resetServerClockOffset();
+        vi.useRealTimers();
+      }
     },
   );
 });

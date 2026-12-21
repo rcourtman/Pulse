@@ -72,7 +72,22 @@ describe('infrastructureImportPlanModel', () => {
     expect(plan).not.toBeNull();
     expect(plan?.source).toBe('pbs');
     expect(plan?.detectedVersion).toBe('Proxmox Backup Server 3.2');
-    expect(plan?.coverageLabel).toBe('datastores, sync jobs, prune jobs');
+    expect(plan?.coverageLabel).toBe('datastores, backup snapshots, sync jobs, prune jobs');
+    // Snapshots are only collected through Datastores, so do not list them alone.
+    expect(
+      buildNodeImportPlan(
+        'pbs',
+        { ...formData, monitorDatastores: false },
+        { kind: 'probe', candidate },
+      )?.coverageLabel,
+    ).toBe('sync jobs, prune jobs');
+    expect(
+      buildNodeImportPlan(
+        'pbs',
+        { ...formData, monitorBackups: false },
+        { kind: 'probe', candidate },
+      )?.coverageLabel,
+    ).toBe('datastores, sync jobs, prune jobs');
     expect(plan?.previewRequest?.candidate).toMatchObject({
       source: 'pbs',
       type: 'pbs',

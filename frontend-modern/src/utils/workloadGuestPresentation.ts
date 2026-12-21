@@ -5,13 +5,13 @@ import { resolveBackupThresholds, type BackupStatus, type BackupThresholds } fro
 // knows ages); callers overlay it from the guest's backupInProgress flag.
 export type WorkloadsGuestBackupDisplayStatus = BackupStatus | 'running';
 
-export interface WorkloadsGuestBackupStatusPresentation {
+interface WorkloadsGuestBackupStatusPresentation {
   color: string;
   bgColor: string;
   icon: 'check' | 'warning' | 'x' | 'running';
 }
 
-export interface WorkloadsGuestProtectionPresentation {
+interface WorkloadsGuestProtectionPresentation {
   label: string;
   tone: 'success' | 'warning' | 'danger';
 }
@@ -21,34 +21,34 @@ const BACKUP_STATUS_PRESENTATION: Record<
   WorkloadsGuestBackupStatusPresentation
 > = {
   fresh: {
-    color: 'text-green-600 dark:text-green-400',
+    color: 'text-green-700 dark:text-green-300',
     bgColor: 'bg-green-100 dark:bg-green-900/25',
     icon: 'check',
   },
   stale: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   overdue: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   never: {
     // The legacy key means no completion time in current inventory, not
     // independently established absence of every backup or restore point.
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   unknown: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   running: {
-    color: 'text-blue-600 dark:text-blue-400',
+    color: 'text-blue-700 dark:text-blue-300',
     bgColor: 'bg-blue-100 dark:bg-blue-900/25',
     icon: 'running',
   },
@@ -78,13 +78,21 @@ export function getWorkloadsGuestBackupAgeRule(
   thresholds?: BackupThresholds,
 ): string | null {
   const { freshHours, staleHours } = resolveBackupThresholds(thresholds);
+  // Name the guest's own override where it set the limit, so a guest on a
+  // weekly cycle (#5915) shows why it is green when the global says amber.
+  const freshField = thresholds?.freshHoursFromOverride
+    ? "this guest's Fresh Hours override"
+    : 'Fresh Hours';
+  const staleField = thresholds?.staleHoursFromOverride
+    ? "this guest's Stale Hours override"
+    : 'Stale Hours';
   switch (status) {
     case 'fresh':
-      return `Fresh: no more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours).`;
+      return `Fresh: no more than ${formatBackupAgeLimit(freshHours)} old (${freshField}).`;
     case 'stale':
-      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours).`;
+      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (${freshField}).`;
     case 'overdue':
-      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours). Also past Stale Hours (${formatBackupAgeLimit(staleHours)}).`;
+      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (${freshField}). Also past ${staleField} (${formatBackupAgeLimit(staleHours)}).`;
     default:
       return null;
   }
@@ -184,7 +192,7 @@ export function getWorkloadGuestDiskStatusMessage(reason?: string): string {
   return carriedForward ? `Using last known disk stats. ${message}` : message;
 }
 
-export interface WorkloadGuestDiskReadSource {
+interface WorkloadGuestDiskReadSource {
   status?: string;
   /** Proxmox's reason for its own guest filesystem read. */
   diskStatusReason?: string;

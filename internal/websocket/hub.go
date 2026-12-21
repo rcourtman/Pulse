@@ -4,11 +4,14 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net"
 	"net/http"
+	"runtime"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +43,15 @@ const (
 	initialWelcomeDelay       = 500 * time.Millisecond
 	initialStateMessageDelay  = 100 * time.Millisecond
 	stateBuildStallThreshold  = 30 * time.Second
+	// stateBuildStallCheckInterval is how often the stall watch samples the
+	// slot owner, so a stall is logged within this long of crossing the
+	// threshold.
+	stateBuildStallCheckInterval = 5 * time.Second
+	// stateBuildStallStackInterval rate-limits goroutine profiles: a stall
+	// inside this window of the last profile is logged without one.
+	stateBuildStallStackInterval = time.Hour
+	// stateBuildStallStackLimit bounds the profile carried in one log entry.
+	stateBuildStallStackLimit = 256 << 10
 	// clientReadDeadline is how long a client may stay silent before the server
 	// drops it. Liveness is proven by ANY inbound frame (data, JSON heartbeat,
 	// or protocol pong) — proxies and middleboxes (Cloudflare, AV products)
@@ -370,7 +382,7 @@ func (c *Client) safeSend(data []byte) (sent bool) {
 }
 
 func (c *Client) queueFullState(messageType string, state interface{}) (int, bool, error) {
-	snapshot, err := buildClientStateSnapshot(state)
+	snapshot, err := buildHubClientStateSnapshot(state)
 	if err != nil {
 		return 0, false, err
 	}
@@ -799,9 +811,12 @@ func (h *Hub) Run() {
 		h.runBroadcastSequencer()
 	}()
 	go h.runStateBroadcastWorker()
+	stallWatchDone := make(chan struct{})
+	go h.runStateBuildStallWatch(stallWatchDone)
 	defer func() {
 		<-sequencerDone
 		<-h.stateBroadcastDone
+		<-stallWatchDone
 		h.runDoneOnce.Do(func() {
 			close(h.runDone)
 		})
@@ -875,6 +890,7 @@ func (h *Hub) Run() {
 
 			<-sequencerDone
 			<-h.stateBroadcastDone
+			<-stallWatchDone
 			h.initialStateWG.Wait()
 
 			h.mu.Lock()
@@ -950,12 +966,11 @@ func (h *Hub) sendInitialState(client *Client) {
 		log.Error().Err(err).Str("client", client.id).Msg("Failed to marshal welcome message")
 		return
 	}
-	log.Info().Str("client", client.id).Msg("sending welcome message")
 	if !client.safeSend(data) {
 		log.Warn().Str("client", client.id).Msg("failed to send welcome message - client closed or buffer full")
 		return
 	}
-	log.Info().Str("client", client.id).Msg("welcome message sent")
+	log.Debug().Str("client", client.id).Msg("welcome message sent")
 
 	if !h.waitForActiveClient(client, initialStateMessageDelay) {
 		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
@@ -965,32 +980,35 @@ func (h *Hub) sendInitialState(client *Client) {
 		log.Debug().Str("client", client.id).Msg("client disconnected while waiting to build initial state")
 		return
 	}
-	defer h.releaseStateBuildSlot()
-
-	log.Debug().Str("client", client.id).Msg("about to get state")
-	stateData := h.getStateForClient(client)
-	log.Debug().Str("client", client.id).Interface("stateType", fmt.Sprintf("%T", stateData)).Msg("got state for initial message")
-	stateData = h.prepareStateForBroadcast(stateData)
-
-	h.mu.RLock()
-	_, stillRegistered := h.clients[client]
-	h.mu.RUnlock()
+	var stillRegistered bool
+	dataLen, sent, err := func() (int, bool, error) {
+		defer h.releaseStateBuildSlot()
+		stateData := h.prepareStateForBroadcast(h.getStateForClient(client))
+		h.mu.RLock()
+		_, stillRegistered = h.clients[client]
+		h.mu.RUnlock()
+		if !stillRegistered {
+			return 0, false, nil
+		}
+		return client.queueFullState("initialState", stateData)
+	}()
+	// The frame and delta baseline are settled. A slow log sink must not
+	// hold the shared build slot away from other dashboards.
 	if !stillRegistered {
 		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
 		return
 	}
-
-	dataLen, sent, err := client.queueFullState("initialState", stateData)
 	if err != nil {
 		log.Error().Err(err).Str("client", client.id).Msg("failed to marshal initial state")
 		return
 	}
 
-	log.Info().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("sending initial state to client")
+	// One Info line per connection: it confirms the state build finished and
+	// records the payload size that slow links have to carry.
 	if sent {
-		log.Info().Str("client", client.id).Msg("initial state sent successfully")
+		log.Info().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("initial state sent")
 	} else {
-		log.Warn().Str("client", client.id).Msg("client closed or buffer full, skipping initial state")
+		log.Warn().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("client closed or buffer full, skipping initial state")
 	}
 }
 
@@ -1010,12 +1028,10 @@ func (h *Hub) sendRequestedState(client *Client) {
 		log.Debug().Str("client", client.id).Msg("client disconnected while waiting to build requested state")
 		return
 	}
-	defer h.releaseStateBuildSlot()
-
-	_, sent, err := client.queueFullState(
-		"rawData",
-		h.prepareStateForBroadcast(h.getStateForClient(client)),
-	)
+	_, sent, err := func() (int, bool, error) {
+		defer h.releaseStateBuildSlot()
+		return client.queueFullState("rawData", h.prepareStateForBroadcast(h.getStateForClient(client)))
+	}()
 	if err != nil {
 		log.Error().Err(err).Str("client", client.id).Msg("failed to marshal state for requestData")
 		return
@@ -1065,6 +1081,94 @@ func (h *Hub) StateBuildStalled() bool {
 	return started != 0 && elapsed-time.Duration(started-1) >= stateBuildStallThreshold
 }
 
+// runStateBuildStallWatch logs, once per slot owner, a state build that has
+// held the shared slot for stateBuildStallThreshold, and logs again when that
+// owner releases it. The first stall in each stateBuildStallStackInterval
+// carries a bounded, grouped goroutine profile (no argument values) so the
+// owner's stack reaches ordinary logs without a process-terminating dump
+// (#3105). It reads the owner's start time without locks and never touches the
+// slot, so it cannot delay or reorder builds.
+func (h *Hub) runStateBuildStallWatch(done chan<- struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(stateBuildStallCheckInterval)
+	defer ticker.Stop()
+
+	var reportedStart int64
+	var reportedAge time.Duration
+	var lastStacks time.Time
+	stacked := false
+	for {
+		select {
+		case <-h.stopChan:
+			return
+		case <-ticker.C:
+		}
+
+		started := h.stateBuildStarted.Load()
+		age := time.Since(h.stateBuildEpoch) - time.Duration(started-1)
+		if reportedStart != 0 {
+			if started == reportedStart {
+				reportedAge = age
+				continue
+			}
+			log.Warn().
+				Str("component", websocketHubComponent).
+				Str("action", "state_build_stall_cleared").
+				Dur("held_for_at_least", reportedAge).
+				Msg("WebSocket state build stall cleared")
+			reportedStart = 0
+		}
+		if started == 0 || age < stateBuildStallThreshold {
+			continue
+		}
+
+		reportedStart, reportedAge = started, age
+		event := log.Error().
+			Str("component", websocketHubComponent).
+			Str("action", "state_build_stalled").
+			Dur("held_for", age).
+			Int("goroutine_count", runtime.NumGoroutine())
+		if now := time.Now(); stacked && now.Sub(lastStacks) < stateBuildStallStackInterval {
+			event = event.Bool("stacks_omitted", true)
+		} else {
+			stacked, lastStacks = true, now
+			event = event.Str("goroutines", boundedGoroutineProfile(stateBuildStallStackLimit))
+		}
+		event.Msg("WebSocket state build stalled")
+	}
+}
+
+// cappedProfileWriter keeps the first limit bytes and discards the rest
+// without failing the profile write.
+type cappedProfileWriter struct {
+	buf       []byte
+	limit     int
+	truncated bool
+}
+
+func (w *cappedProfileWriter) Write(p []byte) (int, error) {
+	if room := w.limit - len(w.buf); len(p) > room {
+		w.buf = append(w.buf, p[:room]...)
+		w.truncated = true
+	} else {
+		w.buf = append(w.buf, p...)
+	}
+	return len(p), nil
+}
+
+// boundedGoroutineProfile returns the grouped (debug=1) goroutine profile,
+// cut to limit bytes with a marker when it is longer.
+func boundedGoroutineProfile(limit int) string {
+	w := &cappedProfileWriter{limit: limit}
+	if profile := pprof.Lookup("goroutine"); profile != nil {
+		_ = profile.WriteTo(w, 1)
+	}
+	if w.truncated {
+		return string(w.buf) + "\n[truncated]"
+	}
+	return string(w.buf)
+}
+
 func (h *Hub) tryRegisterClient(client *Client) bool {
 	if h.isStopping() {
 		return false
@@ -1093,7 +1197,9 @@ func (h *Hub) HandleWebSocketWithAuthorization(w http.ResponseWriter, r *http.Re
 // HandleWebSocketWithOrganizationAuthorization separates lost membership from
 // expired credentials. Both callbacks are immutable and run only on the writer.
 func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter, r *http.Request, authorize, authorizeOrganization func() bool) {
-	log.Info().
+	// Every dashboard page load upgrades, so the request itself is Debug. A
+	// refused upgrade repeats these fields in its own Error line below.
+	log.Debug().
 		Str("origin", r.Header.Get("Origin")).
 		Str("host", r.Host).
 		Str("userAgent", r.Header.Get("User-Agent")).
@@ -1205,7 +1311,11 @@ func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Error().Err(err).Msg("failed to upgrade WebSocket connection")
+		log.Error().Err(err).
+			Str("origin", r.Header.Get("Origin")).
+			Str("host", r.Host).
+			Str("userAgent", r.Header.Get("User-Agent")).
+			Msg("failed to upgrade WebSocket connection")
 		return
 	}
 	conn.EnableWriteCompression(true)
@@ -1229,7 +1339,7 @@ func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter
 	// state construction begins as soon as the hub accepts the client.
 	client.applyAdvertisedInboundLimit(r.URL.Query().Get(inboundLimitQueryParam))
 
-	log.Info().Str("client", clientID).Str("org_id", orgID).Msg("webSocket client created")
+	log.Debug().Str("client", clientID).Str("org_id", orgID).Msg("webSocket client created")
 
 	if !client.hub.tryRegisterClient(client) {
 		log.Info().Str("client", clientID).Str("org_id", orgID).Msg("WebSocket hub stopping; rejecting new client")
@@ -1404,7 +1514,7 @@ func (h *Hub) dispatchStateBroadcast(pending *Message, orgID string) {
 }
 
 func (h *Hub) dispatchCurrentStateSnapshot(state interface{}, orgID string) {
-	snapshot, err := buildClientStateSnapshot(state)
+	snapshot, err := buildHubClientStateSnapshot(state)
 	if err != nil {
 		log.Error().Err(err).Str("org_id", normalizeOrgID(orgID)).Msg("Failed to build WebSocket state delta snapshot")
 		return
@@ -1942,11 +2052,13 @@ func (c *Client) readInboundMessage() ([]byte, error) {
 // readPump handles incoming messages from the client
 func (c *Client) readPump() {
 	defer func() {
-		log.Info().Str("client", c.id).Msg("readPump exiting")
 		c.hub.unregister <- c
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in readPump")
 		}
+		// Last log call in this goroutine, so it marks that readPump has
+		// finished logging.
+		log.Debug().Str("client", c.id).Msg("readPump exiting")
 	}()
 
 	if err := c.conn.SetReadDeadline(time.Now().Add(clientReadDeadline)); err != nil {
@@ -1961,7 +2073,7 @@ func (c *Client) readPump() {
 		return nil
 	})
 
-	log.Info().Str("client", c.id).Msg("readPump started")
+	log.Debug().Str("client", c.id).Msg("readPump started")
 
 	for {
 		message, err := c.readInboundMessage()
@@ -2030,6 +2142,18 @@ func (c *Client) allowWrite() bool {
 	return false
 }
 
+// logCloseMessageFailure keeps the normal end of a connection out of the
+// warnings. When the browser closes first, gorilla has already answered its
+// close frame (ErrCloseSent) or readPump has closed the socket (net.ErrClosed),
+// so writePump's own close frame has nowhere to go.
+func logCloseMessageFailure(clientID string, err error) {
+	if errors.Is(err, websocket.ErrCloseSent) || errors.Is(err, net.ErrClosed) {
+		log.Debug().Err(err).Str("client", clientID).Msg("close message not sent; connection already closing")
+		return
+	}
+	log.Warn().Err(err).Str("client", clientID).Msg("failed to send close message")
+}
+
 // writePump handles outgoing messages to the client.
 func (c *Client) writePump() {
 	// Maximum consecutive write failures before disconnecting.
@@ -2043,14 +2167,16 @@ func (c *Client) writePump() {
 
 	ticker := time.NewTicker(clientPingPeriod)
 	defer func() {
-		log.Info().Str("client", c.id).Msg("writePump exiting")
 		ticker.Stop()
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in writePump")
 		}
+		// Last log call in this goroutine, so it marks that writePump has
+		// finished logging.
+		log.Debug().Str("client", c.id).Msg("writePump exiting")
 	}()
 
-	log.Info().Str("client", c.id).Msg("writePump started")
+	log.Debug().Str("client", c.id).Msg("writePump started")
 
 	for {
 		select {
@@ -2061,7 +2187,7 @@ func (c *Client) writePump() {
 			if !ok {
 				log.Debug().Str("client", c.id).Msg("send channel closed")
 				if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
-					log.Warn().Err(err).Str("client", c.id).Msg("failed to send close message")
+					logCloseMessageFailure(c.id, err)
 				}
 				return
 			}

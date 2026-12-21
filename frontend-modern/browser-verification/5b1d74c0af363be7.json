@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "d083098a5d5350602cd72a1d53605382f11c36a1",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "0b5a0618cbd0909b284828c04f5182c4a60744d308170f5d4aca52d7ac6bcc5d",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "fdd9048eb267732b821c74ca9aa7d852e2bc17cf90686ac2615364f16c599f38"
+  },
+  "routes": [
+    "/docker?tab=containers"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium with current Docker table and resource drawer in Vite and fixture inventory, alert and action data",
+    "Healthy and exited rows, long name, mixed alerts and critical alerts, current, local and unavailable image checks",
+    "A confirmed update replaces only its matching warning. Simulated check failure restores the warning. A shared network provider explains manual steps in the table and on Overview",
+    "Loading, eligible update, refused plan, filtered empty table and restored inventory"
+  ],
+  "interactions": [
+    "Inspected row heights, names, inline alerts, manual guidance and tooltip bounds at desktop, laptop and phone widths",
+    "Hovered, focused, used Enter, Space and Escape, tapped alert and manual controls, dismissed with outside click and scrolling",
+    "Opened and closed the container drawer and read the network instructions on Overview without sending an update plan",
+    "Reloaded the active alerts filter, cleared and restored live alerts, removed the network restriction and exercised a simulated plan refusal for an eligible client",
+    "Checked an immediate refusal under a stationary pointer, keyboard focus recovery, re-hover, Escape, and a delayed refusal after focus moved to Search"
+  ],
+  "verified_at": "2026-12-21T01:44:38Z",
+  "result": "passed"
+}

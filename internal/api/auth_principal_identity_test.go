@@ -43,6 +43,7 @@ func (m *ssoIdentityRBACManager) UpdateUserRoles(username string, roleIDs []stri
 }
 
 func TestStableSSOPrincipalUsesProviderScopedOpaqueSubject(t *testing.T) {
+	t.Parallel()
 	principal, err := stableSSOPrincipal(config.SSOProviderTypeOIDC, "okta", "alice@example.com")
 	if err != nil {
 		t.Fatalf("stableSSOPrincipal error: %v", err)
@@ -71,12 +72,14 @@ func TestStableSSOPrincipalUsesProviderScopedOpaqueSubject(t *testing.T) {
 }
 
 func TestStableSSOPrincipalRequiresSubject(t *testing.T) {
+	t.Parallel()
 	if _, err := stableSSOPrincipal(config.SSOProviderTypeSAML, "okta", ""); err == nil {
 		t.Fatal("expected missing subject to fail")
 	}
 }
 
 func TestRecordSSOIdentityKeepsDisplayClaimsSeparate(t *testing.T) {
+	t.Parallel()
 	manager := &ssoIdentityRBACManager{}
 	principal := "sso:oidc:okta:stable"
 	metadata := auth.UserIdentityMetadata{DisplayName: "Alice Example", Email: "alice@example.com", ProviderType: "oidc", ProviderID: "okta"}
@@ -89,6 +92,7 @@ func TestRecordSSOIdentityKeepsDisplayClaimsSeparate(t *testing.T) {
 }
 
 func TestApplySSORoleAssignmentsMigratesLegacyRoles(t *testing.T) {
+	t.Parallel()
 	manager := &ssoIdentityRBACManager{
 		assignments: map[string]auth.UserRoleAssignment{
 			"alice@example.com": {Username: "alice@example.com", RoleIDs: []string{"admin", "viewer"}},
@@ -110,6 +114,7 @@ func TestApplySSORoleAssignmentsMigratesLegacyRoles(t *testing.T) {
 }
 
 func TestApplySSORoleAssignmentsUsesAuthoritativeMapping(t *testing.T) {
+	t.Parallel()
 	manager := &ssoIdentityRBACManager{
 		assignments: map[string]auth.UserRoleAssignment{
 			"alice@example.com": {Username: "alice@example.com", RoleIDs: []string{"admin"}},
@@ -131,6 +136,7 @@ func TestApplySSORoleAssignmentsUsesAuthoritativeMapping(t *testing.T) {
 }
 
 func TestApplySSORoleAssignmentsMovesLegacySQLiteAlias(t *testing.T) {
+	t.Parallel()
 	manager, err := auth.NewSQLiteManager(auth.SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -162,6 +168,7 @@ func TestApplySSORoleAssignmentsMovesLegacySQLiteAlias(t *testing.T) {
 }
 
 func TestApplySSORoleAssignmentsRejectsConflictingLegacySQLiteAlias(t *testing.T) {
+	t.Parallel()
 	manager, err := auth.NewSQLiteManager(auth.SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -197,6 +204,7 @@ func TestApplySSORoleAssignmentsRejectsConflictingLegacySQLiteAlias(t *testing.T
 }
 
 func TestApplySSORoleAssignmentsWithdrawsMappedRolesWhenMappingIsRemoved(t *testing.T) {
+	t.Parallel()
 	manager, err := auth.NewSQLiteManager(auth.SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -246,6 +254,7 @@ func TestApplySSORoleAssignmentsWithdrawsMappedRolesWhenMappingIsRemoved(t *test
 }
 
 func TestStableSSOPrincipalRefusesSubjectPaddedOntoAnotherAccount(t *testing.T) {
+	t.Parallel()
 	for _, providerType := range []config.SSOProviderType{config.SSOProviderTypeOIDC, config.SSOProviderTypeSAML} {
 		victim, err := stableSSOPrincipal(providerType, "company", "alice")
 		if err != nil {
@@ -267,6 +276,7 @@ func TestStableSSOPrincipalRefusesSubjectPaddedOntoAnotherAccount(t *testing.T) 
 }
 
 func TestStableSSOPrincipalForIssuerIsolatesRepointedEntriesWithoutRenamingExisting(t *testing.T) {
+	t.Parallel()
 	manager, err := auth.NewSQLiteManager(auth.SQLiteManagerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewSQLiteManager: %v", err)
@@ -317,6 +327,7 @@ func TestStableSSOPrincipalForIssuerIsolatesRepointedEntriesWithoutRenamingExist
 }
 
 func TestApplySSORoleAssignmentsIgnoresStablePrincipalCandidates(t *testing.T) {
+	t.Parallel()
 	victim, err := stableSSOPrincipal(config.SSOProviderTypeOIDC, "corp", "1042")
 	if err != nil {
 		t.Fatalf("stableSSOPrincipal victim: %v", err)
@@ -368,6 +379,7 @@ func TestApplySSORoleAssignmentsIgnoresStablePrincipalCandidates(t *testing.T) {
 }
 
 func TestApplySSORoleAssignmentsReplacesStaleRolesWhenMappingNamesMissingRole(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mapped []string
@@ -408,6 +420,7 @@ func (ssoFailingRBACManager) UpdateUserRoles(string, []string) error {
 }
 
 func TestApplySSORoleAssignmentsReportsUnreplacedRoles(t *testing.T) {
+	t.Parallel()
 	err := applySSORoleAssignments(ssoFailingRBACManager{}, "sso:saml:okta:stable", nil, nil, true, false)
 	if !errors.Is(err, errSSORolesNotReplaced) {
 		t.Fatalf("applySSORoleAssignments error = %v, want errSSORolesNotReplaced", err)

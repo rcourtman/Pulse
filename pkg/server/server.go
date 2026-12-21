@@ -420,7 +420,11 @@ func Run(ctx context.Context, version string) (runErr error) {
 	// WebSocket state ownership is tenant-aware by construction, including default-org state.
 	wsHub.SetStateGetter(func(orgID string) interface{} {
 		if orgID == "" || orgID == "default" {
-			return reloadableMonitor.GetMonitor().BuildFrontendState()
+			monitor := reloadableMonitor.GetMonitor()
+			if monitor == nil {
+				return models.EmptyStateFrontend()
+			}
+			return monitor.BuildFrontendState()
 		}
 
 		mtMonitor := reloadableMonitor.GetMultiTenantMonitor()
@@ -839,6 +843,10 @@ shutdown:
 	}
 
 	cancel()
+	// Stop WebSocket broadcast workers before tearing down monitors so no
+	// trailing broadcast races against monitor removal. wsHub.Stop is
+	// idempotent and remains deferred for early-return paths.
+	wsHub.Stop()
 	reloadableMonitor.Stop()
 
 	if configWatcher != nil {

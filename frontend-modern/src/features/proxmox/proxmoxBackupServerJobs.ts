@@ -10,7 +10,7 @@ import type { Resource } from '@/types/resource';
 
 export type DatastoreJobState = 'none' | 'ok' | 'unknown' | 'warning' | 'critical';
 
-export interface DatastoreJobEntry {
+interface DatastoreJobEntry {
   id: string;
   family: string;
   familyLabel: string;

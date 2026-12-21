@@ -127,7 +127,7 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
           </div>
           <Button
             size="xs"
-            class="min-h-9 whitespace-normal"
+            class="min-h-11 whitespace-normal sm:min-h-0"
             onClick={retryList}
             disabled={props.loading}
           >
@@ -137,7 +137,7 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
       </Show>
       <Show when={props.loading && !props.listIssue}>
         <svg
-          class="h-3.5 w-3.5 animate-spin text-slate-400"
+          class="h-3.5 w-3.5 motion-safe:animate-spin text-muted"
           fill="none"
           viewBox="0 0 24 24"
           aria-hidden="true"

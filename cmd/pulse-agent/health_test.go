@@ -10,6 +10,7 @@ import (
 )
 
 func TestHealthHandler_HealthzAlwaysOK(t *testing.T) {
+	t.Parallel()
 	var ready atomic.Bool
 	h := healthHandler(&ready)
 
@@ -23,6 +24,7 @@ func TestHealthHandler_HealthzAlwaysOK(t *testing.T) {
 }
 
 func TestHealthHandler_ReadyzDependsOnReadyFlag(t *testing.T) {
+	t.Parallel()
 	var ready atomic.Bool
 	h := healthHandler(&ready)
 
@@ -43,6 +45,7 @@ func TestHealthHandler_ReadyzDependsOnReadyFlag(t *testing.T) {
 }
 
 func TestHealthHandler_ReadyzExplainsModuleReadiness(t *testing.T) {
+	t.Parallel()
 	var ready atomic.Bool
 	runtimeStatus := newRuntimeHealth(&ready, map[string]bool{
 		"host":       true,

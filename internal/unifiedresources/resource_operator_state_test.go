@@ -8,6 +8,7 @@ import (
 )
 
 func TestResourceOperatorState_IsEmpty(t *testing.T) {
+	t.Parallel()
 	if !(ResourceOperatorState{}).IsEmpty() {
 		t.Error("zero value must report IsEmpty=true; the default no-state posture has no operator intent")
 	}
@@ -35,6 +36,7 @@ func TestResourceOperatorState_IsEmpty(t *testing.T) {
 }
 
 func TestResourceOperatorState_IsInMaintenanceAt(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 5, 9, 12, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 5, 9, 14, 0, 0, 0, time.UTC)
 	state := ResourceOperatorState{
@@ -84,6 +86,7 @@ func TestResourceOperatorState_IsInMaintenanceAt(t *testing.T) {
 }
 
 func TestResourceOperatorStateRecurringMaintenance(t *testing.T) {
+	t.Parallel()
 	state := NormalizeResourceOperatorState(ResourceOperatorState{
 		CanonicalID: "node:pve-a",
 		MaintenanceRecurrence: &RecurringMaintenanceWindow{
@@ -117,6 +120,7 @@ func TestResourceOperatorStateRecurringMaintenance(t *testing.T) {
 }
 
 func TestValidateResourceOperatorStateRejectsAmbiguousRecurringMaintenance(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)
 	end := start.Add(time.Hour)
 	base := ResourceOperatorState{
@@ -143,6 +147,7 @@ func TestValidateResourceOperatorStateRejectsAmbiguousRecurringMaintenance(t *te
 }
 
 func TestValidateResourceOperatorState(t *testing.T) {
+	t.Parallel()
 	t.Run("rejects empty canonical id", func(t *testing.T) {
 		err := ValidateResourceOperatorState(ResourceOperatorState{CanonicalID: "   "})
 		if !errors.Is(err, ErrResourceOperatorStateInvalid) {
@@ -209,6 +214,7 @@ func TestValidateResourceOperatorState(t *testing.T) {
 }
 
 func TestResourceOperatorStateMonitoringAndLifecyclePolicy(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy intentionally offline normalizes to expected offline", func(t *testing.T) {
 		state := NormalizeResourceOperatorState(ResourceOperatorState{IntentionallyOffline: true})
 		if state.MonitoringMode != MonitoringModeExpectedOffline || !state.IntentionallyOffline {
@@ -252,6 +258,7 @@ func TestResourceOperatorStateMonitoringAndLifecyclePolicy(t *testing.T) {
 }
 
 func TestNormalizeResourceOperatorState_TrimsAndLowersCriticality(t *testing.T) {
+	t.Parallel()
 	got := NormalizeResourceOperatorState(ResourceOperatorState{
 		CanonicalID:       "  vm:101  ",
 		MaintenanceReason: "  weekend window  ",
@@ -277,6 +284,7 @@ func TestNormalizeResourceOperatorState_TrimsAndLowersCriticality(t *testing.T) 
 }
 
 func TestResourceOperatorState_BuildMaintenanceWindowLifecycleChange(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	start := now.Add(time.Hour)
 	end := now.Add(2 * time.Hour)
@@ -352,6 +360,7 @@ func TestResourceOperatorState_BuildMaintenanceWindowLifecycleChange(t *testing.
 }
 
 func TestMemoryStore_ResourceOperatorState_SetGetClearRoundTrip(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 
 	// Initial GET on a fresh store returns no entry.
@@ -421,6 +430,7 @@ func TestMemoryStore_ResourceOperatorState_SetGetClearRoundTrip(t *testing.T) {
 }
 
 func TestMemoryStore_SetResourceOperatorState_RejectsInvalid(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	err := store.SetResourceOperatorState(ResourceOperatorState{Criticality: "bogus"})
 	if !errors.Is(err, ErrResourceOperatorStateInvalid) {

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "d928b0884666194ebd48be46f70da32870539338",
+  "verified_at": "2026-12-04T07:29:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/components/Workloads/workloadsFilterModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "5fe72386da55443db8f539faeb8680c0ec57368168af05ffae2f9761e792028a",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx": "e977f8bd43a8909cd62f642e4013ecbc1175fed1a4a6679596af6021cb2f9750",
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "79c6d077fbefc171ac686f4196709ea665b76c5913d45ec54b0cb9f353d07dcd",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx": "3ef5cc039cc943265152f53c9b1d5e1eaa472ce97fd92c68c72e2147dccd2f89",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx": "bc09608587ec7c794a360a24db8af9c9c6cf973793491f9fb23ec081ba37576e",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx": "62183c956bad1f12faf80ab5dd24cc714b938324146a5d7362040123131459d2",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx": "bb896d8d1649cf95b01d14706d4fa7743e86e4ec8998fcf800e819bcb9b69e26",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts": "915058ecf6e20aa1f136b79cd9da9db5953c8c4b939c5468517baea188890448",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "2a713602a9a8903572a164cfaa93ea89913c1e2b3000c57a37a3f76c93a6e7fb",
+    "frontend-modern/src/components/Workloads/workloadsFilterModel.ts": "ecba26dd265e5d64b6815c0da86364d902c12336e65bf1a0ddfe0829f4342e9c"
+  },
+  "routes": [
+    "/proxmox/overview (Workloads table and View preferences)",
+    "/vmware/overview (Workloads table with persisted By rate preference)"
+  ],
+  "viewports": [
+    {
+      "width": 1600,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "default Outliers mode on /proxmox/overview at 1600x900 light: pixel-identical before and after (zero data-io-band spans, Net I/O and Disk I/O unchanged)",
+    "View preferences open at 1600x900 light and 390x900 dark: before has no I/O values control; after adds I/O values (Outliers / By rate) inline without horizontal overflow",
+    "By rate enabled on /proxmox/overview at 1600x900 light and 1600x900 dark: < 1 KB/s and 0 B/s stay muted (even beside a 24.0 MB/s hot direction on the same row), 1 KB/s to < 1 MB/s use default text, >= 1 MB/s use teal semibold, >= 10 MB/s use fuchsia bold, stale backup-worker readings (16.0/22.0 MB/s) stay uncoloured with stale tooltip, stopped guest renders dashes",
+    "By rate legend in View preferences at 1600x900 light and 390x900 dark shows styled 1 MB/s and 10 MB/s samples and wraps cleanly inside 390px",
+    "persisted By rate preference across full reload of /proxmox/overview (16 banded cells) and navigation to /vmware/overview (8 banded cells across vsphere-app and vsphere-idle)"
+  ],
+  "interactions": [
+    "opened View preferences on both base d928b08846 and changed production builds with identical mocked Proxmox and vSphere fixtures",
+    "clicked By rate in View preferences at 1600x900 light and 390x900 dark and verified legend visibility and live table styling",
+    "switched Metrics to Trends (sparklines) and confirmed I/O value colouring control hides, then switched back to Bars and confirmed it reappears",
+    "reloaded /proxmox/overview and navigated to /vmware/overview to confirm localStorage workloadsIOColorByRate=true persists across reloads and platform views"
+  ]
+}

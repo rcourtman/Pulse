@@ -1,0 +1,58 @@
+package featurerelease
+
+import "testing"
+
+func TestFeatureBuildMatrix(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		preview bool
+	}{
+		{"v6.11.0-alpha.1", true},
+		{"v6.11.0-beta.12", true},
+		{"v6.11.0-rc.2", false},
+		{"v6.11.0", false},
+		{"v6.11.0-beta.0", false},
+		{"v6.11.0-beta.01", false},
+		{"v6.11.0-beta.1+local", false},
+		{"v6.11.0-beta.1.extra", false},
+		{"v0.0.0-alpha.1", false},
+		{"dev", false},
+		{"not-a-version-beta.1", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			stamp := "[[pulse-agent-release:v1:" + tc.version + "]]"
+			for _, b := range []build{identify(tc.version, "", false), identify("", stamp, true), identify("", stamp, false)} {
+				if b.preview != tc.preview || b.allows("build") || b.allows("unknown") ||
+					b.allows("preview") != tc.preview || !b.allows("released") {
+					t.Errorf("wrong availability: %+v", b)
+				}
+				if b.acceptsReporter("preview", "v6.11.0-beta.3") != tc.preview ||
+					b.acceptsReporter("preview", "v6.11.0-rc.1") || b.acceptsReporter("build", "dev") {
+					t.Errorf("wrong report policy: %+v", b)
+				}
+			}
+		})
+	}
+	for _, b := range []build{identify("", "", false), identify("", "invalid", true), identify("v6.11.0-beta.3", "invalid", true)} {
+		if b.allows("build") || b.allows("preview") {
+			t.Fatalf("unidentified package enabled held work: %+v", b)
+		}
+	}
+	dev := identify("", "", true)
+	if !dev.allows("build") || !dev.allows("preview") || !dev.acceptsReporter("build", "dev") ||
+		dev.acceptsReporter("build", "v6.11.0-beta.1") || dev.preview {
+		t.Fatal("development and packaged preview must be independent")
+	}
+}
+
+func TestSoftwareUpdatesHeld(t *testing.T) {
+	if softwareStage != "build" || SoftwareUpdates() != current.development {
+		t.Fatal("Software updates must stay development-only during qualification")
+	}
+}
+
+func TestDockerNetworkUpdateHeld(t *testing.T) {
+	if dockerNetworkStage != "build" || DockerNetworkUpdate() != current.development || DockerNetworkReporter("dev") != current.development || DockerNetworkReporter("v6.11.0-beta.1") {
+		t.Fatal("VPN updates require both a development receiver and a development agent")
+	}
+}

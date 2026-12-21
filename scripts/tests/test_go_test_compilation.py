@@ -181,14 +181,21 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
         for name in ("backend", "backend-api"):
             section = job(source, name)
             self.assertIn("needs: [changes, test-compile]", section)
-            self.assertIn("if: ${{ !cancelled() && needs.changes.result == 'success' }}", section)
+            if name == "backend":
+                self.assertIn("if: ${{ !cancelled() && needs.changes.result == 'success' }}", section)
+                admitted = {("true", "true", "success"), ("true", "false", "skipped"),
+                            ("false", "false", "skipped")}
+            else:
+                self.assertIn(
+                    "if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' }}",
+                    section,
+                )
+                admitted = {("true", "true", "success"), ("true", "false", "skipped")}
             self.assertIn("CODE_CHANGED: ${{ needs.changes.outputs.code }}", section)
             self.assertIn("COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}", section)
             self.assertIn("COMPILE_RESULT: ${{ needs.test-compile.result }}", section)
             self.assertLess(section.index("Require compiled backend tests"), section.index("Checkout repository"))
             script = prerequisite_script(section)
-            admitted = {("true", "true", "success"), ("true", "false", "skipped"),
-                        ("false", "false", "skipped")}
             for code in ("true", "false", "", "unknown", "true\nfalse"):
                 for required in ("true", "false", "", "unknown"):
                     for result in ("success", "failure", "cancelled", "skipped", ""):
@@ -204,9 +211,10 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
                             if expected:
                                 self.assertIn("no runtime tests started", observed.stdout)
                                 self.assertIn("Detect changed areas", observed.stdout)
-            self.assertIn("- name: Report inapplicable backend runtime\n"
-                          "        if: needs.changes.outputs.code == 'false'", section)
-            self.assertIn("no backend tests ran in this shard", section)
+            if name == "backend":
+                self.assertIn("- name: Report inapplicable backend runtime\n"
+                              "        if: needs.changes.outputs.code == 'false'", section)
+                self.assertIn("no backend tests ran in this shard", section)
             # Compile-only success cannot replace these full race/vet runs.
             self.assertIn("go test -race -timeout 50m", section)
         self.assertIn("shard: [rest-0, rest-1]", job(source, "backend"))
@@ -216,33 +224,45 @@ func TestMustNotExecute(t *testing.T) { record(); t.Fatal("test must not execute
 
     def test_actual_api_verdict_rejects_unknown_results_and_distinguishes_no_tests(self):
         section = job(WORKFLOW.read_text(), "backend-api-verdict")
-        self.assertIn("needs: [changes, backend-api]", section)
+        self.assertIn("needs: [changes, test-compile, backend-api]", section)
         for binding in ("CHANGE_RESULT: ${{ needs.changes.result }}",
                         "CODE_CHANGED: ${{ needs.changes.outputs.code }}",
+                        "COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}",
+                        "COMPILE_RESULT: ${{ needs.test-compile.result }}",
                         "API_SHARDS_RESULT: ${{ needs.backend-api.result }}"):
             self.assertIn(binding, section)
         script = section.split("        run: |\n", 1)[1]
         script = "\n".join(line[10:] for line in script.splitlines())
+        admitted = {
+            ("success", "true", "true", "success", "success"),
+            ("success", "true", "false", "skipped", "success"),
+            ("success", "false", "false", "skipped", "skipped"),
+        }
         for change in ("success", "failure", "cancelled", "skipped", ""):
             for code in ("true", "false", "", "unknown"):
-                for shards in ("success", "failure", "cancelled", "skipped", ""):
-                    with self.subTest(change=change, code=code, shards=shards):
-                        observed = subprocess.run(
-                            ["bash", "-euo", "pipefail", "-c", script],
-                            env={**os.environ, "CHANGE_RESULT": change,
-                                 "CODE_CHANGED": code, "API_SHARDS_RESULT": shards},
-                            capture_output=True, text=True, timeout=5,
-                        )
-                        expected = 0 if change == shards == "success" and code in ("true", "false") else 1
-                        self.assertEqual(observed.returncode, expected, observed.stdout + observed.stderr)
-                        if expected == 0:
-                            if code == "true":
-                                self.assertIn("Every internal/api runtime shard passed", observed.stdout)
-                                self.assertNotIn("not applicable", observed.stdout)
-                            else:
-                                self.assertIn("not applicable", observed.stdout)
-                                self.assertIn("no internal/api tests ran", observed.stdout)
-                                self.assertNotIn("passed", observed.stdout)
+                for req in ("true", "false", "", "unknown"):
+                    for comp in ("success", "failure", "cancelled", "skipped", ""):
+                        for shards in ("success", "failure", "cancelled", "skipped", ""):
+                            if change != "success" and (req != "false" or comp != "skipped"):
+                                continue
+                            with self.subTest(change=change, code=code, req=req, comp=comp, shards=shards):
+                                observed = subprocess.run(
+                                    ["bash", "-euo", "pipefail", "-c", script],
+                                    env={**os.environ, "CHANGE_RESULT": change,
+                                         "CODE_CHANGED": code, "COMPILE_REQUIRED": req,
+                                         "COMPILE_RESULT": comp, "API_SHARDS_RESULT": shards},
+                                    capture_output=True, text=True, timeout=5,
+                                )
+                                expected = 0 if (change, code, req, comp, shards) in admitted else 1
+                                self.assertEqual(observed.returncode, expected, observed.stdout + observed.stderr)
+                                if expected == 0:
+                                    if code == "true":
+                                        self.assertIn("Every internal/api runtime shard passed", observed.stdout)
+                                        self.assertNotIn("not applicable", observed.stdout)
+                                    else:
+                                        self.assertIn("not applicable", observed.stdout)
+                                        self.assertIn("no internal/api tests ran", observed.stdout)
+                                        self.assertNotIn("passed", observed.stdout)
 
 
 class CompileSelectionTest(unittest.TestCase):
@@ -326,6 +346,95 @@ class CompileSelectionTest(unittest.TestCase):
                 patch.object(SELECTION, "root_package_directories", side_effect=OSError("unavailable")):
             self.assertEqual(SELECTION.compile_packages("a" * 40, "b" * 40), SELECTION.FULL)
 
+    def test_classify_changed_packages_separates_test_prod_and_safe_non_go_paths(self):
+        raw = (
+            self.raw(b"internal/api/alerting/notifications.go")
+            + self.raw(b"internal/api/alerting/notifications_test.go")
+            + self.raw(b"docs/API.md")
+            + self.raw(b"frontend-modern/src/App.tsx")
+            + self.raw(b"frontend-modern/browser-verification/abc.json", b"A", b"000000")
+            + self.raw(b"scripts/tests/test_api_reference_routes.py")
+        )
+        tree = (
+            b"go.mod\0internal/api/alerting/notifications.go\0"
+            b"internal/api/alerting/notifications_test.go\0"
+            b"docs/API.md\0frontend-modern/src/App.tsx\0"
+            b"frontend-modern/browser-verification/abc.json\0"
+            b"scripts/tests/test_api_reference_routes.py\0"
+        )
+        self.assertEqual(
+            SELECTION.classify_changed_packages(raw, tree),
+            (["./internal/api/alerting"], ["./internal/api/alerting"]),
+        )
+        # Non-narrowable control, manifest, embed, C/asm, or deleted Go files fail closed.
+        for bad_path in (
+            b"go.mod", b"go.sum", b"internal/api/embed.json", b"install.sh",
+            b"scripts/compile-go-tests.sh", b".github/workflows/build-and-test.yml",
+            b"frontend-modern/src/helper.c",
+        ):
+            with self.subTest(bad_path=bad_path):
+                bad_raw = self.raw(b"internal/api/alerting/notifications.go") + self.raw(bad_path)
+                bad_tree = b"go.mod\0internal/api/alerting/notifications.go\0" + bad_path + b"\0"
+                self.assertIsNone(SELECTION.classify_changed_packages(bad_raw, bad_tree))
+        # Deleted Go file fails closed.
+        del_raw = self.raw(b"internal/api/alerting/old.go", status=b"D", new_mode=b"000000")
+        self.assertIsNone(SELECTION.classify_changed_packages(del_raw, b"go.mod\0"))
+        # Pure non-Go diff (no Go packages) fails closed.
+        doc_raw = self.raw(b"docs/API.md")
+        self.assertIsNone(SELECTION.classify_changed_packages(doc_raw, b"go.mod\0docs/API.md\0"))
+
+    def test_affected_packages_from_graph_computes_exact_prod_and_test_closure(self):
+        root = Path.cwd().resolve()
+        dir_to_import = {
+            str(root / "a"): "example.invalid/mod/a",
+            str(root / "b"): "example.invalid/mod/b",
+            str(root / "c"): "example.invalid/mod/c",
+            str(root / "d"): "example.invalid/mod/d",
+            str(root / "e"): "example.invalid/mod/e",
+        }
+        import_to_rel = {
+            "example.invalid/mod/a": "./a",
+            "example.invalid/mod/b": "./b",
+            "example.invalid/mod/c": "./c",
+            "example.invalid/mod/d": "./d",
+            "example.invalid/mod/e": "./e",
+        }
+        # b imports a (prod); c imports b (test); d imports c (prod); e is unrelated.
+        prod_rev = {
+            "example.invalid/mod/a": {"example.invalid/mod/b"},
+            "example.invalid/mod/c": {"example.invalid/mod/d"},
+        }
+        test_rev = {
+            "example.invalid/mod/b": {"example.invalid/mod/c"},
+        }
+        graph = (dir_to_import, import_to_rel, prod_rev, test_rev)
+        # Changing a affects a, b (prod importer), and c (test importer of b),
+        # but NOT d (imports c's prod code, not c's tests) or e (unrelated).
+        self.assertEqual(
+            SELECTION.affected_packages_from_graph([], ["./a"], graph),
+            ["./a", "./b", "./c"],
+        )
+        # If every package is affected, collapse to FULL.
+        self.assertEqual(
+            SELECTION.affected_packages_from_graph(["./d", "./e"], ["./a"], graph),
+            SELECTION.FULL,
+        )
+        # Unknown package directory fails closed.
+        self.assertEqual(
+            SELECTION.affected_packages_from_graph([], ["./missing"], graph),
+            SELECTION.FULL,
+        )
+
+    def test_push_event_with_prod_changes_retains_full_compilation_for_cache_maintenance(self):
+        raw = self.raw(b"child/lib.go")
+        tree = b"go.mod\0child/lib.go\0"
+        observations = [b"\n", b"b" * 40 + b"\n", b"", raw, tree]
+        with patch.object(SELECTION, "read_git", side_effect=observations), \
+                patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}), \
+                patch.object(SELECTION, "root_package_graph") as graph_mock:
+            self.assertEqual(SELECTION.compile_packages("a" * 40, "b" * 40), SELECTION.FULL)
+            graph_mock.assert_not_called()
+
 
 class ExactTreeCompileTest(unittest.TestCase):
     def setUp(self):
@@ -371,9 +480,10 @@ func ExampleMustNotExecute() { record(); panic("must not execute") }
         path.write_text(path.read_text() + suffix)
         return self.commit()
 
-    def plan(self, head, base=None):
+    def plan(self, head, base=None, **environment):
+        env = {**os.environ, "GITHUB_EVENT_NAME": "pull_request", **environment}
         result = subprocess.run(["python3", str(SELECTOR), "--base", base or self.base, "--head", head],
-                                cwd=self.root, capture_output=True, text=True, check=True, timeout=10)
+                                cwd=self.root, env=env, capture_output=True, text=True, check=True, timeout=10)
         return result.stdout.strip()
 
     def compile(self, head, base=None, **environment):
@@ -381,7 +491,8 @@ func ExampleMustNotExecute() { record(); panic("must not execute") }
             sentinel = Path(evidence) / "executed"
             result = subprocess.run(
                 ["bash", str(self.root / "scripts/compile-go-tests.sh")], cwd=self.root,
-                env={**os.environ, "GOWORK": "off", "GOPROXY": "off", "CI_COMPILE_SENTINEL": str(sentinel),
+                env={**os.environ, "GITHUB_EVENT_NAME": "pull_request", "GOWORK": "off", "GOPROXY": "off",
+                     "CI_COMPILE_SENTINEL": str(sentinel),
                      "PULSE_GO_COMPILE_BASE": base or self.base, "PULSE_GO_COMPILE_HEAD": head,
                      **environment},
                 capture_output=True, text=True, timeout=120,
@@ -422,16 +533,58 @@ func ExampleMustNotExecute() { record(); panic("must not execute") }
         self.assertIn("undefined: removedAPI", result.stderr)
         self.assertNotIn("runtime tests remain required", result.stdout)
 
-    def test_real_mixed_source_range_preserves_full_inert_compilation(self):
-        self.modify_test()
+    def test_real_prod_change_compiles_reverse_importers_and_rejects_broken_downstream_tests(self):
+        # Add a downstream package whose external test imports the root package,
+        # while `other` remains completely unrelated.
+        self.write(
+            "consumer/consumer_test.go",
+            '''package consumer_test
+import ("testing"; api "example.invalid/compileproof")
+func TestUsesAPI(t *testing.T) { _ = api.Resource{ActiveAlerts: []string{"ok"}} }
+''',
+        )
+        base = self.commit()
+        # Modifying api.go alongside safe docs/frontend changes narrows to `.` and `./consumer`,
+        # skipping unrelated `./child` and `./other`.
         self.write("api.go", "package compileproof\ntype Resource struct { ActiveAlerts []string; Changed bool }\n")
+        self.write("docs/guide.md", "# Updated guide\n")
+        self.write("frontend-modern/src/App.tsx", "export const App = () => null;\n")
         head = self.commit()
-        self.assertEqual(self.plan(head), "./...")
-        result = self.compile(head)
+        self.assertEqual(self.plan(head, base), ".\n./consumer")
+        result = self.compile(head, base, GITHUB_EVENT_NAME="pull_request")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("\texample.invalid/compileproof\t", result.stdout)
+        self.assertIn("example.invalid/compileproof/consumer", result.stdout)
+        self.assertNotIn("example.invalid/compileproof/child", result.stdout)
+        self.assertNotIn("example.invalid/compileproof/other", result.stdout)
+        # Breaking an exported field in api.go must still fail compilation in `./consumer`.
+        self.write("api.go", "package compileproof\ntype Resource struct { RenamedAlerts []string }\n")
+        broken_head = self.commit()
+        self.assertEqual(self.plan(broken_head, head), ".\n./consumer")
+        broken = self.compile(broken_head, head, GITHUB_EVENT_NAME="pull_request")
+        self.assertNotEqual(broken.returncode, 0)
+        self.assertIn("ActiveAlerts", broken.stderr)
+        self.assertNotIn("runtime tests remain required", broken.stdout)
+
+    def test_real_non_narrowable_and_push_prod_changes_preserve_full_inert_compilation(self):
+        # A production Go change on a `push` event retains `./...` for cache maintenance.
+        self.write("api.go", "package compileproof\ntype Resource struct { ActiveAlerts []string; Changed bool }\n")
+        prod_head = self.commit()
+        push_plan = subprocess.run(
+            ["python3", str(SELECTOR), "--base", self.base, "--head", prod_head],
+            cwd=self.root, env={**os.environ, "GITHUB_EVENT_NAME": "push"},
+            capture_output=True, text=True, check=True, timeout=10,
+        ).stdout.strip()
+        self.assertEqual(push_plan, "./...")
+        result = self.compile(prod_head, GITHUB_EVENT_NAME="push")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Compiling all Go race-test binaries", result.stdout)
         self.assertIn("example.invalid/compileproof/child", result.stdout)
         self.assertIn("example.invalid/compileproof/other", result.stdout)
+        # A non-Go file inside a Go package (potential //go:embed) retains `./...` even on PRs.
+        self.write("child/embed.json", "{}\n")
+        embed_head = self.commit()
+        self.assertEqual(self.plan(embed_head, prod_head), "./...")
 
     def test_real_deleted_renamed_symlink_and_nested_module_tests_use_full_plan(self):
         (self.root / "child/proof_test.go").rename(self.root / "child/moved_test.go")

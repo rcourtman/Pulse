@@ -6,6 +6,7 @@ import (
 )
 
 func TestCompareResourcesByCanonicalNameUsesDeterministicTieBreakers(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 4, 11, 0, 0, 0, 0, time.UTC)
 	left := Resource{
 		ID:       "storage-b",
@@ -31,6 +32,7 @@ func TestCompareResourcesByCanonicalNameUsesDeterministicTieBreakers(t *testing.
 }
 
 func TestRegistryListUsesDeterministicNameTieBreakers(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 4, 11, 0, 0, 0, 0, time.UTC)
 	registry := NewRegistry(nil)
 	registry.IngestResources([]Resource{

@@ -21,6 +21,7 @@ import (
 // registration. Only the appliance CLI and EUID guard are modeled: Core's
 // ordinary proof guest is deliberately not a system-install/root capability.
 func TestPrivatePBSBootstrapPipelineTLSAndRegistration(t *testing.T) {
+	t.Parallel()
 	curlPath, err := exec.LookPath("curl")
 	if err != nil {
 		t.Fatal("curl required for the TLS bootstrap acceptance test")

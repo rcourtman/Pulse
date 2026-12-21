@@ -9,6 +9,7 @@ import (
 )
 
 func TestClient_GetNodeTasks(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes/node1/tasks" {
@@ -39,6 +40,7 @@ func TestClient_GetNodeTasks(t *testing.T) {
 }
 
 func TestClient_GetBackupTasksFiltersAndSkipsErrors(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -75,6 +77,7 @@ func TestClient_GetBackupTasksFiltersAndSkipsErrors(t *testing.T) {
 }
 
 func TestClient_GetBackupTasks_NodeListError(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes" {
 			w.WriteHeader(http.StatusInternalServerError)

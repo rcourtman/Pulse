@@ -1,14 +1,14 @@
 import { formatReportingFilenameDate } from '@/utils/reportingPresentation';
 import type { ReportingFilenameDateStyle } from '@/components/Settings/reportingCatalogModel';
 
-export interface ReportingInventoryExportRequestDefinition {
+interface ReportingInventoryExportRequestDefinition {
   filename: string;
   request: {
     url: string;
   };
 }
 
-export interface ReportingInventoryExportColumnDefinition {
+interface ReportingInventoryExportColumnDefinition {
   key: string;
   label: string;
   description: string;

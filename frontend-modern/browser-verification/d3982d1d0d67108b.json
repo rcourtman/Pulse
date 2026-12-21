@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "6581f09f4ef82e40fed8cfc9f5dda80b7037a619",
+  "verified_at": "2026-12-12T10:02:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx": "fb896cd69aabb25985b30b5252089521cafb6b55c886d9d3fc723282aff9d63a",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts": "6752a02a00afe16da21d561f96efe2f3609025c43e31e273a3ffa40a5e208d84"
+  },
+  "routes": [
+    "/settings/infrastructure?add=pick",
+    "/proxmox/overview",
+    "/proxmox/backups/coverage",
+    "/availability?view=table&check=availability%3Aafter"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 664
+    },
+    {
+      "width": 393,
+      "height": 727
+    }
+  ],
+  "states": [
+    "Clean first session in Chromium at 1440 by 900. Complete setup, close Add infrastructure and open Coverage with no Proxmox resources. Neither picker nor comparison is visible.",
+    "Production build with the comparison hidden and a development version response on the same assets. Light, dark and system themes in Chromium, mobile Chromium, mobile WebKit and Firefox.",
+    "Empty and running tasks, unconfirmed activity, estimates, newer backup, no checks, failed backup with a reachable check, failed check during and after a backup, gaps and previous settings.",
+    "Long and duplicate check labels, 600 choices, no selection, loading, request failure, retry and expired readings. Signed-in read-only demo session and a replay of a scheduled guest interval."
+  ],
+  "interactions": [
+    "Open Coverage from Overview. Expand a guest with pointer or keyboard, hover and activate the comparison, focus the picker and select a check. Inspect the full linked address, accessible description, aligned tracks and patterns. Check viewport fit and hit-test the lower edge above navigation.",
+    "Open and close Check intervals, inspect exact times and context, switch checks while loading, retry a failure, clear the selection and click outside. Close with Escape, verify focus return, reopen and reload. Follow the address link to the selected check.",
+    "Confirm the unavailable comparison sends no history request. Inspect the selected guest in a populated demo with read-only access, and check the result region with axe in Chromium."
+  ]
+}

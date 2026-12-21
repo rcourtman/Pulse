@@ -53,6 +53,7 @@ func patrolReceiptStore(t *testing.T, dir string) *ai.FindingsStore {
 }
 
 func TestPatrolReceiptLifecycleSettlesOnlyPositiveTerminalFacts(t *testing.T) {
+	t.Parallel()
 	store := ai.NewFindingsStore()
 	notificationDir := t.TempDir()
 	n := notifications.NewNotificationManagerWithDeferredQueue("", notificationDir)
@@ -121,6 +122,7 @@ func (patrolReceiptUnavailablePersistence) LoadFindings() (map[string]*ai.Findin
 }
 
 func TestPatrolReceiptLifecycleRetainsOldDispositionUntilOwnerCanSettleIt(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"active", "expected_behavior", "not_an_issue", "will_fix_later", "snoozed", "regressed", "owner missing", "load failed", "start mismatch", "recent resolution"} {
 		t.Run(status, func(t *testing.T) {
 			store := patrolReceiptStore(t, t.TempDir())
@@ -165,6 +167,7 @@ func TestPatrolReceiptLifecycleRetainsOldDispositionUntilOwnerCanSettleIt(t *tes
 }
 
 func TestPatrolReceiptLifecycleOwedRecoverySurvivesPruningAndRestart(t *testing.T) {
+	t.Parallel()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	require.NoError(t, err)
 	var mu sync.Mutex

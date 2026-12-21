@@ -60,6 +60,7 @@ func legacyStatusChange(resourceID, name, resourceType, before, after string) me
 }
 
 func TestNewIntelligence(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{DataDir: "/tmp/test"})
 	if intel == nil {
 		t.Fatal("Expected non-nil Intelligence")
@@ -67,6 +68,7 @@ func TestNewIntelligence(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_NoSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	summary := intel.GetSummary()
@@ -87,6 +89,7 @@ func TestIntelligence_GetSummary_NoSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_NoSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	resourceIntel := intel.GetResourceIntelligence("test-resource")
@@ -105,6 +108,7 @@ func TestIntelligence_GetResourceIntelligence_NoSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_FormatContext_NoSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// With no subsystems, context should be empty
@@ -115,6 +119,7 @@ func TestIntelligence_FormatContext_NoSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_CreatePredictionFinding(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	pred := patterns.FailurePrediction{
@@ -141,6 +146,7 @@ func TestIntelligence_CreatePredictionFinding(t *testing.T) {
 }
 
 func TestIntelligence_SetSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create a findings store
@@ -182,6 +188,7 @@ func TestIntelligence_SetSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_HealthGrades(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		score float64
 		grade HealthGrade
@@ -208,6 +215,7 @@ func TestIntelligence_HealthGrades(t *testing.T) {
 }
 
 func TestIntelligence_CheckBaselinesForResource(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// With no baseline store, should return nil
@@ -224,6 +232,7 @@ func TestIntelligence_CheckBaselinesForResource(t *testing.T) {
 // Note: mockStateProvider is already defined in alert_triggered_test.go
 
 func TestIntelligence_FormatGlobalContext(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// With no subsystems, should return empty
@@ -245,6 +254,7 @@ func TestIntelligence_FormatGlobalContext(t *testing.T) {
 }
 
 func TestIntelligence_RecordLearning(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Without knowledge store, should return nil
@@ -267,6 +277,7 @@ func TestIntelligence_RecordLearning(t *testing.T) {
 }
 
 func TestSeverityOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		severity FindingSeverity
 		expected int
@@ -287,6 +298,7 @@ func TestSeverityOrder(t *testing.T) {
 }
 
 func TestIntelligence_CheckBaselinesForResource_WithBaselines(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create baseline store with learned data
@@ -313,6 +325,7 @@ func TestIntelligence_CheckBaselinesForResource_WithBaselines(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_WithSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create findings store with a finding for the resource
@@ -374,6 +387,7 @@ func TestIntelligence_GetResourceIntelligence_WithSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_FallsBackToChangeDetector(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("vm-rc", "resource-vm", "vm"))
 
@@ -389,6 +403,7 @@ func TestIntelligence_GetResourceIntelligence_FallsBackToChangeDetector(t *testi
 }
 
 func TestIntelligence_GetRecentChanges_UsesCanonicalTimeline(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	canonicalStore := ur.NewMemoryStore()
 	if err := canonicalStore.RecordChange(ur.ResourceChange{
@@ -416,6 +431,7 @@ func TestIntelligence_GetRecentChanges_UsesCanonicalTimeline(t *testing.T) {
 }
 
 func TestIntelligence_GetRecentChanges_FallsBackToMemoryDetector(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("vm-fallback", "resource-vm", "vm"))
 	intel.SetSubsystems(nil, nil, nil, nil, nil, nil, changes, nil)
@@ -430,6 +446,7 @@ func TestIntelligence_GetRecentChanges_FallsBackToMemoryDetector(t *testing.T) {
 }
 
 func TestIntelligence_GetCorrelations_UsesCanonicalFacade(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	detector := correlation.NewDetector(correlation.Config{
 		MaxEvents:         10,
@@ -479,6 +496,7 @@ func TestIntelligence_GetCorrelations_UsesCanonicalFacade(t *testing.T) {
 }
 
 func TestIntelligence_DescribeResource_UsesUnifiedProvider(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	intel.SetUnifiedResourceProvider(&mockUnifiedResourceProvider{
 		getAllFunc: func() []ur.Resource {
@@ -502,6 +520,7 @@ func TestIntelligence_DescribeResource_UsesUnifiedProvider(t *testing.T) {
 }
 
 func TestIntelligence_FormatContext_WithKnowledge(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create knowledge store with data
@@ -522,6 +541,7 @@ func TestIntelligence_FormatContext_WithKnowledge(t *testing.T) {
 }
 
 func TestIntelligence_FormatContext_IncludesCanonicalRecentChanges(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("vm-300", "fallback-vm", "vm"))
 	intel.SetSubsystems(nil, nil, nil, nil, nil, nil, changes, nil)
@@ -550,6 +570,7 @@ func TestIntelligence_FormatContext_IncludesCanonicalRecentChanges(t *testing.T)
 }
 
 func TestIntelligence_FormatContext_FallsBackToChangeDetector(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("vm-301", "fallback-vm", "vm"))
 	intel.SetSubsystems(nil, nil, nil, nil, nil, nil, changes, nil)
@@ -564,6 +585,7 @@ func TestIntelligence_FormatContext_FallsBackToChangeDetector(t *testing.T) {
 }
 
 func TestIntelligence_FormatGlobalContext_IncludesCanonicalRecentChanges(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	canonicalStore := ur.NewMemoryStore()
 	if err := canonicalStore.RecordChange(ur.ResourceChange{
@@ -592,6 +614,7 @@ func TestIntelligence_FormatGlobalContext_IncludesCanonicalRecentChanges(t *test
 }
 
 func TestIntelligence_FormatGlobalContext_FallsBackToChangeDetector(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("node-fallback", "fallback-node", "node"))
 	intel.SetSubsystems(nil, nil, nil, nil, nil, nil, changes, nil)
@@ -606,6 +629,7 @@ func TestIntelligence_FormatGlobalContext_FallsBackToChangeDetector(t *testing.T
 }
 
 func TestIntelligence_BuildRecentChangesContext_UsesCanonicalSectionFormatter(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	store := ur.NewMemoryStore()
 	if err := store.RecordChange(ur.ResourceChange{
@@ -633,6 +657,7 @@ func TestIntelligence_BuildRecentChangesContext_UsesCanonicalSectionFormatter(t 
 }
 
 func TestIntelligence_BuildRecentChangesContext_FallsBackToMemoryFormatter(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	changes := newLegacyChangeDetector(t, legacyCreatedChange("vm-302", "fallback-vm", "vm"))
 
@@ -644,6 +669,7 @@ func TestIntelligence_BuildRecentChangesContext_FallsBackToMemoryFormatter(t *te
 }
 
 func TestIntelligence_CreatePredictionFinding_LowSeverity(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Prediction far in the future with low confidence
@@ -664,6 +690,7 @@ func TestIntelligence_CreatePredictionFinding_LowSeverity(t *testing.T) {
 }
 
 func TestIntelligence_CreatePredictionFinding_WarningSeverity(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Prediction soon but low confidence
@@ -684,6 +711,7 @@ func TestIntelligence_CreatePredictionFinding_WarningSeverity(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_WithCriticalFindings(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	findings := NewFindingsStore()
@@ -725,6 +753,7 @@ func TestIntelligence_GetSummary_WithCriticalFindings(t *testing.T) {
 }
 
 func TestAbsFloatIntel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    float64
 		expected float64
@@ -744,6 +773,7 @@ func TestAbsFloatIntel(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_WithPatterns(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create pattern detector with predictions
@@ -761,6 +791,7 @@ func TestIntelligence_GetSummary_WithPatterns(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_WithBaselines(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create baseline store with learned data
@@ -793,6 +824,7 @@ func TestIntelligence_GetResourceIntelligence_WithBaselines(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_WithIncidents(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create incident store with some incidents
@@ -814,6 +846,7 @@ func TestIntelligence_GetResourceIntelligence_WithIncidents(t *testing.T) {
 }
 
 func TestIntelligence_calculateResourceHealth_WithAnomalies(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create resource intelligence with anomalies
@@ -860,6 +893,7 @@ func TestIntelligence_calculateResourceHealth_WithAnomalies(t *testing.T) {
 }
 
 func TestIntelligence_calculateResourceHealth_WithPredictions(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create resource intelligence with predictions
@@ -897,6 +931,7 @@ func TestIntelligence_calculateResourceHealth_WithPredictions(t *testing.T) {
 }
 
 func TestIntelligence_calculateResourceHealth_WithNotes(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create resource intelligence with notes (bonus for documentation)
@@ -926,6 +961,7 @@ func TestIntelligence_calculateResourceHealth_WithNotes(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_WithLearningBonus(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	// Create knowledge store with many resources
@@ -958,6 +994,7 @@ func TestIntelligence_GetSummary_WithLearningBonus(t *testing.T) {
 }
 
 func TestIntelligence_generateHealthPrediction_Warnings(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	health := HealthScore{

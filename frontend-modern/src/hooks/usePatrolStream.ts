@@ -10,7 +10,7 @@ import { createSignal, createEffect, onCleanup, type Accessor } from 'solid-js';
 import type { PatrolStreamEvent } from '@/api/patrol';
 import { logger } from '@/utils/logger';
 
-export interface UsePatrolStreamOptions {
+interface UsePatrolStreamOptions {
   /** Reactive boolean – stream is only open while this returns true. */
   running: Accessor<boolean>;
   /** Called when the SSE connection opens successfully. */
@@ -21,7 +21,7 @@ export interface UsePatrolStreamOptions {
   onError?: () => void;
 }
 
-export interface PatrolStreamState {
+interface PatrolStreamState {
   /** Current phase text (e.g. "Analyzing resources…"). */
   phase: Accessor<string>;
   /** Name of the tool currently executing, or empty. */

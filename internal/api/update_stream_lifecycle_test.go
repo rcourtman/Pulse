@@ -25,6 +25,14 @@ import (
 
 const streamLifecycleTimeout = 10 * time.Second
 
+// The tests here are deliberately not parallel. Each pushes a 24 MiB frame
+// through JSON encoding and SSE framing and then holds it in a blocked
+// socket write, and each waits for that frame against
+// streamLifecycleTimeout. Run alongside the rest of the parallel internal/api
+// suite, the frame once took more than 10 seconds to reach the writer
+// ("large progress frame never reached the stream writer"). Run serially they
+// take under 3 seconds in total.
+
 // Larger than loopback socket buffers, so the write blocks while the peer
 // is not reading.
 const streamLifecycleHeldFrameBytes = 24 << 20

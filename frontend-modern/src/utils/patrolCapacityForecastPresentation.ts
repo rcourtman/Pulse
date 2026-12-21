@@ -1,8 +1,8 @@
 import type { CapacityForecast } from '@/api/patrol';
 
-export type CapacityForecastTone = 'critical' | 'warning' | 'info';
+type CapacityForecastTone = 'critical' | 'warning' | 'info';
 
-export interface CapacityForecastPresentation {
+interface CapacityForecastPresentation {
   /** Short scannable direction: "Filling up", "Stable", "Declining". */
   direction: string;
   /** Urgency detail, e.g. "~5 days to full at +1.2%/day". */

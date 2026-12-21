@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
@@ -79,6 +80,11 @@ type Report struct {
 	// after every optional collector, so only this bounds the counter read.
 	// Optional: older agents omit it.
 	IOCountersCollectedAt *time.Time `json:"ioCountersCollectedAt,omitempty"`
+	// RAIDInventoryComplete is true when RAID lists every md array the
+	// kernel exposed at collection time (/proc/mdstat was read), so an array
+	// missing from RAID has been retired rather than missed. False means the
+	// inventory is unknown: a failed read, a non-Linux host or an older agent.
+	RAIDInventoryComplete bool `json:"raidInventoryComplete,omitempty"`
 }
 
 // LibvirtInventory is the bounded, read-only domain inventory collected from
@@ -259,36 +265,96 @@ type UpdateStatus struct {
 
 // HostInfo contains platform and identification details about the monitored host.
 type HostInfo struct {
-	ID             string                `json:"id,omitempty"`
-	Hostname       string                `json:"hostname"`
-	DisplayName    string                `json:"displayName,omitempty"`
-	MachineID      string                `json:"machineId,omitempty"`
-	Platform       string                `json:"platform,omitempty"`
-	OSName         string                `json:"osName,omitempty"`
-	OSVersion      string                `json:"osVersion,omitempty"`
-	KernelVersion  string                `json:"kernelVersion,omitempty"`
-	Architecture   string                `json:"architecture,omitempty"`
-	CPUModel       string                `json:"cpuModel,omitempty"`
-	CPUCount       int                   `json:"cpuCount,omitempty"`
-	UptimeSeconds  int64                 `json:"uptimeSeconds,omitempty"`
-	LoadAverage    []float64             `json:"loadAverage,omitempty"`
-	ReportIP       string                `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
-	PackageUpdates *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
-	StorageCleanup *StorageCleanupStatus `json:"storageCleanup,omitempty"`
+	ID            string    `json:"id,omitempty"`
+	Hostname      string    `json:"hostname"`
+	DisplayName   string    `json:"displayName,omitempty"`
+	MachineID     string    `json:"machineId,omitempty"`
+	Platform      string    `json:"platform,omitempty"`
+	OSName        string    `json:"osName,omitempty"`
+	OSVersion     string    `json:"osVersion,omitempty"`
+	KernelVersion string    `json:"kernelVersion,omitempty"`
+	Architecture  string    `json:"architecture,omitempty"`
+	CPUModel      string    `json:"cpuModel,omitempty"`
+	CPUCount      int       `json:"cpuCount,omitempty"`
+	UptimeSeconds int64     `json:"uptimeSeconds,omitempty"`
+	LoadAverage   []float64 `json:"loadAverage,omitempty"`
+	ReportIP      string    `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
+	// Omitted by agents predating local consent. False never means zero updates.
+	APTChecksEnabled       *bool                 `json:"aptChecksEnabled,omitempty"`
+	KernelInventoryEnabled bool                  `json:"kernelInventoryEnabled,omitempty"`
+	PackageUpdates         *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
+	StorageCleanup         *StorageCleanupStatus `json:"storageCleanup,omitempty"`
+}
+
+// Development agents supply one reason in place of a refresh marker.
+// An empty reason and no marker carry no evidence, including on older agents.
+const (
+	APTListsMissing         = "lists-missing"
+	APTRefreshUnknown       = "refresh-unknown"
+	APTMetadataUnverifiable = "unverifiable"
+	APTScanIncomplete       = "incomplete"
+)
+
+// APTInspectionIssue explains a failed simulation without reporting command
+// output. Error remains set so older receivers never interpret failure as zero.
+type APTInspectionIssue string
+
+const (
+	APTInspectionFailed                     = "package update inspection failed"
+	APTTempReadOnly      APTInspectionIssue = "tmp-read-only"
+	APTTempDenied        APTInspectionIssue = "tmp-denied"
+	APTTempFull          APTInspectionIssue = "tmp-full"
+	APTInspectionTimeout APTInspectionIssue = "timeout"
+	APTOutputLimit       APTInspectionIssue = "output-limit"
+)
+
+// AllowsAPTMetadata requires both a compatible report and explicit original consent.
+// Queue replay also requires the current agent's permission and build eligibility.
+func (r *Report) AllowsAPTMetadata() bool {
+	return r.Host.APTChecksEnabled != nil && *r.Host.APTChecksEnabled && featurerelease.SoftwareReporter(r.Agent.Version)
+}
+
+// ValidatedAPTInspectionIssue is shared by buffered replay and ingestion.
+func (r *Report) ValidatedAPTInspectionIssue() APTInspectionIssue {
+	p := r.Host.PackageUpdates
+	if !r.AllowsAPTMetadata() ||
+		p == nil || !p.Supported || p.Manager != "apt" || p.Error != APTInspectionFailed || p.CheckedAt.Unix() <= 0 {
+		return ""
+	}
+	if p.APTInspectionIssue.IsZero() {
+		return ""
+	}
+	return p.APTInspectionIssue
+}
+
+// IsZero also suppresses unrecognized or restored development values on
+// release builds when serializing a stored host or resource.
+func (issue APTInspectionIssue) IsZero() bool {
+	switch issue {
+	case APTTempReadOnly, APTTempDenied, APTTempFull, APTInspectionTimeout, APTOutputLimit:
+		return !featurerelease.SoftwareUpdates()
+	}
+	return true
 }
 
 // PackageUpdateStatus is the agent-authored, read-only package posture for
 // the host OS. It reports only package identifiers and versions; execution is
 // a separate typed agent operation and never accepts model-authored commands.
 type PackageUpdateStatus struct {
-	Supported      bool            `json:"supported"`
-	Manager        string          `json:"manager,omitempty"`
-	InventoryHash  string          `json:"inventoryHash,omitempty"`
-	PendingCount   int             `json:"pendingCount"`
-	Packages       []PackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time       `json:"checkedAt,omitempty"`
-	RebootRequired bool            `json:"rebootRequired,omitempty"`
-	Error          string          `json:"error,omitempty"`
+	Supported     bool            `json:"supported"`
+	Manager       string          `json:"manager,omitempty"`
+	InventoryHash string          `json:"inventoryHash,omitempty"`
+	PendingCount  int             `json:"pendingCount"`
+	Packages      []PackageUpdate `json:"packages,omitempty"`
+	// The latest local refresh marker visible at check time. It does not
+	// guarantee that every repository was reachable.
+	APTRefreshMarkerAt time.Time          `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string             `json:"aptMetadataIssue,omitempty"`
+	APTInspectionIssue APTInspectionIssue `json:"aptInspectionIssue,omitzero"`
+	KernelInventory    *KernelInventory   `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time          `json:"checkedAt,omitempty"`
+	RebootRequired     bool               `json:"rebootRequired,omitempty"`
+	Error              string             `json:"error,omitempty"`
 }
 
 // PackageUpdate identifies one package visible in the package manager's

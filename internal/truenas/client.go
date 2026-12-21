@@ -264,9 +264,11 @@ func systemInfoFromResponse(response systemInfoResponse) *SystemInfo {
 	if build == "" {
 		build = strings.TrimSpace(response.Version)
 	}
-	cpuCount := response.PhysicalCores
+	// The resource drawer presents CPUCount as logical CPUs. Prefer the
+	// appliance's logical count, retaining the fallback for older responses.
+	cpuCount := response.Cores
 	if cpuCount <= 0 {
-		cpuCount = response.Cores
+		cpuCount = max(0, response.PhysicalCores)
 	}
 
 	return &SystemInfo{
@@ -444,6 +446,8 @@ func systemInfoFromMetricHistory(history *SystemMetricHistory) *SystemInfo {
 		system.DiskWriteObservedAt = point.Timestamp
 		system.Telemetry.DiskWrite = true
 	}
+	system.Telemetry.DiskTotalGap, system.Telemetry.DiskTotalMissingDevices, system.Telemetry.DiskTotalMissingCount =
+		diskTotalGap(history.diskMembers, system.Telemetry.DiskRead, system.Telemetry.DiskWrite)
 	return system
 }
 
@@ -2337,7 +2341,7 @@ func mergeSystemTelemetry(system *SystemInfo, telemetry *SystemInfo) {
 		system.CollectedAt = telemetry.CollectedAt
 	}
 	if telemetry.Telemetry != nil {
-		availability := *telemetry.Telemetry
+		availability := telemetry.Telemetry.Clone()
 		system.Telemetry = &availability
 	}
 }
@@ -3185,18 +3189,13 @@ func (c *trueNASRPCClient) getSystemMetricHistory(ctx context.Context, duration 
 }
 
 func (c *trueNASRPCClient) getSystemTemperatures(ctx context.Context) (map[string]float64, error) {
-	if c == nil || c.conn == nil {
-		return nil, fmt.Errorf("truenas rpc connection is nil")
-	}
-
-	response, err := c.getReportingData(ctx, []map[string]any{{
-		"name":       "cputemp",
-		"identifier": nil,
-	}})
+	end := time.Now().Unix()
+	response, err := c.getReportingDataWithQuery(ctx, []map[string]any{{"name": "cputemp", "identifier": nil}},
+		reportingRangeQuery(end-legacyRESTTelemetryWindowSeconds, end))
 	if err != nil {
 		return nil, err
 	}
-	return parseSystemTemperatures(response), nil
+	return parseSystemTemperatures(liveReportingResponses(response, end)), nil
 }
 
 func (c *trueNASRPCClient) getDiskTemperatures(ctx context.Context, identifiers []string) (map[string]int, error) {
@@ -3513,20 +3512,37 @@ func parseSystemTelemetry(fields map[string]any, intervalSeconds int, collectedA
 	}
 
 	disks := readMapAny(fields, "disks", "disls")
+	// SCALE 27 can report one aggregate instead of a map of device rates.
+	// A measured aggregate (including zero) wins for that direction; do not
+	// count it again if a future payload also has device records.
+	telemetry.DiskReadRate, telemetry.Telemetry.DiskRead = realtimeDiskRate(disks, "read_bytes", "read_bytes_rate", "bytes_read")
+	telemetry.DiskWriteRate, telemetry.Telemetry.DiskWrite = realtimeDiskRate(disks, "write_bytes", "write_bytes_rate", "bytes_written")
+	return telemetry
+}
+
+func realtimeDiskRate(disks map[string]any, keys ...string) (float64, bool) {
+	valid := func(value float64, present bool) bool {
+		return present && value >= 0 && !math.IsInf(value, 0)
+	}
+	if value, ok := readFloatValueAny(disks, keys...); valid(value, ok) {
+		return value, true
+	}
+	var total float64
+	var observed bool
 	for _, raw := range disks {
 		record, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		read, hasRead := readFloatValueAny(record, "read_bytes", "read_bytes_rate", "bytes_read")
-		write, hasWrite := readFloatValueAny(record, "write_bytes", "write_bytes_rate", "bytes_written")
-		telemetry.DiskReadRate += read
-		telemetry.DiskWriteRate += write
-		telemetry.Telemetry.DiskRead = telemetry.Telemetry.DiskRead || hasRead
-		telemetry.Telemetry.DiskWrite = telemetry.Telemetry.DiskWrite || hasWrite
+		if value, ok := readFloatValueAny(record, keys...); valid(value, ok) {
+			total += value
+			observed = true
+		}
 	}
-
-	return telemetry
+	if math.IsInf(total, 0) {
+		return 0, false
+	}
+	return total, observed
 }
 
 func parseSystemTemperatures(responses []trueNASReportingGetDataResponse) map[string]float64 {
@@ -3649,6 +3665,7 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 	history.DiskWriteRate = sumReportingDevices(io["diskwrite"])
 	history.DiskReadRates = reportingDiskRates(io["diskread"])
 	history.DiskWriteRates = reportingDiskRates(io["diskwrite"])
+	history.diskMembers = reportingDiskMembers(io["diskread"], io["diskwrite"])
 	if len(history.CPUPercent)+len(history.MemoryPercent)+len(history.MemoryUsedBytes)+len(history.MemoryAvailableBytes)+len(history.MemoryTotalBytes)+len(history.ARCSizeBytes)+len(history.NetInRate)+len(history.NetOutRate)+len(history.DiskReadRate)+len(history.DiskWriteRate)+len(history.TemperatureCelsius)+len(history.DiskReadRates)+len(history.DiskWriteRates) == 0 {
 		return nil
 	}
@@ -3806,19 +3823,6 @@ func readFloatValueAny(record map[string]any, keys ...string) (float64, bool) {
 		}
 	}
 	return 0, false
-}
-
-func parseReportingSeriesPoint(raw any, legends []string) (time.Time, float64, bool) {
-	timestamp, values, ok := parseReportingSeriesValues(raw, legends)
-	if !ok || timestamp.IsZero() {
-		return time.Time{}, 0, false
-	}
-	for _, legend := range legends {
-		if value, ok := values[legend]; ok {
-			return timestamp, value, true
-		}
-	}
-	return time.Time{}, 0, false
 }
 
 func parseReportingSeriesValues(raw any, legends []string) (time.Time, map[string]float64, bool) {
@@ -4823,10 +4827,6 @@ func (c *Client) requestJSON(ctx context.Context, method string, path string, bo
 	}
 
 	return decodeJSONResponseWithLimit(response.Body, method, path, destination)
-}
-
-func (c *Client) newRequest(ctx context.Context, method string, path string) (*http.Request, error) {
-	return c.newRequestWithBody(ctx, method, path, nil)
 }
 
 func (c *Client) newRequestWithBody(ctx context.Context, method string, path string, body io.Reader) (*http.Request, error) {

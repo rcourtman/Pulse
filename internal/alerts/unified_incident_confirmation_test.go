@@ -10,6 +10,7 @@ import (
 )
 
 func TestUnifiedProviderIncidentConfirmationRecoveryAndStableIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -65,6 +66,7 @@ func TestUnifiedProviderIncidentConfirmationRecoveryAndStableIdentity(t *testing
 }
 
 func TestUnifiedProviderIncidentRecoveryConfirmationSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	cfg := unifiedEvalBaseConfig()
 	// Restore drops alerts older than 24h, so the incident must start recently.
@@ -99,6 +101,7 @@ func TestUnifiedProviderIncidentRecoveryConfirmationSurvivesRestart(t *testing.T
 }
 
 func TestUnifiedProviderIncidentPendingActivationRestartsSafely(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	cfg := unifiedEvalBaseConfig()
 	resource := confirmedProviderIncidentResource(time.Date(2026, 7, 24, 10, 0, 0, 0, time.UTC))
@@ -125,6 +128,7 @@ func TestUnifiedProviderIncidentPendingActivationRestartsSafely(t *testing.T) {
 }
 
 func TestUnifiedProviderIncidentGlobalDisableClearsImmediately(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	resource := confirmedProviderIncidentResource(time.Date(2026, 7, 24, 10, 0, 0, 0, time.UTC))
@@ -148,6 +152,7 @@ func TestUnifiedProviderIncidentGlobalDisableClearsImmediately(t *testing.T) {
 // preserve the first matched observation separately and use it as StartTime
 // when the final confirmation activates the alert.
 func TestLifecycleAlertStartTimeIsFirstMatchedObservation(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 
@@ -231,6 +236,7 @@ func confirmedProviderIncidentResource(observedAt time.Time) unifiedresources.Re
 // resets it. This replaces the pre-cutover restamp regression test, whose
 // premise (reconstructing runs from the count maps) no longer exists.
 func TestLifecycleRunImmuneToLegacyCountResets(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 

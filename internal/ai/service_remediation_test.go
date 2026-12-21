@@ -12,6 +12,7 @@ import (
 // ============================================================================
 
 func TestService_Remediation(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-ai-rem-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -60,6 +61,7 @@ func TestService_Remediation(t *testing.T) {
 }
 
 func TestService_BuildRemediationContext_Empty(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// With no remediationLog set, should return empty
@@ -70,6 +72,7 @@ func TestService_BuildRemediationContext_Empty(t *testing.T) {
 }
 
 func TestService_BuildSystemPrompt_FindingContextDoesNotForceLifecycleTool(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	prompt := svc.buildSystemPrompt(ExecuteRequest{FindingID: "finding-123"}, "")
@@ -89,6 +92,7 @@ func TestService_BuildSystemPrompt_FindingContextDoesNotForceLifecycleTool(t *te
 // ============================================================================
 
 func TestTruncateString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -115,6 +119,7 @@ func TestTruncateString(t *testing.T) {
 }
 
 func TestContainsString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		haystack string
 		needle   string

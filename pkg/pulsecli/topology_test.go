@@ -22,6 +22,7 @@ func (f roundTripFunc) Do(req *http.Request) (*http.Response, error) {
 }
 
 func TestTopologyCommand_HelpDoesNotLeakEnvToken(t *testing.T) {
+	t.Parallel()
 	const sentinel = "sentinel-secret-token-99999"
 	const secretAPIURL = "https://admin:topsecret@private-pulse.corp.internal:7655"
 	var out bytes.Buffer
@@ -53,6 +54,7 @@ func TestTopologyCommand_HelpDoesNotLeakEnvToken(t *testing.T) {
 }
 
 func TestTopologyCommand_JSONAndQueryParams(t *testing.T) {
+	t.Parallel()
 	var gotPath string
 	var gotQuery string
 	var gotAuth string
@@ -130,6 +132,7 @@ func TestTopologyCommand_JSONAndQueryParams(t *testing.T) {
 }
 
 func TestTopologyCommand_AnonymizeFailsClosedWhenServerUnredacted(t *testing.T) {
+	t.Parallel()
 	payload := unified.TopologySnapshot{
 		GeneratedAt: time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC),
 		Anonymized:  false,
@@ -166,6 +169,7 @@ func TestTopologyCommand_AnonymizeFailsClosedWhenServerUnredacted(t *testing.T) 
 }
 
 func TestTopologyCommand_MarkdownEscapesMarkupAndControls(t *testing.T) {
+	t.Parallel()
 	payload := unified.TopologySnapshot{
 		GeneratedAt: time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC),
 		Summary:     unified.TopologySummary{FocusResourceID: "vm:`evil`\x1b[31m", NodeCount: 2, EdgeCount: 1, NetworkCount: 1, ExposedCount: 1, HostCount: 1, WorkloadCount: 1},
@@ -218,6 +222,7 @@ func TestTopologyCommand_MarkdownEscapesMarkupAndControls(t *testing.T) {
 }
 
 func TestTopologyCommand_ValidationErrors(t *testing.T) {
+	t.Parallel()
 	cmd := NewRootCommand(CommandSpec{Use: "pulse"}, RuntimeSpec{}, CommandDeps{
 		Topology: &TopologyDeps{Getenv: func(string) string { return "" }},
 	})
@@ -241,6 +246,7 @@ func TestTopologyCommand_ValidationErrors(t *testing.T) {
 }
 
 func TestTopologyCommand_AnonymizeRedactsErrorsAndStripsUnicodeControls(t *testing.T) {
+	t.Parallel()
 	// Non-2xx error body must NOT be echoed when --anonymize is requested.
 	errClient := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
@@ -282,6 +288,7 @@ func TestTopologyCommand_AnonymizeRedactsErrorsAndStripsUnicodeControls(t *testi
 }
 
 func TestTopologyCommand_AnonymizeScrubsHostileErrorEnvelopeCode(t *testing.T) {
+	t.Parallel()
 	hostileClient := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		body := `{"error":"secret-envelope-host.lan 10.8.8.8","message":"boom"}`
 		return &http.Response{
@@ -308,6 +315,7 @@ func TestTopologyCommand_AnonymizeScrubsHostileErrorEnvelopeCode(t *testing.T) {
 }
 
 func TestTopologyCommand_AnonymizeRedactsTransportDecodeAndWhitespaceCode(t *testing.T) {
+	t.Parallel()
 	newCmd := func(client HTTPDoer) *cobra.Command {
 		var out bytes.Buffer
 		cmd := NewRootCommand(CommandSpec{Use: "pulse"}, RuntimeSpec{}, CommandDeps{
@@ -387,6 +395,7 @@ func TestTopologyCommand_AnonymizeRedactsTransportDecodeAndWhitespaceCode(t *tes
 }
 
 func TestTopologyCommand_RejectsPositionalArguments(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		argv      []string
 		forbidden string

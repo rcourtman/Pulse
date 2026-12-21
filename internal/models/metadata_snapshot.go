@@ -1,5 +1,19 @@
 package models
 
+import "time"
+
+// GetActiveAlertsAndLastUpdate projects both fields from the same state read.
+// Use it when there is no live alert manager to supply current alerts.
+func (s *State) GetActiveAlertsAndLastUpdate() ([]Alert, time.Time) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	active := cloneAlerts(s.ActiveAlerts)
+	if active == nil {
+		active = []Alert{}
+	}
+	return active, s.LastUpdate
+}
+
 // These projections serve backup/job/connection consumers that do not need a
 // resource inventory. Clone only their primary fields under the same state
 // lock as GetSnapshot; do not read the separately cached Backups aggregate.

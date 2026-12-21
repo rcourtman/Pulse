@@ -11,6 +11,7 @@ import (
 // Missing capacity and a measured empty datastore both arrive with Usage=0.
 // Only the latter may recover an incident, including after SQLite restore.
 func TestPBSDatastoreMissingCapacityRestartCallbacks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fired, resolved := make(chan string, 16), make(chan string, 16)
 	start := func() *Manager {

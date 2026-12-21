@@ -11,6 +11,7 @@ import (
 )
 
 func TestClusterClient_GetZFSPoolsWithDetails(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -42,6 +43,7 @@ func TestClusterClient_GetZFSPoolsWithDetails(t *testing.T) {
 }
 
 func TestClusterClient_IsQuorate(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -69,6 +71,7 @@ func TestClusterClient_IsQuorate(t *testing.T) {
 }
 
 func TestClusterClient_IsQuorateStandalone(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -96,6 +99,7 @@ func TestClusterClient_IsQuorateStandalone(t *testing.T) {
 }
 
 func TestClusterClient_GetDisks_NoHealthyNodes(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "test",
 		endpoints:       []string{"node1", "node2"},

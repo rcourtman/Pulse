@@ -1,21 +1,29 @@
-# Documentation suite seconds in complete successful main CI, 2026-10-30.
-# Run 41109701017 at 387249c8ad0ef3562db979cb9819a45d01d3fcfb;
-# jobs 124248628165 / 124248628457 / 124248628657 / 124248628615.
-# Measured between suite headers, including the last suite through Summary.
-# Scheduling hints only: discovery defines coverage, never these names.
-# Suites under 5s and new/unmeasured suites use the measured under-5s mean.
-# Refresh from complete passing docs logs if imbalance returns.
-DEFAULT_WEIGHT 0.539578
-test_admin_docs.py 10.442204
-test_agent_log_docs.py 16.497535
-test_authentication_diagnostic_docs.py 14.153713
-test_docker_troubleshooting_docs.py 15.532539
-test_icmp_privilege_docs.py 8.267716
-test_memory_troubleshooting_docs.py 28.289320
-test_notification_troubleshooting_docs.py 25.115456
-test_performance_troubleshooting_docs.py 92.960586
-test_public_docs_workflow.py 26.553607
-test_server_update_containment_docs.py 6.773839
-test_troubleshooting_logs.py 37.678946
-test_truenas_docs.py 25.534737
-test_vm_disk_diagnostics.py 40.923979
+# Scheduling hints from three successful Public docs main pushes on 10 Dec 2026 UTC.
+# Runs 48479344019 / 48478827712 / 48475836842 (jobs 148922732180 /
+# 148920989768 / 148911053457). Median unittest elapsed for suites >=1s
+# plus 0.12s startup. Other suites use the default; discovery defines coverage.
+DEFAULT_WEIGHT 0.20
+test_admin_docs.py 10.352
+test_agent_docs.py 2.858
+test_agent_log_docs.py 8.534
+test_api_auth_docs.py 9.031
+test_api_secret_body_docs.py 2.293
+test_authentication_diagnostic_docs.py 13.966
+test_ci_docs_only.py 21.799
+test_docker_troubleshooting_docs.py 15.521
+test_external_agent_docs.py 1.158
+test_http_fixture_docs.py 1.534
+test_icmp_privilege_docs.py 8.292
+test_memory_troubleshooting_docs.py 18.239
+test_pbs_docs.py 1.680
+test_performance_deadline_docs.py 3.391
+test_performance_troubleshooting_docs.py 10.537
+test_public_docs_workflow.py 18.899
+test_repo_docs_link_drift.py 1.225
+test_scheduler_polling_docs.py 3.401
+test_security_docs.py 2.118
+test_server_update_containment_docs.py 6.846
+test_setup_access_docs.py 1.237
+test_signed_installer_docs.py 6.441
+test_troubleshooting_logs.py 20.229
+test_vm_disk_diagnostics.py 24.734

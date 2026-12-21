@@ -1,4 +1,5 @@
 import { createMemo, Show } from 'solid-js';
+import { useNavigate } from '@solidjs/router';
 
 import { Card } from '@/components/shared/Card';
 import { useResources } from '@/hooks/useResources';
@@ -12,6 +13,7 @@ import {
 } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 
 import { DestinationsTab } from './tabs/DestinationsTab';
 import { ScheduleTab } from './tabs/ScheduleTab';
@@ -25,38 +27,81 @@ export function AlertsConfigurationSurface(
   props: AlertsConfigurationSurfaceProps & { requestedRehearsalID?: () => string | undefined },
 ) {
   const state = useAlertsConfigurationState(props);
+  let navigate: ReturnType<typeof useNavigate> | undefined;
+  try {
+    navigate = useNavigate();
+  } catch {
+    navigate = undefined;
+  }
+  const blockedValidationIssue = () => state.blockedThresholdValidationIssue?.() ?? null;
+  const saveError = () => state.saveError?.() ?? null;
+  const openValidationIssue = (path: string) => {
+    navigate?.(path);
+    const hashIndex = path.indexOf('#');
+    if (hashIndex !== -1) {
+      const targetId = path.slice(hashIndex + 1);
+      queueMicrotask(() => {
+        const target = document.getElementById(targetId);
+        if (target?.isConnected) {
+          target.scrollIntoView?.({ block: 'start' });
+        }
+      });
+    }
+  };
   const unifiedResources = useResources();
   const resourcesLoading = () =>
     props.resourcesLoading
       ? props.resourcesLoading()
       : props.allResources().length === 0 && unifiedResources.loading();
+  const canWritePolicy = () => state.canWritePolicy?.() !== false;
+  const canSaveAnyConfiguration = () => state.canSaveAnyConfiguration?.() !== false;
+  const guardedPolicySetHasUnsavedChanges = (value: boolean) => {
+    if (value && !canWritePolicy()) return;
+    state.guardedSetHasUnsavedChanges(value);
+  };
   const showUnsavedChangesBar = () =>
     props.hasUnsavedChanges() &&
+    canSaveAnyConfiguration() &&
     props.activeTab() !== 'overview' &&
     props.activeTab() !== 'history';
-  const escalationDestinations = createMemo(() => [
-    {
-      id: 'email',
-      label: 'Email',
-      kind: 'email' as const,
-      enabled: state.emailConfig().enabled,
-    },
-    {
-      id: 'apprise',
-      label: 'Apprise',
-      kind: 'apprise' as const,
-      enabled: state.appriseConfig().enabled,
-    },
-    ...state.webhooks().map((webhook) => ({
-      id: `webhook:${webhook.id}`,
-      label: webhook.name || webhook.id,
-      kind: 'webhook' as const,
-      enabled: webhook.enabled,
-    })),
-  ]);
+  const canManageDestinations = () => props.canManageDestinations?.() !== false;
+  const scheduleDestinationsStatus = (): 'ready' | 'loading' | 'error' | 'restricted' => {
+    if (!canManageDestinations()) return 'restricted';
+    if (state.destConfigLoadError()) return 'error';
+    if (state.isLoadingDestinations()) return 'loading';
+    return 'ready';
+  };
+  const scheduleDestinationsAvailable = () => scheduleDestinationsStatus() === 'ready';
+  const escalationDestinations = createMemo(() =>
+    scheduleDestinationsAvailable()
+      ? [
+          {
+            id: 'email',
+            label: 'Email',
+            kind: 'email' as const,
+            enabled: state.emailConfig().enabled,
+          },
+          {
+            id: 'apprise',
+            label: 'Apprise',
+            kind: 'apprise' as const,
+            enabled: state.appriseConfig().enabled,
+          },
+          ...state.webhooks().map((webhook) => ({
+            id: `webhook:${webhook.id}`,
+            label: webhook.name || webhook.id,
+            kind: 'webhook' as const,
+            enabled: webhook.enabled,
+          })),
+        ]
+      : [],
+  );
 
   return (
-    <>
+    // Keep a real wrapper element instead of a fragment so each <Show> owns a
+    // static DOM anchor; mounting the unsaved-changes bar ahead of a tab in a
+    // fragment triggers SolidJS array reconciliation and blurs focused inputs.
+    <div>
       <Show
         when={
           !state.isConfigLoaded() &&
@@ -89,6 +134,7 @@ export function AlertsConfigurationSurface(
       <Show when={showUnsavedChangesBar()}>
         <div
           data-testid="alerts-unsaved-changes-bar"
+          data-fixed-bottom-actions=""
           class="fixed inset-x-3 bottom-20 z-30 mx-auto max-w-4xl sm:inset-x-6 xl:bottom-4"
         >
           <Card
@@ -96,6 +142,46 @@ export function AlertsConfigurationSurface(
             padding="sm"
             class="border-2 border-yellow-400 bg-yellow-50/95 shadow-lg backdrop-blur-xs dark:border-yellow-700 dark:bg-yellow-950/95 sm:p-3.5"
           >
+            <Show when={blockedValidationIssue()}>
+              {(issue) => (
+                <div
+                  role="alert"
+                  data-testid="alerts-save-validation-alert"
+                  class="mb-3 flex flex-col items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                >
+                  <p class="min-w-0 break-words leading-5">{issue().message}</p>
+                  <Show when={navigate}>
+                    <button
+                      type="button"
+                      class="min-h-11 shrink-0 rounded-md border border-red-300 bg-surface px-3 py-1.5 text-xs font-medium text-red-900 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-700 dark:bg-red-950/80 dark:text-red-100 dark:hover:bg-red-900/60 sm:min-h-0"
+                      onClick={() => openValidationIssue(issue().path)}
+                    >
+                      Open {issue().locationLabel}
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
+            <Show when={!blockedValidationIssue() && saveError()}>
+              {(message) => (
+                <div
+                  role="alert"
+                  data-testid="alerts-save-error-alert"
+                  class="mb-3 flex flex-col items-start justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900 sm:flex-row sm:items-center dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                >
+                  <p class="min-w-0 flex-1 break-words leading-5">{message()}</p>
+                  <Show when={state.clearSaveError}>
+                    <button
+                      type="button"
+                      class="min-h-11 shrink-0 rounded-md border border-red-300 bg-surface px-3 py-1.5 text-xs font-medium text-red-900 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-700 dark:bg-red-950/80 dark:text-red-100 dark:hover:bg-red-900/60 sm:min-h-0"
+                      onClick={() => state.clearSaveError?.()}
+                    >
+                      Dismiss
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div class="flex items-center gap-2 text-yellow-800 dark:text-yellow-200">
                 <svg
@@ -120,9 +206,9 @@ export function AlertsConfigurationSurface(
                   disabled={
                     !state.isConfigLoaded() ||
                     state.isReloadingConfig() ||
-                    state.isLoadingDestinations() ||
                     state.isSavingConfig() ||
-                    !!state.destConfigLoadError()
+                    (canManageDestinations() &&
+                      (state.isLoadingDestinations() || !!state.destConfigLoadError()))
                   }
                   aria-busy={state.isSavingConfig()}
                   onClick={async () => {
@@ -131,7 +217,8 @@ export function AlertsConfigurationSurface(
                     } catch (error) {
                       logger.error('Failed to save configuration:', error);
                       notificationStore.error(
-                        error instanceof Error ? error.message : getAlertConfigSaveFailure(),
+                        state.saveError?.() ||
+                          (error instanceof Error ? error.message : getAlertConfigSaveFailure()),
                       );
                     }
                   }}
@@ -154,8 +241,31 @@ export function AlertsConfigurationSurface(
         </div>
       </Show>
 
+      <Show
+        when={
+          state.isConfigLoaded() &&
+          !canWritePolicy() &&
+          (props.activeTab() === 'thresholds' || props.activeTab() === 'schedule')
+        }
+      >
+        <div
+          role="status"
+          data-testid="alerts-policy-readonly-notice"
+          class="mb-4 rounded-md border border-border bg-surface-alt px-3.5 py-2.5 text-xs leading-5 text-muted"
+        >
+          <Show
+            when={!presentationPolicyIsReadOnly()}
+            fallback="This read-only session can view alert thresholds and schedule settings, but cannot save changes."
+          >
+            This session can view alert thresholds and schedule settings, but saving changes
+            requires <code class="font-mono text-base-content">monitoring:write</code>.
+          </Show>
+        </div>
+      </Show>
+
       <Show when={props.activeTab() === 'thresholds' && state.isConfigLoaded()}>
         <ThresholdsTab
+          canWritePolicy={canWritePolicy}
           overrides={state.overrides}
           setOverrides={state.setOverrides}
           rawOverridesConfig={state.rawOverridesConfig}
@@ -218,6 +328,8 @@ export function AlertsConfigurationSurface(
           timeThresholds={state.timeThresholds}
           metricTimeThresholds={state.metricTimeThresholds}
           setMetricTimeThresholds={state.setMetricTimeThresholds}
+          packageUpdateMinimum={state.packageUpdateMinimum}
+          setPackageUpdateMinimum={state.setPackageUpdateMinimum}
           metricEvaluationWindows={state.metricEvaluationWindows}
           setMetricEvaluationWindows={state.setMetricEvaluationWindows}
           backupDefaults={state.backupDefaults}
@@ -227,7 +339,7 @@ export function AlertsConfigurationSurface(
           pmgThresholds={state.pmgThresholds}
           setPMGThresholds={state.setPMGThresholds}
           activeAlerts={props.activeAlerts}
-          setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
+          setHasUnsavedChanges={guardedPolicySetHasUnsavedChanges}
           removeAlerts={props.removeAlerts}
           disableAllNodes={state.disableAllNodes}
           setDisableAllNodes={state.setDisableAllNodes}
@@ -290,13 +402,19 @@ export function AlertsConfigurationSurface(
         />
       </Show>
 
-      <Show when={props.activeTab() === 'destinations' && state.isConfigLoaded()}>
+      <Show
+        when={
+          canManageDestinations() && props.activeTab() === 'destinations' && state.isConfigLoaded()
+        }
+      >
         <DestinationsTab
           requestedRehearsalID={props.requestedRehearsalID}
           hasUnsavedChanges={props.hasUnsavedChanges}
           setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
           deadManPingUrl={state.deadManPingUrl}
           setDeadManPingUrl={state.setDeadManPingUrl}
+          deadManSavedConfigured={state.deadManSavedConfigured}
+          deadManStatusRefreshVersion={state.deadManStatusRefreshVersion}
           pushMinimumSeverity={state.pushMinimumSeverity}
           setPushMinimumSeverity={state.setPushMinimumSeverity}
           emailConfig={state.emailConfig}
@@ -314,7 +432,7 @@ export function AlertsConfigurationSurface(
 
       <Show when={props.activeTab() === 'schedule' && state.isConfigLoaded()}>
         <ScheduleTab
-          setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
+          setHasUnsavedChanges={guardedPolicySetHasUnsavedChanges}
           quietHours={state.scheduleQuietHours}
           setQuietHours={state.setScheduleQuietHours}
           cooldown={state.scheduleCooldown}
@@ -328,12 +446,19 @@ export function AlertsConfigurationSurface(
           escalation={state.scheduleEscalation}
           setEscalation={state.setScheduleEscalation}
           escalationDestinations={escalationDestinations}
+          destinationsAvailable={scheduleDestinationsAvailable}
+          destinationsStatus={scheduleDestinationsStatus}
+          canWritePolicy={canWritePolicy}
         />
       </Show>
 
       <Show when={showUnsavedChangesBar()}>
-        <div class="h-24" aria-hidden="true" />
+        <div
+          data-testid="alerts-unsaved-changes-spacer"
+          class="h-52 sm:h-40 xl:h-28"
+          aria-hidden="true"
+        />
       </Show>
-    </>
+    </div>
   );
 }

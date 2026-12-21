@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "8a452dc0f54cd903bee5b2254143b993dd86fa2f",
+  "verified_at": "2026-12-15T03:37:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerVmwareModel.ts",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts",
+    "frontend-modern/src/utils/vmwareDisplay.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerVmwareModel.ts": "e38591eb4b84c32e7cbc91974b7051e7eb1e5ef1e0b06cb57d200c0cdf72fb17",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "05aa2136680b557affd3efb4f5d757698c88b3b6c49e9a7c8f03b451f6381605",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "9800ef762d163bcdecde1713b0e6a661ba01f5fb5ff114b8a69d664cb3215bbd",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "7c519a6b77bd88ffaaa753e5cd9458bf60028c663a412af749b97ff58ae5fe25",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "4b13e925f84f5c980eb15ac1ebf207568734e6fc2a9dcd585f888f4bda59f7b5",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "27b710502aa5bb62c2e0685fb92043b038885ba302eb7c0ee0571fce2f89b660",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "a42af25176337680ae116bffbc2919d77a1c4807b07fdcf9a47b58813baadbd7",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "ad56b1a260dbffbee21503ee46c91b2f44014807790270fa2098cf84b7d1c11f",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "e6ce9031a5f3dafd1930e2e77cf92726de3858942e10fd86491637a8e83930cc",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "29c6301b4179f2d5a88e5abf51d084146ef86be34f7635efb54d06f1c6078a9b",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "c3a2c8ac6ceab9f036d41a06f0d0735f2ac045b1585c1dd6a57900133709611d",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "1397c3eb3268cfe3b521c3f2cf61995b07e74ba9d293595dea35d421e1c823a4",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "fd3e92719f75f2ce1d0b024eef3819ea2d9e061f8e2f9bbb5c46b9ef12da69fa",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "12b8905cc7ea05f6d2c36e5ed9b94ec67bc675839cb1022c2cfb35c5b2418e9a",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "9f0f6e605f8573cf8d60345dd6a18713c958b8d8645bed13de6e19355e9c197e",
+    "frontend-modern/src/utils/vmwareDisplay.ts": "ba0d08d157f7e54e766272c831a19a41e808691636a93fd4b69871f8766a6a9e"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 8a452dc0f5 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 scrolled light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 12 captured screenshots (6 before/after pairs) directly inspected",
+    "/proxmox/backups/coverage under -1h slow browser clock (17:49:12Z vs live HTTP Date header 18:49:12Z) with 15m-old PBS backup and active 1m-old vzdump task on app-db (control row web-gateway 2d ago / OK): before lost the 15m backup timestamp (Unknown) and downgraded the running task to Unknown (desktop) / State unclear (phone) in light and dark themes; after restores 15m ago (desktop) / 15m (phone) and Running (desktop) / In flight (phone) while keeping web-gateway unchanged",
+    "/proxmox/backups/coverage under +1h fast browser clock (19:49:12Z vs live HTTP Date header 18:49:12Z): before exceeded the 5-minute running validity window and downgraded app-db's active vzdump task to Unknown (desktop) / State unclear (phone) in 1440x900 and 390x844 light; after truthfully preserves Running (desktop) / In flight (phone)"
+  ],
+  "interactions": [
+    "Loaded /proxmox/backups/coverage at 1440x900 (light and dark) and 390x844 (light and dark, scrolled to Coverage table) with browser Date shifted -1h behind the server HTTP Date header and verified recent backup timestamp and active vzdump Running/In flight restoration",
+    "Loaded /proxmox/backups/coverage at 1440x900 light and 390x844 light (scrolled to Coverage table) with browser Date shifted +1h ahead of the server HTTP Date header and verified active vzdump Running/In flight restoration"
+  ]
+}

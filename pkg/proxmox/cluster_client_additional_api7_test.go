@@ -9,6 +9,7 @@ import (
 )
 
 func TestClusterClient_IsClusterMember_NodeCountFallback(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -36,6 +37,7 @@ func TestClusterClient_IsClusterMember_NodeCountFallback(t *testing.T) {
 }
 
 func TestClusterClient_IsClusterMember_SingleNode(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {

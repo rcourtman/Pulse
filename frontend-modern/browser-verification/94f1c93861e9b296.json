@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "e577f710a29bd35b441ed72ad944c454f40e577a",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "33f39a2b9cc02e45de3ea3f475f8220faaf9621c2f708f931a8f567a9ca0bd4d",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts": "0613cbffdcdc830a2a2373059578cf9edf3e1d25c6cb51bd114cbe0ccf053162",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "66a17d416cda00f7714967df316b3b707edee5b88ca554aaf479e6d3f95a4d8e",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "6a1b5ca63454ba2389e053bd94d788f9d9dbcac026ccaaa5c2938bf1f7eefb21",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "d678ab643a4ca45c6694b70fd85e6efb22e02af522e82d8610f976fff1445897",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "c4137f1b735e1991da79441b6d9da14cb20f5013948fd93d56bb25debddffb9e"
+  },
+  "routes": [
+    "/docker?tab=containers"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium with current Docker table and resource drawer in Vite and fixture inventory, alert and action data",
+    "Healthy and exited rows, long name, single and multiple alerts, current, local and unavailable image checks",
+    "Shared network provider with manual guidance in the table and on Overview while an update alert is active",
+    "Loading, eligible update, refused plan, filtered empty table and restored inventory"
+  ],
+  "interactions": [
+    "Compared row heights and inspected layout, names and tooltip bounds at desktop, laptop and phone widths",
+    "Hovered, focused, used Enter, Space and Escape, tapped alert and manual controls, dismissed with outside click and scrolling",
+    "Opened and closed the container drawer and read the network instructions on Overview without sending an update plan",
+    "Reloaded the active alerts filter, cleared and restored live alerts, removed the network restriction and exercised a simulated plan refusal for an eligible client"
+  ],
+  "verified_at": "2026-12-20T22:29:48Z",
+  "result": "passed"
+}

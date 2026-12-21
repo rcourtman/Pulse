@@ -107,26 +107,6 @@ export function useAnomalyForMetric(
 }
 
 /**
- * Hook to get all anomalies for a specific resource.
- */
-export function useAnomaliesForResource(
-  resourceId: () => string | undefined,
-): () => AnomalyReport[] {
-  trackConsumerLifecycle();
-
-  return () => {
-    const rid = resourceId();
-    if (!rid) return [];
-
-    const store = anomalyStore();
-    const resourceAnomalies = store.get(rid);
-    if (!resourceAnomalies) return [];
-
-    return Array.from(resourceAnomalies.values());
-  };
-}
-
-/**
  * Hook to get all anomalies across all resources.
  */
 export function useAllAnomalies(): {
@@ -162,22 +142,6 @@ export function useAllAnomalies(): {
     error,
     lastUpdate,
     refresh: fetchAnomalies,
-  };
-}
-
-/**
- * Hook to check if a resource has any anomalies.
- */
-export function useHasAnomalies(resourceId: () => string | undefined): () => boolean {
-  trackConsumerLifecycle();
-
-  return () => {
-    const rid = resourceId();
-    if (!rid) return false;
-
-    const store = anomalyStore();
-    const resourceAnomalies = store.get(rid);
-    return resourceAnomalies ? resourceAnomalies.size > 0 : false;
   };
 }
 

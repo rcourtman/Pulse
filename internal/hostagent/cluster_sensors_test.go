@@ -14,6 +14,7 @@ import (
 )
 
 func TestParseClusterStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		input      string
@@ -97,7 +98,7 @@ func TestParseClusterStatus(t *testing.T) {
 	}
 }
 
-func TestFindClusterSSHKey(t *testing.T) {
+func TestFindClusterSSHKeys(t *testing.T) {
 	logger := zerolog.New(zerolog.NewConsoleWriter(func(w *zerolog.ConsoleWriter) {
 		w.Out = os.Stderr
 	})).Level(zerolog.DebugLevel)
@@ -105,7 +106,7 @@ func TestFindClusterSSHKey(t *testing.T) {
 	tests := []struct {
 		name     string
 		statFn   func(string) (os.FileInfo, error)
-		wantPath string
+		wantKeys []string
 	}{
 		{
 			name: "ed25519 key exists",
@@ -115,7 +116,7 @@ func TestFindClusterSSHKey(t *testing.T) {
 				}
 				return nil, os.ErrNotExist
 			},
-			wantPath: "/root/.ssh/id_ed25519",
+			wantKeys: []string{"/root/.ssh/id_ed25519"},
 		},
 		{
 			name: "only RSA key exists",
@@ -125,24 +126,26 @@ func TestFindClusterSSHKey(t *testing.T) {
 				}
 				return nil, os.ErrNotExist
 			},
-			wantPath: "/root/.ssh/id_rsa",
+			wantKeys: []string{"/root/.ssh/id_rsa"},
 		},
 		{
 			name: "no keys",
 			statFn: func(name string) (os.FileInfo, error) {
 				return nil, os.ErrNotExist
 			},
-			wantPath: "",
+			wantKeys: nil,
 		},
 		{
-			name: "prefers ed25519 over RSA",
+			// #3064: an administrator's own Ed25519 key must not hide the
+			// RSA key that pvecm cluster trust actually uses.
+			name: "offers both ed25519 and RSA",
 			statFn: func(name string) (os.FileInfo, error) {
 				if name == "/root/.ssh/id_ed25519" || name == "/root/.ssh/id_rsa" {
 					return nil, nil
 				}
 				return nil, os.ErrNotExist
 			},
-			wantPath: "/root/.ssh/id_ed25519",
+			wantKeys: []string{"/root/.ssh/id_ed25519", "/root/.ssh/id_rsa"},
 		},
 	}
 
@@ -155,9 +158,9 @@ func TestFindClusterSSHKey(t *testing.T) {
 				},
 			}
 
-			got := a.findClusterSSHKey()
-			if got != tt.wantPath {
-				t.Errorf("findClusterSSHKey() = %q, want %q", got, tt.wantPath)
+			got := a.findClusterSSHKeys()
+			if strings.Join(got, ",") != strings.Join(tt.wantKeys, ",") {
+				t.Errorf("findClusterSSHKeys() = %q, want %q", got, tt.wantKeys)
 			}
 		})
 	}
@@ -351,6 +354,7 @@ func TestCollectClusterSensors_PeerFailure(t *testing.T) {
 }
 
 func TestConvertTemperatureDataToSensors(t *testing.T) {
+	t.Parallel()
 	tempData := &sensors.TemperatureData{
 		CPUPackage: 65.0,
 		Cores: map[string]float64{
@@ -452,7 +456,7 @@ func TestCollectPeerSensors_EmptyOutput(t *testing.T) {
 	result, err := a.collectPeerSensors(context.Background(), clusterPeer{
 		Name: "peer1",
 		IP:   "10.0.0.2",
-	}, "/root/.ssh/id_rsa")
+	}, []string{"/root/.ssh/id_rsa"})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -479,7 +483,7 @@ func TestCollectPeerSensors_EmptyJSONObject(t *testing.T) {
 	result, err := a.collectPeerSensors(context.Background(), clusterPeer{
 		Name: "peer1",
 		IP:   "10.0.0.2",
-	}, "/root/.ssh/id_rsa")
+	}, []string{"/root/.ssh/id_rsa"})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -510,7 +514,7 @@ func TestCollectPeerSensors_NonJSONOutput(t *testing.T) {
 	result, err := a.collectPeerSensors(context.Background(), clusterPeer{
 		Name: "peer1",
 		IP:   "10.0.0.2",
-	}, "/root/.ssh/id_rsa")
+	}, []string{"/root/.ssh/id_rsa"})
 
 	if err == nil {
 		t.Fatal("expected error for non-JSON output, got nil")
@@ -547,7 +551,7 @@ func TestCollectPeerSensors_SensorsInstalledNoData(t *testing.T) {
 	result, err := a.collectPeerSensors(context.Background(), clusterPeer{
 		Name: "peer1",
 		IP:   "10.0.0.2",
-	}, "/root/.ssh/id_rsa")
+	}, []string{"/root/.ssh/id_rsa"})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -559,6 +563,7 @@ func TestCollectPeerSensors_SensorsInstalledNoData(t *testing.T) {
 
 // Verify the ClusterNodeSensors type is correctly structured
 func TestClusterNodeSensorsType(t *testing.T) {
+	t.Parallel()
 	entry := agentshost.ClusterNodeSensors{
 		NodeName: "pve2",
 		Sensors: agentshost.Sensors{
@@ -578,6 +583,7 @@ func TestClusterNodeSensorsType(t *testing.T) {
 }
 
 func TestCollectPeerSensors_OmitsNativeInventory(t *testing.T) {
+	t.Parallel()
 	a := &Agent{
 		logger: zerolog.Nop(),
 		collector: &mockCollector{
@@ -588,7 +594,7 @@ func TestCollectPeerSensors_OmitsNativeInventory(t *testing.T) {
 		},
 	}
 
-	result, err := a.collectPeerSensors(context.Background(), clusterPeer{Name: "peer1", IP: "10.0.0.2"}, "/root/.ssh/id_rsa")
+	result, err := a.collectPeerSensors(context.Background(), clusterPeer{Name: "peer1", IP: "10.0.0.2"}, []string{"/root/.ssh/id_rsa"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

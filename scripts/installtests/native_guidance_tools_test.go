@@ -44,13 +44,14 @@ func nativeGuidanceToolSteps(content []byte) (nativeGuidanceStep, nativeGuidance
 		return nativeGuidanceStep{}, nativeGuidanceStep{}, fmt.Errorf("native guidance needs GNU tool supply and verification before installer tests")
 	}
 	bootstrap, verify := steps[bootstrapIndex], steps[verifyIndex]
-	if bootstrap.If != "runner.os == 'macOS'" || verify.If != "matrix.unix" || steps[installerIndex].If != "matrix.unix" || bootstrap.Shell != "bash" || verify.Shell != "bash" {
-		return bootstrap, verify, fmt.Errorf("GNU tool preparation must cover macOS, verification and installer tests must cover every native Unix job")
+	if bootstrap.If != nativeMacOSInstallerToolsIf || verify.If != nativeInstallerContractsIf || steps[installerIndex].If != nativeInstallerContractsIf || bootstrap.Shell != "bash" || verify.Shell != "bash" {
+		return bootstrap, verify, fmt.Errorf("GNU tool preparation must cover macOS installer jobs, verification and installer tests must cover every installer-contract job")
 	}
 	return bootstrap, verify, nil
 }
 
 func TestNativeGuidanceToolsSupplyAndVerifyRealGNUTimeout(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

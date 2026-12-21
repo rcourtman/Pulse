@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "22f7c1841f380c4c003a9d0a25825bbdf901ae67",
+  "verified_at": "2026-12-10T10:40:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "c150feb8b9a78223f156373dc51f92196e41e79a8c5183da7b5e7b6314b05900",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "000e193c3b9600d3363aad7f6228d5dae4a982693ccc0db4ee72ce8e2176c745",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "bcf69f34f510016c06baeb40d0e0825402d676a0f17bf0fb7d901e5f31c766dd",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "c39e093a81b46854972a1040ce5a8670ae79f5e305e35e301bd5d2cf4e8a344e"
+  },
+  "routes": [
+    "/proxmox/replication",
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Proxmox -> Replication (/proxmox/replication) with mixed collection failure (pve1 on site-east, unauthorized 401, 3h ago), silent staleness (pve1 on site-west, stale, 45m ago), and healthy live-api (pve2 on site-live): baseline collapses both pve1 nodes under one stale banner without instance disambiguation; candidate renders separate Some replication job collections failed. (pve1 (site-east) 3 hours ago) and Some replication job readings are stale. (pve1 (site-west) 45 mins ago) banners cleanly across desktop light and phone dark.",
+    "Proxmox -> Ceph (/proxmox/ceph) with mixed collection failure (ceph on pve-east, error 401, 2h ago), silent staleness (ceph on pve-west, HEALTH_ERR 2 osds down, 40m ago), and healthy ceph-live: baseline collapses both ceph clusters under one stale banner without platformId disambiguation; candidate renders separate Some Ceph cluster collections failed. (ceph (pve-east) 2 hours ago) and Some Ceph cluster readings are stale. (ceph (pve-west) 40 mins ago) banners cleanly while preserving row severity, OSD counts, and capacity figures.",
+    "Model directly inspected all 8 paired before/after PNG captures across desktop light (1440x900) and phone dark (390x844) with 0px horizontal overflow, crisp text contrast, and all rows visible above the fold."
+  ],
+  "interactions": [
+    "Rendered actual /proxmox/replication and /proxmox/ceph routes in paired before (base 22f7c1841f) and after (candidate) disposable Vite trees consuming synthetic REST (/api/resources, /api/replication/jobs) and WebSocket initialState snapshots.",
+    "Exercised keyboard Enter (desktop) and touch tap including the mobile Filters drawer (phone) on Replication (Healthy, 1 hides both banners; All, 3 restores them) and Ceph (Critical, 1 keeps only stale; Warning, 1 keeps only collection-failed; Healthy, 1 hides both) with 0 console errors, 0 page errors, and 0 API writes."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

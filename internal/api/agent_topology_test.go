@@ -108,6 +108,11 @@ func TestHandleAgentTopology_ReturnsGraphAndFilters(t *testing.T) {
 	if snap.Summary.EdgeCount < 2 {
 		t.Fatalf("expected at least 2 edges (runs_on + communicates_with), got %d", snap.Summary.EdgeCount)
 	}
+	for _, node := range snap.Nodes {
+		if node.Health == nil || node.Health.Verdict == "" {
+			t.Fatalf("expected node %q to include attached Health verdict, got %+v", node.ID, node.Health)
+		}
+	}
 
 	// Limit query param caps nodes and flags truncation.
 	rec = httptest.NewRecorder()

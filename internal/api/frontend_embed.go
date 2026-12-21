@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"embed"
 	"html"
 	"io"
@@ -232,8 +233,16 @@ func serveFrontendHandler() http.HandlerFunc {
 		// Remove leading slash for filesystem lookup
 		lookupPath := strings.TrimPrefix(p, "/")
 
-		// Check if file exists in embedded FS
+		// Check if file exists in embedded FS (plain or pre-compressed .gz)
+		precompressed := false
 		file, err := fsys.Open(lookupPath)
+		if err != nil && !strings.HasSuffix(lookupPath, ".gz") {
+			if gzFile, gzErr := fsys.Open(lookupPath + ".gz"); gzErr == nil {
+				file = gzFile
+				err = nil
+				precompressed = true
+			}
+		}
 		if err == nil {
 			defer file.Close()
 
@@ -243,15 +252,23 @@ func serveFrontendHandler() http.HandlerFunc {
 				// Read and serve the file
 				content, err := io.ReadAll(file)
 				if err == nil {
-					// Detect content type
-					contentType := "application/octet-stream"
-					isImmutable := false
-
 					if strings.HasSuffix(lookupPath, ".html") {
+						if precompressed {
+							decoded, decErr := gunzipBytes(content)
+							if decErr != nil {
+								http.Error(w, "corrupt embedded asset", http.StatusInternalServerError)
+								return
+							}
+							content = decoded
+						}
 						// HTML files get nonce injection
 						serveIndexWithNonce(w, r, content)
 						return
-					} else if strings.HasSuffix(lookupPath, ".css") {
+					}
+
+					contentType := "application/octet-stream"
+					isImmutable := false
+					if strings.HasSuffix(lookupPath, ".css") {
 						contentType = "text/css; charset=utf-8"
 						// CSS files with hashes are immutable (e.g., index-abc123.css)
 						isImmutable = strings.Contains(lookupPath, "-") && strings.Contains(lookupPath, ".css")
@@ -263,6 +280,13 @@ func serveFrontendHandler() http.HandlerFunc {
 						contentType = "application/json"
 					} else if strings.HasSuffix(lookupPath, ".svg") {
 						contentType = "image/svg+xml"
+					} else if strings.HasSuffix(lookupPath, ".png") {
+						// Install icons (/pwa-*.png, /apple-touch-icon.png) are
+						// served with nosniff; give them their real type rather
+						// than relying on each client to tolerate octet-stream.
+						contentType = "image/png"
+					} else if strings.HasSuffix(lookupPath, ".webmanifest") {
+						contentType = "application/manifest+json"
 					} else if strings.HasSuffix(lookupPath, ".md") {
 						// Shipped docs (/docs/*.md) open in a browser tab from
 						// in-app links; text/plain renders them readable instead
@@ -280,6 +304,22 @@ func serveFrontendHandler() http.HandlerFunc {
 						w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 						w.Header().Set("Pragma", "no-cache")
 						w.Header().Set("Expires", "0")
+					}
+
+					if precompressed {
+						w.Header().Add("Vary", "Accept-Encoding")
+						if acceptsGzipEncoding(r.Header.Get("Accept-Encoding")) {
+							w.Header().Set("Content-Encoding", "gzip")
+							w.Write(content)
+							return
+						}
+						decoded, decErr := gunzipBytes(content)
+						if decErr != nil {
+							http.Error(w, "corrupt embedded asset", http.StatusInternalServerError)
+							return
+						}
+						w.Write(decoded)
+						return
 					}
 
 					w.Write(content)
@@ -315,6 +355,32 @@ func serveFrontendHandler() http.HandlerFunc {
 		// Not found
 		http.NotFound(w, r)
 	}
+}
+
+func acceptsGzipEncoding(header string) bool {
+	for _, part := range strings.Split(strings.ToLower(header), ",") {
+		token := strings.TrimSpace(part)
+		name, params, hasParams := strings.Cut(token, ";")
+		name = strings.TrimSpace(name)
+		if name != "gzip" {
+			continue
+		}
+		if hasParams && strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0") &&
+			!strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0.") {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+func gunzipBytes(compressed []byte) ([]byte, error) {
+	gr, err := gzip.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		return nil, err
+	}
+	defer gr.Close()
+	return io.ReadAll(gr)
 }
 
 func isFrontendAssetPath(p string) bool {

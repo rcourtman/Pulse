@@ -5,7 +5,7 @@ const ALERT_INTENT_POLICIES_PATH = '/api/alerts/intent-policies';
 export type AlertIntentSignal =
   '*' | 'state.offline' | 'incident.availability' | `metric.${string}`;
 
-export interface BackupOfflineIntentPolicy {
+interface BackupOfflineIntentPolicy {
   enabled: boolean;
   postGraceSeconds?: number;
   maxDeferralSeconds?: number;

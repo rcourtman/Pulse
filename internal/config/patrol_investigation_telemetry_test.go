@@ -157,20 +157,43 @@ func TestPatrolInvestigationTelemetryStartsWithoutHistoricalBackfill(t *testing.
 	}
 }
 
-func TestPatrolInvestigationTelemetryUsesObjectiveAccessFacts(t *testing.T) {
+func TestPatrolInvestigationTelemetryHandoffAttribution(t *testing.T) {
 	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-key"))
-	p := NewConfigPersistence(t.TempDir())
-	at := time.Now().UTC().Add(-time.Hour)
-	if err := p.EnsurePatrolInvestigationTelemetry(at); err != nil {
-		t.Fatal(err)
-	}
-	s := closedMeasurement("run", at.Add(time.Minute), aicontracts.OutcomeNeedsAttention)
-	s.CommandsDisabled = &aicontracts.CommandsDisabledHost{}
-	if err := p.RecordPatrolInvestigationMeasurement("tenant", s, at.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if p.PatrolInvestigationTelemetry(at.Add(time.Hour)).Handoffs[aicontracts.HandoffCommandsDisabled] != 1 {
-		t.Fatal("model label overrode commands-off fact")
+	for _, tc := range []struct {
+		name                      string
+		reason, want              aicontracts.InvestigationHandoffReason
+		commandsDisabled, expired bool
+	}{
+		{"explicit reason with unavailable guest actions", aicontracts.HandoffMissingEvidence, aicontracts.HandoffMissingEvidence, false, false},
+		{"explicit reason with commands disabled", aicontracts.HandoffHumanDecision, aicontracts.HandoffHumanDecision, true, false},
+		{"specific planning failure", aicontracts.HandoffPlanningFailed, aicontracts.HandoffPlanningFailed, true, true},
+		{"unspecified with expired action", aicontracts.HandoffUnspecified, aicontracts.HandoffActionExpired, true, true},
+		{"legacy missing reason", "", aicontracts.HandoffCommandsDisabled, true, false},
+		{"invalid reason", "unknown", aicontracts.HandoffGuestActionsUnavailable, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewConfigPersistence(t.TempDir())
+			at := time.Now().UTC().Add(-time.Hour)
+			if err := p.EnsurePatrolInvestigationTelemetry(at); err != nil {
+				t.Fatal(err)
+			}
+			s := closedMeasurement("run", at.Add(time.Minute), aicontracts.OutcomeNeedsAttention)
+			s.HandoffReason = tc.reason
+			s.GuestActionsUnavailable = &aicontracts.GuestActionsUnavailable{Actions: []string{"reboot"}}
+			if tc.commandsDisabled {
+				s.CommandsDisabled = &aicontracts.CommandsDisabledHost{}
+			}
+			if tc.expired {
+				s.Action = &aicontracts.ActionReference{State: "expired"}
+			}
+			if err := p.RecordPatrolInvestigationMeasurement("tenant", s, at.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			got := p.PatrolInvestigationTelemetry(at.Add(time.Hour))
+			if got.Runs != 1 || len(got.Handoffs) != 1 || got.Handoffs[tc.want] != 1 {
+				t.Fatalf("handoffs = %v, want one %s", got.Handoffs, tc.want)
+			}
+		})
 	}
 }
 

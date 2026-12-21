@@ -15,6 +15,7 @@ import (
 )
 
 func TestCanonicalLifecycleCopiesValidatedAlertCorrelation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	spec, err := buildCanonicalConnectivitySpec(
 		"node-1",
@@ -57,6 +58,7 @@ func TestCanonicalLifecycleCopiesValidatedAlertCorrelation(t *testing.T) {
 }
 
 func TestRAIDSpareCanonicalActivationAndRecovery(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	cfg := m.GetConfig()
 	cfg.TimeThresholds = map[string]int{}
@@ -112,6 +114,7 @@ func TestRAIDSpareCanonicalActivationAndRecovery(t *testing.T) {
 }
 
 func TestStatefulAlertReFireCooldown(t *testing.T) {
+	t.Parallel()
 	t.Run("re-fire within cooldown does not create duplicate history entry", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -148,7 +151,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearAlertNoLock(alertID)
+		m.resolveActiveAlertNoLock(alertID)
 		m.mu.Unlock()
 
 		if testHasActiveAlert(t, m, alertID) {
@@ -202,7 +205,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearAlertNoLock(alertID)
+		m.resolveActiveAlertNoLock(alertID)
 		m.mu.Unlock()
 
 		m.resolvedMutex.Lock()
@@ -230,6 +233,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 // threshold resolver. Exercise hysteresis and recurrence across SQLite reopen,
 // including a same-named datastore on another PBS instance.
 func TestPBSDatastoreOverrideLifecycleAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, legacySnapshot := range []bool{false, true} {
 		name := "persisted aliases"
 		if legacySnapshot {
@@ -317,6 +321,7 @@ func TestPBSDatastoreOverrideLifecycleAcrossRestart(t *testing.T) {
 }
 
 func TestStoragePolicyAliasesLegacyIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, instance, resource, datastore string
 		want                                bool
@@ -341,6 +346,7 @@ func TestStoragePolicyAliasesLegacyIdentity(t *testing.T) {
 
 // The shared assessment path also owns ZFS health, not only custom sensors.
 func TestHealthAssessmentEscalationDelivery(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Enabled = true
@@ -383,10 +389,38 @@ func TestHealthAssessmentEscalationDelivery(t *testing.T) {
 	}
 }
 
+func TestCheckDiskHealthRespectsDetectionPause(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	disk := proxmox.Disk{
+		DevPath: "/dev/nvme0n1", Model: "Crucial CT1000MX500", Serial: "disk-1",
+		Type: "nvme", Health: "FAILED", Wearout: 5,
+	}
+	check := func(want int) {
+		t.Helper()
+		m.CheckDiskHealth("pve", "node", disk)
+		if active := m.GetActiveAlerts(); len(active) != want {
+			t.Fatalf("got %d disk alerts, want %d: %+v", len(active), want, active)
+		}
+	}
+
+	check(2)
+	config := m.GetConfig()
+	config.Enabled = false
+	m.UpdateConfig(config)
+	m.ClearActiveAlerts()
+	check(0)
+
+	config.Enabled = true
+	m.UpdateConfig(config)
+	check(2)
+}
+
 // A single optimistic endurance reading must not close a still-worn disk's
 // occurrence. Otherwise the next physical-disk poll fires and notifies again,
 // as reported in #2112 after the host-agent SMART merge correction shipped.
 func TestCheckDiskHealthWearoutFlappingDoesNotRepeatNotifications(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	m.SetAlertCallback(func(*Alert) {})
 	disk := proxmox.Disk{
@@ -456,6 +490,7 @@ func TestCheckDiskHealthWearoutFlappingDoesNotRepeatNotifications(t *testing.T) 
 // PBS inventory is deliberately evaluated after the production restore timer,
 // matching a restart whose first successful backup check is still pending.
 func TestRestoredBackupRequiresFreshEvaluation(t *testing.T) {
+	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		name := "recovery-mirror"
 		if sqlite {
@@ -614,8 +649,10 @@ func restartOverdueBackup(t *testing.T, sqlite bool, edit func(*Alert)) (*Manage
 }
 
 func TestRestoredBackupRevalidationDeliversOverdueOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		t.Run(fmt.Sprintf("sqlite=%t", sqlite), func(t *testing.T) {
+			t.Parallel()
 			m, rollups, restored := restartOverdueBackup(t, sqlite, nil)
 			delivered := make(chan *Alert, 4)
 			m.SetAlertCallback(func(a *Alert) { delivered <- a })
@@ -645,6 +682,7 @@ func TestRestoredBackupRevalidationDeliversOverdueOccurrence(t *testing.T) {
 }
 
 func TestRestoredBackupWithoutValidEvidenceRetainsIncidentAndEscalation(t *testing.T) {
+	t.Parallel()
 	m, rollups, restored := restartOverdueBackup(t, true, nil)
 	delivered := make(chan *Alert, 4)
 	m.SetAlertCallback(func(a *Alert) { delivered <- a })
@@ -701,8 +739,10 @@ func TestRestoredBackupWithoutValidEvidenceRetainsIncidentAndEscalation(t *testi
 }
 
 func TestRestoredBackupRevalidationRespectsAcknowledgementAndCooldown(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"acknowledged", "cooldown", "first-notification-only", "snoozed"} {
 		t.Run(policy, func(t *testing.T) {
+			t.Parallel()
 			m, rollups, restored := restartOverdueBackup(t, false, func(a *Alert) {
 				if policy == "acknowledged" {
 					a.Acknowledged = true
@@ -735,6 +775,7 @@ func TestRestoredBackupRevalidationRespectsAcknowledgementAndCooldown(t *testing
 }
 
 func TestRestoredBackupRevalidationPreservesQuietHoursReplay(t *testing.T) {
+	t.Parallel()
 	m, rollups, restored := restartOverdueBackup(t, false, nil)
 	cfg := startupBackupConfig()
 	cfg.Schedule.QuietHours = QuietHours{Enabled: true, Start: "00:00", End: "23:59", Timezone: "UTC",
@@ -766,6 +807,7 @@ func TestRestoredBackupRevalidationPreservesQuietHoursReplay(t *testing.T) {
 // through both canonical evaluators, and a built message clears it because no
 // summary matches text composed at evaluation time.
 func TestCanonicalEvaluatorsCarrySummaryWithMessage(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	spec, err := buildCanonicalConnectivitySpec("node-1", "Node 1", unifiedresources.ResourceType("node"), AlertLevelCritical, 1, false)
 	if err != nil {

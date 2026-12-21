@@ -4,11 +4,18 @@ name: Security Scan
 # pushes means no run — and newly disclosed vulnerabilities or delivery drift
 # land against unchanged code. The six-hour schedule cheaply verifies that the
 # advertised stable release remains locked and bound to its activation marker.
-# The weekly schedule re-scans every dependency and performs the full public
-# delivery verification. A failed scheduled run emails the repository owner.
+# The daily schedule re-scans every Go module and npm workspace on main, so a
+# newly published advisory (including a Go standard-library fix that needs a
+# toolchain move) is reported the day it appears rather than first failing a
+# release build. In December 2026 five Go 1.26.11 standard-library advisories
+# repeatedly stopped beta preparation at the paid build's scan while this
+# public scan was still days from its weekly run. The weekly schedule also performs
+# the full public delivery verification and container lifecycle checks.
+# A failed scheduled run emails the repository owner.
 on:
   schedule:
     - cron: '17 */6 * * *' # six-hour stable release lock and activation watch
+    - cron: '45 4 * * *' # daily dependency advisory scans only
     - cron: '30 5 * * 1' # weekly, Monday 05:30 UTC, before the 06:00 triage run
   workflow_dispatch:
   workflow_run:
@@ -27,7 +34,9 @@ jobs:
     # advertised stable channel. The six-hour schedule stops after release and
     # activation identity resolution; weekly, manual, and convergence runs
     # continue through every artifact and customer-facing delivery surface.
-    if: ${{ github.event_name != 'workflow_run' || !contains(github.event.workflow_run.display_title, '-') }}
+    # The daily advisory schedule leaves release continuity to the six-hour
+    # lock watch and the weekly full verification.
+    if: ${{ (github.event_name != 'workflow_run' || !contains(github.event.workflow_run.display_title, '-')) && github.event.schedule != '45 4 * * *' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -38,7 +47,7 @@ jobs:
 
       - name: Set up Go
         if: ${{ github.event.schedule != '17 */6 * * *' }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -125,7 +134,8 @@ jobs:
           done
           # The server image is public on both registries. The control-plane
           # image is publicly enumerable only on GHCR, so an unauthenticated
-          # continuity audit must not depend on Docker Hub credentials.
+          # continuity audit must not depend on Docker Hub credentials. The
+          # container identity and alias steps below use the same public scope.
           fetch_registry_tags \
             docker.io \
             "https://auth.docker.io/token?service=registry.docker.io&scope=repository:rcourtman/pulse:pull" \
@@ -221,7 +231,7 @@ jobs:
             diagnostics="$(mktemp)" || echo "Could not create container diagnostics file." >&2
           fi
           verifier_status=0
-          proof="$(VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
+          proof="$(CONTAINER_REGISTRY_SCOPE=public VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
           if [ -n "${diagnostics}" ]; then
             while IFS='=' read -r key value; do
               case "${key}" in
@@ -261,6 +271,8 @@ jobs:
           EXPECTED_SERVER_DIGEST: ${{ steps.activation.outputs.server_image_digest }}
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
+          # This audit is unauthenticated, like a customer pull.
+          CONTAINER_REGISTRY_SCOPE: public
         run: >-
           ./scripts/verify-stable-container-aliases.sh
           "${TAG}" "${EXPECTED_SERVER_DIGEST}" "${EXPECTED_CONTROL_PLANE_DIGEST}"
@@ -437,7 +449,7 @@ jobs:
 
   container-lifecycle:
     name: Container trust and support window
-    if: ${{ github.event_name != 'workflow_run' && github.event.schedule != '17 */6 * * *' }}
+    if: ${{ github.event_name != 'workflow_run' && github.event.schedule != '17 */6 * * *' && github.event.schedule != '45 4 * * *' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -447,7 +459,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -474,7 +486,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -511,7 +523,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 

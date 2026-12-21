@@ -20,8 +20,10 @@ type pollReschedule uint8
 
 const (
 	noPollReschedule pollReschedule = iota
+	pollNotStarted
 	pollOnCadence
 	pollAfterBackoff
+	pollDeferredByBreaker // protect a retry deadline without recording poll progress
 )
 
 type scheduledTaskEntry struct {
@@ -100,14 +102,29 @@ type TaskQueue struct {
 	// reconciliation. Planners and workers never need the refresh mutex.
 	availabilityRefreshMu        sync.Mutex
 	availabilityScheduleRevision uint64
+	// Subset of entries (including claimed checks), maintained under mu.
+	// A settings refresh must not scan unrelated providers' work.
+	availabilityEntries map[string]*scheduledTaskEntry
+
+	// At most one periodic Availability roster read may be in flight.
+	// It holds neither the queue mutex nor a general poll cycle slot.
+	availabilityPlanSlot sync.Mutex
+
+	// Claim ages, returns and dispatch evidence for the external watchdog.
+	// Updated under mu; read without it.
+	claimProgress pollClaimProgress
+
+	// Ordinary cycle ages use a separate lock, never held during a poll.
+	cycleProgress pollCycleProgress
 }
 
 // NewTaskQueue constructs an empty queue.
 func NewTaskQueue() *TaskQueue {
 	tq := &TaskQueue{
-		entries:      make(map[taskQueueKey]*scheduledTaskEntry),
-		heap:         make(taskHeap, 0),
-		queuedByType: make(map[string]int),
+		entries:             make(map[taskQueueKey]*scheduledTaskEntry),
+		heap:                make(taskHeap, 0),
+		queuedByType:        make(map[string]int),
+		availabilityEntries: make(map[string]*scheduledTaskEntry),
 	}
 	heap.Init(&tq.heap)
 	return tq
@@ -170,6 +187,7 @@ func (q *TaskQueue) upsertLocked(task ScheduledTask, fromPlanner bool) {
 		entry.keepSchedule = !fromPlanner
 		q.noteQueuedDeadlineLocked(task.NextRun)
 		heap.Fix(&q.heap, entry.index)
+		q.updateDispatchHeadLocked()
 		q.wakeEarlierHeadLocked(previous, hadHead)
 		return
 	}
@@ -178,6 +196,12 @@ func (q *TaskQueue) upsertLocked(task ScheduledTask, fromPlanner bool) {
 	entry := &scheduledTaskEntry{task: task, keepSchedule: !fromPlanner}
 	q.pushLocked(entry)
 	q.entries[key] = entry
+	if key.kind == InstanceTypeAvailability {
+		if q.availabilityEntries == nil {
+			q.availabilityEntries = make(map[string]*scheduledTaskEntry)
+		}
+		q.availabilityEntries[key.name] = entry
+	}
 	q.wakeEarlierHeadLocked(previous, hadHead)
 }
 
@@ -197,11 +221,9 @@ func (q *TaskQueue) refreshAvailabilitySchedule(localTasks map[string]ScheduledT
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.availabilityScheduleRevision++
-	for key, entry := range q.entries {
-		if entry.task.InstanceType == InstanceTypeAvailability {
-			if _, keep := localTasks[entry.task.InstanceName]; !keep {
-				q.removeLocked(key, entry)
-			}
+	for name, entry := range q.availabilityEntries {
+		if _, keep := localTasks[name]; !keep {
+			q.removeLocked(taskQueueKey{kind: InstanceTypeAvailability, name: name}, entry)
 		}
 	}
 	for _, task := range localTasks {
@@ -250,19 +272,27 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 	if !ok || entry.index >= 0 {
 		return
 	}
+	// An old worker still owns the slot until it returns, but cannot vouch
+	// for a replacement that now happens to use the same key.
+	q.claimProgress.release(key, time.Now(), !entry.claimRetired && reschedule != pollNotStarted && reschedule != pollDeferredByBreaker)
 	switch entry.followup {
 	case followExplicitSchedule:
 		// Upsert has already stored the replacement in the claimed entry.
 		entry.keepSchedule = true
 	case followWorkerSchedule:
-		if reschedule == noPollReschedule {
-			delete(q.entries, key)
+		switch reschedule {
+		case noPollReschedule:
+			q.forgetEntryLocked(key)
 			return
+		case pollNotStarted:
+			// No provider work was admitted. Keep the original task and
+			// its explicit/backoff protection rather than planning a new slot.
+		default:
+			entry.task = next
+			entry.keepSchedule = reschedule == pollAfterBackoff || reschedule == pollDeferredByBreaker
 		}
-		entry.task = next
-		entry.keepSchedule = reschedule == pollAfterBackoff
 	case dropWorkerSchedule:
-		delete(q.entries, key)
+		q.forgetEntryLocked(key)
 		return
 	}
 	entry.followup = followWorkerSchedule
@@ -288,10 +318,12 @@ func (q *TaskQueue) Get(instanceType InstanceType, instance string) (ScheduledTa
 
 // Remove deletes a queued task or cancels the successor of a claimed task.
 func (q *TaskQueue) Remove(instanceType InstanceType, instance string) {
-	key := taskQueueKey{instanceType, instance}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.removeByKeyLocked(taskQueueKey{instanceType, instance})
+}
 
+func (q *TaskQueue) removeByKeyLocked(key taskQueueKey) {
 	if entry, ok := q.entries[key]; ok {
 		q.removeLocked(key, entry)
 	}
@@ -302,6 +334,9 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 		entry.followup = dropWorkerSchedule
 		if !entry.claimRetired {
 			entry.claimRetired = true
+			// Invalidate the removed target's past returns now, not when
+			// the outstanding worker eventually hands back the slot.
+			q.claimProgress.forget(key)
 			if entry.retirement != nil {
 				close(entry.retirement)
 			}
@@ -309,12 +344,22 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 		return
 	}
 	heap.Remove(&q.heap, entry.index)
+	q.updateDispatchHeadLocked()
 	q.uncountLocked(entry.task.InstanceType)
+	q.forgetEntryLocked(key)
+}
+
+func (q *TaskQueue) forgetEntryLocked(key taskQueueKey) {
 	delete(q.entries, key)
+	q.claimProgress.forget(key)
+	if key.kind == InstanceTypeAvailability {
+		delete(q.availabilityEntries, key.name)
+	}
 }
 
 func (q *TaskQueue) pushLocked(entry *scheduledTaskEntry) {
 	heap.Push(&q.heap, entry)
+	q.updateDispatchHeadLocked()
 	q.noteQueuedDeadlineLocked(entry.task.NextRun)
 	q.queuedByType[string(entry.task.InstanceType)]++
 }
@@ -348,6 +393,13 @@ func (q *TaskQueue) headTimeLocked() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return q.heap[0].task.NextRun, true
+}
+
+// Publish whether the queue has work and its earliest deadline. The watchdog
+// tracks the age of the due backlog, not the age of the current head.
+func (q *TaskQueue) updateDispatchHeadLocked() {
+	next, hasHead := q.headTimeLocked()
+	q.claimProgress.noteDispatchHead(next, hasHead)
 }
 
 // wakeEarlierHeadLocked is called after a queued insertion or replacement.
@@ -394,6 +446,8 @@ func (q *TaskQueue) waitNext(ctx context.Context, waiter *taskQueueWaiter) (Sche
 		if hasHead && time.Until(next) <= 0 {
 			task := heap.Pop(&q.heap).(*scheduledTaskEntry).task
 			q.uncountLocked(task.InstanceType)
+			q.claimProgress.claim(taskQueueKey{task.InstanceType, task.InstanceName}, time.Now())
+			q.updateDispatchHeadLocked()
 			q.mu.Unlock()
 			return task, true
 		}
@@ -466,11 +520,13 @@ type queuedTypeCount struct {
 	count int
 }
 
-// snapshotWithTypeCounts captures timing and counts under one lock, like
-// Snapshot, but copies counts into caller-owned scratch space rather than
-// cloning the per-type map. The returned QueueSnapshot has no PerType map.
-func (q *TaskQueue) snapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot, []queuedTypeCount) {
-	q.mu.Lock()
+// trySnapshotWithTypeCounts captures timing and counts under one lock without
+// making a scrape wait behind a busy queue. False means unobserved, not empty.
+// Counts use caller-owned scratch space rather than the snapshot's PerType map.
+func (q *TaskQueue) trySnapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot, []queuedTypeCount, bool) {
+	if !q.mu.TryLock() {
+		return QueueSnapshot{}, dst[:0], false
+	}
 	defer q.mu.Unlock()
 
 	snapshot := q.snapshotTimingLocked()
@@ -478,7 +534,7 @@ func (q *TaskQueue) snapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot
 	for kind, count := range q.queuedByType {
 		dst = append(dst, queuedTypeCount{kind: kind, count: count})
 	}
-	return snapshot, dst
+	return snapshot, dst, true
 }
 
 func (q *TaskQueue) snapshotTimingLocked() QueueSnapshot {
@@ -550,10 +606,13 @@ type queuedTaskLabel struct {
 	name string
 }
 
-// snapshotLabels copies only heap membership for collectors that do not need
-// full task records. The caller can reuse its scratch space across queues.
-func (q *TaskQueue) snapshotLabels(dst []queuedTaskLabel) []queuedTaskLabel {
-	q.mu.Lock()
+// trySnapshotLabels copies heap membership without making the scrape wait for
+// the queue. A false result means the queue could not be read, not that it is empty.
+// The caller can reuse its scratch space across queues.
+func (q *TaskQueue) trySnapshotLabels(dst []queuedTaskLabel) ([]queuedTaskLabel, bool) {
+	if !q.mu.TryLock() {
+		return dst[:0], false
+	}
 	defer q.mu.Unlock()
 
 	n := len(q.heap)
@@ -565,7 +624,7 @@ func (q *TaskQueue) snapshotLabels(dst []queuedTaskLabel) []queuedTaskLabel {
 	for i, entry := range q.heap {
 		dst[i] = queuedTaskLabel{kind: entry.task.InstanceType, name: entry.task.InstanceName}
 	}
-	return dst
+	return dst, true
 }
 
 // PeekAll returns up to 'limit' dead-letter tasks for inspection.

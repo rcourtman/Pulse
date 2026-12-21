@@ -7,6 +7,8 @@ import (
 )
 
 func TestComparePredicate(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		observed  any

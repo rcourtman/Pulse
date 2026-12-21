@@ -151,6 +151,63 @@ describe('ProLicensePlanSection in-app Pro runtime switch', () => {
       screen.getByText("docker login registry.pulserelay.pro --username 'lic_123'"),
     ).toBeTruthy();
     expect(screen.queryByText(/--password-stdin/)).toBeNull();
+
+    // A community container has never signed in to the registry, so sign-in is
+    // the first step, not a fallback after a refused pull. The image is saved
+    // in .env before the pull, or a later plain `docker compose up -d` would
+    // put the container back on the community image.
+    const stepIds = Array.from(
+      document.querySelectorAll('[data-testid^="pro-docker-switch-"]'),
+    ).map((element) => element.getAttribute('data-testid'));
+    expect(stepIds).toEqual([
+      'pro-docker-switch-login',
+      'pro-docker-switch-env',
+      'pro-docker-switch-pull',
+      'pro-docker-switch-up',
+    ]);
+    expect(screen.getByText('1. Sign in to the Pulse Pro registry')).toBeTruthy();
+    expect(screen.getByText('2. Save the Pulse Pro image in .env')).toBeTruthy();
+    expect(screen.getByText(`PULSE_IMAGE=${pinnedRef}`)).toBeTruthy();
+    expect(screen.getByText(/puts this container back on the community image/)).toBeTruthy();
+    expect(screen.queryByText(/If the pull is denied/)).toBeNull();
+  });
+
+  it('keeps the sign-in step when the broker login command is not recognised', () => {
+    const digest = 'sha256:' + 'cd'.repeat(32);
+    const pinnedRef = `registry.pulserelay.pro/pulse/pulse-pro@${digest}`;
+    renderInRouter(() => (
+      <ProLicensePlanSection
+        {...baseMismatchProps()}
+        proRuntimeSwitchState={{
+          info: {
+            available: true,
+            currentVersion: '6.8.0',
+            version: '6.8.0',
+            installInPlace: false,
+            docker: {
+              version: '6.8.0',
+              image: 'registry.pulserelay.pro/pulse/pulse-pro',
+              imageDigest: digest,
+              loginCommand: 'docker login somewhere-else.example -u ppk_live_secret',
+              composePullCommand: `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+              composeUpCommand: `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+            },
+          },
+          loading: false,
+          loadError: null,
+          switching: false,
+          status: null,
+          error: null,
+          onRefresh: () => {},
+          onSwitch: () => {},
+        }}
+      />
+    ));
+
+    expect(screen.getByText('1. Sign in to the Pulse Pro registry')).toBeTruthy();
+    expect(screen.getByText(/sign-in command on the Pulse Pro downloads page/)).toBeTruthy();
+    expect(screen.queryByText(/ppk_live_secret/)).toBeNull();
+    expect(screen.getByText('3. Pull the Pulse Pro image')).toBeTruthy();
   });
 
   it('renders tailored refusal copy and retry option when switch is unavailable', () => {

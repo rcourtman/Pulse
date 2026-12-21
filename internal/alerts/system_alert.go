@@ -43,6 +43,10 @@ const (
 	DeadManInterruptionAlertType = "deadman-interruption"
 	// DeadManStateAlertType reports loss of the durable restart-gap record.
 	DeadManStateAlertType = "deadman-state"
+
+	// MetricsPersistenceAlertType reports that the persistent metrics store
+	// has stopped saving historical metrics or availability observations.
+	MetricsPersistenceAlertType = "metrics-persistence"
 )
 
 // SystemAlertInput describes a system-scoped condition. Type is required and
@@ -105,6 +109,7 @@ func (m *Manager) RaiseSystemAlertUnlessSuperseded(input SystemAlertInput, super
 	}
 	alertID := SystemAlertID(alertType)
 	level := NormalizeAlertLevel(input.Level)
+	var dispatchLogs notificationPolicyDiagnostics
 
 	m.mu.Lock()
 	select {
@@ -142,12 +147,13 @@ func (m *Manager) RaiseSystemAlertUnlessSuperseded(input SystemAlertInput, super
 		existing.Message = input.Message
 		existing.Metadata = systemAlertMetadata(alertType, input.Fingerprint, input.Metadata)
 		m.setActiveAlertNoLock(alertID, existing)
-		// dispatchAlert reads flapping and schedule state through the primary
+		// dispatchAlertLocked reads flapping and schedule state through the primary
 		// lock, so it must run before the unlock rather than after.
-		m.dispatchAlert(existing, true)
+		m.dispatchAlertLocked(existing, true, &dispatchLogs)
 		m.mu.Unlock()
 
 		m.saveActiveAlertsAsync("system-alert-update")
+		dispatchLogs.emit()
 		log.Info().
 			Str("alertID", alertID).
 			Str("level", string(level)).
@@ -171,14 +177,17 @@ func (m *Manager) RaiseSystemAlertUnlessSuperseded(input SystemAlertInput, super
 	}
 
 	m.setActiveAlertNoLock(alertID, alert)
+	var historyLog alertHistoryWriteDiagnostic
 	if m.historyManager != nil {
-		m.historyManager.AddAlert(*alert)
+		historyLog = m.historyManager.addAlertWithDeferredLog(*alert, false)
 	}
-	m.recordAlertEvent(eventlog.TypeFired, alert, alertID, "system-alert", input.Message, nil)
-	m.dispatchAlert(alert, true)
+	m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, alertID, "system-alert", input.Message, nil, &dispatchLogs)
+	m.dispatchAlertLocked(alert, true, &dispatchLogs)
 	m.mu.Unlock()
 
 	m.saveActiveAlertsAsync("system-alert-raise")
+	dispatchLogs.emit()
+	historyLog.emit()
 	log.Warn().
 		Str("alertID", alertID).
 		Str("level", string(level)).

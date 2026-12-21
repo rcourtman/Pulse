@@ -10,6 +10,7 @@ import (
 )
 
 func TestSQLiteLoggerFactory_CreateLogger_PersistsAndSigns(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 
 	factory := &SQLiteLoggerFactory{
@@ -67,6 +68,7 @@ func TestSQLiteLoggerFactory_CreateLogger_PersistsAndSigns(t *testing.T) {
 }
 
 func TestSQLiteLoggerFactory_TenantIsolation(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 
 	factory := &SQLiteLoggerFactory{

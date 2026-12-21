@@ -1,6 +1,6 @@
 import { parseJSONTextSafe } from './responseUtils';
 
-export interface JSONEventStreamOptions<T> {
+interface JSONEventStreamOptions<T> {
   onEvent: (event: T) => boolean | void;
   onParseError?: (line: string) => void;
   onTrailingParseError?: (line: string) => void;

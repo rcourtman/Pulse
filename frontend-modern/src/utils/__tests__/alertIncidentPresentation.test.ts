@@ -10,7 +10,10 @@ import {
   ALERT_RESOURCE_INCIDENT_REFRESH_LABEL,
   ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL,
   ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL,
+  ALERT_HISTORY_CLOSED_STATUS,
   ALERT_HISTORY_MOVED_STATUS,
+  ALERT_HISTORY_MUTED_STATUS,
+  getAlertHistoryResolutionStatus,
   getAlertHistoryStatusPresentation,
   getAlertIncidentLevelBadgeClass,
   getAlertResolutionDetail,
@@ -114,6 +117,20 @@ describe('alertIncidentPresentation', () => {
         'text-xs px-2 py-0.5 rounded-sm bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300',
       rowClassName: '',
     });
+
+    expect(getAlertHistoryStatusPresentation(ALERT_HISTORY_MUTED_STATUS)).toEqual({
+      label: 'runtime muted',
+      className:
+        'text-xs px-2 py-0.5 rounded-sm bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300',
+      rowClassName: '',
+    });
+
+    expect(getAlertHistoryStatusPresentation(ALERT_HISTORY_CLOSED_STATUS)).toEqual({
+      label: 'closed',
+      className:
+        'text-xs px-2 py-0.5 rounded-sm bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300',
+      rowClassName: '',
+    });
   });
 
   // The history table row uses an 11px badge so the Status track needs 108px
@@ -128,23 +145,57 @@ describe('alertIncidentPresentation', () => {
     expect(
       getAlertHistoryStatusPresentation(ALERT_HISTORY_MOVED_STATUS, { compact: true }).className,
     ).toContain('text-[11px] px-1.5');
+    expect(
+      getAlertHistoryStatusPresentation(ALERT_HISTORY_MUTED_STATUS, { compact: true }).className,
+    ).toContain('text-[11px] px-1.5');
+    expect(
+      getAlertHistoryStatusPresentation(ALERT_HISTORY_CLOSED_STATUS, { compact: true }).className,
+    ).toContain('text-[11px] px-1.5');
     expect(getAlertHistoryStatusPresentation('resolved').className).toContain('text-xs px-2');
   });
 
-  it('says a handed-over alert did not recover, and leaves recoveries alone', () => {
+  it('says a handed-over or runtime-muted alert did not recover, and leaves recoveries alone', () => {
     expect(getAlertResolutionDetail(undefined)).toBeUndefined();
+    expect(getAlertHistoryResolutionStatus(undefined)).toBeUndefined();
     expect(
       getAlertResolutionDetail({ reason: 'moved_to_agent', successorName: 'pve1 (Host Agent)' }),
     ).toBe(
       'Moved to pve1 (Host Agent). This is not a recovery: check the agent for the current reading.',
     );
+    expect(getAlertHistoryResolutionStatus({ reason: 'moved_to_agent' })).toBe(
+      ALERT_HISTORY_MOVED_STATUS,
+    );
     expect(getAlertResolutionDetail({ reason: 'moved_to_agent' })).toBe(
       'Moved to its Pulse agent. This is not a recovery: check the agent for the current reading.',
     );
-    // A future reason the UI has no copy for still shows the engine's account.
+    // History API serializes alerts.AlertResolution without a summary field.
+    expect(getAlertResolutionDetail({ reason: 'container_runtime_muted' })).toBe(
+      'Closed when container alerts were muted on this runtime. This is not a recovery.',
+    );
+    expect(
+      getAlertResolutionDetail({
+        reason: 'container_runtime_muted',
+        summary: 'Alert closed when container alerts were muted on this runtime.',
+      }),
+    ).toBe('Closed when container alerts were muted on this runtime. This is not a recovery.');
+    expect(getAlertHistoryResolutionStatus({ reason: 'container_runtime_muted' })).toBe(
+      ALERT_HISTORY_MUTED_STATUS,
+    );
+    // A future reason the UI has no copy for still shows the engine's account
+    // and maps to the generic closed status rather than "moved to agent".
     expect(
       getAlertResolutionDetail({ reason: 'replaced', summary: 'Alert replaced by a new check.' }),
     ).toBe('Alert replaced by a new check.');
+    expect(
+      getAlertHistoryResolutionStatus({
+        reason: 'replaced',
+        summary: 'Alert replaced by a new check.',
+      }),
+    ).toBe(ALERT_HISTORY_CLOSED_STATUS);
+    expect(getAlertResolutionDetail({ reason: 'policy_closed' })).toBe('Closed without recovery.');
+    expect(getAlertHistoryResolutionStatus({ reason: 'policy_closed' })).toBe(
+      ALERT_HISTORY_CLOSED_STATUS,
+    );
   });
 
   it('returns canonical resource incident loading and empty-state copy', () => {
@@ -196,7 +247,7 @@ describe('alertIncidentPresentation', () => {
       'flex flex-wrap items-center gap-1.5 rounded-sm border border-border p-2',
     );
     expect(getAlertIncidentEventFilterLabelClass('compact')).toBe(
-      'uppercase tracking-wide text-[9px] text-muted',
+      'uppercase tracking-wide text-[11px] font-medium text-muted',
     );
     expect(getAlertIncidentEventFilterLabelClass('panel')).toBe(
       'mr-1 text-xs font-medium text-muted',

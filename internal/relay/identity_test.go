@@ -7,6 +7,7 @@ import (
 )
 
 func TestGenerateIdentityKeyPair(t *testing.T) {
+	t.Parallel()
 	priv, pub, fp, err := GenerateIdentityKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateIdentityKeyPair() error: %v", err)
@@ -41,6 +42,7 @@ func TestGenerateIdentityKeyPair(t *testing.T) {
 }
 
 func TestComputeFingerprint_Deterministic(t *testing.T) {
+	t.Parallel()
 	_, pub, fp1, err := GenerateIdentityKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateIdentityKeyPair() error: %v", err)
@@ -57,6 +59,7 @@ func TestComputeFingerprint_Deterministic(t *testing.T) {
 }
 
 func TestGenerateIdentityKeyPair_Unique(t *testing.T) {
+	t.Parallel()
 	_, pub1, _, err := GenerateIdentityKeyPair()
 	if err != nil {
 		t.Fatalf("first GenerateIdentityKeyPair() error: %v", err)
@@ -73,6 +76,7 @@ func TestGenerateIdentityKeyPair_Unique(t *testing.T) {
 }
 
 func TestComputeFingerprint_InvalidBase64(t *testing.T) {
+	t.Parallel()
 	_, err := ComputeFingerprint("not-valid-base64!!!")
 	if err == nil {
 		t.Error("expected error for invalid base64, got nil")
@@ -80,6 +84,7 @@ func TestComputeFingerprint_InvalidBase64(t *testing.T) {
 }
 
 func TestComputeFingerprint_WrongKeyLength(t *testing.T) {
+	t.Parallel()
 	// 16 bytes instead of 32 — valid base64 but wrong length for Ed25519
 	shortKey := base64.StdEncoding.EncodeToString(make([]byte, 16))
 	_, err := ComputeFingerprint(shortKey)

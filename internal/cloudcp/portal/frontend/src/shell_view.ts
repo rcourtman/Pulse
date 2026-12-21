@@ -2,6 +2,7 @@ import type {
   PortalAccountSummary,
   PortalBillingState,
   PortalBootstrapData,
+  PortalHostedPlan,
   PortalLoginState,
   PortalShellSection,
   PortalWorkspaceSummary,
@@ -15,6 +16,8 @@ import {
   workspaceActiveAlertState,
   workspaceHealthLabel,
   workspaceHealthState,
+  workspaceHealthTitle,
+  workspaceLastAgentAge,
   workspaceRowNote,
   workspaceSetupGuide,
   workspaceSetupLabel,
@@ -193,7 +196,7 @@ function selfHostedUpgradeActionTitle(featureKey: string): string {
 
 function selfHostedUpgradeActionDescription(featureKey: string): string {
   return isSelfHostedPlanUpgrade(featureKey)
-    ? 'Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume.'
+    ? 'Compare self-hosted Community and Pro plans instead of by monitored-system volume.'
     : 'Compare self-hosted plans and continue into the commercial checkout path.';
 }
 
@@ -219,7 +222,7 @@ function renderSelfHostedUpgradeActionRow(context: ShellViewContext): string {
 function renderSelfHostedUpgradeBillingPanel(context: ShellViewContext): string {
   var featureKey = normalizeUpgradeFeatureKey(context.billingState.upgradeFeatureKey);
   var helperCopy = isSelfHostedPlanUpgrade(featureKey)
-    ? 'Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse.'
+    ? 'Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse.'
     : 'Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.';
   return renderBillingTaskPanel(
     selfHostedUpgradeActionTitle(featureKey),
@@ -283,13 +286,18 @@ function countReadyWorkspaces(workspaces: PortalWorkspaceSummary[]): number {
 
 function healthBadgeHTML(workspace: PortalWorkspaceSummary): string {
   var status = workspaceHealthState(workspace);
+  var title = workspaceHealthTitle(workspace);
+  var titleAttr = title ? ' title="' + escapeAttr(title) + '"' : '';
   if (status === 'healthy') {
-    return '<span class="badge badge-healthy">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+    return '<span class="badge badge-healthy"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+  }
+  if (status === 'stale') {
+    return '<span class="badge badge-stale"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
   }
   if (status === 'unhealthy') {
-    return '<span class="badge badge-unhealthy">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+    return '<span class="badge badge-unhealthy"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
   }
-  return '<span class="badge badge-checking">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+  return '<span class="badge badge-checking"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
 }
 
 function setupBadgeHTML(workspace: PortalWorkspaceSummary): string {
@@ -304,7 +312,8 @@ function alertBadgeHTML(workspace: PortalWorkspaceSummary): string {
   if (state !== 'unknown') {
     title += ' · ' + workspaceActiveAlertsUpdatedLabel(workspace);
   }
-  return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '">' + escapeHTML(label) + '</span>';
+  var ariaAttr = state === 'unknown' ? ' aria-label="' + escapeAttr(title) + '"' : '';
+  return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '"' + ariaAttr + '>' + escapeHTML(label) + '</span>';
 }
 
 function renderBillingActionRow(
@@ -343,7 +352,7 @@ function renderFactLine(className: string, facts: string[]): string {
     '<div class="' + className + '">' +
       facts.map(function(fact) {
         return '<span>' + escapeHTML(fact) + '</span>';
-      }).join('<span class="portal-fact-separator">•</span>') +
+      }).join('<span class="portal-fact-separator" aria-hidden="true">•</span>') +
     '</div>'
   );
 }
@@ -352,7 +361,7 @@ function attentionWorkspaces(workspaces: PortalWorkspaceSummary[]): PortalWorksp
   var results: PortalWorkspaceSummary[] = [];
   for (var i = 0; i < workspaces.length; i += 1) {
     var status = workspaceHealthState(workspaces[i]);
-    if (workspaceActiveAlertState(workspaces[i]) === 'critical' || status === 'unhealthy' || status === 'checking') {
+    if (workspaceActiveAlertState(workspaces[i]) === 'critical' || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(workspaces[i]);
     }
   }
@@ -384,9 +393,9 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
     return (
       '<div class="portal-identity-bar">' +
         '<h2>' + escapeHTML(account.name) + '</h2>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + escapeHTML(portalRoleLabel(account.role)) + '</span>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + escapeHTML(accountKindLabel(account)) + '</span>' +
       '</div>'
     );
@@ -395,7 +404,7 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
     return (
       '<div class="portal-identity-bar">' +
         '<h2>Pulse Account</h2>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + String(accounts.length) + ' accounts</span>' +
       '</div>'
     );
@@ -403,7 +412,7 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
   return (
     '<div class="portal-identity-bar">' +
       '<h2>Pulse Account</h2>' +
-      '<span class="portal-identity-sep">·</span>' +
+      '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
       '<span>' + escapeHTML(showSelfHostedCommercial ? 'Self-hosted billing' : 'Billing') + '</span>' +
     '</div>'
   );
@@ -455,7 +464,7 @@ function renderTabBar(bootstrap: PortalBootstrapData, activeSection: PortalShell
       sections.map(function(entry) {
         var isActive = activeSection === entry.section;
         var cls = 'portal-tab' + (isActive ? ' active' : '') + (entry.section === 'support' ? ' portal-tab-utility' : '');
-        return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '">' + entry.title + '</button>';
+        return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '"' + (isActive ? ' aria-current="page"' : '') + '>' + entry.title + '</button>';
       }).join('') +
     '</nav>'
   );
@@ -483,9 +492,13 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
   var state = String(workspace.state || '');
   var clientLanguage = accountUsesClientLanguage(account);
   var createdLabel = formatWorkspaceDate(workspace.created_at);
+  var lastAgentAge = workspaceLastAgentAge(workspace);
   var metaParts = [];
   if (state) {
     metaParts.push('<span class="workspace-meta-item">' + escapeHTML(titleCase(state)) + '</span>');
+  }
+  if (lastAgentAge) {
+    metaParts.push('<span class="workspace-meta-item">Last agent ' + escapeHTML(lastAgentAge) + ' ago</span>');
   }
   if (createdLabel) {
     metaParts.push('<span class="workspace-meta-item">Created ' + escapeHTML(createdLabel) + '</span>');
@@ -529,13 +542,13 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
         '</div>' +
         (metaParts.length ? '<div class="workspace-meta">' + metaParts.join('') + '</div>' : '') +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Setup">' +
         setupBadgeHTML(workspace) +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Alerts">' +
         alertBadgeHTML(workspace) +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Health">' +
         healthBadgeHTML(workspace) +
       '</div>' +
       '<div class="workspace-actions">' +
@@ -614,7 +627,7 @@ function attentionWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceS
   var results: WorkspaceSummaryEntry[] = [];
   for (var i = 0; i < entries.length; i += 1) {
     var status = workspaceHealthState(entries[i].workspace);
-    if (!['active', 'suspended'].includes(String(entries[i].workspace.state || '')) || hasCriticalAlerts(entries[i].workspace) || status === 'unhealthy' || status === 'checking') {
+    if (!['active', 'suspended'].includes(String(entries[i].workspace.state || '')) || hasCriticalAlerts(entries[i].workspace) || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(entries[i]);
     }
   }
@@ -888,9 +901,71 @@ function renderWorkspaceSummaryDecision(
   };
 }
 
+function formatHostedPlanDate(iso?: string): string {
+  if (!iso) return '';
+  var date = new Date(iso);
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function countActiveAccountWorkspaces(account: PortalAccountSummary): number {
+  var workspaces = Array.isArray(account.workspaces) ? account.workspaces : [];
+  var count = 0;
+  for (var i = 0; i < workspaces.length; i += 1) {
+    var state = String(workspaces[i].state || '').toLowerCase();
+    if (state !== 'deleted' && state !== 'deleting') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function hostedPlanStatusBadge(plan?: PortalHostedPlan): { label: string; className: string } | null {
+  if (!plan || !plan.subscription_state) return null;
+  var state = String(plan.subscription_state).trim().toLowerCase();
+  if (state === 'trial') return { label: 'Trial', className: 'badge badge-checking' };
+  if (state === 'active') return { label: 'Active', className: 'badge badge-active' };
+  if (state === 'past_due') return { label: 'Past due', className: 'badge badge-suspended' };
+  if (state === 'canceled') return { label: 'Canceled', className: 'badge badge-failed' };
+  return null;
+}
+
+function hostedPlanSummaryLine(account: PortalAccountSummary, clientLanguage: boolean): string {
+  var plan = account.hosted_plan;
+  if (!plan) return '';
+  var parts: string[] = [];
+  var planName = String(plan.plan_name || '').trim();
+  if (planName) {
+    parts.push(planName + ' plan');
+  }
+  var limit = typeof plan.workspace_limit === 'number' && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+  if (limit > 0) {
+    var inUse = countActiveAccountWorkspaces(account);
+    parts.push(String(inUse) + ' of ' + String(limit) + ' ' + (clientLanguage ? (limit === 1 ? 'client' : 'clients') : (limit === 1 ? 'workspace' : 'workspaces')));
+  }
+  var state = String(plan.subscription_state || '').trim().toLowerCase();
+  if (state === 'trial') {
+    var trialEnds = formatHostedPlanDate(plan.trial_ends_at);
+    if (trialEnds) parts.push('Trial ends ' + trialEnds);
+  } else if (state === 'active') {
+    var renews = formatHostedPlanDate(plan.current_period_end);
+    if (renews) parts.push('Renews ' + renews);
+  } else if (state === 'past_due') {
+    parts.push('Payment past due');
+  } else if (state === 'canceled') {
+    parts.push('Subscription canceled');
+  }
+  return parts.join(' · ');
+}
+
 function renderWorkspaceSummaryFacts(accounts: PortalAccountSummary[], entries: WorkspaceSummaryEntry[]): string[] {
   var clientLanguage = accountsUseClientLanguage(accounts);
-  return [
+  var facts = [
     accountCountLabel(accounts.length),
     workspaceCountLabel(entries.length, clientLanguage),
     readyWorkspaceChipLabel(readyWorkspaceEntries(entries).length, clientLanguage),
@@ -899,6 +974,18 @@ function renderWorkspaceSummaryFacts(accounts: PortalAccountSummary[], entries: 
     reviewWorkspaceChipLabel(attentionWorkspaceEntries(entries).length, clientLanguage),
     suspendedWorkspaceChipLabel(suspendedWorkspaceEntries(entries).length, clientLanguage),
   ];
+  if (accounts.length === 1 && accounts[0].hosted_plan) {
+    var plan = accounts[0].hosted_plan;
+    var planName = String(plan.plan_name || '').trim();
+    var limit = typeof plan.workspace_limit === 'number' && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+    if (planName && limit > 0) {
+      var inUse = countActiveAccountWorkspaces(accounts[0]);
+      facts[1] = String(inUse) + ' of ' + String(limit) + ' ' + (clientLanguage ? (limit === 1 ? 'client' : 'clients') : (limit === 1 ? 'workspace' : 'workspaces'));
+      var trialSuffix = String(plan.subscription_state || '').toLowerCase() === 'trial' ? ' trial' : '';
+      facts.unshift(planName + trialSuffix);
+    }
+  }
+  return facts;
 }
 
 function renderWorkspaceSummaryInline(
@@ -1110,15 +1197,40 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
   var workspaceManagement = '';
   var addWorkspaceForm = '';
   var workspaceHeaderActions = '';
+  var hostedPlan = account.hosted_plan;
+  var hostedLimit = hostedPlan && typeof hostedPlan.workspace_limit === 'number' && hostedPlan.workspace_limit > 0
+    ? hostedPlan.workspace_limit
+    : 0;
+  var activeWorkspaceCount = countActiveAccountWorkspaces(account);
+  var atHostedLimit = hostedLimit > 0 && activeWorkspaceCount >= hostedLimit;
+  var hostedToolbarSummary = hostedPlanSummaryLine(account, clientLanguage);
+  var hostedBadge = hostedPlanStatusBadge(hostedPlan);
+  var workspaceToolbarMeta = hostedToolbarSummary
+    ? '<div class="workspace-list-toolbar-meta">' +
+        (hostedBadge ? '<span class="' + escapeAttr(hostedBadge.className) + '">' + escapeHTML(hostedBadge.label) + '</span>' : '') +
+        '<span>' + escapeHTML(hostedToolbarSummary) + '</span>' +
+      '</div>'
+    : '';
   if (account.can_manage) {
     if (account.kind === 'msp') {
-      workspaceHeaderActions +=
-        '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' +
-        escapeAttr(account.id) +
-        '">' + escapeHTML(addEntityLabel) + '</button>';
+      if (atHostedLimit) {
+        if (account.has_billing) {
+          workspaceHeaderActions +=
+            '<button type="button" class="btn-primary btn-compact" data-shell-action="activate-section" data-shell-section="billing">Upgrade plan</button>';
+        }
+        workspaceHeaderActions +=
+          '<button type="button" class="btn-secondary btn-compact" disabled title="' +
+          escapeAttr('Client limit reached for your current plan. Upgrade in Billing to add more clients.') +
+          '">' + escapeHTML(addEntityLabel) + '</button>';
+      } else {
+        workspaceHeaderActions +=
+          '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' +
+          escapeAttr(account.id) +
+          '">' + escapeHTML(addEntityLabel) + '</button>';
+      }
     }
 
-    if (account.kind === 'msp') {
+    if (account.kind === 'msp' && !atHostedLimit) {
       addWorkspaceForm =
         '<form class="add-workspace-form" data-account-form="create-workspace" data-account-id="' +
         escapeAttr(account.id) +
@@ -1188,6 +1300,10 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
             '<div class="workspace-management-fact">' +
               '<span>Health</span>' +
               '<strong id="workspace-management-health-' + escapeAttr(account.id) + '"></strong>' +
+            '</div>' +
+            '<div class="workspace-management-fact" id="workspace-management-active-alerts-fact-' + escapeAttr(account.id) + '">' +
+              '<span>Active alerts</span>' +
+              '<strong id="workspace-management-active-alerts-' + escapeAttr(account.id) + '"></strong>' +
             '</div>' +
             '<div class="workspace-management-fact">' +
               '<span>Setup</span>' +
@@ -1284,13 +1400,22 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
             '</div>' +
             '<div class="workspace-next-step workspace-next-step-readonly">' +
               '<div><strong>Alerts and reports</strong><span>Alerts and performance reports stay inside the client workspace.</span></div>' +
-              '<form method="POST" id="workspace-management-reporting-form-' +
-              escapeAttr(account.id) +
-              '">' +
-                '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' +
+              '<div class="workspace-next-step-actions">' +
+                '<form method="POST" id="workspace-management-alerts-form-' +
                 escapeAttr(account.id) +
-                '">Open reports</button>' +
-              '</form>' +
+                '">' +
+                  '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-alerts-btn-' +
+                  escapeAttr(account.id) +
+                  '">Open alerts</button>' +
+                '</form>' +
+                '<form method="POST" id="workspace-management-reporting-form-' +
+                escapeAttr(account.id) +
+                '">' +
+                  '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' +
+                  escapeAttr(account.id) +
+                  '">Open reports</button>' +
+                '</form>' +
+              '</div>' +
             '</div>' +
             '<div class="workspace-next-step workspace-next-step-readonly">' +
               '<div><strong>Access</strong><span>Invite people or adjust roles from the account access boundary.</span></div>' +
@@ -1309,9 +1434,16 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
 
   }
 
+  var workspaceToolbarHTML = workspaceToolbarMeta || workspaceHeaderActions
+    ? '<div class="workspace-list-toolbar">' +
+        workspaceToolbarMeta +
+        (workspaceHeaderActions ? '<div class="workspace-list-toolbar-actions">' + workspaceHeaderActions + '</div>' : '') +
+      '</div>'
+    : '';
+
   var workspaceHTML = workspaces.length
     ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' +
-          (workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceHeaderActions + '</div>' : '') +
+          workspaceToolbarHTML +
           '<div class="workspace-list-head">' +
             '<span>' + escapeHTML(clientLanguage ? 'Client' : 'Workspace') + '</span>' +
             '<span>Setup</span>' +
@@ -1328,7 +1460,7 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
           ? (clientLanguage ? 'No clients yet. Add one to get started.' : 'No hosted workspaces yet. Create one to get started.')
           : (clientLanguage ? 'No clients are attached yet. An owner or admin must add the first one.' : 'No hosted workspaces are attached yet. An owner or admin must create the first one.')
         ) + '</p>' +
-        (workspaceHeaderActions ? '<div style="margin-top: 8px">' + workspaceHeaderActions + '</div>' : '') +
+        (workspaceHeaderActions ? '<div class="empty-state-actions">' + workspaceHeaderActions + '</div>' : '') +
       '</div>';
 
   return (
@@ -1369,9 +1501,9 @@ function renderAccountAccessSection(account: PortalAccountSummary, emailSignInAv
   var accessTaskStrip = account.can_manage
     ? (
       '<div class="access-task-strip">' +
-        '<button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite">Invite people</button>' +
-        '<button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role">Change roles</button>' +
-        '<button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove">Remove access</button>' +
+        '<button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite" aria-pressed="false">Invite people</button>' +
+        '<button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role" aria-pressed="false">Change roles</button>' +
+        '<button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove" aria-pressed="false">Remove access</button>' +
       '</div>'
     )
     : renderSectionContextChips(['View roster', 'Owner or admin required']);
@@ -1531,11 +1663,25 @@ function renderHostedBillingCards(accounts: PortalAccountSummary[], showSelfHost
           var actionHTML = account.can_manage
             ? '<button type="button" class="btn-primary btn-compact" data-action="open-billing" data-account-id="' + escapeAttr(account.id) + '">Open hosted billing</button>'
             : '<div class="billing-task-note">An owner or admin on this account needs to open hosted billing.</div>';
+          var plan = account.hosted_plan;
+          var statusBadge = hostedPlanStatusBadge(plan);
+          var planName = plan && plan.plan_name ? String(plan.plan_name).trim() : '';
+          var planSummary = hostedPlanSummaryLine(account, accountUsesClientLanguage(account));
+          var headingBadges =
+            (planName ? '<span class="badge">' + escapeHTML(planName) + '</span>' : '') +
+            (statusBadge ? '<span class="' + escapeAttr(statusBadge.className) + '">' + escapeHTML(statusBadge.label) + '</span>' : '');
+          var planDetailHTML = planSummary
+            ? '<p class="billing-plan-details">' + escapeHTML(planSummary) + '</p>'
+            : '';
           return (
             '<article class="billing-action-row billing-action-row-surface">' +
               '<div class="billing-action-main">' +
                 '<div class="billing-action-copy">' +
-                  '<h3>' + escapeHTML(account.name) + '</h3>' +
+                  '<div class="billing-action-heading">' +
+                    '<h3>' + escapeHTML(account.name) + '</h3>' +
+                    headingBadges +
+                  '</div>' +
+                  planDetailHTML +
                   '<p>Invoices, payment methods, and hosted subscription changes for this account.</p>' +
                 '</div>' +
                 '<div class="billing-action-meta">' + escapeHTML(clientLanguage ? 'Keep client onboarding in Clients and roster changes in Access.' : 'Keep workspace changes in Workspaces and roster changes in Access.') + '</div>' +

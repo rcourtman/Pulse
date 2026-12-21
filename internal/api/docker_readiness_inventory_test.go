@@ -2,26 +2,30 @@ package api
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 func TestDockerReportHostIndexKeepsTokenAndAgentScopes(t *testing.T) {
-	rows := []unified.Resource{
-		{Docker: &unified.DockerData{TokenID: " shared ", AgentID: " agent-a ", HostSourceID: " host-a "}},
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-a", HostSourceID: "host-a"}}, // Another row on the same host.
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-a", HostSourceID: " "}},
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-b", HostSourceID: "host-b"}},
-		{Docker: &unified.DockerData{TokenID: " shared ", AgentID: "agent-b", HostSourceID: "host-c"}},
-		{Docker: &unified.DockerData{TokenID: "different", AgentID: "agent-a", HostSourceID: "host-d"}},
-		{Docker: &unified.DockerData{TokenID: "shared", HostSourceID: "host-e"}},
-		{Docker: &unified.DockerData{TokenID: "no-agent", HostSourceID: "host-a"}},
-		{Docker: &unified.DockerData{TokenID: "no-agent", HostSourceID: "host-b"}},
+	t.Parallel()
+	rows := []unified.DockerReportIdentity{
+		{TokenID: " shared ", AgentID: " agent-a ", HostSourceID: " host-a "},
+		{TokenID: "shared", AgentID: "agent-a", HostSourceID: "host-a"}, // Another row on the same host.
+		{TokenID: "shared", AgentID: "agent-a", HostSourceID: " "},
+		{TokenID: "shared", AgentID: "agent-b", HostSourceID: "host-b"},
+		{TokenID: " shared ", AgentID: "agent-b", HostSourceID: "host-c"},
+		{TokenID: "different", AgentID: "agent-a", HostSourceID: "host-d"},
+		{TokenID: "shared", HostSourceID: "host-e"},
+		{TokenID: "no-agent", HostSourceID: "host-a"},
+		{TokenID: "no-agent", HostSourceID: "host-b"},
 		{},
 	}
 	batch := indexDockerReportHosts(rows, "")
@@ -70,6 +74,7 @@ func (p *countingDockerReadinessSeeds) UnifiedResourceSnapshotForTenant(orgID st
 }
 
 func TestDockerReadinessUsesOneTenantInventoryPerPassAndFreshDispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rows := []unified.Resource{
 		dockerContainerActionResource("app-container:web", "docker", "running", now),
@@ -146,4 +151,149 @@ func TestDockerReadinessUsesOneTenantInventoryPerPassAndFreshDispatch(t *testing
 		snapshot: models.StateSnapshot{LastUpdate: now.Add(2 * time.Second)}, resources: rows,
 	}
 	checkPass("default", false)
+}
+
+// A pass answers each Docker identity's command session once, and every
+// readiness it projects equals the one a live, unbatched check returns. Two
+// identities stay apart, and the next pass reads sessions afresh.
+func TestDockerReadinessPassAnswersEachIdentityOnceAndMatchesLiveChecks(t *testing.T) {
+	now := time.Now().UTC()
+	rows := []unified.Resource{
+		dockerContainerActionResource("app-container:web", "docker", "running", now),
+		dockerContainerActionResource("app-container:worker", "docker", "running", now),
+		dockerContainerActionResource("app-container:cache", "docker", "running", now),
+	}
+	for i := range rows[:2] {
+		rows[i].Docker.TokenID = "shared"
+		rows[i].Docker.HostSourceID = "primary-host"
+		rows[i].Docker.Hostname = "primary"
+	}
+	rows[2].Docker.AgentID = "agent-3"
+	rows[2].Docker.TokenID = "lonely"
+	rows[2].Docker.HostSourceID = "other-host"
+	rows[2].Docker.Hostname = "other"
+	seeds := &countingDockerReadinessSeeds{
+		seeds: map[string]resourceUnifiedSeedProvider{
+			"default": {snapshot: models.StateSnapshot{LastUpdate: now}, resources: rows},
+		},
+		reads: make(map[string]int),
+	}
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	t.Cleanup(func() { _ = h.CloseStores() })
+	h.SetStateProvider(seeds)
+	h.SetTenantStateProvider(seeds)
+	agents := &scopedFakeDockerActionAgentCommander{
+		fakeDockerActionAgentCommander: &fakeDockerActionAgentCommander{connected: map[string]bool{"agent-1": true}},
+		tokenAgents:                    map[string]string{"shared": "agent-1"},
+	}
+	executor := newDockerContainerActionExecutor(h, agents).(dockerContainerActionExecutor)
+	orgCtx := context.WithValue(context.Background(), apicontext.OrgIDContextKey, "default")
+	request := func(row unified.Resource) unified.ActionRequest {
+		return unified.ActionRequest{ResourceID: row.ID, CapabilityName: "restart"}
+	}
+
+	pass := func() (context.Context, []unified.ResourceActionReadiness) {
+		ctx := withAgentLookupMemo(orgCtx)
+		out := make([]unified.ResourceActionReadiness, len(rows))
+		for i, row := range rows {
+			out[i] = executor.CheckActionAvailable(ctx, request(row), row)
+		}
+		return ctx, out
+	}
+	ctx, batched := pass()
+	for i, row := range rows {
+		if live := executor.CheckActionAvailable(orgCtx, request(row), row); !reflect.DeepEqual(batched[i], live) {
+			t.Fatalf("%s: pass readiness %#v differs from live readiness %#v", row.ID, batched[i], live)
+		}
+	}
+	if !batched[0].Available || !batched[1].Available {
+		t.Fatalf("connected host's containers were refused: %#v", batched[:2])
+	}
+	if batched[2].Available || batched[2].ReasonCode != "command_agent_disconnected" || !strings.Contains(batched[2].Detail, "lonely") {
+		t.Fatalf("other identity borrowed the connected host's session: %#v", batched[2])
+	}
+	if got := len(agentLookupMemoForContext(ctx).dockerSessions); got != 2 {
+		t.Fatalf("pass resolved %d Docker identities, want 2", got)
+	}
+
+	agents.connected["agent-1"] = false
+	delete(agents.tokenAgents, "shared")
+	_, next := pass()
+	for i, row := range rows[:2] {
+		if next[i].Available || next[i].ReasonCode != "command_agent_disconnected" {
+			t.Fatalf("%s: next pass kept the earlier session: %#v", row.ID, next[i])
+		}
+		if live := executor.CheckActionAvailable(orgCtx, request(row), row); !reflect.DeepEqual(next[i], live) {
+			t.Fatalf("%s: next pass readiness %#v differs from live readiness %#v", row.ID, next[i], live)
+		}
+	}
+}
+
+func TestHostCommandsDisabledRefusalIsFormattedOncePerPass(t *testing.T) {
+	ctx := withAgentLookupMemo(context.Background())
+	first := passHostCommandsDisabledRefusal(ctx, "nas")
+	if want := actionlifecycle.HostCommandsDisabledRefusal("nas"); first != want {
+		t.Fatalf("pass refusal = %q, want %q", first, want)
+	}
+	if other := passHostCommandsDisabledRefusal(ctx, "edge"); other != actionlifecycle.HostCommandsDisabledRefusal("edge") {
+		t.Fatalf("pass refusal for another host = %q", other)
+	}
+	if got := len(agentLookupMemoForContext(ctx).dockerRefusals); got != 2 {
+		t.Fatalf("pass cached %d refusals, want 2", got)
+	}
+	if live := passHostCommandsDisabledRefusal(context.Background(), "nas"); live != first {
+		t.Fatalf("live refusal = %q, want %q", live, first)
+	}
+}
+
+func TestDockerReadinessSharedNetworkUpdate(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	vpn := dockerContainerUpdateActionResource("app-container:vpn", "docker", now)
+	vpn.Name, vpn.Docker.HostSourceID = "vpn", "tower"
+	client := dockerContainerUpdateActionResource("app-container:client", "docker", now)
+	client.Name, client.Docker.HostSourceID = "client", "tower"
+	client.Docker.ContainerID = strings.Repeat("b", 64)
+	client.Docker.NetworkMode = "container:" + vpn.Docker.ContainerID
+	other := dockerContainerActionResource("app-container:other", "docker", "exited", now)
+	other.Name, other.Docker.HostSourceID = "other", "another-host"
+	other.Docker.ContainerID = strings.Repeat("c", 64)
+	other.Docker.NetworkMode = "container:vpn"
+
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	t.Cleanup(func() { _ = h.CloseStores() })
+	agents := &fakeDockerActionAgentCommander{connected: map[string]bool{"agent-1": true}}
+	executor := newDockerContainerActionExecutor(h, agents).(dockerContainerActionExecutor)
+	h.SetActionExecutor(newRoutedActionExecutor(h, executor))
+	setInventory := func(rows ...unified.Resource) {
+		h.SetStateProvider(resourceUnifiedSeedProvider{
+			snapshot: models.StateSnapshot{LastUpdate: now}, resources: rows,
+		})
+	}
+	setInventory(vpn, client, other)
+	// The client need not be visible in the projection.
+	work := []unified.Resource{vpn}
+	h.AttachBroadcastActionRefusals("default", work)
+	refusal, ok := dockerActionReadinessByName(work[0].ActionReadiness, "update")
+	if !ok || refusal.Available || refusal.ReasonCode != "docker_network_shared" ||
+		!strings.Contains(refusal.Reason, "client") || strings.Contains(refusal.Reason, "other") {
+		t.Fatalf("network refusal = %#v", work[0].ActionReadiness)
+	}
+	if _, blocked := dockerActionReadinessByName(work[0].ActionReadiness, "restart"); blocked {
+		t.Fatal("network refusal leaked into restart")
+	}
+	check := func(row unified.Resource, available bool) {
+		t.Helper()
+		got := executor.CheckActionAvailable(context.Background(), unified.ActionRequest{CapabilityName: "update"}, row)
+		if got.Name != "update" || got.Available != available {
+			t.Fatalf("update readiness for %s = %#v, want available %t", row.Name, got, available)
+		}
+	}
+	check(vpn, false)
+	check(client, true)
+	vpn.Docker.ComposeSourceRegistered = true
+	check(vpn, true)
+	vpn.Docker.ComposeSourceRegistered = false
+	setInventory(vpn, other)
+	check(vpn, true)
 }

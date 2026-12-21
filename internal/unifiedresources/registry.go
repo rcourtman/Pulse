@@ -180,8 +180,12 @@ type ResourceRegistry struct {
 	// Canonical metadata has its own dirty flag: List must not build every
 	// typed view just to refresh it. Both are invalidated at mutation time,
 	// including the intervals between records in a batch.
+	mutationSeq            uint64
 	canonicalMetadataDirty bool
+	canonicalIdentityFresh bool
 	viewsDirty             bool
+	cachedReadOnlyList     []Resource
+	cachedReadOnlyTargets  map[string]MetricsTarget
 	cachedVMs              []*VMView
 	cachedLXC              []*ContainerView
 	cachedNodes            []*NodeView
@@ -235,6 +239,41 @@ type ResourceRegistry struct {
 	// so live migrations keep the same canonical ID whether it came from the
 	// slot key or a VMID-reuse UID key.
 	proxmoxGuestUIDIndex map[string]string
+
+	// History outlives a generation. Source lookups, by contrast, must use
+	// only this generation's observed occupants.
+	guestHistory   *proxmoxGuestHistory
+	guestOccupants map[proxmoxGuestSlot]string
+
+	// resourceSlab holds an exact-sized slab reserved by bulk ingest
+	// entrypoints when the registry is empty.
+	resourceSlab []Resource
+}
+
+func (rr *ResourceRegistry) reserveResourceSlabLocked(count int) {
+	if count <= 1 || len(rr.resources) > 0 || len(rr.resourceSlab) > 0 {
+		return
+	}
+	rr.resourceSlab = make([]Resource, count)
+}
+
+func (rr *ResourceRegistry) allocResourceSlotLocked(r Resource) *Resource {
+	if len(rr.resourceSlab) == 0 {
+		slot := new(Resource)
+		*slot = r
+		return slot
+	}
+	slot := &rr.resourceSlab[0]
+	rr.resourceSlab = rr.resourceSlab[1:]
+	*slot = r
+	return slot
+}
+
+func snapshotResourceSlabLowerBound(snapshot models.StateSnapshot) int {
+	return len(snapshot.Nodes) + len(snapshot.VMs) + len(snapshot.Containers) +
+		len(snapshot.Storage) + len(snapshot.PhysicalDisks) +
+		len(snapshot.PBSInstances) + len(snapshot.PMGInstances) +
+		len(snapshot.KubernetesClusters)
 }
 
 // agentNodeCandidate pairs a resources-map key with its entry so the indexed
@@ -256,17 +295,30 @@ func (rr *ResourceRegistry) invalidateSourceTargetsLocked() {
 // Caller holds rr.mu for writing. No timestamp or caller-supplied derived
 // metadata is evidence that a resource has survived a mutation unchanged.
 func (rr *ResourceRegistry) invalidateViewsLocked() {
+	rr.mutationSeq++
 	rr.viewsDirty = true
 	rr.canonicalMetadataDirty = true
+	rr.canonicalIdentityFresh = false
+	rr.cachedReadOnlyList = nil
+	rr.cachedReadOnlyTargets = nil
 }
 
 func (rr *ResourceRegistry) ensureCanonicalMetadataLocked() {
 	if !rr.canonicalMetadataDirty {
 		return
 	}
-	for _, resource := range rr.resources {
-		RefreshCanonicalMetadata(resource)
+	var summaryIntern map[string]string
+	if len(rr.resources) > 8 {
+		summaryIntern = make(map[string]string, 32)
 	}
+	for _, resource := range rr.resources {
+		if !rr.canonicalIdentityFresh || resource.Canonical == nil {
+			RefreshCanonicalIdentity(resource)
+		}
+		RefreshPlatformScopes(resource)
+		refreshPolicyMetadataWithIntern(resource, summaryIntern)
+	}
+	rr.canonicalIdentityFresh = true
 	rr.canonicalIdentityIndex = nil
 	rr.canonicalMetadataDirty = false
 }
@@ -304,6 +356,7 @@ func NewRegistryWithStaleThresholds(store ResourceStore, thresholds map[DataSour
 
 	rr.loadOverrides()
 	rr.loadIdentityPins()
+	rr.guestHistory = guestHistoryFor(store)
 	return rr
 }
 
@@ -370,6 +423,7 @@ func (rr *ResourceRegistry) carryOverridesFrom(previous *ResourceRegistry) {
 func newRegistryFrom(previous *ResourceRegistry) *ResourceRegistry {
 	rr := NewRegistry(previous.store)
 	rr.carryOverridesFrom(previous)
+	rr.guestHistory = previous.guestHistory
 	return rr
 }
 
@@ -388,6 +442,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	thresholds = rr.thresholdsOrOwn(thresholds)
 	rr.mu.Lock()
 	rr.ingestStaleThresholds = thresholds
+	rr.reserveResourceSlabLocked(snapshotResourceSlabLowerBound(snapshot))
 	rr.mu.Unlock()
 
 	hostByID := make(map[string]*models.Host, len(snapshot.Hosts))
@@ -465,14 +520,26 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	// agents by node once for the guest loops instead of walking the registry
 	// per guest: that walk made every agent report's rebuild quadratic in the
 	// estate (#2199).
+	guestCount := len(snapshot.VMs) + len(snapshot.Containers)
 	rr.mu.Lock()
 	rr.agentNodeScanIndex = rr.buildAgentNodeScanIndexLocked()
-	rr.mu.Unlock()
-	for _, vm := range snapshot.VMs {
-		guestSuccessions = rr.ingestVM(vm, clusterByInstance, nodeNamesByInstance, guestSuccessions)
+	if rr.guestHistory != nil && guestCount > 0 && rr.guestOccupants == nil {
+		rr.guestOccupants = make(map[proxmoxGuestSlot]string, guestCount)
 	}
-	for _, ct := range snapshot.Containers {
-		guestSuccessions = rr.ingestContainer(ct, clusterByInstance, nodeNamesByInstance, guestSuccessions)
+	rr.mu.Unlock()
+	if guestCount > 0 {
+		rr.prepareGuestIdentities(snapshot)
+		guestBundles := make([]proxmoxGuestIngestBundle, guestCount)
+		nodeParents := make(map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry, len(snapshot.Nodes))
+		bundleIdx := 0
+		for i := range snapshot.VMs {
+			guestSuccessions = rr.ingestVMWithBundle(&snapshot.VMs[i], clusterByInstance, nodeNamesByInstance, guestSuccessions, &guestBundles[bundleIdx], nodeParents)
+			bundleIdx++
+		}
+		for i := range snapshot.Containers {
+			guestSuccessions = rr.ingestContainerWithBundle(&snapshot.Containers[i], clusterByInstance, nodeNamesByInstance, guestSuccessions, &guestBundles[bundleIdx], nodeParents)
+			bundleIdx++
+		}
 	}
 	rr.mu.Lock()
 	rr.agentNodeScanIndex = nil
@@ -773,6 +840,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.markStaleLocked(time.Now().UTC(), thresholds)
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.ingestStaleThresholds = nil
 	rr.mu.Unlock()
 }
@@ -792,6 +860,7 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	thresholds = rr.thresholdsOrOwn(thresholds)
 	rr.mu.Lock()
 	rr.ingestStaleThresholds = thresholds
+	rr.reserveResourceSlabLocked(len(records))
 	rr.mu.Unlock()
 
 	var successions []CanonicalIDSuccession
@@ -850,6 +919,7 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	rr.refreshProxmoxSensorSetupLocked()
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.ingestStaleThresholds = nil
 	rr.mu.Unlock()
 }
@@ -872,7 +942,30 @@ func (rr *ResourceRegistry) retainSupersededCanonicalIDs(resourceID string, supe
 		return
 	}
 
-	ids := append([]string(nil), resource.SupersededCanonicalIDs...)
+	hasNew := false
+	for _, rawID := range supersededIDs {
+		supersededID := CanonicalResourceID(rawID)
+		if supersededID == "" || supersededID == resourceID {
+			continue
+		}
+		found := false
+		for _, existingID := range resource.SupersededCanonicalIDs {
+			if strings.EqualFold(strings.TrimSpace(existingID), supersededID) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			hasNew = true
+			break
+		}
+	}
+	if !hasNew {
+		return
+	}
+
+	var stack [16]string
+	ids := append(stack[:0], resource.SupersededCanonicalIDs...)
 	for _, supersededID := range supersededIDs {
 		supersededID = CanonicalResourceID(supersededID)
 		if supersededID == "" || supersededID == resourceID {
@@ -926,7 +1019,7 @@ func (rr *ResourceRegistry) proxmoxGuestResourceIDForSourceRefLocked(ref string)
 	}
 	uniqueID := ""
 	for _, resourceType := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
-		candidateID := ProxmoxGuestCanonicalID(resourceType, instance, vmid)
+		candidateID := rr.guestAtSlotLocked(resourceType, instance, vmid)
 		if candidateID == "" {
 			continue
 		}
@@ -1103,6 +1196,7 @@ func (rr *ResourceRegistry) ingestResources(resources []Resource, thresholds map
 	for _, resourceID := range seededIDs {
 		rr.seedSourceMappingsFromResourceLocked(rr.resources[resourceID])
 		if resource := rr.resources[resourceID]; resource != nil {
+			rr.seedGuestIdentityLocked(resource)
 			rr.indexSupersededCanonicalIDsLocked(resourceID, resource.SupersededCanonicalIDs)
 			rr.indexLinkFoldsLocked(resource)
 			rr.indexPhysicalDiskHardwareLocked(resource)
@@ -1119,6 +1213,7 @@ func (rr *ResourceRegistry) ingestResources(resources []Resource, thresholds map
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.markStaleLocked(time.Now().UTC(), thresholds)
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.mu.Unlock()
 }
 
@@ -1605,6 +1700,115 @@ func (rr *ResourceRegistry) ListWithMetricsTargets() ([]Resource, map[string]Met
 	return rr.listMaterialized(true)
 }
 
+// ReadGeneration uniquely identifies an immutable read snapshot of a
+// ResourceRegistry so downstream projection caches can validate hits without
+// relying on timestamps.
+type ReadGeneration struct {
+	Registry    *ResourceRegistry
+	MutationSeq uint64
+}
+
+// PeekReadGeneration returns the current ReadGeneration without copying the
+// materialized resource slice when the read-only cache is warm and clean.
+func (rr *ResourceRegistry) PeekReadGeneration() (ReadGeneration, bool) {
+	rr.mu.RLock()
+	if !rr.canonicalMetadataDirty && rr.cachedReadOnlyList != nil {
+		gen := ReadGeneration{Registry: rr, MutationSeq: rr.mutationSeq}
+		rr.mu.RUnlock()
+		return gen, true
+	}
+	rr.mu.RUnlock()
+	return ReadGeneration{}, false
+}
+
+// ListReadOnlyWithMetricsTargets returns a shallow copy of the current materialized
+// resource slice, a read-only metrics target map, and the ReadGeneration token
+// for that snapshot. Callers may modify top-level fields of elements in the returned
+// slice but must treat nested pointers, slices, and maps as read-only.
+func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[string]MetricsTarget, ReadGeneration) {
+	rr.mu.RLock()
+	if !rr.canonicalMetadataDirty && rr.cachedReadOnlyList != nil {
+		out := make([]Resource, len(rr.cachedReadOnlyList))
+		copy(out, rr.cachedReadOnlyList)
+		targets := rr.cachedReadOnlyTargets
+		seq := rr.mutationSeq
+		rr.mu.RUnlock()
+		return out, targets, ReadGeneration{Registry: rr, MutationSeq: seq}
+	}
+	rr.mu.RUnlock()
+
+	rr.mu.Lock()
+	rr.ensureCanonicalMetadataLocked()
+	if rr.cachedReadOnlyList == nil {
+		sourceTargets := rr.cachedSourceTargets
+		if rr.viewsDirty || sourceTargets == nil {
+			sourceTargets = rr.buildSourceTargetsIndexLocked()
+			rr.cachedSourceTargets = sourceTargets
+		}
+		ptrs := make([]*Resource, 0, len(rr.resources))
+		targets := make(map[string]MetricsTarget, len(rr.resources))
+		for _, r := range rr.resources {
+			ptrs = append(ptrs, r)
+			if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
+				targets[r.ID] = *target
+			}
+		}
+		sortResourcePtrsByName(ptrs)
+		cached := make([]Resource, len(ptrs))
+		arena := newResourceCloneArena(len(ptrs))
+		for i, r := range ptrs {
+			arena.setRemaining(len(ptrs) - i)
+			cached[i] = arena.cloneMaterializedResource(r)
+		}
+		rr.cachedReadOnlyList = cached
+		rr.cachedReadOnlyTargets = targets
+	}
+	out := make([]Resource, len(rr.cachedReadOnlyList))
+	copy(out, rr.cachedReadOnlyList)
+	targets := rr.cachedReadOnlyTargets
+	seq := rr.mutationSeq
+	rr.mu.Unlock()
+	return out, targets, ReadGeneration{Registry: rr, MutationSeq: seq}
+}
+
+// DockerReportIdentity is the token, host and agent identity a Docker report
+// carries. Action admission uses it to detect one token reporting for several
+// Docker hosts without cloning the estate.
+type DockerReportIdentity struct {
+	TokenID      string
+	HostSourceID string
+	AgentID      string
+}
+
+// DockerReportIdentities returns the Docker report identity of every canonical
+// resource that carries Docker data. It reads the same materialized generation
+// as List but copies only three strings per Docker resource.
+func (rr *ResourceRegistry) DockerReportIdentities() []DockerReportIdentity {
+	for {
+		rr.mu.RLock()
+		if rr.canonicalMetadataDirty {
+			rr.mu.RUnlock()
+			rr.mu.Lock()
+			rr.ensureCanonicalMetadataLocked()
+			rr.mu.Unlock()
+			continue
+		}
+		var out []DockerReportIdentity
+		for _, r := range rr.resources {
+			if r == nil || r.Docker == nil {
+				continue
+			}
+			out = append(out, DockerReportIdentity{
+				TokenID:      r.Docker.TokenID,
+				HostSourceID: r.Docker.HostSourceID,
+				AgentID:      r.Docker.AgentID,
+			})
+		}
+		rr.mu.RUnlock()
+		return out
+	}
+}
+
 func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[string]MetricsTarget) {
 	for {
 		rr.mu.RLock()
@@ -1626,17 +1830,23 @@ func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[
 			}
 			targets = make(map[string]MetricsTarget, len(rr.resources))
 		}
-		out := make([]Resource, 0, len(rr.resources))
+		ptrs := make([]*Resource, 0, len(rr.resources))
 		for _, r := range rr.resources {
-			out = append(out, cloneMaterializedResource(r))
+			ptrs = append(ptrs, r)
 			if withTargets {
 				if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
 					targets[r.ID] = *target
 				}
 			}
 		}
+		sortResourcePtrsByName(ptrs)
+		out := make([]Resource, len(ptrs))
+		arena := newResourceCloneArena(len(ptrs))
+		for i, r := range ptrs {
+			arena.setRemaining(len(ptrs) - i)
+			out[i] = arena.cloneMaterializedResource(r)
+		}
 		rr.mu.RUnlock()
-		sortResourcesByName(out)
 		return out, targets
 	}
 }
@@ -1952,7 +2162,27 @@ func (rr *ResourceRegistry) collectSourceTargetsLocked(resourceID string, resour
 
 // buildSourceTargetsIndexLocked inverts every bySource mapping in one pass.
 func (rr *ResourceRegistry) buildSourceTargetsIndexLocked() map[string][]SourceTarget {
-	index := make(map[string][]SourceTarget, len(rr.resources))
+	counts := make(map[string]int, len(rr.resources))
+	total := 0
+	for _, mapping := range rr.bySource {
+		for _, mappedID := range mapping {
+			if rr.resources[mappedID] == nil {
+				continue
+			}
+			counts[mappedID]++
+			total++
+		}
+	}
+	index := make(map[string][]SourceTarget, len(counts))
+	if total == 0 {
+		return index
+	}
+	slab := make([]SourceTarget, total)
+	pos := 0
+	for mappedID, count := range counts {
+		index[mappedID] = slab[pos : pos : pos+count]
+		pos += count
+	}
 	for source, mapping := range rr.bySource {
 		for sourceID, mappedID := range mapping {
 			resource := rr.resources[mappedID]
@@ -2279,37 +2509,117 @@ func (rr *ResourceRegistry) ingestPMGInstance(instance models.PMGInstance) {
 	rr.ingest(SourcePMG, sourceID, resource, identity)
 }
 
+// Use the provider coordinates directly for the current generation. Unlike
+// durable bindings, this index needs no encoded string key per guest.
+type proxmoxGuestSlot struct {
+	kind     ResourceType
+	instance string
+	vmid     int
+}
+
+type proxmoxNodeParentKey struct {
+	instance    string
+	clusterName string
+	node        string
+}
+
+type proxmoxGuestNodeParentEntry struct {
+	parentPtr     *string
+	linkedAgentID string
+}
+
+func (rr *ResourceRegistry) resolveCachedGuestNodeParent(
+	instance, clusterName, node string,
+	nodeParents map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry,
+) (*string, string) {
+	if nodeParents != nil {
+		key := proxmoxNodeParentKey{instance: instance, clusterName: clusterName, node: node}
+		if entry, ok := nodeParents[key]; ok {
+			return entry.parentPtr, entry.linkedAgentID
+		}
+		var entry proxmoxGuestNodeParentEntry
+		if parentID := rr.proxmoxGuestNodeParentID(instance, clusterName, node); parentID != "" {
+			p := new(string)
+			*p = parentID
+			entry.parentPtr = p
+			entry.linkedAgentID = rr.linkedAgentIDForResource(parentID)
+		}
+		nodeParents[key] = entry
+		return entry.parentPtr, entry.linkedAgentID
+	}
+	if parentID := rr.proxmoxGuestNodeParentID(instance, clusterName, node); parentID != "" {
+		return &parentID, rr.linkedAgentIDForResource(parentID)
+	}
+	return nil, ""
+}
+
 func (rr *ResourceRegistry) ingestVM(vm models.VM, clusterByInstance map[string]string, nodeNamesByInstance map[string][]string, successions []CanonicalIDSuccession) []CanonicalIDSuccession {
-	resource, identity := resourceFromVM(vm)
-	sourceID := proxmoxVMSourceID(vm)
-	clusterName := clusterByInstance[vm.Instance]
-	if parentID := rr.proxmoxGuestNodeParentID(vm.Instance, clusterName, vm.Node); parentID != "" {
-		resource.ParentID = &parentID
-		attachLinkedAgentID(resource.Proxmox, rr.linkedAgentIDForResource(parentID))
+	var bundle proxmoxGuestIngestBundle
+	return rr.ingestVMWithBundle(&vm, clusterByInstance, nodeNamesByInstance, successions, &bundle, nil)
+}
+
+func (rr *ResourceRegistry) ingestProxmoxGuest(
+	resourceType ResourceType,
+	resource Resource,
+	identity ResourceIdentity,
+	instance, node string,
+	vmid int,
+	clusterByInstance map[string]string,
+	nodeNamesByInstance map[string][]string,
+	successions []CanonicalIDSuccession,
+	nodeParents map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry,
+) []CanonicalIDSuccession {
+	sourceID := resource.Proxmox.SourceID
+	clusterName := clusterByInstance[instance]
+	if parentPtr, linkedAgentID := rr.resolveCachedGuestNodeParent(instance, clusterName, node, nodeParents); parentPtr != nil {
+		resource.ParentID = parentPtr
+		attachLinkedAgentID(resource.Proxmox, linkedAgentID)
 	}
 	if clusterName != "" && resource.Proxmox != nil {
 		resource.Proxmox.ClusterName = clusterName
 	}
-	newID := rr.ingest(SourceProxmox, sourceID, resource, identity)
-	return rr.declareGuestSupersededEras(newID, ResourceTypeVM, sourceID, vm.Instance, vm.Node, vm.VMID, nodeNamesByInstance, successions)
+	expectedSlotID := ""
+	if identity.ProxmoxGuestKey != "" {
+		expectedSlotID = ProxmoxGuestCanonicalID(resourceType, instance, vmid)
+	}
+	newID := rr.ingestWithPrecomputedGuestID(SourceProxmox, sourceID, resource, identity, expectedSlotID)
+	return rr.declareGuestSupersededErasWithExpected(newID, expectedSlotID, resourceType, sourceID, instance, node, vmid, nodeNamesByInstance, successions)
+}
+
+func (rr *ResourceRegistry) ingestVMWithBundle(
+	vm *models.VM,
+	clusterByInstance map[string]string,
+	nodeNamesByInstance map[string][]string,
+	successions []CanonicalIDSuccession,
+	bundle *proxmoxGuestIngestBundle,
+	nodeParents map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry,
+) []CanonicalIDSuccession {
+	resource, identity := resourceFromVMWithBundle(vm, bundle)
+	return rr.ingestProxmoxGuest(ResourceTypeVM, resource, identity, vm.Instance, vm.Node, vm.VMID, clusterByInstance, nodeNamesByInstance, successions, nodeParents)
 }
 
 func (rr *ResourceRegistry) ingestContainer(ct models.Container, clusterByInstance map[string]string, nodeNamesByInstance map[string][]string, successions []CanonicalIDSuccession) []CanonicalIDSuccession {
-	resource, identity := resourceFromContainer(ct)
-	sourceID := proxmoxContainerSourceID(ct)
-	clusterName := clusterByInstance[ct.Instance]
-	if parentID := rr.proxmoxGuestNodeParentID(ct.Instance, clusterName, ct.Node); parentID != "" {
-		resource.ParentID = &parentID
-		attachLinkedAgentID(resource.Proxmox, rr.linkedAgentIDForResource(parentID))
-	}
-	if clusterName != "" && resource.Proxmox != nil {
-		resource.Proxmox.ClusterName = clusterName
-	}
-	newID := rr.ingest(SourceProxmox, sourceID, resource, identity)
-	return rr.declareGuestSupersededEras(newID, ResourceTypeSystemContainer, sourceID, ct.Instance, ct.Node, ct.VMID, nodeNamesByInstance, successions)
+	var bundle proxmoxGuestIngestBundle
+	return rr.ingestContainerWithBundle(&ct, clusterByInstance, nodeNamesByInstance, successions, &bundle, nil)
 }
 
-// declareGuestSupersededEras names the node-scoped canonical IDs a Proxmox
+func (rr *ResourceRegistry) ingestContainerWithBundle(
+	ct *models.Container,
+	clusterByInstance map[string]string,
+	nodeNamesByInstance map[string][]string,
+	successions []CanonicalIDSuccession,
+	bundle *proxmoxGuestIngestBundle,
+	nodeParents map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry,
+) []CanonicalIDSuccession {
+	resource, identity := resourceFromContainerWithBundle(ct, bundle)
+	return rr.ingestProxmoxGuest(ResourceTypeSystemContainer, resource, identity, ct.Instance, ct.Node, ct.VMID, clusterByInstance, nodeNamesByInstance, successions, nodeParents)
+}
+
+func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceType ResourceType, sourceID, instance, node string, vmid int, nodeNamesByInstance map[string][]string, successions []CanonicalIDSuccession) []CanonicalIDSuccession {
+	return rr.declareGuestSupersededErasWithExpected(newID, "", resourceType, sourceID, instance, node, vmid, nodeNamesByInstance, successions)
+}
+
+// declareGuestSupersededErasWithExpected names the node-scoped canonical IDs a Proxmox
 // guest was minted under before the node-independent instance+VMID derivation
 // (#1669). The retired IDs are recomputable for every node currently known to
 // the instance (plus prior native-name aliases), so operator-owned rows
@@ -2318,7 +2628,7 @@ func (rr *ResourceRegistry) ingestContainer(ct models.Container, clusterByInstan
 // override migration and old-reference resolution, and returned as
 // successions for the store re-key pass. The batch is shared by the snapshot
 // so each guest need not allocate its own list of pairs.
-func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceType ResourceType, sourceID, instance, node string, vmid int, nodeNamesByInstance map[string][]string, successions []CanonicalIDSuccession) []CanonicalIDSuccession {
+func (rr *ResourceRegistry) declareGuestSupersededErasWithExpected(newID, expectedSlotID string, resourceType ResourceType, sourceID, instance, node string, vmid int, nodeNamesByInstance map[string][]string, successions []CanonicalIDSuccession) []CanonicalIDSuccession {
 	newID = CanonicalResourceID(newID)
 	instance = strings.TrimSpace(instance)
 	if newID == "" || instance == "" || vmid <= 0 {
@@ -2326,7 +2636,10 @@ func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceTyp
 		// derivation; there is no retired era to succeed from.
 		return successions
 	}
-	if expectedSlotID := ProxmoxGuestCanonicalID(resourceType, instance, vmid); expectedSlotID != "" && newID != expectedSlotID {
+	if expectedSlotID == "" {
+		expectedSlotID = ProxmoxGuestCanonicalID(resourceType, instance, vmid)
+	}
+	if expectedSlotID != "" && newID != expectedSlotID {
 		// A guest minted under a distinct PVE 9.3 UID canonical ID due to VMID
 		// reuse must never inherit the prior guest's node-scoped eras,
 		// operator overrides, or alert history.
@@ -2336,8 +2649,14 @@ func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceTyp
 	// Project each alias directly instead of retaining a second slice of
 	// un-hashed source IDs for this guest.
 	nodes := nodeNamesByInstance[instance]
-	supersededIDs := make([]string, 0, len(nodes)+2)
-	seenIDs := map[string]struct{}{}
+	var supersededBuf [8]string
+	var seenIDBuf [8]string
+	var seenNodeBuf [8]string
+	supersededIDs := supersededBuf[:0]
+	seenIDCount := 0
+	seenNodeCount := 0
+	var seenIDs map[string]struct{}
+	var seenNodes map[string]struct{}
 	addSource := func(legacySourceID string) {
 		if legacySourceID == "" {
 			return
@@ -2346,31 +2665,75 @@ func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceTyp
 		if legacyID == newID {
 			return
 		}
-		if _, dup := seenIDs[legacyID]; dup {
-			return
+		if seenIDs != nil {
+			if _, dup := seenIDs[legacyID]; dup {
+				return
+			}
+			seenIDs[legacyID] = struct{}{}
+		} else {
+			for i := 0; i < seenIDCount; i++ {
+				if seenIDBuf[i] == legacyID {
+					return
+				}
+			}
+			if seenIDCount < len(seenIDBuf) {
+				seenIDBuf[seenIDCount] = legacyID
+				seenIDCount++
+			} else {
+				seenIDs = make(map[string]struct{}, len(seenIDBuf)+len(nodes))
+				for i := 0; i < seenIDCount; i++ {
+					seenIDs[seenIDBuf[i]] = struct{}{}
+				}
+				seenIDs[legacyID] = struct{}{}
+			}
 		}
-		seenIDs[legacyID] = struct{}{}
 		supersededIDs = append(supersededIDs, legacyID)
 	}
 	sourceID = normalizeSourceID(sourceID)
 	addSource(sourceID)
-	vmidText := strconv.Itoa(vmid)
-	seenNodes := map[string]struct{}{}
+	var vmidBuf [20]byte
+	vmidBytes := strconv.AppendInt(vmidBuf[:0], int64(vmid), 10)
+	vmidLen := len(vmidBytes)
 	addNode := func(nodeName string) {
 		nodeName = strings.TrimSpace(nodeName)
 		if nodeName == "" {
 			return
 		}
-		if _, dup := seenNodes[nodeName]; dup {
+		if seenNodes != nil {
+			if _, dup := seenNodes[nodeName]; dup {
+				return
+			}
+			seenNodes[nodeName] = struct{}{}
+		} else {
+			for i := 0; i < seenNodeCount; i++ {
+				if seenNodeBuf[i] == nodeName {
+					return
+				}
+			}
+			if seenNodeCount < len(seenNodeBuf) {
+				seenNodeBuf[seenNodeCount] = nodeName
+				seenNodeCount++
+			} else {
+				seenNodes = make(map[string]struct{}, len(seenNodeBuf)+len(nodes))
+				for i := 0; i < seenNodeCount; i++ {
+					seenNodes[seenNodeBuf[i]] = struct{}{}
+				}
+				seenNodes[nodeName] = struct{}{}
+			}
+		}
+		// In ordinary polls the provider's ID already names the current
+		// node. Compare before building the legacy source ID string.
+		needed := len(instance) + 1 + len(nodeName) + 1 + vmidLen
+		if len(sourceID) == needed &&
+			sourceID[len(instance)] == ':' &&
+			sourceID[len(instance)+1+len(nodeName)] == ':' &&
+			strings.HasPrefix(sourceID, instance) &&
+			sourceID[len(instance)+1:len(instance)+1+len(nodeName)] == nodeName &&
+			string(vmidBytes) == sourceID[len(sourceID)-vmidLen:] {
 			return
 		}
-		seenNodes[nodeName] = struct{}{}
-		legacySourceID := instance + ":" + nodeName + ":" + vmidText
-		// In ordinary polls the provider's ID already names the current
-		// node. Avoid hashing the same string twice.
-		if legacySourceID != sourceID {
-			addSource(legacySourceID)
-		}
+		legacySourceID := instance + ":" + nodeName + ":" + string(vmidBytes)
+		addSource(legacySourceID)
 	}
 	addNode(node)
 	for _, nodeName := range nodes {
@@ -3142,15 +3505,60 @@ func (rr *ResourceRegistry) ingestKubernetesReplicaSet(cluster models.Kubernetes
 	rr.ingest(SourceK8s, sourceID, resource, identity)
 }
 
+var (
+	singleSourceProxmox      = []DataSource{SourceProxmox}[:1:1]
+	singleSourceAgent        = []DataSource{SourceAgent}[:1:1]
+	singleSourceDocker       = []DataSource{SourceDocker}[:1:1]
+	singleSourcePBS          = []DataSource{SourcePBS}[:1:1]
+	singleSourcePMG          = []DataSource{SourcePMG}[:1:1]
+	singleSourceK8s          = []DataSource{SourceK8s}[:1:1]
+	singleSourceTrueNAS      = []DataSource{SourceTrueNAS}[:1:1]
+	singleSourceVMware       = []DataSource{SourceVMware}[:1:1]
+	singleSourceAvailability = []DataSource{SourceAvailability}[:1:1]
+)
+
+func singleDataSourceSlice(source DataSource) []DataSource {
+	switch source {
+	case SourceProxmox:
+		return singleSourceProxmox
+	case SourceAgent:
+		return singleSourceAgent
+	case SourceDocker:
+		return singleSourceDocker
+	case SourcePBS:
+		return singleSourcePBS
+	case SourcePMG:
+		return singleSourcePMG
+	case SourceK8s:
+		return singleSourceK8s
+	case SourceTrueNAS:
+		return singleSourceTrueNAS
+	case SourceVMware:
+		return singleSourceVMware
+	case SourceAvailability:
+		return singleSourceAvailability
+	default:
+		return []DataSource{source}
+	}
+}
+
 func (rr *ResourceRegistry) ingest(source DataSource, sourceID string, resource Resource, identity ResourceIdentity) string {
-	return rr.ingestRecord(source, sourceID, resource, identity, false)
+	return rr.ingestRecordWithPrecomputed(source, sourceID, resource, identity, false, "")
+}
+
+func (rr *ResourceRegistry) ingestWithPrecomputedGuestID(source DataSource, sourceID string, resource Resource, identity ResourceIdentity, precomputedGuestID string) string {
+	return rr.ingestRecordWithPrecomputed(source, sourceID, resource, identity, false, precomputedGuestID)
+}
+
+func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, resource Resource, identity ResourceIdentity, onlyMissing bool) (ingestedID string) {
+	return rr.ingestRecordWithPrecomputed(source, sourceID, resource, identity, onlyMissing, "")
 }
 
 // onlyMissing is used by read-only host continuity hydration. It uses the
 // normal canonical matching rules, but may only introduce absent resources.
 // Returning an empty ID also prevents a skipped record from attaching retired
 // identities or migrating operator-owned state onto the current resource.
-func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, resource Resource, identity ResourceIdentity, onlyMissing bool) (ingestedID string) {
+func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourceID string, resource Resource, identity ResourceIdentity, onlyMissing bool, precomputedGuestID string) (ingestedID string) {
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
 	rr.canonicalIdentityIndex = nil
@@ -3187,7 +3595,7 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	if !onlyMissing && rr.store != nil && resource.Type == ResourceTypeAgent && (source == SourceAgent || source == SourceDocker) {
 		defer func() { rr.noteReporterEraLocked(source, sourceID, identity, ingestedID) }()
 	}
-	resource.Sources = []DataSource{source}
+	resource.Sources = singleDataSourceSlice(source)
 	sighting := resource.SourceStatus[source]
 	// Only continuity can describe an enrolled agent awaiting a report in the
 	// current monitor generation. Its old receipt is a deadline, not a sighting.
@@ -3197,7 +3605,7 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	sighting.LastSeen = resource.LastSeen
 	sighting.reported = resource.Status
 	resource.SourceStatus = map[DataSource]SourceStatus{source: sighting}
-	resource.parentBySource = make(map[DataSource]string)
+	resource.parentBySource = nil
 	rr.setSourceParent(&resource, source, resource.ParentID)
 
 	// An availability target is always a first-class, source-owned resource.
@@ -3230,6 +3638,10 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	// later step may merge the observation into the refused disk either.
 	refusedDiskID := ""
 	refusedGuestID := ""
+	pinnedGuestID := ""
+	if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) {
+		pinnedGuestID = rr.pinnedGuestIDLocked(&resource, precomputedGuestID)
+	}
 	if mappedID := rr.bySource[source][sourceID]; mappedID != "" {
 		if existing := rr.resources[mappedID]; existing != nil &&
 			existing.Type == resource.Type &&
@@ -3239,7 +3651,8 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 			if source == SourceProxmox && resource.Type == ResourceTypePhysicalDisk &&
 				proxmoxDiskSlotHoldsAnotherDisk(existing, &resource) {
 				refusedDiskID = existing.ID
-			} else if source == SourceProxmox && proxmoxGuestSlotHoldsAnotherGuest(existing, &resource) {
+			} else if (pinnedGuestID != "" && mappedID != pinnedGuestID) ||
+				(source == SourceProxmox && proxmoxGuestSlotHoldsAnotherGuest(existing, &resource)) {
 				refusedGuestID = existing.ID
 			} else {
 				if onlyMissing {
@@ -3265,10 +3678,16 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 		}
 	}
 
-	candidateID := rr.sourceSpecificID(resource.Type, source, sourceID)
+	candidateID := ""
+	getCandidateID := func() string {
+		if candidateID == "" {
+			candidateID = rr.sourceSpecificID(resource.Type, source, sourceID)
+		}
+		return candidateID
+	}
 
 	if resource.Type == ResourceTypeAgent || resource.Type == ResourceTypePhysicalDisk {
-		if match, excluded := rr.findMatch(resource, candidateID, onlyMissing); match != nil && match.ResourceB != refusedDiskID {
+		if match, excluded := rr.findMatch(resource, getCandidateID(), onlyMissing); match != nil && match.ResourceB != refusedDiskID {
 			existing := rr.resources[match.ResourceB]
 			if existing != nil {
 				if onlyMissing {
@@ -3279,12 +3698,12 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 				return existing.ID
 			}
 		} else if excluded {
-			resource.ID = candidateID
+			resource.ID = getCandidateID()
 			if resource.Type == ResourceTypePhysicalDisk {
 				// An agent disk's source-specific ID hashes its bare serial
 				// (sourceSpecificIDKey), so another machine's split copy may
 				// hold it, and one machine's observations may meet on it.
-				resource.ID = rr.physicalDiskFallbackIDLocked(candidateID, &resource, source)
+				resource.ID = rr.physicalDiskFallbackIDLocked(getCandidateID(), &resource, source)
 				if existing := rr.resources[resource.ID]; existing != nil && existing.Type == ResourceTypePhysicalDisk {
 					if onlyMissing {
 						return ""
@@ -3301,19 +3720,26 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 			resource.continuityOnly = onlyMissing
 			stampPhysicalDiskTemperatureReading(&resource, source, sourceID)
 			stampInitialRateObservations(&resource, source)
-			rr.resources[resource.ID] = &resource
-			rr.indexPhysicalDiskHardwareLocked(&resource)
-			rr.bySource[source][sourceID] = resource.ID
-			rr.matcher.Add(resource.ID, identity)
-			return resource.ID
+			stored := rr.allocResourceSlotLocked(resource)
+			rr.resources[stored.ID] = stored
+			rr.indexPhysicalDiskHardwareLocked(stored)
+			rr.bySource[source][sourceID] = stored.ID
+			rr.matcher.Add(stored.ID, identity)
+			return stored.ID
 		}
 	}
 
-	resource.ID = rr.chooseNewID(resource.Type, identity, source, sourceID)
-	if resource.Type == ResourceTypePhysicalDisk {
-		resource.ID = rr.physicalDiskIDForMachineLocked(resource.ID, candidateID, &resource, source, onlyMissing)
+	if (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) && identity.ProxmoxGuestKey != "" && precomputedGuestID != "" {
+		resource.ID = precomputedGuestID
+	} else {
+		resource.ID = rr.chooseNewID(resource.Type, identity, source, sourceID)
 	}
-	if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) && resource.Proxmox != nil {
+	if resource.Type == ResourceTypePhysicalDisk {
+		resource.ID = rr.physicalDiskIDForMachineLocked(resource.ID, getCandidateID(), &resource, source, onlyMissing)
+	}
+	if pinnedGuestID != "" {
+		resource.ID = pinnedGuestID
+	} else if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) && resource.Proxmox != nil {
 		if guestUID := proxmoxGuestUID(&resource); guestUID != "" {
 			if resource.ID == refusedGuestID ||
 				proxmoxGuestSlotHoldsAnotherGuest(rr.resources[resource.ID], &resource) ||
@@ -3330,12 +3756,12 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 		if clusterID != "" {
 			resource.ID = buildHashID(resource.Type, fmt.Sprintf("proxmox-cluster:%s:%s", clusterID, sourceID))
 		} else {
-			resource.ID = candidateID
+			resource.ID = getCandidateID()
 		}
 	}
 	normalizeResourceRelationships(&resource)
 	if resource.ID == refusedDiskID {
-		resource.ID = candidateID
+		resource.ID = getCandidateID()
 	}
 	// An identity-derived ID can be the row findMatch just refused: reporters
 	// under different API tokens that give one identity key. The key stays
@@ -3343,7 +3769,7 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	if !onlyMissing && reportersUnderDifferentTokens(rr.resources[resource.ID], &resource) {
 		identity = withoutIdentityKeys(identity)
 		resource.Identity = identity
-		resource.ID = candidateID
+		resource.ID = getCandidateID()
 	}
 	if existing := rr.resources[resource.ID]; existing != nil {
 		if onlyMissing {
@@ -3358,13 +3784,14 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	resource.continuityOnly = onlyMissing
 	stampPhysicalDiskTemperatureReading(&resource, source, sourceID)
 	stampInitialRateObservations(&resource, source)
-	rr.resources[resource.ID] = &resource
-	rr.indexPhysicalDiskHardwareLocked(&resource)
-	rr.bySource[source][sourceID] = resource.ID
-	rr.recordProxmoxGuestUIDLocked(&resource)
-	rr.matcher.Add(resource.ID, identity)
+	stored := rr.allocResourceSlotLocked(resource)
+	rr.resources[stored.ID] = stored
+	rr.indexPhysicalDiskHardwareLocked(stored)
+	rr.bySource[source][sourceID] = stored.ID
+	rr.recordProxmoxGuestUIDLocked(stored)
+	rr.matcher.Add(stored.ID, identity)
 
-	return resource.ID
+	return stored.ID
 }
 
 func (rr *ResourceRegistry) ingestAvailabilityCheckLocked(
@@ -3737,6 +4164,7 @@ func (rr *ResourceRegistry) recordProxmoxGuestUIDLocked(resource *Resource) {
 	if resource.Type != ResourceTypeVM && resource.Type != ResourceTypeSystemContainer {
 		return
 	}
+	rr.recordGuestOccupantLocked(resource)
 	uid := proxmoxGuestUID(resource)
 	if uid == "" {
 		return
@@ -4720,6 +5148,51 @@ func mergeProxmoxData(existing *ProxmoxData, incoming *ProxmoxData) *ProxmoxData
 	if len(incoming.Disks) > 0 {
 		merged.Disks = append([]DiskInfo(nil), incoming.Disks...)
 	}
+	if len(incoming.NetworkInterfaces) > 0 {
+		merged.NetworkInterfaces = cloneNetworkInterfaces(incoming.NetworkInterfaces)
+	}
+	if len(incoming.Accelerators) > 0 {
+		merged.Accelerators = append([]string(nil), incoming.Accelerators...)
+	}
+	if incoming.GuestURL != "" {
+		merged.GuestURL = incoming.GuestURL
+	}
+	if incoming.ConnectionHealth != "" {
+		merged.ConnectionHealth = incoming.ConnectionHealth
+	}
+	if incoming.ContainerType != "" {
+		merged.ContainerType = incoming.ContainerType
+	}
+	if incoming.IsOCI {
+		merged.IsOCI = true
+	}
+	if incoming.OSName != "" {
+		merged.OSName = incoming.OSName
+	}
+	if incoming.OSVersion != "" {
+		merged.OSVersion = incoming.OSVersion
+	}
+	if incoming.AgentVersion != "" {
+		merged.AgentVersion = incoming.AgentVersion
+	}
+	if incoming.OSTemplate != "" {
+		merged.OSTemplate = incoming.OSTemplate
+	}
+	if incoming.HasDocker {
+		merged.HasDocker = true
+	}
+	if incoming.DockerCheckedAt != nil {
+		merged.DockerCheckedAt = cloneTimePtr(incoming.DockerCheckedAt)
+	}
+	if incoming.TemperatureDetails != nil {
+		merged.TemperatureDetails = cloneTemperature(incoming.TemperatureDetails)
+	}
+	if incoming.TemperatureMonitoringEnabled != nil {
+		merged.TemperatureMonitoringEnabled = cloneBoolPtr(incoming.TemperatureMonitoringEnabled)
+	}
+	if incoming.SensorSetupOutdated != nil {
+		merged.SensorSetupOutdated = cloneBoolPtr(incoming.SensorSetupOutdated)
+	}
 	if incoming.SwapUsed != 0 {
 		merged.SwapUsed = incoming.SwapUsed
 	}
@@ -5431,6 +5904,7 @@ func (rr *ResourceRegistry) applyDeferredManualLinks(thresholds map[DataSource]t
 	rr.refreshProxmoxSensorSetupLocked()
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 }
 
 func (rr *ResourceRegistry) applyManualLinks(thresholds map[DataSource]time.Duration) {
@@ -5619,19 +6093,31 @@ func (rr *ResourceRegistry) setSourceParent(resource *Resource, source DataSourc
 	if resource == nil {
 		return
 	}
-	if resource.parentBySource == nil {
-		resource.parentBySource = make(map[DataSource]string)
-	}
 	if parentID == nil {
-		delete(resource.parentBySource, source)
+		if resource.parentBySource != nil {
+			delete(resource.parentBySource, source)
+		}
 		return
 	}
 	canonicalParentID := CanonicalResourceID(strings.TrimSpace(*parentID))
 	if canonicalParentID == "" {
-		delete(resource.parentBySource, source)
+		if resource.parentBySource != nil {
+			delete(resource.parentBySource, source)
+		}
+		return
+	}
+	if resource.parentBySource == nil {
+		resource.parentBySource = map[DataSource]string{source: canonicalParentID}
 		return
 	}
 	resource.parentBySource[source] = canonicalParentID
+}
+
+func reuseOrAllocParentID(existing *string, id string) *string {
+	if existing != nil && *existing == id {
+		return existing
+	}
+	return &id
 }
 
 func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string {
@@ -5644,7 +6130,7 @@ func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string
 			canonicalParentID := CanonicalResourceID(strings.TrimSpace(*resource.ParentID))
 			if canonicalParentID != "" {
 				if _, ok := rr.resources[canonicalParentID]; ok {
-					return &canonicalParentID
+					return reuseOrAllocParentID(resource.ParentID, canonicalParentID)
 				}
 			}
 		}
@@ -5670,13 +6156,18 @@ func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string
 	if bestParentID == "" {
 		return rr.resolveDerivedParentIDLocked(resource)
 	}
-	if derivedParentID := rr.resolveDerivedParentIDLocked(resource); derivedParentID != nil {
-		derivedID := CanonicalResourceID(strings.TrimSpace(*derivedParentID))
-		if rr.shouldPreferDerivedProxmoxParentLocked(resource, bestParentID, derivedID) {
-			return &derivedID
+	if resource.Proxmox != nil {
+		bestParent := rr.resources[bestParentID]
+		if bestParent == nil || proxmoxNodeParentAgentScore(bestParent) < 1500 {
+			if derivedParentID := rr.resolveDerivedParentIDStringLocked(resource); derivedParentID != "" {
+				derivedID := CanonicalResourceID(strings.TrimSpace(derivedParentID))
+				if rr.shouldPreferDerivedProxmoxParentLocked(resource, bestParentID, derivedID) {
+					return reuseOrAllocParentID(resource.ParentID, derivedID)
+				}
+			}
 		}
 	}
-	return &bestParentID
+	return reuseOrAllocParentID(resource.ParentID, bestParentID)
 }
 
 func (rr *ResourceRegistry) shouldPreferDerivedProxmoxParentLocked(resource *Resource, currentParentID, derivedParentID string) bool {
@@ -5707,8 +6198,16 @@ func (rr *ResourceRegistry) shouldPreferDerivedProxmoxParentLocked(resource *Res
 }
 
 func (rr *ResourceRegistry) resolveDerivedParentIDLocked(resource *Resource) *string {
-	if resource == nil || resource.Proxmox == nil {
+	parentID := rr.resolveDerivedParentIDStringLocked(resource)
+	if parentID == "" {
 		return nil
+	}
+	return reuseOrAllocParentID(resource.ParentID, parentID)
+}
+
+func (rr *ResourceRegistry) resolveDerivedParentIDStringLocked(resource *Resource) string {
+	if resource == nil || resource.Proxmox == nil {
+		return ""
 	}
 	guest := false
 	switch CanonicalResourceType(resource.Type) {
@@ -5716,26 +6215,73 @@ func (rr *ResourceRegistry) resolveDerivedParentIDLocked(resource *Resource) *st
 		guest = true
 	case ResourceTypeStorage, ResourceTypePhysicalDisk:
 	default:
-		return nil
+		return ""
 	}
 
-	parentID := rr.proxmoxNodeParentIDLocked(
+	return rr.proxmoxNodeParentIDLocked(
 		resource.Proxmox.Instance,
 		resource.Proxmox.ClusterName,
 		resource.Proxmox.NodeName,
 		resource.ID,
 		guest,
 	)
-	if parentID == "" {
-		return nil
-	}
-	return &parentID
 }
 
 func (rr *ResourceRegistry) proxmoxGuestNodeParentID(instance, clusterName, nodeName string) string {
 	rr.mu.RLock()
 	defer rr.mu.RUnlock()
 	return rr.proxmoxNodeParentIDLocked(instance, clusterName, nodeName, "", true)
+}
+
+func lookupProxmoxNodeParentSourceMapping(mapping map[string]string, prefix, nodeName string) string {
+	nodeName = strings.TrimSpace(nodeName)
+	if nodeName == "" || len(mapping) == 0 {
+		return ""
+	}
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" {
+		return mapping[nodeName]
+	}
+	// Stack-format "prefix-nodeName" for zero-alloc Go map lookup via string(buf).
+	needed := len(prefix) + 1 + len(nodeName)
+	if needed <= 256 {
+		var stack [256]byte
+		copy(stack[:], prefix)
+		stack[len(prefix)] = '-'
+		copy(stack[len(prefix)+1:], nodeName)
+		return mapping[string(stack[:needed])]
+	}
+	return mapping[prefix+"-"+nodeName]
+}
+
+func (rr *ResourceRegistry) considerProxmoxNodeParentSourceIDLocked(
+	mapping map[string]string,
+	prefix, nodeName, instance, excludeID string,
+	guest bool,
+	fallbackParentID *string,
+) (string, bool) {
+	rawParentID := lookupProxmoxNodeParentSourceMapping(mapping, prefix, nodeName)
+	if rawParentID == "" {
+		return "", false
+	}
+	parentID := CanonicalResourceID(rawParentID)
+	if parentID == "" || parentID == excludeID {
+		return "", false
+	}
+	parent := rr.resources[parentID]
+	if parent == nil || CanonicalResourceType(parent.Type) != ResourceTypeAgent {
+		return "", false
+	}
+	if guest && !proxmoxNodeOnConnection(instance, parent.Proxmox) {
+		return "", false
+	}
+	if proxmoxNodeParentAgentScore(parent) > 0 {
+		return parentID, true
+	}
+	if *fallbackParentID == "" {
+		*fallbackParentID = parentID
+	}
+	return "", false
 }
 
 // proxmoxNodeParentIDLocked finds the node record a Proxmox child belongs
@@ -5755,25 +6301,26 @@ func (rr *ResourceRegistry) proxmoxNodeParentIDLocked(instance, clusterName, nod
 		return ""
 	}
 
+	instanceTrimmed := strings.TrimSpace(instance)
+	clusterTrimmed := strings.TrimSpace(clusterName)
 	excludeID = CanonicalResourceID(strings.TrimSpace(excludeID))
 	fallbackParentID := ""
-	for _, sourceID := range proxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName) {
-		parentID := CanonicalResourceID(mapping[normalizeSourceID(sourceID)])
-		if parentID == "" || parentID == excludeID {
-			continue
+	checkedBare := instanceTrimmed == ""
+
+	if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, instanceTrimmed, nodeName, instance, excludeID, guest, &fallbackParentID); found {
+		return id
+	}
+	if clusterTrimmed != instanceTrimmed && (clusterTrimmed != "" || !checkedBare) {
+		if clusterTrimmed == "" {
+			checkedBare = true
 		}
-		parent := rr.resources[parentID]
-		if parent == nil || CanonicalResourceType(parent.Type) != ResourceTypeAgent {
-			continue
+		if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, clusterTrimmed, nodeName, instance, excludeID, guest, &fallbackParentID); found {
+			return id
 		}
-		if guest && !proxmoxNodeOnConnection(instance, parent.Proxmox) {
-			continue
-		}
-		if proxmoxNodeParentAgentScore(parent) > 0 {
-			return parentID
-		}
-		if fallbackParentID == "" {
-			fallbackParentID = parentID
+	}
+	if !checkedBare {
+		if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, "", nodeName, instance, excludeID, guest, &fallbackParentID); found {
+			return id
 		}
 	}
 	if parentID := rr.proxmoxNodeParentIDFromResourcesLocked(instance, clusterName, nodeName, excludeID, guest); parentID != "" {
@@ -5792,33 +6339,6 @@ func proxmoxNodeOnConnection(instance string, node *ProxmoxData) bool {
 		return true
 	}
 	return node != nil && strings.EqualFold(strings.TrimSpace(node.Instance), instance)
-}
-
-func proxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName string) []string {
-	nodeName = strings.TrimSpace(nodeName)
-	if nodeName == "" {
-		return nil
-	}
-
-	candidates := []string{
-		proxmoxNodeSourceID(strings.TrimSpace(instance), nodeName),
-		proxmoxNodeSourceID(strings.TrimSpace(clusterName), nodeName),
-		nodeName,
-	}
-	out := make([]string, 0, len(candidates))
-	seen := make(map[string]struct{}, len(candidates))
-	for _, candidate := range candidates {
-		candidate = normalizeSourceID(candidate)
-		if candidate == "" {
-			continue
-		}
-		if _, ok := seen[candidate]; ok {
-			continue
-		}
-		seen[candidate] = struct{}{}
-		out = append(out, candidate)
-	}
-	return out
 }
 
 func (rr *ResourceRegistry) proxmoxNodeParentIDFromResourcesLocked(instance, clusterName, nodeName, excludeID string, guest bool) string {
@@ -6520,17 +7040,47 @@ func (rr *ResourceRegistry) sourceSpecificID(resourceType ResourceType, source D
 	return SourceSpecificID(resourceType, source, sourceID)
 }
 
+func formatHashID(resourceType ResourceType, sum [sha256.Size]byte) string {
+	rt := string(CanonicalResourceType(resourceType))
+	const hexLen = 16
+	needed := len(rt) + 1 + hexLen
+	if needed <= 64 {
+		var buf [64]byte
+		n := copy(buf[:], rt)
+		buf[n] = '-'
+		hex.Encode(buf[n+1:n+1+hexLen], sum[:8])
+		return string(buf[:needed])
+	}
+	var b strings.Builder
+	b.Grow(needed)
+	b.WriteString(rt)
+	b.WriteByte('-')
+	var hexBuf [hexLen]byte
+	hex.Encode(hexBuf[:], sum[:8])
+	b.Write(hexBuf[:])
+	return b.String()
+}
+
 func buildHashID(resourceType ResourceType, stable string) string {
 	resourceType = CanonicalResourceType(resourceType)
-	hash := sha256.Sum256([]byte(stable))
-	return fmt.Sprintf("%s-%s", resourceType, hex.EncodeToString(hash[:8]))
+	var sum [sha256.Size]byte
+	if len(stable) <= 256 {
+		var buf [256]byte
+		n := copy(buf[:], stable)
+		sum = sha256.Sum256(buf[:n])
+	} else {
+		h := sha256.New()
+		h.Write([]byte(stable))
+		copy(sum[:], h.Sum(nil))
+	}
+	return formatHashID(resourceType, sum)
 }
 
 func proxmoxNodeSourceID(instance, nodeName string) string {
 	if instance == "" {
 		return nodeName
 	}
-	return fmt.Sprintf("%s-%s", instance, nodeName)
+	return instance + "-" + nodeName
 }
 
 func proxmoxVMSourceID(vm models.VM) string {
@@ -7215,8 +7765,56 @@ func populateRateObservedAt(metrics *ResourceMetrics, status map[DataSource]Sour
 	metrics.DiskWriteObservedAt = observedAtPtr(rateObservationInstant(metrics.DiskWrite, status, fallbackLastSeen))
 }
 
+type stampedRateMetricsBlock struct {
+	metrics     ResourceMetrics
+	netIn       MetricValue
+	netOut      MetricValue
+	diskRead    MetricValue
+	diskWrite   MetricValue
+	netInAt     time.Time
+	netOutAt    time.Time
+	diskReadAt  time.Time
+	diskWriteAt time.Time
+}
+
+func stampInitialRateSlot(
+	in *MetricValue,
+	persisted *time.Time,
+	source DataSource,
+	observedAt time.Time,
+	status map[DataSource]SourceStatus,
+	dstMetric *MetricValue,
+	dstAt *time.Time,
+) (*MetricValue, *time.Time) {
+	if in == nil {
+		return nil, nil
+	}
+	*dstMetric = *in
+	if dstMetric.ObservedAt.IsZero() && persisted != nil && !persisted.IsZero() {
+		dstMetric.ObservedAt = persisted.UTC()
+	}
+	if dstMetric.Source == "" {
+		dstMetric.Source = source
+	}
+	if dstMetric.ObservedAt.IsZero() && !observedAt.IsZero() {
+		dstMetric.ObservedAt = observedAt.UTC()
+	}
+	inst := rateObservationInstant(dstMetric, status, observedAt)
+	if inst.IsZero() {
+		return dstMetric, nil
+	}
+	*dstAt = inst.UTC()
+	return dstMetric, dstAt
+}
+
 func stampInitialRateObservations(resource *Resource, source DataSource) {
 	if resource == nil || resource.Metrics == nil {
+		return
+	}
+	src := resource.Metrics
+	if src.NetIn == nil && src.NetOut == nil && src.DiskRead == nil && src.DiskWrite == nil &&
+		src.NetInObservedAt == nil && src.NetOutObservedAt == nil &&
+		src.DiskReadObservedAt == nil && src.DiskWriteObservedAt == nil {
 		return
 	}
 	observedAt := resource.LastSeen
@@ -7225,14 +7823,21 @@ func stampInitialRateObservations(resource *Resource, source DataSource) {
 			observedAt = st.LastSeen
 		}
 	}
-	m := *resource.Metrics
-	hydrateRateMetricObservations(&m)
-	m.NetIn = stampRateMetricObservation(m.NetIn, source, observedAt)
-	m.NetOut = stampRateMetricObservation(m.NetOut, source, observedAt)
-	m.DiskRead = stampRateMetricObservation(m.DiskRead, source, observedAt)
-	m.DiskWrite = stampRateMetricObservation(m.DiskWrite, source, observedAt)
-	populateRateObservedAt(&m, resource.SourceStatus, observedAt)
-	resource.Metrics = &m
+	block := new(stampedRateMetricsBlock)
+	block.metrics = *src
+	block.metrics.NetIn, block.metrics.NetInObservedAt = stampInitialRateSlot(
+		src.NetIn, src.NetInObservedAt, source, observedAt, resource.SourceStatus, &block.netIn, &block.netInAt,
+	)
+	block.metrics.NetOut, block.metrics.NetOutObservedAt = stampInitialRateSlot(
+		src.NetOut, src.NetOutObservedAt, source, observedAt, resource.SourceStatus, &block.netOut, &block.netOutAt,
+	)
+	block.metrics.DiskRead, block.metrics.DiskReadObservedAt = stampInitialRateSlot(
+		src.DiskRead, src.DiskReadObservedAt, source, observedAt, resource.SourceStatus, &block.diskRead, &block.diskReadAt,
+	)
+	block.metrics.DiskWrite, block.metrics.DiskWriteObservedAt = stampInitialRateSlot(
+		src.DiskWrite, src.DiskWriteObservedAt, source, observedAt, resource.SourceStatus, &block.diskWrite, &block.diskWriteAt,
+	)
+	resource.Metrics = &block.metrics
 }
 
 func mergeMetrics(
@@ -7557,16 +8162,60 @@ func (rr *ResourceRegistry) exclusionNamesLocked(id string) bool {
 	return named
 }
 
+func sortResourcePtrsByName(resources []*Resource) {
+	if len(resources) < 2 {
+		return
+	}
+	keys := make([]resourceNameSortKey, len(resources))
+	for i, r := range resources {
+		if r != nil {
+			keys[i] = resourceNameSortKey{canonicalResourceNameKey(r.Name), r.Type, r.ID}
+		}
+	}
+	sort.Stable(resourcePtrNameSort{resources, keys})
+}
+
 // Stable ordering helper for deterministic output.
 func sortResourcesByName(resources []Resource) {
 	if len(resources) < 2 {
 		return
 	}
 	keys := make([]resourceNameSortKey, len(resources))
+	order := make([]int, len(resources))
 	for i := range resources {
+		order[i] = i
 		keys[i] = resourceNameSortKey{canonicalResourceNameKey(resources[i].Name), resources[i].Type, resources[i].ID}
 	}
-	sort.Stable(resourceNameSort{resources, keys})
+	sort.Stable(resourceIndexNameSort{order, keys})
+	alreadyOrdered := true
+	for i, idx := range order {
+		if i != idx {
+			alreadyOrdered = false
+			break
+		}
+	}
+	if alreadyOrdered {
+		return
+	}
+	// Permute in place along disjoint cycles of order to avoid a second full-slice allocation.
+	for i := range order {
+		if order[i] < 0 || order[i] == i {
+			order[i] = -1
+			continue
+		}
+		tmp := resources[i]
+		curr := i
+		for {
+			next := order[curr]
+			order[curr] = -1
+			if next == i {
+				resources[curr] = tmp
+				break
+			}
+			resources[curr] = resources[next]
+			curr = next
+		}
+	}
 }
 
 type namedResourceView interface {

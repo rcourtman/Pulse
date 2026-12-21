@@ -14,6 +14,7 @@ import (
 )
 
 func TestPersistence_AIFindings(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -59,6 +60,7 @@ func TestPersistence_AIFindings(t *testing.T) {
 }
 
 func TestAIFindingRecordJSONCanonicalOutput(t *testing.T) {
+	t.Parallel()
 	record := AIFindingRecord{
 		ID:              "finding-1",
 		Description:     "analysis",
@@ -96,6 +98,7 @@ func TestAIFindingRecordJSONCanonicalOutput(t *testing.T) {
 }
 
 func TestPersistence_AIUsageHistory(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -166,6 +169,7 @@ func TestPersistence_AIConfig(t *testing.T) {
 }
 
 func TestPersistence_AIConfig_OllamaKeepAliveDefaultsAndExplicitServerDefault(t *testing.T) {
+	t.Parallel()
 	t.Run("missing field loads pulse default", func(t *testing.T) {
 		tempDir := t.TempDir()
 		p := NewConfigPersistence(tempDir)
@@ -199,6 +203,7 @@ func TestPersistence_AIConfig_OllamaKeepAliveDefaultsAndExplicitServerDefault(t 
 }
 
 func TestPersistence_HasAIConfig(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -218,6 +223,7 @@ func TestPersistence_HasAIConfig(t *testing.T) {
 }
 
 func TestPersistence_AIConfig_MigratesSuggestControlLevel(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -243,6 +249,7 @@ func TestPersistence_AIConfig_MigratesSuggestControlLevel(t *testing.T) {
 }
 
 func TestPersistence_AIConfig_MigratesLegacyProviderAndAPIKey(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -286,6 +293,7 @@ func TestPersistence_AIConfig_MigratesLegacyProviderAndAPIKey(t *testing.T) {
 }
 
 func TestPersistence_AIConfig_MigratesLegacyPatrolEventTriggerToggle(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -310,6 +318,7 @@ func TestPersistence_AIConfig_MigratesLegacyPatrolEventTriggerToggle(t *testing.
 }
 
 func TestPersistence_AIConfig_NormalizesGranularPatrolTriggerSettingsOnSave(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -326,6 +335,7 @@ func TestPersistence_AIConfig_NormalizesGranularPatrolTriggerSettingsOnSave(t *t
 }
 
 func TestPersistence_PatrolRunHistory(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
 import { KubernetesAlertsTable } from '../KubernetesAlertsTable';
@@ -199,5 +199,103 @@ describe('KubernetesAlertsTable', () => {
         screen.queryByTestId('kubernetes-alert-stale-readings-notice'),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('distinguishes failure, degraded collection and silence without blaming a fresh source', async () => {
+    const now = Date.now();
+    const lastSeen = new Date(now - 25 * 60_000).toISOString();
+    const health = {
+      verdict: 'stale' as const,
+      reasons: [{ code: 'telemetry_stale', detail: '7h' }],
+    };
+    const incidents = buildKubernetesIncidentRows(
+      (
+        [
+          ['failed-pod', { kubernetes: { status: 'unauthorized', error: 'Forbidden', lastSeen } }],
+          ['degraded-pod', { kubernetes: { status: 'warning' }, agent: { status: 'stale' } }],
+          ['silent-pod', { kubernetes: { status: 'stale', lastSeen } }],
+          ['fresh-pod', { kubernetes: { status: 'online' }, agent: { status: 'stale' } }],
+          ['agent-only-pod', { agent: { status: 'stale' } }],
+        ] as const
+      ).map(([id, sourceStatus]) =>
+        makeResource({
+          id,
+          sourceStatus,
+          ...(id === 'silent-pod' ? {} : { health }),
+          incidents: [
+            { code: 'k8s_pod_crashloop', severity: 'critical', summary: 'CrashLoopBackOff' },
+          ],
+        }),
+      ),
+    );
+    renderInRouter(() => (
+      <KubernetesAlertsTable
+        incidents={incidents}
+        emptyIcon={<span />}
+        emptyTitle="No K8s alerts"
+        emptyDescription="Active alerts appear here."
+        showToolbar={false}
+      />
+    ));
+
+    const row = (id: string) => screen.getByText(id).closest('tr')!;
+    const cue = (id: string) => row(id).querySelector('[data-platform-alert-stale]');
+    expect(cue('failed-pod')).toHaveTextContent('Collection error · 25m');
+    expect(cue('degraded-pod')).toHaveTextContent(/^Collection degraded$/);
+    expect(cue('silent-pod')).toHaveTextContent('Stale data · 25m');
+    expect(cue('fresh-pod')).toBeNull();
+    expect(cue('agent-only-pod')).toBeNull();
+    expect(within(row('failed-pod')).getByTitle('Critical')).toHaveClass('bg-red-500');
+
+    await fireEvent.click(
+      within(row('failed-pod')).getByRole('button', { name: /Expand details/ }),
+    );
+    const notice = screen.getByTestId('kubernetes-alert-stale-readings-notice');
+    expect(notice).toHaveTextContent('Kubernetes collection error');
+    expect(notice).toHaveTextContent('Last error: Forbidden.');
+    expect(notice).toHaveTextContent('Last Kubernetes report: 25m ago.');
+    expect(notice).not.toHaveTextContent('7h');
+  });
+
+  it('ticks Kubernetes alert stale cues and open drawer notices live from sourceStatus.kubernetes.lastSeen', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const stalePod = makeResource({
+        id: 'pod-live-alert',
+        type: 'pod',
+        name: 'payments-live-abc',
+        kubernetes: { clusterName: 'prod-eu', namespace: 'services' },
+        sourceStatus: {
+          kubernetes: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'k8s_pod_crashloop', severity: 'critical', summary: 'CrashLoopBackOff' },
+        ],
+      });
+
+      renderInRouter(() => (
+        <KubernetesAlertsTable
+          incidents={buildKubernetesIncidentRows([stalePod])}
+          emptyIcon={<span />}
+          emptyTitle="No K8s alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const row = screen.getByText('CrashLoopBackOff').closest('tr')!;
+      expect(within(row).getByText('Stale data · 25m')).toBeInTheDocument();
+      await fireEvent.click(row);
+      const notice = screen.getByTestId('kubernetes-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Kubernetes report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(row).getByText('Stale data · 26m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('No Kubernetes report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

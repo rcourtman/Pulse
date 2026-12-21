@@ -4,10 +4,6 @@ import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
 import { notificationStore } from '@/stores/notifications';
 import { logger } from '@/utils/logger';
 import type { APIContextOptions } from '@/utils/apiClient';
-import {
-  getAlertDestinationsDeliveryDismissConfirmation,
-  getAlertDestinationsDeliveryRetryConfirmation,
-} from '@/utils/alertDestinationsPresentation';
 
 // Delivery health is the only evidence a user has that configured destinations
 // are actually reaching them. It is shared rather than owned by the
@@ -121,7 +117,7 @@ export function useNotificationDeliveryHealth(options?: {
     if (!isCurrentReader()) return;
     const queue = deliveryHealth()?.queue;
     const count = (queue?.failed ?? 0) + (queue?.deadLetter ?? 0);
-    if (count <= 0 || !confirm(getAlertDestinationsDeliveryRetryConfirmation(count))) {
+    if (count <= 0) {
       return;
     }
     const action = ++latestAction;
@@ -149,7 +145,7 @@ export function useNotificationDeliveryHealth(options?: {
     if (!isCurrentReader()) return;
     const queue = deliveryHealth()?.queue;
     const count = (queue?.failed ?? 0) + (queue?.deadLetter ?? 0);
-    if (count <= 0 || !confirm(getAlertDestinationsDeliveryDismissConfirmation(count))) {
+    if (count <= 0) {
       return;
     }
     const action = ++latestAction;

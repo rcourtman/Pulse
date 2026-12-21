@@ -7,6 +7,7 @@ import (
 )
 
 func TestRedactAuditText_StripsCommonSecretShapes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		input       string
@@ -70,6 +71,7 @@ func TestRedactAuditText_StripsCommonSecretShapes(t *testing.T) {
 }
 
 func TestRedactAuditText_LeavesPublicURLsAlone(t *testing.T) {
+	t.Parallel()
 	// Operators legitimately reference runbooks, ticket links, and
 	// GitHub issues in audit reasons. The redactor must NOT strip
 	// arbitrary URLs — only URLs with embedded credentials.
@@ -81,12 +83,14 @@ func TestRedactAuditText_LeavesPublicURLsAlone(t *testing.T) {
 }
 
 func TestRedactAuditText_EmptyStringPassesThrough(t *testing.T) {
+	t.Parallel()
 	if got := RedactAuditText(""); got != "" {
 		t.Fatalf("expected empty string passthrough, got %q", got)
 	}
 }
 
 func TestRedactAuditRecord_ScrubsRequestAndResultStringFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	record := ActionAuditRecord{
 		ID:        "act-1",
@@ -183,6 +187,7 @@ func TestRedactAuditRecord_ScrubsRequestAndResultStringFields(t *testing.T) {
 }
 
 func TestRedactAuditRecord_RedactsVerificationDetailsButPreservesStatusSemantics(t *testing.T) {
+	t.Parallel()
 	ranAt := time.Date(2026, 5, 6, 12, 30, 0, 0, time.UTC)
 	record := ActionAuditRecord{
 		ID:        "act-detail-redaction",
@@ -245,6 +250,7 @@ func TestRedactAuditRecord_RedactsVerificationDetailsButPreservesStatusSemantics
 }
 
 func TestRedactAuditRecord_PreservesUnrunVerificationNormalization(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	record := ActionAuditRecord{
 		ID:        "act-unrun",

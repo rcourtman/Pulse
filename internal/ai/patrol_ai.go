@@ -34,13 +34,14 @@ import (
 
 // AIAnalysisResult contains the results of an AI analysis
 type AIAnalysisResult struct {
-	Response         string     // The AI's raw response text
-	Findings         []*Finding // Parsed findings from the response
-	RejectedFindings int        // Findings rejected by threshold validation
-	TriageFlags      int        // Number of deterministic triage flags
-	TriageSkippedLLM bool       // Legacy: true for older records where quiet triage skipped LLM
-	InputTokens      int
-	OutputTokens     int
+	filesystemObservation string
+	Response              string     // The AI's raw response text
+	Findings              []*Finding // Parsed findings from the response
+	RejectedFindings      int        // Findings rejected by threshold validation
+	TriageFlags           int        // Number of deterministic triage flags
+	TriageSkippedLLM      bool       // Legacy: true for older records where quiet triage skipped LLM
+	InputTokens           int
+	OutputTokens          int
 	// Prompt-cache buckets, disjoint from InputTokens (providers.ChatResponse).
 	CacheCreationInputTokens int
 	CacheReadInputTokens     int
@@ -248,7 +249,11 @@ func patrolRunAIAnalysisForRecord(result *AIAnalysisResult, ctx patrolRunAnalysi
 		return ""
 	}
 
-	response = replacePatrolSummarySection(response, "Infrastructure Status", renderPatrolRecordStatusLine(ctx))
+	statusLine := renderPatrolRecordStatusLine(ctx)
+	if result.filesystemObservation != "" {
+		statusLine += " " + result.filesystemObservation
+	}
+	response = replacePatrolSummarySection(response, "Infrastructure Status", statusLine)
 	response = replacePatrolSummarySection(response, "Actions Taken", renderPatrolAcceptedActions(result, ctx))
 	return response
 }
@@ -305,6 +310,8 @@ func renderPatrolAcceptedActions(result *AIAnalysisResult, ctx patrolRunAnalysis
 			return alertLine
 		case ctx.FiringAlert != "":
 			return fmt.Sprintf("- No findings reported. The %s is still active.", ctx.FiringAlert)
+		case result != nil && result.filesystemObservation != "":
+			return "- No finding recorded for the high filesystem usage."
 		}
 		return "- No findings reported — all clear."
 	}
@@ -852,6 +859,7 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 			SeededFindingIDs:         seededFindingIDs,
 			QueriedFindingIDs:        adapter.getQueriedFindingIDs(),
 			Forecasts:                triageResult.Intel.forecasts,
+			filesystemObservation:    patrolFilesystemObservation(triageResult.hostFilesystems),
 		}
 	}
 
@@ -1200,10 +1208,12 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 	sections := []seedSection{
 		// P0 — always include.
 		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage)},
+		{priority: 0, name: "filesystem_observation", content: patrolFilesystemObservationBriefing(triage.hostFilesystems)},
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
 		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, seedSet, cfg, now)},
 		{priority: 0, name: "scope", content: buildScopeSection(scope, sortedScopedIDs(seedSet))},
+		{priority: 2, name: "host_filesystems", content: patrolFilesystemSeed(triage.hostFilesystems)},
 		{priority: 1, name: "guest_memory_evidence", content: patrolGuestMemoryEvidenceSection(snap, p.buildScopedSetForRuntime(scope, snap), cfg)},
 
 		// P2 — triage already preserves the flagged set, so these sections can
@@ -3265,85 +3275,6 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 	sb.WriteString("\n")
 
 	return sb.String()
-}
-
-func (p *PatrolService) seedPMGSnapshotStringState(snap patrolRuntimeState, scopedSet map[string]bool, cfg PatrolConfig, isQuiet bool) string {
-	var sb strings.Builder
-	p.seedPMGSnapshotState(&sb, snap, scopedSet, cfg, isQuiet)
-	return sb.String()
-}
-
-// seedPMGSnapshot adds Proxmox Mail Gateway status to the seed context
-func (p *PatrolService) seedPMGSnapshotState(sb *strings.Builder, snap patrolRuntimeState, scopedSet map[string]bool, cfg PatrolConfig, isQuiet bool) {
-	if !cfg.AnalyzePMG {
-		return
-	}
-
-	rs := snap.readState
-
-	if rs == nil {
-		return
-	}
-
-	pmgViews := rs.PMGInstances()
-	if len(pmgViews) == 0 {
-		return
-	}
-
-	var scopedPMG []*unifiedresources.PMGInstanceView
-	for _, pmgv := range pmgViews {
-		if seedIsInScope(scopedSet, pmgv.ID()) {
-			scopedPMG = append(scopedPMG, pmgv)
-		}
-	}
-	if len(scopedPMG) == 0 {
-		return
-	}
-
-	if isQuiet && scopedSet == nil {
-		allHealthy := true
-		for _, pmgv := range scopedPMG {
-			if string(pmgv.Status()) != "online" {
-				allHealthy = false
-				break
-			}
-			if stats := pmgv.MailStats(); stats != nil && stats.AverageProcessTimeMs > 5000 {
-				allHealthy = false
-				break
-			}
-		}
-		if allHealthy {
-			sb.WriteString(fmt.Sprintf("# PMG: %d gateways, all healthy and processing mail normally.\n\n", len(scopedPMG)))
-			return
-		}
-	}
-
-	sb.WriteString("# Proxmox Mail Gateway (PMG)\n")
-	sb.WriteString("| Instance | Status | Version | In/Out | Spam/Virus | Avg Time | Queue (Active/Deferred/Hold) |\n")
-	sb.WriteString("|----------|--------|---------|--------|------------|----------|------------------------------|\n")
-
-	for _, pmgv := range scopedPMG {
-		version := strings.TrimSpace(pmgv.Version())
-		if version == "" {
-			version = "—"
-		}
-
-		traffic := "—"
-		spamVirus := "—"
-		avgTime := "—"
-
-		if stats := pmgv.MailStats(); stats != nil {
-			traffic = fmt.Sprintf("%.0f/%.0f", stats.CountIn, stats.CountOut)
-			spamVirus = fmt.Sprintf("%.0f/%.0f", stats.SpamIn+stats.SpamOut, stats.VirusIn+stats.VirusOut)
-			avgTime = fmt.Sprintf("%.0fms", stats.AverageProcessTimeMs)
-		}
-
-		queueStr := fmt.Sprintf("%d/%d/%d", pmgv.QueueActive(), pmgv.QueueDeferred(), pmgv.QueueHold())
-
-		sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s |\n",
-			pmgv.Name(), string(pmgv.Status()), version, traffic, spamVirus, avgTime, queueStr))
-	}
-	sb.WriteString("\n")
 }
 
 // patrolGuestBackupKey names a guest by what a backup record reports about it. A

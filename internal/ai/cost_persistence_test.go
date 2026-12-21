@@ -11,6 +11,7 @@ import (
 )
 
 func TestNewCostPersistenceAdapter(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 
@@ -24,6 +25,7 @@ func TestNewCostPersistenceAdapter(t *testing.T) {
 }
 
 func TestCostPersistenceAdapter_SaveAndLoad(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewCostPersistenceAdapter(persistence)
@@ -93,6 +95,7 @@ func TestCostPersistenceAdapter_SaveAndLoad(t *testing.T) {
 }
 
 func TestCostPersistenceAdapter_LoadEmpty(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewCostPersistenceAdapter(persistence)
@@ -108,6 +111,7 @@ func TestCostPersistenceAdapter_LoadEmpty(t *testing.T) {
 }
 
 func TestCostPersistenceAdapter_SaveEmpty(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewCostPersistenceAdapter(persistence)
@@ -120,6 +124,7 @@ func TestCostPersistenceAdapter_SaveEmpty(t *testing.T) {
 }
 
 func TestCostPersistenceAdapter_LoadError(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewCostPersistenceAdapter(persistence)
@@ -135,6 +140,7 @@ func TestCostPersistenceAdapter_LoadError(t *testing.T) {
 }
 
 func TestCostPersistenceAdapter_NilConfigFailsClosed(t *testing.T) {
+	t.Parallel()
 	adapter := NewCostPersistenceAdapter(nil)
 
 	if err := adapter.SaveUsageHistory([]cost.UsageEvent{}); err == nil {
@@ -151,6 +157,7 @@ func TestCostPersistenceAdapter_NilConfigFailsClosed(t *testing.T) {
 }
 
 func TestCostPersistenceAdapterRoundTripsPromptCacheBuckets(t *testing.T) {
+	t.Parallel()
 	adapter := NewCostPersistenceAdapter(config.NewConfigPersistence(t.TempDir()))
 	saved := []cost.UsageEvent{{
 		Timestamp:                time.Now(),

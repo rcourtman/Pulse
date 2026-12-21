@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCustomSensorRows,
+  buildNativeSensorChipGroups,
   buildTemperatureRows,
   HOST_AGENT_STOPPED_REPORTING_REASON,
   formatInteger,
@@ -316,6 +317,330 @@ describe('resourceDetailMappers', () => {
         },
       ]);
     });
+
+    it('omits redundant flat lm-sensors maps when sensors.native is present while keeping GPU, power, and SMART rows', () => {
+      const rows = buildTemperatureRows({
+        temperatureCelsius: {
+          cpu_package: 54,
+          gpu_nvidia_0: 63,
+          gpu_nvidia_1: 58,
+        },
+        additional: {
+          spd5118_temp1: 55.5,
+          r8169_0_300_temp1: 58,
+        },
+        fanRpm: {
+          chassis_fan: 1200,
+        },
+        powerWatts: {
+          cpu_package: 42.3,
+        },
+        gpu: [
+          {
+            id: '0',
+            name: 'NVIDIA RTX 4090',
+            temperatureCelsius: 63,
+            utilizationPercent: 25,
+          },
+        ],
+        smart: [
+          {
+            device: 'nvme0n1',
+            temperature: 41,
+            collection: { temperature: { state: 'available', source: 'smartctl' } },
+          },
+        ],
+        native: [
+          {
+            id: 'spd5118-i2c-0-50/temp1',
+            chip: 'spd5118-i2c-0-50',
+            channel: 'temp1',
+            label: 'temp1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 55.5,
+            status: 'ok',
+          },
+        ],
+      });
+
+      expect(rows).toEqual([
+        {
+          label: 'GPU 0',
+          value: 'NVIDIA RTX 4090 · 63°C · 25%',
+          valueTitle: 'NVIDIA RTX 4090 · 63°C · 25%',
+        },
+        {
+          label: 'Nvidia 1',
+          value: '58°C',
+          valueTitle: '58.0°C',
+        },
+        {
+          label: 'CPU Package Power',
+          value: '42.3 W',
+          valueTitle: 'CPU Package Power 42.3 W',
+        },
+        {
+          label: 'Disk nvme0n1',
+          value: '41°C',
+          valueTitle: '41.0°C',
+        },
+      ]);
+    });
+  });
+
+  describe('buildNativeSensorChipGroups', () => {
+    it('groups native sensors by exact chip, keeps duplicate chips separate, and disambiguates duplicate labels within a chip', () => {
+      const groups = buildNativeSensorChipGroups({
+        native: [
+          {
+            id: 'spd5118-i2c-0-51/temp1',
+            chip: 'spd5118-i2c-0-51',
+            adapter: 'SMBus PIIX4 adapter at 0b00',
+            channel: 'temp1',
+            label: 'temp1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 56.25,
+            status: 'ok',
+          },
+          {
+            id: 'spd5118-i2c-0-50/temp1',
+            chip: 'spd5118-i2c-0-50',
+            adapter: 'SMBus PIIX4 adapter at 0b00',
+            channel: 'temp1',
+            label: 'temp1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 55.5,
+            status: 'ok',
+          },
+          {
+            id: 'nvme-pci-0200/temp2',
+            chip: 'nvme-pci-0200',
+            adapter: 'PCI adapter',
+            channel: 'temp2',
+            label: 'Sensor 1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 44,
+            status: 'ok',
+          },
+          {
+            id: 'nvme-pci-0100/temp2',
+            chip: 'nvme-pci-0100',
+            adapter: 'PCI adapter',
+            channel: 'temp2',
+            label: 'Sensor 1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 39.5,
+            status: 'ok',
+          },
+          {
+            id: 'nct6798-isa-0290/fan2',
+            chip: 'nct6798-isa-0290',
+            adapter: 'ISA adapter',
+            channel: 'fan2',
+            label: 'Chassis Fan',
+            kind: 'fan',
+            unit: 'rpm',
+            value: 1450.4,
+            status: 'ok',
+          },
+          {
+            id: 'nct6798-isa-0290/temp10',
+            chip: 'nct6798-isa-0290',
+            channel: 'temp10',
+            label: 'Aux',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 41.2,
+            status: 'ok',
+          },
+          {
+            id: 'nct6798-isa-0290/temp2',
+            chip: 'nct6798-isa-0290',
+            channel: 'temp2',
+            label: 'Aux',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 37.0,
+            status: 'ok',
+          },
+          // Duplicate id should keep the first entry.
+          {
+            id: 'spd5118-i2c-0-50/temp1',
+            chip: 'spd5118-i2c-0-50',
+            channel: 'temp1',
+            label: 'temp1',
+            kind: 'temperature',
+            unit: 'celsius',
+            value: 99.9,
+            status: 'ok',
+          },
+        ],
+      });
+
+      expect(groups).toEqual([
+        {
+          chip: 'nct6798-isa-0290',
+          adapter: 'ISA adapter',
+          rows: [
+            {
+              id: 'nct6798-isa-0290/temp2',
+              label: 'Aux (temp2)',
+              value: '37.0°C',
+              valueTitle: 'nct6798-isa-0290/temp2 · 37.0°C · OK',
+              status: 'ok',
+            },
+            {
+              id: 'nct6798-isa-0290/temp10',
+              label: 'Aux (temp10)',
+              value: '41.2°C',
+              valueTitle: 'nct6798-isa-0290/temp10 · 41.2°C · OK',
+              status: 'ok',
+            },
+            {
+              id: 'nct6798-isa-0290/fan2',
+              label: 'Chassis Fan',
+              value: '1,450 RPM',
+              valueTitle: 'nct6798-isa-0290/fan2 · 1,450 RPM · OK',
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          chip: 'nvme-pci-0100',
+          adapter: 'PCI adapter',
+          rows: [
+            {
+              id: 'nvme-pci-0100/temp2',
+              label: 'Sensor 1',
+              value: '39.5°C',
+              valueTitle: 'nvme-pci-0100/temp2 · 39.5°C · OK',
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          chip: 'nvme-pci-0200',
+          adapter: 'PCI adapter',
+          rows: [
+            {
+              id: 'nvme-pci-0200/temp2',
+              label: 'Sensor 1',
+              value: '44.0°C',
+              valueTitle: 'nvme-pci-0200/temp2 · 44.0°C · OK',
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          chip: 'spd5118-i2c-0-50',
+          adapter: 'SMBus PIIX4 adapter at 0b00',
+          rows: [
+            {
+              id: 'spd5118-i2c-0-50/temp1',
+              label: 'temp1',
+              value: '55.5°C',
+              valueTitle: 'spd5118-i2c-0-50/temp1 · 55.5°C · OK',
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          chip: 'spd5118-i2c-0-51',
+          adapter: 'SMBus PIIX4 adapter at 0b00',
+          rows: [
+            {
+              id: 'spd5118-i2c-0-51/temp1',
+              label: 'temp1',
+              value: '56.3°C',
+              valueTitle: 'spd5118-i2c-0-51/temp1 · 56.3°C · OK',
+              status: 'ok',
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('marks invalid, unavailable, and silent-agent last-known native sensor readings explicitly', () => {
+      const groups = buildNativeSensorChipGroups(
+        {
+          native: [
+            {
+              id: 'applesmc-isa-0300/temp1',
+              chip: 'applesmc-isa-0300',
+              channel: 'temp1',
+              label: 'TA0P',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: -127,
+              status: 'invalid',
+            },
+            {
+              id: 'applesmc-isa-0300/temp2',
+              chip: 'applesmc-isa-0300',
+              channel: 'temp2',
+              label: 'TB0T',
+              kind: 'temperature',
+              unit: 'celsius',
+              status: 'ok',
+            },
+            {
+              id: 'r8169_0_300:00/temp1',
+              chip: 'r8169_0_300:00',
+              channel: 'temp1',
+              label: 'temp1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 58,
+              status: 'ok',
+            },
+          ],
+        },
+        { lastKnownReason: HOST_AGENT_STOPPED_REPORTING_REASON },
+      );
+
+      expect(groups).toEqual([
+        {
+          chip: 'applesmc-isa-0300',
+          rows: [
+            {
+              id: 'applesmc-isa-0300/temp1',
+              label: 'TA0P',
+              value: 'Invalid (last known)',
+              valueTitle:
+                'applesmc-isa-0300/temp1 · Invalid reading (-127.0°C) · Last known reading, not current: host agent stopped reporting',
+              status: 'invalid',
+            },
+            {
+              id: 'applesmc-isa-0300/temp2',
+              label: 'TB0T',
+              value: 'Unavailable (last known)',
+              valueTitle:
+                'applesmc-isa-0300/temp2 · Unavailable · Last known reading, not current: host agent stopped reporting',
+              status: 'ok',
+              unavailable: true,
+            },
+          ],
+        },
+        {
+          chip: 'r8169_0_300:00',
+          rows: [
+            {
+              id: 'r8169_0_300:00/temp1',
+              label: 'temp1',
+              value: '58.0°C (last known)',
+              valueTitle:
+                'r8169_0_300:00/temp1 · Last known reading, not current: host agent stopped reporting',
+              status: 'ok',
+            },
+          ],
+        },
+      ]);
+    });
   });
 
   describe('buildCustomSensorRows', () => {
@@ -441,6 +766,52 @@ describe('resourceDetailMappers', () => {
           label: 'Main server / Services / Checkout',
           value: 'Online',
           valueTitle: 'Online · OK',
+        },
+      ]);
+    });
+
+    it('qualifies custom metrics as last known when the host agent is stale or errored without duplicating per-metric stale labels', () => {
+      expect(
+        buildCustomSensorRows(
+          {
+            custom: [
+              {
+                id: 'ups_load',
+                name: 'Load',
+                group: 'UPS',
+                kind: 'number',
+                value: 24,
+                unit: '%',
+                status: 'ok',
+                observedAt: '2026-12-21T18:00:00Z',
+              },
+              {
+                id: 'ups_temp',
+                name: 'Temp',
+                group: 'UPS',
+                kind: 'number',
+                value: 31,
+                unit: '°C',
+                status: 'warning',
+                stale: true,
+                observedAt: '2026-12-21T18:00:00Z',
+              },
+            ],
+          },
+          { lastKnownReason: 'host agent stopped reporting' },
+        ),
+      ).toEqual([
+        {
+          label: 'UPS / Load',
+          value: '24% (last known)',
+          valueTitle:
+            '24% (last known) · OK · Last known reading, not current: host agent stopped reporting',
+        },
+        {
+          label: 'UPS / Temp',
+          value: '31°C (stale)',
+          valueTitle:
+            '31°C (stale) · Warning · Last known reading, not current: host agent stopped reporting',
         },
       ]);
     });

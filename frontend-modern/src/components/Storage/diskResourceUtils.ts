@@ -13,7 +13,7 @@ type DiskPlatformData = {
   };
 };
 
-export interface PhysicalDiskNodeIdentity {
+interface PhysicalDiskNodeIdentity {
   node: string;
   instance: string;
 }

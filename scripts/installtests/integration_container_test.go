@@ -8,12 +8,13 @@ import (
 )
 
 func TestIntegrationContainersUseGovernedImmutableBases(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("tests", "integration", "mock-github-server", "Dockerfile"))
 	if err != nil {
 		t.Fatalf("read mock GitHub Dockerfile: %v", err)
 	}
 	dockerfile := string(dockerfileBytes)
-	assertDigestPinnedDockerStage(t, dockerfile, `FROM golang:1.26.11-alpine@sha256:`, ` AS builder`)
+	assertDigestPinnedDockerStage(t, dockerfile, `FROM golang:1.26.12-alpine@sha256:`, ` AS builder`)
 	assertDigestPinnedDockerStage(t, dockerfile, `FROM alpine:3.24@sha256:`, ``)
 
 	composeBytes, err := os.ReadFile(repoFile("tests", "integration", "docker-compose.test.yml"))
@@ -39,6 +40,7 @@ func regexpDigestPinnedImage(image string, content string) bool {
 }
 
 func TestIntegrationContainerImagePinForms(t *testing.T) {
+	t.Parallel()
 	pin := "alpine:3.24@sha256:" + strings.Repeat("a", 64)
 	for _, tc := range []struct {
 		name  string

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "bf3db06997a00454c970ceced5445e88f2d59d62",
+  "verified_at": "2026-12-12T16:20:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "c9b2e450dafe2ed020ebe35c98d2070c5c72fdd6523cee9bf43577f01894f13d",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "285cf6a990719dc30186c6391a36d2257d5518208fb14128a16918f158c11c30"
+  },
+  "routes": [
+    "/alerts/notifications (delivery health card, full detail)",
+    "/alerts/overview (delivery health card, summary detail)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "pulse-worker-browser, Playwright 1.56.1, Chromium 141.0.7390.37, light theme, 390x844 with touch and mobile emulation. A Vite dev server renders the real AlertDeliveryHealthCard in full and summary detail with a degraded fixture: 18 failed, 52 retries stopped, 412 sent, 7-day causes rejected 31, authentication 14, connectivity 9, TLS 5, server error 4, configuration 3, rate limited 2, unclassified 2. /api/* is stubbed. Before = alertDestinationsPresentation.ts and AlertDeliveryHealthCard.tsx from 3eb3188553, swapped in by a load plugin (cmp-identical to git show); after = this content.",
+    "Full detail, before: the rejected, authentication, TLS and configuration hints each end with 'Pulse does not retry these on its own, and retrying without a fix gets the same answer.' (4 occurrences of 'same answer'). After: those four rows carry a 'Not retried' tag beside the count, connectivity, server error, rate limited and unclassified carry none, the hints end at their own advice, and one note below the list says 'Pulse stops retrying causes marked Not retried as soon as it recognises them, because sending the same thing again gets the same answer. Fix the cause before you retry.' (1 occurrence).",
+    "Breakdown height 403 -> 425 px at 1440 and 887 -> 873 px at 390; card 653 -> 675 and 1347 -> 1333. Tags sit beside the count at both widths without wrapping the label line.",
+    "Summary detail is unchanged: before and after PNGs are byte-identical at both widths (card 300 px at 1440, 476 px at 390).",
+    "No horizontal overflow and no page errors in any of the 8 views."
+  ],
+  "interactions": [
+    "Loaded each view at each width, read the breakdown rows, tags and note from the DOM, captured full-page and breakdown-clip screenshots before and after, and opened all 12 images."
+  ]
+}

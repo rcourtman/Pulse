@@ -38,12 +38,19 @@ type Manager struct {
 	mu                         sync.RWMutex
 	saveMu                     sync.Mutex
 	recoveryMirrorMu           sync.Mutex
+	activeRecoveryDirSyncMu    sync.Mutex
+	activeRecoveryDirDirtyGen  uint64
+	activeRecoverySyncedDir    string
+	activeRecoveryDirSync      func(string) error
 	activeRecoveryMu           sync.RWMutex
 	callbacks                  callbackBus
 	alertsDir                  string
 	config                     AlertConfig
 	activeAlerts               map[string]*Alert
-	activeAlertAlias           map[string]string
+	// Complete package generations must not interleave their reconciliation.
+	packageSyncMu    sync.Mutex
+	packageChecks    map[string]packageCheck // protected by mu, never persisted
+	activeAlertAlias map[string]string
 	// activeRecoveryState is a lock-independent projection of activeAlerts.
 	// Lifecycle emission can run while m.mu is held, so durable-store failure
 	// recovery must never reacquire m.mu to produce the JSON recovery mirror.
@@ -169,6 +176,7 @@ type hostTracker struct {
 	hostDiskTempPendingContexts map[string]hostDiskTempContext     // Only live pending temperature runs; config saves need link/type identity
 	hostNativeSensorPendingCtx  map[string]hostNativeSensorContext // Only live pending native sensor runs; config saves need the host's link identity
 	hostSMARTRiskAbsences       map[string]int                     // Consecutive non-empty reports omitting a SMART risk resource
+	hostRAIDAbsences            map[string]int                     // Consecutive complete RAID inventories omitting an alerting array
 	hostDiskTempAbsences        map[string]int                     // Track consecutive SMART reports missing a disk that holds temperature alert state
 	// SMART counter snapshots let alert evaluation distinguish historical
 	// counters from new disk errors. They are keyed by the canonical disk

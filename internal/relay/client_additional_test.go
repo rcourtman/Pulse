@@ -9,6 +9,7 @@ import (
 )
 
 func TestDefaultConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig()
 	if cfg == nil {
 		t.Fatal("DefaultConfig() returned nil")
@@ -22,6 +23,7 @@ func TestDefaultConfig(t *testing.T) {
 }
 
 func TestClientClose(t *testing.T) {
+	t.Parallel()
 	t.Run("returns when done is closed", func(t *testing.T) {
 		c := &Client{done: make(chan struct{})}
 		close(c.done)
@@ -47,6 +49,7 @@ func TestClientClose(t *testing.T) {
 }
 
 func TestLicenseErrorFormattingAndDetection(t *testing.T) {
+	t.Parallel()
 	err := &licenseError{code: ErrCodeLicenseExpired, message: "expired"}
 	if got, want := err.Error(), "license error (LICENSE_EXPIRED): expired"; got != want {
 		t.Errorf("Error(): got %q, want %q", got, want)
@@ -60,6 +63,7 @@ func TestLicenseErrorFormattingAndDetection(t *testing.T) {
 }
 
 func TestQueueFrame(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("queues frame when capacity is available", func(t *testing.T) {
@@ -94,6 +98,7 @@ func TestQueueFrame(t *testing.T) {
 }
 
 func TestClientSendPushNotificationChannelFull(t *testing.T) {
+	t.Parallel()
 	ch := make(chan []byte, 1)
 	ch <- []byte("occupied")
 

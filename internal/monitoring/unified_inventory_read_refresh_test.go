@@ -20,6 +20,7 @@ func (s *staleInventoryReadStore) TryReplaceRegistryForRead(snapshot models.Stat
 }
 
 func TestUnifiedInventoryReadRefreshesWithoutFrontendStateRead(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	adapter.PopulateFromSnapshot(models.StateSnapshot{})
@@ -32,6 +33,7 @@ func TestUnifiedInventoryReadRefreshesWithoutFrontendStateRead(t *testing.T) {
 }
 
 func TestUnifiedInventoryWarmReadDoesNotWaitForIngestPublication(t *testing.T) {
+	t.Parallel()
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	adapter.PopulateFromSnapshot(models.StateSnapshot{})
 	m := &Monitor{state: models.NewState(), resourceStore: &staleInventoryReadStore{adapter}}
@@ -64,6 +66,7 @@ func containerDiskPercent(t *testing.T, rs unifiedresources.ReadState, name stri
 // reported the disk still full. A reader's refresh must publish that poll even
 // when the store was rebuilt moments before it.
 func TestReaderRefreshPublishesThePollItsAlertJudged(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	full := models.Container{
 		ID: "pmxlab:pmxlab:111", Instance: "pmxlab", Node: "pmxlab", VMID: 111, Name: "nextcloud",
@@ -92,6 +95,7 @@ func TestReaderRefreshPublishesThePollItsAlertJudged(t *testing.T) {
 // not run: it would read that config during the rewrite (race seen in
 // TestPatrolHearsAlertsAfterARealMonitorReload).
 func TestReaderRefreshDoesNothingAfterStop(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	full := models.Container{
 		ID: "pmxlab:pmxlab:111", Instance: "pmxlab", Node: "pmxlab", VMID: 111, Name: "nextcloud",

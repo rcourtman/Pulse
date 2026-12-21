@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Host filesystem fill policy
+
+Patrol reads the same filesystem identity and usage threshold as the host alert evaluator. The read honors per-mount and inherited settings, hardware defaults, and disabled monitoring. Reading the policy leaves the alert activation and recovery timers untouched.
+
 A runtime-scoped container mute uses the raw Docker host ID. Saving it closes
 open child detector occurrences with a policy reason and clears pending
 confirmations, restart counts and image-update delays. New containers inherit
@@ -784,6 +788,22 @@ continuity and resolution; collector and ingestion tests check both health and
 canonical alert severity. Routine scrub/resync remains silent, and genuine
 recovery/reshape keeps its warning when no critical deficit exists.
 
+### Retired md arrays clear from a reporting host — issue #7015
+
+`CheckHost` evaluates only arrays present in a host report, so a RAID alert
+for an md array the host no longer has must be released separately.
+`internal/alerts/host_raid_lifecycle.go` resolves such an alert, acknowledged
+or not, only after `hostRAIDAbsenceConfirmations` (the SMART disk departure
+count) consecutive reports whose `raidInventoryComplete` is true omit that
+array. A report with an incomplete or unknown inventory (unreadable
+`/proc/mdstat`, non-Linux host or an agent that predates the flag) keeps every
+RAID alert and restarts the count, so a host clears retired arrays only once
+its agent is upgraded. An array listed again restarts its own count; counts
+reset on telemetry expiry and host RAID clear and are pruned on config update.
+Only the retired array clears; other arrays on the host keep their alerts.
+`internal/alerts/host_raid_lifecycle_test.go` pins the confirmed clear and
+re-raise, the incomplete-inventory hold and the one-of-several retirement.
+
 ### Retained occurrence re-fires preserve incident truth
 
 A reducer re-fire inside the retention window keeps its original occurrence
@@ -1054,6 +1074,12 @@ threshold boundary (`bytes/s / 1024 / 1024`); that display/threshold conversion
 must not be applied to the upstream cumulative-counter divisor.
 
 
+Pausing alert detection stops Proxmox disk health and endurance checks, just
+as it stops disk temperature checks. A poll during a pause cannot reopen a
+cleared disk alert. The next poll after detection resumes evaluates the
+current reading. `TestCheckDiskHealthRespectsDetectionPause` covers both
+alert types across pause, clear and resume.
+
 Disk wearout is an evidence boundary, not a plain threshold. The field carries
 two distinct absent states and one real zero: `-1` is the canonical unreported
 sentinel, and `0` is genuine evidence only from a device that reports endurance
@@ -1180,6 +1206,14 @@ Clearing an override shows the inherited metric state. When that default is
 Off, the badge remains Off and the table slider stays disabled. Enabling
 from that state stages the factory value in one toggle and leaves the group
 default unchanged. Existing Off/inherit serialization remains compatible.
+A number field changes one keystroke at a time, so an out-of-range entry passes
+through in-range prefixes: typing 150 into a 1-100 field passes 1 and 15. The
+editor must never leave such a prefix as the staged threshold while the field
+shows another number. An entry above the metric's bound stages that maximum
+and the field shows it at once. An entry below the bound stages nothing, so
+the field is `aria-invalid` with a red border and an "Enter <min> to <max>"
+title until it loses focus, then shows the staged value. `__tests__/ThresholdsTable.test.tsx` pins this for an
+override and a global default.
 Table sliders sit above the numeric control so editing does not widen the table
 and hide the resource identity. Backup, snapshot and offline controls keep their
 separate configuration contracts. Global default cells never route backup or
@@ -1586,6 +1620,14 @@ that fast path entirely: active-alert and resolved-alert stores keep their
 own commit path, resource `alerts` facets are not in the fast-path
 allow-list, and a row whose patch touches alert-relevant structure always
 takes the full canonical merge.
+Since 4 December 2026 that allow-list also holds a row's `sourceStatus`,
+`health` and `relationships` and its `kubernetes` and `docker` facets, which
+the full merge passes through or merges the same way (see the
+unified-resources contract). `alerts`, `incidents` and every alert store stay
+outside it, and alert payloads still commit on the message that carries them.
+The Alerts page mounts the all-resources hook twice; each instance now
+reconciles only the rows a refresh changed, where the second used to reconcile
+the whole estate on every refresh because both shared one realtime revision.
 That commit path replaces each stored alert with the server's payload for its
 id instead of merging into it. A field the server omits is removed from the
 store, whether the payload came from a socket snapshot, a keyed delta, or REST
@@ -1750,6 +1792,20 @@ timeline says the alert moved instead of "Alert resolved: <breach message>".
 
 ## Completion Obligations
 
+In development builds the package threshold is off by default. A positive
+minimum evaluates current, consenting APT reports and independently checked
+Proxmox node counts once per machine. Conflicting counts, lost consent and
+missing evidence retire warnings silently. Only a current count below the
+minimum can resolve a warning. During an opted-in agent's first heartbeat
+without a result or a failed check, keep the occurrence in memory only,
+hidden from active alerts and delivery. Resume it only for the same agent
+and machine with a current result before the original metadata expires.
+Ignore older results. Drop continuity on withdrawal, loss of coverage,
+conflicting evidence, policy exclusion or reset. Preserve acknowledgement
+and start time on a continuing breach. Restored active acknowledgements
+must survive a restart. Release builds ignore this policy and exclude its
+occurrences.
+
 1. Update alert spec/evaluator tests when a new rule kind is added
 2. Update this contract if alert truth or identity rules change
 3. Route runtime changes through the explicit alert proof policies in `registry.json`; default fallback proof routing is not allowed
@@ -1774,6 +1830,8 @@ must not reinterpret acknowledgement as resolution, omit suppressed state from
 inspectability, or convert missing/stale evidence into health.
 
 ## Current State
+
+Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
 
 The notification-retention query `NotificationOccurrenceLifecycle` supplies
 exact occurrence facts from a matching live active alert or healthy authoritative
@@ -3487,6 +3545,18 @@ instance name in `Instance`.
 The real monitor lifecycle/History route is exercised by
 `TestMonitorReportedAgentHandoverUsesActualMetricOwner` in
 `internal/monitoring/monitor_alert_handling_test.go`.
+Disabling Proxmox node connectivity alerts (`DisableAllNodesOffline` globally or
+per-node `DisableConnectivity`) suppresses only node offline tracking and alerts
+(clearing both active offline alerts and pending confirmation runs in the
+reducer mirrors). It does not disable CPU, memory, disk, or CPU temperature
+evaluation or linked host-agent deduplication while the node is online, and
+going offline/unreachable still clears active node metric alerts and interrupts
+pending sustained-for metric runs so pre-outage silence cannot satisfy a delay
+when the node returns.
+`TestCheckNodeEvaluatesMetricsWhenOfflineAlertsDisabled`,
+`TestCheckNodeDisableConnectivityClearsPendingOfflineConfirmations`, and
+`TestCheckNodeOfflineDropsPendingMetricSustainedRuns` in
+`internal/alerts/node_connectivity_disable_test.go` pin these rules.
 Host-agent alert evaluation now lives in `internal/alerts/host.go`. That file
 owns host identity, host-agent metric projection, host disk/SMART/RAID/Unraid
 health handling, host cleanup, and host offline lifecycle handling; future host
@@ -3513,6 +3583,34 @@ host-connectivity alert. Persisted operation alerts also obey the durable
 accepted-telemetry lease after server restart, so restart cannot make a stale
 parity or rebuild alert immortal and missing telemetry is never represented as
 healthy reporting.
+An expired reporting lease is also a gap in usage evidence. On every
+`HandleHostTelemetryExpired` pass, `interruptHostUsageMetricRuns` drops the
+host agent's pending CPU, memory and `/disk:` filesystem usage runs and restarts
+their firing recovery runs through `interruptMetricRunNoLock`. It walks
+reducer-pending, active and intent-pending identities and neither opens nor
+resolves an alert. The first report after the lease therefore starts a fresh
+run. A memory alert needs its full recovery window, 300 seconds by default, of
+healthy reports after the silence before it resolves, and a pending
+sustained-for run cannot open on the first breaching report merely because the
+silence moved wall time past its delay. A pause shorter than the lease is not
+detected as a gap. Open usage alerts keep their existing lifecycle until the
+confirmed connectivity transition.
+`TestHostMetricRecoveryWindowRestartsAfterReportingLeaseExpires` and
+`TestHostMetricSustainedForRunRestartsAfterReportingLeaseExpires` in
+`internal/alerts/host_telemetry_gap_test.go` pin this.
+The same rule holds for Docker containers when their Docker agent's reporting
+lease expires. On every `HandleDockerHostOffline` pass, before any connectivity
+policy check, `interruptDockerHostContainerUsageMetricRuns` drops pending
+container CPU, memory and writable-layer disk runs under the host's
+`docker:<host>/` prefix and restarts their firing recovery runs, walking the
+same reducer-pending, active and intent-pending identities. It neither opens
+nor resolves an alert, and it runs when Docker host offline alerts are
+disabled globally or by the host's `DisableConnectivity` override, which
+otherwise return before the connectivity lifecycle. Open container alerts keep
+their existing lifecycle until the confirmed connectivity transition clears
+them. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
+`TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires` in
+`internal/alerts/docker_telemetry_gap_test.go` pin this.
 Snapshot and backup-age alert evaluation now lives in
 `internal/alerts/backup_snapshot.go`. That file owns snapshot age/size
 evaluation, backup rollup age evaluation, backup inventory readiness, PVE
@@ -4829,6 +4927,17 @@ notification truth: the delivery log card must not resolve, suppress, or
 re-evaluate alerts, and it does not alter the `AlertConfig.enabled` versus
 `activationState` ownership boundary above.
 
+The full delivery health card on this route points its guidance at that
+evidence rather than at a view it cannot show: unclassified failures send the
+operator to the error on each failed entry in Recent delivery activity below,
+and configuration failures name Allowed Private IP Ranges for Webhooks, since
+blocked private webhook and Apprise addresses classify as configuration. Its
+recovery note must not imply that editing a destination repairs retained
+deliveries, because the queue replays the destination settings saved when each
+delivery was queued. It says so, asks for a test after a fix, and limits retry
+to deliveries that should still be sent. It does not call error text safely
+redacted, matching the troubleshooting guide's credential-masking boundary.
+
 ### Overview states paused delivery once and keeps rows scannable
 
 The Alerts overview is where a notification lands, so it answers "what is
@@ -5369,6 +5478,36 @@ starting database workers, including restart loading and Unix hardening. The
 active mirror's unchanged fast path alone does not cover this companion file.
 This is a narrow write contributor, not aggregate installed-write acceptance.
 
+### Unchanged SQLite active-state, directory-sync, and fallback history checkpoints
+
+`eventlog.Store.ReplaceActiveState` and `ReplaceActiveStateIfRevision` check the
+current `alert_store_meta` initialization/checkpoint-complete markers and sorted
+`alert_active_state` rows inside their transaction before mutating SQLite. When
+the store is already initialized, marked `active_state_checkpoint_complete='1'`,
+and holds the exact same `(alert_id, occurrence_started_at, snapshot)` set, the
+read-only transaction rolls back with no `DELETE`/`INSERT`, WAL commit, or
+`active_state_revision` increment. Lifecycle-only initialization still performs
+its first full checkpoint to record `active_state_checkpoint_complete='1'`,
+stale revisions still return `(false, nil)` without overwriting newer lifecycle
+transactions, and any changed snapshot still commits normally.
+
+`Manager` tracks successful alerts-directory syncs per directory generation so
+unchanged `active-alerts.json` and `active-alerts.capture.json` checkpoints do
+not issue repeated directory `fsync` calls while still retrying any directory
+sync that failed after a rename or marker removal. In JSON fallback mode (when
+alert history storage is not retired to SQLite), `HistoryManager.saveHistoryWithRetry`
+skips full-file backup/temp/rename/sync cycles when `alert-history.json` is an
+intact regular `0600` file with identical bytes and no leftover backup file,
+while still repairing stale content, unsafe permissions, symlinks, or leftover
+backups.
+
+`TestReplaceActiveStateIfRevisionSkipsUnchangedCheckpoints`,
+`TestReplaceActiveStateIfRevisionCompletesCheckpointAfterLifecycleOnlyInit`,
+`TestActiveMirrorSkipsDirectorySyncWhenAlreadySyncedAndRetriesAfterFailure`,
+`TestSaveActiveAlertsEndToEndSkipsUnchangedSQLiteAndMirrorWrites`, and
+`TestSaveHistorySkipsUnchangedFileAndRepairsUnsafeOrBackupState` verify these
+invariants locally; they do not establish aggregate installed disk write rates.
+
 ### Coalesced asynchronous active-alert checkpoints
 
 `active_persistence.go` admits one asynchronous checkpoint worker per Manager,
@@ -5400,10 +5539,30 @@ checkpoint work, not the installed CPU/write rate or any reporter's recovery.
 ### Warning-level destination preference persistence
 
 Email API decoding and encoding, plus webhook edit/create and list presentation,
-preserve all three supported minimum-severity values: all, warning, critical.
-Unknown values still fall back to all. The email adapter round-trip matrix and
-webhook edit/save regression cover issue #2069 without altering delivery filters
-or sending provider notifications. Component proof is not installed delivery.
+preserve all four supported minimum-severity values: all, warning,
+warning-only, critical. Unknown values still fall back to all. The email adapter
+round-trip matrix and webhook edit/save regression cover issue #2069 without
+altering delivery filters or sending provider notifications. Component proof is
+not installed delivery.
+
+### Warning-only destination severity
+
+Email, each alert webhook and Apprise accept `minimumSeverity: "warning-only"`
+(issue #2430). Unlike the other values it is an exclusive band, not a floor:
+`notificationAlertMeetsPreparedMinimumSeverity` admits warning alerts only, so
+critical, legacy `error` and informational alerts are not delivered there;
+unknown levels keep the canonical `NormalizeAlertLevel` warning fallback. A
+warning that escalates to critical is therefore not re-sent to a warning-only
+destination, and resolutions keep following the firing-delivery receipt rather
+than re-checking severity. The delivery rehearsal reports a suppressed
+`severity` outcome with warning-only wording. Relay push keeps its separate
+all/critical policy and does not offer the value. A server without this value
+normalizes it to all, which delivers more rather than fewer alerts. Proof:
+`TestNotificationWarningOnlySeverityExcludesCriticalAlerts`,
+`TestBuildNotificationDeliveryJobsSplitsWarningOnlyAndCriticalDestinations`, the
+rehearsal `warning-only` scenario, and the frontend adapter, model, webhook
+editor and presentation tests. These establish routing in source, not installed
+provider delivery.
 
 ### SMTP rate-limit preference persistence
 
@@ -5489,6 +5648,70 @@ initial loading and current-request ownership; the production Notifications
 tab browser fixture verifies the connected read/retry states at desktop and
 phone widths. These are synthetic frontend controls, not recipient delivery
 or containing-release acceptance.
+
+### Delivery activity destination triage, state badges, and settings jumps (20 December 2026)
+
+`AlertDeliveryLogCard.tsx`, `AlertDeliveryHealthCard.tsx`,
+`AlertWebhookDestinationsSection.tsx`, `WebhookConfigList.tsx`,
+`DestinationsTabContent.tsx`, and `alertDestinationsPresentation.ts` extend
+**Alerts → Notifications** delivery triage without changing backend queue or
+notification APIs:
+
+- **Destination filter:** When recent delivery attempts span two or more
+  destinations (or a destination filter is active), `AlertDeliveryLogCard`
+  renders a destination filter group (`Destination:`) alongside the outcome and
+  cause filters, combining cleanly with status/cause selections, clearing when
+  switching to `Held & deferred`, and resetting via `Show all activity`.
+- **Fail-closed `Disabled` / `Removed` badges:** When destination settings load
+  cleanly (`destinationsAvailable`), attempt rows mark turned-off Email,
+  Apprise, or webhook destinations as `Disabled` and deleted webhook IDs as
+  `Removed` (grouped as `Removed webhook` in the destination filter). When
+  destination settings fail to load, badges and settings jump actions stay
+  withdrawn.
+- **Direct settings jumps & filtered-cause guidance:** Failed/retrying rows for
+  still-configured destinations offer an inline `Open settings` action that
+  scrolls to `#email-notifications`, `#apprise-notifications`,
+  `#webhook-notifications`, or the matching `[data-webhook-id]` card and moves
+  keyboard focus there. When a failure cause is filtered without the degraded
+  health card mounted, `AlertDeliveryLogCard` displays the matching guidance
+  from `getAlertDeliveryLogFailureClassGuidance`.
+- **Phone touch targets:** Failure-cause filter buttons in both
+  `AlertDeliveryHealthCard` and `AlertDeliveryLogCard` and destination filter
+  buttons use `min-h-11 sm:min-h-0` for 44px mobile touch targets.
+- Verified by `AlertDeliveryLogCard.test.tsx`,
+  `AlertDeliveryHealthCard.test.tsx`,
+  `DestinationsTab.recoveryediting.test.tsx`,
+  `alertDestinationsPresentation.test.ts`, and comparable before/after browser
+  captures on `/alerts/notifications`.
+
+### Delivery rehearsal failure diagnosis, destination settings links, and collapsed status (20 December 2026)
+
+`AlertDeliveryRehearsal.tsx` and `DestinationsTabContent.tsx` align **Alerts →
+Notifications → Delivery rehearsal** with the delivery-health and delivery-log
+triage contracts:
+
+- Destination rows surface plain-language failure categories and `Not retried`
+  badges (`isDeliveryFailureClassNotRetried`) inline alongside failure messages,
+  and `Delivery details` pairs `Attempts`, `Next eligible check`, and provider
+  diagnostics with actionable recovery guidance
+  (`getAlertDeliveryLogFailureClassGuidance`) without repeating the surfaced
+  category label twice.
+- `resolveRehearsalDestination` matches `webhook:<id>` entries against saved
+  webhooks (preserving identity even when a webhook is named `Email` or
+  `Apprise`) and resolves Email and Apprise entries only when
+  `destinationsAvailable` is true, staying fail-closed on config load errors.
+  Disabled and removed destinations render truthful `Disabled` / `Removed`
+  badges, and active or disabled destinations needing attention expose direct
+  `Open settings` jump links (`min-h-11 sm:min-h-0`) to their destination card
+  or section on `/alerts/notifications`.
+- Rehearsal reports include a `Recovery delivery:` summary line once recovery
+  has been requested or started, and the collapsed `Rehearse alert delivery`
+  summary gains a `44px` phone touch target (`py-3 sm:py-0`) plus a failure
+  badge (`Last rehearsal: N failed` or `N failed` beside `In progress`) when the
+  active or latest rehearsal failed.
+- Verified by `AlertDeliveryRehearsal.test.tsx`,
+  `DestinationsTab.recoveryediting.test.tsx`, and comparable before/after
+  desktop and phone browser captures on `/alerts/notifications`.
 
 ### Resource drawers read open alerts from the active-alert map
 
@@ -5925,9 +6148,160 @@ round-tripping, and supported-settings invariants alongside desktop (`1280x900`
 light/dark) and mobile (`390x844`) browser verification on `/alerts/notifications`.
 
 
+### Pushover emergency retry/expire validation and setup guidance (19 December 2026)
+
+`getAlertWebhookCustomFieldsIssue` in
+`frontend-modern/src/utils/alertWebhookPresentation.ts` validates optional
+Pushover `retry` (whole number of seconds, `>= 30`, default `60`) and `expire`
+(whole number of seconds, `1..10800`, default `3600`) custom fields alongside
+`priority` (`-2..2`), while permitting blank and `***REDACTED***` values.
+`WebhookConfigForm` renders those inline errors and the updated Pushover setup
+instructions served from `/api/notifications/webhook-templates` (`device`
+defaults to all devices; optional `retry`/`expire` for emergency `priority: 2`).
+`alertWebhookPresentation.test.ts` and `WebhookConfig.test.tsx` cover valid,
+invalid, and redacted values alongside before/after desktop and mobile browser
+captures on `/alerts/notifications`.
+
+### Apprise destination validation, quick-fixes, and saved API key guard (19 December 2026)
+
+`frontend-modern/src/utils/alertDestinationsPresentation.ts` adds
+`getAlertDestinationsAppriseServerUrlIssue`,
+`getAlertDestinationsAppriseServerUrlNotice`,
+`getAlertDestinationsAppriseApiKeyIssue`, and
+`getAlertDestinationsAppriseTargetsNotice`, aligning Apprise destination
+validation with backend `NormalizeHTTPBaseURL`, `validateWebhookURL`,
+`NormalizeAppriseConfig`, and `allowPreservingSavedAppriseDestination`:
+
+- Validates Apprise HTTP server URLs for missing or non-HTTP(S) schemes (with
+  one-click `Add https://` quick-fix), whitespace/control characters, missing
+  hostname, embedded `user:pass@` credentials, query strings and `#fragment`
+  suffixes (with one-click removal), and unspecified/link-local/cloud-metadata
+  hosts.
+- Warns inline on trailing `/notify` paths (with one-click `Use base URL` so
+  Pulse does not double-append `/notify/notify`), `/notify/<key>` paths, and
+  `https://` numeric IP endpoints while `skipTlsVerify` is off.
+- Tracks `savedServerUrl` and `savedSkipTlsVerify` on `UIAppriseConfig` in
+  `alertDestinationsModel.ts` so `AlertAppriseDestinationsSection`,
+  `getDestinationSaveValidationIssue`, and `testApprise` surface an inline
+  `role="alert"` error and block Save/Test when changing Server URL origin or
+  allowing self-signed certificates leaves a saved API key blank.
+- Blocks saving an enabled Apprise destination when CLI targets or HTTP Server
+  URL are blank so backend normalization does not silently disable Apprise, and
+  updates configuration failure-class guidance to note cross-origin
+  `http://` → `https://` reverse-proxy redirects.
+
+Verified by `alertDestinationsPresentation.test.ts`,
+`AlertAppriseDestinationsSection.test.tsx`, `alertDestinationsModel.test.ts`,
+`useAlertsConfigurationState.test.tsx`, `useAlertDestinationsTabState.test.tsx`,
+`alertSettingsSave.acknowledgement.test.tsx`, and comparable desktop/mobile
+light/dark browser captures on `/alerts/notifications`.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx` now links
 availability alerts directly to `/availability` instead of the legacy
 `/standalone/availability` subtab path. Alert evaluation, routing, and
 notification contracts are unchanged.
+
+### Per-guest backup freshness hours editor in Alerts → Thresholds → Proxmox → Recovery (19 December 2026)
+
+`ThresholdsTableProxmoxBackupsSection.tsx` renders
+`BackupGuestFreshnessOverridesCard.tsx`, backed by
+`frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts`,
+`useThresholdsOverrideMutations.ts`, and `useThresholdsTableState.ts`, so
+operators can add, edit, validate, and reset per-guest `freshHours` and
+`staleHours` overrides directly in the app instead of editing `alerts.json`
+(#5915).
+
+- Creating or updating a guest's freshness hours preserves its existing
+  `backup.enabled`, `warningDays`, and `criticalDays` (or initializes
+  `enabled` from `backupDefaults.enabled` with zero alert days so global
+  backup-age alert changes continue to apply under `#1126`).
+- Blank fields inherit **Global Defaults** (`resolveBackupDisplayThresholds`),
+  and resetting a freshness-only override removes the empty `backup` block and
+  empty override entry while preserving any unrelated thresholds, notes, or
+  custom alert-day/enabled settings.
+- `getThresholdsConfigurationValidationIssue` and
+  `buildAlertsConfigurationPayload` reject explicit per-guest pairs where
+  `freshHours > staleHours`, and the card shows an inline
+  `ThresholdPairValidationBanner` with one-click quick fixes. Read-only
+  sessions hide mutation controls and disable inputs.
+- Verified by `SharedPrimitives.guardrails.test.ts`,
+  `guestBackupFreshnessModel.test.ts`,
+  `BackupGuestFreshnessOverridesCard.test.tsx`, `backupFreshnessDocs.test.ts`,
+  `alertsConfigurationModel.test.ts`, and before/after browser captures on
+  `/alerts/thresholds/proxmox#backups`.
+
+### Email destination inline validation, saved-password re-entry guard, and test gating (20 December 2026)
+
+`EmailProviderSelect.tsx`, `alertEmailPresentation.ts`,
+`useAlertsConfigurationState.ts`, `useAlertDestinationsState.ts`, and
+`useAlertDestinationsTabState.ts` align **Alerts → Notifications → Email** with
+the webhook and Apprise destination validation contracts:
+
+- `getAlertEmailFromIssue` validates the `From address` (required when Email is
+  enabled, rejecting multiple or malformed addresses while accepting bare
+  `local@domain`, single-label internal hostnames, and RFC 5322 display names
+  such as `Pulse Alerts <alerts@example.com>`).
+- `getAlertEmailRecipientsIssue` detects comma-, semicolon-, and
+  space-separated multi-address lines (offering one-click `Split onto separate
+  lines`) and flags any individual malformed recipient line with its 1-based
+  line number.
+- `getAlertEmailPasswordIssue` mirrors backend `EmailConfigKeepsSMTPServer`
+  using `hasPassword` from `GET /api/notifications/email` and the saved SMTP
+  destination baseline (`savedServer`, `savedPort`, `savedTls`,
+  `savedStartTLS`): changing the SMTP server, port, or turning off encryption
+  while a password is saved renders an inline `role="alert"` beneath
+  `Password / API key` until the operator re-enters the password or reverts.
+  After a clean `PUT /api/notifications/email`, `useAlertDestinationsState`
+  clears the plaintext draft password and advances the saved destination
+  baseline.
+- `EmailProviderSelect` disables `Send test email` (with an inline hint) when
+  any blocking Email field error is present, and `testEmailConfig` validates
+  the draft client-side and sends `buildEmailConfigPayload` (trimming blank
+  recipient lines and omitting UI-only saved-credential metadata).
+- Verified by `alertEmailPresentation.test.ts`, `EmailProviderSelect.test.tsx`,
+  `useAlertsConfigurationState.test.tsx`, `useAlertDestinationsState.test.tsx`,
+  `useAlertDestinationsTabState.test.tsx`, `notifications.test.ts`, and
+  comparable before/after browser captures on `/alerts/notifications`.
+
+### Webhook provider URL validation, service-mismatch quick-switches, and ntfy header notices (20 December 2026)
+
+`alertWebhookPresentation.ts`, `WebhookConfigForm.tsx`, and
+`useWebhookConfigState.ts` catch common webhook misconfigurations that
+otherwise trigger immediate non-retryable HTTP 400/404 `rejected` failures:
+
+- `getAlertWebhookUrlIssue` blocks Telegram Bot API URLs on `api.telegram.org`
+  that omit `/bot<BOT_TOKEN>`, call `/getUpdates` (offering one-click
+  `Use /sendMessage` while preserving `?chat_id=...`), or omit `/sendMessage`
+  (offering one-click `Add /sendMessage`); blocks Discord channel links
+  (`/channels/...`) pasted instead of `/api/webhooks/...` URLs; and requires a
+  topic path on `ntfy` webhook URLs. Dynamic URLs containing `{{` templates and
+  custom non-official bot/proxy hostnames remain permitted.
+- `getAlertWebhookUrlNotice` detects known provider URLs pasted while Service
+  Type is still `Generic` with an empty custom payload template (Discord, Slack,
+  Telegram, Pushover, PagerDuty, `ntfy.sh`, Microsoft Teams Workflows / Power
+  Automate, and Teams Connectors) as well as Teams Workflows / Power Automate
+  URLs (`*.logic.azure.com`, `*.powerplatform.com`) configured under legacy
+  `Microsoft Teams` (`MessageCard`), offering a non-blocking one-click
+  `Switch to <Service>` action so operators keep built-in payload formatting
+  and size-limit protections while still allowing intentional custom Generic
+  templates. Gotify URLs omitting `/message` receive an advisory notice with
+  one-click `Add /message`.
+- `useWebhookConfigState.selectService` preserves operator-entered custom
+  headers (such as `Authorization` or `X-API-Key`) when switching services
+  while replacing previous template defaults (`Content-Type`, PagerDuty
+  `Accept`) with the new service's defaults.
+- `getAlertWebhookHeadersNotice` warns inline when a built-in `ntfy` webhook
+  defines custom `Title`, `Priority`, or `Tags` headers that Pulse overwrites on
+  firing alerts.
+- Verified by `alertWebhookPresentation.test.ts`, `WebhookConfig.test.tsx`, and
+  comparable before/after desktop and mobile browser captures on
+  `/alerts/notifications`.
+
+### Persistent inline alert destination test diagnostics with server-authoritative failure classes (20 December 2026)
+
+- `AlertDestinationTestResultBanner` (`frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`) renders persistent, dismissible inline test-result diagnostics attached directly to each saved webhook card, the webhook add/edit form, Email, and Apprise on `/alerts/notifications`, closing the feedback blind spot where test sends skip the delivery queue and previously disappeared after a 5-second toast.
+- Failure classification comes solely from the server's authoritative `failureClass` field (`notifications.ClassifyNotificationFailureError` and `notifications.ClassFromHTTPStatus`), normalized by `normalizeAlertDestinationTestFailureClass` in `alertDestinationsPresentation.ts` with zero browser-side regex inference. Actionable classes (`authentication`, `rate_limited`, `connectivity`, `tls`, `configuration`, `rejected`, `server_error`) show the same plain-language label, `Not retried` badge (only when `isDeliveryFailureClassNotRetried` is true), and recovery guidance (`getAlertDeliveryLogFailureClassGuidance`) used in Delivery Health and Delivery Rehearsal; missing or `unknown` classes omit badges and guidance cleanly.
+- Passing tests while alert delivery is paused (`deliveryPaused: true`) render an amber `Test sent, delivery paused` banner. Editing a destination clears passing/paused banners immediately while retaining failed banners with `Settings changed since this test. Send another test to verify.` so operators can read diagnostics while fixing fields. Opening `Edit` on a saved webhook moves its banner into the form without duplicating it, and saving, deleting, or cancelling clears stale test state.
+- Verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, `alertDestinationsPresentation.test.ts`, `apiClient.error.test.ts`, `internal/api/alerting/notifications_test.go`, and comparable before/after desktop and phone Chromium captures on `/alerts/notifications`.

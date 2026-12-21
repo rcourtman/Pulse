@@ -13,6 +13,7 @@ import (
 )
 
 func TestSyncUnifiedResourceIncidentsCreatesAndClearsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -79,6 +80,7 @@ func TestSyncUnifiedResourceIncidentsCreatesAndClearsAlerts(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsAttachesFirstClassIncidentEvidence(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -154,6 +156,7 @@ func TestSyncUnifiedResourceIncidentsAttachesFirstClassIncidentEvidence(t *testi
 }
 
 func TestSyncUnifiedResourceIncidentsRoutesAttachedCheckThroughSourceOwnedLifecycle(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -283,6 +286,7 @@ func TestSyncUnifiedResourceIncidentsRoutesAttachedCheckThroughSourceOwnedLifecy
 }
 
 func TestSyncUnifiedResourceIncidentsKeepsInstanceScopedNodeDisplayNames(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -351,6 +355,7 @@ func TestSyncUnifiedResourceIncidentsKeepsInstanceScopedNodeDisplayNames(t *test
 }
 
 func TestSyncUnifiedResourceIncidentsIncludesConsumerImpact(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -420,6 +425,7 @@ func TestSyncUnifiedResourceIncidentsIncludesConsumerImpact(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsSupportsVMwareVMs(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -483,6 +489,7 @@ func TestSyncUnifiedResourceIncidentsSupportsVMwareVMs(t *testing.T) {
 }
 
 func TestUnifiedIncidentAlertTypeClassifiesCertificateIncidents(t *testing.T) {
+	t.Parallel()
 	resource := unifiedresources.Resource{Type: unifiedresources.ResourceTypeNetworkEndpoint}
 	incident := unifiedresources.ResourceIncident{Code: "certificate_expiring"}
 	if got := unifiedIncidentAlertType(resource, incident); got != "certificate" {
@@ -491,6 +498,7 @@ func TestUnifiedIncidentAlertTypeClassifiesCertificateIncidents(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsMarksBackupTargetExposure(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -567,6 +575,7 @@ func TestSyncUnifiedResourceIncidentsMarksBackupTargetExposure(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsMarksPBSBackupPosture(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -652,6 +661,7 @@ func TestSyncUnifiedResourceIncidentsMarksPBSBackupPosture(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsSuppressesRedundantParentAndChildAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -723,6 +733,7 @@ func TestSyncUnifiedResourceIncidentsSuppressesRedundantParentAndChildAlerts(t *
 }
 
 func TestSyncUnifiedResourceIncidentsSuppressesPBSDatastoreChildWhenParentRollsUp(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -786,6 +797,7 @@ func TestSyncUnifiedResourceIncidentsSuppressesPBSDatastoreChildWhenParentRollsU
 }
 
 func TestSyncUnifiedResourceIncidentsIncludesProtectionAndRebuildSemantics(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -838,6 +850,7 @@ func TestSyncUnifiedResourceIncidentsIncludesProtectionAndRebuildSemantics(t *te
 }
 
 func TestGetActiveAlertsPrioritizesHighImpactStorageIncidents(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -884,6 +897,7 @@ func TestGetActiveAlertsPrioritizesHighImpactStorageIncidents(t *testing.T) {
 }
 
 func TestGetActiveAlertsPrioritizesProtectionLossAboveRebuildOnly(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -940,6 +954,7 @@ func TestGetActiveAlertsPrioritizesProtectionLossAboveRebuildOnly(t *testing.T) 
 }
 
 func TestGetActiveAlertsPrioritizesBackupTargetExposure(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -994,6 +1009,7 @@ func TestGetActiveAlertsPrioritizesBackupTargetExposure(t *testing.T) {
 }
 
 func TestGetActiveAlertsPrioritizesBackupPostureExposure(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1045,6 +1061,7 @@ func TestGetActiveAlertsPrioritizesBackupPostureExposure(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsRespectsDisableAllStorage(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.DisableAllStorage = true
@@ -1073,6 +1090,7 @@ func TestSyncUnifiedResourceIncidentsRespectsDisableAllStorage(t *testing.T) {
 }
 
 func TestSyncUnifiedResourceIncidentsSupportsVMwareNetworkIncidentsAndGlobalDisable(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	configureUnifiedEvalManager(t, m, cfg)
@@ -1115,6 +1133,7 @@ func TestSyncUnifiedResourceIncidentsSupportsVMwareNetworkIncidentsAndGlobalDisa
 }
 
 func TestDeriveCanonicalIdentityDoesNotMutateLegacyAlert(t *testing.T) {
+	t.Parallel()
 	alert := &Alert{
 		ID:      "node-offline-pve-a",
 		Type:    "connectivity",
@@ -1145,6 +1164,7 @@ func TestDeriveCanonicalIdentityDoesNotMutateLegacyAlert(t *testing.T) {
 // Provider information remains available on the resource without becoming an
 // acknowledgement-required incident. Warnings still activate and clear.
 func TestSyncUnifiedResourceIncidentsTrueNASInformation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	resource := unifiedresources.Resource{
@@ -1173,6 +1193,7 @@ func TestSyncUnifiedResourceIncidentsTrueNASInformation(t *testing.T) {
 // Exercise native projection as well as alert synchronisation: INFO and NOTICE
 // share a canonical risk level but have different notification semantics.
 func TestSyncUnifiedResourceIncidentsTrueNASNativeNotice(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	for _, tc := range []struct {
@@ -1211,6 +1232,7 @@ func TestSyncUnifiedResourceIncidentsTrueNASNativeNotice(t *testing.T) {
 // A single informational poll must not resolve a native incident, and a
 // renewed actionable observation must reset the recovery streak.
 func TestSyncUnifiedResourceIncidentsTrueNASNativeRecoveryStreak(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	var identity string
@@ -1259,6 +1281,7 @@ func TestSyncUnifiedResourceIncidentsTrueNASNativeRecoveryStreak(t *testing.T) {
 // A severity change must retain the incident identity without silently losing
 // the critical notification or dispatching on every subsequent observation.
 func TestTrueNASNativeCriticalTransition(t *testing.T) {
+	t.Parallel()
 	for _, gate := range []string{"active", "acknowledged", "rate-limited"} {
 		t.Run(gate, func(t *testing.T) {
 			m := newTestManager(t)
@@ -1338,6 +1361,7 @@ func TestTrueNASNativeCriticalTransition(t *testing.T) {
 // PBS capacity has one policy owner: CheckStorage. Topology risk remains
 // visible, but must not create threshold-independent child/parent alerts.
 func TestPBSCapacityUsesStoragePolicyNotTopologyBands(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := unifiedEvalBaseConfig()
 	config.StorageDefault = HysteresisThreshold{Trigger: 90, Clear: 85}
@@ -1428,6 +1452,7 @@ func TestPBSCapacityUsesStoragePolicyNotTopologyBands(t *testing.T) {
 // writes to, through the ordinary incident pipeline, and the alert clears once
 // the job's newest run succeeds. Guest protection is not involved.
 func TestSyncUnifiedResourceIncidentsAlertsOnFailedPBSSyncJob(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 

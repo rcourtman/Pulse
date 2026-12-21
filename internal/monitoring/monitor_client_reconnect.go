@@ -90,7 +90,7 @@ func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool
 		if ctx.Err() != nil {
 			return false
 		}
-		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 {
+		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && m.agentProxyTransport(pve.ProxyAgentID, "pve") == nil {
 			// Create cluster client
 			endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForReconnect(pve)
 
@@ -116,10 +116,21 @@ func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool
 			continue
 		}
 
-		// Create regular client
+		// Create regular client (or outbound agent-proxied client when ProxyAgentID is set)
 		clientConfig := config.CreateProxmoxConfig(&pve)
 		clientConfig.Timeout = connectionTimeout
-		client, err := newProxmoxClientFunc(ctx, clientConfig)
+		var (
+			client PVEClientInterface
+			err    error
+		)
+		if transport := m.agentProxyTransport(pve.ProxyAgentID, "pve"); transport != nil {
+			if clientConfig.Host == "" {
+				clientConfig.Host = "https://127.0.0.1:8006"
+			}
+			client, err = proxmox.NewClientWithTransport(ctx, clientConfig, transport)
+		} else {
+			client, err = newProxmoxClientFunc(ctx, clientConfig)
+		}
 		if ctx.Err() != nil {
 			return false
 		}
@@ -169,7 +180,18 @@ func (m *Monitor) retryPBSClients(ctx context.Context, delay time.Duration) bool
 		}
 		clientConfig := config.CreatePBSConfig(&pbsInst)
 		clientConfig.Timeout = 60 * time.Second
-		client, err := pbs.NewClientWithContext(ctx, clientConfig)
+		var (
+			client *pbs.Client
+			err    error
+		)
+		if transport := m.agentProxyTransport(pbsInst.ProxyAgentID, "pbs"); transport != nil {
+			if clientConfig.Host == "" {
+				clientConfig.Host = "https://127.0.0.1:8007"
+			}
+			client, err = pbs.NewClientWithTransport(ctx, clientConfig, transport)
+		} else {
+			client, err = pbs.NewClientWithContext(ctx, clientConfig)
+		}
 		if ctx.Err() != nil {
 			return false
 		}

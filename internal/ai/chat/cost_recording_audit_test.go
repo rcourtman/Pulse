@@ -28,6 +28,7 @@ import (
 // class this guards against in the parent package's audit
 // (TestCostRecordingCoverage in internal/ai/).
 func TestChatCostRecordingCoverage(t *testing.T) {
+	t.Parallel()
 	const exemptMarker = "cost-recording-exempt"
 
 	type offender struct {

@@ -12,6 +12,7 @@ import (
 )
 
 func TestNativePVEQualificationEvidenceVerifierFailsClosedWithPythonOptimize(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("scripts", "run-native-pve-action-qualification.sh"))
 	if err != nil {
 		t.Fatalf("read native PVE qualification wrapper: %v", err)

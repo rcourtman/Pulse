@@ -108,12 +108,6 @@ function getLocaleMessage(locale: SupportedLocale, key: I18nMessageKey): string 
   return localeMessageOverrides[deferredLocale]?.[key];
 }
 
-export function isLocaleCatalogLoaded(locale: string | null | undefined): boolean {
-  const normalized = normalizeLocale(locale);
-  const deferredLocale = getDeferredLocale(normalized);
-  return !deferredLocale || Boolean(localeMessageOverrides[deferredLocale]);
-}
-
 export function loadLocaleCatalog(locale: string | null | undefined): Promise<SupportedLocale> {
   const normalized = normalizeLocale(locale);
   const deferredLocale = getDeferredLocale(normalized);
@@ -164,7 +158,7 @@ export function setLocalePreference(
   return normalized;
 }
 
-export function translateMessage(
+function translateMessage(
   key: I18nMessageKey,
   params: MessageParams = {},
   locale: string | null | undefined = activeLocaleSignal(),

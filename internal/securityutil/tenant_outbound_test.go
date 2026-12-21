@@ -47,6 +47,21 @@ func TestCheckTenantOutboundDestinationHostForms(t *testing.T) {
 		{"https://192.168.1.20:8006", cloud, true},
 		{"fd12::5", cloud, true},
 		{"https://93.184.216.34:8006", cloud, false},
+		// Shared address space and the other special-use ranges are no
+		// more public than RFC 1918: on Pulse Cloud they can only be the
+		// hosting provider's or an overlay network's.
+		{"100.64.0.1", cloud, true},
+		{"https://100.100.100.100:8006", cloud, true},
+		{"192.0.0.8", cloud, true},
+		{"198.18.0.1:443", cloud, true},
+		{"64:ff9b::6440:1", cloud, true},
+		{"100.64.0.1", selfHosted, false},
+		{"198.18.0.1:443", selfHosted, false},
+		// Cloud metadata endpoints stay refused where private networks are open.
+		{"100.100.100.200", selfHosted, true},
+		{"fd00:ec2::254", selfHosted, true},
+		{"fd20:ce::254", selfHosted, true},
+		{"168.63.129.16", selfHosted, true},
 	} {
 		err := CheckTenantOutboundDestination(tc.ctx, tc.destination)
 		if tc.blocked {

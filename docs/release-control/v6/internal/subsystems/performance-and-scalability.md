@@ -15,6 +15,14 @@
 
 ## Purpose
 
+Opening a guest from the Map must mount the window containing the selected
+workload on the first render when the guest is already in the snapshot.
+Desktop workloads use the viewport height plus two scroll batches on each
+side, capped at 140 rows. The phone budget stays at 36. The actual scroll
+container and measured row height replace the estimate on viewport sync.
+The workload performance contract counts mounts and disposals as well as
+the final row count so a discarded first window fails the test.
+
 Docker project inventory reads each registered source at most once per report
 when a candidate image is present. Ordinary installations have no source
 files to read. Deployment history is requested on expansion or refresh,
@@ -73,6 +81,13 @@ missing recurrence while preserving mounted details/focus. Shared presentation,
 cell, full-drawer and clock tests cover the remaining consumers. Desktop/narrow
 production-row browser proof is separate from source results and establishes
 no native guest, backup, restore or installed recovery.
+
+### Docker update details in Workloads
+
+Carry the provider's bounded `networkUpdate` reference through
+`useWorkloads` alongside Compose metadata. Never scan the list to infer
+clients or fetch a review per row. Load the dialog and snapshot its members
+on demand. The mapping proof lives in `useWorkloads.test.ts`.
 
 ### Workloads maps backup instants once per resource update
 
@@ -791,6 +806,7 @@ parity and consuming browser evidence remain separate acceptance obligations.
    1b. `pkg/metrics/clustered_layout_test.go`
    1c. `pkg/metrics/identity_index_test.go`
    1d. `pkg/metrics/issue1124_write_amplification_test.go`
+   1e. `pkg/metrics/store_write_order_test.go`
 2. `pkg/metrics/store_query_plan_test.go`
 3. `pkg/metrics/store_slo_test.go`
 4. `pkg/metrics/store_additional_test.go`
@@ -908,6 +924,20 @@ parity and consuming browser evidence remain separate acceptance obligations.
 
 ## Shared Boundaries
 
+The precise availability read counts effective samples inside the original
+window during the existing ordered scan. Resolve ties and count before
+coalescing. Preserve the single indexed read and the interval limit.
+
+Ceph and storage pool drawers share one lazy history import to avoid
+duplicating its dynamic dependency list in both route bundles. Keep the
+chart demand-loaded and preserve existing per-chunk and total budgets.
+
+A precise availability window is an on-demand read for one selected
+target. Use the target and timeline index to include the immediately
+preceding observation in the same snapshot. Coalesce adjacent equal
+outcomes only within one revision and fail closed above 1,024 intervals.
+Keep this read off the fleet, polling and collapsed Coverage paths.
+
 ### Multi-disk Bars summary
 
 The existing vertical-bars workload/node disk cell shows the fullest measured
@@ -978,6 +1008,9 @@ rows to one tick per rotation rather than to every tick.
 Mock replication timing is advanced in that same full-rotation refresh, and
 only a job whose schedule phase has passed is rewritten, so keeping demo
 replication on schedule adds no per-tick change for jobs that did not run.
+Package examples share that supplemental refresh. Their check and list
+timestamps are anchored to the same half-hour boundary across cohorts, so
+a routine metric tick alone cannot produce a new package observation.
 Shared storage in the mock estate stays one row per cluster per store, so the
 Storage surface grows with the number of storages rather than with the node
 count times the number of shared storages.
@@ -1567,6 +1600,19 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
     and overdue alike; overdue also names Stale Hours), read from the same
     configured thresholds the row already holds, so the row adds no request. The
     dialog links to the Recovery thresholds (`ALERT_BACKUP_THRESHOLDS_PATH`).
+    Those thresholds are per guest (#5915): the row, its name-cell shield and
+    the drawer pass `getWorkloadAlertResourceIdCandidates` to
+    `alertsActivation.getBackupThresholds`, and `resolveBackupDisplayThresholds`
+    in `frontend-modern/src/utils/metricThresholds.ts` takes a positive
+    `freshHours`/`staleHours` from the guest's own backup override, else the
+    global default, with Stale Hours never below Fresh Hours. That is the
+    precedence the alert engine's `mergeBackupOverride` applies, so the colour
+    cannot contradict the guest's backup alerts. The wording names "this
+    guest's Fresh Hours override" (or Stale Hours) only for a limit the
+    override set. Resolution reads the already-loaded alert config; it adds no
+    request, poll or per-row subscription. `metricThresholds.test.ts`,
+    `workloadGuestPresentation.test.ts` and `GuestRow.test.tsx` pin the
+    precedence, wording and row wiring.
 11. Extend workload drawer derivations and runtime wiring through `frontend-modern/src/components/Workloads/guestDrawerModel.ts` and `frontend-modern/src/components/Workloads/useGuestDrawerState.ts`, and extend drawer overview rendering through `frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx`, rather than rebuilding canonical guest identity, discovery routing, or drawer-local normalization inside `frontend-modern/src/components/Workloads/GuestDrawer.tsx`
     The selected resource owns its drawer tab and History range. Regrouping the
     same resource under a new parent or node retains both even if its drawer
@@ -1763,6 +1809,18 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
     appears; the column returns by itself when data arrives. The accessor
     reads the unfiltered guest set so narrowing the table by search or status
     never removes the column.
+    `qemuAgentVersion` is the second data-gated column. `useWorkloadsState`
+    passes `hasQemuAgentVersionData`, true while any VM in the unfiltered set
+    reports a QEMU guest-agent version, so vSphere, Docker and Kubernetes
+    surfaces never offer a column they cannot fill. It is also opt-in:
+    `defaultHidden` on the column plus an entry in `defaultHiddenMigrationIds`,
+    so a saved preference that predates it keeps it hidden once. Its minimum
+    layout is `wide`. `useWorkloads.ts` maps `WorkloadGuest.qemuAgentVersion`
+    from `resource.proxmox.agentVersion` for VMs only and must never feed it
+    into `agentVersion`, which means an in-guest Pulse agent and drives the
+    install cue. The cell, natural-order sort and search all read
+    `getWorkloadQemuAgentVersion` in `guestRowModel.tsx`, so a header sort
+    never orders rows by a value the cell does not show.
 18. Extend workload filter active-count, reset semantics, and mobile toolbar state through `frontend-modern/src/components/Workloads/workloadsFilterModel.ts` (defaults, `countActiveWorkloadsFilters`, `hasActiveWorkloadsFilters`) rather than rebuilding filter-local state inside `frontend-modern/src/components/Workloads/WorkloadsFilter.tsx`. Workloads filter presentation now composes the shared `FilterBar` (`frontend-modern/src/components/shared/FilterBar/FilterBar.tsx`) with a per-page `FilterDef[]` catalog rather than the legacy `PageControls` structured control deck. High-frequency Type and Status filters stay in that catalog but render as inline compact segmented controls (`inline: true`), while longer or dynamic scope filters continue through the "+ Filter" menu and chip popovers. The Add filter control inherits FilterBar's compact accessible-only label by default instead of paying for a page-local labelled-field shell. Durable presentation controls pass only their panel content through `FilterBar.viewOptions`; the shared FilterBar owns the single View trigger and popover. Contextual actions use `leadingControls`, while frequently changed analytical orientation such as the active trend range uses `trailingControls`. In kiosk mode the shared `FilterBar` keeps that toolbar unmounted, so a wall display mounts none of the bar's search field, suggestion list, View popover or type-to-search listener; overview pages must not add their own kiosk check around it.
     Workload autocomplete must project from the same unfiltered guest inventory
     and the same search-candidate helper used by the workload predicate. The
@@ -2873,6 +2931,19 @@ WAL checkpoints more aggressive again, reopens duplicate-write failures,
 removes the bounded rollup-window checkpointing, or removes the metrics DB
 path/cadence controls must re-prove the metrics-store hot path with the owned
 store tests rather than assuming the earlier vacuum fixes are sufficient.
+Each flush transaction inserts its coalesced batch in that primary-key order
+(resource type, resource id, tier, timestamp, metric type), compared with
+SQLite's BINARY collation and stored Unix seconds. Samples otherwise arrive
+interleaved by report. A minute's batch on a busy estate then dirties more
+pages than the bounded 2000 KiB page cache, so SQLite spills them to the WAL
+mid-transaction and writes them again when later rows land on them. With 30
+agents and 240 containers, key order cut WAL bytes per minute flush from
+about 8.8 MB to 5.3 MB (39%), the same as a 16 MiB cache, without raising
+resident memory (#1803, #1966). Do not insert in arrival order, or raise the
+page cache, to recover that write volume.
+`pkg/metrics/store_write_order_test.go` checks that the Go ordering matches
+SQLite's key order for mixed case, prefix and multi-byte identifiers,
+sub-second timestamps and mixed tiers, and that every row is written.
 Metric identity, stored values and every range read share the time-major
 `PRIMARY KEY(resource_type, resource_id, tier, timestamp, metric_type)` of
 `metrics WITHOUT ROWID`. The primary table itself supplies the samples; a
@@ -4856,3 +4927,38 @@ so provenance checks add minimal overhead on the steady live path while
 preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
+
+
+### A state refresh patches the rows it changed (4 December 2026)
+
+One realtime refresh on a large estate held the page's thread for one to two
+and a half seconds, on every page. A profile of the end-to-end suite's mock
+estate (1,799 resources) put nearly all of it in script: the connection store
+cloned, canonicalized, merged and reconciled every changed row, because each
+polled row's delta carries `sourceStatus` and that key was outside the fast
+merge allow-list in `frontend-modern/src/utils/resourceStateAdapters.ts`, and
+`useUnifiedResources` then did the same again for its cache, twice over on
+Alerts, where a second hook instance on the same cache key reconciled the
+whole estate each time. Parsing the message was under 10ms. The allow-list
+now holds what a poll moves (`sourceStatus`, `health`, `relationships`, the
+`kubernetes` and `docker` facets), and each hook instance reconciles only the
+rows whose cache object changed; the unified-resources contract carries the
+rules that keep the patched row equal to the fully merged one.
+
+Measured on `pulse-dev` (eight cores shared with CI), headless Chromium at
+1280 by 720, production bundle, each page at rest for 45 seconds after 20 to
+settle, two runs each way. Longest task of an ordinary refresh: Settings 0.37
+to 0.99s before and 0.12 to 0.31s after; Alerts 1.09 to 2.68s and 0.25 to
+0.55s; Map 0.83 to 1.90s and 0.51 to 1.20s. Share of the window spent in long
+tasks: Settings 7 to 11 percent and 3.6 to 6.2; Alerts 11 to 22 and 3.5 to
+5.5; Map 13 to 33 and 7 to 17. Load average was 5.6 to 10.8 during the before
+runs and 2.3 to 7.5 during the after runs, so part of the spread is the
+machine. Not measured: a real estate, a browser with a graphics card, Firefox
+or Safari, a phone.
+
+What is left: the first refresh after a full snapshot merges every changed
+row whole (0.65 to 1.0s on Settings); agent rows and rows whose delta moves
+`availability`, `ceph`, `pbs`, `pmg`, `truenas`, `incidents` or another
+`platformData` leaf still take the full merge (about 8 percent of the rows a
+refresh changes on this estate); and the Map's own model, fit and draw run on
+every refresh that changes a row it reads.

@@ -245,6 +245,7 @@ describe('PatrolSetupPanel', () => {
     expect(await screen.findByTestId('patrol-setup-error')).toHaveTextContent(
       'Anthropic did not return its models: Failed to fetch model list',
     );
+    expect(screen.getByTestId('patrol-setup-error')).toHaveAttribute('role', 'alert');
     expect(mocks.runPatrolModelReadiness).not.toHaveBeenCalled();
   });
 });

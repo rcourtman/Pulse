@@ -1,4 +1,6 @@
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
+import { hideTooltip, showPressedTooltip, showTooltip } from '@/components/shared/Tooltip';
 import CheckIcon from 'lucide-solid/icons/check';
 import {
   getPlatformInlineStateClass,
@@ -113,6 +115,7 @@ import {
   type DockerContainerSortKey,
   type DockerContainerTableColumn,
 } from './dockerContainerTableModel';
+import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { DockerContainerLifecycleControls } from './DockerContainerLifecycleControls';
 import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from './dockerCpuPresentation';
@@ -291,6 +294,42 @@ const DOCKER_CONTAINER_SEARCH_TIPS = {
   ],
   footerHighlight: 'Tip',
   footerText: 'Combine exclusions and save them as a default view to keep noisy containers hidden.',
+};
+
+const ContainerAlertIndicator: Component<{ alerts: Alert[] }> = (props) => {
+  const labels = createMemo(() =>
+    props.alerts.map(
+      (alert) => `${formatAlertSeverityLabel(alert.level)} · ${alertTypeDisplayLabel(alert.type)}`,
+    ),
+  );
+  const explain = (target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    showTooltip(labels().join('\n'), rect.left + rect.width / 2, rect.top, {
+      align: 'center',
+      direction: 'up',
+    });
+  };
+  return (
+    <button
+      type="button"
+      class={`-m-1 inline-flex shrink-0 items-center gap-0.5 rounded-sm p-1 focus-visible:outline-solid ${getAlertSeverityTextClass(props.alerts[0].level)}`}
+      aria-label={labels().join(', ')}
+      onMouseEnter={(event) => explain(event.currentTarget)}
+      onMouseLeave={() => hideTooltip()}
+      onFocus={(event) => explain(event.currentTarget)}
+      onBlur={() => hideTooltip()}
+      onClick={(event) => {
+        event.stopPropagation();
+        showPressedTooltip(labels().join('\n'), event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') hideTooltip();
+      }}
+    >
+      <TriangleAlertIcon class="size-3.5" aria-hidden="true" />
+      <Show when={labels().length > 1}>{labels().length}</Show>
+    </button>
+  );
 };
 
 export const DockerContainersTable: Component<DockerContainersTableProps> = (props) => {
@@ -567,7 +606,24 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     // REST reconciliation keeps this resource object and row alive. Read
     // its current health verdict rather than retaining the first green dot.
     const indicator = () => mapDockerContainerStatus(resource);
-    const rowAlerts = () => alertsByContainer().get(resource.id);
+    // Keep the full alert index for filtering and the drawer. Only a
+    // confirmed update in a visible cell can replace its warning here.
+    const rowAlerts = createMemo(() => {
+      const alerts = alertsByContainer().get(resource.id);
+      const status = resource.docker?.updateStatus;
+      if (
+        !alerts ||
+        !visibleColumnIds().includes('updates') ||
+        !status?.updateAvailable ||
+        status.error
+      ) {
+        return alerts;
+      }
+      const remaining = alerts.filter(
+        (alert) => alert.type !== 'docker-container-update' || alert.level !== 'warning',
+      );
+      return remaining.length ? remaining : undefined;
+    });
     const image = () => dockerTextValue(resource.docker?.image);
     const state = () => stateFor(resource);
     const stateWords = () => (
@@ -634,22 +690,13 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <DockerResourceNameCell
               resource={resource}
               indicator={indicator()}
-              detail={stateUnderName() && !rowAlerts() ? stateBesideName() : undefined}
-              belowName={
-                <Show when={rowAlerts()}>
-                  {(alerts) => (
-                    <div class="mt-0.5 text-[11px] leading-tight">
-                      <Show when={stateUnderName()}>{stateWords()}</Show>
-                      <span
-                        class={`block whitespace-normal break-words font-medium ${getAlertSeverityTextClass(alerts()[0].level)}`}
-                      >
-                        {formatAlertSeverityLabel(alerts()[0].level)} ·{' '}
-                        {alertTypeDisplayLabel(alerts()[0].type)}
-                        <Show when={alerts().length > 1}> (+{alerts().length - 1} more)</Show>
-                      </span>
-                    </div>
-                  )}
-                </Show>
+              detail={
+                <>
+                  <Show when={rowAlerts()}>
+                    {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
+                  </Show>
+                  <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                </>
               }
               detailToggle={
                 <PlatformResourceDetailToggleButton
@@ -787,6 +834,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               >
                 {(updateAction) => (
                   <UpdateButton
+                    networkUpdate={resource.docker?.networkUpdate}
                     composeUpdate={resource.docker?.composeUpdate}
                     agentId={updateAction().agentId}
                     containerId={updateAction().containerId}

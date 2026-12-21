@@ -14,7 +14,7 @@ import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview
 import type { TrueNASConnection } from '@/api/truenas';
 import type { TrueNASSettingsPanelState } from '../../useTrueNASSettingsPanelState';
 
-export interface TrueNASCredentialSlotProps {
+interface TrueNASCredentialSlotProps {
   state: TrueNASSettingsPanelState;
   editingConnection?: TrueNASConnection | null;
   onCancel: () => void;

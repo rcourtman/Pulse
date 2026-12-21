@@ -1,7 +1,10 @@
+import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import BellIcon from 'lucide-solid/icons/bell';
 
 import { Card } from '@/components/shared/Card';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 
 interface AlertNoDestinationsCardProps {
   setupHref: string;
@@ -12,6 +15,8 @@ interface AlertNoDestinationsCardProps {
 // notification channels are enabled, so operators know nobody is being
 // notified outside the dashboard yet and have a direct setup link.
 export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
+  const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
+
   return (
     <Card
       tone="info"
@@ -37,12 +42,14 @@ export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
           </div>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-3">
-          <A
-            href={props.setupHref}
-            class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus-visible:ring-offset-surface"
-          >
-            Manage destinations
-          </A>
+          <Show when={canOpenSetup()}>
+            <A
+              href={props.setupHref}
+              class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus-visible:ring-offset-surface"
+            >
+              Manage destinations
+            </A>
+          </Show>
           <button
             type="button"
             class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-blue-300 bg-transparent px-3 py-1.5 text-sm font-medium text-blue-800 transition hover:bg-blue-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:border-blue-700 dark:text-blue-200 dark:hover:bg-blue-900/30 dark:focus-visible:ring-offset-surface"

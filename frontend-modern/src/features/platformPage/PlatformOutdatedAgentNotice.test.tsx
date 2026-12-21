@@ -5,7 +5,10 @@ import { PlatformOutdatedAgentNotice } from './PlatformOutdatedAgentNotice';
 
 afterEach(() => {
   cleanup();
-  syncSessionPresentationPolicy(null);
+  syncSessionPresentationPolicy({
+    requiresAuth: false,
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
 });
 
 describe('PlatformOutdatedAgentNotice', () => {
@@ -134,5 +137,32 @@ describe('PlatformOutdatedAgentNotice', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Which VMs?' }));
     expect(notice).toHaveTextContent('Affected: app-01, db-01.');
+  });
+
+  it('keeps the notice readable without the dead settings link when infrastructureRead is withheld', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+
+    render(() => (
+      <PlatformOutdatedAgentNotice
+        hosts={[
+          { name: 'pve1', version: 'v6.8.0' },
+          { name: 'pve2', version: 'v6.8.0' },
+        ]}
+        targetVersion="v6.10.0"
+        missingLabel="fixes and node details"
+        copyVariant="latest-detail"
+        actionHref="/settings/infrastructure/agent-doctor?agents=agent%3Apve1"
+        actionLabel="Open agent upgrade commands"
+      />
+    ));
+
+    const notice = screen.getByTestId('platform-outdated-agent-notice');
+    expect(notice).toHaveTextContent('2 hosts run an older Pulse agent.');
+    expect(screen.queryByRole('link', { name: 'Open agent upgrade commands' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Which hosts?' }));
+    expect(notice).toHaveTextContent('Affected: pve1, pve2.');
   });
 });

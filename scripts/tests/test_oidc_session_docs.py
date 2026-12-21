@@ -493,7 +493,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
         self.assertNotIn("LOG_LEVEL=debug", GUIDE.read_text())
 
     def test_session_and_refresh_claims_match_source(self):
-        router = (ROOT / "internal/api/router.go").read_text()
+        router = (ROOT / "internal/api/router_auth.go").read_text()
         session = router.split("func (r *Router) establishOIDCSession(", 1)[1].split(
             "// handleLogin", 1
         )[0]
@@ -768,6 +768,193 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "if shouldSetHSTS(r) {",
         ):
             self.assertIn(marker, security_go)
+
+    def test_oidc_outbound_network_boundaries_match_runtime(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        self.assertIn("### Outbound network boundaries for IdP fetches", guide)
+        self.assertIn("(#outbound-network-boundaries-for-idp-fetches)", guide)
+        for phrase in (
+            "public and private LAN/VLAN addresses",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`)",
+            "`169.254.169.254`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "redirects must stay on the same origin",
+            "rootless Podman",
+        ):
+            self.assertIn(phrase, guide)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:      []string{"http", "https"}',
+            "AllowPrivateIPs:     true",
+            "AllowLoopback:       allowLoopbackSSOFetch",
+            "LocalAddressOrigins: ssoTrustedOrigins()",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+        ):
+            self.assertIn(marker, outbound_http)
+
+    def test_same_host_provider_guidance_matches_runtime_opt_in(self):
+        section = guide_section(
+            "### Outbound network boundaries for IdP fetches", "### Safe diagnosis"
+        )
+        for phrase in (
+            "is rejected by default",
+            "is listening on it and Pulse can reach it from inside its container",
+            "rootless Podman's default `pasta` networking",
+            "Use **Test** in the provider editor to check an address before you save it.",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "**Exact `https://` origins only:**",
+            "TLS verification stays on",
+            "cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin",
+            "there is no API or UI setting",
+            "Hosted Pulse Cloud ignores it.",
+            "also add the provider's host to `NO_PROXY`",
+            "the opt-in never applies to the proxy connection",
+            "plus the provider's CA bundle file if one is set",
+        ):
+            self.assertIn(phrase, section)
+        self.assertNotIn("Pulse has no setting to allow these addresses for SSO.", section)
+
+        # The loopback test exception stays test-only: the only runtime route
+        # to loopback or link-local SSO destinations is the environment opt-in.
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("var allowLoopbackSSOFetch bool", sso_outbound)
+        self.assertIn('ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound)
+        self.assertIn("LocalAddressOrigins: ssoTrustedOrigins(),", sso_outbound)
+        self.assertIn("if hosted {", sso_outbound)
+        assignment = re.compile(r"allowLoopbackSSOFetch\s*=[^=]")
+        env_reads = re.compile(r"ssoTrustedOriginsEnv|PULSE_SSO_TRUSTED_ORIGINS")
+        for path in sorted((ROOT / "internal").rglob("*.go")) + sorted((ROOT / "pkg").rglob("*.go")):
+            if path.name.endswith("_test.go"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertIsNone(assignment.search(text))
+                if path.name != "sso_outbound.go":
+                    self.assertIsNone(env_reads.search(text))
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertNotIn("AllowLinkLocal", outbound_http)
+        # Metadata and credential endpoints are refused ahead of the opt-in.
+        never_allowed = outbound_http.index("isNeverAllowedOutboundIP(ip)")
+        self.assertLess(never_allowed, outbound_http.index("!localAddressOrigin"))
+        # The dialer relaxes only on the round tripper's full-origin decision,
+        # never on host and port alone.
+        self.assertIn(
+            "dialAllowsLocalAddressOrigin(ctx, opts.LocalAddressOrigins, host, port)",
+            outbound_http,
+        )
+        self.assertNotIn("opts.LocalAddressOrigins.allowsHostPort(host, port))", outbound_http)
+        self.assertIn("withLocalAddressOriginDecision(req, r.opts.LocalAddressOrigins)", outbound_http)
+        origins = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
+        for marker in (
+            'must use https://',
+            "isMetadataServiceHostname(host)",
+            "isNeverAllowedOutboundIP(ip)",
+        ):
+            self.assertIn(marker, origins)
+
+    def test_oidc_idp_request_timeout_matches_runtime(self):
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for phrase in (
+            "IdP request or key-refresh timeout",
+            "15-second per-request timeout",
+            "OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes",
+            "matching the 15-second sign-in callback deadline",
+            "both default and custom CA bundle clients",
+            "retries a fresh fetch automatically without restarting Pulse",
+            "15-second OIDC IdP request timeout",
+            "A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.",
+        ):
+            self.assertIn(phrase, troubleshoot)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        for marker in (
+            "const oidcHTTPClientTimeout = 15 * time.Second",
+            "newOIDCHTTPClient(cfg.CABundle, httpTimeout)",
+            "newSSOHTTPClient(timeout, nil)",
+            "newSSOHTTPClient(timeout, tlsConfig)",
+        ):
+            self.assertIn(marker, oidc_service)
+
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("context.WithTimeout(req.Context(), 15*time.Second)", oidc_handlers)
+
+    def test_sso_management_authority_and_saml_fetch_limits_match_runtime(self):
+        outbound = guide_section("### Outbound network boundaries for IdP fetches", "### Safe diagnosis")
+        for phrase in (
+            "30-second SAML metadata fetch timeout and 1 MiB cap",
+            "SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.",
+        ):
+            self.assertIn(phrase, outbound)
+
+        authority = guide_section(
+            "### Provider management authority",
+            "### `invalid_client` after saving an OIDC provider",
+        )
+        for phrase in (
+            "`admin` permission on users",
+            "`GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read`",
+            "`POST /api/security/sso/providers/test` requires `settings:write`",
+            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization.",
+            "A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.",
+        ):
+            self.assertIn(phrase, authority)
+
+        saml_service = (ROOT / "internal/api/saml_service.go").read_text(encoding="utf-8")
+        self.assertIn("return newSSOHTTPClient(30*time.Second, nil)", saml_service)
+        self.assertIn("io.LimitReader(resp.Body, 1<<20)", saml_service)
+
+        routes = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("/api/security/sso/providers/test", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            'r.mux.HandleFunc("/api/security/sso/providers/metadata/preview", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            "if !ensureSSOProviderWrite(r.config, w, req)",
+        ):
+            self.assertIn(marker, routes)
+
+        security_setup = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        for marker in (
+            "func ensureSSOProviderWrite(",
+            "!tokenHasInstanceWideAuthority(callerToken)",
+            "http.StatusForbidden",
+        ):
+            self.assertIn(marker, security_setup)
+
+    def test_sso_return_error_codes_match_backend_redirects(self):
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        saml_handlers = (ROOT / "internal/api/saml_handlers.go").read_text(encoding="utf-8")
+        frontend_errors = (ROOT / "frontend-modern/src/components/SSOReturnError.tsx").read_text(
+            encoding="utf-8"
+        )
+
+        backend_codes = set(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', oidc_handlers)
+        )
+        backend_codes.update(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', saml_handlers)
+        )
+        backend_codes.update(re.findall(r'errorCode\s*:?=\s*"([a-z0-9_]+)"', oidc_handlers))
+        self.assertGreaterEqual(len(backend_codes), 20)
+
+        frontend_cases = set(re.findall(r"case '([a-z0-9_]+)':", frontend_errors))
+        missing = sorted(backend_codes - frontend_cases)
+        self.assertEqual(missing, [], f"Unmapped backend SSO redirect codes in SSOReturnError.tsx: {missing}")
+
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for expected in ("missing_subject", "oidc_init_failed", "nonce_mismatch"):
+            self.assertIn(expected, troubleshoot)
 
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())

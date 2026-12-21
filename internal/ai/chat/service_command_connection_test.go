@@ -10,6 +10,7 @@ import (
 )
 
 func TestAssistantInventoryDoesNotInventCommandConnectionObservations(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		Nodes:       []models.Node{{ID: "node-one", Name: "node-one", Status: "online"}},
@@ -35,6 +36,7 @@ func TestAssistantInventoryDoesNotInventCommandConnectionObservations(t *testing
 }
 
 func TestAssistantInventoryKeepsSameNamedNodesApart(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{

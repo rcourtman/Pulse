@@ -16,7 +16,7 @@ func TestClearAlertNoLockConcurrentRecentlyResolved(t *testing.T) {
 		zerolog.SetGlobalLevel(origLevel)
 	})
 
-	manager := NewManager()
+	manager := newTestManager(t)
 	t.Cleanup(func() {
 		manager.Stop()
 	})
@@ -38,7 +38,7 @@ func TestClearAlertNoLockConcurrentRecentlyResolved(t *testing.T) {
 				Level:     AlertLevelWarning,
 				StartTime: time.Now(),
 			}
-			manager.clearAlertNoLock(alertID)
+			manager.resolveActiveAlertNoLock(alertID)
 			manager.mu.Unlock()
 		}
 	}()
@@ -112,6 +112,7 @@ func TestManagerCallbacksConcurrentSetAndUse(t *testing.T) {
 }
 
 func TestManagerStopIdempotent(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 
 	var wg sync.WaitGroup

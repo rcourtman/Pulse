@@ -36,8 +36,12 @@ def definitions(source):
     return "\n".join(selected)
 
 
-MODEL = r'''#!/usr/bin/python3
-import json, os, pathlib, sys
+# Run the doubles with the interpreter running this fixture, not the
+# platform's /usr/bin/python3. On macOS that path is the Xcode shim for a
+# different Python; under parallel load its start-up alone can exceed the
+# production five-second operation bound and fail the case (macOS Intel).
+# -S skips site setup; the doubles use only the standard library.
+MODEL = f'#!{sys.executable} -S\n' + r'''import json, os, pathlib, sys
 root = pathlib.Path(os.environ['FIXTURE'])
 path = root / 'model.json'
 v = json.loads(path.read_text())

@@ -50,6 +50,7 @@ func newPatrolPreflightTestService(t *testing.T, model string, handler http.Hand
 }
 
 func TestPatrolPreflightTimeoutIsRouteAware(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		provider string
 		cfg      *config.AIConfig
@@ -107,6 +108,7 @@ while :; do :; done
 }
 
 func TestRunPatrolToolPreflightPreservesCallerCancellation(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
@@ -127,6 +129,7 @@ func TestRunPatrolToolPreflightPreservesCallerCancellation(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_Success_ToolCallObserved(t *testing.T) {
+	t.Parallel()
 	// Provider accepts the request and the model emits a tool call —
 	// the green-path outcome we want operators to see.
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
@@ -182,6 +185,7 @@ func TestRunPatrolToolPreflight_Success_ToolCallObserved(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_SuccessResolvesPreviousRuntimeFailure(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
@@ -223,6 +227,7 @@ func TestRunPatrolToolPreflight_SuccessResolvesPreviousRuntimeFailure(t *testing
 }
 
 func TestRunPatrolToolPreflight_SuccessRecoversConfiguredRouteCircuit(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]}}]}`))
@@ -254,6 +259,7 @@ func TestRunPatrolToolPreflight_SuccessRecoversConfiguredRouteCircuit(t *testing
 }
 
 func TestRunPatrolToolPreflight_OverrideRouteDoesNotRecoverConfiguredRouteCircuit(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"x","model":"other-model","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]}}]}`))
@@ -285,6 +291,7 @@ func TestRunPatrolToolPreflight_OverrideRouteDoesNotRecoverConfiguredRouteCircui
 }
 
 func TestRunPatrolToolPreflight_StaleGenerationDoesNotRecoverCircuit(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":"","tool_calls":[{"id":"1","type":"function","function":{"name":"verify_pulse_patrol","arguments":"{\"ok\":true}"}}]}}]}`))
@@ -316,6 +323,7 @@ func TestRunPatrolToolPreflight_StaleGenerationDoesNotRecoverCircuit(t *testing.
 }
 
 func TestRunPatrolToolPreflight_Success_NoToolCall(t *testing.T) {
+	t.Parallel()
 	// Provider accepts the request but the model returned plain text
 	// instead of calling the verify tool. Pulse soft-warns rather than
 	// hard-failing because the model may still work in practice.
@@ -348,6 +356,7 @@ func TestRunPatrolToolPreflight_Success_NoToolCall(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_NoToolCallKeepsPreviousRuntimeFailureActive(t *testing.T) {
+	t.Parallel()
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
@@ -381,6 +390,7 @@ func TestRunPatrolToolPreflight_NoToolCallKeepsPreviousRuntimeFailureActive(t *t
 }
 
 func TestRunPatrolToolPreflight_ToolChoiceRejected(t *testing.T) {
+	t.Parallel()
 	// Provider returns the DeepSeek-style 400 that motivated the
 	// classifier split. Preflight must surface the more accurate
 	// tool_choice_rejected cause, not the generic "model unsupported".
@@ -404,6 +414,7 @@ func TestRunPatrolToolPreflight_ToolChoiceRejected(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_NoToolCapableEndpoint(t *testing.T) {
+	t.Parallel()
 	// Routing failure — no available endpoint supports tools for the
 	// requested model. OpenRouter is the canonical source of this
 	// wording in production; the classifier pattern-matches on the
@@ -429,6 +440,7 @@ func TestRunPatrolToolPreflight_NoToolCapableEndpoint(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_AssistantDisabled(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: false, PatrolModel: "openai:gpt-4o-mini"}
 
@@ -442,6 +454,7 @@ func TestRunPatrolToolPreflight_AssistantDisabled(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_SettingsUnavailableUsesAssistantPatrolCopy(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = nil
 
@@ -461,6 +474,7 @@ func TestRunPatrolToolPreflight_SettingsUnavailableUsesAssistantPatrolCopy(t *te
 }
 
 func TestRunPatrolToolPreflight_NoModelSelected(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, OpenAIAPIKey: "sk-test"}
 
@@ -474,6 +488,7 @@ func TestRunPatrolToolPreflight_NoModelSelected(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_PopulatesCacheOnSuccessAndFailure(t *testing.T) {
+	t.Parallel()
 	// Cache must reflect the most recent preflight outcome regardless of
 	// whether it succeeded, soft-warned, or failed — that's what powers
 	// the "last verified" indicator on the settings page.
@@ -534,6 +549,7 @@ func TestRunPatrolToolPreflight_PopulatesCacheOnSuccessAndFailure(t *testing.T) 
 }
 
 func TestCachedPatrolPreflight_ReturnsDefensiveCopy(t *testing.T) {
+	t.Parallel()
 	// Mutating the returned result must not corrupt the cache.
 	h := newPatrolPreflightTestService(t, "openai:gpt-4o-mini", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -557,6 +573,7 @@ func TestCachedPatrolPreflight_ReturnsDefensiveCopy(t *testing.T) {
 }
 
 func TestTriggerPatrolPreflightAsync_PopulatesCacheInBackground(t *testing.T) {
+	t.Parallel()
 	// The settings save handler dispatches preflight via this entrypoint
 	// so the save response isn't blocked on a 5-10s LLM round-trip.
 	// Verify the goroutine actually populates the cache and the caller
@@ -596,6 +613,7 @@ func TestTriggerPatrolPreflightAsync_PopulatesCacheInBackground(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_RequestShapeIncludesVerifyTool(t *testing.T) {
+	t.Parallel()
 	// Locks the preflight request shape so a future refactor can't silently
 	// strip the tool definition, while keeping tool selection model-owned.
 	var captured map[string]interface{}
@@ -623,6 +641,7 @@ func TestRunPatrolToolPreflight_RequestShapeIncludesVerifyTool(t *testing.T) {
 }
 
 func TestRunPatrolToolPreflight_OllamaUsesLivePatrolContextEnvelope(t *testing.T) {
+	t.Parallel()
 	var captured struct {
 		Options struct {
 			NumCtx int `json:"num_ctx"`

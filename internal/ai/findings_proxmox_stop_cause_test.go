@@ -78,6 +78,7 @@ func stopGuest(watcher *proxmoxGuestLifecycleWatcher, id string, resourceType un
 // A guest a person or a job stopped through Proxmox gets no finding, so no
 // investigation and no request to approve starting it again.
 func TestGuestStoppedThroughProxmoxRaisesNothing(t *testing.T) {
+	t.Parallel()
 	for _, guest := range guestKinds() {
 		for _, task := range []string{guest.stop, guest.shutdown, "hastop"} {
 			t.Run(guest.name+" "+task, func(t *testing.T) {
@@ -132,6 +133,7 @@ func TestGuestStoppedThroughProxmoxRaisesNothing(t *testing.T) {
 // finding that says so, so the model and the reader see why a start is on the
 // table.
 func TestGuestThatStoppedByItselfSaysSoInItsFinding(t *testing.T) {
+	t.Parallel()
 	for _, guest := range guestKinds() {
 		t.Run(guest.name, func(t *testing.T) {
 			now := time.Now().UTC().Truncate(time.Second)
@@ -189,6 +191,7 @@ func TestGuestThatStoppedByItselfSaysSoInItsFinding(t *testing.T) {
 // When Pulse cannot read the task log in full, the finding stays and says
 // Pulse cannot tell. An unread log is never taken to mean nobody stopped it.
 func TestUnreadableTaskLogLeavesTheFindingAndSaysPulseCannotTell(t *testing.T) {
+	t.Parallel()
 	for _, guest := range guestKinds() {
 		for _, reason := range []string{"audit_permission_unconfirmed", "access_denied", "collection_failed", "history_truncated"} {
 			t.Run(guest.name+" "+reason, func(t *testing.T) {
@@ -236,6 +239,7 @@ func TestUnreadableTaskLogLeavesTheFindingAndSaysPulseCannotTell(t *testing.T) {
 // start Pulse cannot see may have followed it, and then the stop is not why
 // the guest is down. The finding stays and says Pulse cannot tell.
 func TestStopTaskInAPartialReadDoesNotSilenceTheFinding(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	watcher := newProxmoxGuestLifecycleWatcher()
 	watcher.readTasks = unreadLog("audit_permission_unconfirmed", ProxmoxGuestTask{Type: "vzstop", User: "pulse@pve", Status: "OK", StartedAt: now.Add(4 * time.Second), EndedAt: now.Add(5 * time.Second)}).reader()
@@ -248,6 +252,7 @@ func TestStopTaskInAPartialReadDoesNotSilenceTheFinding(t *testing.T) {
 // A stop Pulse itself ran after an approval stays suppressed, from Pulse's
 // own action record and without reading the task log.
 func TestStopPulseRanIsStillSuppressedWithoutReadingTheLog(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	log := wholeLog()
 	audit := proxmoxLifecycleGovernedStopAudit("vm:160", "shutdown", now.Add(3*time.Second), now.Add(8*time.Second))
@@ -280,6 +285,7 @@ func TestStopPulseRanIsStillSuppressedWithoutReadingTheLog(t *testing.T) {
 }
 
 func TestClassifyProxmoxGuestStop(t *testing.T) {
+	t.Parallel()
 	running := time.Date(2026, 11, 11, 10, 20, 0, 0, time.UTC)
 	stopped := running.Add(time.Minute)
 	task := func(kind string, start, end time.Duration, status string) ProxmoxGuestTask {
@@ -339,6 +345,7 @@ func TestClassifyProxmoxGuestStop(t *testing.T) {
 // Many guests found stopped in one look share one allowance of time for their
 // task log reads, and a read that gets none is unknown.
 func TestTaskLogReadsShareOneBudgetAndRunOutAsUnknown(t *testing.T) {
+	t.Parallel()
 	watcher := newProxmoxGuestLifecycleWatcher()
 	reads := 0
 	watcher.readTasks = func(context.Context, string, string, int, time.Time, time.Time) ProxmoxGuestTaskRead {
@@ -371,6 +378,7 @@ func TestTaskLogReadsShareOneBudgetAndRunOutAsUnknown(t *testing.T) {
 // loses it even when the check does not otherwise act on the guest, and a
 // read that finishes after the guest was seen running again records nothing.
 func TestStopOnRecordDoesNotOutliveTheStop(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	watcher := newProxmoxGuestLifecycleWatcher()
 	watcher.readTasks = wholeLog(ProxmoxGuestTask{Type: "qmstop", User: "root@pam", Status: "OK", StartedAt: now.Add(4 * time.Second), EndedAt: now.Add(5 * time.Second)}).reader()
@@ -443,6 +451,7 @@ func TestStopOnRecordDoesNotOutliveTheStop(t *testing.T) {
 // A guest stopped on purpose, started again and then down with nothing asking
 // gets a finding that does not claim the log held no stop at all.
 func TestGuestDownAfterALaterStartNamesTheStart(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	watcher := newProxmoxGuestLifecycleWatcher()
 	watcher.readTasks = wholeLog(
@@ -464,6 +473,7 @@ func TestGuestDownAfterALaterStartNamesTheStart(t *testing.T) {
 // A restart that left the guest down is not a deliberate stop. The finding
 // stays and names the restart.
 func TestRestartThatDidNotComeBackKeepsTheFinding(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	watcher := newProxmoxGuestLifecycleWatcher()
 	watcher.readTasks = wholeLog(ProxmoxGuestTask{Type: "vzreboot", User: "ops@pve", Status: "OK", StartedAt: now.Add(3 * time.Second), EndedAt: now.Add(8 * time.Second)}).reader()
@@ -493,6 +503,7 @@ func stoppedGuestPatrol(t *testing.T, id string, resourceType unifiedresources.R
 // The sentence a start proposal carries comes from the finding it answers,
 // and only when Pulse could not work out who stopped the guest.
 func TestStartProposalNoteFollowsTheFindingsCause(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	unknown := stoppedGuestPatrol(t, "vm:160", unifiedresources.ResourceTypeVM, unreadLog("audit_permission_unconfirmed"))
 	finding := unknown.GetFindings().Get("proxmox:guest:stopped:vm:160")
@@ -524,6 +535,7 @@ func TestStartProposalNoteFollowsTheFindingsCause(t *testing.T) {
 // and a stop Pulse already filed does not get a second one, which would ask
 // the operator to approve the same start twice.
 func TestModelCannotFileASecondFindingForAStopPulseAccountedFor(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	modelFinding := func(category FindingCategory) *Finding {
 		return &Finding{ID: "864e0900543944cd", Key: "restart-loop", Category: category, Severity: FindingSeverityWarning,
@@ -605,6 +617,7 @@ func TestModelCannotFileASecondFindingForAStopPulseAccountedFor(t *testing.T) {
 // The same rule at the boundary the model's report crosses: nothing is stored
 // and the refusal names the finding Pulse already filed.
 func TestModelReportOnAGuestPulseSawStopIsNotStored(t *testing.T) {
+	t.Parallel()
 	patrol := stoppedGuestPatrol(t, "system-container:101", unifiedresources.ResourceTypeSystemContainer, wholeLog())
 	adapter := newPatrolFindingCreatorAdapterState(patrol, patrol.currentPatrolRuntimeState())
 	adapter.setFindingScope([]string{"system-container:101"})
@@ -644,6 +657,7 @@ func TestModelReportOnAGuestPulseSawStopIsNotStored(t *testing.T) {
 // The Proxmox user who ran a task is for the debug log. Findings, the scan's
 // seed and tool results can all reach a model provider, so none carries it.
 func TestProxmoxUserNeverReachesModelFacingText(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const user = "alice.example@corp-ldap"
 	all := func(string, string) bool { return true }
@@ -685,6 +699,7 @@ func TestProxmoxUserNeverReachesModelFacingText(t *testing.T) {
 
 // The scan is told what Pulse knows about each guest it saw stop.
 func TestScanSeedSaysWhoStoppedEachGuest(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	all := func(string, string) bool { return true }
 
@@ -728,6 +743,7 @@ func TestScanSeedSaysWhoStoppedEachGuest(t *testing.T) {
 // investigated, and the model is told the stop was deliberate and is not told
 // that Pulse could start the guest.
 func TestAlertRunOnAGuestAPersonStoppedFilesNothing(t *testing.T) {
+	t.Parallel()
 	for _, sustained := range []bool{true, false} {
 		name := "alert that fired"
 		if sustained {

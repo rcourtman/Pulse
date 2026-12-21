@@ -15,6 +15,7 @@ import (
 // A policy read or validation failure during reconciliation must not publish a
 // constructor carrying old grants, leak its lifetime, or require deleting data.
 func TestTenantInitializationRejectsUnreadableChangedPolicy(t *testing.T) {
+	t.Parallel()
 	for name, invalid := range map[string]string{
 		"unreadable-json": `{`,
 		"invalid-policy":  `{"webhookAllowedPrivateCIDRs":"not-a-cidr"}`,
@@ -105,6 +106,7 @@ func TestTenantInitializationRejectsUnreadableChangedPolicy(t *testing.T) {
 // Pausing a real config mutation mid-way must neither expose a mixed snapshot
 // nor make an unrelated synchronous visitor wait for the writer/constructor.
 func TestInstanceSettingsPublicationKeepsUnrelatedVisitorIndependent(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{PublicURL: "https://old.pulse.invalid", PBSPollingInterval: time.Minute,
 		PMGPollingInterval: time.Minute, BackupPollingInterval: time.Minute}
 	manager := NewMultiTenantMonitor(cfg, nil, nil)
@@ -154,6 +156,7 @@ func TestInstanceSettingsPublicationKeepsUnrelatedVisitorIndependent(t *testing.
 }
 
 func TestInstanceSettingsPublicationWithoutManagerAppliesSynchronously(t *testing.T) {
+	t.Parallel()
 	var manager *MultiTenantMonitor
 	applied := false
 	manager.UpdateInstanceSettings(func() { applied = true })

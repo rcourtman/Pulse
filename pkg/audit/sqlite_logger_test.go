@@ -12,6 +12,7 @@ import (
 )
 
 func TestNewSQLiteLogger(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -30,6 +31,7 @@ func TestNewSQLiteLogger(t *testing.T) {
 }
 
 func TestNewSQLiteLoggerDefaultRetention(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -48,6 +50,7 @@ func TestNewSQLiteLoggerDefaultRetention(t *testing.T) {
 }
 
 func TestNewSQLiteLoggerExplicitForeverRetention(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:             t.TempDir(),
 		CryptoMgr:           newMockCryptoManager(),
@@ -64,6 +67,7 @@ func TestNewSQLiteLoggerExplicitForeverRetention(t *testing.T) {
 }
 
 func TestNewSQLiteLoggerPreservesConfiguredCleanupInterval(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:             t.TempDir(),
 		RetentionDays:       30,
@@ -81,6 +85,7 @@ func TestNewSQLiteLoggerPreservesConfiguredCleanupInterval(t *testing.T) {
 }
 
 func TestIsPersistentLoggerUnwrapsAsyncConsoleBackend(t *testing.T) {
+	t.Parallel()
 	console := NewConsoleLogger()
 	if IsPersistentLogger(console) {
 		t.Fatal("console logger must not be persistent")
@@ -94,6 +99,7 @@ func TestIsPersistentLoggerUnwrapsAsyncConsoleBackend(t *testing.T) {
 }
 
 func TestAuditSQLiteStoreErrorClassification(t *testing.T) {
+	t.Parallel()
 	if !IsStoreBusyError(fmt.Errorf("query failed: %w", errors.New("database is locked (5) (SQLITE_BUSY)"))) {
 		t.Fatal("expected SQLITE_BUSY error to be classified as store busy")
 	}
@@ -132,6 +138,7 @@ func TestWithSQLiteRetryRetriesTransientBusyErrors(t *testing.T) {
 }
 
 func TestWithSQLiteRetryDoesNotRetryPermanentErrors(t *testing.T) {
+	t.Parallel()
 	attempts := 0
 	err := withSQLiteRetry("test_no_retry", func() error {
 		attempts++
@@ -146,6 +153,7 @@ func TestWithSQLiteRetryDoesNotRetryPermanentErrors(t *testing.T) {
 }
 
 func TestSQLiteLoggerLog(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -205,6 +213,7 @@ func TestSQLiteLoggerLog(t *testing.T) {
 }
 
 func TestSQLiteLoggerQuery(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -303,6 +312,7 @@ func TestSQLiteLoggerQuery(t *testing.T) {
 }
 
 func TestSQLiteLoggerQueryHandlesLegacyDatetimeTimestampRows(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -345,6 +355,7 @@ func TestSQLiteLoggerQueryHandlesLegacyDatetimeTimestampRows(t *testing.T) {
 }
 
 func TestSQLiteLoggerQueryHandlesLegacyGoMonotonicTimestampRows(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -388,6 +399,7 @@ func TestSQLiteLoggerQueryHandlesLegacyGoMonotonicTimestampRows(t *testing.T) {
 }
 
 func TestSQLiteLoggerCount(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -434,6 +446,7 @@ func TestSQLiteLoggerCount(t *testing.T) {
 }
 
 func TestSQLiteLoggerVerifySignature(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -482,6 +495,7 @@ func TestSQLiteLoggerVerifySignature(t *testing.T) {
 }
 
 func TestSQLiteLoggerWebhooks(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -525,6 +539,7 @@ func TestSQLiteLoggerWebhooks(t *testing.T) {
 }
 
 func TestSQLiteLoggerRetention(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -582,6 +597,7 @@ func TestSQLiteLoggerRetention(t *testing.T) {
 }
 
 func TestSQLiteLoggerSetRetentionDays(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -601,6 +617,7 @@ func TestSQLiteLoggerSetRetentionDays(t *testing.T) {
 }
 
 func TestSQLiteLoggerLoadsPersistedRetentionDays(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	first, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   dataDir,
@@ -628,6 +645,7 @@ func TestSQLiteLoggerLoadsPersistedRetentionDays(t *testing.T) {
 }
 
 func TestSQLiteLoggerCloseIsIdempotent(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -686,6 +704,7 @@ func TestSQLiteLoggerCloseCancelsStartupRetentionCleanup(t *testing.T) {
 }
 
 func TestSQLiteLoggerPersistence(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	// Create logger and log an event
@@ -739,6 +758,7 @@ func TestSQLiteLoggerPersistence(t *testing.T) {
 }
 
 func TestSQLiteLoggerConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -787,6 +807,7 @@ func TestSQLiteLoggerConcurrentAccess(t *testing.T) {
 }
 
 func TestSQLiteLoggerCloseIdempotent(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
@@ -810,6 +831,7 @@ func TestSQLiteLoggerCloseIdempotent(t *testing.T) {
 // shared page cache bound. Its former private 64 MB cache held about 120 MB of
 // resident memory outside the Go heap (#1803).
 func TestSQLiteLoggerUsesSharedPageCacheBound(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:       t.TempDir(),
 		CryptoMgr:     newMockCryptoManager(),

@@ -105,8 +105,23 @@ class BootstrapImportDocsTest(unittest.TestCase):
             "keeps the destination's own API tokens and SSO configuration unchanged",
             "Organisation outbound and Apprise limits.",
             "loopback, link-local or cloud metadata addresses",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+            "100.64.0.0/10",
+            "192.0.0.0/24",
+            "198.18.0.0/15",
+            "240.0.0.0/4",
             "Apprise command-line targets",
             "HTTP 403 (`Backup not imported.`)",
+            "External watchdog (`deadMan.pingUrl`)",
+            "organisation backup imports (`POST /api/config/import`) enforce that same policy on `deadMan.pingUrl`",
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "Settings → Security → API Access",
             "Settings → Security → Pulse Mobile",
             "/settings/system-relay",
             "31 March 2027",
@@ -118,6 +133,23 @@ class BootstrapImportDocsTest(unittest.TestCase):
         limits = (ROOT / "internal/api/configapi/config_import_tenant_limits.go").read_text(encoding="utf-8")
         self.assertIn("Backup not imported. Its Apprise command-line targets", limits)
         self.assertIn('message: "Backup not imported. "', limits)
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', limits)
+        outbound = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for addr in (
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+        ):
+            with self.subTest(addr=addr):
+                self.assertIn(addr, outbound)
+        tenant = (ROOT / "internal/securityutil/tenant_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate: true", tenant)
+        binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding)
+        self.assertIn('"bound_by_token_names"', binding)
 
 
 if __name__ == "__main__":

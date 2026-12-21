@@ -3,12 +3,15 @@ import {
   Show,
   createEffect,
   createMemo,
+  lazy,
   createSignal,
   on,
   type Accessor,
   type JSX,
 } from 'solid-js';
 
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
   DetailSectionTable,
@@ -81,7 +84,7 @@ import {
   COVERAGE_RESTORE_EVIDENCE_PAGE_SIZE,
   type CoverageColumnId,
 } from './proxmoxBackupsTablePresentation';
-import { compactBackupReasonLabel } from './proxmoxBackupVerdict';
+import { compactBackupReasonLabel, unprotectedBackupReason } from './proxmoxBackupVerdict';
 import type { BackupStaleNotice } from './proxmoxBackupStaleness';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 
@@ -128,7 +131,7 @@ function CoverageAgeFallback(props: {
         : props.emptyTitle;
   return (
     <span
-      class={unknown() ? 'font-semibold text-amber-600 dark:text-amber-300' : 'text-muted'}
+      class={unknown() ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-muted'}
       classList={{ 'text-[10px]': unknown() && props.compact }}
       title={title()}
       aria-label={unknown() ? `Unknown age. ${title()}` : undefined}
@@ -155,7 +158,7 @@ const coveragePostureVariant = (
 // pattern in the Replication table.
 const statusWordToneClass = (variant: StatusIndicatorVariant): string => {
   if (variant === 'danger') return 'text-red-600 dark:text-red-300';
-  if (variant === 'warning') return 'text-amber-600 dark:text-amber-300';
+  if (variant === 'warning') return 'text-amber-700 dark:text-amber-300';
   return 'text-base-content';
 };
 
@@ -569,6 +572,8 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
     },
   ]);
 
+const BackupAvailabilityComparison = lazy(() => import('./BackupAvailabilityComparison'));
+
 // Several points can share a reader, location and rounded age. Tapping a point
 // shows what tells it apart, in the same shape as its By date record.
 function coverageRestorePointDetails(artifact: RecoverableArtifact) {
@@ -656,6 +661,8 @@ export function ProxmoxCoverageTable(props: {
   retainInspectionFocus?: (content: HTMLElement) => void;
   /** Backend-authoritative stale PVE/PBS notice affecting this workload row. */
   staleNoticeForRow?: (row: WorkloadCoverageRow) => BackupStaleNotice | null;
+  /** Resets active parent filters directly from the zero-match empty state. */
+  onResetFilters?: () => void;
 }) {
   const [evidenceLimit, setEvidenceLimit] = createSignal(COVERAGE_RESTORE_EVIDENCE_PAGE_SIZE);
   // There is one open workload. Keep its deliberate preview expansion across
@@ -744,6 +751,13 @@ export function ProxmoxCoverageTable(props: {
             !props.hasAnyRows
               ? props.emptyDescription
               : 'Adjust the search or filters to see more workloads.'
+          }
+          actions={
+            props.hasAnyRows && props.onResetFilters ? (
+              <Button variant="secondary" size="sm" onClick={props.onResetFilters}>
+                Reset filters
+              </Button>
+            ) : undefined
           }
         />
       }
@@ -851,6 +865,7 @@ export function ProxmoxCoverageTable(props: {
                     return staleNotice() && base === 'success' ? 'warning' : base;
                   };
                   const explanation = () => postureExplanation(row, props.guestMatchingUnavailable);
+                  const unprotectedReason = () => unprotectedBackupReason(row);
                   const evidence = createMemo(() =>
                     selectCoverageRestoreEvidence(row.artifacts, evidenceLimit()),
                   );
@@ -926,6 +941,13 @@ export function ProxmoxCoverageTable(props: {
                                   )}
                                 </Show>
                               </div>
+                              <Show when={unprotectedReason()}>
+                                {(reason) => (
+                                  <span class="block whitespace-normal break-words text-[11px] leading-tight text-muted">
+                                    {reason()}
+                                  </span>
+                                )}
+                              </Show>
                             </div>
                           </div>
                         </TableCell>
@@ -964,12 +986,12 @@ export function ProxmoxCoverageTable(props: {
                         </Show>
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('text')} ${
-                            layoutMode() === 'compact' ? '!pl-1.5 !pr-0.5' : ''
+                            layoutMode() === 'compact' ? '!pl-1 !pr-0.5' : ''
                           }`}
                         >
                           <div
                             class={`flex items-center ${
-                              layoutMode() === 'compact' ? 'gap-1.5' : 'gap-2'
+                              layoutMode() === 'compact' ? 'gap-1' : 'gap-2'
                             }`}
                           >
                             <StatusDot
@@ -992,9 +1014,16 @@ export function ProxmoxCoverageTable(props: {
                                   <span class="sr-only">
                                     {getWorkloadRecoveryPostureLabel(row.posture)}: {explanation()}
                                   </span>
-                                  <span aria-hidden="true">
-                                    {compactBackupReasonLabel(row) ??
-                                      compactPostureLabel(row.posture)}
+                                  <span
+                                    aria-hidden="true"
+                                    classList={{
+                                      'text-[10px] tracking-tight': row.posture === 'unprotected',
+                                    }}
+                                  >
+                                    {row.posture === 'unprotected'
+                                      ? getWorkloadRecoveryPostureLabel(row.posture)
+                                      : (compactBackupReasonLabel(row) ??
+                                        compactPostureLabel(row.posture))}
                                   </span>
                                 </Show>
                               </span>
@@ -1032,7 +1061,7 @@ export function ProxmoxCoverageTable(props: {
                                   compact={layoutMode() === 'compact'}
                                 />
                                 <Show when={backupAgeIsListedOnly()}>
-                                  <span class="block text-[10px] leading-tight text-muted">
+                                  <span class="block text-[10px] leading-tight whitespace-normal text-muted">
                                     <span aria-hidden="true">Listed only</span>
                                     <span class="sr-only">from the available list only</span>
                                   </span>
@@ -1071,7 +1100,7 @@ export function ProxmoxCoverageTable(props: {
                                         title={TASK_ORDER_NOTICE}
                                       >
                                         <StatusDot size="sm" variant="warning" ariaHidden />
-                                        <span class="text-amber-600 dark:text-amber-300">
+                                        <span class="text-amber-700 dark:text-amber-300">
                                           <span class="sr-only">Latest task: </span>Unknown
                                         </span>
                                       </div>
@@ -1134,7 +1163,11 @@ export function ProxmoxCoverageTable(props: {
                           >
                             <BackupStaleDrawerNotice
                               notice={staleNotice()}
-                              lead="Readings are stale."
+                              lead={
+                                staleNotice()?.kind === 'collection-error'
+                                  ? 'Poll failed.'
+                                  : 'Readings are stale.'
+                              }
                               attr="coverage"
                             />
                             <Show when={row.latestTask?.label === 'Failed'}>
@@ -1147,6 +1180,20 @@ export function ProxmoxCoverageTable(props: {
                                 Last backup job failed:{' '}
                                 {row.latestTask?.error?.trim() || 'no error reported'}
                               </InlineNotice>
+                            </Show>
+                            <Show
+                              when={
+                                isFeatureAvailable('backupAvailability') &&
+                                row.latestTask?.label !== 'Running' &&
+                                row.latestTask
+                              }
+                            >
+                              {(task) => (
+                                <BackupAvailabilityComparison
+                                  task={task()}
+                                  newestBackupMs={row.latestBackup?.createdMs}
+                                />
+                              )}
                             </Show>
                             <Show when={row.latestBackup}>
                               {(backup) => (

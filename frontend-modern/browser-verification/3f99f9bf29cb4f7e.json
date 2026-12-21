@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "54852d03ea2dd7587a1071916823629f8ab2d3a8",
+  "verified_at": "2026-12-06T15:54:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/UpdateBanner.tsx",
+    "frontend-modern/src/components/UpdateConfirmationModal.tsx",
+    "frontend-modern/src/components/UpdateProgressModal.tsx",
+    "frontend-modern/src/stores/updates.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/UpdateBanner.tsx": "76de666310eb459cc7b23e79dfcb0a784f51ce588f0bc94cff025993b6588cad",
+    "frontend-modern/src/components/UpdateConfirmationModal.tsx": "88ab224210eede28c0c62369ebf2d28a7a9b3ee50558fa482b195685c4ba79de",
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "55b4289996a531cb575e97119f2431aca2d6966ff7cced8d834fae8b6366abd2",
+    "frontend-modern/src/stores/updates.ts": "7934b6f029981150608ead55ba5221907f1954f22b070cbcfc12dd857c77edaa"
+  },
+  "routes": [
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "UpdateBanner expanded plan-fetch failure alert with Retry control (light and dark)",
+    "UpdateBanner expanded Pulse Pro Docker digest-pinned commands with Copy and Copied feedback after cache hydration and retry (light and dark)",
+    "UpdateConfirmationModal with major-upgrade warning, readiness checks, prerequisites, low-memory note, root warning, and viewport-anchored Cancel/Start Update footer (light and dark)",
+    "UpdateProgressModal stalled extraction notice with static amber warning icon, semantic <time> live elapsed age, and user-facing close tooltip (light and dark)",
+    "UpdateProgressModal terminal failure state with role=alert error details, View History, Reload Page, and single primary Close button (light and dark)"
+  ],
+  "interactions": [
+    "Expanded UpdateBanner via aria-controls toggle during /api/updates/plan failure and clicked Retry to recover into Pro Docker update instructions",
+    "Clicked Copy Docker pull command button in Pro Docker update section and verified clipboard payload and Copied state",
+    "Opened UpdateConfirmationModal via Apply Update and verified Start Update footer remained visible in both desktop and touch mobile viewports",
+    "Streamed extracting update progress via SSE, advanced past the 120s stall threshold to inspect the stalled warning and <time> age, then streamed a terminal error event to verify View History and Reload Page footer controls"
+  ]
+}

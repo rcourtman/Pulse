@@ -10,6 +10,7 @@ import (
 )
 
 func TestProjectAttentionActionRequiresFreshConfirmedCanonicalEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 	detail := attentionDockerHealthDetail(now)
 	resource := attentionDockerResource(detail.Item.SubjectResourceID)
@@ -133,6 +134,7 @@ func TestProjectAttentionActionRequiresFreshConfirmedCanonicalEvidence(t *testin
 }
 
 func TestProjectAttentionActionUsesOnlyTheExistingRecordBoundAction(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 	detail := attentionDockerHealthDetail(now)
 	detail.Item.State = operationaltrust.OperationalResolved
@@ -179,6 +181,7 @@ func TestProjectAttentionActionUsesOnlyTheExistingRecordBoundAction(t *testing.T
 }
 
 func TestAttentionActionVerificationStatePreservesExecutionAndPostconditionTruth(t *testing.T) {
+	t.Parallel()
 	record := unified.ActionAuditRecord{State: unified.ActionStateExecuting}
 	if got := AttentionActionVerificationState(&record); got != AttentionVerificationPending {
 		t.Fatalf("executing = %q", got)

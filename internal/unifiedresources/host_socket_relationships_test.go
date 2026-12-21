@@ -9,6 +9,7 @@ import (
 )
 
 func TestRefreshHostSocketPeerRelationships_MatchesMonitoredPeersOnly(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 
@@ -120,6 +121,7 @@ func TestRefreshHostSocketPeerRelationships_MatchesMonitoredPeersOnly(t *testing
 }
 
 func TestRelationshipTypeLabel_CommunicatesWith(t *testing.T) {
+	t.Parallel()
 	if got := RelationshipTypeLabel(RelCommunicatesWith); got != "Communicates with" {
 		t.Fatalf("RelationshipTypeLabel(RelCommunicatesWith) = %q, want %q", got, "Communicates with")
 	}

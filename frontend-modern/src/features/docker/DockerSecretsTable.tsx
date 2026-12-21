@@ -8,6 +8,7 @@ import {
   PlatformSortableTableHead,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -32,6 +33,7 @@ import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
   DockerStaleDataCue,
+  DockerSwarmStaleSourcesBanner,
   dockerDetailTimestampRow,
   dockerLabelsSection,
   dockerReportedBySection,
@@ -126,6 +128,11 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
       }
     >
       <div class="space-y-3">
+        <DockerSwarmStaleSourcesBanner
+          section="secrets"
+          resources={tableState.filtered}
+          active={() => props.resources.length > 0}
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -141,6 +148,8 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="secrets"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -151,6 +160,7 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
               icon={props.emptyIcon}
               title="No Swarm secrets match current filters"
               description="Adjust the search or status filter to see more Docker Swarm secrets."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
@@ -229,6 +239,7 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
                                 scope="secret"
                               />
                             }
+                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "82f32e4238e444a8868046f4539d74b03eb2ad6a",
+  "verified_at": "2026-12-03T18:59:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "92ef3934dbe46e9215bb6946a627ea9013a2e0121e6f0a2c5ca16f017a8a205c",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts": "f7feb794a2a518e6b1d23e2acbce28c5263f2f3d72e75dc2ef8ce5483d80c29c",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "5a4e8bdf1fae13362242b264cb475e6582fddc23b28ae12de5df6817a5ea21a6",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "0fc4879c9ae6be4afcc151f875e040d48dd0d3a62e614e5e0355b0ab47afdedd",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "1050ed5728357a972ab1bb4b565302a815df3e09cb3dad53c63c8dc89b1baf20"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified paired before (82f32e4238) vs after on /truenas/overview at 1440x900 light and 390x900 dark: amber 'Some TrueNAS readings are stale' banner appears when TrueNAS polling has collection errors or backend health staleness, backend health-stale nas-archive transitions from green online to amber degraded + 'Stale data', collection-errored nas-prod remains degraded + 'Stale data', and healthy nas-healthy stays green with zero stale badge.",
+    "Verified paired before vs after on /truenas/storage at 1440x900 light and 390x900 dark: filter counts update from Healthy 2 / Attention 1 to Healthy 1 / Attention 2, health-stale pool tank-archive transitions from green healthy to amber attention + 'Stale data' + 'No TrueNAS report for 19m — showing the last values received.', collection-errored disk nvme0n1 retains its error and temperature/capacity values, and fresh pool tank-live stays green.",
+    "Verified paired before vs after on expanded tank-archive pool detail drawer and scrolled Health card at 1440x900 light and 390x900 dark: adds amber WORTH CHECKING 'Readings: No TrueNAS report for 19m — showing the last values received.' card, replaces pre-patch 'vCenter has not updated this datastore recently.' misattribution under Capacity history with truthful TrueNAS deferred-reading copy while preserving Used 42.0% and chart history, and demotes false-green 'State: ONLINE' / 'Protection reduced: No' tones to neutral while keeping both values visible. All 16 paired screenshots visually inspected with zero horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching before (82f32e4238) and after production Vite builds in offline Chromium 141.0.7390.37 via pulse-worker-browser with synthetic /api/resources and /api/metrics-store/history fixtures.",
+    "Clicked nas-archive system row on /truenas/overview to expand its drawer and verified amber Readings notice and zero false-green success rows.",
+    "Navigated to /truenas/storage, expanded tank-archive pool drawer, scrolled to the Health card, and collapsed the drawer.",
+    "Searched /truenas/storage for 'stale data' (0 -> 2 matches: tank-archive and nvme0n1) and 'API key unauthorized' (0 -> matched nvme0n1 with parent pool context, excluding tank-live), then cleared search and activated the Healthy filter confirming the stale banner hides when only healthy storage is shown."
+  ],
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

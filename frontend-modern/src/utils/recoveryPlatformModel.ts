@@ -80,7 +80,7 @@ export const normalizeRecoveryPoint = (
   };
 };
 
-export class RecoveryPointsFormatError extends Error {
+class RecoveryPointsFormatError extends Error {
   constructor() {
     // Provider/proxy contents may be private. Do not put them in the error.
     super('The recovery point response format is invalid.');

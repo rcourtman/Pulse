@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "f6ed2cb61ddc17ee20a5cfc5a200264ed241478d",
+  "verified_at": "2026-12-05T11:54:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/api/license.ts",
+    "frontend-modern/src/components/PaymentFailedBanner.tsx",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/utils/licensePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "22d7e1e38813fa4806127bd6363f70ecee2c4ba16cbc38beb69572606dc411bc",
+    "frontend-modern/src/api/license.ts": "5aba595587a43c560bc8d5e274b18dc9d52c0a67bbfeb613cd8a13bbdd622a83",
+    "frontend-modern/src/components/PaymentFailedBanner.tsx": "6b8088c59823e1490abfbba6e1aaee98f24b35cb8ab5d022ec9e6bf086650d5c",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "b0ec581de2e432a44739cb687e816a119b02aba5e286a9936db4973fcdf6d7b3",
+    "frontend-modern/src/utils/licensePresentation.ts": "61c6162128e4119231bd392d81b52454bc3f7a63dc7f5a5f0bb26dbe896b9370"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/alerts/overview",
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "failed payment reported by commercial posture and entitlements (mock estate behind a proxy that adds payment_failed and a grace end six days out): banner reads 'Your last Pulse Pro payment failed. Pro features stay on until 11 December 2026. Update your payment method to keep them.' on every route, dark theme at 1280x800 and light theme at 390x844, zero horizontal overflow",
+    "same state on Plans & Billing: the grace line reads 'Last payment failed. Pro stays on until 11 December 2026. Update your payment method' beside the Grace Period badge, at both viewports",
+    "banner stacked above the update banner at 390x844 once the update banner finished its entry animation (0-77px and 77-144px, no overlap)",
+    "grace period with no failed payment: no banner, Plans & Billing keeps the plain 'Grace until' line and has no payment link",
+    "payment recovered while the page stayed open: banner removed by the one-minute re-check without a reload",
+    "only console errors were the websocket the HTTP-only test proxy does not carry"
+  ],
+  "interactions": [
+    "read both 'Update your payment method' links: href https://pulserelay.pro/manage, target _blank, rel noopener noreferrer",
+    "clicked 'Dismiss failed payment notice' on /alerts/overview; the banner left and stayed away after a full reload of /proxmox/overview in the same session",
+    "after dismissing, opened Plans & Billing and confirmed the failed-payment line and its link still show",
+    "switched the reported state from failed to recovered and waited 66 seconds on Plans & Billing for the banner to clear by itself",
+    "resized between 1280x800 and 390x844 and reloaded each route"
+  ]
+}

@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseReportFleetResponse_StripsCodeFence(t *testing.T) {
+	t.Parallel()
 	raw := "```json\n{\"health_status\":\"WARNING\",\"health_message\":\"x\",\"executive_summary\":\"y\",\"outliers\":[],\"patterns\":[],\"recommendations\":[]}\n```"
 	got, err := parseReportFleetResponse(raw)
 	if err != nil {
@@ -23,12 +24,14 @@ func TestParseReportFleetResponse_StripsCodeFence(t *testing.T) {
 }
 
 func TestParseReportFleetResponse_RejectsGarbage(t *testing.T) {
+	t.Parallel()
 	if _, err := parseReportFleetResponse("not json"); err == nil {
 		t.Fatal("expected error on non-JSON input")
 	}
 }
 
 func TestBuildReportFleetPayload_PopulatesAggregateAndResources(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	in := reporting.FleetNarrativeInput{
 		Title:  "Fleet",
@@ -60,6 +63,7 @@ func TestBuildReportFleetPayload_PopulatesAggregateAndResources(t *testing.T) {
 }
 
 func TestNarrateFleet_RecordsCostEvent(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	svc := NewService(persistence, nil)
@@ -123,6 +127,7 @@ func TestNarrateFleet_RecordsCostEvent(t *testing.T) {
 }
 
 func TestNarrateFleet_FailsClosedOnEmptyContent(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	svc := NewService(persistence, nil)

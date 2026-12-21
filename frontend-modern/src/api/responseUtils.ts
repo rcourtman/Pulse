@@ -113,7 +113,7 @@ export async function parseRequiredAPIResponse<T>(
   return parseRequiredJSON(response, parseErrorMessage);
 }
 
-export async function parseOptionalAPIResponse<T>(
+async function parseOptionalAPIResponse<T>(
   response: Response,
   emptyValue: T,
   requestErrorMessage: string,
@@ -152,19 +152,6 @@ export async function parseOptionalAPIResponseOrAllowedStatus<T>(
   }
 
   return parseOptionalAPIResponse(response, emptyValue, requestErrorMessage, parseErrorMessage);
-}
-
-export async function parseRequiredAPIResponseOrNull<T>(
-  response: Response,
-  nullStatus: number,
-  requestErrorMessage: string,
-  parseErrorMessage: string,
-): Promise<T | null> {
-  if (isAPIResponseStatus(response, nullStatus)) {
-    return null;
-  }
-
-  return parseRequiredAPIResponse(response, requestErrorMessage, parseErrorMessage);
 }
 
 export async function parseOptionalAPIResponseOrNull<T>(
@@ -397,7 +384,7 @@ export function parseJSONTextSafe<T>(text: string): T | null {
   }
 }
 
-export async function parseOptionalJSON<T>(
+async function parseOptionalJSON<T>(
   response: Response,
   emptyValue: T,
   parseErrorMessage: string,
@@ -428,9 +415,4 @@ export async function parseRequiredJSON<T>(
   } catch {
     throw new Error(parseErrorMessage);
   }
-}
-
-export async function parseJSONSafe<T>(response: Response): Promise<T | null> {
-  const text = await response.text();
-  return parseJSONTextSafe(text);
 }

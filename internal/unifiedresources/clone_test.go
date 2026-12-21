@@ -12,6 +12,7 @@ import (
 )
 
 func TestCloneResourceRefreshesScopeAndPolicyMetadata(t *testing.T) {
+	t.Parallel()
 	// Registry mutation paths can leave derived metadata stale until the next
 	// read. Keep refresh on every clone, including after source/tag edits.
 	observation := models.MemoryObservation{
@@ -78,6 +79,7 @@ func TestCloneResourceRefreshesScopeAndPolicyMetadata(t *testing.T) {
 // --- cloneResource: top-level isolation ---
 
 func TestCloneHostSensorMetaIsolatesNativeInventory(t *testing.T) {
+	t.Parallel()
 	battery := 34.2
 	original := &HostSensorMeta{Native: []HostNativeSensor{{ID: "applesmc-isa-0300/temp1", Chip: "applesmc-isa-0300", Channel: "temp1",
 		Label: "TB0T", Kind: "temperature", Unit: "celsius", Value: &battery, Status: "ok"}}}
@@ -96,6 +98,7 @@ func TestCloneHostSensorMetaIsolatesNativeInventory(t *testing.T) {
 }
 
 func TestCloneResource_Nil(t *testing.T) {
+	t.Parallel()
 	out := cloneResource(nil)
 	if out.ID != "" {
 		t.Error("clone of nil should produce zero Resource")
@@ -103,12 +106,14 @@ func TestCloneResource_Nil(t *testing.T) {
 }
 
 func TestCloneResourcePtr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneResourcePtr(nil) != nil {
 		t.Error("cloneResourcePtr(nil) should return nil")
 	}
 }
 
 func TestCloneZFSPoolIsolatesDatasets(t *testing.T) {
+	t.Parallel()
 	input := &models.ZFSPool{
 		Name:     "tank",
 		Datasets: []models.ZFSDataset{{Name: "tank/apps", UsedBytes: 100}},
@@ -121,6 +126,7 @@ func TestCloneZFSPoolIsolatesDatasets(t *testing.T) {
 }
 
 func TestCloneResource_MutateOriginalSlice(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID:      "r-1",
 		Name:    "vm-100",
@@ -143,6 +149,7 @@ func TestCloneResource_MutateOriginalSlice(t *testing.T) {
 }
 
 func TestCloneResource_MutateOriginalIdentity(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "r-1",
 		Identity: ResourceIdentity{
@@ -165,6 +172,7 @@ func TestCloneResource_MutateOriginalIdentity(t *testing.T) {
 }
 
 func TestCloneResource_MutateOriginalMetrics(t *testing.T) {
+	t.Parallel()
 	used := int64(500)
 	total := int64(1000)
 	original := &Resource{
@@ -188,6 +196,7 @@ func TestCloneResource_MutateOriginalMetrics(t *testing.T) {
 }
 
 func TestCloneResourceIsolatesCustomSensorValues(t *testing.T) {
+	t.Parallel()
 	value := 12.5
 	eventAt := time.Date(2026, 7, 30, 18, 0, 0, 0, time.UTC)
 	original := &Resource{
@@ -221,6 +230,7 @@ func TestCloneResourceIsolatesCustomSensorValues(t *testing.T) {
 }
 
 func TestCloneResource_MutateIncidents(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "r-1",
 		Incidents: []ResourceIncident{
@@ -236,6 +246,7 @@ func TestCloneResource_MutateIncidents(t *testing.T) {
 }
 
 func TestCloneResource_MutateSourceStatusMap(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "r-1",
 		SourceStatus: map[DataSource]SourceStatus{
@@ -260,6 +271,7 @@ func TestCloneResource_MutateSourceStatusMap(t *testing.T) {
 }
 
 func TestCloneResource_MutateParentID(t *testing.T) {
+	t.Parallel()
 	parentID := "parent-1"
 	original := &Resource{
 		ID:       "r-1",
@@ -274,6 +286,7 @@ func TestCloneResource_MutateParentID(t *testing.T) {
 }
 
 func TestCloneResource_MutateParentBySource(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "r-1",
 		parentBySource: map[DataSource]string{
@@ -291,6 +304,7 @@ func TestCloneResource_MutateParentBySource(t *testing.T) {
 // Operator link folds ride clones, so a registry seeded from another
 // registry's listing can name each link's pair, and stay detached from them.
 func TestCloneResource_CarriesLinkFolds(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "vm-1",
 		linkFolds: []ManualLinkFold{{
@@ -314,6 +328,7 @@ func TestCloneResource_CarriesLinkFolds(t *testing.T) {
 }
 
 func TestCloneResource_MutateAvailabilityTimes(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, time.July, 9, 12, 0, 0, 0, time.UTC)
 	succeededAt := checkedAt.Add(-time.Minute)
 	original := &Resource{
@@ -350,6 +365,7 @@ func TestCloneResource_MutateAvailabilityTimes(t *testing.T) {
 }
 
 func TestCloneResource_MutateVMwareDetailSlices(t *testing.T) {
+	t.Parallel()
 	createdAt := time.Date(2026, time.March, 30, 18, 15, 0, 0, time.UTC)
 	pciSlot := int64(160)
 	scsiBus := int64(0)
@@ -522,12 +538,14 @@ func TestCloneResource_MutateVMwareDetailSlices(t *testing.T) {
 // --- cloneProxmoxData ---
 
 func TestCloneProxmoxData_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneProxmoxData(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneProxmoxData_NodeAliasesIsolation(t *testing.T) {
+	t.Parallel()
 	original := &ProxmoxData{
 		NodeIdentity: "production-pve1",
 		NodeName:     "pve1",
@@ -543,6 +561,7 @@ func TestCloneProxmoxData_NodeAliasesIsolation(t *testing.T) {
 }
 
 func TestCloneProxmoxData_TemperatureIsolation(t *testing.T) {
+	t.Parallel()
 	temp := 45.5
 	original := &ProxmoxData{
 		NodeName:    "node1",
@@ -566,6 +585,7 @@ func TestCloneProxmoxData_TemperatureIsolation(t *testing.T) {
 // registry-derived sensor setup verdict travels with the clone and stays put
 // when the live node's verdict changes afterwards.
 func TestCloneProxmoxDataKeepsDerivedSensorSetupVerdict(t *testing.T) {
+	t.Parallel()
 	outdated := true
 	original := &ProxmoxData{NodeName: "pve", SensorSetupOutdated: &outdated}
 	cloned := cloneProxmoxData(original)
@@ -582,6 +602,7 @@ func TestCloneProxmoxDataKeepsDerivedSensorSetupVerdict(t *testing.T) {
 }
 
 func TestCloneProxmoxData_NetworkInterfaceIsolation(t *testing.T) {
+	t.Parallel()
 	original := &ProxmoxData{
 		NetworkInterfaces: []NetworkInterface{
 			{Name: "eth0", Addresses: []string{"10.0.0.1", "10.0.0.2"}},
@@ -596,6 +617,7 @@ func TestCloneProxmoxData_NetworkInterfaceIsolation(t *testing.T) {
 }
 
 func TestCloneProxmoxDataMemoryIsolation(t *testing.T) {
+	t.Parallel()
 	observation := models.MemoryObservation{State: "last-known", Source: "guest-agent-meminfo", ObservedAt: time.Now().Add(-time.Minute)}
 	original := &ProxmoxData{
 		Memory: &models.Memory{Total: 8 << 30, Used: 4 << 30, Usage: 50, Observation: observation},
@@ -614,6 +636,7 @@ func TestCloneProxmoxDataMemoryIsolation(t *testing.T) {
 }
 
 func TestCloneAgentAndDockerMemoryIsolation(t *testing.T) {
+	t.Parallel()
 	agent := &AgentData{Memory: &AgentMemoryMeta{Total: 8 << 30}}
 	clonedAgent := cloneAgentData(agent)
 	clonedAgent.Memory.Total = 4 << 30
@@ -632,12 +655,14 @@ func TestCloneAgentAndDockerMemoryIsolation(t *testing.T) {
 // --- cloneStorageMeta ---
 
 func TestCloneStorageMeta_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneStorageMeta(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
+	t.Parallel()
 	original := &StorageMeta{
 		ContentTypes:  []string{"images", "backup"},
 		AliasIDs:      []string{"legacy-storage-id"},
@@ -666,6 +691,7 @@ func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
 }
 
 func TestCloneStorageMeta_RiskIsolation(t *testing.T) {
+	t.Parallel()
 	original := &StorageMeta{
 		Risk: &StorageRisk{
 			Level: storagehealth.RiskWarning,
@@ -690,12 +716,14 @@ func TestCloneStorageMeta_RiskIsolation(t *testing.T) {
 // --- cloneAgentData ---
 
 func TestCloneAgentData_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneAgentData(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneAgentData_DeepIsolation(t *testing.T) {
+	t.Parallel()
 	temp := 55.0
 	original := &AgentData{
 		AgentID:     "agent-1",
@@ -741,12 +769,14 @@ func TestCloneAgentData_DeepIsolation(t *testing.T) {
 // --- cloneDockerData ---
 
 func TestCloneDockerData_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneDockerData(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneDockerData_LabelsAndPortsIsolation(t *testing.T) {
+	t.Parallel()
 	original := &DockerData{
 		ContainerID:        "abc123",
 		HealthcheckTargets: []string{"database.internal"},
@@ -776,12 +806,14 @@ func TestCloneDockerData_LabelsAndPortsIsolation(t *testing.T) {
 // --- primitive clone helpers ---
 
 func TestCloneStringSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneStringSlice(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneStringSlice_Empty(t *testing.T) {
+	t.Parallel()
 	empty := []string{}
 	cloned := cloneStringSlice(empty)
 	if cloned == nil {
@@ -793,6 +825,7 @@ func TestCloneStringSlice_Empty(t *testing.T) {
 }
 
 func TestCloneStringSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	original := []string{"a", "b", "c"}
 	cloned := cloneStringSlice(original)
 	cloned[0] = "MUTATED"
@@ -802,12 +835,14 @@ func TestCloneStringSlice_Isolation(t *testing.T) {
 }
 
 func TestCloneStringMap_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneStringMap(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneStringMap_Isolation(t *testing.T) {
+	t.Parallel()
 	original := map[string]string{"key": "val"}
 	cloned := cloneStringMap(original)
 	cloned["key"] = "MUTATED"
@@ -817,12 +852,14 @@ func TestCloneStringMap_Isolation(t *testing.T) {
 }
 
 func TestCloneStringPtr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneStringPtr(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneStringPtr_Isolation(t *testing.T) {
+	t.Parallel()
 	s := "hello"
 	cloned := cloneStringPtr(&s)
 	*cloned = "MUTATED"
@@ -832,12 +869,14 @@ func TestCloneStringPtr_Isolation(t *testing.T) {
 }
 
 func TestCloneTimePtr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneTimePtr(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneTimePtr_Isolation(t *testing.T) {
+	t.Parallel()
 	t1 := time.Now()
 	cloned := cloneTimePtr(&t1)
 	*cloned = time.Time{}
@@ -847,12 +886,14 @@ func TestCloneTimePtr_Isolation(t *testing.T) {
 }
 
 func TestCloneBoolPtr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneBoolPtr(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneBoolPtr_Isolation(t *testing.T) {
+	t.Parallel()
 	b := true
 	cloned := cloneBoolPtr(&b)
 	*cloned = false
@@ -862,12 +903,14 @@ func TestCloneBoolPtr_Isolation(t *testing.T) {
 }
 
 func TestCloneFloat64Ptr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneFloat64Ptr(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneFloat64Ptr_Isolation(t *testing.T) {
+	t.Parallel()
 	f := 3.14
 	cloned := cloneFloat64Ptr(&f)
 	*cloned = 999.0
@@ -877,12 +920,14 @@ func TestCloneFloat64Ptr_Isolation(t *testing.T) {
 }
 
 func TestCloneInt64Ptr_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneInt64Ptr(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneInt64Ptr_Isolation(t *testing.T) {
+	t.Parallel()
 	i := int64(42)
 	cloned := cloneInt64Ptr(&i)
 	*cloned = 999
@@ -894,6 +939,7 @@ func TestCloneInt64Ptr_Isolation(t *testing.T) {
 // --- cloneParentBySourceMap ---
 
 func TestCloneParentBySourceMap_NilVsEmpty(t *testing.T) {
+	t.Parallel()
 	if cloneParentBySourceMap(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
@@ -908,12 +954,14 @@ func TestCloneParentBySourceMap_NilVsEmpty(t *testing.T) {
 // --- cloneTemperature ---
 
 func TestCloneTemperature_Nil(t *testing.T) {
+	t.Parallel()
 	if cloneTemperature(nil) != nil {
 		t.Error("nil should clone to nil")
 	}
 }
 
 func TestCloneTemperature_SliceIsolation(t *testing.T) {
+	t.Parallel()
 	original := &models.Temperature{
 		Cores: []models.CoreTemp{{Core: 0, Temp: 45.0}},
 		GPU:   []models.GPUTemp{{Device: "gpu0", Edge: 55.0}},
@@ -931,12 +979,14 @@ func TestCloneTemperature_SliceIsolation(t *testing.T) {
 // --- zeroTimeToPtr ---
 
 func TestZeroTimeToPtr_ZeroReturnsNil(t *testing.T) {
+	t.Parallel()
 	if zeroTimeToPtr(time.Time{}) != nil {
 		t.Error("zero time should return nil")
 	}
 }
 
 func TestZeroTimeToPtr_NonZeroReturnsPtr(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	result := zeroTimeToPtr(now)
 	if result == nil {
@@ -953,6 +1003,7 @@ func TestZeroTimeToPtr_NonZeroReturnsPtr(t *testing.T) {
 // original's backing array and removeAvailabilityProjectionLocked's in-place
 // compaction wrote through into the live registry from an HTTP goroutine.
 func TestCloneResourceGivesRelationshipsTheirOwnBackingArray(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "host-1",
 		Type: ResourceTypeAgent,
@@ -990,6 +1041,7 @@ func TestCloneResourceGivesRelationshipsTheirOwnBackingArray(t *testing.T) {
 }
 
 func TestCloneResourceIsolatesVirtualMachineFacet(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "vm-agent-domain-a",
 		Type: ResourceTypeVM,
@@ -1010,6 +1062,7 @@ func TestCloneResourceIsolatesVirtualMachineFacet(t *testing.T) {
 }
 
 func TestClonedResourcesPreservePlatformAdmission(t *testing.T) {
+	t.Parallel()
 	// Readers are served clones, so admission must not change as resources pass
 	// through the clone path: a provider-owned host that loses its scopes on
 	// clone would start admitting the standalone platform page.
@@ -1033,6 +1086,7 @@ func TestClonedResourcesPreservePlatformAdmission(t *testing.T) {
 }
 
 func TestCloneResource_PreservesActionReadinessDetail(t *testing.T) {
+	t.Parallel()
 	original := &Resource{
 		ID: "app-container:api",
 		ActionReadiness: []ResourceActionReadiness{
@@ -1052,6 +1106,7 @@ func TestCloneResource_PreservesActionReadinessDetail(t *testing.T) {
 }
 
 func TestCloneMaterializedResourceDetachesCanonicalPolicy(t *testing.T) {
+	t.Parallel()
 	original := &Resource{ID: "agent:synthetic", Type: ResourceTypeAgent, Name: "synthetic", Sources: []DataSource{SourceAgent}, Tags: []string{"customer-data"}, Agent: &AgentData{AgentID: "synthetic", Hostname: "synthetic.example.test"}, Identity: ResourceIdentity{IPAddresses: []string{"192.0.2.1"}}, SupersededCanonicalIDs: []string{"agent:old-synthetic"}}
 	RefreshCanonicalMetadata(original)
 	copied := cloneMaterializedResource(original)
@@ -1080,6 +1135,7 @@ func TestCloneMaterializedResourceDetachesCanonicalPolicy(t *testing.T) {
 // marker on a row saved-host continuity introduced must ride the clone, or the
 // API's link pass would fold the saved agent into its linked guest.
 func TestCloneResourceKeepsContinuityMarker(t *testing.T) {
+	t.Parallel()
 	saved := Resource{ID: "agent-saved", Type: ResourceTypeAgent, continuityOnly: true}
 	if clone := cloneResource(&saved); !clone.continuityOnly {
 		t.Fatal("clone dropped the continuity marker")
@@ -1092,6 +1148,7 @@ func TestCloneResourceKeepsContinuityMarker(t *testing.T) {
 }
 
 func TestCloneNativeRateObservation(t *testing.T) {
+	t.Parallel()
 	at := time.Unix(1789000000, 0).UTC()
 	original := &Resource{ID: "disk:core:da0", Type: ResourceTypePhysicalDisk, Metrics: &ResourceMetrics{DiskRead: &MetricValue{Value: 0, Unit: "bytes/s", Source: SourceTrueNAS, ObservedAt: at}}}
 	cloned := cloneResource(original)
@@ -1113,6 +1170,7 @@ func TestCloneNativeRateObservation(t *testing.T) {
 }
 
 func TestCloneResourceOwnsAgentUpdaterStatusAndTimes(t *testing.T) {
+	t.Parallel()
 	checked, attempted, succeeded := time.Unix(100, 0).UTC(), time.Unix(200, 0).UTC(), time.Unix(300, 0).UTC()
 	resource := &Resource{Agent: &AgentData{AgentUpdate: &models.AgentUpdateStatus{
 		State: "error", AutoUpdate: true, UpdatedFrom: "6.6.0", AvailableVersion: "6.7.0",

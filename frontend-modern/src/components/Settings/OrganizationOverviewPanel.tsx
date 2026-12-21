@@ -16,7 +16,7 @@ import { OrganizationOverviewLoadingState } from './OrganizationOverviewLoadingS
 import { OrganizationOverviewMembersSection } from './OrganizationOverviewMembersSection';
 import { useOrganizationOverviewPanelState } from './useOrganizationOverviewPanelState';
 
-export interface OrganizationOverviewPanelProps {
+interface OrganizationOverviewPanelProps {
   currentUser?: string;
 }
 

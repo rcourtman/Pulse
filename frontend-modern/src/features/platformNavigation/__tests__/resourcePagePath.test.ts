@@ -84,6 +84,55 @@ describe('buildResourcePagePath', () => {
         }),
       }),
     ).toBe('/standalone/machines?q=Apollo-114');
+    // Unraid hosts running Docker and their storage pools route to Machines, not empty searches.
+    expect(
+      buildResourcePagePath({
+        id: 'agent:tower',
+        resource: resource({
+          id: 'agent:tower',
+          type: 'agent',
+          name: 'Tower',
+          sources: ['agent', 'docker'],
+          agent: { hostProfile: 'unraid' },
+        }),
+      }),
+    ).toBe('/standalone/machines?q=Tower');
+    expect(
+      buildResourcePagePath({
+        id: 'storage:tower-array',
+        resource: resource({
+          id: 'storage:tower-array',
+          type: 'storage',
+          name: 'Tower Array',
+          parentName: 'Tower',
+          sources: ['agent', 'docker'],
+        }),
+      }),
+    ).toBe('/standalone/machines?q=Tower');
+    // Docker hosts, Kubernetes clusters, and vSphere datastores scope directly by id.
+    expect(
+      buildResourcePagePath({
+        id: 'docker:host-1',
+        resource: resource({ id: 'docker:host-1', type: 'docker-host', name: 'docker-prod' }),
+      }),
+    ).toBe('/docker/overview?host=docker%3Ahost-1');
+    expect(
+      buildResourcePagePath({
+        id: 'k8s:prod',
+        resource: resource({ id: 'k8s:prod', type: 'k8s-cluster', name: 'prod-k8s' }),
+      }),
+    ).toBe('/kubernetes/overview?cluster=k8s%3Aprod');
+    expect(
+      buildResourcePagePath({
+        id: 'ds-vmware-1',
+        resource: resource({
+          id: 'ds-vmware-1',
+          type: 'storage',
+          name: 'datastore1',
+          sources: ['vmware'],
+        }),
+      }),
+    ).toBe('/vmware/storage?resource=ds-vmware-1');
   });
 
   it('offers a standalone VM backlink in both development and release builds once released', () => {
@@ -253,6 +302,35 @@ describe('buildResourcePagePath', () => {
       }),
       // That check, not the list it is in.
     ).toBe('/availability?view=table&check=endpoint-1');
+  });
+  it('routes standalone agent child alert types to Machines without filtering by disk or sensor suffix', () => {
+    expect(
+      buildResourcePagePath({
+        id: 'agent:edge-01/disk:/var',
+        name: 'edge-01 (/var)',
+        type: 'agent-disk',
+      }),
+    ).toBe('/standalone/machines');
+    expect(
+      buildResourcePagePath({
+        id: 'agent:nas-01/raid:md0',
+        name: 'nas-01 (md0)',
+        type: 'agent-storage',
+      }),
+    ).toBe('/standalone/machines');
+    expect(
+      buildResourcePagePath({
+        id: 'agent:lab-01/sensor:temp1',
+        name: 'lab-01 (TB0T)',
+        type: 'agent-sensor',
+        resource: resource({
+          id: 'agent:lab-01/sensor:temp1',
+          type: 'agent-sensor' as Resource['type'],
+          parentName: 'lab-01',
+          sources: ['agent'],
+        }),
+      }),
+    ).toBe('/standalone/machines?q=lab-01');
   });
   it('opens the thresholds tab that holds a resource, searched to its name', () => {
     expect(buildResourceThresholdsPath({ id: 'c-1', name: 'nginx', type: 'app-container' })).toBe(

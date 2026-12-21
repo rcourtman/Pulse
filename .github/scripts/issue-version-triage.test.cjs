@@ -102,7 +102,7 @@ for (const [name, summary, evidence] of [
     assert.match(sso, /passing \*\*Test\*\* or a session that was already open does not show that a new sign-in works/);
     assert.match(sso, /role mapping.*saved without changing anything/);
     assert.match(sso, /client secret field blank or entered a value, but never include the value/);
-    assert.match(sso, /redacted error if known.*cookies, tokens, full return URLs and SAML responses private/);
+    assert.match(sso, /redacted error(?: \([^)]*\))? if known.*cookies, tokens, full return URLs and SAML responses private/);
     assert.match(sso, /Keep any working administrator session open/);
     assert.match(sso, /write "unknown"/);
     assert.match(sso, /Do not sign out, save again, run \*\*Test\*\* or repeat the sign-in/);

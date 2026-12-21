@@ -168,6 +168,10 @@ describe('OrgSwitcher', () => {
     expect(select).toHaveValue('east');
     expect(select).toHaveAccessibleDescription('Organization ID: east');
     expect(screen.getByText('east', { selector: 'bdi' })).toBeVisible();
+    const spinner = screen
+      .getByRole('group', { name: 'Organization selection' })
+      .querySelector('svg[aria-hidden="true"]:not(.lucide)');
+    expect(spinner).toHaveClass('motion-safe:animate-spin', 'text-muted');
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -195,6 +199,7 @@ describe('OrgSwitcher', () => {
     expect(status).toHaveTextContent('Selected ID: west');
     expect(screen.queryByRole('combobox')).toBeNull();
     const retry = screen.getByRole('button', { name: 'Retry organization list' });
+    expect(retry).toHaveClass('min-h-11', 'sm:min-h-0');
     retry.focus();
     fireEvent.click(retry);
     const group = screen.getByRole('group', { name: 'Organization selection' });

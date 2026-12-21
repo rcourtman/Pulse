@@ -12,6 +12,7 @@ import (
 )
 
 func TestNormalizeClientInputs_DefaultsAndTrims(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		ServerURL:           "   ",
 		InstanceSecret:      "  secret-123  ",
@@ -69,6 +70,7 @@ func TestNormalizeClientInputs_DefaultsAndTrims(t *testing.T) {
 }
 
 func TestNormalizeClientInputs_RejectsInvalidValues(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		ServerURL: "http://relay.example.com",
 	}
@@ -96,6 +98,7 @@ func TestNormalizeClientInputs_RejectsInvalidValues(t *testing.T) {
 }
 
 func TestClientRun_FailsFastOnInvalidStartupConfig(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	client := NewClient(
 		Config{ServerURL: "http://not-websocket.example.com"},
@@ -125,6 +128,7 @@ func TestClientRun_FailsFastOnInvalidStartupConfig(t *testing.T) {
 }
 
 func TestClientRegister_TrimsLicenseToken(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	registerTokenCh := make(chan string, 1)
 

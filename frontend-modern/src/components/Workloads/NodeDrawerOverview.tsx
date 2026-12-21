@@ -11,6 +11,7 @@ import type { HistoryTimeRange } from '@/api/charts';
 import { DrawerAttentionSection } from '@/components/shared/DrawerAttentionSection';
 import { DrawerExceptionList } from './DrawerExceptionList';
 import {
+  DetailSectionTable,
   compactDetailRows,
   compactDetailSections,
   makeDetailRow,
@@ -21,9 +22,12 @@ import {
 import type { Alert, Disk, HostGPUSensor, Node, Temperature } from '@/types/api';
 import {
   buildCustomSensorRows,
+  buildNativeSensorChipGroups,
   buildPowerRows,
   HOST_AGENT_STOPPED_REPORTING_REASON,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
+import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/format';
@@ -59,6 +63,8 @@ const finitePercent = (value: number | null | undefined): number | undefined =>
     ? Math.min(100, value)
     : undefined;
 
+import type { HistoryWindowControl } from './GuestDrawerHistoryRangeSelect';
+
 interface NodeDrawerOverviewProps {
   node: Node;
   disks?: Disk[];
@@ -67,6 +73,7 @@ interface NodeDrawerOverviewProps {
   historyTarget?: GuestDrawerHistoryTarget | null;
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   historyGroups?: GuestDrawerHistoryGroupConfig[];
   /** Live readings the charts fall back to before any history is stored. */
   currentMetrics?: Record<string, number | undefined>;
@@ -458,6 +465,12 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
       },
     ]);
 
+  const nativeSensorGroups = createMemo(() =>
+    buildNativeSensorChipGroups(props.node.sensors, {
+      lastKnownReason: props.node.sensorsStale ? HOST_AGENT_STOPPED_REPORTING_REASON : undefined,
+    }),
+  );
+
   const customMetricSections = () =>
     compactDetailSections([
       {
@@ -631,24 +644,30 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     ].filter((fact) => fact.trim().length > 0);
   };
 
-  return (
-    <div class="space-y-3" data-testid="node-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject:
-            cleanText(alert.resourceName) ||
-            cleanText(alert.nodeDisplayName) ||
-            cleanText(alert.node) ||
-            props.node.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject:
+        cleanText(alert.resourceName) ||
+        cleanText(alert.nodeDisplayName) ||
+        cleanText(alert.node) ||
+        props.node.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
 
-      <DrawerExceptionList testId="node-drawer-exceptions" rows={exceptionRows()} />
+  return (
+    <div class="space-y-2.5" data-testid="node-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={props.node.name} />
+
+      <DrawerExceptionList
+        testId="node-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       <Show when={props.historyTarget}>
         <Show when={liveReadingsWithheld()}>
@@ -663,6 +682,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
             target={props.historyTarget ?? null}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
@@ -689,22 +709,41 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
         </div>
       </Show>
 
-      <Show when={hardwareInventorySections().length > 0}>
-        <TechnicalDetailsSection
-          dataTestId="node-drawer-hardware"
-          sections={hardwareInventorySections()}
-        />
-      </Show>
-
       <TechnicalDetailsDisclosure
         dataTestId="node-technical-details"
         title="Details"
         keepMounted
         subtitle="platform, hardware, memory, network, storage and sensors"
         class="border-t border-border pt-2"
-        contentClass="mt-2"
-        sections={withoutDrawerExceptionRows([...overviewSections(), ...technicalSections()])}
-      />
+        contentClass="mt-2 space-y-3"
+      >
+        <Show when={hardwareInventorySections().length > 0}>
+          <TechnicalDetailsSection
+            dataTestId="node-drawer-hardware"
+            sections={hardwareInventorySections()}
+          />
+        </Show>
+        <DetailSectionTable
+          sections={withoutDrawerExceptionRows([...overviewSections(), ...technicalSections()])}
+          class="overflow-hidden rounded-sm border border-border bg-surface"
+        />
+        <Show when={nativeSensorGroups().length > 0}>
+          <section data-testid="node-drawer-native-sensors" class="space-y-2">
+            <h4 class="text-[11px] font-medium uppercase tracking-wide text-muted">
+              Hardware sensors
+            </h4>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <For each={nativeSensorGroups()}>
+                {(group) => (
+                  <InfoCardFrame class="p-2.5">
+                    <NativeSensorChipRows group={group} />
+                  </InfoCardFrame>
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
+      </TechnicalDetailsDisclosure>
 
       {/* Keep existing readings and controls in place. Custom readings are
           visible without opening Details, just like the other Sensors. */}

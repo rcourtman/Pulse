@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -71,7 +71,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Recoverable retry attempts do not trigger this warning',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Check destination credentials, tokens, and account permissions',
     );
@@ -86,11 +86,35 @@ describe('AlertDeliveryHealthCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh delivery status' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
-    expect(onRetryFailures).toHaveBeenCalledTimes(1);
+    const retryBtn = screen.getByRole('button', { name: 'Retry retained deliveries' });
+    fireEvent.click(retryBtn);
+    expect(onRetryFailures).not.toHaveBeenCalled();
+    expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
+      'Retry 3 retained deliveries now?',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    expect(onRetryFailures).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss retained failures' }));
+    fireEvent.click(retryBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(onRetryFailures).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss retained failures' });
+    fireEvent.click(dismissBtn);
+    expect(onDismissFailures).not.toHaveBeenCalled();
+    expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
+      'Dismiss 3 retained failures?',
+    );
+    fireEvent.keyDown(screen.getByTestId('delivery-health-confirm'), { key: 'Escape' });
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    expect(onDismissFailures).not.toHaveBeenCalled();
+
+    fireEvent.click(dismissBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm dismiss' }));
     expect(onDismissFailures).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
   });
 
   it('fails closed when queue health cannot be verified', () => {
@@ -103,6 +127,10 @@ describe('AlertDeliveryHealthCard', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('send a test before relying on delivery');
     expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 
   it.each([0, 3])('keeps storage settlement separate from %s known terminal failures', (failed) => {
@@ -170,13 +198,15 @@ describe('AlertDeliveryHealthCard', () => {
       />
     ));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     setUnavailable(true);
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Notification delivery status is unavailable',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('send a test before relying on delivery');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'Most common: Authentication failure (2)',
+    );
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -186,7 +216,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeEnabled();
     setUnavailable(false);
     expect(screen.getByRole('alert')).toHaveTextContent('Notification delivery needs attention');
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
     expect(screen.getByRole('alert')).not.toHaveTextContent(
@@ -247,7 +277,7 @@ describe('AlertDeliveryHealthCard', () => {
     ));
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Most recent failures: authentication (2)');
+    expect(alert).toHaveTextContent('Most common failure (7d): Authentication failure (2).');
     expect(alert).toHaveTextContent(
       'Review delivery activity for timestamps, destinations, alerts, and errors',
     );
@@ -293,7 +323,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(queue).toHaveTextContent('Retries stopped2');
     expect(queue).toHaveTextContent('Queued3');
     expect(queue).toHaveTextContent('Sending1');
-    expect(queue).toHaveTextContent('Delivered14');
+    expect(queue).toHaveTextContent('Sent14');
 
     const breakdown = screen.getByTestId('delivery-health-failure-breakdown');
     expect(breakdown).toHaveTextContent('Failure causes (last 7 days)');
@@ -303,12 +333,22 @@ describe('AlertDeliveryHealthCard', () => {
     );
     expect(breakdown).toHaveTextContent('Connectivity failure');
     expect(breakdown).toHaveTextContent(
-      'Check DNS, firewall, proxy, and destination reachability.',
+      'DNS, a firewall, a refused connection, or a timeout between Pulse and the destination. Test reachability from the Pulse server or container, not from your browser.',
     );
     expect(breakdown).toHaveTextContent('TLS failure');
     expect(breakdown).toHaveTextContent(
-      'Check certificate trust, hostname matching, and TLS settings.',
+      'Check certificate trust, expiry, and hostname, and that an https:// URL is not pointing at a plain HTTP server.',
     );
+    // Causes Pulse stops retrying carry a tag, and the reason is said once.
+    const rows = within(breakdown).getAllByRole('listitem');
+    const taggedLabels = rows
+      .filter((row) => within(row).queryByTestId('delivery-health-not-retried'))
+      .map((row) => row.textContent ?? '');
+    expect(taggedLabels.some((text) => text.startsWith('Authentication failure'))).toBe(true);
+    expect(taggedLabels.some((text) => text.startsWith('TLS failure'))).toBe(true);
+    expect(taggedLabels.some((text) => text.startsWith('Connectivity failure'))).toBe(false);
+    expect(within(breakdown).getAllByTestId('delivery-health-not-retried-note')).toHaveLength(1);
+    expect(breakdown.textContent?.match(/same answer/g)).toHaveLength(1);
   });
 
   it('hides stale failure breakdown and live queue counts when status becomes unavailable', () => {
@@ -327,6 +367,100 @@ describe('AlertDeliveryHealthCard', () => {
     setUnavailable(true);
     expect(screen.queryByTestId('delivery-health-failure-breakdown')).toBeNull();
     expect(screen.queryByTestId('delivery-health-queue-metrics')).toBeNull();
+  });
+
+  it('lets operators toggle a failure cause filter for Recent delivery activity', () => {
+    const [selectedCause, setSelectedCause] = createSignal<string | null>(null);
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={degradedHealth}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        selectedFailureClass={selectedCause()}
+        onSelectFailureClass={setSelectedCause}
+      />
+    ));
+
+    const authButton = screen.getByTestId('delivery-health-cause-filter-authentication');
+    const connButton = screen.getByTestId('delivery-health-cause-filter-connectivity');
+    expect(authButton.className).toContain('min-h-11');
+    expect(connButton.className).toContain('min-h-11');
+    expect(authButton).toHaveAttribute('aria-pressed', 'false');
+    expect(connButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(authButton);
+    expect(selectedCause()).toBe('authentication');
+    expect(authButton).toHaveAttribute('aria-pressed', 'true');
+    expect(connButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(connButton);
+    expect(selectedCause()).toBe('connectivity');
+    expect(authButton).toHaveAttribute('aria-pressed', 'false');
+    expect(connButton).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(connButton);
+    expect(selectedCause()).toBeNull();
+    expect(connButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('warns in the retry confirmation when non-retryable or rate-limited causes are present', () => {
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={{
+          ...degradedHealth,
+          failureClasses7d: {
+            ...degradedHealth.failureClasses7d,
+            authentication: 2,
+            rate_limited: 4,
+            connectivity: 0,
+          },
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        onRetryFailures={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
+    const confirm = screen.getByTestId('delivery-health-confirm');
+    expect(confirm).toHaveTextContent(
+      'Retained deliveries keep the settings saved when they were queued, so causes marked Not retried will fail again unless fixed outside Pulse. Dismiss them instead if you updated destination settings.',
+    );
+    expect(confirm).toHaveTextContent(
+      'Wait until provider rate limits clear before retrying rate-limited deliveries.',
+    );
+  });
+
+  it('keeps the retry confirmation concise when only ordinary retryable causes are present', () => {
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={{
+          ...degradedHealth,
+          failureClasses7d: {
+            authentication: 0,
+            rate_limited: 0,
+            connectivity: 3,
+            tls: 0,
+            configuration: 0,
+            rejected: 0,
+            server_error: 0,
+            unknown: 0,
+          },
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        onRetryFailures={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
+    const confirm = screen.getByTestId('delivery-health-confirm');
+    expect(confirm).toHaveTextContent('Retry 3 retained deliveries now?');
+    expect(confirm).not.toHaveTextContent('causes marked Not retried');
+    expect(confirm).not.toHaveTextContent('provider rate limits');
   });
 });
 

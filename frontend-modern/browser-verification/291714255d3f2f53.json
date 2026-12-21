@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "058f959cf6c0db6505811d70fbbee73d1c8c8e1b",
+  "verified_at": "2026-12-03T21:33:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "1ebaa9e1e016e6e281e38ef443232c3726e83c0288cbfd83f2c2225a189bebfb",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "c455270470d8a8cfcf8530b3a3748b2d715021977d6aef655914c06be13a1afa"
+  },
+  "routes": [
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/proxmox/mail searching by resource.agent.hostname (mx-agent-01.corp.internal): unpatched showed No instances match current filters (0 of 2 instances); patched matches mail-gateway-edge (1 of 2 instances) with Readings stale · 11m and the Some Mail Gateway readings are stale banner at 1440x900 light and 390x900 dark with 0 console/page errors and 0 horizontal overflow",
+    "/proxmox/mail searching by resource.identity.hostname (mx-ident-02.corp.internal): unpatched showed No instances match current filters (0 of 2 instances); patched matches mail-gateway-core (1 of 2 instances) and hides the stale banner at 1440x900 light and 390x900 dark",
+    "/proxmox/mail searching by stale error text (503), exclusion (-503), and cleared filter restores expected stale/fresh rows and banner visibility across desktop and mobile"
+  ],
+  "interactions": [
+    "typed mx-agent-01.corp.internal, mx-ident-02.corp.internal, 503, -503, and empty search into Search Mail Gateways across both desktop-light (1440x900) and mobile-dark (390x900)",
+    "visually inspected all 8 paired before/after PNG captures across 1440x900 light and 390x900 dark"
+  ]
+}

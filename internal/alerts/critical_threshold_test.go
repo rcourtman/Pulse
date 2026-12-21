@@ -8,6 +8,7 @@ import (
 )
 
 func TestComputeCriticalThreshold_PercentageMetric(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		trigger    float64
@@ -37,6 +38,7 @@ func TestComputeCriticalThreshold_PercentageMetric(t *testing.T) {
 }
 
 func TestBuildCanonicalMetricSpec_CriticalCappedForHighTrigger(t *testing.T) {
+	t.Parallel()
 	threshold := &config.HysteresisThreshold{Trigger: 95, Clear: 90}
 
 	spec, err := buildCanonicalMetricSpec("res-1", "CPU", unifiedresources.ResourceTypeAgent, "cpu", threshold)

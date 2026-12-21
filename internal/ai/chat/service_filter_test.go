@@ -18,6 +18,7 @@ import (
 )
 
 func TestRestrictInvestigationProviderToolsForResourceType(t *testing.T) {
+	t.Parallel()
 	providerTools := []providers.Tool{
 		{Name: agentcapabilities.PulseQueryToolName},
 		{Name: agentcapabilities.PulseMetricsToolName},
@@ -62,6 +63,7 @@ func TestRestrictInvestigationProviderToolsForResourceType(t *testing.T) {
 }
 
 func TestGuestInvestigationProjectionRetainsBackupTool(t *testing.T) {
+	t.Parallel()
 	providerTools := []providers.Tool{
 		{Name: agentcapabilities.PulseQueryToolName},
 		{Name: agentcapabilities.PulseMetricsToolName},
@@ -87,6 +89,7 @@ func TestGuestInvestigationProjectionRetainsBackupTool(t *testing.T) {
 }
 
 func TestRestrictInvestigationProviderToolsAllowsUnavailableOptionalDeepRead(t *testing.T) {
+	t.Parallel()
 	providerTools := []providers.Tool{
 		{Name: agentcapabilities.PulseQueryToolName},
 		{Name: agentcapabilities.PulseMetricsToolName},
@@ -113,6 +116,7 @@ func TestRestrictInvestigationProviderToolsAllowsUnavailableOptionalDeepRead(t *
 }
 
 func TestRestrictInvestigationProviderToolsRequiresEvidenceAndProposalBoundary(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		resourceType string
@@ -197,6 +201,7 @@ func TestRestrictInvestigationProviderToolsRequiresEvidenceAndProposalBoundary(t
 }
 
 func TestFilterToolsForPatrol_ConfigFlags(t *testing.T) {
+	t.Parallel()
 	svc := &Service{
 		cfg: &config.AIConfig{
 			PatrolAnalyzeDocker:  false,
@@ -240,6 +245,7 @@ func TestFilterToolsForPatrol_ConfigFlags(t *testing.T) {
 }
 
 func TestFilterToolsForPatrol_DockerDisabled(t *testing.T) {
+	t.Parallel()
 	svc := &Service{
 		cfg: &config.AIConfig{
 			PatrolAnalyzeDocker:  false,
@@ -265,6 +271,7 @@ func TestFilterToolsForPatrol_DockerDisabled(t *testing.T) {
 }
 
 func TestFilterToolsForPatrol_StorageDisabled(t *testing.T) {
+	t.Parallel()
 	svc := &Service{
 		cfg: &config.AIConfig{
 			PatrolAnalyzeDocker:  true,
@@ -288,6 +295,7 @@ func TestFilterToolsForPatrol_StorageDisabled(t *testing.T) {
 }
 
 func TestFilterToolsForPatrol_AllEnabled(t *testing.T) {
+	t.Parallel()
 	svc := &Service{
 		cfg: &config.AIConfig{
 			PatrolAnalyzeDocker:  true,
@@ -353,6 +361,7 @@ func assertSubsequenceOrder(t *testing.T, full []providers.Tool, filtered []prov
 }
 
 func TestToolsForExecutor_PatrolCapabilityScoping(t *testing.T) {
+	t.Parallel()
 	cfg := &config.AIConfig{
 		PatrolAnalyzeDocker:  true,
 		PatrolAnalyzeStorage: true,
@@ -483,6 +492,7 @@ func TestToolsForExecutor_PatrolCapabilityScoping(t *testing.T) {
 }
 
 func TestToolsForExecutor_PatrolBeforeAfterMeasurement(t *testing.T) {
+	t.Parallel()
 	cfg := &config.AIConfig{
 		PatrolAnalyzeDocker:  true,
 		PatrolAnalyzeStorage: true,

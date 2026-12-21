@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "25128478266a6e4d5f1f6efacc27226097ec3baa",
+  "verified_at": "2026-12-10T01:59:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "41acb4e4abf4f0b9811ce348df334c5c0470bc13db2c9646142931b9da962c6e",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "d8d1c96c705cafb1da00d2b190f22779c2e03fb7d0670e91ff7b6931a779bfc9"
+  },
+  "routes": [
+    "/kubernetes",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1; matched light desktop and dark phone",
+    "Mixed stale and collection-error reports: both names and reading ages are visible at once; ready peer and original row states remain",
+    "Stale source refreshes: only the collection warning remains; when it recovers the banner clears"
+  ],
+  "interactions": [
+    "Opened Nodes from Overview with Enter on desktop and a tap on phone",
+    "Received two synthetic resource snapshots over WebSocket without leaving Nodes; no document overflow, browser errors or writes",
+    "Inspected all twelve matched Kubernetes Nodes screenshots with both warning and recovery states"
+  ]
+}

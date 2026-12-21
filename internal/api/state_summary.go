@@ -247,9 +247,9 @@ func (r *Router) handleStateSummary(w http.ResponseWriter, req *http.Request) {
 	}
 
 	readState := monitor.GetUnifiedReadStateOrSnapshot()
-	snapshot := monitor.ReadSnapshot()
+	activeAlerts, lastUpdate := monitor.StateSummaryInputs()
 	resources, _ := monitor.UnifiedResourceSnapshot()
-	if err := utils.WriteJSONResponse(w, buildStateSummary(readState, resources, snapshot.ActiveAlerts, snapshot.LastUpdate)); err != nil {
+	if err := utils.WriteJSONResponse(w, buildStateSummary(readState, resources, activeAlerts, lastUpdate)); err != nil {
 		log.Error().Err(err).Msg("Failed to encode state summary response")
 		writeErrorResponse(w, http.StatusInternalServerError, "encoding_error",
 			"Failed to encode state summary", nil)

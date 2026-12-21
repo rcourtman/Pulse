@@ -49,11 +49,13 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
         self.assertIn('onClick={() => void state.loadConnections()}', panel)
         for action in ('saveConnection(', 'testConnection(', 'deleteConnection('):
             self.assertNotIn(action, panel)
+        reader = (ROOT / 'frontend-modern/src/components/Settings/platformSettingsReader.ts').read_text()
+        self.assertIn('if (![401, 403].includes(apiErrorStatus(error) ?? 0)) return false;', reader)
+        self.assertIn('Reload before making changes.', reader)
+        self.assertIn("eventBus.on('org_switched'", reader)
         for platform in ('VMware', 'TrueNAS'):
             hook = (ROOT / f'frontend-modern/src/components/Settings/use{platform}SettingsPanelState.ts').read_text()
-            self.assertIn('if (![401, 403].includes(apiErrorStatus(error) ?? 0)) return false;', hook)
-            self.assertIn('Reload before making changes.', hook)
-            self.assertIn("eventBus.on('org_switched'", hook)
+            self.assertIn('createPlatformConnectionPanelCore', hook)
 
     def test_local_credentials_use_actual_precedence_and_file_format(self):
         text = section('#### "Invalid username or password" after setup')
@@ -116,7 +118,7 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
         self.assertNotIn("```", text)  # Links to the established private recipe only.
 
     def test_guidance_still_matches_current_source_boundaries(self):
-        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router = (ROOT / "internal/api/router_auth.go").read_text(encoding="utf-8")
         login = router.split("func (r *Router) handleLogin(", 1)[1].split(
             "// handleResetLockout", 1
         )[0]
@@ -127,9 +129,7 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
             "http.StatusUnauthorized",
         ):
             self.assertIn(marker, login)
-        reset = router.split("func (r *Router) handleResetLockout(", 1)[1].split(
-            "// handleState", 1
-        )[0]
+        reset = router.split("func (r *Router) handleResetLockout(", 1)[1]
         for marker in ("RequireAdmin", "ensureSettingsWriteScope", "ResetLockout(resetReq.Identifier)"):
             self.assertIn(marker, reset)
         security = (ROOT / "internal/api/security.go").read_text(encoding="utf-8")
@@ -145,6 +145,91 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
         )[0].split())
         self.assertIn("../SECURITY.md#manual-recovery-admin", quick)
         self.assertNotIn("use the lockout reset in Pulse", quick)
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
+    def test_proxy_auth_origin_checks_match_router_and_served_copy(self):
+        doc_path = ROOT / "docs/PROXY_AUTH.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/PROXY_AUTH.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        doc = doc_path.read_text(encoding="utf-8")
+        origin_section = doc.split("### Origin checks on proxy-authenticated writes\n", 1)[1].split(
+            "\n## ", 1
+        )[0]
+        for expected in (
+            "non-exempt `/api/` requests carrying valid proxy-auth headers",
+            "`Sec-Fetch-Site: cross-site`",
+            "including reads",
+            "`X-Requested-With: XMLHttpRequest`",
+            "`Sec-Fetch-Site: same-site`",
+            "admits safe reads (`GET`, `HEAD`, `OPTIONS`)",
+            "HTTP Basic credentials (`Authorization: Basic ...`) or an API token",
+            "`ALLOWED_ORIGINS` admits an exact listed origin for Basic auth",
+            "`*` does not grant credentialed access",
+            "any CORS grant (including `*`) for API tokens",
+            "`PULSE_TRUSTED_PROXY_CIDRS`",
+            "`X-CSRF-Token`",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, origin_section)
+
+        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        for marker in (
+            'isValidProxyAuthRequest(r.config, req) && isCrossSiteBrowserRequest(req)',
+            '!originMayUseCredentials && isCrossSiteBasicAuthWrite(req)',
+            '!originHasCORSGrant && isCrossSiteAPITokenWrite(req)',
+            'case "cross-site":',
+            'if requestIsPulseWebClient(req)',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, router)
+
+    def test_sso_return_error_guidance_matches_login_screen_mapping(self):
+        text = section("#### Cannot login / 401 Unauthorized")
+        for expected in (
+            "OIDC.md#-troubleshooting",
+            "`oidc_error` and `saml_error`",
+            "`oidc_init_failed`",
+            "`nonce_mismatch`",
+            "`missing_subject`",
+            "`provider_not_initialized`",
+            "`access_denied`",
+            "safe generic notice for unrecognised codes without reflecting arbitrary query text",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, text)
+
+        sso_err = (ROOT / "frontend-modern/src/components/SSOReturnError.tsx").read_text(encoding="utf-8")
+        for marker in (
+            "case 'oidc_init_failed':",
+            "case 'nonce_mismatch':",
+            "case 'missing_subject':",
+            "case 'provider_not_initialized':",
+            "case 'access_denied':",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, sso_err)
+
+    def test_same_host_sso_outbound_boundary_routing_matches_oidc_guide(self):
+        text = section("#### Cannot login / 401 Unauthorized")
+        for expected in (
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+            "169.254.1.1",
+            "same-origin redirects",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "ignored on hosted Pulse Cloud",
+            "`NO_PROXY`",
+            "15-second OIDC IdP request timeout",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, text)
+
+        oidc_doc = (ROOT / "docs/OIDC.md").read_text(encoding="utf-8")
+        self.assertIn("### Outbound network boundaries for IdP fetches", oidc_doc)
+        self.assertIn("PULSE_SSO_TRUSTED_ORIGINS", oidc_doc)
         self.assertEqual(
             (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
             (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),

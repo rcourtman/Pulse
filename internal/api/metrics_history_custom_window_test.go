@@ -230,9 +230,7 @@ func TestHandleMetricsHistory_CustomWindowRingInclusiveAndMock(t *testing.T) {
 	}
 
 	// Mock mode all-metrics custom window must stay strictly inside [start, end].
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(true)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	enableCompactMockForTest(t)
 
 	mockStart := now.Add(-6 * time.Hour).UnixMilli()
 	mockEnd := now.Add(-5 * time.Hour).UnixMilli()
@@ -386,15 +384,6 @@ func TestHandleMetricsHistory_CustomWindowClipsBeforeSourceSelection(t *testing.
 	if singleDisk.Source != "native" {
 		t.Fatalf("single disk source = %q, want native", singleDisk.Source)
 	}
-}
-
-type toggleMockOnWriteRecorder struct {
-	*httptest.ResponseRecorder
-}
-
-func (r *toggleMockOnWriteRecorder) Write(p []byte) (int, error) {
-	mock.SetEnabled(false)
-	return r.ResponseRecorder.Write(p)
 }
 
 func TestHandleMetricsHistory_CustomWindowParityBudgetUnknownMockAndSyntheticObserver(t *testing.T) {
@@ -605,9 +594,7 @@ func TestHandleMetricsHistory_CustomWindowParityBudgetUnknownMockAndSyntheticObs
 
 	// 3. Unknown disk metric in mock mode must not synthesize fake data.
 	setUnexportedField(t, monitor, "metricsStore", (*metrics.Store)(nil))
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(true)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	enableCompactMockForTest(t)
 
 	unknownReq := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/metrics-store/history?resourceType=disk&resourceId=disk-1&metric=unknown_metric&start=%d&end=%d", winStart.UnixMilli(), winEnd.UnixMilli()), nil)
 	unknownRec := httptest.NewRecorder()

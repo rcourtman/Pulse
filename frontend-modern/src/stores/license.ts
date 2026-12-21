@@ -100,6 +100,10 @@ export function isHostedModeEnabled(): boolean {
   return Boolean(runtimeCapabilities()?.hosted_mode);
 }
 
+export function getCloudPortalUrl(): string {
+  return (runtimeCapabilities()?.cloud_portal_url ?? '').trim();
+}
+
 export function getRuntimeLimit(key: string) {
   const current = runtimeCapabilities();
   if (!current?.limits?.length) return undefined;

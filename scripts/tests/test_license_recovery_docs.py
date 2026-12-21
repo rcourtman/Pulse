@@ -235,10 +235,14 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("### MSP Solo ($69/month or $690/year)", self.raw)
         self.assertIn("60-day, two-workspace evaluation", self.prose)
         self.assertIn("direct in-app Stripe checkout from **Plan** in the provider portal", self.prose)
+        self.assertIn("14-day free hosted trial", self.prose)
+        self.assertIn("https://cloud.pulserelay.pro/cloud/msp/signup", self.prose)
         self.assertIn("Solo, Starter, Growth, and Scale", self.prose)
-        self.assertIn("Provider-hosted MSP leases include `white_label` report branding.", self.prose)
+        self.assertIn("Provider-hosted MSP leases and hosted Pulse Cloud MSP workspaces include `white_label` header and report branding", self.prose)
         self.assertIn("**Scale** (40 client workspaces) is the largest MSP plan today", self.prose)
-        self.assertIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
+        self.assertIn("no larger MSP plan today", self.prose)
+        self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
+        self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service offered", self.prose)
         self.assertNotIn("MSP is an assisted preview, not a public self-serve checkout path", self.prose)
         self.assertNotIn("### MSP Enterprise (Custom)", self.raw)
         self.assertNotIn("Pulse-hosted MSP is an optional request-assisted path", self.prose)
@@ -248,6 +252,8 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn('"msp_scale":   40', features_go)
         lease_go = (ROOT / "pkg/licensing/entitlement_lease.go").read_text(encoding="utf-8")
         self.assertIn("FeatureWhiteLabel", lease_go)
+        signup_go = (ROOT / "internal/cloudcp/public_msp_signup_handlers.go").read_text(encoding="utf-8")
+        self.assertIn('canonicalPublicMSPSignupPath = "/cloud/msp/signup"', signup_go)
 
     def test_required_paid_claim_audit_patterns_remain_intact(self) -> None:
         required_patterns = (
@@ -343,6 +349,186 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn(
             "TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit",
             entitlement_test_go,
+        )
+
+    def test_failed_payment_notice_help_matches_source(self) -> None:
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        pro_mirror = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pro_doc, pro_mirror)
+        pro_norm = " ".join(pro_doc.split())
+        for phrase in (
+            "### If a subscription payment fails",
+            "14-day functional grace period (matching Stripe's retry window)",
+            "separate from the 7-day local grace after an expired Pulse 5 style key and the 7-day recovery-only window after a voluntary cancellation",
+            "Your last Pulse Pro payment failed",
+            "Update your payment method",
+            "https://pulserelay.pro/manage",
+            "dismiss the banner for the current browser session",
+            "re-checks every minute",
+            "Last payment failed. Pro stays on until",
+            "`payment_failed` is set only when the licence server declares a failed-payment grace period (`SubStateGrace`)",
+            "`payment_grace_end`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pro_norm)
+
+        pricing_doc = (
+            ROOT / "docs/architecture/v6-pricing-and-tiering.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("14-day functional grace period", " ".join(pricing_doc.split()))
+
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        api_mirror = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, api_mirror)
+        api_norm = " ".join(api_doc.split())
+        for phrase in (
+            "including `in_grace_period`, `grace_period_end`, and `payment_failed`",
+            "runtime identity, and `payment_failed` flag for the current tenant",
+            "including `payment_failed` and `payment_grace_end`",
+        ):
+            with self.subTest(api_phrase=phrase):
+                self.assertIn(phrase, api_norm)
+
+        service_go = (ROOT / "pkg/licensing/service.go").read_text(encoding="utf-8")
+        self.assertIn("status.PaymentFailed = s.license.Claims.SubState == SubStateGrace", service_go)
+
+        entitlement_go = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('PaymentFailed bool `json:"payment_failed,omitempty"`', entitlement_go)
+        self.assertIn('PaymentGraceEnd *string `json:"payment_grace_end,omitempty"`', entitlement_go)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/licensePresentation.ts"
+        ).read_text(encoding="utf-8")
+        for snippet in (
+            "export const PULSE_PRO_MANAGE_BILLING_URL = 'https://pulserelay.pro/manage';",
+            "title: 'Your last Pulse Pro payment failed'",
+            "actionLabel: 'Update your payment method'",
+        ):
+            with self.subTest(presentation_snippet=snippet):
+                self.assertIn(snippet, presentation_ts)
+
+        banner_tsx = (
+            ROOT / "frontend-modern/src/components/PaymentFailedBanner.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("const RECHECK_INTERVAL_MS = 60_000;", banner_tsx)
+        self.assertIn("sessionStorage.setItem(key, 'true')", banner_tsx)
+
+        plan_section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Last payment failed.", plan_section_tsx)
+        self.assertIn("Pro stays on until", plan_section_tsx)
+
+    def test_pro_runtime_notices_point_to_switch_to_pulse_pro_plan_tab(self):
+        pricing = (ROOT / "frontend-modern/src/utils/pricingHandoff.ts").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;",
+            pricing,
+        )
+        self.assertIn(
+            "export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';",
+            pricing,
+        )
+
+        patrol_header = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="patrol-runtime-required-notice"', patrol_header)
+
+        for name in ("AI", "AI_AUTONOMY", "AUDIT_LOGGING", "WEBHOOKS", "PULSE_PRO"):
+            doc_bytes = (ROOT / f"docs/{name}.md").read_bytes()
+            mirror_bytes = (ROOT / f"frontend-modern/public/docs/{name}.md").read_bytes()
+            with self.subTest(mirror=name):
+                self.assertEqual(doc_bytes, mirror_bytes)
+            norm = " ".join(doc_bytes.decode("utf-8").split())
+            with self.subTest(guide=name):
+                self.assertIn("**Pulse Pro runtime required**", norm)
+                self.assertIn("**Switch to Pulse Pro**", norm)
+                self.assertIn("/settings/pulse-intelligence/billing/plan", norm)
+
+        ai_overview_norm = " ".join((ROOT / "docs/AI.md").read_text(encoding="utf-8").split())
+        self.assertIn("Keep Ask first", patrol_header)
+        self.assertIn("Switch to Watch only", patrol_header)
+        self.assertIn("Patrol header displays **Pulse Pro runtime required** directly beside **Watch only**", ai_overview_norm)
+        self.assertIn("**Keep Ask first** or **Switch to Watch only**", ai_overview_norm)
+        self.assertIn("Patrol stays in Watch only after activating Pro", ai_overview_norm)
+        self.assertIn("Community, Pro, Business, continuing Relay, and Cloud features and licensing.", ai_overview_norm)
+
+        ai_norm = " ".join((ROOT / "docs/AI_AUTONOMY.md").read_text(encoding="utf-8").split())
+        self.assertIn("Patrol header displays **Pulse Pro runtime required** directly beside **Watch only**", ai_norm)
+        self.assertIn("container update risk notice in Patrol settings", ai_norm)
+
+        pro_norm = section((ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8"))
+        self.assertIn("shown directly in the header beside **Watch only**", pro_norm)
+        self.assertIn("provides a **Switch to Pulse Pro** button that opens this **Plan** tab directly", pro_norm)
+
+    def test_in_app_pro_card_patrol_first_and_community_runtime_note(self):
+        plans_ts = (ROOT / "frontend-modern/src/utils/selfHostedPlans.ts").read_text(
+            encoding="utf-8"
+        )
+        patrol_idx = plans_ts.index("title: 'Patrol acts on what it finds'")
+        setups_idx = plans_ts.index("title: 'For larger setups'")
+        team_idx = plans_ts.index("title: 'For your team'")
+        self.assertLess(patrol_idx, setups_idx)
+        self.assertLess(setups_idx, team_idx)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/licensePresentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.",
+            presentation_ts,
+        )
+        self.assertIn("getPulseProRuntimeBuild(entitlements) === 'community'", presentation_ts)
+
+        plan_section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="plan-card-runtime-note"', plan_section_tsx)
+
+        doc_bytes = (ROOT / "docs/PULSE_PRO.md").read_bytes()
+        mirror_bytes = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_bytes()
+        self.assertEqual(doc_bytes, mirror_bytes)
+
+        norm = " ".join(doc_bytes.decode("utf-8").split())
+        self.assertIn(
+            "the **Pro** card leads with **Patrol acts on what it finds**, followed by **For larger setups** and **For your team**",
+            norm,
+        )
+        self.assertIn(
+            "each paid card notes before purchase that Pro or Business features run on the Pulse Pro build and that the **Plan** tab switches the install in place, or provides the Docker commands or download, after purchase while keeping your data and settings intact (this note is omitted on the Pro build or when no build is reported)",
+            norm,
+        )
+
+    def test_feature_status_api_documents_licence_read_scopes_and_redaction(self):
+        doc_bytes = (ROOT / "docs/PULSE_PRO.md").read_bytes()
+        mirror_bytes = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_bytes()
+        self.assertEqual(doc_bytes, mirror_bytes)
+
+        norm = " ".join(doc_bytes.decode("utf-8").split())
+        for phrase in (
+            "`GET /api/license/status` (admin, `settings:read`)",
+            "`GET /api/license/entitlements` (authenticated): returns active plan, capabilities, and limits, omitting `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed` for API tokens without `settings:read`",
+            "`GET /api/license/commercial-posture` (authenticated): returns `payment_failed`, `payment_grace_end`, subscription state, and trial end without licensee email, licence expiry, or capabilities",
+            "`GET /api/license/monitored-system-ledger`, `POST /api/license/monitored-system-ledger/explain`, and `POST /api/license/monitored-system-ledger/preview` (`monitoring:read`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        router_go = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))',
+            router_go,
+        )
+        self.assertIn(
+            'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedger)))',
+            router_go,
         )
 
 

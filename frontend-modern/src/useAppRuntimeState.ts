@@ -57,11 +57,18 @@ import {
 } from '@/stores/license';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { loadCommercialPosture } from '@/stores/licenseCommercial';
+import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import {
   presentationPolicyHidesOrganizationSurfaces,
   presentationPolicyHidesUpgradePrompts,
+  presentationPolicyIsReadOnly,
   syncSessionPresentationPolicy,
 } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanApproveActions,
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { layoutStore } from '@/utils/layout';
 import {
   loadRuntimeBranding,
@@ -295,6 +302,10 @@ export const useAppRuntimeState = () => {
   });
   const showOrgSwitcher = createMemo(() => {
     if (!isMultiTenantEnabled()) {
+      return false;
+    }
+    // GET /api/orgs enforces settings:read; API tokens without it cannot list or switch orgs.
+    if (!sessionCanReadSettings()) {
       return false;
     }
     return !presentationPolicyHidesOrganizationSurfaces();
@@ -533,6 +544,33 @@ export const useAppRuntimeState = () => {
       if (!runtimeCapabilitiesLoaded()) await loadRuntimeCapabilities();
       if (!isCurrent()) return;
 
+      if (!sessionCanReadSettings()) {
+        // Without settings:read (e.g., scoped monitoring API tokens), /api/orgs
+        // returns 403. Preserve an explicit stored org binding, or leave the
+        // selection unbound when nothing is stored so the server resolves an
+        // org-bound token to its own organization instead of rejecting
+        // X-Pulse-Org-ID: default.
+        const storedOrgID = getSelectedOrgID();
+        if (storedOrgID) {
+          applyChoices(
+            [
+              {
+                id: storedOrgID,
+                displayName: storedOrgID === 'default' ? 'Default Organization' : storedOrgID,
+              },
+            ],
+            storedOrgID,
+          );
+        } else {
+          batch(() => {
+            if (!wsStore()) setActiveOrgID('');
+            setOrganizations([]);
+            setOrganizationListIssue(null);
+          });
+        }
+        return;
+      }
+
       if (presentationPolicyHidesOrganizationSurfaces()) {
         const storedOrgID = getSelectedOrgID();
         const hiddenOrgID = isHostedModeEnabled() && storedOrgID ? storedOrgID : 'default';
@@ -554,7 +592,13 @@ export const useAppRuntimeState = () => {
       }
 
       const fetched: unknown = await OrgsAPI.list();
-      if (!isCurrent() || presentationPolicyHidesOrganizationSurfaces()) return;
+      if (
+        !isCurrent() ||
+        presentationPolicyHidesOrganizationSurfaces() ||
+        !sessionCanReadSettings()
+      ) {
+        return;
+      }
       if (!isOrganizationList(fetched)) throw new Error('Invalid organization list');
       if (!fetched.length) {
         showListIssue('empty');
@@ -576,7 +620,9 @@ export const useAppRuntimeState = () => {
   };
 
   const retryOrganizationList = () => {
-    if (!orgsLoading() && !needsAuth() && !isLoggingOut()) void loadOrganizations();
+    if (!orgsLoading() && !needsAuth() && !isLoggingOut() && sessionCanReadSettings()) {
+      void loadOrganizations();
+    }
   };
 
   const handleOrgSwitch = (nextOrgID: string) => {
@@ -629,16 +675,22 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     activeOrgID();
+    const canApprove = sessionCanApproveActions();
     const ready = !isLoading() && !needsAuth();
     if (!ready) return;
 
     const refreshOpenWorkBadges = () => {
-      void Promise.allSettled([
+      const tasks: Promise<unknown>[] = [
         aiIntelligenceStore.loadPatrolFindings(),
-        aiIntelligenceStore.loadPendingApprovals(),
         patrolAttentionStore.loadSummary(),
-        actionInboxStore.loadPendingActionCount(),
-      ]);
+      ];
+      if (canApprove) {
+        tasks.push(
+          aiIntelligenceStore.loadPendingApprovals(),
+          actionInboxStore.loadPendingActionCount(),
+        );
+      }
+      void Promise.allSettled(tasks);
     };
 
     refreshOpenWorkBadges();
@@ -685,7 +737,14 @@ export const useAppRuntimeState = () => {
       active: computeIsDark(newPreference) ? 'dark' : 'light',
     });
 
-    if (!needsAuth()) {
+    // /api/system/settings/update requires RequireAdmin + settings:write. Keep
+    // local theme toggles working for every role without firing guaranteed 403s.
+    if (
+      !needsAuth() &&
+      !presentationPolicyIsReadOnly() &&
+      sessionCanWriteSettings() &&
+      (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings())
+    ) {
       try {
         await SettingsAPI.updateSystemSettings({ theme: newPreference });
         logger.info('Theme preference saved to server');
@@ -720,7 +779,7 @@ export const useAppRuntimeState = () => {
     };
 
     const handleOrganizationsChanged = () => {
-      if (!wsStore() || needsAuth()) return;
+      if (!wsStore() || needsAuth() || !sessionCanReadSettings()) return;
       logger.info('Organization membership changed, refreshing organization list');
       void loadOrganizations();
     };

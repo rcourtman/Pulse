@@ -45,6 +45,7 @@ func BenchmarkTenantRBACProvider_ManyOrgs(b *testing.B) {
 }
 
 func TestTenantRBACProvider_ConcurrentAccessStress(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgIDs := makeOrgIDs("stress-org", 20)
 	mustCreateOrgDirs(t, baseDir, orgIDs)
@@ -107,6 +108,7 @@ func TestTenantRBACProvider_ConcurrentAccessStress(t *testing.T) {
 }
 
 func TestTenantRBACProvider_ConcurrentGetAndRemove(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgIDs := makeOrgIDs("mix-org", 10)
 	mustCreateOrgDirs(t, baseDir, orgIDs)
@@ -177,6 +179,7 @@ func TestTenantRBACProvider_ConcurrentGetAndRemove(t *testing.T) {
 }
 
 func TestTenantRBACProvider_NoConnectionLeak(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgIDs := makeOrgIDs("leak-org", 50)
 	mustCreateOrgDirs(t, baseDir, orgIDs)

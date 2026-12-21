@@ -7,6 +7,7 @@ import (
 )
 
 func TestFormatWebhookDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -119,6 +120,7 @@ func TestFormatWebhookDuration(t *testing.T) {
 }
 
 func TestIsNumeric(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -224,6 +226,7 @@ func TestIsNumeric(t *testing.T) {
 }
 
 func TestExtractTelegramChatID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		webhookURL  string
@@ -280,31 +283,110 @@ func TestExtractTelegramChatID(t *testing.T) {
 			name:        "non-numeric chat_id",
 			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=abc123",
 			expectError: true,
-			errorSubstr: "chat_id must be numeric",
+			errorSubstr: "chat_id must be a numeric chat ID",
 		},
 		{
 			name:        "chat_id with spaces",
 			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=123%20456",
 			expectError: true,
-			errorSubstr: "chat_id must be numeric",
+			errorSubstr: "chat_id must be a numeric chat ID",
 		},
 		{
 			name:        "chat_id with special chars",
-			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@channel",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=12%2B34",
 			expectError: true,
-			errorSubstr: "chat_id must be numeric",
+			errorSubstr: "chat_id must be a numeric chat ID or a public @username",
+		},
+		// Public channel and supergroup usernames (Bot API: @channelusername)
+		{
+			name:        "public channel username",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@pulse_alerts",
+			expected:    "@pulse_alerts",
+			expectError: false,
+		},
+		{
+			name:        "percent-encoded public channel username",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=%40HomeLab2026",
+			expected:    "@HomeLab2026",
+			expectError: false,
+		},
+		{
+			name:        "four-character collectible username",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@labs",
+			expected:    "@labs",
+			expectError: false,
+		},
+		{
+			name:        "thirty-two character username",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@a234567890123456789012345678901z",
+			expected:    "@a234567890123456789012345678901z",
+			expectError: false,
+		},
+		{
+			name:        "bare at sign",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username too short",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@abc",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username too long",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@a2345678901234567890123456789012x",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username starting with a digit",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@1channel",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username starting with an underscore",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@_channel",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username with a hyphen",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@my-channel",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username with a quote",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@chan%22nel",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "username with non-ASCII letters",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=@kan%C3%A4l",
+			expectError: true,
+			errorSubstr: "public @username",
+		},
+		{
+			name:        "negative ID with username",
+			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=-@channel",
+			expectError: true,
+			errorSubstr: "chat_id must be a numeric chat ID",
 		},
 		{
 			name:        "negative with non-numeric suffix",
 			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=-abc",
 			expectError: true,
-			errorSubstr: "chat_id must be numeric",
+			errorSubstr: "chat_id must be a numeric chat ID",
 		},
 		{
 			name:        "just a minus sign",
 			webhookURL:  "https://api.telegram.org/bot123456:ABC/sendMessage?chat_id=-",
 			expectError: true,
-			errorSubstr: "chat_id must be numeric",
+			errorSubstr: "chat_id must be a numeric chat ID",
 		},
 		// Invalid URLs
 		{
@@ -352,6 +434,7 @@ func TestExtractTelegramChatID(t *testing.T) {
 }
 
 func TestIsPrivateIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		ip       string
@@ -574,6 +657,7 @@ func TestIsPrivateIP(t *testing.T) {
 }
 
 func TestIsNumericIP(t *testing.T) {
+	t.Parallel()
 	// NOTE: isNumericIP uses a simple heuristic that only checks for digits, dots, and colons.
 	// It intentionally doesn't validate full IPv6 with hex digits (a-f).
 	// This is acceptable because its purpose is to warn about HTTPS with IP addresses,
@@ -691,6 +775,7 @@ func TestIsNumericIP(t *testing.T) {
 }
 
 func TestIsEmptyInterface(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    interface{}
@@ -802,6 +887,7 @@ type contentStringer struct{}
 func (contentStringer) String() string { return "content" }
 
 func TestNormalizePushoverWebhookCustomFields(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    map[string]string

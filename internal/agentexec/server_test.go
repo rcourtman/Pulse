@@ -11,6 +11,8 @@ import (
 )
 
 func TestHostStorageCleanupPayloadIsClosedAndSelectorFree(t *testing.T) {
+	t.Parallel()
+
 	typeOf := reflect.TypeOf(HostStorageCleanupPayload{})
 	want := []string{"RequestID", "ActionID", "Operation", "OperationVersion", "RequestDigest", "ExpectedFingerprint", "Timeout"}
 	if typeOf.NumField() != len(want) {
@@ -24,6 +26,8 @@ func TestHostStorageCleanupPayloadIsClosedAndSelectorFree(t *testing.T) {
 }
 
 func TestActionRefusalReasonCodeContractAndAlreadySatisfiedCleanup(t *testing.T) {
+	t.Parallel()
+
 	for _, code := range []string{
 		ActionRefusalTargetStateChanged,
 		ActionRefusalPackageManagerBusy,
@@ -63,6 +67,8 @@ func TestActionRefusalReasonCodeContractAndAlreadySatisfiedCleanup(t *testing.T)
 func allowAllTestTokens(string, string, string) bool { return true }
 
 func TestActionRunnerHostResolutionUsesLiveTenantAdmission(t *testing.T) {
+	t.Parallel()
+
 	s := NewServerWithAdmissionValidator(func(string, string, string) (AgentAdmission, bool) {
 		return AgentAdmission{}, false
 	}, func(a AgentAdmission) bool { return a.TokenID != "revoked" })
@@ -120,6 +126,8 @@ func TestActionRunnerHostResolutionUsesLiveTenantAdmission(t *testing.T) {
 }
 
 func TestNewServerRequiresValidateToken(t *testing.T) {
+	t.Parallel()
+
 	defer func() {
 		if recover() == nil {
 			t.Fatal("expected panic when validateToken is nil")
@@ -130,6 +138,8 @@ func TestNewServerRequiresValidateToken(t *testing.T) {
 }
 
 func TestExecuteCommandAgentNotConnected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	_, err := s.ExecuteCommand(context.Background(), "missing", ExecuteCommandPayload{RequestID: "r1", Timeout: 1})
 	if err == nil {
@@ -138,6 +148,8 @@ func TestExecuteCommandAgentNotConnected(t *testing.T) {
 }
 
 func TestReadFileAgentNotConnected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	_, err := s.ReadFile(context.Background(), "missing", ReadFilePayload{RequestID: "r1"})
 	if err == nil {
@@ -146,6 +158,8 @@ func TestReadFileAgentNotConnected(t *testing.T) {
 }
 
 func TestExecuteCommandValidation(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	if _, err := s.ExecuteCommand(context.Background(), "", ExecuteCommandPayload{RequestID: "r1"}); err == nil {
 		t.Fatalf("expected empty agent id error")
@@ -156,6 +170,8 @@ func TestExecuteCommandValidation(t *testing.T) {
 }
 
 func TestExecuteCommandSecurityValidation(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 
 	cases := []struct {
@@ -254,6 +270,8 @@ func TestExecuteCommandSecurityValidation(t *testing.T) {
 }
 
 func TestExecuteCommandSecurityValidation_RequiresApprovalIDWhenPolicyRequiresApproval(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, _, cleanup := newConnPair(t)
 	defer cleanup()
@@ -278,6 +296,8 @@ func TestExecuteCommandSecurityValidation_RequiresApprovalIDWhenPolicyRequiresAp
 }
 
 func TestAuthorizeCommandPayload_TrustedBypassesApproval(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 
 	// A command in the require-approval list (docker exec wraps the guest
@@ -310,6 +330,8 @@ func TestAuthorizeCommandPayload_TrustedBypassesApproval(t *testing.T) {
 }
 
 func TestExecuteCommand_TrustedSkipsApprovalGrantMint(t *testing.T) {
+	t.Parallel()
+
 	// Regression for the auto-grant path: even when the policy says
 	// RequireApproval, a Trusted command without an ApprovalID must not
 	// trigger NewCommandApprovalGrant (which errors "approval id is
@@ -346,6 +368,8 @@ func TestExecuteCommand_TrustedSkipsApprovalGrantMint(t *testing.T) {
 }
 
 func TestReadFileValidation(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	if _, err := s.ReadFile(context.Background(), "", ReadFilePayload{RequestID: "r1"}); err == nil {
 		t.Fatalf("expected empty agent id error")
@@ -356,6 +380,8 @@ func TestReadFileValidation(t *testing.T) {
 }
 
 func TestReadFileSecurityValidation(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 
 	cases := []struct {
@@ -446,6 +472,8 @@ func TestReadFileSecurityValidation(t *testing.T) {
 }
 
 func TestConnectedAgentLookups(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	now := time.Now().Add(-1 * time.Minute)
 
@@ -468,6 +496,8 @@ func TestConnectedAgentLookups(t *testing.T) {
 }
 
 func TestGetAgentForIdentityForOrganizationRequiresOneExactLiveAdmission(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	s.mu.Lock()
 	s.agents[agentSessionKey("org-a", "a1")] = &agentConn{
@@ -499,6 +529,8 @@ func TestGetAgentForIdentityForOrganizationRequiresOneExactLiveAdmission(t *test
 }
 
 func TestPreparedActionRunnerSessionIsNotDispatchableUntilPromoted(t *testing.T) {
+	t.Parallel()
+
 	s := NewServerWithAdmissionValidator(func(string, string, string) (AgentAdmission, bool) {
 		return AgentAdmission{}, false
 	}, func(AgentAdmission) bool { return true })

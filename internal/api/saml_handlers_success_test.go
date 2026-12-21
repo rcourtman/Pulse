@@ -37,6 +37,7 @@ func newSAMLRouter(t *testing.T, provider config.SSOProvider) *Router {
 }
 
 func TestHandleSAMLMetadata_Success(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, testSAMLProvider("okta", true))
 	req := httptest.NewRequest(http.MethodGet, "/api/saml/okta/metadata", nil)
 	rr := httptest.NewRecorder()
@@ -55,6 +56,7 @@ func TestHandleSAMLMetadata_Success(t *testing.T) {
 }
 
 func TestHandleSAMLMetadata_SynchronizesConfiguredPublicURL(t *testing.T) {
+	t.Parallel()
 	router := &Router{
 		config:      &config.Config{PublicURL: "https://pulse.example.com"},
 		samlManager: NewSAMLServiceManager(""),
@@ -81,6 +83,7 @@ func TestHandleSAMLMetadata_SynchronizesConfiguredPublicURL(t *testing.T) {
 }
 
 func TestHandleSAMLMetadata_RebuildsPreviouslyInitializedRelativeMetadata(t *testing.T) {
+	t.Parallel()
 	provider := testSAMLProvider("okta", true)
 	router := &Router{
 		config:      &config.Config{PublicURL: "https://pulse.example.com"},
@@ -129,6 +132,7 @@ func TestHandleSAMLMetadata_RebuildsPreviouslyInitializedRelativeMetadata(t *tes
 }
 
 func TestHandleSAMLLogin_RebuildsPreviouslyInitializedRelativeServiceProvider(t *testing.T) {
+	t.Parallel()
 	provider := testSAMLProvider("okta", true)
 	router := &Router{
 		config:      &config.Config{PublicURL: "https://pulse.example.com"},
@@ -170,6 +174,7 @@ func TestHandleSAMLLogin_RebuildsPreviouslyInitializedRelativeServiceProvider(t 
 }
 
 func TestHandleSAMLLogin_SuccessGetAndPost(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, testSAMLProvider("okta", true))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/saml/okta/login", nil)
@@ -199,6 +204,7 @@ func TestHandleSAMLLogin_SuccessGetAndPost(t *testing.T) {
 }
 
 func TestHandleSAMLLogin_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, testSAMLProvider("okta", true))
 	req := httptest.NewRequest(http.MethodPut, "/api/saml/okta/login", nil)
 	rr := httptest.NewRecorder()
@@ -211,6 +217,7 @@ func TestHandleSAMLLogin_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleSAMLLogin_InitFailure(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, config.SSOProvider{
 		ID:      "broken",
 		Name:    "Broken",
@@ -235,6 +242,7 @@ func TestHandleSAMLLogin_InitFailure(t *testing.T) {
 }
 
 func TestHandleSAMLMetadata_NotInitialized(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, config.SSOProvider{
 		ID:      "no-config",
 		Name:    "No Config",
@@ -251,6 +259,7 @@ func TestHandleSAMLMetadata_NotInitialized(t *testing.T) {
 }
 
 func TestRefreshSAMLProvider(t *testing.T) {
+	t.Parallel()
 	router := newSAMLRouter(t, testSAMLProvider("okta", true))
 
 	// No service yet - should be no-op.

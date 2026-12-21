@@ -17,6 +17,7 @@ import (
 )
 
 func TestActionsRedirectPreservesStricterCallerPolicy(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []error{errors.New("caller redirect denied"), http.ErrUseLastResponse} {
 		t.Run(stop.Error(), func(t *testing.T) {
 			var requests, callbacks atomic.Int32
@@ -48,6 +49,7 @@ func TestActionsRedirectPreservesStricterCallerPolicy(t *testing.T) {
 }
 
 func TestActionsPlanCommandPostsCanonicalRequest(t *testing.T) {
+	t.Parallel()
 	plannedAt := time.Date(2026, 5, 3, 10, 0, 0, 0, time.UTC)
 	var received unified.ActionRequest
 	var receivedAuth string
@@ -138,6 +140,7 @@ func TestActionsPlanCommandPostsCanonicalRequest(t *testing.T) {
 }
 
 func TestActionsPlanCommandRequiresToken(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(nil)
 	cmd.SetArgs([]string{
 		"actions", "plan",
@@ -156,6 +159,7 @@ func TestActionsPlanCommandRequiresToken(t *testing.T) {
 }
 
 func TestActionsPlanCommandAllowsOmittedRequestedByCompatibilityLabel(t *testing.T) {
+	t.Parallel()
 	var received map[string]json.RawMessage
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -203,6 +207,7 @@ func TestActionsPlanCommandAllowsOmittedRequestedByCompatibilityLabel(t *testing
 }
 
 func TestActionsDecideCommandPostsApprovalDecision(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 14, 30, 0, 0, time.UTC)
 	var receivedAuth string
 	var received struct {
@@ -294,6 +299,7 @@ func TestActionsDecideCommandPostsApprovalDecision(t *testing.T) {
 }
 
 func TestActionsDecideCommandRequiresToken(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(nil)
 	cmd.SetArgs([]string{
 		"actions", "decide",
@@ -309,6 +315,7 @@ func TestActionsDecideCommandRequiresToken(t *testing.T) {
 }
 
 func TestActionsDecideCommandValidatesDecisionFields(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(map[string]string{
 		"PULSE_API_TOKEN": "test-token",
 		"PULSE_API_URL":   "http://127.0.0.1:7655",
@@ -329,6 +336,7 @@ func TestActionsDecideCommandValidatesDecisionFields(t *testing.T) {
 }
 
 func TestActionsExecuteCommandPostsExecutionRequest(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 14, 45, 0, 0, time.UTC)
 	var receivedAuth string
 	var received struct {
@@ -413,6 +421,7 @@ func TestActionsExecuteCommandPostsExecutionRequest(t *testing.T) {
 }
 
 func TestActionsExecuteCommandValidatesRequiredFields(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(nil)
 	cmd.SetArgs([]string{
 		"actions", "execute",
@@ -436,6 +445,7 @@ func TestActionsExecuteCommandValidatesRequiredFields(t *testing.T) {
 }
 
 func TestActionsCapabilitiesCommandFetchesResourceFacets(t *testing.T) {
+	t.Parallel()
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -500,6 +510,7 @@ func TestActionsCapabilitiesCommandFetchesResourceFacets(t *testing.T) {
 }
 
 func TestActionsCapabilitiesCommandRequiresToken(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(nil)
 	cmd.SetArgs([]string{
 		"actions", "capabilities",
@@ -514,6 +525,7 @@ func TestActionsCapabilitiesCommandRequiresToken(t *testing.T) {
 }
 
 func TestActionsAuditCommandFetchesActionAudits(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 3, 12, 0, 0, 0, time.UTC)
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -597,6 +609,7 @@ func TestActionsAuditCommandFetchesActionAudits(t *testing.T) {
 }
 
 func TestActionsEventsCommandFetchesLifecycleEvents(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 3, 12, 0, 0, 0, time.UTC)
 	var receivedAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -656,6 +669,7 @@ func TestActionsEventsCommandFetchesLifecycleEvents(t *testing.T) {
 }
 
 func TestActionsEventsCommandRequiresActionID(t *testing.T) {
+	t.Parallel()
 	cmd := newTestActionsRootCommand(map[string]string{
 		"PULSE_API_TOKEN": "test-token",
 		"PULSE_API_URL":   "http://127.0.0.1:7655",
@@ -669,6 +683,7 @@ func TestActionsEventsCommandRequiresActionID(t *testing.T) {
 }
 
 func TestActionsPlanCommandUsesRequestFileFromStdin(t *testing.T) {
+	t.Parallel()
 	var received unified.ActionRequest
 	var receivedBody map[string]json.RawMessage
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -750,6 +765,7 @@ func newTestActionsRootCommand(env map[string]string) *cobra.Command {
 }
 
 func TestActionAPIDefaultsSeedsFromEnvironment(t *testing.T) {
+	t.Parallel()
 	deps := &ActionsDeps{Getenv: func(key string) string {
 		switch key {
 		case "PULSE_API_URL":

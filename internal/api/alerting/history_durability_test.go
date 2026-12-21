@@ -38,6 +38,7 @@ func durabilityTestHandler(manager *durabilityTestManager) *AlertHandlers {
 }
 
 func TestHistoryDurabilityReportsGapsAndHidesStoragePaths(t *testing.T) {
+	t.Parallel()
 	manager := &durabilityTestManager{MockAlertManager: new(MockAlertManager), status: eventlog.DurabilityStatus{LostEvents: 4, UnknownGap: true, GapRevision: 7, Error: "/private/tenant-a/events.db unavailable"}}
 	h := durabilityTestHandler(manager)
 	rec := httptest.NewRecorder()
@@ -61,6 +62,7 @@ func TestHistoryDurabilityReportsGapsAndHidesStoragePaths(t *testing.T) {
 }
 
 func TestHistoryDurabilityAcknowledgementValidatesExactRevisionAndReason(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{}`, `{"revision":2}`, `{"revision":2,"reason":" "}`, `{"revision":2,"reason":"ok","unknown":true}`, `{"revision":2,"reason":"ok"}{}`, `{"revision":-1,"reason":"ok"}`, fmt.Sprintf(`{"revision":2,"reason":%q}`, strings.Repeat("x", 1025))} {
 		manager := &durabilityTestManager{MockAlertManager: new(MockAlertManager)}
 		rec := httptest.NewRecorder()
@@ -85,6 +87,7 @@ func TestHistoryDurabilityAcknowledgementValidatesExactRevisionAndReason(t *test
 }
 
 func TestHistoryDurabilityEndpointsKeepTenantAndScopeBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ method, path, wrongScope string }{
 		{http.MethodGet, "/api/alerts/history/durability", config.ScopeMonitoringWrite},
 		{http.MethodPost, "/api/alerts/history/durability/acknowledgement", config.ScopeMonitoringRead},
@@ -107,6 +110,7 @@ func TestHistoryDurabilityEndpointsKeepTenantAndScopeBoundaries(t *testing.T) {
 }
 
 func TestHistoryDurabilityGapDoesNotDisableRetainedEventReads(t *testing.T) {
+	t.Parallel()
 	manager := &durabilityTestManager{MockAlertManager: new(MockAlertManager), status: eventlog.DurabilityStatus{UnknownGap: true, GapRevision: 3}}
 	manager.On("AlertEvents", eventlog.Filter{}).Return([]eventlog.Event{{ID: 1, Type: eventlog.TypeFired, AlertID: "retained"}}, nil)
 	rec := httptest.NewRecorder()

@@ -55,6 +55,8 @@ func (p tenantResourceStateProvider) UnifiedResourceSnapshotForTenant(orgID stri
 }
 
 func TestResourceHandlers_NonDefaultOrgRequiresTenantStateProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceStateProvider{snapshot: models.StateSnapshot{
@@ -76,6 +78,8 @@ func TestResourceHandlers_NonDefaultOrgRequiresTenantStateProvider(t *testing.T)
 }
 
 func TestResourceHandlers_NonDefaultOrgUsesTenantStateProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceStateProvider{snapshot: models.StateSnapshot{
@@ -111,6 +115,8 @@ func TestResourceHandlers_NonDefaultOrgUsesTenantStateProvider(t *testing.T) {
 }
 
 func TestResourceHandlers_NonDefaultOrgUsesTenantUnifiedSeedProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetTenantStateProvider(tenantResourceStateProvider{snapshots: map[string]models.StateSnapshot{
@@ -140,6 +146,8 @@ func TestResourceHandlers_NonDefaultOrgUsesTenantUnifiedSeedProvider(t *testing.
 }
 
 func TestResourceHandlers_NonDefaultOrgDoesNotFallbackToRawSnapshotSeeding(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceStateProvider{snapshot: models.StateSnapshot{

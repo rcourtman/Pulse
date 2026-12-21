@@ -1,6 +1,6 @@
 import { asTrimmedString } from '@/utils/stringUtils';
 
-export type DockerImageRegistryLink = {
+type DockerImageRegistryLink = {
   href: string;
   label: string;
 };

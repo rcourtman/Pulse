@@ -63,6 +63,7 @@ func backupEvaluationAlerts(t *testing.T, m *Monitor) (self *alerts.Alert, ages 
 }
 
 func TestBackupAlertEvaluationFailureAndFreshRecovery(t *testing.T) {
+	t.Parallel()
 	m, mtp := backupEvaluationMonitor(t)
 	store, err := m.recoveryManager.StoreForOrg("default")
 	if err != nil {
@@ -153,6 +154,7 @@ func TestBackupAlertEvaluationUnavailableIsNotRecovery(t *testing.T) {
 }
 
 func TestBackupAlertEvaluationCancellationAndDeadline(t *testing.T) {
+	t.Parallel()
 	m, _ := backupEvaluationMonitor(t)
 	store, err := m.recoveryManager.StoreForOrg("default")
 	if err != nil {

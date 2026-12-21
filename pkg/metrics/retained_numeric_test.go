@@ -9,6 +9,7 @@ import (
 // and once through the retained decoder. The fallback must accept and reject
 // exactly the same data, not turn malformed/NULL observations into zeroes.
 func TestRetainedNumericScansMatchDatabaseSQL(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	cases := []struct {
 		name  string

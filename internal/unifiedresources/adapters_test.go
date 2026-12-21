@@ -14,6 +14,7 @@ import (
 )
 
 func TestResourceFromProxmoxNodeIncludesTemperature(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID:     "mock-cluster-pve1",
 		Name:   "pve1",
@@ -42,6 +43,7 @@ func TestResourceFromProxmoxNodeIncludesTemperature(t *testing.T) {
 }
 
 func TestHostRAIDRequiredMembersCanonicalRisk(t *testing.T) {
+	t.Parallel()
 	for _, active := range []int{4, 3} {
 		host := models.Host{ID: "raid-source", Hostname: "linux", Status: "online", RAID: []models.HostRAIDArray{{
 			Device: "/dev/md2", Level: "raid5", State: "clean", RequiredDevices: 4, TotalDevices: 5, ActiveDevices: active, WorkingDevices: 5, SpareDevices: 1,
@@ -66,6 +68,7 @@ func TestHostRAIDRequiredMembersCanonicalRisk(t *testing.T) {
 }
 
 func TestResourceFromProxmoxNodeIncludesNetworkInterfaces(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID: "mock-cluster-pve1", Name: "pve1", Status: "online",
 		NetworkInterfaces: []models.HostNetworkInterface{{
@@ -83,6 +86,7 @@ func TestResourceFromProxmoxNodeIncludesNetworkInterfaces(t *testing.T) {
 }
 
 func TestResourceFromHostProjectsXCPNGPoolIdentity(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "agent-one",
 		Hostname: "xcp-one",
@@ -106,6 +110,7 @@ func TestResourceFromHostProjectsXCPNGPoolIdentity(t *testing.T) {
 }
 
 func TestResourceFromHostPreservesNativeSensorInventory(t *testing.T) {
+	t.Parallel()
 	battery, unattached := 34.2, -127.0
 	host := models.Host{
 		ID:       "host-macbook",
@@ -142,6 +147,7 @@ func TestResourceFromHostPreservesNativeSensorInventory(t *testing.T) {
 }
 
 func TestResourceFromHostPreservesCustomSensorMeta(t *testing.T) {
+	t.Parallel()
 	value := 12.5
 	observedAt := time.Date(2026, 7, 30, 19, 0, 0, 0, time.UTC)
 	eventAt := observedAt.Add(-2 * time.Hour)
@@ -186,6 +192,7 @@ func TestResourceFromHostPreservesCustomSensorMeta(t *testing.T) {
 }
 
 func TestResourceFromProxmoxNodeUsesDisplayNameWithoutChangingRawNodeIdentity(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID:              "pve-cluster-node01",
 		NodeIdentity:    "pve-cluster-node01",
@@ -218,6 +225,7 @@ func TestResourceFromProxmoxNodeUsesDisplayNameWithoutChangingRawNodeIdentity(t 
 }
 
 func TestResourceFromRenamedNodeKeepsSameNameClustersProviderScoped(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID: "site-a-pve-old", NodeIdentity: "site-a-pve-old",
 		Name: "pve-new", DisplayName: "Render East",
@@ -235,6 +243,7 @@ func TestResourceFromRenamedNodeKeepsSameNameClustersProviderScoped(t *testing.T
 }
 
 func TestResourceFromHostAdvertisesElevatedTypedPackageUpdateCapability(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID: "agent-1", Hostname: "host-1", Platform: "linux", Status: "online", LastSeen: now, CommandsEnabled: true, OperationReceiptVersion: operationreceipt.ProtocolVersion,
@@ -266,6 +275,7 @@ func TestResourceFromHostAdvertisesElevatedTypedPackageUpdateCapability(t *testi
 }
 
 func TestResourceFromHostDoesNotAdvertiseUnsupportedOrCommandDisabledPackageUpdates(t *testing.T) {
+	t.Parallel()
 	base := models.Host{
 		ID: "agent-1", Hostname: "host-1", Platform: "linux", Status: "online", LastSeen: time.Now().UTC(), CommandsEnabled: true, OperationReceiptVersion: operationreceipt.ProtocolVersion,
 		PackageUpdates: &models.HostPackageUpdateStatus{Supported: true, Manager: "apt", InventoryHash: "sha256:" + strings.Repeat("a", 64), PendingCount: 1, CheckedAt: time.Now().UTC()},
@@ -290,6 +300,7 @@ func TestResourceFromHostDoesNotAdvertiseUnsupportedOrCommandDisabledPackageUpda
 }
 
 func TestResourceFromHostAdvertisesPressureBoundPackageCacheCleanup(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID: "agent-cleanup", Hostname: "host-cleanup", Platform: "linux", Status: "online", LastSeen: now, CommandsEnabled: true, OperationReceiptVersion: operationreceipt.ProtocolVersion,
@@ -316,6 +327,7 @@ func TestResourceFromHostAdvertisesPressureBoundPackageCacheCleanup(t *testing.T
 }
 
 func TestResourceFromHostStorageCleanupUsesActualCacheFilesystemAndFailsClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	base := models.Host{
 		ID: "agent-cleanup", Hostname: "host-cleanup", Platform: "linux", Status: "online", LastSeen: now, CommandsEnabled: true, OperationReceiptVersion: operationreceipt.ProtocolVersion,
@@ -356,6 +368,7 @@ func TestResourceFromHostStorageCleanupUsesActualCacheFilesystemAndFailsClosed(t
 }
 
 func TestResourceFromCompatibleHostAdvertisesBothDurableAPTCapabilities(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{ID: "agent", Hostname: "host", Platform: "linux", Status: "online", LastSeen: now, CommandsEnabled: true, OperationReceiptVersion: operationreceipt.ProtocolVersion, Disks: []models.Disk{{Mountpoint: "/", Usage: 95}}, PackageUpdates: &models.HostPackageUpdateStatus{Supported: true, Manager: "apt", InventoryHash: "sha256:" + strings.Repeat("a", 64), PendingCount: 2, CheckedAt: now, ObservedAt: now}, StorageCleanup: &models.HostStorageCleanupStatus{Supported: true, Provider: "apt-package-cache", Fingerprint: "sha256:" + strings.Repeat("b", 64), ReclaimableBytes: 512 * 1024 * 1024, CheckedAt: now, ObservedAt: now}}
 	resource, _ := resourceFromHost(host)
@@ -372,6 +385,7 @@ func TestResourceFromCompatibleHostAdvertisesBothDurableAPTCapabilities(t *testi
 }
 
 func TestResourceFromDockerContainerAdvertisesLifecycleCapabilities(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.DockerHost{
 		ID:       "docker-host-1",
@@ -419,6 +433,7 @@ func TestResourceFromDockerContainerAdvertisesLifecycleCapabilities(t *testing.T
 }
 
 func TestResourceFromDockerContainerNormalizesDockerCPUCapacity(t *testing.T) {
+	t.Parallel()
 	resource, _ := resourceFromDockerContainer(models.DockerContainer{
 		ID:         "abc123",
 		Name:       "transcoder",
@@ -448,6 +463,7 @@ func TestResourceFromDockerContainerNormalizesDockerCPUCapacity(t *testing.T) {
 }
 
 func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	baseHost := models.DockerHost{
 		ID:       "docker-host-1",
@@ -517,6 +533,7 @@ func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T
 }
 
 func TestResourceFromDockerContainerPodmanLifecycleCapabilities(t *testing.T) {
+	t.Parallel()
 	resource, _ := resourceFromDockerContainer(models.DockerContainer{
 		ID:     "podman-1",
 		Name:   "api",
@@ -543,6 +560,7 @@ func TestResourceFromDockerContainerPodmanLifecycleCapabilities(t *testing.T) {
 }
 
 func TestResourceFromProxmoxGuestAdvertisesLifecycleCapabilities(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	vm, _ := resourceFromVM(models.VM{
@@ -584,6 +602,7 @@ func TestResourceFromProxmoxGuestAdvertisesLifecycleCapabilities(t *testing.T) {
 }
 
 func TestResourceFromProxmoxGuestLifecycleCapabilitiesFailClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	cases := []struct {
 		name string
@@ -647,6 +666,7 @@ func capabilityNames(capabilities []ResourceCapability) []string {
 }
 
 func TestResourceFromProxmoxNodeStoresEndpointIPAsIPAddress(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID:   "mock-cluster-minipc",
 		Name: "minipc",
@@ -663,6 +683,7 @@ func TestResourceFromProxmoxNodeStoresEndpointIPAsIPAddress(t *testing.T) {
 }
 
 func TestResourceFromProxmoxNodeInheritsLinkedHostIdentity(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID:            "mock-cluster-minipc",
 		Name:          "minipc",
@@ -689,6 +710,7 @@ func TestResourceFromProxmoxNodeInheritsLinkedHostIdentity(t *testing.T) {
 }
 
 func TestResourceTemperatureUsesPrimaryCPURuleForNodeAndAgent(t *testing.T) {
+	t.Parallel()
 	// The shape a linked agent produces: its package reads hotter than every
 	// core, so the node's CPUMax (built from cores) sits below the package.
 	// Node and agent resources must both carry the hottest reading, the value
@@ -743,6 +765,7 @@ func derefTemperature(value *float64) any {
 }
 
 func TestResourceFromDockerHostIncludesTemperature(t *testing.T) {
+	t.Parallel()
 	value := 52.7
 	host := models.DockerHost{
 		ID:          "docker-1",
@@ -765,6 +788,7 @@ func TestResourceFromDockerHostIncludesTemperature(t *testing.T) {
 }
 
 func TestResourceFromDockerHostOmitsStandaloneInactiveSwarm(t *testing.T) {
+	t.Parallel()
 	host := models.DockerHost{
 		ID:       "docker-1",
 		Hostname: "docker-1",
@@ -786,6 +810,7 @@ func TestResourceFromDockerHostOmitsStandaloneInactiveSwarm(t *testing.T) {
 }
 
 func TestResourceFromDockerContainerIncludesContainerID(t *testing.T) {
+	t.Parallel()
 	oomKilled := false
 	container := models.DockerContainer{
 		ID:            "aurora-3-abcdef123456",
@@ -837,6 +862,7 @@ func TestResourceFromDockerContainerIncludesContainerID(t *testing.T) {
 }
 
 func TestResourceFromDockerContainerComposeLabels(t *testing.T) {
+	t.Parallel()
 	host := models.DockerHost{ID: "runtime-east"}
 	container := models.DockerContainer{
 		Labels: map[string]string{
@@ -857,6 +883,7 @@ func TestResourceFromDockerContainerComposeLabels(t *testing.T) {
 }
 
 func TestResourceFromDockerContainerPreservesRuntimeMetadata(t *testing.T) {
+	t.Parallel()
 	startedAt := time.Date(2026, 6, 11, 8, 15, 30, 0, time.FixedZone("UTC-5", -5*60*60))
 	finishedAt := startedAt.Add(45 * time.Minute)
 	container := models.DockerContainer{
@@ -942,6 +969,7 @@ func TestResourceFromDockerContainerPreservesRuntimeMetadata(t *testing.T) {
 }
 
 func TestResourceFromHostProjectsAgentHostProfile(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:        "tower-host",
 		Hostname:  "tower",
@@ -967,6 +995,7 @@ func TestResourceFromHostProjectsAgentHostProfile(t *testing.T) {
 }
 
 func TestResourceFromHostMarksOfflineAgentStale(t *testing.T) {
+	t.Parallel()
 	lastReport := time.Now().Add(-30 * time.Minute).UTC()
 	host := models.Host{
 		ID:           "omv-host",
@@ -993,6 +1022,7 @@ func TestResourceFromHostMarksOfflineAgentStale(t *testing.T) {
 }
 
 func TestResourceFromHostOnlineAgentNotStale(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:           "live-host",
 		Hostname:     "live",
@@ -1015,6 +1045,7 @@ func TestResourceFromHostOnlineAgentNotStale(t *testing.T) {
 }
 
 func TestResourceFromHostProjectsPressureOnlyThermalState(t *testing.T) {
+	t.Parallel()
 	warningLevel := 1
 	host := models.Host{
 		ID:       "mac-host",
@@ -1048,6 +1079,7 @@ func TestResourceFromHostProjectsPressureOnlyThermalState(t *testing.T) {
 }
 
 func TestResourceFromHostProjectsTypedGPUSensors(t *testing.T) {
+	t.Parallel()
 	temperature := 63.0
 	utilization := 18.0
 	usedBytes := int64(3 * 1024 * 1024 * 1024)
@@ -1095,6 +1127,7 @@ func TestResourceFromHostProjectsTypedGPUSensors(t *testing.T) {
 }
 
 func TestResourceFromHostProjectsPowerSensors(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "power-host",
 		Hostname: "power-node",
@@ -1121,6 +1154,7 @@ func TestResourceFromHostProjectsPowerSensors(t *testing.T) {
 }
 
 func TestResourceFromVMPreservesProxmoxPool(t *testing.T) {
+	t.Parallel()
 	vm := models.VM{
 		ID:       "cluster-a:pve-a:101",
 		Name:     "app-vm",
@@ -1141,6 +1175,7 @@ func TestResourceFromVMPreservesProxmoxPool(t *testing.T) {
 }
 
 func TestResourceFromContainerPreservesProxmoxPool(t *testing.T) {
+	t.Parallel()
 	container := models.Container{
 		ID:       "cluster-a:pve-a:202",
 		Name:     "cache-ct",
@@ -1162,6 +1197,7 @@ func TestResourceFromContainerPreservesProxmoxPool(t *testing.T) {
 }
 
 func TestResourceFromStorageIncludesStorageMetadata(t *testing.T) {
+	t.Parallel()
 	storage := models.Storage{
 		ID:       "storage-1",
 		AliasIDs: []string{"cluster-a-pve-1-ceph-rbd-pool"},
@@ -1221,6 +1257,7 @@ func TestResourceFromStorageIncludesStorageMetadata(t *testing.T) {
 }
 
 func TestResourceFromStorageDetectsZFSMetadata(t *testing.T) {
+	t.Parallel()
 	storage := models.Storage{
 		ID:       "storage-zfs",
 		Name:     "local-zfs",
@@ -1275,6 +1312,7 @@ func TestResourceFromStorageDetectsZFSMetadata(t *testing.T) {
 }
 
 func TestResourceFromStorageDerivesZFSTopologyRisk(t *testing.T) {
+	t.Parallel()
 	storage := models.Storage{
 		ID:       "storage-zfs-risk",
 		Name:     "tank",
@@ -1306,6 +1344,7 @@ func TestResourceFromStorageDerivesZFSTopologyRisk(t *testing.T) {
 }
 
 func TestResourceFromPBSDatastoreDerivesRiskAndIncidents(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	instance := models.PBSInstance{
 		ID:       "pbs-1",
@@ -1342,6 +1381,7 @@ func TestResourceFromPBSDatastoreDerivesRiskAndIncidents(t *testing.T) {
 }
 
 func TestResourceFromPBSDatastoreReadsStorageStatusVocabulary(t *testing.T) {
+	t.Parallel()
 	instance := models.PBSInstance{ID: "pbs-1", Name: "pbs-main", LastSeen: time.Now().UTC()}
 	// The poller stamps "available" when PBS reports no error and
 	// "unavailable" when it does; neither is in the generic status mapper.
@@ -1364,6 +1404,7 @@ func TestResourceFromPBSDatastoreReadsStorageStatusVocabulary(t *testing.T) {
 }
 
 func TestResourceFromPBSInstanceRollsUpDatastoreRisk(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	instance := models.PBSInstance{
 		ID:       "pbs-1",
@@ -1400,6 +1441,7 @@ func TestResourceFromPBSInstanceRollsUpDatastoreRisk(t *testing.T) {
 }
 
 func TestResourceFromHostUnraidStorageIncludesTopologyMetadata(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:          "tower-host",
 		Hostname:    "tower",
@@ -1447,6 +1489,7 @@ func TestResourceFromHostUnraidStorageIncludesTopologyMetadata(t *testing.T) {
 }
 
 func TestResourceFromHostUnraidStorageKeepsReportedDiskPercent(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:          "tower-host",
 		Hostname:    "tower",
@@ -1469,6 +1512,7 @@ func TestResourceFromHostUnraidStorageKeepsReportedDiskPercent(t *testing.T) {
 }
 
 func TestResourceFromHostDerivesStorageTopologyRisk(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "tower-host",
 		Hostname: "tower",
@@ -1510,6 +1554,7 @@ func TestResourceFromHostDerivesStorageTopologyRisk(t *testing.T) {
 }
 
 func TestResourceFromHostSMARTDiskCarriesUnraidRole(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "tower-host",
 		Hostname: "tower",
@@ -1561,6 +1606,7 @@ func TestResourceFromHostSMARTDiskCarriesUnraidRole(t *testing.T) {
 }
 
 func TestResourceFromHostSMARTDiskInfersUnraidArrayRole(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "tower-host",
 		Hostname: "tower",
@@ -1603,6 +1649,7 @@ func TestResourceFromHostSMARTDiskInfersUnraidArrayRole(t *testing.T) {
 }
 
 func TestResourceFromHostSMARTDiskNormalizesLegacyUnraidKiBSize(t *testing.T) {
+	t.Parallel()
 	const legacyDiskKiB = int64(5_860_522_532)
 	const normalizedDiskBytes = legacyDiskKiB * 1024
 	host := models.Host{
@@ -1652,6 +1699,7 @@ func TestResourceFromHostSMARTDiskNormalizesLegacyUnraidKiBSize(t *testing.T) {
 }
 
 func TestResourceFromHostSMARTDiskPrefersReportedSize(t *testing.T) {
+	t.Parallel()
 	const diskBytes = int64(2000398934016)
 	host := models.Host{
 		ID:       "pve-host",
@@ -1679,6 +1727,7 @@ func TestResourceFromHostSMARTDiskPrefersReportedSize(t *testing.T) {
 }
 
 func TestResourceFromHostSMARTDiskFallsBackToFilesystemSize(t *testing.T) {
+	t.Parallel()
 	const fsBytes = int64(240057409536)
 	host := models.Host{
 		ID:       "pve-host",
@@ -1705,6 +1754,7 @@ func TestResourceFromHostSMARTDiskFallsBackToFilesystemSize(t *testing.T) {
 }
 
 func TestResourceFromKubernetesNodeProjectsClusterAgentVersion(t *testing.T) {
+	t.Parallel()
 	cluster := models.KubernetesCluster{
 		ID:           "cluster-1",
 		AgentID:      "agent-k8s-1",
@@ -1802,6 +1852,7 @@ func TestResourceFromKubernetesDeployment_NilMetricsOutsideMockMode(t *testing.T
 }
 
 func TestNamespacedKubernetesResourceScaffold(t *testing.T) {
+	t.Parallel()
 	lastSeen := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	cluster := models.KubernetesCluster{ID: "cluster-3", Name: "prod", LastSeen: lastSeen}
 	labels := map[string]string{"app": "ingest"}
@@ -1854,6 +1905,7 @@ func TestNamespacedKubernetesResourceScaffold(t *testing.T) {
 // the registry is rebuilt from the retained snapshot every cycle and a
 // conversion-time stamp would report a dead source as freshly delivering.
 func TestResourceFromStorageUsesModelSighting(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-45 * time.Second).Truncate(time.Millisecond)
 	storage := models.Storage{
 		ID:       "cluster-a-pve-1-local",
@@ -1882,6 +1934,7 @@ func TestResourceFromStorageUsesModelSighting(t *testing.T) {
 // time instead would keep a container "fresh" forever after its host agent
 // stopped reporting.
 func TestResourceFromDockerContainerUsesHostSighting(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-45 * time.Second).Truncate(time.Millisecond)
 	container := models.DockerContainer{
 		ID:    "abcdef123456",
@@ -1907,6 +1960,7 @@ func TestResourceFromDockerContainerUsesHostSighting(t *testing.T) {
 }
 
 func TestResourceFromHostCarriesReclaimableMemoryCache(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:       "cache-host",
 		Hostname: "cache-host",
@@ -1934,6 +1988,7 @@ func TestResourceFromHostCarriesReclaimableMemoryCache(t *testing.T) {
 }
 
 func TestResourceFromDockerContainerAdvertisesUpdateCapabilityOnlyWithDigest(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.DockerHost{
 		ID:       "docker-host-1",
@@ -1999,6 +2054,7 @@ func TestResourceFromDockerContainerAdvertisesUpdateCapabilityOnlyWithDigest(t *
 // running (dockeragent updateContainerWithProgress). The description must not
 // let a reader take an update for a way to bring a stopped container back.
 func TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped(t *testing.T) {
+	t.Parallel()
 	host := models.DockerHost{
 		ID:       "docker-host-1",
 		AgentID:  "agent-1",
@@ -2045,6 +2101,7 @@ func TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped(t *testing.T) {
 }
 
 func TestCollectInterfaceIDsOrdersPhysicalInterfacesFirst(t *testing.T) {
+	t.Parallel()
 	interfaces := []models.HostNetworkInterface{
 		{Name: "br-8f2a1c3d", MAC: "02:42:aa:bb:cc:01", Addresses: []string{"172.18.0.1/16"}},
 		{Name: "docker0", MAC: "02:42:aa:bb:cc:02", Addresses: []string{"172.17.0.1/16"}},
@@ -2065,6 +2122,7 @@ func TestCollectInterfaceIDsOrdersPhysicalInterfacesFirst(t *testing.T) {
 }
 
 func TestIdentityFromHostReportIPLeadsAddresses(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		Hostname: "multi-nic",
 		ReportIP: "192.168.1.9",
@@ -2081,6 +2139,7 @@ func TestIdentityFromHostReportIPLeadsAddresses(t *testing.T) {
 }
 
 func TestCollectInterfaceIDsAllVirtualStillCollects(t *testing.T) {
+	t.Parallel()
 	interfaces := []models.HostNetworkInterface{
 		{Name: "docker0", Addresses: []string{"172.17.0.1/16"}},
 	}
@@ -2137,6 +2196,7 @@ func TestIssue2757AgentDisplayKeepsSecondaryOnlyAddresses(t *testing.T) {
 }
 
 func TestPhysicalDiskWearoutFromSMARTAttributesClampsExhaustedMedia(t *testing.T) {
+	t.Parallel()
 	percentageUsed := 143
 	got := physicalDiskWearoutFromSMARTAttributes(&models.SMARTAttributes{
 		PercentageUsed: &percentageUsed,
@@ -2147,6 +2207,7 @@ func TestPhysicalDiskWearoutFromSMARTAttributesClampsExhaustedMedia(t *testing.T
 }
 
 func TestResourceAdaptersPreserveUnavailableMemoryAsRawEvidence(t *testing.T) {
+	t.Parallel()
 	unavailable := models.UnavailableMemory(8 << 30)
 
 	hostResource, _ := resourceFromHost(models.Host{
@@ -2193,6 +2254,7 @@ func TestResourceAdaptersPreserveUnavailableMemoryAsRawEvidence(t *testing.T) {
 // canonical ID derivation survives live migration (#1669); guests without an
 // instance+VMID stay keyless and fall back to source-specific derivation.
 func TestResourceFromGuestSetsProxmoxGuestKey(t *testing.T) {
+	t.Parallel()
 	_, vmIdentity := resourceFromVM(models.VM{ID: "delly:pve1:100", VMID: 100, Name: "web-vm", Node: "pve1", Instance: "delly"})
 	if want := ProxmoxGuestIdentityKey("delly", 100); vmIdentity.ProxmoxGuestKey != want {
 		t.Fatalf("VM ProxmoxGuestKey = %q, want %q", vmIdentity.ProxmoxGuestKey, want)
@@ -2210,6 +2272,7 @@ func TestResourceFromGuestSetsProxmoxGuestKey(t *testing.T) {
 }
 
 func TestUnraidArrayDiskCountAdapters(t *testing.T) {
+	t.Parallel()
 	for _, count := range []*int{nil, new(int), func() *int { n := 3; return &n }()} {
 		host := models.Host{ID: "pool-only", Hostname: "pool-only", Unraid: &models.HostUnraidStorage{NumDisks: count}}
 		resource, _ := resourceFromHost(host)
@@ -2221,6 +2284,7 @@ func TestUnraidArrayDiskCountAdapters(t *testing.T) {
 }
 
 func TestProviderURLHostnamePreservesIPv6(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ endpoint, want string }{
 		{"https://[fd00::13]:8007", "fd00::13"},
 		{"https://[::1]:8007", "::1"},
@@ -2234,6 +2298,7 @@ func TestProviderURLHostnamePreservesIPv6(t *testing.T) {
 }
 
 func TestHostUpdateEvidenceSurvivesCanonicalAdapterViewAndClone(t *testing.T) {
+	t.Parallel()
 	expected := func() *models.AgentUpdateStatus {
 		checked, attempted, succeeded := time.Unix(100, 0).UTC(), time.Unix(200, 0).UTC(), time.Unix(300, 0).UTC()
 		return &models.AgentUpdateStatus{State: "error", AutoUpdate: true, UpdatedFrom: "6.6.0", AvailableVersion: "6.7.0",
@@ -2266,6 +2331,7 @@ func TestHostUpdateEvidenceSurvivesCanonicalAdapterViewAndClone(t *testing.T) {
 // copies it to the second store failed. The failure belongs to the store the
 // sync writes to, as its own incident, and leaves the primary store clean.
 func TestResourceFromPBSDatastoreRaisesIncidentForFailedSync(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	sync := pbsJobEvidence("s-offsite", "sync", "offsite", "critical", now.Add(-time.Hour))
 	sync.Remote = "pbs-main"
@@ -2310,6 +2376,7 @@ func TestResourceFromPBSDatastoreRaisesIncidentForFailedSync(t *testing.T) {
 }
 
 func TestHostReportCadenceFollowsEachResource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	builders := []struct {
 		name  string
@@ -2400,6 +2467,7 @@ func TestHostReportCadenceFollowsEachResource(t *testing.T) {
 }
 
 func TestHostReportCadenceRemainsPerReporterAndUpdates(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	slow := models.Host{
 		ID: "slow", Hostname: "slow", MachineID: "cadence-slow", Status: "online", IntervalSeconds: 120, LastSeen: now.Add(-90 * time.Second),
@@ -2456,6 +2524,7 @@ func TestHostReportCadenceRemainsPerReporterAndUpdates(t *testing.T) {
 }
 
 func TestProxmoxGuestInterfacesCarryBridgeAndVLAN(t *testing.T) {
+	t.Parallel()
 	interfaces := []models.GuestNetworkInterface{
 		{Name: "ens18", MAC: "BC:24:11:00:00:01", Addresses: []string{"10.0.30.5"}, Bridge: " vmbr0 ", VLAN: 30, Firewall: true},
 		{Name: "net1", MAC: "BC:24:11:00:00:02", Addresses: []string{}, Bridge: "vmbr1"},
@@ -2503,6 +2572,7 @@ func TestProxmoxGuestInterfacesCarryBridgeAndVLAN(t *testing.T) {
 // ports of its own. The network mode is the only fact that says whose network
 // it is on, so it has to reach the resource as the runtime wrote it.
 func TestDockerContainerResourceCarriesNetworkMode(t *testing.T) {
+	t.Parallel()
 	vpnID := strings.Repeat("ab", 32)
 	host := models.DockerHost{ID: "docker-host-1", AgentID: "agent-1", Hostname: "tower", CPUs: 4}
 
@@ -2549,6 +2619,7 @@ func TestDockerContainerResourceCarriesNetworkMode(t *testing.T) {
 // names, so they reach the agent facet unchanged and survive the clone and
 // the read-state view.
 func TestHostResourceCarriesDefaultGatewaysAndDNSServers(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:              "host-1",
 		Hostname:        "tower",

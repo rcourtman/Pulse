@@ -21,6 +21,7 @@ import (
 )
 
 func TestHandleImportConfigRejectsIncompleteArchiveBeforeApply(t *testing.T) {
+	t.Parallel()
 	for _, plaintext := range []string{"null", "{}", `{"version":"4.4"}`, `{"nodes":null,"alerts":{},"email":{},"webhooks":null,"system":{}}`} {
 		t.Run(plaintext, func(t *testing.T) {
 			const passphrase = "synthetic-import-validation-passphrase"

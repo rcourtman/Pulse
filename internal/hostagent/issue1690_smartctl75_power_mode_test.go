@@ -13,6 +13,7 @@ import (
 )
 
 func TestIssue1690PowerModeObjectActiveDiskParsesFully(t *testing.T) {
+	t.Parallel()
 	result, err := parseSMARTOutput([]byte(`{
 		"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"},
 		"model_name":"Hitachi HUA722020ALA330",
@@ -39,6 +40,7 @@ func TestIssue1690PowerModeObjectActiveDiskParsesFully(t *testing.T) {
 }
 
 func TestIssue1690PowerModeObjectStandbyAbortReportsStandby(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"STANDBY", "STANDBY_Y", "SLEEP"} {
 		result, err := parseSMARTOutput([]byte(`{
 			"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"},
@@ -54,6 +56,7 @@ func TestIssue1690PowerModeObjectStandbyAbortReportsStandby(t *testing.T) {
 }
 
 func TestIssue1690PowerModeLegacyStringStillAccepted(t *testing.T) {
+	t.Parallel()
 	result, err := parseSMARTOutput([]byte(`{
 		"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"},
 		"power_mode":"STANDBY"
@@ -67,6 +70,7 @@ func TestIssue1690PowerModeLegacyStringStillAccepted(t *testing.T) {
 }
 
 func TestIssue1690PowerModeUnknownShapeCostsOnlyTheField(t *testing.T) {
+	t.Parallel()
 	result, err := parseSMARTOutput([]byte(`{
 		"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"},
 		"model_name":"Hitachi HUA722020ALA330",
@@ -84,6 +88,7 @@ func TestIssue1690PowerModeUnknownShapeCostsOnlyTheField(t *testing.T) {
 }
 
 func TestIssue1690TextFallbackCatchesEPCStandbyVariants(t *testing.T) {
+	t.Parallel()
 	for _, line := range []string{
 		"Device is in STANDBY mode, exit(3)",
 		"Device is in STANDBY_Y mode, exit(3)",
@@ -102,6 +107,7 @@ func TestIssue1690TextFallbackCatchesEPCStandbyVariants(t *testing.T) {
 }
 
 func TestIssue1690EmptyDocumentStillUnavailable(t *testing.T) {
+	t.Parallel()
 	_, err := parseSMARTOutput([]byte(`{
 		"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"}
 	}`), smartctlTarget{Path: "/dev/sda", DeviceType: "sat"})

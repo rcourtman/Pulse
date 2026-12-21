@@ -8,6 +8,7 @@ import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -32,6 +33,7 @@ import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
   DockerStaleDataCue,
+  DockerSwarmStaleSourcesBanner,
   dockerDetailTimestampRow,
   dockerDetailToneForVariant,
   dockerLabelsSection,
@@ -174,6 +176,11 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
       }
     >
       <div class="space-y-3">
+        <DockerSwarmStaleSourcesBanner
+          section="tasks"
+          resources={tableState.filtered}
+          active={() => props.resources.length > 0}
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -189,6 +196,8 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="tasks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -199,6 +208,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
               icon={props.emptyIcon}
               title="No Swarm tasks match current filters"
               description="Adjust the search or status filter to see more Docker Swarm tasks."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
@@ -295,6 +305,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="task" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

@@ -107,7 +107,23 @@ class DependabotConfigTest(unittest.TestCase):
             {
                 "applies-to": "version-updates",
                 "patterns": ["*"],
-                "exclude-patterns": ["modernc.org/*"],
+                "exclude-patterns": ["modernc.org/*", "github.com/crewjam/saml", "k8s.io/*"],
+                "update-types": ["minor", "patch"],
+            },
+        )
+        self.assertEqual(
+            groups["go-kubernetes"],
+            {
+                "applies-to": "version-updates",
+                "patterns": ["k8s.io/*"],
+                "update-types": ["minor", "patch"],
+            },
+        )
+        self.assertEqual(
+            groups["go-saml"],
+            {
+                "applies-to": "version-updates",
+                "patterns": ["github.com/crewjam/saml"],
                 "update-types": ["minor", "patch"],
             },
         )
@@ -135,8 +151,9 @@ class DependabotConfigTest(unittest.TestCase):
                 self.assertEqual(len({"directory", "directories"} & entry.keys()), 1)
                 self.assertNotIn("target-branch", entry)
                 self.assertIn("javascript", entry["labels"])
-                self.assertEqual(entry["open-pull-requests-limit"], 1)
-                self.assertEqual(entry["groups"], {
+                expected_limit = 2 if name == "ui" else 1
+                self.assertEqual(entry["open-pull-requests-limit"], expected_limit)
+                expected_groups = {
                     f"npm-{name}-minor-patch": {
                         "applies-to": "version-updates",
                         "patterns": ["*"],
@@ -146,7 +163,60 @@ class DependabotConfigTest(unittest.TestCase):
                         "applies-to": "security-updates",
                         "patterns": ["*"],
                     },
-                })
+                }
+                if name == "ui":
+                    expected_groups["npm-ui-minor-patch"]["exclude-patterns"] = [
+                        "solid-js",
+                        "vite-plugin-solid",
+                    ]
+                    expected_groups["npm-ui-solid"] = {
+                        "applies-to": "version-updates",
+                        "patterns": ["solid-js", "vite-plugin-solid"],
+                        "update-types": ["minor", "patch"],
+                    }
+                self.assertEqual(entry["groups"], expected_groups)
+
+    def test_ui_solid_updates_stay_isolated_without_blocking_other_ui_patches(self) -> None:
+        ui = next(entry for entry in self.npm_updates if update_directories(entry) == ["/frontend-modern"])
+        groups = ui["groups"]
+
+        def matching_groups(dependency: str, update_type: str, applies_to: str) -> set[str]:
+            return {
+                name
+                for name, group in groups.items()
+                if group["applies-to"] == applies_to
+                and update_type in group.get("update-types", ["major", "minor", "patch"])
+                and any(fnmatchcase(dependency, pattern) for pattern in group["patterns"])
+                and not any(
+                    fnmatchcase(dependency, pattern)
+                    for pattern in group.get("exclude-patterns", [])
+                )
+            }
+
+        # PR 7026 bundled solid-js 1.9.17 -> 1.9.21 (raising its seroval range
+        # to ~1.6.11 against the pinned seroval 1.7.3 override) and
+        # vite-plugin-solid 2.11.14 -> 2.11.17 with 16 unrelated UI updates.
+        for dependency, expected in (
+            ("solid-js", "npm-ui-solid"),
+            ("vite-plugin-solid", "npm-ui-solid"),
+            ("dompurify", "npm-ui-minor-patch"),
+            ("marked", "npm-ui-minor-patch"),
+            ("tailwindcss", "npm-ui-minor-patch"),
+            ("eslint", "npm-ui-minor-patch"),
+            ("eslint-plugin-solid", "npm-ui-minor-patch"),
+            ("prettier", "npm-ui-minor-patch"),
+        ):
+            for update_type in ("minor", "patch"):
+                with self.subTest(dependency=dependency, update_type=update_type):
+                    self.assertEqual(
+                        matching_groups(dependency, update_type, "version-updates"),
+                        {expected},
+                    )
+            self.assertEqual(matching_groups(dependency, "major", "version-updates"), set())
+            self.assertEqual(
+                matching_groups(dependency, "patch", "security-updates"),
+                {"npm-ui-security"},
+            )
 
     def test_go_storage_updates_stay_together_without_blocking_other_patches(self) -> None:
         gomod = self.updates["gomod"]
@@ -161,7 +231,10 @@ class DependabotConfigTest(unittest.TestCase):
         )
         # Separating review scope must not suppress updates or advisories.
         self.assertEqual(gomod.get("ignore", []), [])
-        self.assertEqual(set(groups), {"go-minor-patch", "go-storage-runtime", "go-security"})
+        self.assertEqual(
+            set(groups),
+            {"go-minor-patch", "go-kubernetes", "go-saml", "go-storage-runtime", "go-security"},
+        )
 
         def matching_groups(dependency: str, update_type: str, applies_to: str) -> set[str]:
             return {
@@ -187,6 +260,18 @@ class DependabotConfigTest(unittest.TestCase):
             ("github.com/prometheus/common", "go-minor-patch"),
             ("github.com/klauspost/compress", "go-minor-patch"),
             ("golang.org/x/net", "go-minor-patch"),
+            # PR 6974: the crewjam/saml v0.6.3 behaviour change failed the
+            # internal/api SSO suite and held 17 unrelated module updates.
+            ("github.com/crewjam/saml", "go-saml"),
+            ("github.com/coreos/go-oidc/v3", "go-minor-patch"),
+            ("github.com/russellhaering/goxmldsig", "go-minor-patch"),
+            # PR 7182: k8s.io/* v0.38.0 requires go 1.27.0, rewriting go.mod and
+            # dropping toolchain go1.26.12 while stalling 14 Go 1.26-compatible
+            # module updates.
+            ("k8s.io/api", "go-kubernetes"),
+            ("k8s.io/apimachinery", "go-kubernetes"),
+            ("k8s.io/client-go", "go-kubernetes"),
+            ("github.com/moby/moby/client", "go-minor-patch"),
         ):
             for update_type in ("minor", "patch"):
                 with self.subTest(dependency=dependency, update_type=update_type):

@@ -6,8 +6,9 @@
  */
 import { createSignal } from 'solid-js';
 import type { DockerRuntimeCommand } from '@/types/api';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
-export type ContainerUpdateState = 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
+type ContainerUpdateState = 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
 
 interface UpdateEntry {
   state: ContainerUpdateState;
@@ -32,7 +33,6 @@ const STALE_THRESHOLD_MS = 5 * 60 * 1000;
 
 const pendingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let staleCleanupInterval: ReturnType<typeof setInterval> | null = null;
-let unloadHandlerRegistered = false;
 
 function clearPendingAutoClearTimer(key: string): void {
   const timer = pendingClearTimers.get(key);
@@ -54,7 +54,7 @@ function scheduleAutoClear(agentId: string, containerId: string, delayMs: number
   pendingClearTimers.set(key, timer);
 }
 
-export function startContainerUpdateCleanup(): void {
+function startContainerUpdateCleanup(): void {
   if (staleCleanupInterval !== null) return;
   staleCleanupInterval = setInterval(cleanupStaleUpdates, STALE_CLEANUP_INTERVAL_MS);
 }
@@ -98,7 +98,7 @@ export function markContainerUpdating(
     ...prev,
     [key]: {
       state: 'updating',
-      startedAt: Date.now(),
+      startedAt: getServerNow(),
       commandId,
     },
   }));
@@ -114,7 +114,7 @@ export function markContainerQueued(agentId: string, containerId: string, action
     ...prev,
     [key]: {
       state: 'queued',
-      startedAt: Date.now(),
+      startedAt: getServerNow(),
       actionId,
     },
   }));
@@ -129,7 +129,7 @@ export function markContainerUpdateInconclusive(
   clearPendingAutoClearTimer(key);
   setUpdateStates((prev) => ({
     ...prev,
-    [key]: { state: 'inconclusive', startedAt: prev[key]?.startedAt || Date.now(), actionId },
+    [key]: { state: 'inconclusive', startedAt: prev[key]?.startedAt || getServerNow(), actionId },
   }));
 }
 
@@ -185,7 +185,7 @@ export function markContainerUpdateSuccess(agentId: string, containerId: string)
     ...prev,
     [key]: {
       state: 'success',
-      startedAt: prev[key]?.startedAt || Date.now(),
+      startedAt: prev[key]?.startedAt || getServerNow(),
     },
   }));
 
@@ -207,7 +207,7 @@ export function markContainerUpdateError(
     ...prev,
     [key]: {
       state: 'error',
-      startedAt: prev[key]?.startedAt || Date.now(),
+      startedAt: prev[key]?.startedAt || getServerNow(),
       message,
     },
   }));
@@ -219,7 +219,7 @@ export function markContainerUpdateError(
 /**
  * Clear the update state for a container
  */
-export function clearContainerUpdateState(agentId: string, containerId: string): void {
+function clearContainerUpdateState(agentId: string, containerId: string): void {
   const key = `${agentId}:${containerId}`;
   clearPendingAutoClearTimer(key);
   setUpdateStates((prev) => {
@@ -232,8 +232,8 @@ export function clearContainerUpdateState(agentId: string, containerId: string):
 /**
  * Check if update state is stale (older than 5 minutes) and should be auto-cleared
  */
-export function cleanupStaleUpdates(): void {
-  const now = Date.now();
+function cleanupStaleUpdates(): void {
+  const now = getServerNow();
 
   setUpdateStates((prev) => {
     const next: Record<string, UpdateEntry> = {};
@@ -254,13 +254,6 @@ export function cleanupStaleUpdates(): void {
 }
 
 /**
- * Get all current update states (useful for debugging)
- */
-export function getAllUpdateStates(): Record<string, UpdateEntry> {
-  return updateStates();
-}
-
-/**
  * Reactive accessor for all update states
  */
 export { updateStates };
@@ -268,7 +261,7 @@ export { updateStates };
 // Start cleanup lifecycle immediately so stale states are pruned in long-lived sessions.
 startContainerUpdateCleanup();
 
-if (typeof window !== 'undefined' && !unloadHandlerRegistered) {
+if (typeof window !== 'undefined') {
   window.addEventListener(
     'beforeunload',
     () => {
@@ -276,5 +269,4 @@ if (typeof window !== 'undefined' && !unloadHandlerRegistered) {
     },
     { once: true },
   );
-  unloadHandlerRegistered = true;
 }

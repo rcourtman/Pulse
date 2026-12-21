@@ -127,6 +127,7 @@ func parkLookup(t *testing.T, reg *forceCheckRegistry, check func() *ImageUpdate
 // A lookup begun before ForceCheck must not overwrite the answer or backoff of
 // a lookup made after it, and reports no status of its own.
 func TestForceCheckKeepsPostClearOutcome(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name       string
 		preDigest  string
@@ -163,6 +164,7 @@ func TestForceCheckKeepsPostClearOutcome(t *testing.T) {
 // lookup begun before the clear found, including an early refresh holding the
 // reservation for a replaced local image.
 func TestForceCheckNextCheckFetchesFreshEvidence(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		seed      bool

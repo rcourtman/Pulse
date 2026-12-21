@@ -2,6 +2,7 @@
 package ai
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -85,6 +86,7 @@ func (a *PatrolHistoryPersistenceAdapter) SavePatrolRunHistory(runs []PatrolRunR
 			FindingIDs:                normalized.FindingIDs,
 			ErrorCount:                normalized.ErrorCount,
 			Status:                    normalized.Status,
+			ErrorCode:                 normalized.ErrorCode,
 			ErrorSummary:              normalized.ErrorSummary,
 			ErrorDetail:               normalized.ErrorDetail,
 			TriageFlags:               normalized.TriageFlags,
@@ -146,6 +148,7 @@ func (a *PatrolHistoryPersistenceAdapter) LoadPatrolRunHistory() ([]PatrolRunRec
 			FindingIDs:                r.FindingIDs,
 			ErrorCount:                r.ErrorCount,
 			Status:                    r.Status,
+			ErrorCode:                 r.ErrorCode,
 			ErrorSummary:              r.ErrorSummary,
 			ErrorDetail:               r.ErrorDetail,
 			TriageFlags:               r.TriageFlags,
@@ -218,6 +221,8 @@ type PatrolRunHistoryStore struct {
 	saveTimer    *time.Timer
 	savePending  bool
 	saveDebounce time.Duration
+	// Register writers under mu before releasing a persistence handle.
+	writes sync.WaitGroup
 
 	// Error tracking for persistence
 	lastSaveError error
@@ -256,6 +261,24 @@ func NewPatrolRunHistoryStore(maxRuns int) *PatrolRunHistoryStore {
 	}
 }
 
+// Older versions could persist a healthy verdict for a full check with no
+// coverage. Keep its timestamps, findings, model usage and tool evidence.
+func correctEmptyPatrolVerdict(run *PatrolRunRecord) {
+	if run.ResourcesChecked != 0 || !isFullPatrolRun(*run) || run.Status != "healthy" || run.CompletedAt.IsZero() {
+		return
+	}
+	run.Status = "error"
+	run.ErrorCount = max(1, run.ErrorCount)
+	if run.ErrorSummary == "" {
+		run.ErrorCode = patrolRunErrorNoResources
+		run.ErrorSummary = patrolNoResourcesSummary
+		run.ErrorDetail = patrolNoResourcesDetail
+	}
+	run.FindingsSummary = patrolNoResourcesSummary
+	run.AIAnalysis = replacePatrolSummarySection(run.AIAnalysis, "Infrastructure Status", patrolNoResourcesDetail)
+	run.AIAnalysis = strings.ReplaceAll(run.AIAnalysis, "- No findings reported — all clear.", "- No findings recorded. Coverage was unavailable.")
+}
+
 // SetPersistence sets the persistence layer and loads existing history
 func (s *PatrolRunHistoryStore) SetPersistence(p PatrolHistoryPersistence) error {
 	s.mu.Lock()
@@ -271,6 +294,9 @@ func (s *PatrolRunHistoryStore) SetPersistence(p PatrolHistoryPersistence) error
 		if len(runs) > 0 {
 			if len(runs) > s.maxRuns {
 				runs = runs[:s.maxRuns]
+			}
+			for i := range runs {
+				correctEmptyPatrolVerdict(&runs[i])
 			}
 			s.mu.Lock()
 			s.runs = runs
@@ -304,11 +330,14 @@ func (s *PatrolRunHistoryStore) SetSchedule(next time.Time, interval time.Durati
 	}
 	s.nextScheduledAt, s.scheduleInterval = next, interval
 	persistence := s.persistence
-	s.mu.Unlock()
 	if persistence == nil {
+		s.mu.Unlock()
 		return nil
 	}
+	s.writes.Add(1)
+	s.mu.Unlock()
 	err := persistence.SavePatrolSchedule(next, interval)
+	s.writes.Done()
 	s.mu.Lock()
 	s.lastSaveError = err
 	if err == nil {
@@ -324,6 +353,7 @@ func (s *PatrolRunHistoryStore) SetSchedule(next time.Time, interval time.Durati
 
 // Add adds a new patrol run to the history
 func (s *PatrolRunHistoryStore) Add(run PatrolRunRecord) {
+	correctEmptyPatrolVerdict(&run)
 	if run.DurationMs == 0 && run.Duration > 0 {
 		run.DurationMs = run.Duration.Milliseconds()
 	}
@@ -413,11 +443,16 @@ func (s *PatrolRunHistoryStore) scheduleSaveLocked() {
 		runs := make([]PatrolRunRecord, len(s.runs))
 		copy(runs, s.runs)
 		persistence := s.persistence
+		if persistence != nil {
+			s.writes.Add(1)
+		}
 		s.mu.Unlock()
 
 		// Save outside lock
 		if persistence != nil {
-			if err := persistence.SavePatrolRunHistory(runs); err != nil {
+			err := persistence.SavePatrolRunHistory(runs)
+			s.writes.Done()
+			if err != nil {
 				log.Error().Err(err).Msg("failed to save patrol run history")
 				s.mu.Lock()
 				s.lastSaveError = err
@@ -460,9 +495,35 @@ func (s *PatrolRunHistoryStore) FlushPersistence() error {
 	runs := make([]PatrolRunRecord, len(s.runs))
 	copy(runs, s.runs)
 	persistence := s.persistence
+	if persistence != nil {
+		s.writes.Add(1)
+		defer s.writes.Done()
+	}
 	s.mu.Unlock()
 
 	if persistence != nil {
+		return persistence.SavePatrolRunHistory(runs)
+	}
+	return nil
+}
+
+// closePersistence is for permanent service shutdown, not a Patrol pause.
+// Detach under the same lock that admits writers, then drain them before the
+// final pending snapshot so a slow, older save cannot overwrite it.
+func (s *PatrolRunHistoryStore) closePersistence() error {
+	s.mu.Lock()
+	if s.saveTimer != nil {
+		s.saveTimer.Stop()
+	}
+	persistence := s.persistence
+	s.persistence = nil
+	pending := s.savePending
+	s.savePending = false
+	runs := append([]PatrolRunRecord(nil), s.runs...)
+	s.mu.Unlock()
+
+	s.writes.Wait()
+	if pending && persistence != nil {
 		return persistence.SavePatrolRunHistory(runs)
 	}
 	return nil

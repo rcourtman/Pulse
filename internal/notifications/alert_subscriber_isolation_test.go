@@ -15,6 +15,7 @@ import (
 // recovery. A failed earlier consumer must not lose or rewrite the alert that
 // the notification subscriber admits. No provider or installed estate is used.
 func TestAlertSubscriberIsolationPreservesQueuedFiringAndRecovery(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"panic", "mutation", "mutation-and-panic"} {
 		t.Run(fault, func(t *testing.T) {
 			type message struct {

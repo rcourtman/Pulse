@@ -10,7 +10,7 @@ export interface DiskListProps {
   thresholds?: MetricDisplayThresholds | null;
 }
 
-export interface WorkloadsDiskPresentation {
+interface WorkloadsDiskPresentation {
   key: string;
   label: string;
   labelTitle?: string;
@@ -27,7 +27,7 @@ export const hasWorkloadsDiskCapacity = (disk: Disk): disk is Disk & { total: nu
 
 // The poller reports usage -1 for mounts it can only see in the container
 // config (capacity may be known, live usage is not).
-export const isWorkloadsDiskUsageUnknown = (disk: Disk): boolean =>
+const isWorkloadsDiskUsageUnknown = (disk: Disk): boolean =>
   typeof disk.used !== 'number' ||
   !Number.isFinite(disk.used) ||
   disk.used < 0 ||

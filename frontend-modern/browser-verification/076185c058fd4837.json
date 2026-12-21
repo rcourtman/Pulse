@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "f8c0413e675042a45e3e6d94c6641d8876dd12df",
+  "verified_at": "2026-12-09T10:14:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "eeff99fce983786296930c93af227fcb4e9d3a771c41de504e1f585c597f7b97"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before (16407f1916) and after production builds on /alerts/notifications in Chromium at 1280x900 and 390x844 in light and dark themes",
+    "Misconfigured SMTP server with scheme/port (smtps://smtp.gmail.com:465), port 587 without STARTTLS, and comma-/semicolon-separated recipients on one line display inline warnings with one-click fixes and saved-password re-entry guidance",
+    "Provider catalog 500 error displays a status notice with Retry recovery, port 25 implicit TLS displays an inline warning with Switch to None, and quoted comma/semicolon display names trigger no false recipient warning",
+    "No horizontal overflow or uncaught page errors at 1280px or 390px in light or dark themes; mobile action buttons measure 44px high"
+  ],
+  "interactions": [
+    "Clicked Use smtp.gmail.com (port 465) and verified SMTP server updated to smtp.gmail.com, SMTP port updated to 465, and aria-invalid cleared",
+    "Clicked Split onto separate lines and verified Recipients split ops@example.com, oncall@example.com, and pager@example.com onto separate lines with aria-invalid cleared",
+    "Entered 70000 in SMTP port, verified aria-invalid=true and range alert, blurred the input, and verified value normalized back to 587",
+    "Clicked Retry after a 500 provider-catalog error and verified Gmail/SendGrid/Outlook options populated and the status notice cleared; clicked Switch to None on port 25 implicit TLS and verified the alert cleared"
+  ]
+}

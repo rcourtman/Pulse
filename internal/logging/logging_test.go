@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
-	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,16 +21,9 @@ import (
 )
 
 func resetLoggingState() {
+	Shutdown()
 	mu.Lock()
 	defer mu.Unlock()
-
-	// Always use the real close function during test cleanup so active writers
-	// can be closed even when a test has stubbed closeFileFn.
-	closeFileFn = defaultCloseFileFn
-	if fileCloser != nil {
-		_ = fileCloser.Close()
-		fileCloser = nil
-	}
 
 	baseWriter = os.Stderr
 	baseComponent = ""
@@ -61,39 +54,6 @@ func resetLoggingState() {
 	GetBroadcaster().Shutdown()
 }
 
-func baseWriterDebugString() string {
-	return fmt.Sprintf("%#v", baseWriter)
-}
-
-func captureStderr(t *testing.T, fn func()) string {
-	t.Helper()
-
-	originalStderr := os.Stderr
-	readPipe, writePipe, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("failed to create stderr pipe: %v", err)
-	}
-
-	os.Stderr = writePipe
-	defer func() {
-		os.Stderr = originalStderr
-		_ = readPipe.Close()
-		_ = writePipe.Close()
-	}()
-
-	fn()
-
-	if err := writePipe.Close(); err != nil {
-		t.Fatalf("failed to close write pipe: %v", err)
-	}
-	output, err := io.ReadAll(readPipe)
-	if err != nil {
-		t.Fatalf("failed to read stderr output: %v", err)
-	}
-
-	return string(output)
-}
-
 func TestInitJSONFormatSetsLevelAndComponent(t *testing.T) {
 	t.Cleanup(resetLoggingState)
 
@@ -106,12 +66,9 @@ func TestInitJSONFormatSetsLevelAndComponent(t *testing.T) {
 	mu.RLock()
 	defer mu.RUnlock()
 
-	repr := baseWriterDebugString()
-	if !strings.Contains(repr, fmt.Sprintf("(%p)", os.Stderr)) {
-		t.Fatalf("expected base writer to include os.Stderr, got %#v", baseWriter)
-	}
-	if !strings.Contains(repr, "LogBroadcaster") {
-		t.Fatalf("expected base writer to include broadcaster, got %#v", baseWriter)
+	target, ok := baseWriter.(diagnosticOutput).stderrTarget.(zerolog.LevelWriterAdapter)
+	if !ok || target.Writer != os.Stderr {
+		t.Fatalf("expected JSON target to be stderr, got %#v", baseWriter)
 	}
 
 	if zerolog.GlobalLevel() != zerolog.DebugLevel {
@@ -163,6 +120,67 @@ func TestJournalLevelWriterMapsZerologLevelsToSystemdPriorities(t *testing.T) {
 	}
 }
 
+func TestJournalFrameSizeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		payload int
+		want    int
+		ok      bool
+	}{
+		{payload: -1},
+		{payload: 0, want: 3, ok: true},
+		{payload: math.MaxInt - 3, want: math.MaxInt, ok: true},
+		{payload: math.MaxInt - 2},
+		{payload: math.MaxInt},
+	} {
+		got, ok := journalFrameSize(tc.payload)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("journalFrameSize(%d) = (%d, %t), want (%d, %t)", tc.payload, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+type journalTestWriter func([]byte) (int, error)
+
+func (w journalTestWriter) Write(p []byte) (int, error) { return w(p) }
+
+func TestJournalLevelWriterWriteResult(t *testing.T) {
+	sinkErr := errors.New("sink write failed")
+	for _, tc := range []struct {
+		name    string
+		payload string
+		partial bool
+		sinkErr error
+		wantErr error
+	}{
+		{name: "framed payload", payload: "record\n"},
+		{name: "empty payload"},
+		{name: "short write", payload: "record\n", partial: true, wantErr: io.ErrShortWrite},
+		{name: "sink error", payload: "record\n", partial: true, sinkErr: sinkErr, wantErr: sinkErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			writer := journalLevelWriter{writer: journalTestWriter(func(p []byte) (int, error) {
+				calls++
+				if got, want := string(p), "<6>"+tc.payload; got != want {
+					t.Errorf("sink write = %q, want %q", got, want)
+				}
+				if tc.partial {
+					return len(p) - 1, tc.sinkErr
+				}
+				return len(p), tc.sinkErr
+			})}
+			wantN := len(tc.payload)
+			if tc.wantErr != nil {
+				wantN = 0
+			}
+			n, err := writer.Write([]byte(tc.payload))
+			if calls != 1 || n != wantN || err != tc.wantErr {
+				t.Fatalf("Write = (%d calls, %d, %v), want (1 call, %d, %v)", calls, n, err, wantN, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestInitJournaldPriorityOnlyPrefixesServiceStream(t *testing.T) {
 	t.Cleanup(resetLoggingState)
 	t.Setenv(journalLevelPrefixEnv, "true")
@@ -188,6 +206,7 @@ func TestInitJournaldPriorityOnlyPrefixesServiceStream(t *testing.T) {
 		MaxAgeDays: 1,
 	})
 	logger.Warn().Msg("journal severity check")
+	Shutdown()
 
 	if err := writePipe.Close(); err != nil {
 		t.Fatalf("close stderr writer: %v", err)
@@ -235,12 +254,12 @@ func TestInitConsoleFormatUsesConsoleWriter(t *testing.T) {
 	mu.RLock()
 	defer mu.RUnlock()
 
-	repr := baseWriterDebugString()
-	if !strings.Contains(repr, "zerolog.ConsoleWriter") {
-		t.Fatalf("expected console writer, got %#v", baseWriter)
+	target, ok := baseWriter.(diagnosticOutput).stderrTarget.(zerolog.LevelWriterAdapter)
+	if !ok {
+		t.Fatalf("expected a console target, got %#v", baseWriter)
 	}
-	if !strings.Contains(repr, "LogBroadcaster") {
-		t.Fatalf("expected base writer to include broadcaster, got %#v", baseWriter)
+	if console, ok := target.Writer.(zerolog.ConsoleWriter); !ok || console.Out != os.Stderr {
+		t.Fatalf("expected a console writer to stderr, got %#v", target)
 	}
 }
 
@@ -267,12 +286,9 @@ func TestInitAutoFormatWithPipe(t *testing.T) {
 	mu.RLock()
 	defer mu.RUnlock()
 
-	repr := baseWriterDebugString()
-	if !strings.Contains(repr, fmt.Sprintf("(%p)", w)) {
-		t.Fatalf("expected base writer to use provided pipe, got %#v", baseWriter)
-	}
-	if !strings.Contains(repr, "LogBroadcaster") {
-		t.Fatalf("expected base writer to include broadcaster, got %#v", baseWriter)
+	target, ok := baseWriter.(diagnosticOutput).stderrTarget.(zerolog.LevelWriterAdapter)
+	if !ok || target.Writer != w {
+		t.Fatalf("expected JSON target to be pipe, got %#v", baseWriter)
 	}
 }
 
@@ -426,6 +442,7 @@ func TestRollingFileWriter(t *testing.T) {
 
 	// Write some log output
 	log.Info().Msg("test message")
+	Shutdown()
 
 	// Check file exists (this confirms rolling file writer was created)
 	if _, err := os.Stat(logFile); os.IsNotExist(err) {
@@ -553,8 +570,8 @@ func TestShutdownClosesActiveRollingFileWriterAndSubscribers(t *testing.T) {
 	if closeCalls != 1 {
 		t.Fatalf("expected active file writer to be closed once, got %d", closeCalls)
 	}
-	if fileCloser != nil {
-		t.Fatal("expected fileCloser to be cleared after shutdown")
+	if fileSink != nil {
+		t.Fatal("expected file sink to be cleared after shutdown")
 	}
 
 	select {
@@ -590,24 +607,20 @@ func TestParseLevelDefaults(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		got := parseLevel(tc.input)
+		got, warning := parseLevel(tc.input)
 		if got != tc.want {
 			t.Errorf("parseLevel(%q) = %v, want %v", tc.input, got, tc.want)
+		}
+		if tc.input != "unknown" && warning != "" {
+			t.Errorf("parseLevel(%q) warned for a valid level: %q", tc.input, warning)
 		}
 	}
 }
 
-func TestParseLevelWarnsOnInvalidValue(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	stderr := captureStderr(t, func() {
-		if got := parseLevel(" VERBOSE "); got != zerolog.InfoLevel {
-			t.Fatalf("expected info fallback for invalid level, got %s", got)
-		}
-	})
-
-	if !strings.Contains(stderr, `logging: invalid level "verbose"; using "info"`) {
-		t.Fatalf("expected invalid level warning, got %q", stderr)
+func TestParseLevelReportsInvalidValue(t *testing.T) {
+	level, warning := parseLevel(" VERBOSE ")
+	if level != zerolog.InfoLevel || warning != `logging: invalid level "verbose"; using "info"` {
+		t.Fatalf("expected info fallback with invalid level warning, got %s, %q", level, warning)
 	}
 }
 
@@ -623,9 +636,9 @@ func TestSelectWriter(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		w := selectWriter(tc.format)
-		if w == nil {
-			t.Errorf("selectWriter(%q) returned nil", tc.format)
+		w, warning := selectWriter(tc.format)
+		if w == nil || warning != "" {
+			t.Errorf("selectWriter(%q) = %v, %q; want usable writer without warning", tc.format, w, warning)
 		}
 	}
 }
@@ -634,33 +647,16 @@ func TestSelectWriterAutoTerminal(t *testing.T) {
 	t.Cleanup(resetLoggingState)
 	isTerminalFn = func(int) bool { return true }
 
-	w := selectWriter("auto")
-	if _, ok := w.(zerolog.ConsoleWriter); !ok {
-		t.Fatalf("expected console writer, got %#v", w)
+	w, warning := selectWriter("auto")
+	if _, ok := w.(zerolog.ConsoleWriter); !ok || warning != "" {
+		t.Fatalf("expected console writer without warning, got %#v, %q", w, warning)
 	}
 }
 
-func TestSelectWriterDefault(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	w := selectWriter("unknown")
-	if w != os.Stderr {
-		t.Fatalf("expected default writer to be os.Stderr, got %#v", w)
-	}
-}
-
-func TestSelectWriterWarnsOnInvalidFormat(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	stderr := captureStderr(t, func() {
-		w := selectWriter("pretty")
-		if w != os.Stderr {
-			t.Fatalf("expected invalid format fallback to os.Stderr, got %#v", w)
-		}
-	})
-
-	if !strings.Contains(stderr, `logging: invalid format "pretty"; using "json"`) {
-		t.Fatalf("expected invalid format warning, got %q", stderr)
+func TestSelectWriterReportsInvalidFormat(t *testing.T) {
+	w, warning := selectWriter("pretty")
+	if w != os.Stderr || warning != `logging: invalid format "pretty"; using "json"` {
+		t.Fatalf("expected stderr fallback with invalid format warning, got %#v, %q", w, warning)
 	}
 }
 
@@ -1026,7 +1022,7 @@ func TestRollingFileWriter_RotateCompress(t *testing.T) {
 	}
 
 	ch := make(chan string, 1)
-	compressFn = func(p string) { ch <- p }
+	compressFn = func(p string, _ fileWarning) { ch <- p }
 
 	if err := w.rotateLocked(); err != nil {
 		t.Fatalf("rotateLocked error: %v", err)
@@ -1061,7 +1057,7 @@ func TestRollingFileWriter_RotateRenameError(t *testing.T) {
 	}
 
 	compressCalled := make(chan struct{}, 1)
-	compressFn = func(string) {
+	compressFn = func(string, fileWarning) {
 		compressCalled <- struct{}{}
 	}
 
@@ -1219,7 +1215,7 @@ func TestCompressAndRemove(t *testing.T) {
 		openFn = func(string) (*os.File, error) {
 			return nil, errors.New("open failed")
 		}
-		compressAndRemove("/does/not/exist")
+		compressAndRemove("/does/not/exist", nil)
 	})
 
 	t.Run("OpenFileError", func(t *testing.T) {
@@ -1232,7 +1228,7 @@ func TestCompressAndRemove(t *testing.T) {
 		openFileFn = func(string, int, os.FileMode) (*os.File, error) {
 			return nil, errors.New("open file failed")
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("CopyError", func(t *testing.T) {
@@ -1245,7 +1241,7 @@ func TestCompressAndRemove(t *testing.T) {
 		copyFn = func(io.Writer, io.Reader) (int64, error) {
 			return 0, errors.New("copy failed")
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("CloseError", func(t *testing.T) {
@@ -1262,7 +1258,7 @@ func TestCompressAndRemove(t *testing.T) {
 		copyFn = func(io.Writer, io.Reader) (int64, error) {
 			return 0, nil
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("Success", func(t *testing.T) {
@@ -1272,7 +1268,7 @@ func TestCompressAndRemove(t *testing.T) {
 		if err := os.WriteFile(path, []byte("data"), 0600); err != nil {
 			t.Fatalf("failed to write file: %v", err)
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatal("expected original file to be removed")
 		}
@@ -1291,7 +1287,7 @@ func TestCompressAndRemove(t *testing.T) {
 		symlinkPath := filepath.Join(dir, "app.log")
 		requireSymlinkOrSkip(t, target, symlinkPath)
 
-		compressAndRemove(symlinkPath)
+		compressAndRemove(symlinkPath, nil)
 
 		if _, err := os.Stat(symlinkPath + ".gz"); err == nil {
 			t.Fatal("expected no gzip output for symlink source path")
@@ -1311,7 +1307,7 @@ func TestCompressAndRemove(t *testing.T) {
 		}
 		requireSymlinkOrSkip(t, target, path+".gz")
 
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("expected source file to remain when destination path is unsafe: %v", err)

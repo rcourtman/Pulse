@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "7bd8f83a1515bbaf0ac824fa8317b53d094c8b9a",
+  "verified_at": "2026-12-16T04:06:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertTabsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "1c195316b7ef737305acc7d2f69131f64b06261f73b7dc88f6553ed82d8d7ee8",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "cdbfb11209f67f42ac8b472fdf35ce0752f0a7b28a18135a865c4040f5452fc0",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx": "894493c599d68265549179c17ae69354773b075d4d27f655f1be659a5f13ea6d",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "205d844b1c0ce9fe76d66342d68e9edfd6a2ed45c82ca4a3dcb91161acd38cdb",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "a68aae4481e50fa190343d1f710522a23f416193b789ee55da840acd5fc8a007",
+    "frontend-modern/src/pages/Alerts.tsx": "0484f1e80404a15efd34b7b2850e69fbd61bf09bb32bf4c22621a89ac04c1ff9",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "3fb1d892adbf767e9bf3b25b76a4d1b0fa14475e00dc1be874ba7b258ca41859",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "5255758cddbf18b305cc7791d3e0579bb8679cc568f5e423529364bd1c59fc5c",
+    "frontend-modern/src/utils/alertTabsPresentation.ts": "b94173ba28ab08e8cd7bd862d22fdbba881019dd2d7a89e2d0d7dd9676dac93e"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 7bd8f83a15 vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 6 pixel-reviewed before/after capture pairs (12 PNGs)",
+    "/alerts/overview monitoring:read API token (1440x900 light and 390x844 dark): eliminated 4 guaranteed-403 notification requests (GET /api/notifications/health, /email, /apprise, /webhooks; 6->0 console errors), removed false red Notification delivery status is unavailable danger alert, and hid unreachable Configuration tabs (Thresholds, Notifications, Schedule) while preserving Status tabs, truthful paused banner, and active alerts",
+    "/alerts/overview non-admin browser viewer (1440x900 light): eliminated 4 guaranteed-403 notification requests (6->0 console errors), removed false unavailable banner, hid unreachable Configuration tabs, and hid dead /alerts/notifications links on AlertDeliveryPausedCard and notification-delivery AlertOverviewAlertCard",
+    "/alerts/overview read-only demo with degraded queue (1440x900 light): kept truthful degraded counts and failure causes while replacing dead Review delivery activity summary instruction with calm administrator-escalation guidance when the Review delivery activity link is withheld",
+    "/alerts/overview org manager with degraded queue (390x844 dark): preserved Configuration tabs, Send notifications toggle, and Review delivery activity link/summary while withholding instance-admin-only Retry retained deliveries and Dismiss retained failures buttons (RequireAdmin)",
+    "/alerts/overview instance admin control (1440x900 light): preserved full Configuration tabs, Send notifications toggle, Review delivery activity link/summary, and Retry/Dismiss queue buttons unchanged"
+  ],
+  "interactions": [
+    "Loaded /alerts/overview at 1440x900 light and 390x844 dark for monitoring:read API token and verified 0 /api/notifications/* requests, 0 console errors, 0 Configuration tabs, and 0 false unavailable danger banners",
+    "Loaded /alerts/overview at 1440x900 light for non-admin browser viewer and verified 0 /api/notifications/* requests, 0 console errors, 0 Configuration tabs, and 0 dead /alerts/notifications links",
+    "Loaded /alerts/overview at 1440x900 light in read-only demo mode with degraded /api/notifications/health and verified reworded administrator-escalation summary text alongside retained failure counts and cause badges",
+    "Loaded /alerts/overview at 390x844 dark for org manager with degraded /api/notifications/health and verified Review delivery activity link and Configuration tabs remained present while Retry retained deliveries and Dismiss retained failures buttons were withheld",
+    "Loaded /alerts/overview at 1440x900 light for instance admin with degraded /api/notifications/health and verified all 5 tabs, Send notifications toggle, Review delivery activity link, and Retry/Dismiss buttons remained intact"
+  ]
+}

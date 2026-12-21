@@ -196,6 +196,8 @@ func heldStatus(message string) UpdateStatus {
 }
 
 func TestSSERemoveClientInterruptsAndJoinsHeldWrite(t *testing.T) {
+	t.Parallel()
+
 	b := NewSSEBroadcaster()
 	defer b.Close()
 	w := &deadlineWriter{heldWriter: newHeldWriter("held-stage")}
@@ -220,6 +222,8 @@ func TestSSERemoveClientInterruptsAndJoinsHeldWrite(t *testing.T) {
 }
 
 func TestSSERemoveClientWaitsForHeldWriteWithoutDeadlineSupport(t *testing.T) {
+	t.Parallel()
+
 	b := NewSSEBroadcaster()
 	defer b.Close()
 	w := newHeldWriter("held-stage")
@@ -239,6 +243,8 @@ func TestSSERemoveClientWaitsForHeldWriteWithoutDeadlineSupport(t *testing.T) {
 }
 
 func TestSSEOwnerRemovalAfterServerRetirementStillJoinsWriter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("broadcaster close", func(t *testing.T) {
 		b := NewSSEBroadcaster()
 		w := newHeldWriter("held-stage")
@@ -287,6 +293,8 @@ func TestSSEOwnerRemovalAfterServerRetirementStillJoinsWriter(t *testing.T) {
 }
 
 func TestSSEWriterFailureAndPanicRetireClientForItsOwner(t *testing.T) {
+	t.Parallel()
+
 	t.Run("panic", func(t *testing.T) {
 		b := NewSSEBroadcaster()
 		defer b.Close()
@@ -321,6 +329,8 @@ func TestSSEWriterFailureAndPanicRetireClientForItsOwner(t *testing.T) {
 // A stalled client must not delay heartbeats to other clients, and neither
 // heartbeats nor manager shutdown may wait on its blocked write.
 func TestSSEHeartbeatAndShutdownDoNotWaitOnBlockedClient(t *testing.T) {
+	t.Parallel()
+
 	m := NewManager(nil)
 	stalled := newHeldWriter("held-stage")
 	healthy := newHeldWriter("")
@@ -360,6 +370,8 @@ func TestSSEHeartbeatAndShutdownDoNotWaitOnBlockedClient(t *testing.T) {
 // A reconnecting client receives the current status first, then later
 // stages and heartbeats in order through its own writer.
 func TestSSEReconnectReceivesSnapshotThenOrderedStream(t *testing.T) {
+	t.Parallel()
+
 	b := NewSSEBroadcaster()
 	defer b.Close()
 
@@ -402,6 +414,8 @@ func TestSSEReconnectReceivesSnapshotThenOrderedStream(t *testing.T) {
 // publication keeps running; the race detector checks the synchronization.
 // After Close, the status snapshot still updates but nothing is delivered.
 func TestManagerCloseSynchronizesWithStatusPublication(t *testing.T) {
+	t.Parallel()
+
 	m := NewManager(nil)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -443,6 +457,8 @@ func TestManagerCloseSynchronizesWithStatusPublication(t *testing.T) {
 // live, or retired but not yet collected, is refused rather than allowed to
 // shadow the first client's writer.
 func TestSSEDuplicateClientIDRejectedUntilCollected(t *testing.T) {
+	t.Parallel()
+
 	b := NewSSEBroadcaster()
 	defer b.Close()
 	first := newHeldWriter("held-stage")
@@ -479,6 +495,8 @@ func TestSSEDuplicateClientIDRejectedUntilCollected(t *testing.T) {
 // waits for the client to go away. Shutdown and the inactivity sweep must
 // interrupt it when the peer is stalled.
 func TestSSERetirementInterruptsBlockedPreamble(t *testing.T) {
+	t.Parallel()
+
 	for _, retire := range []string{"close", "sweep"} {
 		t.Run(retire, func(t *testing.T) {
 			b := NewSSEBroadcaster()
@@ -523,6 +541,8 @@ func TestSSERetirementInterruptsBlockedPreamble(t *testing.T) {
 // admitted under that ID and the delayed owner's RemoveClient would remove
 // it instead.
 func TestSSEStoppedButUncollectedClientKeepsIDReserved(t *testing.T) {
+	t.Parallel()
+
 	b := NewSSEBroadcaster()
 	defer b.Close()
 	old := newHeldWriter("")

@@ -8,6 +8,7 @@ import (
 )
 
 func TestEncodeDecodeRoundTrip(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		frame   Frame
@@ -75,6 +76,7 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 }
 
 func TestControlFrameRoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("register payload", func(t *testing.T) {
 		orig := RegisterPayload{
 			LicenseToken:   "jwt-token-here",
@@ -257,6 +259,7 @@ func TestControlFrameRoundTrip(t *testing.T) {
 }
 
 func TestNewControlFrame_MarshalError(t *testing.T) {
+	t.Parallel()
 	badPayload := struct {
 		Func func()
 	}{
@@ -275,6 +278,7 @@ func TestNewControlFrame_MarshalError(t *testing.T) {
 // TestWireCompatibility verifies that hand-crafted byte sequences decode correctly.
 // These vectors ensure the Go implementation stays compatible with the relay-server.
 func TestWireCompatibility(t *testing.T) {
+	t.Parallel()
 	t.Run("ping frame wire bytes", func(t *testing.T) {
 		// Version=1, Type=PING(0x08), Channel=0, no payload
 		wire := []byte{0x01, 0x08, 0x00, 0x00, 0x00, 0x00}
@@ -332,6 +336,7 @@ func TestWireCompatibility(t *testing.T) {
 }
 
 func TestDecodeErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("too short", func(t *testing.T) {
 		_, err := DecodeFrame([]byte{0x01, 0x08})
 		if err == nil {
@@ -357,6 +362,7 @@ func TestDecodeErrors(t *testing.T) {
 }
 
 func TestFrameTypeName(t *testing.T) {
+	t.Parallel()
 	if got := FrameTypeName(FrameRegister); got != "REGISTER" {
 		t.Errorf("got %q, want REGISTER", got)
 	}
@@ -371,6 +377,7 @@ func TestFrameTypeName(t *testing.T) {
 //
 // Update this test whenever the relay-server protocol is intentionally changed.
 func TestProtocolDriftGuardrail(t *testing.T) {
+	t.Parallel()
 	// Protocol fundamentals
 	if ProtocolVersion != 0x01 {
 		t.Errorf("ProtocolVersion: got 0x%02X, want 0x01", ProtocolVersion)

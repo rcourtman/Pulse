@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuildFixtureStateIncludesStandaloneVMInventories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 0
 	cfg.DockerHostCount = 0
@@ -76,6 +77,7 @@ func TestBuildFixtureStateIncludesStandaloneVMInventories(t *testing.T) {
 }
 
 func TestUnifiedResourceSnapshotProjectsStandaloneVMsAndHostParenting(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 2
 	cfg.DockerHostCount = 1
@@ -140,21 +142,26 @@ func TestUnifiedResourceSnapshotProjectsStandaloneVMsAndHostParenting(t *testing
 		}
 	}
 
-	// Verify metric personas & memory totals were registered for libvirt VMs.
+	// Verify this graph registers memory totals for libvirt VMs. The global
+	// registry behind MemoryTotalForResource is replaced by every parallel
+	// fixture build, so check the registry this graph produces;
+	// TestMemoryTotalForResourceTracksFixtureCapacity covers the accessor.
+	memoryTotals := buildMetricMemoryTotalRegistry(graph)
 	for _, host := range graph.State.Hosts {
 		if host.Libvirt == nil {
 			continue
 		}
 		for _, domain := range host.Libvirt.Domains {
 			metricID := mockLibvirtDomainMetricID(host.ID, domain.ID)
-			if got := MemoryTotalForResource("vm", metricID); got <= 0 {
-				t.Fatalf("expected MemoryTotalForResource for libvirt VM %q (%s) > 0, got %v", domain.Name, metricID, got)
+			if got := memoryTotals[metricRoleRegistryKey("vm", metricID)]; got <= 0 {
+				t.Fatalf("expected memory total for libvirt VM %q (%s) > 0, got %v", domain.Name, metricID, got)
 			}
 		}
 	}
 }
 
 func TestUpdateHostsRefreshesStandaloneVMInventories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 0
 	cfg.DockerHostCount = 0

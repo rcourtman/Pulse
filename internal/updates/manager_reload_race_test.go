@@ -10,6 +10,8 @@ import (
 // The background update checker outlives a monitor reload. The config writer's
 // mutex, not the update manager's status mutex, owns this shared field.
 func TestResolveChannelUsesReloadConfigBoundary(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{UpdateChannel: "stable"}
 	manager := NewManager(cfg)
 	start := make(chan struct{})

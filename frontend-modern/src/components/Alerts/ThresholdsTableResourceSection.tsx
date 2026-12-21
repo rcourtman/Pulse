@@ -8,7 +8,7 @@ import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import type { AlertResourceGlobalDefaultFallback } from './alertResourceTableModel';
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
-export type ThresholdsPlatformResourceTypeKey =
+type ThresholdsPlatformResourceTypeKey =
   | 'truenas-system'
   | 'truenas-pool'
   | 'truenas-dataset'
@@ -23,7 +23,7 @@ export type ThresholdsPlatformResourceTypeKey =
   | 'k8s-deployment'
   | 'pod';
 
-export interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProps {
+interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProps {
   id: string;
   title: string;
   resources: () => Resource[];
@@ -64,6 +64,7 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
         icon={props.icon}
         isGloballyDisabled={props.globalDisableFlag()}
         emptyMessage={props.emptyMessage}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection(props.id)} class="scroll-mt-24">
           <Show when={props.note}>
@@ -71,6 +72,7 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
           </Show>
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={props.resources()}
             columns={props.columns}
@@ -87,7 +89,11 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) => state.handleBulkEdit(ids, props.columns)}
+            onBulkEdit={
+              props.columns.length > 0
+                ? (ids) => state.handleBulkEdit(ids, props.columns)
+                : undefined
+            }
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={props.defaults}

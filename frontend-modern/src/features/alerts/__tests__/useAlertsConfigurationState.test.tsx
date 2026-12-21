@@ -54,7 +54,185 @@ vi.mock('../useAlertOverridesState', () => ({
 }));
 
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import { useAlertsConfigurationState } from '../useAlertsConfigurationState';
+import { notificationStore } from '@/stores/notifications';
+import {
+  getDestinationSaveValidationIssue,
+  useAlertsConfigurationState,
+} from '../useAlertsConfigurationState';
+import type { UIAppriseConfig, UIEmailConfig } from '../types';
+
+const emailConfig = (overrides: Partial<UIEmailConfig> = {}): UIEmailConfig => ({
+  enabled: true,
+  provider: '',
+  server: 'smtp.example.com',
+  port: 587,
+  from: 'noreply@example.com',
+  username: '',
+  password: '',
+  to: ['ops@example.com'],
+  tls: false,
+  startTLS: true,
+  rateLimit: 60,
+  ...overrides,
+});
+
+const appriseConfig = (overrides: Partial<UIAppriseConfig> = {}): UIAppriseConfig => ({
+  enabled: true,
+  mode: 'http',
+  targetsText: '',
+  cliPath: 'apprise',
+  timeoutSeconds: 15,
+  serverUrl: 'https://apprise.internal:8000',
+  configKey: '',
+  apiKey: '',
+  apiKeyHeader: 'X-API-KEY',
+  skipTlsVerify: false,
+  hasApiKey: false,
+  savedServerUrl: 'https://apprise.internal:8000',
+  savedSkipTlsVerify: false,
+  ...overrides,
+});
+
+describe('getDestinationSaveValidationIssue', () => {
+  it('blocks saving an enabled email destination with a blank SMTP server', () => {
+    expect(
+      getDestinationSaveValidationIssue({ emailConfig: emailConfig({ server: '  ' }) }),
+    ).toEqual({
+      message:
+        'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+  });
+
+  it('lets a disabled email destination keep a blank SMTP server', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ enabled: false, server: '' }),
+      }),
+    ).toBeNull();
+    expect(getDestinationSaveValidationIssue({ emailConfig: emailConfig() })).toBeNull();
+  });
+
+  it('blocks saving enabled email destinations with blank/malformed From, malformed recipients, or stale saved SMTP password', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ from: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Enter a From address. Without one, no alert email can be sent.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ from: 'alerts@' }),
+      }),
+    ).toEqual({
+      message:
+        'Enter a valid email address (for example, alerts@example.com or Pulse <alerts@example.com>).',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({
+          server: 'smtp.other.example',
+          hasPassword: true,
+          password: '',
+          savedServer: 'smtp.example.com',
+          savedPort: 587,
+          savedTls: false,
+          savedStartTLS: true,
+        }),
+      }),
+    ).toEqual({
+      message:
+        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ to: ['ops@example.com', 'not-valid'] }),
+      }),
+    ).toEqual({
+      message:
+        'Recipient line 2 ("not-valid") is not a valid email address. Use address@example.com or Name <address@example.com>.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ enabled: false, from: '' }),
+      }),
+    ).toBeNull();
+  });
+
+  it('blocks saving enabled Apprise destinations with blank required fields, malformed URLs, or stale saved API keys', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ mode: 'cli', targetsText: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Add at least one delivery target URL to send Apprise notifications.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ mode: 'http', serverUrl: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Enter an Apprise server URL to send HTTP notifications.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000?foo=bar',
+        }),
+      }),
+    ).toEqual({
+      message: 'Apprise server URL cannot include a query string.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({
+          mode: 'http',
+          serverUrl: 'https://apprise-other.internal:8000',
+          hasApiKey: true,
+          apiKey: '',
+          savedServerUrl: 'https://apprise.internal:8000',
+          savedSkipTlsVerify: false,
+        }),
+      }),
+    ).toEqual({
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ enabled: false, mode: 'http', serverUrl: '' }),
+      }),
+    ).toBeNull();
+    expect(getDestinationSaveValidationIssue({ appriseConfig: appriseConfig() })).toBeNull();
+  });
+});
 
 describe('useAlertsConfigurationState', () => {
   beforeEach(() => {
@@ -183,7 +361,134 @@ describe('useAlertsConfigurationState', () => {
       expect(useAlertsActivation().getBackupThresholds()).toEqual({
         freshHours: 72,
         staleHours: 96,
+        freshHoursFromOverride: false,
+        staleHoursFromOverride: false,
       }),
     );
+  });
+
+  it('blocks saving and shows an error toast when paired thresholds are inverted', async () => {
+    const errorSpy = vi.spyOn(notificationStore, 'error').mockImplementation(() => '');
+    try {
+      const { result } = renderHook(() =>
+        useAlertsConfigurationState({
+          activeTab: () => 'thresholds',
+          allResources: () => [],
+          byType: () => [],
+          children: () => [],
+          activeAlerts: {},
+          removeAlerts: vi.fn(),
+          setOverviewOverrides: vi.fn(),
+          hasUnsavedChanges: () => true,
+          setHasUnsavedChanges: vi.fn(),
+          alertsActivationState: () => 'active',
+          alertsActivationConfig: () => ({ enabled: true }),
+        }),
+      );
+      await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+
+      result.setAgentDefaults((prev) => ({
+        ...prev,
+        smartLifeWarning: 10,
+        smartLifeCritical: 20,
+      }));
+      await result.saveAlertConfiguration();
+
+      expect(mockUpdateConfig).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Life remaining: warning (10%)'),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it.each(['destinations', 'schedule'] as const)(
+    'surfaces actionable Thresholds location and clears once fixed when saving from %s with a pre-existing invalid persisted pair',
+    async (tab) => {
+      const errorSpy = vi.spyOn(notificationStore, 'error').mockImplementation(() => '');
+      mockGetConfig.mockResolvedValue({
+        overrides: {},
+        pmgDefaults: {
+          queueTotalWarning: 1500,
+          queueTotalCritical: 1000,
+        },
+      });
+      try {
+        const { result } = renderHook(() =>
+          useAlertsConfigurationState({
+            activeTab: () => tab,
+            allResources: () => [],
+            byType: () => [],
+            children: () => [],
+            activeAlerts: {},
+            removeAlerts: vi.fn(),
+            setOverviewOverrides: vi.fn(),
+            hasUnsavedChanges: () => true,
+            setHasUnsavedChanges: vi.fn(),
+            alertsActivationState: () => 'active',
+            alertsActivationConfig: () => ({ enabled: true }),
+          }),
+        );
+        await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+
+        expect(result.blockedThresholdValidationIssue()).toBeNull();
+        await result.saveAlertConfiguration();
+
+        expect(mockUpdateConfig).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining('Open Thresholds → Proxmox (Mail Gateways) to fix it.'),
+        );
+        expect(result.blockedThresholdValidationIssue()).toEqual({
+          message: expect.stringContaining('Queue Crit (1000)'),
+          locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+          path: '/alerts/thresholds/proxmox#pmg',
+        });
+
+        result.setPMGThresholds((prev) => ({
+          ...prev,
+          queueTotalCritical: 1500,
+        }));
+        await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+
+        await result.saveAlertConfiguration();
+        expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
+
+  it('skips destination reads, validation, and writes when canManageDestinations is false so RBAC operators can save thresholds', async () => {
+    const setHasUnsavedChanges = vi.fn();
+    const { result } = renderHook(() =>
+      useAlertsConfigurationState({
+        activeTab: () => 'thresholds',
+        canManageDestinations: () => false,
+        allResources: () => [],
+        byType: () => [],
+        children: () => [],
+        activeAlerts: {},
+        removeAlerts: vi.fn(),
+        setOverviewOverrides: vi.fn(),
+        hasUnsavedChanges: () => true,
+        setHasUnsavedChanges,
+        alertsActivationState: () => 'active',
+        alertsActivationConfig: () => ({ enabled: true }),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockGetConfig).toHaveBeenCalledTimes(1);
+      expect(result.isConfigLoaded()).toBe(true);
+      expect(result.isReloadingConfig()).toBe(false);
+    });
+    expect(mockLoadDestinations).not.toHaveBeenCalled();
+
+    await result.saveAlertConfiguration();
+
+    expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+    expect(mockSaveDestinations).not.toHaveBeenCalled();
+    expect(setHasUnsavedChanges).toHaveBeenLastCalledWith(false);
   });
 });

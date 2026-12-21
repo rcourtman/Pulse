@@ -32,6 +32,7 @@ func TestKeepRealPollingInMockMode(t *testing.T) {
 }
 
 func TestNew_MockModeClientInitializationRespectsKeepRealPollingSetting(t *testing.T) {
+	withCompactMockConfigForTest(t, compactMockFixtureConfig())
 	makeConfig := func(dataPath string) *config.Config {
 		return &config.Config{
 			DataPath: dataPath,

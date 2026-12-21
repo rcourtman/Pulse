@@ -30,6 +30,7 @@ func (c *pveSameNameStorageClient) GetStorage(ctx context.Context, node string) 
 }
 
 func TestPVELocalStorageFailureRetainsOtherNodeHistory(t *testing.T) {
+	t.Parallel()
 	for _, reverse := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reverse=%t", reverse), func(t *testing.T) {
 			f := newPVEReconciliationFixture(t)
@@ -67,6 +68,7 @@ func TestPVELocalStorageFailureRetainsOtherNodeHistory(t *testing.T) {
 }
 
 func TestPVELocalStorageReadScopeSurvivesPartialPoll(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"content", "catalog", "offline"} {
 		for _, reverse := range []bool{false, true} {
 			for _, emptyReadable := range []bool{false, true} {
@@ -167,6 +169,7 @@ func TestPVELocalStorageReadScopeSurvivesPartialPoll(t *testing.T) {
 }
 
 func TestPVELocalStorageCarryForwardKeepsUnknownOriginsConservative(t *testing.T) {
+	t.Parallel()
 	failures := pveBackupReadFailures{local: map[pveLocalBackupStorage]struct{}{{node: "failed", storage: "local"}: {}}}
 	previous := []models.StorageBackup{
 		{ID: "legacy", Instance: "cluster", Storage: "local", Node: "guest-moved"},
@@ -193,6 +196,7 @@ func TestPVELocalStorageCarryForwardKeepsUnknownOriginsConservative(t *testing.T
 // The normal Go suite checks the full accepted/partial/empty lifecycle.
 // Exporting these same frames for browser evidence is optional.
 func TestPVELocalStorageAcceptedReadLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	c := &pveSameNameStorageClient{f.client}
 	frames := map[string]any{}
@@ -263,6 +267,7 @@ func (c *pveSharedStorageClient) GetStorage(ctx context.Context, node string) ([
 }
 
 func TestPVELocalStorageScopeKeepsAcceptedSharedAbsence(t *testing.T) {
+	t.Parallel()
 	for _, byFlag := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
 			t.Run(fmt.Sprintf("flag=%t/reverse=%t", byFlag, reverse), func(t *testing.T) {
@@ -299,6 +304,7 @@ func TestPVELocalStorageScopeKeepsAcceptedSharedAbsence(t *testing.T) {
 }
 
 func TestPVELocalStorageUnreadNodeDoesNotRetainRemovedSiblingStorage(t *testing.T) {
+	t.Parallel()
 	for _, offline := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
 			t.Run(fmt.Sprintf("offline=%t/reverse=%t", offline, reverse), func(t *testing.T) {

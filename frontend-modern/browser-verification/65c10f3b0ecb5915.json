@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "b040ba1baa6388c57fe974e32ad1346523853ddc",
+  "verified_at": "2026-12-05T12:24:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "f3224428d3cabc821460085d18d6df743e4d368ad0e1d43e022080298008789f",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "9a3ab90cdb3da0453bf4caf1e2405be8eac4c8931fb122017d22cac2aa975fc5",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "2abdcfdb81bc8d0dbb6ae9b4f8493c6840e902b5d279e64c59d3331f4afa2d7c",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "8a004781314c28fbf27ac5be18ee60970ed450689a9af597a83118259ce8fac9",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "55c25618caff468bed4aff7d5c0bb710d7112ec96063d80cc961e10667fe8620",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx": "183e15be99a8786fceef492e2a9502015b540d8ceb4ef97941fdab841d64cad8"
+  },
+  "routes": [
+    "/docker/images",
+    "/docker/networks",
+    "/docker/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Docker Images (/docker/images) across five hosts (docker-eu-01 stale 4h with online linked agent 5s ago, docker-us-01 collection error 2h ago, docker-ap-01 stale 45m ago, docker-dr-01 stale Go zero-time with 22m health age fallback, docker-live-01 online): base shows no stale banner while candidate renders one role=status warning banner naming longest-silence-first hosts with aria-live=off detail ('Last Docker reading: docker-eu-01 4 hours ago, docker-us-01 2 hours ago, docker-ap-01 45 mins ago and 1 more host.') while preserving all columns and per-row Stale data cues",
+    "Docker Networks (/docker/networks) across the same five hosts: base shows no stale banner while candidate renders one role=status warning banner with aria-live=off detail naming affected hosts longest silence first while preserving network rows, attached workloads, attention states, and per-row Stale data cues",
+    "Docker Storage (/docker/storage) across the same five hosts: base shows no stale banner while candidate renders strictly one tab-level role=status warning banner above Engine Storage Usage covering the deduplicated union of disk usage hosts and volume rows ('Some Docker storage readings are stale. Disk usage, reclaimable space, and volume figures reflect the last successful Docker report, not current conditions.'), keeping all 5 Volumes rows fully above the fold on 1440x1000 desktop (bottom 941px) and 3 full Volumes rows visible in the first screen on 390x900 mobile, with all 4 usage and 4 volume per-row Stale data cues unchanged",
+    "paired unmodified base (b040ba1baa) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900 (24 captures total; all 8 /docker/storage before/after captures across desktop/mobile light/dark plus /docker/images and /docker/networks desktop/mobile after captures visually reviewed via native image reads); 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /docker/images, /docker/networks, and /docker/storage on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verified exact banner count (strictly 1 on /docker/storage), headings, role=status, aria-live=off, per-row cues, and 0px horizontal overflow",
+    "fast-forwarded the fake clock by 61 minutes on /docker/images, /docker/networks, and /docker/storage to confirm live relative-time updates ('5 hours ago, 3 hours ago, 1 hour ago and 1 more host.')",
+    "exercised search filtering on all three routes: volume-only query 'eu_pg_data' on /docker/storage kept the single Storage tab banner visible naming 'docker-eu-01 5 hours ago', 'docker-dr-01' surfaced the backend telemetry_stale age fallback ('Last Docker reading: docker-dr-01 (no report for 22m).'), and 'docker-live-01' hid the stale banners"
+  ]
+}

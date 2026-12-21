@@ -13,7 +13,6 @@ import {
   formatMobileReplicationGuestLabel,
   readReplicationSyncTime,
 } from '../ProxmoxReplicationTable';
-import replicationTableSource from '../ProxmoxReplicationTable.tsx?raw';
 import {
   ReplicationInventoryFormatError,
   parseReplicationInventory,
@@ -193,7 +192,37 @@ describe('ProxmoxReplicationTable', () => {
   });
 
   it('removes phone tracking and excess padding from the tight last-sync column', () => {
-    expect(replicationTableSource).toContain('px-[2px]! tracking-normal!');
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return 390;
+      },
+    });
+    try {
+      renderInRouter(() => (
+        <ProxmoxReplicationTable
+          jobs={[replicationJob()]}
+          error={undefined}
+          onRetry={() => undefined}
+          emptyIcon={<span />}
+          emptyTitle="No replication jobs"
+          emptyDescription="Replication jobs appear here."
+        />
+      ));
+
+      const agoHeader = screen.getByRole('columnheader', { name: 'Ago' });
+      expect(agoHeader).toHaveClass('px-[2px]!', 'tracking-normal!');
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
   });
 
   it('renders replication duration cells through the shared duration format', () => {
@@ -326,13 +355,48 @@ describe('ProxmoxReplicationTable', () => {
   });
 
   it('gives the error column more room than the 8% that clipped it', () => {
-    expect(replicationTableSource).toContain("error: 'w-[13%]'");
-    expect(replicationTableSource).not.toContain("error: 'w-[8%]'");
-    expect(replicationTableSource).not.toContain('max-w-[18rem] truncate');
+    const { container } = renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[replicationJob({ lastSyncStatus: 'error', error: 'target unreachable' })]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+
+    const errorHeader = screen.getByRole('columnheader', { name: 'Error' });
+    expect(errorHeader).toHaveClass('w-[13%]');
+    expect(errorHeader).not.toHaveClass('w-[8%]');
+    expect(container.innerHTML).not.toContain('max-w-[18rem] truncate');
   });
 
   it('matches jobs by their error text', () => {
-    expect(replicationTableSource).toMatch(/job\.lastSyncStatus,\s*job\.error,\s*job\.comment,/);
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({
+            id: 'rep-err',
+            guestId: 101,
+            guestName: 'db',
+            error: 'zpool import failed',
+          }),
+          replicationJob({ id: 'rep-ok', guestId: 102, guestName: 'web', error: undefined }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+    fireEvent.input(search, { target: { value: 'zpool import' } });
+
+    expect(screen.getByText('101 (db)')).toBeInTheDocument();
+    expect(screen.queryByText('102 (web)')).not.toBeInTheDocument();
   });
 });
 
@@ -448,5 +512,43 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(detail('Next sync')).toHaveTextContent('1h overdue');
     expect(detail('Next sync')).toHaveClass('text-rose-700');
     expect(screen.getByText('Last synced 2h ago · next sync 1h overdue')).toBeInTheDocument();
+  });
+
+  it('exposes toolbar Clear filters and empty-state Reset filters with AA status contrast', async () => {
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ id: 'rep-ok', jobId: '100-0', guestName: 'web', lastSyncStatus: 'ok' }),
+          replicationJob({
+            id: 'rep-pending',
+            jobId: '101-0',
+            guestId: 101,
+            guestName: 'queue-worker',
+            lastSyncStatus: 'pending',
+          }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+
+    expect(within(screen.getByText('100 (web)').closest('tr')!).getByText('Healthy')).toHaveClass(
+      'text-emerald-700',
+    );
+    expect(
+      within(screen.getByText('101 (queue-worker)').closest('tr')!).getByText('Pending'),
+    ).toHaveClass('text-amber-700');
+
+    const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+    await fireEvent.input(search, { target: { value: 'no-matching-job' } });
+    expect(screen.getByText('No replication jobs match current filters')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('100 (web)')).toBeVisible();
+    expect(screen.getByText('101 (queue-worker)')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 });

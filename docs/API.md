@@ -303,6 +303,18 @@ the shared WebSocket slot for at least 30 seconds. It clears when the slot is
 released. Hosted and multi-workspace modes omit it. An absent flag does not
 prove readiness. Preserve evidence; do not repeat state requests or auto-restart.
 
+Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`), Pulse also watches
+the shared slot every 5 seconds and writes one `Error` log entry per stalled
+owner (`action: "state_build_stalled"`, message `WebSocket state build stalled`,
+with `held_for` and `goroutine_count`). The first stall entry in any hour
+includes a grouped `debug=1` goroutine profile in `goroutines` (without argument
+values), capped at 256 KiB with a `[truncated]` marker when longer. Later stalls
+in the same hour set `stacks_omitted: true` instead of repeating the profile.
+When the stalled owner releases the slot, Pulse writes one `Warn` entry
+(`action: "state_build_stall_cleared"`, message `WebSocket state build stall
+cleared`, with `held_for_at_least`). Check your Pulse server logs for those
+entries before restarting when reporting a stalled dashboard.
+
 Signed-in browser sessions poll `GET /api/health` (`cache: 'no-store'`) every
 30 seconds while connected with initial data (15 seconds while waiting for the
 first snapshot or disconnected, 5 seconds while reconnecting). While
@@ -314,6 +326,32 @@ state updates are stalled.`), clearing automatically once the flag clears. An
 absent flag or green **Connected** badge (`Live updates are connected. Source
 readings may be older.`) still does not prove fresh polling, applied agent
 reports, or alert evaluation.
+
+The page also shows a warning notice under the header, in a status live region,
+whenever the dashboard is not live. A server-reported stall shows at once:
+`Live updates have stalled. The Pulse server is responding, but preparing new
+dashboard data has been stuck for at least 30 seconds.` A new interruption
+otherwise gets 30 seconds to recover before a warning appears. Once shown, the
+warning stays visible and updates as the reason changes. **Backend healthy** or
+**Sync reconnecting** shows `Live updates are disconnected. The Pulse server
+answers its health check, but this page is not receiving new data.`
+**Reconnecting...** or
+**Disconnected** shows `Pulse is not answering. The server may be stopped,
+restarting or unreachable from this browser.` Each adds the time of the last
+refresh. The first two link **What to check** to the stalled-dashboard section
+of Troubleshooting. The notice also shows in kiosk mode, where the header is
+hidden.
+
+Before the workspace loads, if the **Connecting to Pulse** screen stays open
+for more than 10 seconds, the browser checks `GET /api/health`
+(`cache: 'no-store'`, 8-second timeout, rechecked every 30 seconds while still
+waiting). When `websocketStateStalled: true`, the screen says `The Pulse server
+is responding, but preparing dashboard data has been stalled for at least 30
+seconds.` When `/api/health` returns an error status or does not answer, it
+says `Pulse did not answer its health check. The server may be stopped, still
+starting or unreachable from this browser.` In each slow-start state, **Open
+troubleshooting guide** links the static `/docs/TROUBLESHOOTING.md` file so it
+opens even while the in-app Help viewer is still waiting to load.
 
 ### System State
 `GET /api/state`
@@ -403,6 +441,16 @@ canonical `verdict` and stable `reasons` (`code` plus optional compact
 `detail`). Consumers should use this envelope for cross-platform posture
 instead of deriving health from provider-specific status strings.
 
+Per-source collection status is reported separately in `sourceStatus`
+(`status`, `lastSeen`, and `error`). An explicit provider collection failure
+(`error`, `failed`, or `unauthorized`) is surfaced in the UI as **Collection
+error** (or **Poll failed** on Proxmox Backups) across Proxmox VE/PBS,
+Workloads, Docker, Kubernetes, Infrastructure Map, TrueNAS **Health Alerts**,
+and VMware/vSphere **Health Signals**, distinct from quiet **Stale data**
+staleness. Consumers should read each source's own `lastSeen` timestamp rather
+than borrowing an unrelated aggregate `health.reasons` (`telemetry_stale`) age
+onto a source that has no valid `lastSeen`.
+
 #### Proxmox and PBS capacity percentages
 
 For Proxmox and PBS memory and disk metrics with `unit: "bytes"`, `percent`
@@ -470,6 +518,15 @@ not appear as separate `network-endpoint` rows.
 `GET /api/resources/stats`
 Returns aggregations (counts + health rollups).
 
+`GET /api/resources/storage-summary` (`monitoring:read`)
+Returns storage health rollups across storage-bearing resources (`storage`, `physical-disk`, `pbs`, TrueNAS agents, Unraid agents, and agents with `storageRisk`). Accepts the same list query filters as `GET /api/resources`. Response fields include `generatedAt`, `totalResources`, `riskyResources`, `criticalResources`, `warningResources`, `protectionReducedCount`, `rebuildInProgressCount`, `dependentResourceCount`, `protectedWorkloadCount`, `affectedDatastoreCount`, `byPlatform`, `byResourceType`, `byIncidentCategory`, and `topIncidents`.
+
+`GET /api/resources/storage-incidents` (`monitoring:read`)
+Returns storage-bearing resources with `incidentCount > 0`, accepting the same list query filters as `GET /api/resources`. Response fields include `generatedAt`, `totalResources`, `criticalResources`, `warningResources`, `byCategory`, `byUrgency`, and grouped `sections` (`category`, `label`, `resourceCount`, `criticalResources`, `warningResources`, `primaryUrgency`, `resources`).
+
+`GET /api/resources/timeline` (`monitoring:read`)
+Returns fleet-wide resource timeline changes across the organisation as `{ "resourceId": "", "recentChanges": [...], "count": <n> }`. Optional query parameters: `since` (RFC 3339 timestamp), `limit` (positive integer, default `100`), plus repeated or comma-separated `kind` (`state_transition`, `activity`, `restart`, `config_update`, `metric_anomaly`, `relationship_change`, `capability_change`, `alert_fired`, `alert_acknowledged`, `alert_unacknowledged`, `alert_snoozed`, `alert_unsnoozed`, `alert_resolved`, `command_executed`, `runbook_executed`), `sourceType` (`platform_event`, `pulse_diff`, `heuristic`, `user_action`, `agent_action`), and `sourceAdapter` (`docker_adapter`, `proxmox_adapter`, `truenas_adapter`, `vmware_adapter`, `agent:ops-helper`). Invalid filter, `since`, or `limit` values return HTTP `400`.
+
 `GET /api/resources/k8s/namespaces?cluster=<clusterName>`
 Returns namespace-level rollups (pods + deployments) for a Kubernetes cluster. Requires `monitoring:read`.
 ```json
@@ -493,6 +550,12 @@ Returns child resources for the parent ID.
 
 `GET /api/resources/{id}/metrics`
 Returns the resource metrics payload.
+
+`GET /api/resources/{id}/timeline` (`monitoring:read`)
+Returns recent changes for one canonical resource ID (including related changes) as `{ "resourceId": "<id>", "recentChanges": [...], "count": <n> }`. Accepts the same `since`, `limit` (default `100`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
+
+`GET /api/resources/{id}/facets` (`monitoring:read`)
+Returns the facet bundle for one canonical resource ID (`resourceId`, `capabilities`, `relationships`, `recentChanges`, and `counts` with `recentChanges`, `recentChangeKinds`, `recentChangeSourceTypes`, and `recentChangeSourceAdapters`), or HTTP `404` when the resource is not found. Accepts the same `since`, `limit` (default `25`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
 
 `POST /api/resources/{id}/link` (`monitoring:write`)
 Manually link two resources.
@@ -521,7 +584,7 @@ request path. Do not substitute a display name or a Proxmox VM number.
 
 | Endpoint | Required scope | Result |
 | --- | --- | --- |
-| `GET /api/resources/{id}/operator-state` | `monitoring:read` | Returns the saved state, or HTTP 404 with `operator_state_not_set` when no state is saved. |
+| `GET /api/resources/{id}/operator-state` | `monitoring:read` | Returns the saved state, or HTTP 404 with `operator_state_not_set` when no state is saved. Add `?view=lookup` to receive HTTP 200 with `{"configured": false}` or `{"configured": true, "state": ...}` instead of HTTP 404 when unset. |
 | `PUT /api/resources/{id}/operator-state` | `monitoring:write` | Replaces the entire state and returns the saved record. |
 | `DELETE /api/resources/{id}/operator-state` | `monitoring:write` | Removes the entire state, returning HTTP 204 even if it was already absent. |
 
@@ -558,9 +621,24 @@ with this one-time window. The API rejects a record containing both.
 
 | Field | Meaning |
 | --- | --- |
+| `monitoringMode` | Per-resource alerting posture: `normal` (default), `expected_offline` (suppresses availability alerts for intentionally offline resources), or `muted` (stops alerts and Patrol attention). |
+| `lifecycleState` | Operational lifecycle: `active` (default) or `retired` (removes the resource from alert attention and refuses automated remediation while keeping provider inventory discoverable). Changing `lifecycleState` requires action-approval authority. |
 | `maintenanceStartAt`, `maintenanceEndAt` | RFC3339 timestamps. Supply both, with the end strictly after the start. The window is active from the start, inclusive, until the end, exclusive. |
-| `maintenanceScope` | `resource` applies only to this resource and is the default. `resource_and_descendants` also covers descendants in Pulse's resource hierarchy, such as a node's guests. |
+| `maintenanceScope` | `resource` applies only to that exact resource and is never inherited by descendants (the default). `resource_and_descendants` covers the resource and its descendants in Pulse's resource hierarchy, including Proxmox VMs and containers under a node, PBS datastores, and Docker containers running on a covered host or linked Proxmox VM/node. |
 | `maintenanceReason` | Optional explanation of the planned work. |
+
+To restore normal monitoring on a muted or expected-offline resource without
+clearing unrelated overrides (such as maintenance windows, criticality, notes,
+or remediation policy), read the latest record first, set
+`"monitoringMode": "normal"` and `"intentionallyOffline": false`, and `PUT` the
+full record back. Do not `DELETE` the record unless you intend to remove all
+saved operator settings for that resource, and do not delete or recreate a
+Proxmox or PBS connection to un-mute it. Starting in `v6.11.0` (including
+`v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**,
+**Expected offline**, and **Retired** badges alongside direct **Resume
+monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups →
+Backup servers** and **Alerts → Thresholds** that perform this same
+override-preserving `PUT`.
 
 The response includes `maintenanceWindowActive` and, while active,
 `maintenanceActiveStartAt` and `maintenanceActiveEndAt`. The server sets the
@@ -570,6 +648,13 @@ During an active window, matching new alerts and firing/recovery notifications
 are suppressed. Applying an active window also clears matching existing alerts
 from the active list, retaining history. This is broader than pausing delivery
 for an existing incident. Resources outside the scope remain monitored normally.
+Starting in `v6.11.0` (including `v6.11.0-rc.3`), Pulse publishes missing Proxmox/PBS poll resources
+before alert evaluation and resolves linked Docker container ancestry across
+host continuity and linked Proxmox VMs/nodes so `resource_and_descendants`
+suppression holds across the first polls after a host reboot restarts Pulse
+itself, without inheriting `resource`-only windows to descendants (`v6.10.0`
+and `v6.11.0-rc.2` do not include this startup and linked-Docker
+continuity fix).
 
 The window expires automatically, with no re-enable request needed. Subsequent
 observations can raise alerts again, subject to normal alert policy and any other
@@ -580,6 +665,12 @@ To end maintenance early, read the latest record, remove its maintenance fields
 and PUT the remaining state back. Do not DELETE the record unless you also intend
 to remove its other operator settings. An inherited window must be changed on
 the ancestor that owns it.
+
+### Maintenance Verification Reports
+- `GET /api/resources/{id}/maintenance-verifications` (`monitoring:read`): lists the most recent maintenance verification reports for a resource (`data` array and `meta` with `resourceId`, `limit`, and `total`). Optional `limit` defaults to `25` and is capped at `200`.
+- `POST /api/resources/{id}/maintenance-verifications/rerun` (`monitoring:write`): runs the deterministic maintenance-verification evaluator immediately and persists a new report (with a `-rerun-N` suffix on `id`) so earlier review history stays intact. Returns `400` (`maintenance_window_missing`) when no maintenance window applies, or `503` (`maintenance_sentinel_unavailable`) when the sentinel is not running.
+- `GET /api/maintenance-verifications/{reportId}` (`monitoring:read`): returns one maintenance verification report, or `404` (`maintenance_verification_not_found`) for an unknown ID.
+- `POST /api/maintenance-verifications/{reportId}/review` (`monitoring:write`): records an operator `reviewed` verdict on a report with an optional JSON body up to 64 KiB (`{ "note": "..." }`). Status and evidence remain immutable, and only review metadata updates.
 
 ### Fleet Connections
 `GET /api/connections`
@@ -596,6 +687,24 @@ with `settings:read` on the token:
 pulse_api GET /api/connections
 ```
 
+#### Connection Address Probe
+`POST /api/connections/probe` (organization admin, `settings:write`)
+
+Stateless HTTPS product fingerprinting before credential entry across Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`). No configuration is persisted.
+
+- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while supplying an explicit port narrows probing to targets on that port.
+- Enforces tight probe bounds (2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target) plus outbound host validation and tenant outbound destination policy (`400` `invalid_request` / `invalid_address` for malformed input, `403` for tenant-blocked addresses, `503` `connections_unavailable` when the connections service is unavailable, `405` for non-POST).
+- Returns `{ "candidates": [{ "type", "host", "port", "hints": { "product", "fingerprint" } }], "probedMs": <int> }`, capturing each matching server's leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`) for trust verification without trusting unverified certificates.
+
+#### Runtime Workload Inventory Sources
+`GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)
+
+Returns cached workload-inventory health issues (`{ "sources": [...] }`) so non-admin viewers and `monitoring:read` tokens can see blocked workload sources without admin `settings:read` access to `GET /api/connections`.
+
+- Projects only enabled workload connections (`pve`, `vmware`, `docker`, `kubernetes`) with workload surfaces (`containers`, `docker`, `kubernetes`, `pods`, `vms`) that are either in a blocking state (`paused`, `pending`, `stale`, `unauthorized`, `unreachable`, where invalid or expired cached credentials normalize to `unauthorized`) or reporting degraded collection `completeness` (`state`, `issueCount`, `issues` with `stage`, `category`, `occurrences`).
+- Exposes an explicit whitelist (`type`, `name`, `state`, `surfaces`, optional `completeness`) and omits healthy, disabled, and non-workload connections. No connection ID, URL, raw error, timestamp, agent identity, or credential crosses this endpoint.
+- Performs no live probing or persistence and fails closed with `503` (`inventory_sources_unavailable`) if handler dependencies are unavailable (`405` `method_not_allowed` for non-GET).
+
 ### Unified Action Planning
 
 The existing action API separates planning, approval and execution. Run these
@@ -610,8 +719,13 @@ using your Pulse HTTPS origin with certificate verification enabled.
 | --- | --- |
 | `GET /api/agent/resource-capabilities/{id}` | `monitoring:read`; lists the resource's advertised capabilities and parameter schemas. |
 | `POST /api/actions/plan` | `actions:plan` and permission to plan actions; creates a plan but does not approve or execute it. |
+| `GET /api/actions` | `actions:approve` and permission to approve actions. Lists actions for `view=pending` (default: `planned`, `pending`, `approved`, `executing`), `view=settled` (`rejected`, `expired`, `completed`, `failed`), or `view=compose` (requires exact `runtime` up to 512 bytes and `project` up to 128 bytes, attaching `composeObservation`). `limit` is `1`–`500` (default `100`). |
+| `GET /api/actions/pending` | `actions:approve` and permission to approve actions. Returns the pending decision queue (up to 100 actions) without requiring Enterprise audit-log entitlement. |
+| `GET /api/actions/{id}` | `actions:approve` and permission to approve actions. Returns authoritative lifecycle `audit`, `events`, `attempt`, `receipt`, and current `readiness`. |
+| `POST /api/actions/{id}/refresh` | `actions:plan` and permission to plan actions. Replaces an expired or drifted immutable plan with a fresh plan (strict JSON body up to 64 KiB `{ "planHash": "sha256:..." }`, returning `409` if `planHash` changed or the plan is neither expired nor drifted). |
 | `POST /api/actions/{id}/decision` | `actions:approve` and permission to approve actions; records an explicit `approved` or `rejected` decision for a pending action, without executing it. |
 | `POST /api/actions/{id}/execute` | `actions:execute` and permission to execute actions; dispatches only an approved action or an approval-free executable plan. Dry-run-only plans cannot execute. |
+| `POST /api/actions/{id}/force-fail` | Administrator, `settings:write`, and permission to execute actions. Local admin override for an action wedged in `executing` without durable agent completion evidence (optional strict JSON body up to 64 KiB `{ "reason": "..." }`). Terminalizes only the audit row without sending, resending, or cancelling anything on the agent transport, and refuses actions that are already final. |
 | `GET /api/audit/actions` | `audit:read`, audit-log read permission and licensed audit logging. |
 | `GET /api/audit/actions/{id}/events` | The same audit access; returns the action's lifecycle evidence. |
 
@@ -802,6 +916,13 @@ retained configuration for paused Proxmox VE connections without running
 passive cluster discovery probes, while explicit tests and active discovery
 stay unchanged.
 
+PBS entries report their saved `monitorBackups`, `monitorDatastores`,
+`monitorSyncJobs`, `monitorVerifyJobs`, `monitorPruneJobs`, and
+`monitorGarbageJobs` booleans explicitly (including `false`), so inspecting or
+editing a PBS connection preserves disabled collectors and reflects its real
+backup-collection setting. PVE and PBS entries configured for outbound agent
+proxying also expose `proxyAgentId`.
+
 ### Add Node
 `POST /api/config/nodes` (admin, `settings:write`)
 
@@ -873,6 +994,12 @@ only when a live connection test is appropriate; it is not a required precursor
 to filing a report. Success covers the reads performed by that test, not all
 collection permissions, guest recovery or sustained monitoring.
 
+For `pve` and `pbs`, an optional `proxyAgentId` (up to 128 characters, no NUL,
+CR, or LF, with invalid values returning `400`) tests read-only connectivity
+through that connected agent's outbound proxy transport without requiring
+inline Proxmox credentials in the request body, returning `proxyAgentId` on
+success or `502` when the agent proxy transport is unavailable.
+
 ### Test Node Config (No Save, Live Request)
 `POST /api/config/nodes/test-config` (admin, `settings:write`)
 
@@ -889,6 +1016,11 @@ from a private JSON file. Do not copy masked credentials from a GET response
 back as new secrets. Credential rotation and trust changes are separate
 decisions; preserve the existing credential and fingerprint when not changing
 them. A response failure does not prove the update was unapplied.
+
+For `pve` and `pbs`, an optional `proxyAgentId` (up to 128 characters, no NUL,
+CR, or LF, with invalid values returning `400`) updates the outbound proxy agent
+binding. Omitting `proxyAgentId` preserves the saved binding, while sending
+`""` clears it and re-enables direct outbound checks on `host`.
 
 A saved password or token value is never sent to a new address. A request that
 changes the scheme, host or port of `host`, or sets a cluster member's
@@ -975,8 +1107,9 @@ applied. Do not automatically retry this POST after an error or lost response.
 
 HTTP 403 with `Backup not imported.` means nothing was saved. A tenant manager
 or organization-bound token cannot import a backup that connects Pulse to an
-address [organization admins cannot use](MULTI_TENANT.md), or that adds
-Apprise command-line targets. An instance administrator can import it.
+address [organization admins cannot use](MULTI_TENANT.md) (including an
+External watchdog `deadMan.pingUrl` excluded by tenant outbound policy), or
+that adds Apprise command-line targets. An instance administrator can import it.
 
 HTTP 409 can mean an import is still running or the same backup was submitted
 recently. It does not establish the original attempt's outcome. The duplicate
@@ -1060,6 +1193,26 @@ Success responses now carry the canonical stored identity and caller boundary
 back to the installer or runtime-side Unified Agent:
 `{"status":"success","action":"use_token","type":"pve|pbs","source":"agent|script","host":"https://...","nodeId":"<stored-name>","nodeName":"<stored-name>",...}`.
 
+Starting in `v6.11.0` (including `v6.11.0-rc.3`), `/api/auto-register` resolves configured Proxmox
+hostnames and incoming candidate addresses before taking the registration
+serialization gate, bounding each DNS lookup to 2 seconds across up to 8
+concurrent workers per request and reusing both positive and negative results
+within that request. Cancelled or timed-out callers leave the wait immediately
+instead of queuing behind an unresolvable hostname, and Pulse rechecks the
+configured hostname set after admission so concurrent registrations are
+included. `v6.10.0` and `v6.11.0-rc.2` do not include this
+change. On those releases, unresolvable agent short hostnames can queue
+registration requests behind DNS lookups unless the hostnames resolve locally
+(for example via `/etc/hosts`).
+
+In the web UI starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or
+`v6.11.0-rc.2`), the WebSocket store also compares server-issued
+`node_auto_registered` timestamps against live server-anchored wall time and
+the server-offset-adjusted session open time (and anchors missing state
+`lastUpdate` fallbacks to live server wall time), so workstation browser clock
+skew such as a one-hour DST offset does not drop live auto-registration
+notifications or skew fallback timestamps.
+
 ### Auto-Unregister (Public)
 `POST /api/auto-unregister`
 Removes a Proxmox VE or PBS node during setup-script teardown using the
@@ -1075,6 +1228,17 @@ Returns the cacheable JSON discovery manifest (`Cache-Control: public, max-age=3
 listing Pulse's agent-accessible API capabilities. The manifest itself requires
 no credentials so agents can inspect available operations before enrolling,
 while every underlying endpoint enforces its own authentication and scopes.
+
+### Agent Context, History & Live Events
+These read-only endpoints expose Pulse's fleet context, change history, metric history, live topology, Patrol control readiness, and Server-Sent Events stream for external agents and automation. All require `monitoring:read`. For `monitoring:read` API tokens without `ai:execute`, command text, output, and free-text execution metadata are redacted.
+
+- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
+- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID.
+- `GET /api/agent/topology` (`monitoring:read`): returns the live infrastructure topology and dependency graph (`generatedAt`, `summary`, `networks`, `nodes`, `edges`, `exposed`), capped at 4 MiB (`413` `topology_response_too_large`). Accepts strict query parameters `resourceId`, `platform`, `network`, `relationshipType`, `anonymize=true|false`, `summaryOnly=true|false`, and positive integer `limit` (unknown parameters return `400`).
+- `GET /api/agent/changes` (`monitoring:read`): returns observed fleet change history newest first (`changes`, `count`, `truncated`, `since`, `before`, `limit`, `generatedAt`). Optional query parameters: `since` (RFC 3339, defaults to 24 hours ago), `before` (RFC 3339, must be later than `since`), `limit` (defaults to `50`, capped at `200`), `resourceId` (includes related changes), `kind`, and `sourceType`. Malformed values return `400`. Redacted command or runbook entries set `commandRedacted: true`.
+- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` if missing, `404` if unknown or unrecorded). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
+- `GET /api/agent/patrol-control/status` (`monitoring:read`, compatibility alias `GET /api/agent/operations-loop/status`): returns a content-safe Patrol, Assistant, governed action, verification, and external-agent readiness summary (`steps`, `externalAgentReady`, `windowStart`, `generatedAt`) containing counts and stage state only (no finding IDs, action IDs, commands, prompts, output, or resource names).
+- `GET /api/agent/events` (`monitoring:read`): Server-Sent Events stream (`text/event-stream`, `X-Accel-Buffering: no`) delivering an initial `stream.connected` frame, periodic `heartbeat` frames, and org-scoped live events. Live token authority is revalidated before each frame, closing the stream on revocation or expiry.
 
 ### Agent Install Command
 `POST /api/agent-install-command` (admin, `settings:write`)
@@ -1107,9 +1271,12 @@ Broadcasts a WebSocket test event.
 ## 📊 Metrics & Charts
 
 ### Chart Data
-`GET /api/charts?range=1h`
+`GET /api/charts?range=1h` (`monitoring:read`)
 Returns time-series data for CPU, Memory, and Storage.
 **Ranges**: `5m`, `15m`, `30m`, `1h`, `4h`, `12h`, `24h`, `7d`
+
+- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (node ID filter), and `maxPoints`.
+- `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
 `GET /api/storage-charts`
@@ -1144,6 +1311,22 @@ points, rollups, posture, and filter semantics.
   - Returns distinct filter values (clusters/nodes/namespaces) and capability flags (size/verification/entity id present).
   - Query params: same filters as `/api/recovery/points` (except paging)
 
+### Proxmox VE and PBS Backups
+These source-specific read endpoints require `monitoring:read` and return HTTP 405 (`method_not_allowed`) for methods other than `GET`.
+
+- `GET /api/backups/pve` (`monitoring:read`)
+  - Returns the three Proxmox VE backup classes from the current monitor snapshot as `{"data": {"backupTasks": [...], "storageBackups": [...], "guestSnapshots": [...]}, "meta": {"totalBackupTasks": 0, "totalStorageBackups": 0, "totalGuestSnapshots": 0, "collection": {"pollingEnabled": true, "disabledConnections": [...]}}}`: recent `vzdump` tasks, `vzdump` files on storage, and `qm`/`pct` guest snapshots. When a monitor configuration is attached, `meta.collection` reports the effective global `pollingEnabled` flag and any configured Proxmox VE connections with `monitorBackups` disabled (`reason: "backups_disabled"`), scoped to `instance` when that query param is supplied.
+  - Optional query params: `instance` (case-insensitive Proxmox VE connection name), `node` (case-insensitive node name), and `vmid` (exact numeric guest VMID).
+- `GET /api/backups/pbs` (`monitoring:read`)
+  - Returns server-attributed Proxmox Backup Server snapshots as `{"data": {"backups": [...]}, "meta": {"totalBackups": 0, "collection": {"pollingEnabled": true, "disabledConnections": [...]}}}`. When a monitor configuration is attached, `meta.collection` reports the effective global `pollingEnabled` flag and any configured PBS connections whose backup snapshot collection is skipped (`reason: "backups_disabled"` when `monitorBackups` is off, or `"datastores_disabled"` when `monitorDatastores` is off), scoped to `instance` when that query param is supplied.
+  - Optional query params: `instance` (case-insensitive PBS connection name), `datastore` (case-insensitive datastore name), `namespace` (case-insensitive namespace), `type` (case-insensitive `vm`, `ct`, or `host`), and `vmid` (exact guest ID string).
+  - Each backup carries `guestInstance` (the owning Proxmox VE connection) only when server-side attribution settles which guest owns that snapshot, and omits it when ambiguous or when no matching guest exists. Clients must not match snapshots by bare `vmid` across connections.
+- `GET /api/backups/jobs` (`monitoring:read`)
+  - Summarizes Proxmox VE backup job outcomes over the last 24 hours and the last 14 local days from retained recovery task history as `{"data": {"historyState": "...", "timezone": "...", "last24h": {...}, "days": [...]}}` (whereas `/api/backups/pve` covers only the latest collection window).
+  - Optional query param: `timezone` (IANA timezone name for local day boundaries). Omitted or unrecognized values fall back to `UTC`.
+  - `historyState` on the top-level payload, `last24h`, and each entry in `days` is `complete`, `partial`, `not_observed`, or `unavailable`. When every rated Proxmox VE instance was observed within the 30-minute collection grace window, windows end at the oldest latest observation. Staler sources keep the request time and report `partial`. If retained history cannot be read, every `historyState` is `unavailable` and no successful backups are assumed.
+  - Each window and day includes `counts` (`success`, `failed`, `warning`, `running`, `unknown`) and `failures` (`workloadId`, `workloadName`, `instance`, `at`, `outcome`), deduplicated per guest and outcome per day to keep the latest run while leaving provider error text in task drill-downs.
+
 ### Proxmox Replication Jobs
 `GET /api/replication/jobs` (`monitoring:read`)
 Returns scheduled ZFS replication jobs between Proxmox VE nodes from the current monitor snapshot as `{"data": [...], "meta": {"total": 0}}`.
@@ -1159,22 +1342,50 @@ Returns scheduled ZFS replication jobs between Proxmox VE nodes from the current
 
 ### Send Test Notification
 `POST /api/notifications/test` (admin, `settings:write`)
-Sends one test notification through a single channel per request, not all configured channels. The JSON body `method` (or `type`) selects `email`, `webhook`, or `apprise` and uses the saved configuration. `webhookId` targets one specific saved webhook. `config` tests unsaved email or Apprise settings. If alert delivery is paused, the response includes `deliveryPaused: true`.
+Sends one test notification through a single channel per request, not all configured channels. The JSON body `method` (or `type`) selects `email`, `webhook`, or `apprise` and uses the saved configuration. `webhookId` targets one specific saved webhook. `config` tests unsaved email or Apprise settings. If alert delivery is paused, the response includes `deliveryPaused: true`. Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.
 
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
+  - Returns the saved SMTP configuration with `password` blanked (`""`) and
+    `hasPassword` showing whether a password is stored.
 - `PUT /api/notifications/email` (admin, `settings:write`)
+  - Accepts up to 32 KiB. Sending an empty `password` keeps the saved password
+    only when the SMTP host, effective port, and encrypted transport stay the
+    same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS`
+    encryption on an encrypted destination requires entering `password` again
+    (`400`). Manual SMTP on port `587` uses STARTTLS (`tls: false`,
+    `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).
+    Omitted `rateLimit`, `tagFilter`, `tagFilterMode`, `minimumSeverity`,
+    `subjectPrefix`, `brandName`, and `footerNote` fields are preserved.
+    Organization administrators without instance authority receive `403` for
+    SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
+  - Returns the saved Apprise configuration with `apiKey` blanked (`""`) and
+    `hasApiKey` showing whether a key is stored.
 - `PUT /api/notifications/apprise` (admin, `settings:write`)
+  - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
+    when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
+    enabled. Changing the server or turning off certificate verification
+    requires entering `apiKey` again (`400`). Omitted `minimumSeverity` is
+    preserved. Adding or changing Apprise command-line targets (`mode: "cli"`)
+    requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
+  - Masks stored `headers`, `customFields`, and `signingSecret` values as
+    `***REDACTED***` in list, create, and update responses.
 - `POST /api/notifications/webhooks` (admin, `settings:write`)
 - `PUT /api/notifications/webhooks/<id>` (admin, `settings:write`)
+  - Sending `***REDACTED***` keeps a saved header, custom field, or signing
+    secret value. Keeping saved `headers` or `customFields` requires the webhook
+    URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only
+    signs the payload and never leaves the server.
 - `DELETE /api/notifications/webhooks/<id>` (admin, `settings:write`)
 - `POST /api/notifications/webhooks/test` (admin, `settings:write`)
   - Tests the webhook configuration sent in the body (the same fields as
     create: `name`, `url`, `service` and so on), saved or not. It does not
     look a webhook up by ID. To test a saved webhook, send
     `{"method":"webhook","webhookId":"<id>"}` to `POST /api/notifications/test`.
+    Delivery errors and non-2xx webhook responses return `400` with JSON
+    `error`, optional `detail`, and the queue classifier's `failureClass`.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
 - `GET /api/notifications/webhook-history` (admin, `settings:read`; `settings:write` also accepted)
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)
@@ -1324,11 +1535,17 @@ Alert configuration and history (requires `monitoring:read`/`monitoring:write`).
 
 Scopes apply to API tokens. In a browser or proxy session, every signed-in user
 can read these routes and acknowledge, snooze or clear single alerts. Saving
-the alert configuration, the intent policies or the external watchdog,
-activating delivery and deleting alert history also need an administrator, with
-multiple organizations a manager of the organization, or, where RBAC roles are
+the alert configuration (`PUT /api/alerts/config`), the intent policies
+(`PUT /api/alerts/intent-policies`) or the external watchdog
+(`PUT /api/alerts/deadman/config`), activating delivery (`POST /api/alerts/activate`)
+and deleting alert history (`DELETE /api/alerts/history`) also need an administrator,
+with multiple organizations a manager of the organization, or, where RBAC roles are
 enforced, a role that grants `write` on `alerts` such as the built-in `operator`
-(`403` otherwise).
+(`403` otherwise). `GET /api/security/status` exposes that exact policy-write check as
+`settingsCapabilities.alertPolicyWrite`, separate from notification-destination
+management (`/api/notifications/*`, which follows `settingsCapabilities.infrastructureRead`
+and `settings:read`/`settings:write`, with queue retry/dismiss requiring instance-admin
+`settings:write`).
 
 For planned downtime, use [Resource Maintenance and Operator State](#resource-maintenance-and-operator-state).
 For an existing incident whose notifications should be paused without clearing
@@ -1341,25 +1558,58 @@ it, use the snooze and unsnooze endpoints below.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
-- `GET /api/alerts/intent-policies` (`monitoring:read`)
-- `PUT /api/alerts/intent-policies` (`monitoring:write`)
-- `POST /api/alerts/intent-policies/preview` (`monitoring:read`)
+- `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
+- `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
+- `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)
 - `GET /api/alerts/deadman/config` — returns only whether an external watchdog
   is configured; `pingUrl` is `***REDACTED***` when present and never returns
   the credential-bearing URL
 - `PUT /api/alerts/deadman/config` — body `{ "pingUrl": "..." }`; accepts a
   healthchecks-compatible base success URL, `***REDACTED***` to preserve the
-  saved value, or an empty string to remove it
+  saved value, or an empty string to remove it. Rejects cloud metadata,
+  credential, and platform service hosts and addresses (including embedded
+  IPv4 transition addresses) and same-host targets with `400`. On hosted
+  Pulse Cloud, organization administrators are also held to the tenant
+  outbound policy and receive `403` without persisting when saving a
+  private-network ping URL. Organization backup imports (`POST /api/config/import`)
+  enforce that same tenant outbound policy on `deadMan.pingUrl` and refuse the
+  archive with `403` (`Backup not imported.`) before staging anything when it
+  targets a blocked address.
 - `GET /api/alerts/deadman/status` — live watchdog health, monitor-loop
-  progress, sanitized delivery failure state, and the most recent restart
-  interruption; never includes the URL or endpoint fingerprint
-  When monitoring progress recovers after a stall, `monitor_stalled` clears
-  immediately and reports `starting` or `delivery_failed` if the recovery
-  heartbeat fails. Replacing, removing, or saving an invalid watchdog URL
-  clears stale `lastSuccessAt` and `lastAttemptAt` timestamps immediately while
-  re-saving the same configured URL preserves `lastSuccessAt`, and shutdown or
-  configuration changes fence superseded cycles from overwriting clean shutdown
-  records or the new destination's status.
+  progress (or the last poll or agent-intake progress while stalled), sanitized
+  delivery failure state, and the most recent restart interruption, never
+  including the URL or endpoint fingerprint. `monitor_stalled` also triggers
+  (and Pulse sends `/fail`) when a Host, Docker, or Kubernetes agent report
+  apply has been running for three minutes with no other apply completing within
+  the last three minutes since it started (an older sibling completion expires
+  after three minutes so it cannot hide a still-wedged apply indefinitely, while
+  an idle intake with no applies in flight is never stalled), whereas one stuck
+  agent does not trip it if other agent reports keep completing. It also
+  triggers when both ordinary poll cycle slots stay continuously occupied past
+  the poll timeout plus the two-minute grace period (even before either cycle
+  claims a target or while held in post-planning work), whereas one slow cycle
+  or a detached Availability plan alone does not trip it. If an ordinary poll
+  cycle panics, it keeps its slot and progress markers occupied until
+  synchronous panic-recovery logging returns, so excess ticks skip once both
+  slots are full and the same dual-cycle rule still applies. A scheduled poll deferred before execution by a circuit breaker's
+  retry deadline keeps its protected retry slot without counting as poll
+  progress toward clearing or preventing `monitor_stalled`, while a later
+  admitted poll that runs and returns still counts. Removing a claimed target
+  also forgets its earlier poll returns immediately, and its retired worker
+  cannot vouch for remaining targets or a replacement under the same scheduler
+  key when it eventually returns. When monitoring progress recovers after a stall,
+  `monitor_stalled` clears immediately and reports `starting` or
+  `delivery_failed` if the recovery heartbeat fails. Restart-state checkpoints
+  (`alerts/deadman-state.json`) write off the heartbeat sender path so a slow or
+  blocked data volume can delay restart-gap bookkeeping (a failed write raises
+  a local persistence warning alert) without blocking external heartbeats or
+  `/fail` signals, while shutdown drains any pending checkpoint before releasing alert
+  projection. Replacing, removing, or
+  saving an invalid watchdog URL clears stale `lastSuccessAt` and
+  `lastAttemptAt` timestamps immediately while re-saving the same configured URL
+  preserves `lastSuccessAt`, and shutdown or configuration changes fence
+  superseded cycles from overwriting clean shutdown records or the new
+  destination's status.
 - `POST /api/alerts/activate` enables notification delivery and can notify about existing unacknowledged critical alerts. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
 - `GET /api/alerts/active` (see [Active alerts](#active-alerts) for live `metricStatus` evaluation fields)
 - `GET /api/alerts/delivery-diagnosis?alertIdentifier=<alert-id>` (omit `alertIdentifier` to get the diagnosis array for every active alert)
@@ -1409,6 +1659,49 @@ were delivered. See
 [checking alert reevaluation](ALERTING.md#check-whether-an-open-threshold-alert-was-reevaluated)
 for the read-only comparison procedure.
 
+### Alert intent policies
+`GET /api/alerts/intent-policies`, `PUT /api/alerts/intent-policies`, and `POST /api/alerts/intent-policies/preview`
+
+Alert intent policies control grace windows, operator-state suppression
+(maintenance, retired, muted, expected offline), and backup-aware offline
+deferral across **Alerts → Thresholds**.
+
+- **Document fields (`GET` / `PUT /api/alerts/intent-policies`):**
+  - `schemaVersion` (currently `1`), `revision` (non-negative integer),
+    `updatedAt`, `defaults`, `resourceTypes`, and `resources`.
+  - Each scope maps signal keys to a rule: `*` (default, with `default` and
+    `_default` normalized to `*`), `state.offline`, `incident.availability`, or
+    `metric.<name>`.
+  - Each rule accepts optional `graceSeconds` (`0` to `2592000`, i.e., 30 days),
+    `honorOperatorState` (boolean, factory default `true`), and `backupOffline`
+    (allowed only on `state.offline` or `*`: `enabled`, `postGraceSeconds` `0`
+    to `2592000`, and `maxDeferralSeconds` `1` to `2592000` when `enabled` is
+    `true`).
+  - Precedence resolves from `defaults` → `resourceTypes` → `resources`, with an
+    exact signal overriding `*` at each level (falling back to legacy per-metric
+    time thresholds for `metric.*` grace when no explicit intent rule sets it).
+  - `PUT` requires matching the server's current `revision` (returning `409` on
+    a stale revision), increments `revision` on save, rejects bodies over 1 MiB
+    or unknown JSON fields (`400`), and rolls back the in-memory policy if
+    persistence fails (`500`).
+- **Preview (`POST /api/alerts/intent-policies/preview`):**
+  - Evaluates the **saved** policy without mutating live alert state (unsaved
+    edits in **Alerts → Thresholds** are not reflected until saved) and rejects
+    bodies over 64 KiB or unknown JSON fields (`400`).
+  - Request body: required `resourceId`, `resourceType`, `signal`, and
+    `conditionActive` (boolean), plus optional `firstMatchedAt`, `backupActive`,
+    and `backupObservedAt`.
+  - Response body: `status` (`clear`, `expected_transient`, `pending_grace`, or
+    `would_activate`), `reason` (such as `condition_clear`,
+    `operator_maintenance`, `operator_retired`, `operator_muted`,
+    `operator_expected_offline`, `backup_active`, `backup_grace_cap_exceeded`,
+    `grace_period`, or `eligible`), `effective` (`graceSeconds`,
+    `honorOperatorState`, `backupOffline`, `sources`, `explicit`), optional
+    timing fields (`firstMatchedAt`, `eligibleAt`, `hardCapAt`,
+    `remainingSeconds`), active `contexts` (`operator_state`, `backup`), and
+    `warnings` (for example, `incident.availability` warns that availability
+    probe failure thresholds are evaluated before alert grace).
+
 ---
 
 ## 🛡️ Security
@@ -1419,6 +1712,12 @@ Returns authentication status and posture in three tiered `detailLevel` views:
 - `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, and `presentationPolicy`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
 - `authenticated` (signed-in non-admin or token without admin and `settings:read`): adds `currentUsername`, proxy and SSO session fields, `tokenScopes`, `sessionCapabilities`, and `settingsCapabilities`, while omitting deployment and security posture flags.
 - `privileged` (admin with `settings:read`): adds security posture flags (`apiTokenConfigured`, `apiTokenHint`, `exportProtected`, `unprotectedExportAllowed`, `configuredButPendingRestart`, `hasAuditLogging`, `credentialsEncrypted`, `hasHTTPS`, `clientIP`, `isPrivateNetwork`, `isTrustedNetwork`, `publicAccess`, `authUsername`, `authLastModified`, and `agentUrl`).
+
+`settingsCapabilities` mirrors the backend route guards so UI and API clients can discover what the active session or token is allowed to reach without probing protected routes:
+- **Org-bound settings (`infrastructureRead`, `availabilityRead`, `reportingRead`):** true for an instance administrator (or API token) with `settings:read`, or for an organization owner/admin in an org-scoped session (`reportingRead` also requires `read` on `nodes`).
+- **Instance administration (`diagnosticsRead`, `systemLogsRead`, `systemSettingsRead`, `pulseIntelligenceRead`, `discoveryRead`, `billingAdmin`):** restricted to instance administrators with the matching token scopes (`settings:read` for read surfaces, `read` on `settings` for `pulseIntelligenceRead`, `settings:read` + `settings:write` for `discoveryRead` on `GET`/`POST /api/discover`, and an instance-admin session or proxy admin for `billingAdmin`).
+- **Alert-policy writes (`alertPolicyWrite`):** mirrors `requireAlertPolicyManager` + `monitoring:write` on `PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`, `PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and `DELETE /api/alerts/history`. It admits instance administrators, organization owners/admins, browser/proxy users with an explicit RBAC `write` grant on `alerts` (such as the built-in `operator` role), and API tokens with `monitoring:write` (separately from `/api/notifications/*`).
+- **Delegated operational actions (`patrolRun`, `actionApprove`):** `patrolRun` mirrors instance-admin + `ai:execute` on `POST /api/ai/patrol/run` (rejecting org-bound tokens). `actionApprove` mirrors `actions:approve` / RBAC `approve` on `actions` for `/api/ai/approvals` and `/api/actions/pending`.
 
 ### Change Password
 `POST /api/security/change-password`
@@ -1482,6 +1781,14 @@ API-token callers must hold every scope on the target token.
 
 ### Revoke Token
 `DELETE /api/security/tokens/<id>`
+
+Revokes an API token immediately. When a commands-enabled agent reinstall is
+refused because an older unexpired token is still bound to the same agent ID
+under exclusive ownership, the server warning logs `bound_by_token_ids` and
+`bound_by_token_names` (never raw secrets). Revoke the superseded token with
+`DELETE /api/security/tokens/<id>` (or in **Settings → Security → API Access**)
+instead of reinstalling again so the running agent is admitted on its next
+reconnect.
 
 ### Validate API Token (admin session or `settings:write` token)
 `POST /api/security/validate-token`
@@ -1657,15 +1964,39 @@ Applies auth changes by restarting the service on systemd deployments (non-syste
 
 ### Get Settings
 `GET /api/system/settings` (instance admin, `settings:read`)
-Retrieve current system settings.
+Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`:
+- `supported` (boolean) and `previewSupported` (boolean): whether this installation can perform unattended host updates on `stable` and `rc` (Preview) channels.
+- `mechanism`: `"systemd_timer"` on Community systemd/Proxmox VE installs or `"in_app"` on compiled Pulse Pro systemd/Proxmox VE installs. It is also present when `supported` is `false` for `"binary_not_writable"`, `"pro_not_activated"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`, and omitted for `"env_disabled"`, `"source_build"`, `"docker"`, and `"unsupported_deployment"`.
+- `reason` (when `supported` is `false`): `"env_disabled"` (`PULSE_DISABLE_AUTO_UPDATE`), `"source_build"`, `"docker"`, `"pro_not_activated"`, `"binary_not_writable"`, `"unsupported_deployment"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`.
+- `previewReason` (when `supported` is `true` and `previewSupported` is `false`): `"helper_outdated"` (the installed `pulse-auto-update.sh` helper lacks `PULSE_AUTO_UPDATE_CHANNELS="stable rc"`).
+
+Auto-update consent fields returned on `GET` (the two consent fields are omitted when `false`) and accepted on `POST` are normalized on read and write so dormant configurations never self-activate:
+- `autoUpdateEnabled` (boolean): effective unattended-update state. Forced `false` whenever `PULSE_DISABLE_AUTO_UPDATE` is set (`1`, `true`, or `yes`).
+- `autoUpdatePreviewConsent` (boolean): `true` only when `updateChannel` is `"rc"`, `autoUpdateEnabled` is `true`, and Preview opt-in was explicitly supplied (also forced `false` on Pulse Pro unless `autoUpdateProConsent` is `true`).
+- `autoUpdateProConsent` (boolean): `true` only on compiled Pulse Pro builds when `autoUpdateEnabled` is `true`, explicit Pro opt-in was supplied, and `PULSE_DISABLE_AUTO_UPDATE` is not set.
 
 ### Update Settings
 `POST /api/system/settings/update` (instance admin, `settings:write`)
-Update system settings. Requires instance admin + `settings:write`.
+Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
+- Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
+  - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
+  - `telemetryEnabled` when `PULSE_TELEMETRY` locks it.
+  - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
+- Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
+- Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
 ### Legacy System Settings (Read Only)
 `GET /api/config/system` (instance admin, `settings:read`)
 Legacy system settings endpoint (read-only, `GET` only).
+
+### Runtime Display Defaults
+`GET /api/runtime/display` (authenticated, `monitoring:read`)
+
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval` in seconds) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+
+### Telemetry Preview & Install ID Reset
+- `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).
+- `POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`): rotates the local telemetry install ID immediately and returns the refreshed `{ "enabled": <bool>, "payload": <heartbeat> }` preview (`503` `telemetry_unavailable` when telemetry reset is unavailable, `500` `telemetry_reset_failed` on error, `405` `method_not_allowed` for non-POST).
 
 ### Toggle Mock Mode
 - `GET /api/system/mock-mode` (instance admin, `settings:read`)
@@ -1687,8 +2018,8 @@ Tests SSH connectivity for temperature collection. Requires admin + `settings:wr
 
 Returns a read-only snapshot of scheduled polling for the active workspace,
 including queue backlog, circuit breakers, dead-letter tasks and per-connection
-poll outcomes. Requires authentication (a signed-in browser session or an API
-token). No specific scope is enforced. For automated requests, send the token
+poll outcomes. Requires a signed-in browser session or an API token with
+`monitoring:read`. Other tokens receive HTTP `403`. For automated requests, send the token
 from a private header file as in [Authentication](#-authentication), never in a
 command line or URL, and keep the saved JSON private because it contains
 infrastructure names, addresses and error messages.
@@ -1731,9 +2062,13 @@ poll interval:
   breakers outside the default `closed`/zero-failure state.
 - **`instances[].deadLetter` and `deadLetter`**: `deadLetter.count` and up to
   25 `tasks` summarise terminal poll entries. Each instance entry exposes
-  `present`, `reason` and `nextRetry`. `nextRetry` does not schedule a poll. A
-  later successful scheduled poll clears the dead-letter entry on current
-  builds, though older builds may retain it after recovery.
+  `present`, `reason`, `firstAttempt`, `lastAttempt`, `retryCount` and
+  `nextRetry`. `nextRetry` does not schedule a poll. Compare `lastAttempt` and
+  `retryCount` across two snapshots so a retained parked entry is not mistaken
+  for a new terminal failure. A later successful scheduled poll clears the
+  dead-letter entry on current builds, though older builds may retain it after
+  recovery. A partial read can clear that entry while still leaving
+  `pollStatus.lastError` with category `partial`.
 - **`staleness`**: Per-connection freshness entries (`instance`, `type`,
   `score`, `lastSuccess`, and optional `lastError`) computed locally inside
   this monitor. Each `score` ages from `0` right after a successful poll up to
@@ -1749,17 +2084,107 @@ arrived, that WebSocket state reached the browser or that alert rules ran. When
 Prometheus scraping is enabled, check `pulse_scheduler_poll_planning_age_seconds`
 for unfinished planning passes, `pulse_scheduler_poll_post_plan_age_seconds`
 across fresh scrapes for cycles still held in post-planning work after planning
-returns to zero, and `pulse_scheduler_claimed_poll_overdue_seconds`
+returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
+`pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
+`availability_planning`) to separate occupied ordinary poll cycle slots from a
+detached Availability plan, `pulse_scheduler_availability_roster_reads_total`
+(`result="error"`, `"empty"`, or `"targets"`, process-wide with no workspace or
+target labels) when local Availability readings stop and the phase gauge
+returns to zero (rising `error` means Pulse could not read the saved
+Availability catalog during planning, `empty` means no enabled local checks
+including agent-only setups, `targets` means at least one enabled local check
+was found, and a read does not prove a task was queued or a check ran),
+`pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
-occupied in panic recovery logging after releasing its queue claim) for held
-workers. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
+occupied in panic recovery logging after releasing its queue claim) and
+`pulse_scheduler_claimed_poll_count` (`stage` × `budget="within"` /
+`budget="overdue"`) for held workers and worker-slot occupancy,
+`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls
+visible until scheduler accounting, freshness accounting, and PBS publication
+return rather than reporting a contended finalizer idle, and counting non-empty
+executing sequential `truenas` and `vmware` platform passes from admission
+through inventory publication, including TrueNAS recovery ingestion and
+org-level cache rebuild, without subtracting canceled work until it returns),
+`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
+Docker, or Kubernetes agent report applies,
+`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
+connection-alert checks,
+`pulse_monitor_connection_alert_observations_total` (`instance_type`) for
+enabled connections whose periodic connection-alert check returned (pending,
+paused and disabled connections do not count, and a returned check does not
+show that a rule fired or a threshold was evaluated),
+`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished
+notification delivery-health checks (periodic or immediate after a queue-health
+change, measured from before monitor-lock admission so a check waiting to read
+monitor state before its cadence check also raises the age, while a check that
+skips the queue read on cadence stops being measured when it returns), and `pulse_monitor_poll_errors_total` /
+`pulse_monitor_node_poll_errors_total` (`error_type="timeout"`, covering poll
+context deadlines as well as typed socket or DNS transport timeouts even when
+wrapped as connection or API errors, versus `error_type="canceled"`) to
+separate genuine poll deadlines from explicit shutdown or replacement
+cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
+success, duration, and freshness metrics only after the matching provider's
+inventory batch reaches the org cache (dropping reads whose provider was
+replaced before publication and keeping the original read timestamp and
+duration). For vSphere, `pulse_monitor_vmware_poll_results_total`
+(`result="published"`, `"timeout"`, or `"error"`, process-wide with no
+connection or workspace labels) pairs with
+`pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
+inventory accepted into the cache (even when optional reads are missing),
+`timeout` covers poll deadlines and transport timeouts, `error` covers other
+recorded failures, manual connection tests and canceled or provider-replaced
+passes do not count, and per-vCenter freshness must still be checked per
+connection. If an ordinary poll cycle panics, it
+retains its cycle slot and both progress markers until synchronous
+panic-recovery logging returns, so excess ticks skip once both ordinary slots
+are occupied and the phase gauges stay active until recovery finishes. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
 waiting in `waiting_for_slot` without starting provider setup or changing the
 concurrency limit so another due target can proceed, preserving any explicit
 replacement's due time while an already-admitted `running` poll keeps its claim
 until it returns. Both local per-monitor workers and the process dispatcher
 also re-check claim retirement at the execution boundary before provider setup,
 so a target removed or replaced after dequeue or slot admission skips starting
-an obsolete poll while preserving any explicit replacement's own due time. Check the other paths separately with
+an obsolete poll while preserving any explicit replacement's own due time.
+
+For per-target freshness, queue pressure, circuit-breaker state, and attempt
+totals in Prometheus, check `pulse_monitor_poll_staleness_seconds`
+(`instance_type`, `instance`) and `pulse_monitor_node_poll_staleness_seconds`
+(`instance_type`, `instance`, `node`), which report seconds since the last
+successful poll (`-1` when no success has been recorded yet) alongside
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_node_poll_last_success_timestamp` at scrape time without taking
+monitor or provider locks. Check `pulse_scheduler_queued_poll_overdue_seconds`
+for the most overdue timestamped poll still waiting in running scheduler queues
+(`0` when none), paired with `pulse_scheduler_queue_depth` (`instance_type`),
+`pulse_scheduler_queue_due_soon`, and `pulse_scheduler_dead_letter_depth`
+(`instance_type`, `instance`). Circuit-breaker state is exported as
+`pulse_scheduler_breaker_state` (`instance_type`, `instance`, encoded as `0`
+closed, `1` half-open, `2` open, and `-1` unknown),
+`pulse_scheduler_breaker_failure_count`, and
+`pulse_scheduler_breaker_retry_seconds` (seconds remaining at scrape time until
+the last recorded retry deadline, or `0` when reached or unset, without
+advancing the breaker or admitting a retry). Completed poll totals are counted
+by `pulse_monitor_poll_total` (`instance_type`, `instance`, `result` =
+`success`, `partial`, or `error`) and `pulse_monitor_node_poll_total`
+(`instance_type`, `instance`, `node`, `result` = `success` or `error`). For
+Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
+(`instance_type="pbs"`), `result="partial"` counts a reachable poll that hit
+downstream read failures (for `pbs`, failures in node metrics, datastore
+discovery or status, namespace discovery, or enabled job health collection,
+whereas a readable empty datastore list, missing optional readings, or a
+cleanly reported failed job does not make a poll partial): it advances
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` without counting as `success` or
+`error` or incrementing `pulse_monitor_poll_errors_total`. Check Scheduler
+Health for a `lastError` with category `partial` alongside `lastSuccess`.
+For PBS, Settings → Infrastructure shows the connection as **Degraded** and
+names the missing reading. A clean foreground poll clears that read error.
+Count `success` and `partial` together
+when measuring reachability (for `pbs`, neither measures background backup
+snapshot scans or whether a backup job passed), and do not treat an absent
+`partial` series (including on older exporters) as recovery evidence.
+
+Check the other paths separately with
 [System Health](#system-health), [Active alerts](#active-alerts),
 [missing-data checks](FAQ.md#no-data-showing) and
 [outage detection](ALERTING.md#detect-an-outage-of-pulse-itself). Do not
@@ -1913,13 +2338,16 @@ Test/preview request contract:
 - Max request body: 32KB.
 - Unknown JSON fields are ignored. A trailing payload after the JSON object is rejected with `invalid_json`.
 - Common errors include `invalid_json`, `validation_error`, `rate_limited`. A body over the 32KB limit is silently truncated, so it fails as `invalid_json` (these endpoints do not return `body_too_large`).
+- Outbound OIDC IdP requests (discovery, JWKS, token, and userinfo) enforce a 15-second HTTP client timeout on both default and custom-CA clients.
+- Outbound SSO requests block cloud metadata and credential endpoints, and block loopback and link-local addresses by default. On self-hosted deployments where an identity provider runs on the Pulse host (for example over loopback or rootless Podman host-gateway `169.254.1.1`), set `PULSE_SSO_TRUSTED_ORIGINS` to the exact `https://` origin(s). TLS verification and same-origin redirects stay enabled, cloud metadata remains blocked, `PULSE_SSO_TRUSTED_ORIGINS` is ignored in hosted Pulse Cloud, and `NO_PROXY` should cover the provider host if an outbound proxy is configured.
 
 ---
 
 ## 💳 License (Pro / Business / Enterprise / legacy Relay & Pro+ / Cloud)
 
-### License Status (Admin)
+### License Status (Admin, `settings:read`)
 `GET /api/license/status`
+Returns the current tenant's licence state, including `in_grace_period`, `grace_period_end`, and `payment_failed` (set only when the licence server declares a failed-payment grace period, `SubStateGrace`, distinct from local grace after an expired key or grant).
 
 ### License Features (Authenticated)
 `GET /api/license/features`
@@ -1928,13 +2356,22 @@ Test/preview request contract:
 `GET /api/license/runtime-capabilities`
 Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro, Business, or Enterprise features that are unavailable in a Community binary.
 
-### Runtime Branding (Authenticated, `monitoring:read`)
-`GET /api/runtime/branding`
-Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes); returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured. Non-`GET` methods return `405` (`method_not_allowed`).
+### Runtime Branding
+- `GET /api/runtime/branding` (authenticated, `monitoring:read`): Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes). Returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured.
+- `PUT /api/runtime/branding` (organization admin, `settings:write`): Persists only the application/report branding fields (`displayName`, `logoBase64`, and `logoFormat`: `png`, `jpg`, or `gif`) without granting full instance-admin access to `/api/system/settings/update`. Requires the `white_label` entitlement (`403` `white_label_required` otherwise), enforces a 256 KiB request body limit, clears the saved brand when both `displayName` and `logoBase64` are empty, and returns the updated `{enabled, displayName, logoDataUrl}` response.
+- Methods other than `GET` and `PUT` return `405` (`method_not_allowed`).
 
 ### Entitlements and Commercial Posture (Authenticated)
-- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, and runtime identity for the current tenant.
-- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state.
+- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
+- API tokens without `settings:read` still receive the plan, capabilities, limits and trial state from `GET /api/license/entitlements`, but the licensee fields are omitted: `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end` and `payment_failed`. Browser sessions and `settings:read` tokens receive the full payload. `GET /api/license/commercial-posture` stays readable by every authenticated caller because the payment banner uses it, and it contains no licensee email.
+- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
+
+### Monitored System Ledger (Authenticated, `monitoring:read`)
+- `GET /api/license/monitored-system-ledger`: returns the canonical grouped monitored-system count ledger (`{ "systems": [...], "total": <int> }`), where each entry exposes `name`, `type`, `status` (`online`, `warning`, `offline`, `unknown`), `status_explanation`, `latest_included_signal`, `source`, and grouping `explanation` (`summary`, `reasons`, `surfaces`).
+- `POST /api/license/monitored-system-ledger/preview`: projects how adding or replacing a prospective monitored system affects the grouped count. Accepts a JSON body up to 64 KiB with required `candidate` (`source` plus at least one canonical identifier or display field) and optional `replacement`, returning `current_count`, `projected_count`, `additional_count`, `effect` (`no_change`, `attaches_existing`, `creates_new`, `creates_multiple`, `mixed_existing_and_new`, `removes_existing`, `removes_multiple`, `replaces_existing`, `replaces_multiple`, or `splits_existing`), `current_systems`, `projected_systems`, and singular `current_system` / `projected_system` when one entry matches (`400` `invalid_request` / `validation_error` on invalid input).
+- `POST /api/license/monitored-system-ledger/explain`: returns the current `ledger` together with an optional `preview` when `candidate` (and optional `replacement`) is supplied in a JSON body up to 64 KiB (an empty body returns `ledger` with `preview: null`, and supplying `replacement` without `candidate` returns `400` `validation_error`).
+- API tokens need `monitoring:read` on all three routes. Report-only agent tokens receive `403`.
+- All three routes return `503` (`monitored_system_usage_unavailable`) when monitored-system inventory is unavailable and `404` in public demo mode.
 
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
@@ -2102,7 +2539,7 @@ Returns current AI configuration (providers, models, patrol status). Requires ad
 
 ### Update AI Settings
 `PUT /api/settings/ai/update` (or `POST /api/settings/ai/update`)
-Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server.
+Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server. Non-empty `ollama_base_url`, `openai_base_url`, and `zai_base_url` overrides are normalized at save time with trailing slashes removed. A non-HTTP(S) scheme, embedded credentials, query string, or fragment returns `400` naming the field and leaves the saved value untouched, and an empty value resets the override to its default.
 
 ### List Models
 `GET /api/ai/models` (`ai:chat`)
@@ -2364,7 +2801,7 @@ Auth required: `monitoring:read`.
 
 ### Store Stats
 `GET /api/metrics-store/stats`
-Returns stats for the persistent metrics store (SQLite-backed).
+Returns status, row counts, and write-pipeline health for the persistent SQLite metrics store: `enabled`, `dbSize`, `countsAvailable`, `rawCount`, `minuteCount`, `hourlyCount`, `dailyCount`, `totalWrites`, `bufferSize`, `writeQueueDepth`, `writeQueueCapacity`, `droppedBatches`, `writeStalled`, `writeStallDurationSeconds`, `activeWritePhase`, `consecutiveWriteErrors`, `lastWriteError`, `lastFlush`, `lastRollup`, and `lastRetention`. When persistent storage is not initialized, returns `{"enabled": false, "error": "Persistent metrics store not initialized"}`.
 
 ### History
 `GET /api/metrics-store/history`
@@ -2500,6 +2937,28 @@ clients to recompute and compare.
 `PATCH /api/agents/agent/{agent_id}/config` (admin, `agent:manage`)  
 Updates server-side config for an agent (e.g., `commandsEnabled`).
 
+### Agent Enrollment and Cluster Deployment
+- `POST /api/agents/agent/enroll` (`agent:enroll` bootstrap token): exchanges a single-use, job- and target-bound bootstrap deploy token for a long-lived, host-bound runtime token (`runtimeToken`, `runtimeTokenId`, `reportInterval`). Accepts up to 1 MiB JSON (`hostname` required, and `commandsEnabled: true` adds `agent:exec` alongside `agent:report`, `agent:config:read`, `docker:report`, and `kubernetes:report`). Validates expected node binding when set and returns `409 Conflict` if the target is not `enrolling`/`installing` or the bootstrap token was already consumed.
+- `GET /api/clusters/{clusterId}/agent-deploy/candidates` (instance admin, `settings:read`): lists cluster nodes eligible for agent deployment together with connected-agent status.
+- `POST /api/clusters/{clusterId}/agent-deploy/preflights` (instance admin, `settings:write`): starts a cluster agent-deployment preflight run from `sourceAgentId` (JSON body up to 1 MiB).
+- `GET /api/agent-deploy/preflights/{preflightId}` (org admin, `settings:read`): returns the status and per-target results of a preflight run.
+- `GET /api/agent-deploy/preflights/{preflightId}/events` (org admin, `settings:read`): streams Server-Sent Events (SSE) for a preflight run. Revoking or expiring the calling token closes the stream.
+- `POST /api/clusters/{clusterId}/agent-deploy/jobs` (instance admin, `settings:write`): creates a cluster agent-deployment install job from a preflight (`sourceAgentId`, `preflightId`, `targetNodeIds`, `mode`, `maxParallel`, optional `retryPolicy`), returning `jobId`, `acceptedTargets`, `skippedTargets`, and `eventsUrl`.
+- `GET /api/agent-deploy/jobs/{jobId}` (org admin, `settings:read`): returns the status and per-target state of a deploy job.
+- `GET /api/agent-deploy/jobs/{jobId}/events` (org admin, `settings:read`): streams Server-Sent Events (SSE) for a deploy job. Revoking or expiring the calling token closes the stream.
+- `POST /api/agent-deploy/jobs/{jobId}/cancel` (org admin, `settings:write`): cancels a running deploy job.
+- `POST /api/agent-deploy/jobs/{jobId}/retry` (instance admin, `settings:write`): retries failed targets on a deploy job (an empty body retries all failed targets, or send an optional JSON body up to 1 MiB).
+
+### Collector Authority Reduction and Action-Runner Credentials
+- `POST /api/agents/collector/reduce-authority` (`agent:report` bearer token): irreversible self-service scope reduction for a bound host-agent collector token during safe-profile migration. Accepts a strict JSON body up to 16 KiB (`{ "agentId": "...", "hostname": "..." }`) matching the caller's exact organization, `bound_agent_id`, and `bound_hostname`, reduces scopes to the monitoring-collector allowlist, invalidates any active legacy exec session, and returns `204 No Content`. It can never add a scope or target another token.
+- `POST /api/agents/action-runner/credential` (instance admin, `settings:write`, `actions:execute`): operator-only route that mints a host-bound, typed `pulse-agent-runner` credential for a monitored host (`{ "agentId": "...", "hostname": "...", "name": "..." }`, strict JSON up to 16 KiB). Returns `201 Created` (`Cache-Control: no-store`) with `token`, `tokenId`, `organizationId`, `agentId`, `hostname`, `runtimeRole`, `actionCapability`, `activationPending`, and optional `activationDeadline`. A monitoring collector credential cannot mint or upgrade itself into remediation authority.
+- `PATCH /api/agents/action-runner/credential` (`agent:exec` bearer token): self-activation called by a replacement action runner after durably storing its pending credential (`{ "agentId": "...", "hostname": "..." }`, strict JSON up to 16 KiB). Promotes the pending runner session, revokes the predecessor credential, and returns `204 No Content` (`409 Conflict` if the session is unavailable or the credential hash is ambiguous).
+- `DELETE /api/agents/action-runner/credential` (`agent:exec` bearer token): self-revocation called by an action runner to revoke only its own exact tenant/host binding (`{ "agentId": "...", "hostname": "..." }`, strict JSON up to 16 KiB). Returns `204 No Content`. Browser and session authentication is rejected (`403 Forbidden`).
+- `DELETE /api/agents/action-runner/credential/activation` (`agent:exec` bearer token): rollback-safe cancellation of a still-pending replacement action-runner credential. Accepts no request body (`400 Bad Request` if any body bytes are sent), durably removes and tombstones the pending replacement, and returns `204 No Content` (`409 Conflict` once activation has already committed).
+
+### Legacy `/api/agents/host/*` Compatibility Aliases
+Pulse still serves compatibility aliases under `/api/agents/host/*` (`/api/agents/host/report`, `/api/agents/host/lookup`, `/api/agents/host/enroll`, `/api/agents/host/uninstall`, `/api/agents/host/link`, `/api/agents/host/unlink`, and `/api/agents/host/{agent_id}` for `/config`, `/allow-reenroll`, and `DELETE`) with the same authentication, scopes, and handler semantics as `/api/agents/agent/*`. New integrations should use `/api/agents/agent/*`.
+
 ### Docker / Podman Module Management (Admin)
 These routes manage Docker / Podman telemetry and container actions reported by the Docker / Podman module inside the installed `pulse-agent` binary.
 
@@ -2510,6 +2969,8 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`)
 - `POST /api/agents/docker/runtimes/{agentId}/check-updates` (`docker:manage`)
+- `POST /api/agents/docker/log-tail` (org admin, `docker:manage`): reads a bounded live container log tail (`Cache-Control: no-store`, JSON `{ "lines": [...], "truncated": false }`, with no history or persistence). Accepts up to 2 KiB JSON (`{ "hostId": "...", "containerId": "<64-char ID>" }`) and requires live logs enabled on the host with no identity conflict (`409` if unavailable, `429` if a log read is already in progress on that host or the 16 per-org / 128 global slot cap is reached, `504` after 90 seconds if the runtime does not respond, `403` if access expires while waiting).
+- `POST /api/agents/docker/log-tail/result` (`docker:report` reporting token): agent callback delivering a bounded container log tail (up to 32 KiB JSON body, returning `204 No Content`, or `404` if the waiting log read expired).
 - `POST /api/agents/docker/runtimes/{agentId}/update-all` (`docker:manage`) — retired, returns `410 Gone`; container updates run as reviewed per-container actions through `/api/actions`
 - `POST /api/agents/docker/containers/update` (`docker:manage`) — retired, returns `410 Gone`; use the `/api/actions` plan/decision/execute flow instead
 
@@ -2628,7 +3089,7 @@ Errors: `400` with `invalid_request` (malformed JSON, unknown fields, or body ov
 TrueNAS connection management endpoints for adding, testing, and removing TrueNAS SCALE/CORE instances.
 
 ### Connection Management (Admin)
-- `GET /api/truenas/connections` (admin, `settings:read`) — List configured TrueNAS connections.
+- `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum. On TrueNAS CORE over legacy REST, FreeBSD GPT partition entries (`<disk>p<n>`) are excluded from the whole-disk total and `diskTotalMissingDevices` when their parent whole disk is listed in the same reporting catalogue, while missing parent readings remain unknown and unpaired members and TrueNAS SCALE are unchanged.
 - `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
 - `POST /api/truenas/connections/{id}/test` (admin, `settings:write`) — Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
@@ -2679,6 +3140,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 - `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).
 - `GET /api/agent/ws` – Agent WebSocket used for AI command execution.
+- `GET /api/agent/proxmox-proxy/ws` – Dedicated read-only outbound WebSocket for zero-VPN Proxmox VE and PBS API proxying (`GET /api2/json/...` only, without `--enable-commands` or `agent:exec`). Authenticates via agent registration using a non-expired API token with `agent:report` scope. Multi-organization tokens are rejected and existing `bound_agent_id` bindings are enforced.
 
 ---
 

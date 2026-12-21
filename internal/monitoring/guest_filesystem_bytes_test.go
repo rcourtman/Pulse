@@ -14,6 +14,7 @@ import (
 )
 
 func TestVMFilesystemByteSummaryRejectsInvalidCounters(t *testing.T) {
+	t.Parallel()
 	for name, bad := range map[string]proxmox.VMFileSystem{
 		"overused":        {TotalBytes: 1000, UsedBytes: 1001},
 		"signed-overflow": {TotalBytes: uint64(math.MaxInt64) + 1, UsedBytes: 400},
@@ -33,6 +34,7 @@ func TestVMFilesystemByteSummaryRejectsInvalidCounters(t *testing.T) {
 }
 
 func TestVMFilesystemByteSummaryCannotOverflowSignedModel(t *testing.T) {
+	t.Parallel()
 	for name, totals := range map[string][]uint64{
 		"signed-sum":   {math.MaxInt64, 1},
 		"unsigned-sum": {math.MaxInt64, math.MaxInt64, 2},
@@ -62,6 +64,7 @@ func TestVMFilesystemByteSummaryCannotOverflowSignedModel(t *testing.T) {
 }
 
 func TestVMFilesystemInvalidWireReadingDoesNotBecomeHealthyZero(t *testing.T) {
+	t.Parallel()
 	for name, bad := range map[string]string{
 		"missing-used":       `[{"mountpoint":"/","type":"ext4","total-bytes":1000}]`,
 		"negative-used":      `[{"mountpoint":"/","type":"ext4","total-bytes":1000,"used-bytes":-1}]`,

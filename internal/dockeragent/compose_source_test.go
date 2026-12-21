@@ -7,6 +7,7 @@ import (
 )
 
 func TestComposeImageEditPreservesOtherServicesAndFormatting(t *testing.T) {
+	t.Parallel()
 	input := []byte("# production\r\nservices:\r\n  api:\r\n    image: 'registry.example:5000/app:1' # update only this\r\n  worker:\r\n    image: 'registry.example:5000/app:1'\r\n")
 	digest := "sha256:" + strings.Repeat("a", 64)
 	before, after, updated, err := composeImageEdit(input, "api", digest)
@@ -30,6 +31,7 @@ func TestComposeImageEditPreservesOtherServicesAndFormatting(t *testing.T) {
 }
 
 func TestComposeImageEditKeepsImplicitLatestTrackable(t *testing.T) {
+	t.Parallel()
 	digest := "sha256:" + strings.Repeat("d", 64)
 	_, after, _, err := composeImageEdit([]byte("services: {web: {image: 'registry.example:5000/web'}}"), "web", digest)
 	if err != nil || after != "registry.example:5000/web:latest@"+digest {

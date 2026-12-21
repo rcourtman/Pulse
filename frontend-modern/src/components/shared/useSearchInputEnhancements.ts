@@ -16,7 +16,7 @@ import {
   type SearchInputSuggestionsConfig,
 } from '@/components/shared/searchInputModel';
 
-export interface SearchTip {
+interface SearchTip {
   code: string;
   description: string;
 }

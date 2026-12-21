@@ -2,7 +2,7 @@
 
 > **This migration has been reverted as of `v6.0.0-rc.6`.** Pulse v6 ships
 > with the platform-shaped top-level navigation existing v5 operators
-> already know (Proxmox, Docker, Kubernetes, TrueNAS, vSphere, Machines,
+> already know (Map, Proxmox, Docker, Kubernetes, TrueNAS, vSphere, Machines,
 > Availability, Alerts, Patrol, Actions, and Settings). The unified
 > `/infrastructure` / `/workloads` / `/storage` / `/recovery` layout that
 > briefly shipped across `rc.1` through `rc.5` is retired. The unified

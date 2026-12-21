@@ -1306,6 +1306,7 @@
         "cmd/pulse-agent/collector_lifecycle.go",
         "cmd/pulse-agent/main.go",
         "cmd/pulse-agent/service_windows.go",
+        "cmd/pulse-gluetun-runtime/main.go",
         "frontend-modern/src/api/agentDeploy.ts",
         "frontend-modern/src/api/agentProfiles.ts",
         "frontend-modern/src/api/nodes.ts",
@@ -1378,6 +1379,8 @@
         "internal/dockeragent/container_update.go",
         "internal/dockeragent/container_update_typed.go",
         "internal/dockeragent/live_log.go",
+        "internal/dockeragent/network_group.go",
+        "internal/dockeragent/network_group_plan.go",
         "internal/dockeragent/self_update.go",
         "internal/hostmetrics/collector.go",
         "internal/kubernetesagent/agent.go",
@@ -1388,6 +1391,7 @@
         "internal/securityutil/httpurl.go",
         "pkg/agents/docker/command.go",
         "pkg/agents/docker/compose.go",
+        "pkg/agents/docker/network_group.go",
         "pkg/agents/docker/report_limits.go",
         "pkg/agents/host/report.go",
         "pkg/securityutil/httpurl.go",
@@ -1706,21 +1710,28 @@
             "label": "Docker container recreate, rollback, durable result, and live network-mode proof",
             "match_prefixes": [],
             "match_files": [
+              "cmd/pulse-gluetun-runtime/main.go",
               "internal/dockeragent/compose_deploy.go",
               "internal/dockeragent/compose_source.go",
               "internal/dockeragent/container_update.go",
               "internal/dockeragent/container_update_typed.go",
-              "pkg/agents/docker/compose.go"
+              "internal/dockeragent/network_group.go",
+              "internal/dockeragent/network_group_plan.go",
+              "pkg/agents/docker/compose.go",
+              "pkg/agents/docker/network_group.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
+              "cmd/pulse-gluetun-runtime/main_test.go",
               "internal/dockeragent/compose_deploy_test.go",
               "internal/dockeragent/compose_source_test.go",
               "internal/dockeragent/container_update_contract_test.go",
               "internal/dockeragent/container_update_integration_test.go",
               "internal/dockeragent/container_update_test.go",
               "internal/dockeragent/container_update_typed_test.go",
+              "internal/dockeragent/network_group_test.go",
+              "internal/hostagent/docker_group_test.go",
               "internal/hostagent/docker_lifecycle_test.go"
             ]
           },
@@ -2811,7 +2822,6 @@
             "exact_files": [
               "internal/alerts/alert_admission_test.go",
               "internal/alerts/alerts_test.go",
-              "internal/alerts/callback_config_coverage_test.go",
               "internal/alerts/canonical_override_migration_test.go",
               "internal/alerts/canonical_stateful_test.go",
               "internal/alerts/config/evaluation_windows_test.go",
@@ -3467,7 +3477,11 @@
             "match_prefixes": [],
             "match_files": [
               "internal/api/router.go",
-              "internal/api/router_helpers.go"
+              "internal/api/router_ai_wiring.go",
+              "internal/api/router_auth.go",
+              "internal/api/router_diagnostics.go",
+              "internal/api/router_helpers.go",
+              "internal/api/router_metrics_history.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
@@ -6118,8 +6132,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx",
-              "frontend-modern/src/components/Settings/__tests__/settingsHeaderMeta.branchcov0713.test.ts"
+              "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx"
             ]
           },
           {
@@ -6560,9 +6573,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts",
               "frontend-modern/src/components/shared/SharedPrimitives.guardrails.test.ts",
-              "frontend-modern/src/components/Workloads/__tests__/nodeDrawerModel.branchcov0713.test.ts",
               "frontend-modern/src/features/docker/__tests__/dockerHostDrawerModel.test.ts",
               "frontend-modern/src/utils/__tests__/staleAgentMemory.test.ts"
             ]
@@ -6595,6 +6606,7 @@
               "frontend-modern/src/components/shared/__tests__/SearchField.test.tsx",
               "frontend-modern/src/components/shared/__tests__/SearchInput.test.tsx",
               "frontend-modern/src/components/shared/__tests__/TagBadges.test.tsx",
+              "frontend-modern/src/components/shared/__tests__/Tooltip.test.tsx",
               "frontend-modern/src/components/shared/__tests__/UpgradeLink.test.tsx",
               "frontend-modern/src/components/shared/__tests__/WebInterfaceUrlField.test.tsx",
               "frontend-modern/src/components/shared/AnimatedNumber.test.tsx",
@@ -7016,8 +7028,7 @@
               "internal/dockeragent/blockio_presence_test.go",
               "internal/dockeragent/collect_tmpfs_live_test.go",
               "internal/dockeragent/collect_tmpfs_test.go",
-              "internal/dockeragent/container_filesystems_test.go",
-              "internal/dockeragent/swarm_coverage_test.go"
+              "internal/dockeragent/container_filesystems_test.go"
             ]
           },
           {
@@ -7031,7 +7042,6 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "internal/dockeragent/swarm_coverage_test.go",
               "internal/dockeragent/swarm_test.go"
             ]
           },
@@ -7071,7 +7081,6 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "internal/dockeragent/swarm_coverage_test.go",
               "internal/models/converters_additional_test.go",
               "internal/models/deepcopy_test.go",
               "internal/models/host_transient_expiry_test.go",
@@ -7294,8 +7303,7 @@
               "internal/api/agent_fleet_doctor_test.go",
               "internal/api/connections_aggregator_test.go",
               "internal/fleethealth/agent_test.go",
-              "internal/monitoring/agent_fleet_doctor_test.go",
-              "internal/monitoring/monitoring_fleet_doctor_helpers_branchcov0716_test.go"
+              "internal/monitoring/agent_fleet_doctor_test.go"
             ]
           },
           {
@@ -7731,7 +7739,6 @@
         "frontend-modern/src/stores/patrolAttention.ts",
         "frontend-modern/src/types/aiIntelligence.ts",
         "frontend-modern/src/utils/aiFindingPresentation.ts",
-        "frontend-modern/src/utils/aiPatrolSchedulePresentation.ts",
         "frontend-modern/src/utils/approvalRiskPresentation.ts",
         "frontend-modern/src/utils/approvalState.ts",
         "frontend-modern/src/utils/findingAlertIdentity.ts",
@@ -7809,13 +7816,12 @@
             "label": "patrol header presentation helper proof",
             "match_prefixes": [],
             "match_files": [
-              "frontend-modern/src/utils/aiPatrolSchedulePresentation.ts",
               "frontend-modern/src/utils/patrolRuntimePresentation.ts"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/utils/__tests__/aiPatrolSchedulePresentation.test.ts"
+              "frontend-modern/src/utils/__tests__/patrolRuntimePresentation.test.ts"
             ]
           },
           {
@@ -8174,7 +8180,6 @@
               "frontend-modern/src/components/Workloads/__tests__/useWorkloadTableMetricHistory.test.tsx",
               "frontend-modern/src/components/Workloads/__tests__/useWorkloadViewportSync.test.tsx",
               "frontend-modern/src/components/Workloads/__tests__/workloadFilterConfigModel.test.ts",
-              "frontend-modern/src/components/Workloads/__tests__/workloadInventorySourceIssues.branchcov2.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadInventorySourceIssues.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadMetricHistoryModel.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadRouteModel.test.ts",
@@ -8429,6 +8434,7 @@
         "pkg/auth/rbac_manager.go",
         "pkg/auth/sqlite_manager.go",
         "pkg/extensions/audit_admin.go",
+        "pkg/securityutil/local_address_origins.go",
         "pkg/securityutil/outbound_http.go",
         "pkg/securityutil/pinned_dial.go",
         "pkg/server/server.go",
@@ -8450,6 +8456,7 @@
             "label": "restricted outbound policy and pinned connection proof",
             "match_prefixes": [],
             "match_files": [
+              "pkg/securityutil/local_address_origins.go",
               "pkg/securityutil/outbound_http.go",
               "pkg/securityutil/pinned_dial.go"
             ],
@@ -8457,6 +8464,7 @@
             "test_prefixes": [],
             "exact_files": [
               "internal/notifications/pinned_connectivity_linux_test.go",
+              "pkg/securityutil/local_address_origins_test.go",
               "pkg/securityutil/outbound_http_test.go",
               "pkg/securityutil/pinned_dial_test.go"
             ]
@@ -8808,8 +8816,6 @@
         "frontend-modern/src/types/recovery.ts",
         "frontend-modern/src/utils/recoveryDatePresentation.ts",
         "frontend-modern/src/utils/recoveryOutcomePresentation.ts",
-        "frontend-modern/src/utils/recoveryTimelineChartPresentation.ts",
-        "frontend-modern/src/utils/recoveryTimelinePresentation.ts",
         "internal/api/configapi/setup_script_render.go",
         "internal/proxmoxidentity/backup_identity.go"
       ],
@@ -8852,9 +8858,7 @@
               "frontend-modern/src/hooks/useRecoveryPoints.ts",
               "frontend-modern/src/types/recovery.ts",
               "frontend-modern/src/utils/recoveryDatePresentation.ts",
-              "frontend-modern/src/utils/recoveryOutcomePresentation.ts",
-              "frontend-modern/src/utils/recoveryTimelineChartPresentation.ts",
-              "frontend-modern/src/utils/recoveryTimelinePresentation.ts"
+              "frontend-modern/src/utils/recoveryOutcomePresentation.ts"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
@@ -8914,7 +8918,6 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupRecoveryModel.branchcov.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupRecoveryModel.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupSourcePresentation.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/ProxmoxBackupsTable.test.tsx",
@@ -9575,7 +9578,6 @@
               "internal/unifiedresources/pbs_rollups.go",
               "internal/unifiedresources/registry.go",
               "internal/unifiedresources/resolve.go",
-              "internal/unifiedresources/resolved_host_set.go",
               "internal/unifiedresources/snapshot_source_filter.go",
               "internal/unifiedresources/store.go"
             ],
@@ -9592,7 +9594,6 @@
               "internal/unifiedresources/registry_merge_policy_test.go",
               "internal/unifiedresources/registry_test.go",
               "internal/unifiedresources/resolve_test.go",
-              "internal/unifiedresources/resolved_host_set_test.go",
               "internal/unifiedresources/resource_operator_state_policy_test.go",
               "internal/unifiedresources/snapshot_source_filter_test.go",
               "internal/unifiedresources/store_history_index_test.go",
@@ -9639,6 +9640,84 @@
             ]
           },
           {
+            "id": "software-updates-local-catalogue",
+            "label": "signed local advisory catalogue verification and expiry",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/replay/catalogue.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_command.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_review.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_store.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/catalogue_review_test.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_store_test.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-kernels",
+            "label": "offline kernel advisory evidence",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/kernel.go",
+              "internal/unifiedresources/softwareupdates/kernel_data.go",
+              "internal/unifiedresources/softwareupdates/kernel_evidence.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/kernel_evidence_test.go",
+              "internal/unifiedresources/softwareupdates/kernel_lts_test.go",
+              "internal/unifiedresources/softwareupdates/kernel_test.go",
+              "internal/unifiedresources/softwareupdates/kernel_transitions_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-classification",
+            "label": "offline advisory classification proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/classify.go",
+              "internal/unifiedresources/softwareupdates/package_review.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/classify_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-replay",
+            "label": "offline advisory replay proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/replay/main.go",
+              "internal/unifiedresources/softwareupdates/replay/review.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/replay_test.go",
+              "internal/unifiedresources/softwareupdates/replay/review_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-snapshot",
+            "label": "offline advisory snapshot proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/replay/snapshot.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/snapshot_test.go"
+            ]
+          },
+          {
             "id": "unified-resource-runtime-support",
             "label": "unified resource runtime support proof",
             "match_prefixes": [
@@ -9665,7 +9744,6 @@
               "internal/unifiedresources/registry_merge_policy_test.go",
               "internal/unifiedresources/registry_test.go",
               "internal/unifiedresources/resolve_test.go",
-              "internal/unifiedresources/resolved_host_set_test.go",
               "internal/unifiedresources/resource_operator_state_policy_test.go",
               "internal/unifiedresources/snapshot_source_filter_test.go",
               "internal/unifiedresources/store_history_index_test.go",

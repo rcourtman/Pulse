@@ -10,6 +10,7 @@ import "testing"
 // path: on a 64-bit test host the conversion is lossless and the end-to-end
 // case cannot distinguish the fixed code from the broken code.
 func TestValidSMARTTemperature64RejectsValuesThatTruncateIntoRange(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		value int64

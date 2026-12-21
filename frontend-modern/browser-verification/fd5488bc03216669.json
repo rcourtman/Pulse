@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "f3644ed7d990c273af75a4c60c7f555a6c56dbbf",
+  "verified_at": "2026-12-15T20:25:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "4eeb7a9decfbf07dc02157b42bd7423ced3b30ddee81eb85f5ec326e48a352fc",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "54807bc46db9bc489093e2916f75bfc9c83bd78c414c35020195f9b8c961b818",
+    "frontend-modern/src/features/alerts/helpers.ts": "561d7bd73836c8ea1773ffd2c2634d3024408f63c2a714b6d00cb675b7ec4906",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts": "4f5a123b1fac418edf1d8f7ef00b4c35c43ef8a1c4a6f4cdcb2c5b95c602352e"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/notifications#external-watchdog"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired before (f3644ed7d9) and after captures on /alerts/overview at desktop light (1440x900) and phone dark (390x844): Pulse system and availability alerts replace raw internal Deadman/External Probe labels with Watchdog Delivery, Monitoring Interruption, Availability Check, and Monitoring stalled, and render direct recovery links (Review delivery activity, Open external watchdog, check monitoring recovery steps, Open Proxmox Backups, Check metrics storage health).",
+    "Multi-platform active alert resource links on /alerts/overview route PBS (/proxmox/backups), PMG (/proxmox/mail), Proxmox physical disks (/proxmox/storage?tab=disks), agent-disk without platformType (/standalone/machines), TrueNAS pools (/truenas/storage), and Kubernetes Pods (/kubernetes/workloads) to their owning views instead of generic overview pages.",
+    "Paired before and after captures on /alerts/history at desktop light and phone dark confirm plain-language Watchdog Delivery, Monitoring Interruption, Watchdog State, Monitoring stalled, and Availability Check labels across desktop and mobile layouts with 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Served unmodified main (f3644ed7d9) and after-change production Vite bundles over localhost HTTP with fixed UTC Date header (2026-12-15T20:00:00Z) via pulse-worker-browser (Chromium) with 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 4 viewport/route scenarios.",
+    "Clicked Open external watchdog on the Watchdog Delivery system alert card on /alerts/overview and verified SPA navigation to /alerts/notifications#external-watchdog landing on the #external-watchdog External watchdog section.",
+    "Directly pixel-reviewed all 4 before/after PNG capture pairs with read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

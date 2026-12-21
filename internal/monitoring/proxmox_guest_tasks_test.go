@@ -25,6 +25,7 @@ func (c *guestTaskPVEClient) GetGuestTasks(_ context.Context, node string, vmid 
 }
 
 func TestReadProxmoxGuestTasksKeepsWhetherTheReadWasWhole(t *testing.T) {
+	t.Parallel()
 	since, until := time.Unix(1700000000, 0).UTC(), time.Unix(1700000600, 0).UTC()
 	client := &guestTaskPVEClient{
 		stubPVEClient: &stubPVEClient{},
@@ -67,6 +68,7 @@ func TestReadProxmoxGuestTasksKeepsWhetherTheReadWasWhole(t *testing.T) {
 }
 
 func TestReadProxmoxGuestTasksWithoutAConnectionIsNotAnEmptyLog(t *testing.T) {
+	t.Parallel()
 	since, until := time.Unix(1700000000, 0), time.Unix(1700000600, 0)
 	var absent *Monitor
 	monitors := map[string]*Monitor{

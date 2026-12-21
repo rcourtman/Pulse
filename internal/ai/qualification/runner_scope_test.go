@@ -6,6 +6,8 @@ import (
 )
 
 func TestPatrolScopeResourceIDsKeepsOracleResourcesOutsideTriggerAnchor(t *testing.T) {
+	t.Parallel()
+
 	collected := map[string]Resource{
 		"client":     {ID: "app-container:client"},
 		"dependency": {ID: "app-container:dependency"},

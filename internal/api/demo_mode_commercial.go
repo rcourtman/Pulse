@@ -49,6 +49,16 @@ var publicDemoCommercialPolicies = []publicDemoCommercialRoutePolicy{
 		matches:  exactDemoCommercialPath("/api/license/clear"),
 	},
 	{
+		route:    "POST /api/license/trials/companion/request",
+		exposure: publicDemoCommercialExposureHidden,
+		matches:  exactDemoCommercialMethodPath(http.MethodPost, "/api/license/trials/companion/request"),
+	},
+	{
+		route:    "POST /api/license/trials/companion/confirm",
+		exposure: publicDemoCommercialExposureHidden,
+		matches:  exactDemoCommercialMethodPath(http.MethodPost, "/api/license/trials/companion/confirm"),
+	},
+	{
 		route:    "GET /api/license/entitlements",
 		exposure: publicDemoCommercialExposureHidden,
 		matches:  exactDemoCommercialMethodPath(http.MethodGet, "/api/license/entitlements"),

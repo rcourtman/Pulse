@@ -996,6 +996,7 @@ func TestTrackUserSession(t *testing.T) {
 }
 
 func TestGetSessionUsername(t *testing.T) {
+	InitSessionStore(t.TempDir())
 	resetSessionTracking()
 
 	t.Run("returns empty for unknown session", func(t *testing.T) {
@@ -1068,7 +1069,6 @@ func TestClearCSRFCookie(t *testing.T) {
 
 func TestIssueNewCSRFCookie(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 
 	t.Run("nil writer returns empty string", func(t *testing.T) {
 		req := httptest.NewRequest("POST", "/api/test", nil)
@@ -1640,6 +1640,7 @@ func initCSRFStoreForSecurityTest(t *testing.T) {
 	defaultDataPath := os.Getenv("PULSE_DATA_DIR")
 	resetCSRFStoreForTests()
 	InitCSRFStore(t.TempDir())
+	InitSessionStore(t.TempDir())
 	t.Cleanup(func() {
 		resetCSRFStoreForTests()
 		InitCSRFStore(defaultDataPath)
@@ -1744,7 +1745,6 @@ func TestCheckCSRF_NoSessionCookie(t *testing.T) {
 
 func TestCheckCSRF_MissingCSRFToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 	sessionID := "test-session-id-1234567890"
 	GetSessionStore().CreateSession(sessionID, time.Hour, "test-agent", "127.0.0.1", "admin")
 	w := httptest.NewRecorder()
@@ -1770,7 +1770,6 @@ func TestCheckCSRF_MissingCSRFToken(t *testing.T) {
 
 func TestCheckCSRF_InvalidCSRFToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 	sessionID := "test-session-id-1234567890"
 	GetSessionStore().CreateSession(sessionID, time.Hour, "test-agent", "127.0.0.1", "admin")
 	w := httptest.NewRecorder()
@@ -1798,7 +1797,6 @@ func TestCheckCSRF_InvalidCSRFToken(t *testing.T) {
 // value is client-supplied, and every issued token is tracked and persisted.
 func TestCheckCSRF_UnknownSessionDoesNotIssueToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 
 	for _, csrfToken := range []string{"", "invalid-csrf-token"} {
 		w := httptest.NewRecorder()

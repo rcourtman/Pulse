@@ -349,6 +349,323 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, retry_section)
 
+    def test_webhook_retry_help_matches_local_email_rate_limit_window_reset(self):
+        email_src = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
+        for marker in (
+            "reset := e.rateLimit.lastSent.Add(time.Minute)",
+            "wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)",
+            "FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, email_src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        retry_section = " ".join(
+            raw_guide.split("**Retries and retained failures.**", 1)[1]
+            .split("**Correlation header.**", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Email/SMTP destinations that hit their configured local per-minute rate limit also stop immediately in the transport layer with `rate_limited`",
+            "hand the queue the one-minute window reset (rounded up to a whole second) as the retry delay",
+            "so bursts wait for the window to reopen instead of burning retry attempts in the same minute.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, retry_section)
+
+    def test_troubleshooting_aligns_with_alert_triage_truenas_banners_and_map_expiry(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for expected in (
+            "On the [Map](MAP.md#read-the-map), healthy green dots switch to **not reporting** after two minutes without a new sample",
+            "plain-language suppression and held-notification reasons (also shown in **Alerts → Overview**)",
+            "one-click **Open** jump button to the affected tab and card",
+            "Thresholds and schedule were saved, but notification destinations failed to save",
+            "carry a **Not retried** tag next to their count in **Failure causes (last 7 days)**",
+            "**Cause (recent list)** filter chips",
+            "ALERTING.md#read-delivery-health-and-status-banners",
+            "Some TrueNAS ... collections failed.",
+            "Some TrueNAS ... readings are stale.",
+            "`Last TrueNAS reading: ...`",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, prose)
+
+    def test_troubleshooting_aligns_with_alerts_scope_and_queue_admin_gating(self):
+        caps_ts = (ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts").read_text(encoding="utf-8")
+        alerts_tsx = (ROOT / "frontend-modern/src/pages/Alerts.tsx").read_text(encoding="utf-8")
+        overview_tsx = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(encoding="utf-8")
+        health_card_tsx = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx").read_text(encoding="utf-8")
+        presentation_ts = (ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts").read_text(encoding="utf-8")
+
+        for source_name, content, marker in (
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanAccessAlertConfiguration()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanReadNotificationHealth()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanManageNotificationQueue()"),
+            ("Alerts.tsx", alerts_tsx, "canAccessAlertConfiguration"),
+            ("OverviewTab.tsx", overview_tsx, "sessionCanReadNotificationHealth"),
+            ("AlertDeliveryHealthCard.tsx", health_card_tsx, "sessionCanManageNotificationQueue"),
+            ("alertDestinationsPresentation.ts", presentation_ts, "administrator with notification settings access"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for expected in (
+            "The **Notifications** tab and destination links (**Review delivery activity**, **Set up where alerts go**, **Manage destinations**) require an organization-manager or instance-administrator browser session",
+            "The **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and **Clear All History** follow alert-policy write authority (`settingsCapabilities.alertPolicyWrite`",
+            "Non-admin RBAC alert operators save threshold and schedule edits via `PUT /api/alerts/config` without accessing `/api/notifications/*`, while existing escalation targets are preserved on **Schedule**",
+            "Viewers without notification-health access skip `GET /api/notifications/health` checks so they do not see a false `Notification delivery status is unavailable` banner",
+            "Because the persistent notification queue is instance-shared, **Retry retained deliveries** and **Dismiss retained failures** require an instance-administrator session (or an API token with `settings:write` or `*`) and are hidden in read-only sessions",
+            "Organization-scoped managers can still inspect delivery health and **Recent delivery activity**",
+            "asking an administrator with notification settings access to review delivery activity",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, prose)
+
+    def test_webhook_docs_document_discord_embed_limits_and_grouped_truncation(self):
+        budget_src = (ROOT / "internal/notifications/discord_payload_budget.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("discordContentLimit          = 2000", budget_src),
+            ("discordEmbedsLimit           = 10", budget_src),
+            ("discordEmbedTitleLimit       = 256", budget_src),
+            ("discordEmbedDescriptionLimit = 4096", budget_src),
+            ("discordEmbedFieldsLimit      = 25", budget_src),
+            ("discordFieldNameLimit        = 256", budget_src),
+            ("discordFieldValueLimit       = 1024", budget_src),
+            ("discordFooterTextLimit       = 2048", budget_src),
+            ("discordAuthorNameLimit       = 256", budget_src),
+            ("discordMessageEmbedTextLimit = 6000", budget_src),
+            ('case "discord":', delivery_src),
+            ("return fitDiscordPayload(jsonData), nil", delivery_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        discord_section = " ".join(
+            raw_guide.split("### Discord embed limits and long messages", 1)[1]
+            .split("### Pushover payload limits and emergency priority", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On releases through `v6.11.0`, Pulse's own system alerts",
+            "Starting in `v6.12.0`, every **Discord** webhook send",
+            "Embed fields whose name or value is empty or whitespace are dropped",
+            "`content` 2,000, `title` 256, `description` 4,096, field `name` 256, field `value` 1,024, `footer` 2,048, and `author` 256 characters",
+            "at most 10 embeds and 25 fields per embed, and combined embed text stays within 6,000 characters",
+            "… and K more not shown",
+            "oversized Discord groups are not split into multiple queued messages",
+            "These protections apply only when the webhook service is set to **Discord**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, discord_section)
+
+    def test_webhook_docs_document_pushover_payload_limits_and_emergency_priority(self):
+        budget_src = (ROOT / "internal/notifications/pushover_payload_budget.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("pushoverMessageLimit          = 1024", budget_src),
+            ("pushoverTitleLimit            = 250", budget_src),
+            ("pushoverURLLimit              = 512", budget_src),
+            ("pushoverURLTitleLimit         = 100", budget_src),
+            ("pushoverEmergencyPriority     = 2", budget_src),
+            ("pushoverMinRetrySeconds       = 30", budget_src),
+            ("pushoverDefaultRetrySeconds   = 60", budget_src),
+            ("pushoverMaxExpireSeconds      = 10800", budget_src),
+            ("pushoverDefaultExpireSeconds  = 3600", budget_src),
+            ('case "pushover":', delivery_src),
+            ("return fitPushoverPayload(jsonData), nil", delivery_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        self.assertIn(
+            "[Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority)",
+            raw_guide,
+        )
+        pushover_section = " ".join(
+            raw_guide.split("### Pushover payload limits and emergency priority", 1)[1]
+            .split("## 📦 Delivery Contract", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On releases through `v6.11.0`, the built-in Pushover template sent the resource name as `device`",
+            "Starting in `v6.12.0`, every **Pushover** webhook send",
+            "`timestamp` strings (RFC3339 or numeric) are converted to Unix integers",
+            "`message` 1,024, `title` 250, and `url_title` 100 characters",
+            "A `url` longer than 512 characters is dropped together with `url_title`",
+            "Emergency `priority: 2` alerts supply or clamp integer `retry` (default 60 seconds, minimum 30 seconds) and `expire` (default 3,600 seconds, maximum 10,800 seconds)",
+            "… and K more not shown",
+            "oversized Pushover groups are not split into multiple queued messages",
+            "These protections apply only when the webhook service is set to **Pushover**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pushover_section)
+
+    def test_alerting_failure_causes_link_blank_smtp_discord_and_telegram_guidance(self):
+        alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            alerting_doc,
+            (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(encoding="utf-8"),
+        )
+        causes_section = " ".join(
+            alerting_doc.split("#### What each failure cause means", 1)[1]
+            .split("### Rehearse the saved delivery path", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "a blank **SMTP server**",
+            "Since `v6.10.0`, Pulse refuses a blank SMTP server instead of dialing loopback, so enter `127.0.0.1` or `localhost` explicitly for a local mail relay.",
+            "[Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages)",
+            "[Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority)",
+            "[Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages)",
+            "A cross-origin redirect on a webhook or Apprise HTTP endpoint (such as an `http://` URL behind a reverse proxy redirecting to `https://`, or redirecting to another host or port) also fails here immediately as a configuration problem. Update the saved destination to its final `https://` URL instead of relying on a redirect.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, causes_section)
+
+    def test_webhook_docs_document_gotify_and_same_origin_redirect_rules(self):
+        redirect_src = (ROOT / "internal/notifications/webhook_redirect.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        apprise_src = (ROOT / "internal/notifications/apprise_delivery.go").read_text(encoding="utf-8")
+        templates_src = (ROOT / "internal/notifications/webhook_templates.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ('notificationRedirectOriginMessage = "notification redirects must stay on the configured origin; use the final destination URL"', redirect_src),
+            ("FailWithClass(NotificationFailureConfiguration, errNotificationRedirectOrigin)", delivery_src),
+            ("createSecureWebhookClientWithURLDiagnostics", apprise_src),
+            ('Service:     "gotify"', templates_src),
+            ("https://{your-gotify-server}/message?token={your-app-token}", templates_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        for phrase in (
+            "**Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`).",
+            "Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts.",
+            "Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, raw_guide)
+
+    def test_slack_pagerduty_and_smtp_identity_docs_match_implementation(self):
+        slack_src = (ROOT / "internal/notifications/slack_payload_budget.go").read_text(encoding="utf-8")
+        pd_src = (ROOT / "internal/notifications/pagerduty_payload_budget.go").read_text(encoding="utf-8")
+        smtp_src = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("slackBlocksLimit           = 50", slack_src),
+            ("slackSectionTextLimit      = 3000", slack_src),
+            ("pagerDutySummaryLimit          = 1024", pd_src),
+            ("pagerDutyDedupKeyLimit         = 255", pd_src),
+            ('pagerDutyDefaultSource         = "pulse-monitoring"', pd_src),
+            ("return fitSlackPayload(jsonData), nil", delivery_src),
+            ("return fitPagerDutyPayload(jsonData), nil", delivery_src),
+            ('const fallbackSMTPDomain = "pulse.local"', smtp_src),
+            ('client.Extension("AUTH=PLAIN")', smtp_src),
+            ('client.Extension("AUTH=LOGIN")', smtp_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        for anchor in (
+            "[Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages)",
+            "[PagerDuty Events API v2 limits and deduplication](#pagerduty-events-api-v2-limits-and-deduplication)",
+        ):
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, raw_guide)
+
+        slack_section = " ".join(
+            raw_guide.split("### Slack Block Kit limits and long messages", 1)[1]
+            .split("### PagerDuty Events API v2 limits and deduplication", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0`, every **Slack** webhook send",
+            "`header` 150, `section` text 3,000, section `fields` 2,000, `context` elements 3,000, and top-level fallback `text` 40,000 characters",
+            "50 blocks, 10 section fields, and 10 context elements",
+            "… and K more not shown",
+            "These protections apply only when the webhook service is set to **Slack**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, slack_section)
+
+        pd_section = " ".join(
+            raw_guide.split("### PagerDuty Events API v2 limits and deduplication", 1)[1]
+            .split("## 📦 Delivery Contract", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0`, every **PagerDuty** webhook send",
+            "`pulse-monitoring` for `payload.source`",
+            "`dedup_key` values longer than 255 characters are deterministically shortened with a SHA-256 suffix",
+            "within 1,024 characters",
+            "These protections apply only when the webhook service is set to **PagerDuty**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pd_section)
+
+        alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(encoding="utf-8"))
+        alerting_flat = " ".join(alerting_doc.split())
+        for phrase in (
+            "Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`",
+            "Use **Critical alerts only** for an urgent channel and **Warning alerts only** (`\"warning-only\"` in the API, starting in `v6.12.0`, not in `v6.10.0` or `v6.11.0`)",
+            "collision-free FQDN `Message-ID` headers aligned with the sender domain",
+            "legacy `AUTH=PLAIN` and `AUTH=LOGIN` `EHLO` advertisements",
+            "[Slack Block Kit limits and long messages](WEBHOOKS.md#slack-block-kit-limits-and-long-messages)",
+            "[PagerDuty Events API v2 limits and deduplication](WEBHOOKS.md#pagerduty-events-api-v2-limits-and-deduplication)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, alerting_flat)
+
+    def test_recover_retained_delivery_failures_aligns_with_delivery_log_filters_and_links(self):
+        troubleshooting_mirror = ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md"
+        self.assertEqual(DOC.read_bytes(), troubleshooting_mirror.read_bytes())
+
+        delivery_log = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_tab = (
+            ROOT / "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+        ).read_text(encoding="utf-8")
+
+        for ui_token, src in (
+            ('data-testid="delivery-log-cause-guidance"', delivery_log),
+            ('data-testid="delivery-log-destination-filters"', delivery_log),
+            ("Destination:", delivery_log),
+            ("All destinations (${destinationFilterSummary().total})", delivery_log),
+            ("filterLabel: 'Removed webhook'", delivery_log),
+            ('data-testid="delivery-log-destination-state"', delivery_log),
+            ("destination().status === 'removed' ? 'Removed' : 'Disabled'", delivery_log),
+            ('data-testid="delivery-log-jump-destination"', delivery_log),
+            ("Open settings", delivery_log),
+            ("destinationsAvailable={!state.hasLoadError()}", destinations_tab),
+            ("showFailureCauseGuidance={!state.deliveryNeedsAttention()}", destinations_tab),
+            ("onJumpToDestination={jumpToDestination}", destinations_tab),
+        ):
+            with self.subTest(ui_token=ui_token):
+                self.assertIn(ui_token, src)
+
+        recovery = " ".join(section("Recover retained delivery failures", 4).split())
+        for phrase in (
+            "Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left.",
+            "When a cause is selected while the degraded-delivery banner is absent, **Recent delivery activity** shows that cause's troubleshooting guidance directly beneath the cause chips.",
+            "a **Destination:** filter bar (**All destinations** plus per-destination chips, grouping deleted webhooks under **Removed webhook**) narrows the list to one destination alongside the status and cause filters.",
+            "rows for turned-off destinations show a **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and failing or retrying rows for existing destinations include **Open settings** to jump straight to that Email, Apprise, or webhook card.",
+            "If destination settings failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open settings** links rather than mislabelling destinations or jumping to hidden editors.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, recovery)
+
 
 if __name__ == "__main__":
     unittest.main()

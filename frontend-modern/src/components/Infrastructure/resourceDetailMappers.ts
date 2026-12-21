@@ -2,6 +2,7 @@ import type {
   Disk,
   Agent,
   HostNetworkInterface,
+  HostNativeSensor,
   HostRAIDArray,
   HostSensorSummary,
   Memory,
@@ -17,6 +18,7 @@ import type { Resource, ResourceMetric, ResourceVMwareMeta } from '@/types/resou
 import { formatTemperature } from '@/utils/temperature';
 import { getPhysicalDiskTemperaturePresentation } from '@/features/storageBackups/diskTemperaturePresentation';
 import { formatBytes } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getActionableAgentIdFromResource } from '@/utils/agentResources';
 import {
   getPreferredInfrastructureDisplayName,
@@ -25,7 +27,7 @@ import {
 import { titleCaseDelimitedLabel } from '@/utils/textPresentation';
 export { getSourceTypeLabel as formatSourceType } from '@/utils/sourceTypePresentation';
 
-export type ProxmoxPlatformData = {
+type ProxmoxPlatformData = {
   nodeName?: string;
   clusterName?: string;
   vmid?: number;
@@ -141,7 +143,7 @@ export type PlatformData = {
   matches?: unknown;
 };
 
-export type DockerRuntimeCommand = {
+type DockerRuntimeCommand = {
   id?: string;
   type?: string;
   status?: string;
@@ -250,7 +252,7 @@ export const toNodeFromProxmox = (resource: Resource): Node | null => {
   const disk = buildDisk(resource.disk);
   const lastSeen = Number.isFinite(resource.lastSeen)
     ? new Date(resource.lastSeen).toISOString()
-    : new Date().toISOString();
+    : new Date(getServerNow()).toISOString();
   const linkedAgentId =
     asString((platformData as { linkedAgentId?: unknown } | undefined)?.linkedAgentId) ||
     getActionableAgentIdFromResource(resource);
@@ -413,14 +415,138 @@ const buildTypedGPUTemperatureKeys = (gpus?: HostSensorSummary['gpu']) => {
 // Matches the backend's reason for readings a host agent past its reporting
 // lease no longer collects (models.HostAgentStoppedReportingReason).
 export const HOST_AGENT_STOPPED_REPORTING_REASON = 'host agent stopped reporting';
+export const HOST_AGENT_COLLECTION_FAILED_REASON = 'host agent collection failed';
 
-export type TemperatureRowsOptions = {
+type TemperatureRowsOptions = {
   /**
    * Why the machine's own sensor readings are retained rather than current,
    * such as a host agent past its reporting lease. Disk rows keep their own
    * collection state instead.
    */
   lastKnownReason?: string;
+};
+
+export interface NativeSensorRow {
+  id: string;
+  label: string;
+  value: string;
+  valueTitle: string;
+  status: 'ok' | 'invalid';
+  unavailable?: boolean;
+}
+
+export interface NativeSensorChipGroup {
+  chip: string;
+  adapter?: string;
+  rows: NativeSensorRow[];
+}
+
+const naturalCompare = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+const collectUniqueNativeSensors = (sensors?: HostSensorSummary): HostNativeSensor[] => {
+  const seen = new Set<string>();
+  const valid: HostNativeSensor[] = [];
+  for (const sensor of sensors?.native ?? []) {
+    const id = (sensor.id || '').trim();
+    const chip = (sensor.chip || '').trim();
+    if (!id || !chip || seen.has(id)) continue;
+    seen.add(id);
+    valid.push({
+      ...sensor,
+      id,
+      chip,
+      adapter: (sensor.adapter || '').trim() || undefined,
+      channel: (sensor.channel || '').trim(),
+      label: (sensor.label || '').trim(),
+    });
+  }
+  return valid;
+};
+
+export const buildNativeSensorChipGroups = (
+  sensors?: HostSensorSummary,
+  options: TemperatureRowsOptions = {},
+): NativeSensorChipGroup[] => {
+  const entries = collectUniqueNativeSensors(sensors);
+  if (entries.length === 0) return [];
+
+  const lastKnownReason = options.lastKnownReason?.trim();
+  const byChip = new Map<string, { adapter?: string; items: HostNativeSensor[] }>();
+  for (const entry of entries) {
+    let bucket = byChip.get(entry.chip);
+    if (!bucket) {
+      bucket = { adapter: entry.adapter, items: [] };
+      byChip.set(entry.chip, bucket);
+    } else if (!bucket.adapter && entry.adapter) {
+      bucket.adapter = entry.adapter;
+    }
+    bucket.items.push(entry);
+  }
+
+  return Array.from(byChip.entries())
+    .sort(([chipA], [chipB]) => naturalCompare(chipA, chipB))
+    .map(([chip, bucket]) => {
+      const labelCounts = new Map<string, number>();
+      for (const item of bucket.items) {
+        const baseLabel = item.label || item.channel || item.id;
+        labelCounts.set(baseLabel, (labelCounts.get(baseLabel) ?? 0) + 1);
+      }
+
+      const sortedItems = [...bucket.items].sort((a, b) => {
+        const kindRankA = a.kind === 'fan' || a.unit === 'rpm' ? 1 : 0;
+        const kindRankB = b.kind === 'fan' || b.unit === 'rpm' ? 1 : 0;
+        if (kindRankA !== kindRankB) return kindRankA - kindRankB;
+        const channelOrder = naturalCompare(a.channel || a.id, b.channel || b.id);
+        return channelOrder !== 0 ? channelOrder : naturalCompare(a.id, b.id);
+      });
+
+      const rows: NativeSensorRow[] = sortedItems.map((item) => {
+        const baseLabel = item.label || item.channel || item.id;
+        const label =
+          (labelCounts.get(baseLabel) ?? 0) > 1 && item.channel
+            ? `${baseLabel} (${item.channel})`
+            : baseLabel;
+        const status: 'ok' | 'invalid' =
+          (item.status || '').trim().toLowerCase() === 'ok' ? 'ok' : 'invalid';
+        const isFan = item.kind === 'fan' || item.unit === 'rpm';
+        const hasFiniteValue = typeof item.value === 'number' && Number.isFinite(item.value);
+        const measured = hasFiniteValue
+          ? isFan
+            ? formatFanRPM(item.value as number)
+            : formatTemperature(item.value as number, { decimals: 1 })
+          : '';
+
+        if (status === 'invalid') {
+          const rawDetail = measured ? ` (${measured})` : '';
+          const value = lastKnownReason ? 'Invalid (last known)' : 'Invalid';
+          const valueTitle = lastKnownReason
+            ? `${item.id} · Invalid reading${rawDetail} · Last known reading, not current: ${lastKnownReason}`
+            : `${item.id} · Invalid reading${rawDetail}`;
+          return { id: item.id, label, value, valueTitle, status };
+        }
+
+        if (!hasFiniteValue) {
+          const value = lastKnownReason ? 'Unavailable (last known)' : 'Unavailable';
+          const valueTitle = lastKnownReason
+            ? `${item.id} · Unavailable · Last known reading, not current: ${lastKnownReason}`
+            : `${item.id} · Unavailable`;
+          return { id: item.id, label, value, valueTitle, status, unavailable: true };
+        }
+
+        const value = lastKnownReason ? `${measured} (last known)` : measured;
+        const valueTitle = lastKnownReason
+          ? `${item.id} · Last known reading, not current: ${lastKnownReason}`
+          : `${item.id} · ${measured} · OK`;
+        return { id: item.id, label, value, valueTitle, status };
+      });
+
+      return {
+        chip,
+        ...(bucket.adapter ? { adapter: bucket.adapter } : {}),
+        rows,
+      };
+    });
 };
 
 export const buildTemperatureRows = (
@@ -430,6 +556,7 @@ export const buildTemperatureRows = (
   const rows: { label: string; value: string; valueTitle?: string }[] = [];
   const thermalState = sensors?.thermalState;
   const typedGPUTemperatureKeys = buildTypedGPUTemperatureKeys(sensors?.gpu);
+  const hasNativeSensors = collectUniqueNativeSensors(sensors).length > 0;
   if (thermalState?.pressure) {
     rows.push({
       label: 'Thermal pressure',
@@ -450,25 +577,30 @@ export const buildTemperatureRows = (
     if (value) rows.push({ label: formatGPUStatsLabel(gpu.id, index), value, valueTitle: value });
   });
   for (const [name, temp] of sortedFiniteEntries(sensors?.temperatureCelsius)) {
-    if (!typedGPUTemperatureKeys.has(name)) {
-      rows.push({
-        label: formatSensorName(name),
-        value: formatTemperature(temp),
-        valueTitle: `${temp.toFixed(1)}°C`,
-      });
-    }
-  }
-  for (const [name, value] of sortedFiniteEntries(sensors?.additional)) {
+    // When sensors.native is present, it carries the full non-colliding
+    // lm-sensors temperature and fan inventory, so keep only non-lm-sensors
+    // fallback GPU readings here to avoid duplicating every sensor flat.
+    if (typedGPUTemperatureKeys.has(name)) continue;
+    if (hasNativeSensors && !name.startsWith('gpu_nvidia_')) continue;
     rows.push({
-      label: formatSensorHardwareName(name),
-      value: formatTemperature(value),
-      valueTitle: `${value.toFixed(1)}°C`,
+      label: formatSensorName(name),
+      value: formatTemperature(temp),
+      valueTitle: `${temp.toFixed(1)}°C`,
     });
   }
-  for (const [name, raw] of sortedFiniteEntries(sensors?.fanRpm)) {
-    const label = formatFanSensorLabel(name);
-    const value = formatFanRPM(raw);
-    rows.push({ label, value, valueTitle: `${label} ${value}` });
+  if (!hasNativeSensors) {
+    for (const [name, value] of sortedFiniteEntries(sensors?.additional)) {
+      rows.push({
+        label: formatSensorHardwareName(name),
+        value: formatTemperature(value),
+        valueTitle: `${value.toFixed(1)}°C`,
+      });
+    }
+    for (const [name, raw] of sortedFiniteEntries(sensors?.fanRpm)) {
+      const label = formatFanSensorLabel(name);
+      const value = formatFanRPM(raw);
+      rows.push({ label, value, valueTitle: `${label} ${value}` });
+    }
   }
 
   rows.push(...buildPowerRows(sensors?.powerWatts));
@@ -524,8 +656,12 @@ const formatCustomSensorAge = (seconds: number): string => {
   return `${Math.floor(normalized / 86400)}d ago`;
 };
 
-export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
-  (sensors?.custom ?? [])
+export const buildCustomSensorRows = (
+  sensors?: HostSensorSummary,
+  options: TemperatureRowsOptions = {},
+) => {
+  const lastKnownReason = options.lastKnownReason?.trim();
+  return (sensors?.custom ?? [])
     .filter((metric) => metric.id?.trim() && metric.name?.trim())
     .sort((a, b) =>
       [a.group, a.subgroup, a.name]
@@ -547,7 +683,11 @@ export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
       } else if (hasValue) {
         measured = formatCustomSensorValue(metric.value as number, metric.unit);
       }
-      const value = metric.stale ? `${measured} (stale)` : measured;
+      const value = metric.stale
+        ? `${measured} (stale)`
+        : lastKnownReason
+          ? `${measured} (last known)`
+          : measured;
       const details = [
         status === 'ok' ? 'OK' : titleCaseDelimitedLabel(status),
         metric.error?.trim(),
@@ -556,12 +696,16 @@ export const buildCustomSensorRows = (sensors?: HostSensorSummary) =>
         .map((part) => part?.trim())
         .filter(Boolean)
         .join(' / ');
+      const baseTitle = details.length > 0 ? `${value} · ${details.join(' · ')}` : value;
       return {
         label,
         value,
-        valueTitle: details.length > 0 ? `${value} · ${details.join(' · ')}` : value,
+        valueTitle: lastKnownReason
+          ? `${baseTitle} · Last known reading, not current: ${lastKnownReason}`
+          : baseTitle,
       };
     });
+};
 
 export const formatInteger = (value?: number): string => {
   if (value === undefined || value === null || Number.isNaN(value)) return '—';

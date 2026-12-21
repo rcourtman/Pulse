@@ -10,6 +10,7 @@ import (
 )
 
 func TestSendResolvedApprise_NoAlerts(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -20,6 +21,7 @@ func TestSendResolvedApprise_NoAlerts(t *testing.T) {
 }
 
 func TestSendResolvedApprise_DisabledConfig(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -31,6 +33,7 @@ func TestSendResolvedApprise_DisabledConfig(t *testing.T) {
 }
 
 func TestSendResolvedApprise_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -42,6 +45,7 @@ func TestSendResolvedApprise_InvalidPayload(t *testing.T) {
 }
 
 func TestSendResolvedApprise_HTTP(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -73,6 +77,7 @@ func TestSendResolvedApprise_HTTP(t *testing.T) {
 }
 
 func TestSendResolvedApprise_CLI(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 

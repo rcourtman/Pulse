@@ -292,8 +292,39 @@ Optional signed authentication requests (`signRequests`) require both an SP cert
 | **Redirect Loop** | [Check the callback address](#check-the-callback-address) before changing proxy or cookie settings. |
 | **Self-Signed Certs** | The SSO provider form in Settings has no CA Bundle field. Set `oidc.caBundle` on the provider through the SSO provider API (`/api/security/sso/providers`) to a host path readable by Pulse (e.g. `/etc/ssl/certs/oidc-ca.pem` mounted into the container). For a provider configured with the legacy `OIDC_ENABLED` environment variables, set `OIDC_CA_BUNDLE` instead (see [Configuration](CONFIGURATION.md)). |
 | **`saml_validation_failed`** | The SAML response failed signature/assertion checks, expired past the 10-minute login window, was replayed, or arrived without the browser's login cookie (including when cookies or JavaScript are blocked on the same-origin ACS repost). Start a fresh SP-initiated login from Pulse in the same browser and check the IdP signing certificate and clock skew locally. |
-| **`missing_subject`** | The SAML assertion omitted `NameID`. Configure the IdP to send a stable `NameID` subject for the user. |
+| **`missing_subject`** | The identity provider omitted a usable subject (`NameID` for SAML or `sub` for OIDC). Configure the IdP to send a stable subject for the user. |
+| **`oidc_init_failed`** | Pulse could not reach or initialize the OIDC provider from its discovery document. Check the issuer URL, TLS trust, and [Outbound network boundaries for IdP fetches](#outbound-network-boundaries-for-idp-fetches) in the server log. |
+| **`nonce_mismatch`** | The OIDC ID token nonce did not match the login attempt started by Pulse. Start a fresh sign-in from Pulse rather than replaying an old callback. |
 | **`provider_not_initialized`** | Pulse could not initialize the SAML service from its saved metadata URL/XML or SP signing credentials. Check metadata reachability, XML validity, and any SP certificate/key paths privately. |
+| **Outbound address or redirect blocked** | Server-side OIDC discovery/JWKS/token/userinfo and SAML metadata requests allow private LAN/VLAN addresses, but by default block loopback, link-local, cloud metadata, multicast, and unspecified addresses, and require redirects to stay on the same origin. A same-host provider reachable only on loopback or link-local can be allowed with `PULSE_SSO_TRUSTED_ORIGINS`. See [Outbound network boundaries for IdP fetches](#outbound-network-boundaries-for-idp-fetches). |
+| **IdP request or key-refresh timeout** | Pulse applies a 15-second per-request timeout to OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes (matching the 15-second sign-in callback deadline), on both default and custom CA bundle clients. If your identity provider's `jwks_uri` or token endpoint stalls and fails after 15 seconds, the next sign-in retries a fresh fetch automatically without restarting Pulse. |
+
+### Outbound network boundaries for IdP fetches
+
+When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads SAML IdP metadata, or runs a provider connection test, it validates both the configured URL and its resolved IP addresses:
+
+- **Allowed by default:** public and private LAN/VLAN addresses over `http://` or `https://`.
+- **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata and credential endpoints (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
+- **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
+- **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh, token exchange, and token refresh requests use a 15-second HTTP client timeout (matching the 15-second callback deadline) on both default and custom CA bundle clients. A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.
+- **30-second SAML metadata fetch timeout and 1 MiB cap:** SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.
+
+If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Where you can, reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
+
+That address only works if the provider, or the reverse proxy in front of it, is listening on it and Pulse can reach it from inside its container. With rootless Podman's default `pasta` networking, a request from the container to the host's own LAN address can be refused. A proxy started by host socket activation may not listen on a container-network address at all. Use **Test** in the provider editor to check an address before you save it.
+
+When the loopback or link-local address is the only route, name the provider's origin in the `PULSE_SSO_TRUSTED_ORIGINS` environment variable on the Pulse server and restart Pulse. For example, with `extra_hosts: ["auth.example.com:host-gateway"]` in a rootless Podman compose file:
+
+```yaml
+environment:
+  PULSE_SSO_TRUSTED_ORIGINS: "https://auth.example.com"
+```
+
+- **Exact `https://` origins only:** scheme, host, and optional port (`https://idp.internal:9443`), separated by commas or spaces. Paths, wildcards, credentials, and `http://` entries are ignored with a warning in the Pulse log. List each origin your provider's discovery document uses for its JWKS, token, and userinfo endpoints if they differ from the issuer.
+- **What it allows:** OIDC discovery, JWKS, token, and userinfo requests, SAML metadata downloads, and provider tests to that origin may use loopback and link-local addresses. TLS verification stays on, so the provider must present a certificate valid for that name and issued by a CA Pulse trusts: the system roots, plus the provider's CA bundle file if one is set. The same host over `http://` or on another port, and every other origin, keep the default boundary.
+- **What it never allows:** cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin, and redirects must still stay on the same origin.
+- **Where it applies:** only the server's environment can set it, and there is no API or UI setting. Pulse logs the origins it accepted the first time it checks an SSO address after a restart. Hosted Pulse Cloud ignores it.
+- **With an HTTP proxy:** if `HTTP_PROXY` or `HTTPS_PROXY` is set for Pulse, also add the provider's host to `NO_PROXY` (for example `NO_PROXY: "auth.example.com"`, alongside any entries you already have). Otherwise Pulse sends the request to the proxy, which cannot reach the provider's loopback or host-gateway address, and the opt-in never applies to the proxy connection.
 
 ### Safe diagnosis
 
@@ -378,6 +409,15 @@ browser session as in [Quick Start](#-quick-start).
 
 Changing either source does not revoke existing sessions. Follow
 [Changing or removing access](#changing-or-removing-access) for that separate job.
+
+### Provider management authority
+
+Managing saved SSO providers controls who can sign in and which roles (including `admin`) they receive, so Pulse enforces separate read, test, and write boundaries on `/api/security/sso/providers*`:
+
+- **Browser and proxy sessions:** All SSO management endpoints require user-administrator authority (`admin` permission on users).
+- **Reading providers and previewing SAML metadata:** `GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read` for API tokens.
+- **Testing a provider connection:** `POST /api/security/sso/providers/test` requires `settings:write` for API tokens.
+- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization. A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.
 
 ### `invalid_client` after saving an OIDC provider
 

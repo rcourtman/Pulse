@@ -104,6 +104,8 @@ func TestAlertExporterWireFormats(t *testing.T) {
 // The module requires klauspost/compress even though Pulse does not enable
 // promhttp's optional zstd integration. Qualify the codec without enabling it.
 func TestOptionalExporterZstdCodec(t *testing.T) {
+	t.Parallel()
+
 	payload := []byte("pulse_alerts_active{level=\"warning\",type=\"wire_contract\"} 7\n")
 	writer, err := zstd.NewWriter(nil)
 	if err != nil {

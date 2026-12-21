@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseSMARTOutputParsesNVMeCapacity(t *testing.T) {
+	t.Parallel()
 	output := []byte(`{
 		"device": {"name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe"},
 		"model_name": "KINGSTON SNV3S2000G",
@@ -28,6 +29,7 @@ func TestParseSMARTOutputParsesNVMeCapacity(t *testing.T) {
 }
 
 func TestParseSMARTOutputParsesUserCapacity(t *testing.T) {
+	t.Parallel()
 	output := []byte(`{
 		"device": {"name": "/dev/sda", "type": "sat", "protocol": "ATA"},
 		"model_name": "INTEL SSDSC2BW240A4",
@@ -47,6 +49,7 @@ func TestParseSMARTOutputParsesUserCapacity(t *testing.T) {
 }
 
 func TestIsNVMeControllerName(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"nvme0":     true,
 		"nvme11":    true,
@@ -183,6 +186,7 @@ func TestRefineLinuxBlockDeviceIdentity(t *testing.T) {
 }
 
 func TestIsMultiplexedDeviceType(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"megaraid,7": true,
 		"cciss,1":    true,

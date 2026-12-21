@@ -8,12 +8,15 @@ import { FACTORY_NODE_DEFAULTS } from '@/utils/alertThresholdDefaults';
 import { logger } from '@/utils/logger';
 import {
   type AlertThresholdScope,
+  type BackupDisplayThresholds,
   type DisplayMetricType,
+  resolveBackupDisplayThresholds,
   resolveDiskTemperatureDisplayThresholds,
   resolveMetricDisplayThresholds,
   resolveTrueNASDiskTemperatureDisplayThresholds,
 } from '@/utils/metricThresholds';
 import { eventBus } from './events';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 // Create signals for activation state
 const [config, setConfig] = createSignal<AlertConfig | null>(null);
@@ -143,21 +146,19 @@ const isPastObservationWindow = (): boolean => {
     return false;
   }
 
+  useServerClockOffsetMs()();
   const activationTime = new Date(cfg.activationTime);
   const windowMs = cfg.observationWindowHours * 60 * 60 * 1000;
   const expiryTime = activationTime.getTime() + windowMs;
 
-  return Date.now() > expiryTime;
+  return getServerNow() > expiryTime;
 };
 
-// Get backup indicator thresholds from config
-const getBackupThresholds = (): { freshHours: number; staleHours: number } => {
-  const cfg = config();
-  return {
-    freshHours: cfg?.backupDefaults?.freshHours ?? 24,
-    staleHours: cfg?.backupDefaults?.staleHours ?? 72,
-  };
-};
+// Backup indicator limits for a guest: its own backup override's Fresh and
+// Stale Hours where set, else the global defaults. Without resource IDs only
+// the global defaults apply.
+const getBackupThresholds = (resourceIds?: string | string[]): BackupDisplayThresholds =>
+  resolveBackupDisplayThresholds(config(), resourceIds);
 
 // Get temperature threshold from config (for display coloring)
 const getTemperatureThreshold = (): number => {

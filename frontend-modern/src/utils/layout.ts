@@ -4,9 +4,15 @@
 import { createSignal } from 'solid-js';
 import { STORAGE_KEYS } from './localStorage';
 import { SettingsAPI } from '@/api/settings';
+import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { logger } from './logger';
 
-export type LayoutMode = 'default' | 'full-width';
+type LayoutMode = 'default' | 'full-width';
 
 /**
  * Creates a reactive store for layout mode preference
@@ -22,8 +28,14 @@ export function createLayoutStore() {
     localStorage.setItem(STORAGE_KEYS.FULL_WIDTH_MODE, newMode);
     setModeInternal(newMode);
 
-    // Sync to server for persistence across updates
-    if (syncToServer) {
+    // Sync to server for persistence across updates only when the session can
+    // write instance system settings (`RequireAdmin` + `settings:write`).
+    if (
+      syncToServer &&
+      !presentationPolicyIsReadOnly() &&
+      sessionCanWriteSettings() &&
+      (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings())
+    ) {
       SettingsAPI.updateSystemSettings({ fullWidthMode: newMode === 'full-width' })
         .then(() => logger.debug('Full-width mode synced to server', { mode: newMode }))
         .catch((error) => logger.warn('Failed to sync full-width mode to server', error));

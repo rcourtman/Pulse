@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "dc98eb860a10bf8adb067b878f93c871d1229e24",
+  "verified_at": "2026-12-03T13:46:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "e443ed9c95ac449cbd95940f20a80e0d60c633271651c1d0ac78bb03a495c081",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "abd25b7e452698ee3582060f9f7b21387b1143bb9609bb6107994b0e8aada9e8"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1908,
+      "height": 1137
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1000,
+      "height": 1400
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server from this change's checkout, proxied to a live Pulse backend monitoring a real homelab estate: a three-node Proxmox cluster, several small Docker hosts, one larger Docker host with its own storage, seven backup targets and six availability checks.",
+    "By host at 1908x1137: every host on one bus in one row, the short Docker hosts stacked in two columns beside the cluster, each stepping in from one rail. Fit scale 0.923 in Compact (0.758 before) and 0.651 Detailed (0.431 before), so the page opens Detailed where it opened Compact.",
+    "By host at 1440x900: same single row and columns, Compact scale 0.706, Detailed 0.446, no horizontal overflow.",
+    "By host at 1000x1400: columns are not used because they would not make the hosts shorter. Rows wrap and branch from one thin trunk on the left, scale 0.857.",
+    "By host at 390x844: one column at full size, 374px wide, the page scrolls, rows branch from the left trunk, the cluster keeps its own inner rail, Backups and all six Checks are written out by name with no line to them, no horizontal overflow.",
+    "Bus, trunk and column rails are thin accent lines with no animated flow. Animated flow and arrows appear only on the line into each host.",
+    "Backups and Checks sit under the hosts with no connector lines or 'backups' / 'checks' labels.",
+    "Toolbar reads Detailed, Compact, Live traffic, Hide names, Save image. Header pill reads 'Busiest: name, rate, N more active'.",
+    "By role layout unchanged. Zero console errors in every state."
+  ],
+  "interactions": [
+    "Switched Compact to Detailed and back at 1908x1137 and 1440x900 and read the fitted scale from the SVG viewBox each time.",
+    "Switched By host to By role and back at 1440x900.",
+    "Toggled the 'need attention' filter: the map narrows to the flagged hosts and tiles at scale 1 and returns to the full estate.",
+    "Scrolled the 390x844 page from the toolbar through the cluster, the Docker hosts, Backups and Checks to the legend.",
+    "Captured before and after images of the same estate from the page's own SVG at 1908x1137 in both densities and inspected them at full resolution.",
+    "Not exercised in a browser: Save image (the export shares layoutHostDiagram and is covered by unit tests), Firefox and Safari."
+  ]
+}

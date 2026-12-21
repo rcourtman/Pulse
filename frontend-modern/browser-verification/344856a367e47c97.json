@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "da373dfbe2e3706a64eb5697bda1b8adb2bc2787",
+  "verified_at": "2026-12-12T06:35:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/content/help/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/content/help/alerts.ts": "27886c1f1d6335ceb70de17e39e353349edcbfeaff3b08d886a56ac934fdd238"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/docs/ALERTING#wait-before-a-cpu-or-memory-alert-fires"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Virtualization Hosts Global Defaults with the Alert Delay (s) row expanded, at 1440x900 light, 390x844 light touch and 390x844 dark touch, base da373dfbe2 and candidate from the same mocked fixture",
+    "Alert Delay help popover open: candidate shows type-wide scope, shared VM/container/Docker delay, built-in 5 s / 5 min delays, critical memory/temperature bypass and delayed recovery, 900/0 examples and Learn more link; fits 390x844 without clipping",
+    "Help page ALERTING section \"Wait before a CPU or memory alert fires\" at the anchor and scrolled, all three views, with type-wide steps before the per-resource override",
+    "zero horizontal overflow, page errors and console errors in every view, base and candidate"
+  ],
+  "interactions": [
+    "expanded Virtualization Hosts, chose Show alert delay settings (click on desktop, tap on touch), confirmed Alert Delay (s) label and CPU %/Memory % fields with placeholder 5",
+    "opened Help: Alert Delay popover and confirmed Learn more href /docs/ALERTING#wait-before-a-cpu-or-memory-alert-fires",
+    "closed popover, entered 900 in Memory % alert delay and confirmed the Save Changes button appears",
+    "loaded the Help page directly at the anchor and scrolled through the section"
+  ]
+}

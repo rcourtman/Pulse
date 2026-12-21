@@ -10,6 +10,7 @@ import (
 )
 
 func TestCalculateContainerCPUPercent(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("manual delta across two calls", func(t *testing.T) {
@@ -357,6 +358,7 @@ func TestCalculateContainerCPUPercent(t *testing.T) {
 }
 
 func TestDecodeContainerStatsPayloadKeepsPodmanIntervalCounters(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"read":"2026-04-09T12:00:00Z",
 		"cpu_stats":{

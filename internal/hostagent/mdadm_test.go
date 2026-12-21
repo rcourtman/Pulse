@@ -657,6 +657,7 @@ unused devices: <none>`
 }
 
 func TestParseMDStatArraysDebianRAID10(t *testing.T) {
+	t.Parallel()
 	mdstat := `Personalities : [raid10]
 md0 : active raid10 sda1[0] sdb1[1] sdc1[2] sdd1[3]
       1953258496 blocks super 1.2 512K chunks 2 near-copies [4/4] [UUUU]
@@ -680,6 +681,7 @@ unused devices: <none>`
 }
 
 func TestParseMDStatArraysDegradedRecovery(t *testing.T) {
+	t.Parallel()
 	mdstat := `Personalities : [raid5]
 md2 : active raid5 sdb1[0] sdc1[1] sdd1[2]
       5860268032 blocks super 1.2 level 5, 512k chunk, algorithm 2 [4/3] [UUU_]
@@ -700,6 +702,7 @@ unused devices: <none>`
 }
 
 func TestParseMDStatArraysQNAPSystemRAIDRoleBitmap(t *testing.T) {
+	t.Parallel()
 	mdstat := `Personalities : [linear] [raid0] [raid1] [raid10] [raid6] [raid5] [raid4] [multipath]
 md1 : active raid1 sdb3[3] sda3[2]
       3897062912 blocks super 1.0 [2/2] [UU]

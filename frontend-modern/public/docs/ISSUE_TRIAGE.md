@@ -131,6 +131,42 @@ triage. Where the installed state is uncertain, check it before suggesting
 another action. A diagnostics export is useful only when Pulse is running and
 collecting it is safe.
 
+## Monitoring stops while Pulse still answers
+
+Keep the last fresh readings and the first missed updates on one timeline.
+Separate a dashboard stuck on **Connecting to Pulse** from an open dashboard
+showing old readings. An HTTP 200 from `/api/health` shows that Pulse answered.
+It does not establish that individual connections are polling or alerts are
+being evaluated. A responsive Proxmox or PBS web UI is also not a successful
+poll by Pulse.
+
+For a report that spans several paths, check each one against the original
+failure and the evidence already supplied:
+
+- **Polling:** look for fresh readings or successful polls for each affected
+  source. A scheduler cycle starting is not a successful poll.
+- **Agent reports and registration:** distinguish a report sent by the agent
+  from a report applied by Pulse. An advancing **Last seen** is evidence for
+  that agent, not for other agents or the separate registration check.
+- **Alerts:** use an alert that was expected under the saved rules, when the
+  original evidence includes one. No alerts by itself is not evidence that
+  evaluation stopped. A notification received or missed is a separate delivery
+  observation.
+
+Evidence of recovery should cover the affected paths in the same ordinary
+observation window. Use existing backlog, memory and socket readings to check
+whether reports stopped piling up, where those readings exist. A server
+restart followed by fresh readings shows recovery after restart, not that the
+stall cannot recur. A fix for a misleading status or a passing in-process test
+is useful evidence but is not installed recovery.
+
+If more evidence is needed, look first for passive observations already
+available. Do not ask the reporter to induce the stall, force registrations
+or alerts, restart, or share a process dump just to verify the fix. Record
+which path remains unmeasured rather than asking for another generic retest.
+
+## Performance reports
+
 For performance reports, retain what a reading measures before comparing it:
 Pulse process, container or whole host; units, measurement window and uptime;
 and the relevant CPU allocation or memory limit, fleet, polling and open

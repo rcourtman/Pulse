@@ -185,6 +185,60 @@ func TestGuestAgentEvidenceIgnoresPlacementOnlyInterfaces(t *testing.T) {
 	}
 }
 
+func TestGuestReportedInterfacesPreservesOrderAndOwnsAddresses(t *testing.T) {
+	t.Parallel()
+
+	input := []models.GuestNetworkInterface{
+		{Name: "net0", Bridge: "vmbr0", Addresses: []string{}},
+		{Name: "ens18", Addresses: []string{"192.0.2.10", "2001:db8::10"}},
+		{Name: "net1", Bridge: "vmbr1", RXBytes: 42}, // Guest counters are evidence without an IP.
+		{Name: "tun0", Addresses: []string{}},        // Preserve a non-nil empty address list.
+	}
+	got := guestReportedInterfaces(input)
+	if !reflect.DeepEqual(got, input[1:]) {
+		t.Fatalf("guest reports = %+v, want %+v", got, input[1:])
+	}
+	got[0].Name = "renamed"
+	got[0].Addresses[0] = "192.0.2.11"
+	if input[1].Name != "ens18" || input[1].Addresses[0] != "192.0.2.10" {
+		t.Fatalf("mutating the result modified the input: %+v", input)
+	}
+}
+
+func BenchmarkGuestNICReportRead(b *testing.B) {
+	placement := []models.GuestNetworkInterface{{Name: "net0", Bridge: "vmbr0", Addresses: []string{}}}
+	mixed := []models.GuestNetworkInterface{
+		placement[0],
+		{Name: "ens18", Addresses: []string{"192.0.2.10", "2001:db8::10"}},
+		{Name: "docker0", Addresses: []string{"192.0.2.20"}},
+	}
+	vm := &models.VM{Type: "qemu", LastSeen: time.Now(), NetworkInterfaces: mixed}
+	b.Run("mixed_copy", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if len(guestReportedInterfaces(mixed)) != 2 {
+				b.Fatal("expected both guest interfaces")
+			}
+		}
+	})
+	b.Run("placement_only", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if guestReportedInterfaces(placement) != nil {
+				b.Fatal("placement is not a guest report")
+			}
+		}
+	})
+	b.Run("legacy_evidence", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if !guestAgentEvidenceTime(vm).Equal(vm.LastSeen) {
+				b.Fatal("expected the original observation time")
+			}
+		}
+	})
+}
+
 func TestPreserveVMOptionalEnrichmentKeepsReportsOverPlacementOnlyRow(t *testing.T) {
 	t.Parallel()
 

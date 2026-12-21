@@ -11,6 +11,8 @@ import (
 )
 
 func TestProAutoUpdate_ReconcilePendingStartup(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	cfg := &config.Config{DataPath: dir}
 	m := NewManager(cfg)
@@ -67,6 +69,8 @@ func TestProAutoUpdate_ReconcilePendingStartup(t *testing.T) {
 }
 
 func TestProAutoUpdate_EnforcesConsentEnvVetoMajorUpgradeAndSuppression(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	cfg := &config.Config{
 		DataPath:                 dir,
@@ -174,6 +178,8 @@ func TestProAutoUpdate_EnforcesConsentEnvVetoMajorUpgradeAndSuppression(t *testi
 }
 
 func TestProAutoUpdate_InstallDirLockAndOvernightSlot(t *testing.T) {
+	t.Parallel()
+
 	lockDir := t.TempDir()
 	unlock, err := acquireInstallDirLock(lockDir)
 	if err != nil {

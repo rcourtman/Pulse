@@ -394,6 +394,7 @@ func cloneHostPackageUpdateStatus(src *HostPackageUpdateStatus) *HostPackageUpda
 	}
 	dest := *src
 	dest.Packages = append([]HostPackageUpdate(nil), src.Packages...)
+	dest.KernelInventory = src.KernelInventory.Clone()
 	return &dest
 }
 
@@ -511,6 +512,7 @@ func cloneDockerContainer(src DockerContainer) DockerContainer {
 		dest.HealthProbe = &probe
 	}
 	dest.FailureLog = src.FailureLog.Clone()
+	dest.NetworkUpdate = src.NetworkUpdate.Clone()
 	dest.ComposeUpdate = src.ComposeUpdate.Clone()
 	dest.OOMKilled = cloneBoolPtr(src.OOMKilled)
 	dest.StartedAt = cloneTimePtr(src.StartedAt)
@@ -901,6 +903,7 @@ func cloneKubernetesIngresses(src []KubernetesIngress) []KubernetesIngress {
 	for i, ingress := range src {
 		copy := ingress
 		copy.Hosts = append([]string(nil), ingress.Hosts...)
+		copy.ServiceNames = append([]string(nil), ingress.ServiceNames...)
 		copy.Addresses = append([]string(nil), ingress.Addresses...)
 		copy.Labels = cloneStringMap(ingress.Labels)
 		dest[i] = copy.NormalizeCollections()

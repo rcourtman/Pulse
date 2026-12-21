@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
@@ -43,6 +44,8 @@ func (p resourceUnifiedSeedProvider) UnifiedResourceSnapshot() ([]unified.Resour
 }
 
 func TestResourceListIncludesCanonicalHealthFromActiveAlerts(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -106,6 +109,8 @@ func (p ownedSupplementalProvider) SnapshotOwnedSources() []unified.DataSource {
 }
 
 func TestResourceListRepairsPreFixAvailabilitySnapshotFromConfiguredTargets(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 7, 23, 22, 0, 0, 0, time.UTC)
 	hostID := "agent-core2026"
 	host := unified.Resource{
@@ -207,6 +212,8 @@ func TestResourceListRepairsPreFixAvailabilitySnapshotFromConfiguredTargets(t *t
 }
 
 func TestSortedSupplementalSourcesIngestsAvailabilityLast(t *testing.T) {
+	t.Parallel()
+
 	provider := mockSupplementalRecordsProvider{}
 	sources := sortedSupplementalSources(map[unified.DataSource]SupplementalRecordsProvider{
 		unified.SourceAvailability: provider,
@@ -240,6 +247,8 @@ func (m mockSupplementalRecordsProvider) SupplementalRecords(*monitoring.Monitor
 }
 
 func TestResourceListRejectsLegacyHostTypeFilter(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
 	h.SetStateProvider(resourceStateProvider{snapshot: models.StateSnapshot{}})
@@ -257,6 +266,8 @@ func TestResourceListRejectsLegacyHostTypeFilter(t *testing.T) {
 }
 
 func TestResourceListTypeFacetsRespectNonTypeScope(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -326,6 +337,8 @@ func TestResourceListTypeFacetsRespectNonTypeScope(t *testing.T) {
 }
 
 func TestResourceListMergesLinkedHost(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	node := models.Node{
 		ID:            "instance-pve1",
@@ -401,6 +414,8 @@ func TestResourceListMergesLinkedHost(t *testing.T) {
 }
 
 func TestResourceListUsesUnifiedSeedProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -488,6 +503,8 @@ func TestResourceListUsesUnifiedSeedProvider(t *testing.T) {
 }
 
 func TestResourceListUsesDeterministicNameTieBreakers(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 4, 11, 0, 0, 0, 0, time.UTC)
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -531,6 +548,8 @@ func TestResourceListUsesDeterministicNameTieBreakers(t *testing.T) {
 }
 
 func TestResourceListInvalidatesUnifiedSeedCacheOnFreshnessChange(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	provider := &mutableResourceUnifiedSeedProvider{
 		snapshot: models.StateSnapshot{LastUpdate: now},
@@ -623,6 +642,8 @@ func (p *staleThresholdSeedProvider) UnifiedResourceSnapshotWithStaleThresholds(
 // provider changes its threshold map in place, so the cache must keep its own
 // copy to notice.
 func TestResourceListRebuildsWhenSeedStaleThresholdsChange(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	polled := now.Add(-90 * time.Second)
 	provider := &staleThresholdSeedProvider{
@@ -669,6 +690,8 @@ func TestResourceListRebuildsWhenSeedStaleThresholdsChange(t *testing.T) {
 }
 
 func TestResourceListMergesOneSidedLinkedHostWhenHostnameCorroborates(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	node := models.Node{
 		ID:            "instance-pve1",
@@ -733,6 +756,8 @@ func TestResourceListMergesOneSidedLinkedHostWhenHostnameCorroborates(t *testing
 }
 
 func TestResourceListDoesNotMergeOneSidedLinkedHostWithoutHostnameCorroboration(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	node := models.Node{
 		ID:            "instance-pve1",
@@ -782,6 +807,8 @@ func TestResourceListDoesNotMergeOneSidedLinkedHostWithoutHostnameCorroboration(
 }
 
 func TestResourceListCollapsesClusterAndStandaloneNodeViewsByEndpoint(t *testing.T) {
+	t.Parallel()
+
 	state := models.NewState()
 	now := time.Now().UTC()
 
@@ -857,6 +884,8 @@ func TestResourceListCollapsesClusterAndStandaloneNodeViewsByEndpoint(t *testing
 }
 
 func TestResourceListDerivesProxmoxWorkloadParentFromUnifiedSeed(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -937,6 +966,8 @@ func TestResourceListDerivesProxmoxWorkloadParentFromUnifiedSeed(t *testing.T) {
 }
 
 func TestResourceListCollapsesAsymmetricLinkedClusterNodeViews(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -1012,6 +1043,8 @@ func TestResourceListCollapsesAsymmetricLinkedClusterNodeViews(t *testing.T) {
 }
 
 func TestResourceListCollapsesHostLinkedClusterNodeViews(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -1086,6 +1119,8 @@ func TestResourceListCollapsesHostLinkedClusterNodeViews(t *testing.T) {
 }
 
 func TestResourceListCollapsesHostLinkedNodeViewsAcrossEndpointForms(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -1153,6 +1188,8 @@ func TestResourceListCollapsesHostLinkedNodeViewsAcrossEndpointForms(t *testing.
 }
 
 func TestResourceListIncludesHostSMARTPhysicalDisks(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -1222,6 +1259,8 @@ func TestResourceListIncludesHostSMARTPhysicalDisks(t *testing.T) {
 }
 
 func TestResourceListUsesCanonicalMetricIDForProxmoxPhysicalDisks(t *testing.T) {
+	t.Parallel()
+
 	snapshot := models.StateSnapshot{
 		PhysicalDisks: []models.PhysicalDisk{
 			{
@@ -1264,6 +1303,8 @@ func TestResourceListUsesCanonicalMetricIDForProxmoxPhysicalDisks(t *testing.T) 
 }
 
 func TestResourceGetResource(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	host := models.Host{
 		ID:       "host-1",
@@ -1317,6 +1358,8 @@ func TestResourceGetResource(t *testing.T) {
 }
 
 func TestResourceGetFacetsAndTimeline(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 3, 18, 17, 0, 0, 0, time.UTC)
 	resource := unified.Resource{
 		ID:       "vm:42",
@@ -1732,7 +1775,27 @@ func containsSource(sources []unified.DataSource, target unified.DataSource) boo
 	return false
 }
 
+func TestResourceLinkUnverifiedGuest(t *testing.T) {
+	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
+	temporary := "proxmox-unverified-system-container-0123456789abcdef"
+	for _, pair := range [][2]string{{temporary, "agent-retired"}, {"agent-retired", temporary}} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/resources/"+pair[0]+"/link",
+			strings.NewReader(fmt.Sprintf(`{"targetId":%q}`, pair[1])))
+		h.HandleLink(rec, req)
+		if featurerelease.SoftwareUpdates() {
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "confirm the guest identity") {
+				t.Fatalf("expected actionable conflict, got %d: %s", rec.Code, rec.Body)
+			}
+		} else if rec.Code != http.StatusOK {
+			t.Fatalf("held build changed link behaviour: %d", rec.Code)
+		}
+	}
+}
+
 func TestResourceLinkMergesResources(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	host := models.Host{
 		ID:       "host-1",
@@ -1797,6 +1860,8 @@ func TestResourceLinkMergesResources(t *testing.T) {
 }
 
 func TestResourceMutationsRejectOversizedBody(t *testing.T) {
+	t.Parallel()
+
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceStateProvider{})
 
@@ -1824,6 +1889,8 @@ func TestResourceMutationsRejectOversizedBody(t *testing.T) {
 }
 
 func TestResourceLinkFromAgentKeepsHypervisorGuestAuthorityInAPIState(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	tests := []struct {
 		name           string
@@ -1977,6 +2044,8 @@ func TestResourceLinkFromAgentKeepsHypervisorGuestAuthorityInAPIState(t *testing
 }
 
 func TestResourceReportMergeCreatesExclusions(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	sharedInterfaces := []models.HostNetworkInterface{
 		{
@@ -2056,6 +2125,8 @@ func TestResourceReportMergeCreatesExclusions(t *testing.T) {
 }
 
 func TestResourceListIncludesKubernetesPods(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2138,6 +2209,8 @@ func TestResourceListIncludesKubernetesPods(t *testing.T) {
 }
 
 func TestResourceListProjectsKubernetesClusterAgentVersionOntoNode(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2201,6 +2274,8 @@ func TestResourceListProjectsKubernetesClusterAgentVersionOntoNode(t *testing.T)
 }
 
 func TestResourceListFiltersCanonicalKubernetesNamespace(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2257,6 +2332,8 @@ func TestResourceListFiltersCanonicalKubernetesNamespace(t *testing.T) {
 }
 
 func TestBuildDiscoveryTargetKubernetesPrefersAgentID(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name           string
 		resource       unified.Resource
@@ -2330,6 +2407,8 @@ func TestBuildDiscoveryTargetKubernetesPrefersAgentID(t *testing.T) {
 }
 
 func TestBuildDiscoveryTargetProxmoxGuestUsesLinkedNodeAgentID(t *testing.T) {
+	t.Parallel()
+
 	target := buildDiscoveryTarget(unified.Resource{
 		ID:   "system-container:source:grafana",
 		Type: unified.ResourceTypeSystemContainer,
@@ -2359,6 +2438,8 @@ func TestBuildDiscoveryTargetProxmoxGuestUsesLinkedNodeAgentID(t *testing.T) {
 }
 
 func TestBuildDiscoveryTargetProxmoxGuestRequiresLinkedNodeAgentID(t *testing.T) {
+	t.Parallel()
+
 	target := buildDiscoveryTarget(unified.Resource{
 		ID:   "vm:source:db",
 		Type: unified.ResourceTypeVM,
@@ -2375,6 +2456,8 @@ func TestBuildDiscoveryTargetProxmoxGuestRequiresLinkedNodeAgentID(t *testing.T)
 }
 
 func TestBuildDiscoveryTargetDockerAppContainerUsesAgentAndContainerName(t *testing.T) {
+	t.Parallel()
+
 	target := buildDiscoveryTarget(unified.Resource{
 		ID:   "app-container:source:abc123",
 		Type: unified.ResourceTypeAppContainer,
@@ -2404,6 +2487,8 @@ func TestBuildDiscoveryTargetDockerAppContainerUsesAgentAndContainerName(t *test
 }
 
 func TestBuildDiscoveryTargetDockerHostUsesAgentID(t *testing.T) {
+	t.Parallel()
+
 	target := buildDiscoveryTarget(unified.Resource{
 		ID:   "agent:docker-host",
 		Type: unified.ResourceTypeAgent,
@@ -2426,6 +2511,8 @@ func TestBuildDiscoveryTargetDockerHostUsesAgentID(t *testing.T) {
 }
 
 func TestK8sNamespacesEndpointAggregatesPodsAndDeployments(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2539,6 +2626,8 @@ func TestK8sNamespacesEndpointAggregatesPodsAndDeployments(t *testing.T) {
 }
 
 func TestK8sNamespacesResponseUsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
+
 	payload, err := json.Marshal(emptyK8sNamespacesResponse())
 	if err != nil {
 		t.Fatalf("marshal empty k8s namespaces response: %v", err)
@@ -2556,6 +2645,8 @@ func TestK8sNamespacesResponseUsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestResourceAndStorageResponsesUseCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		raw  any
@@ -2638,6 +2729,8 @@ func TestResourceAndStorageResponsesUseCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestResourceListRejectsLegacyKubernetesTypeAlias(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2683,6 +2776,8 @@ func TestResourceListRejectsLegacyKubernetesTypeAlias(t *testing.T) {
 }
 
 func TestResourceListReturnsCanonicalKubernetesMetricsTargets(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -2765,6 +2860,8 @@ func TestResourceListReturnsCanonicalKubernetesMetricsTargets(t *testing.T) {
 }
 
 func TestResourceListIncludesDockerSwarmServicesAndFiltersByCluster(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 
 	service := models.DockerService{
@@ -2878,6 +2975,8 @@ func TestResourceListIncludesDockerSwarmServicesAndFiltersByCluster(t *testing.T
 }
 
 func TestResourceListIncludesPBSAndPMG(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -3000,6 +3099,8 @@ func TestResourceListIncludesPBSAndPMG(t *testing.T) {
 }
 
 func TestResourceListIncludesStorageMetadata(t *testing.T) {
+	t.Parallel()
+
 	snapshot := models.StateSnapshot{
 		Storage: []models.Storage{
 			{
@@ -3073,6 +3174,8 @@ func TestResourceListIncludesStorageMetadata(t *testing.T) {
 }
 
 func TestResourceListIncludesStorageConsumerImpact(t *testing.T) {
+	t.Parallel()
+
 	snapshot := models.StateSnapshot{
 		Storage: []models.Storage{
 			{
@@ -3185,6 +3288,8 @@ func TestResourceListIncludesStorageConsumerImpact(t *testing.T) {
 }
 
 func TestResourceListIncludesPBSStorageConsumerImpact(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -3297,6 +3402,8 @@ func TestResourceListIncludesPBSStorageConsumerImpact(t *testing.T) {
 }
 
 func TestResourceListIncludesPBSPrimaryIncidentRollup(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -3380,6 +3487,8 @@ func TestResourceListIncludesPBSPrimaryIncidentRollup(t *testing.T) {
 // has no backups to count and must keep the answer the seed carries. The Storage
 // page reads these rows and storage-summary reads only this path.
 func TestPBSRollupsSurviveTheMonitorResourceSeed(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,
@@ -3441,6 +3550,8 @@ func TestPBSRollupsSurviveTheMonitorResourceSeed(t *testing.T) {
 }
 
 func TestPBSResourceListIncludesProtectedWorkloadRollup(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -3580,6 +3691,8 @@ func TestPBSResourceListIncludesProtectedWorkloadRollup(t *testing.T) {
 }
 
 func TestResourceListIncludesHostUnraidStorage(t *testing.T) {
+	t.Parallel()
+
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
 			{
@@ -3643,6 +3756,8 @@ func TestResourceListIncludesHostUnraidStorage(t *testing.T) {
 }
 
 func TestResourceListReturnsCanonicalStorageMetricsTargets(t *testing.T) {
+	t.Parallel()
+
 	t.Run("pbs datastore", func(t *testing.T) {
 		now := time.Now().UTC()
 		snapshot := models.StateSnapshot{
@@ -3739,6 +3854,8 @@ func TestResourceListReturnsCanonicalStorageMetricsTargets(t *testing.T) {
 }
 
 func TestResourceStorageSummaryRollsUpIncidents(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -3869,6 +3986,8 @@ func TestResourceStorageSummaryRollsUpIncidents(t *testing.T) {
 }
 
 func TestResourceListIncludesTrueNASPhysicalDiskTemperature(t *testing.T) {
+	t.Parallel()
+
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -3948,6 +4067,8 @@ func TestResourceListIncludesTrueNASPhysicalDiskTemperature(t *testing.T) {
 }
 
 func TestResourceListIncludesTrueNASAppsAsAppContainers(t *testing.T) {
+	t.Parallel()
+
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -4014,6 +4135,8 @@ func TestResourceListIncludesTrueNASAppsAsAppContainers(t *testing.T) {
 }
 
 func TestResourceListIncludesTrueNASVMsAsCanonicalWorkloads(t *testing.T) {
+	t.Parallel()
+
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -4074,6 +4197,8 @@ func TestResourceListIncludesTrueNASVMsAsCanonicalWorkloads(t *testing.T) {
 }
 
 func TestResourceListIncludesTrueNASSystemAsCanonicalHost(t *testing.T) {
+	t.Parallel()
+
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -4129,6 +4254,8 @@ func TestResourceListIncludesTrueNASSystemAsCanonicalHost(t *testing.T) {
 }
 
 func TestResourceStorageIncidentsGroupsCanonicalSections(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)
@@ -4311,6 +4438,8 @@ func hasAPIStorageConsumer(consumers []unified.StorageConsumerMeta, name string,
 }
 
 func TestResourceListIncludesTrueNASFromSupplementalProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 
 	cfg := &config.Config{DataPath: t.TempDir()}
@@ -4361,6 +4490,8 @@ func TestResourceListIncludesTrueNASFromSupplementalProvider(t *testing.T) {
 }
 
 func TestResourceListUnifiedSeedSkipsSupplementalReingest(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 
 	cfg := &config.Config{DataPath: t.TempDir()}
@@ -4423,6 +4554,8 @@ func TestResourceListUnifiedSeedSkipsSupplementalReingest(t *testing.T) {
 }
 
 func TestResourceListUnifiedSeedIngestsOwnedSupplementalWhenSourceMissing(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 
 	cfg := &config.Config{DataPath: t.TempDir()}
@@ -4489,6 +4622,8 @@ func TestResourceListUnifiedSeedIngestsOwnedSupplementalWhenSourceMissing(t *tes
 }
 
 func TestResourceListSupplementalOwnerSuppressesSnapshotSource(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,
@@ -4546,6 +4681,8 @@ func TestResourceListSupplementalOwnerSuppressesSnapshotSource(t *testing.T) {
 }
 
 func TestResourceListWithoutSupplementalProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,
@@ -4597,6 +4734,8 @@ func TestResourceListWithoutSupplementalProvider(t *testing.T) {
 }
 
 func TestSupplementalSnapshotOwnedSources_TrueNASProviders(t *testing.T) {
+	t.Parallel()
+
 	sources := supplementalSnapshotOwnedSources(map[unified.DataSource]SupplementalRecordsProvider{
 		unified.SourceTrueNAS: ownedSupplementalProvider{source: unified.SourceTrueNAS},
 	}, "default")
@@ -4607,6 +4746,8 @@ func TestSupplementalSnapshotOwnedSources_TrueNASProviders(t *testing.T) {
 }
 
 func TestParseSources_AcceptsVMwareAliases(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"vmware", "vmware-vsphere"} {
 		sources := parseSources(raw)
 		if len(sources) != 1 {
@@ -4619,6 +4760,8 @@ func TestParseSources_AcceptsVMwareAliases(t *testing.T) {
 }
 
 func TestResourceListFiltersExcludeAnyMatchingSource(t *testing.T) {
+	t.Parallel()
+
 	resources := []unified.Resource{
 		{
 			ID:      "standalone-agent",

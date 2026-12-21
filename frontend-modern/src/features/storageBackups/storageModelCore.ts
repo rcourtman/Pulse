@@ -49,7 +49,7 @@ export type StorageNodeOption = {
   aliases?: string[];
 };
 
-export interface StorageGroupStats {
+interface StorageGroupStats {
   totalBytes: number;
   usedBytes: number;
   usagePercent: number;
@@ -136,14 +136,14 @@ export const matchesStorageRecordSearch = (record: StorageRecord, query: string)
   return parsed.freeTerms.every((term) => haystack.includes(term));
 };
 
-export interface FilterStorageRecordsOptions {
+interface FilterStorageRecordsOptions {
   sourceFilter: string;
   healthFilter: StorageHealthFilter;
   selectedNode: StorageNodeOption | null;
   search: string;
 }
 
-export const matchesStorageHealthFilter = (
+const matchesStorageHealthFilter = (
   health: NormalizedHealth,
   filter: StorageHealthFilter,
 ): boolean => {
@@ -189,7 +189,7 @@ export const sortStorageRecords = (
     context.growthBySeriesId?.get(resolveStorageRecordMetricResourceId(record))?.deltaBytes ?? null;
 
   return [...records].sort((a, b) => {
-    let comparison = 0;
+    let comparison: number;
 
     if (sortKey === 'usage') {
       comparison = numericCompare(getStorageRecordUsagePercent(a), getStorageRecordUsagePercent(b));

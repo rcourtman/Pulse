@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -227,5 +228,80 @@ func TestHandleWorkloadChartsBatchSelectionPreservesEveryFamily(t *testing.T) {
 	service.HandleWorkloadCharts(cached, request)
 	if cached.Code != http.StatusOK || !bytes.Equal(cached.Body.Bytes(), recorder.Body.Bytes()) {
 		t.Fatal("cached response changed the computed chart bytes")
+	}
+}
+
+func TestMarshalWorkloadChartsResponseMatchesEncodingJSON(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		resp WorkloadChartsResponse
+	}{
+		{
+			name: "empty",
+			resp: EmptyWorkloadChartsResponse(),
+		},
+		{
+			name: "edge-values-and-keys",
+			resp: WorkloadChartsResponse{
+				ChartData: map[string]VMChartData{
+					"b:<tag>\"q\"": {
+						"cpu":    {{Timestamp: 1700000000000, Value: 12.3456789}, {Timestamp: 1700000060000, Value: -0.0}},
+						"memory": {},
+						"nil":    nil,
+					},
+					"a-utf8-✓": nil,
+				},
+				DockerData: map[string]VMChartData{
+					"d&1": {
+						"netin":  {{Timestamp: 1, Value: 1e-7}, {Timestamp: 2, Value: 1e21}, {Timestamp: 3, Value: 0}},
+						"netout": {{Timestamp: 4, Value: -3.5e-9}},
+					},
+				},
+				GuestTypes: map[string]string{
+					"b:<tag>\"q\"": "vm",
+					"a-utf8-✓":     "system-container",
+					"d&1":          "app-container",
+				},
+				Timestamp: 1700000060000,
+				Stats: ChartStats{
+					OldestDataTimestamp: 1,
+					Range:               "24h",
+					RangeSeconds:        86400,
+					MetricsStoreEnabled: true,
+					PrimarySourceHint:   "memory",
+					PointCounts: ChartPointCounts{
+						Total:            5,
+						Guests:           2,
+						DockerContainers: 3,
+					},
+				},
+			}.NormalizeCollections(),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := marshalWorkloadChartsResponse(tc.resp)
+			if err != nil {
+				t.Fatalf("marshalWorkloadChartsResponse: %v", err)
+			}
+			want, err := json.Marshal(tc.resp)
+			if err != nil {
+				t.Fatalf("json.Marshal: %v", err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("byte mismatch:\ngot:  %s\nwant: %s", got, want)
+			}
+		})
+	}
+
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		r := EmptyWorkloadChartsResponse()
+		r.ChartData["bad"] = VMChartData{"cpu": {{Timestamp: 1, Value: bad}}}
+		if _, err := marshalWorkloadChartsResponse(r); err == nil || !strings.Contains(err.Error(), "unsupported value") {
+			t.Fatalf("expected unsupported value error for %v, got %v", bad, err)
+		}
 	}
 }

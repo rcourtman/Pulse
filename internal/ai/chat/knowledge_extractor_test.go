@@ -11,16 +11,19 @@ import (
 )
 
 func TestExtractFacts_UnknownTool(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("unknown_tool", nil, `{}`)
 	assert.Empty(t, facts)
 }
 
 func TestExtractFacts_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("pulse_query", map[string]interface{}{"action": "get"}, "not json")
 	assert.Empty(t, facts)
 }
 
 func TestExtractFacts_QueryGet(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "get", "resource_type": "lxc", "resource_id": "106"}
 	// Actual format from NewJSONResult(ResourceResponse): direct JSON, no wrapper.
 	// CPU/Memory are nested structs.
@@ -43,6 +46,7 @@ func TestExtractFacts_QueryGet(t *testing.T) {
 }
 
 func TestExtractFacts_QueryGet_NoResourceID(t *testing.T) {
+	t.Parallel()
 	// Without resource_id in input, only primary fact should be emitted (no cached key)
 	input := map[string]interface{}{"action": "get", "resource_type": "lxc"}
 	result := `{"type":"lxc","name":"postfix-server","status":"running","node":"pve-node","id":"lxc/106","vmid":106,"cpu":{"percent":2.5,"cores":4},"memory":{"percent":45.0,"used_gb":1.2,"total_gb":4.0}}`
@@ -53,6 +57,7 @@ func TestExtractFacts_QueryGet_NoResourceID(t *testing.T) {
 }
 
 func TestExtractFacts_QueryGet_NotFound(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "get", "resource_type": "vm", "resource_id": "999"}
 	result := `{"error":"not_found","resource_id":"999","type":"vm"}`
 
@@ -64,6 +69,7 @@ func TestExtractFacts_QueryGet_NotFound(t *testing.T) {
 }
 
 func TestExtractFacts_QueryGet_NotFound_NoResourceID(t *testing.T) {
+	t.Parallel()
 	// Without resource_id in input, negative fact should not be created
 	input := map[string]interface{}{"action": "get", "resource_type": "vm"}
 	result := `{"error":"not_found","resource_id":"999","type":"vm"}`
@@ -73,6 +79,7 @@ func TestExtractFacts_QueryGet_NotFound_NoResourceID(t *testing.T) {
 }
 
 func TestNegativeFactCaching_PreventsRetry(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Simulate extracting a negative fact from a not-found response
@@ -91,6 +98,7 @@ func TestNegativeFactCaching_PreventsRetry(t *testing.T) {
 }
 
 func TestExtractFacts_QueryGet_NoCPU(t *testing.T) {
+	t.Parallel()
 	// Some resources may not have CPU data populated
 	input := map[string]interface{}{"action": "get", "resource_type": "container"}
 	result := `{"type":"container","name":"test-ct","status":"stopped","node":"minipc","id":"lxc/200","cpu":{"percent":0},"memory":{"percent":0}}`
@@ -103,6 +111,7 @@ func TestExtractFacts_QueryGet_NoCPU(t *testing.T) {
 }
 
 func TestExtractFacts_QueryGet_UsesGovernedSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "get", "resource_type": "vm", "resource_id": "100"}
 	result := `{"type":"vm","name":"finance-vm","status":"running","node":"node1.internal","id":"qemu/pve1/node1/100","vmid":100,"policy":{"sensitivity":"sensitive","routing":{"scope":"local-first","redact":["hostname","platform-id","alias"]}},"ai_safe_summary":"virtual machine resource; status running; redacted for cloud summary","cpu":{"percent":2.5,"cores":4},"memory":{"percent":45.0,"used_gb":1.2,"total_gb":4.0}}`
 
@@ -113,6 +122,7 @@ func TestExtractFacts_QueryGet_UsesGovernedSummary(t *testing.T) {
 }
 
 func TestExtractFacts_QuerySearch(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "search", "query": "postfix"}
 	result := `{"query":"postfix","matches":[{"name":"postfix-lxc","status":"running","type":"lxc"},{"name":"mail-server","status":"stopped","type":"vm"}],"total":2}`
 
@@ -128,6 +138,7 @@ func TestExtractFacts_QuerySearch(t *testing.T) {
 }
 
 func TestExtractFacts_QuerySearch_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "search", "query": "nonexistent"}
 	result := `{"query":"nonexistent","matches":[],"total":0}`
 
@@ -136,6 +147,7 @@ func TestExtractFacts_QuerySearch_Empty(t *testing.T) {
 }
 
 func TestExtractFacts_QuerySearch_UsesGovernedSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "search", "query": "finance"}
 	result := `{"query":"finance","matches":[{"name":"finance-vm","status":"running","type":"vm","policy":{"sensitivity":"sensitive","routing":{"scope":"local-first","redact":["hostname","platform-id","alias"]}},"ai_safe_summary":"virtual machine resource; status running; redacted for cloud summary"}],"total":1}`
 
@@ -146,6 +158,7 @@ func TestExtractFacts_QuerySearch_UsesGovernedSummary(t *testing.T) {
 }
 
 func TestExtractFacts_StoragePools(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "pools"}
 	result := `{"pools":[{"name":"pbs-minipc","node":"","nodes":["pve-node","minipc"],"type":"PBS","status":"available","active":true,"usage_percent":42.7,"total_gb":1000,"used_gb":427}]}`
 
@@ -166,6 +179,7 @@ func TestExtractFacts_StoragePools(t *testing.T) {
 }
 
 func TestExtractFacts_BackupTasks_OnlyFailures(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "backup_tasks"}
 	result := `{"tasks":[{"vmid":106,"node":"pve-node","status":"OK"},{"vmid":200,"node":"minipc","status":"failed","start_time":"2024-01-15T03:00","error":"snapshot failed"}],"total":2}`
 
@@ -185,6 +199,7 @@ func TestExtractFacts_BackupTasks_OnlyFailures(t *testing.T) {
 }
 
 func TestExtractFacts_BackupTasks_AllOK(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "backup_tasks"}
 	result := `{"tasks":[{"vmid":106,"node":"pve-node","status":"OK"},{"vmid":200,"node":"minipc","status":"success"}],"total":2}`
 
@@ -195,12 +210,14 @@ func TestExtractFacts_BackupTasks_AllOK(t *testing.T) {
 }
 
 func TestPredictFactKeys_BackupTasks(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "backup_tasks"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "backup_tasks:queried", keys[0])
 }
 
 func TestExtractFacts_Exec_JSON(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"command": "pvesm status | grep pbs-minipc", "target_host": "pve-node"}
 	result := `{"success":true,"exit_code":0,"output":"pbs-minipc    active   42.68%"}`
 
@@ -215,6 +232,7 @@ func TestExtractFacts_Exec_JSON(t *testing.T) {
 }
 
 func TestExtractFacts_Exec_FallbackRaw(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"command": "some-cmd", "target_host": "host1"}
 	result := `not json at all`
 
@@ -224,6 +242,7 @@ func TestExtractFacts_Exec_FallbackRaw(t *testing.T) {
 }
 
 func TestExtractFacts_Exec_DockerInspectPreservesCriticalState(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"command":     "docker inspect patrol-worker",
 		"target_host": "lab-host",
@@ -246,6 +265,7 @@ func TestExtractFacts_Exec_DockerInspectPreservesCriticalState(t *testing.T) {
 }
 
 func TestExtractFacts_Exec_DockerInspectFormattedState(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"command":     "docker inspect patrol-worker --format '{{json .State}} {{json .HostConfig.RestartPolicy}}'",
 		"target_host": "lab-host",
@@ -260,6 +280,7 @@ func TestExtractFacts_Exec_DockerInspectFormattedState(t *testing.T) {
 }
 
 func TestExtractFacts_Exec_NonInspectJSONKeepsGenericSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"command":     "docker ps --format '{{json .}}'",
 		"target_host": "lab-host",
@@ -273,6 +294,7 @@ func TestExtractFacts_Exec_NonInspectJSONKeepsGenericSummary(t *testing.T) {
 }
 
 func TestExtractFacts_Metrics(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "performance", "resource_id": "vm101"}
 	// Actual format: summary is map[string]ResourceMetricsSummary keyed by resource ID
 	result := `{"resource_id":"vm101","period":"7d","summary":{"vm101":{"resource_id":"vm101","avg_cpu":12.3,"max_cpu":78.5,"avg_memory":65.0,"max_memory":89.0,"trend":"growing"}}}`
@@ -291,6 +313,7 @@ func TestExtractFacts_Metrics(t *testing.T) {
 }
 
 func TestExtractFacts_Metrics_EmptySummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "performance", "resource_id": "vm101"}
 	result := `{"resource_id":"vm101","period":"7d","summary":{}}`
 
@@ -299,6 +322,7 @@ func TestExtractFacts_Metrics_EmptySummary(t *testing.T) {
 }
 
 func TestExtractFacts_Metrics_Points(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "performance", "resource_id": "vm101"}
 	// Single-resource query returns Points array, no Summary
 	result := `{"resource_id":"vm101","period":"1h","points":[` +
@@ -320,6 +344,7 @@ func TestExtractFacts_Metrics_Points(t *testing.T) {
 }
 
 func TestExtractFacts_Metrics_Points_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "performance", "resource_id": "vm101"}
 	result := `{"resource_id":"vm101","period":"1h","points":[]}`
 
@@ -328,6 +353,7 @@ func TestExtractFacts_Metrics_Points_Empty(t *testing.T) {
 }
 
 func TestExtractFacts_Finding(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"key":         "high-cpu-vm101",
 		"severity":    "warning",
@@ -348,6 +374,7 @@ func TestExtractFacts_Finding(t *testing.T) {
 }
 
 func TestExtractFacts_Finding_MissingFields(t *testing.T) {
+	t.Parallel()
 	// Missing key and title should return empty
 	input := map[string]interface{}{"severity": "warning"}
 	result := `{"id":"abc123"}`
@@ -357,6 +384,7 @@ func TestExtractFacts_Finding_MissingFields(t *testing.T) {
 }
 
 func TestPredictFactKeys_Exec(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_read", map[string]interface{}{
 		"target_host": "pve-node",
 		"command":     "pvesm status",
@@ -366,6 +394,7 @@ func TestPredictFactKeys_Exec(t *testing.T) {
 }
 
 func TestPredictFactKeys_Metrics(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_metrics", map[string]interface{}{
 		"action":      "performance",
 		"resource_id": "vm101",
@@ -375,6 +404,7 @@ func TestPredictFactKeys_Metrics(t *testing.T) {
 }
 
 func TestPredictFactKeys_UnpredictableTools(t *testing.T) {
+	t.Parallel()
 	// pulse_query get without resource_id / search without query are unpredictable
 	assert.Nil(t, PredictFactKeys("pulse_query", map[string]interface{}{"action": "get"}))
 	assert.Nil(t, PredictFactKeys("pulse_query", map[string]interface{}{"action": "search"}))
@@ -382,11 +412,13 @@ func TestPredictFactKeys_UnpredictableTools(t *testing.T) {
 }
 
 func TestPredictFactKeys_MissingFields(t *testing.T) {
+	t.Parallel()
 	// Exec without command should return nil
 	assert.Nil(t, PredictFactKeys("pulse_read", map[string]interface{}{"target_host": "pve-node"}))
 }
 
 func TestPredictFactKeys_FileReadDistinctPaths(t *testing.T) {
+	t.Parallel()
 	// Different file paths on the same host should produce different keys
 	keys1 := PredictFactKeys("pulse_read", map[string]interface{}{
 		"target_host": "pve-node",
@@ -406,6 +438,7 @@ func TestPredictFactKeys_FileReadDistinctPaths(t *testing.T) {
 }
 
 func TestExtractFacts_Exec_LogsDistinctKeys(t *testing.T) {
+	t.Parallel()
 	// Two different log queries on the same host should produce different keys
 	input1 := map[string]interface{}{
 		"action":      "logs",
@@ -435,6 +468,7 @@ func TestExtractFacts_Exec_LogsDistinctKeys(t *testing.T) {
 }
 
 func TestPredictFactKeys_LogsDistinct(t *testing.T) {
+	t.Parallel()
 	keys1 := PredictFactKeys("pulse_read", map[string]interface{}{
 		"target_host": "pve-node",
 		"action":      "logs",
@@ -456,6 +490,7 @@ func TestPredictFactKeys_LogsDistinct(t *testing.T) {
 // --- Topology ---
 
 func TestExtractFacts_QueryTopology(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "topology"}
 	result := `{"summary":{"total_nodes":3,"total_vms":3,"running_vms":1,"total_system_containers":22,"running_containers":22,"total_docker_hosts":1},"proxmox":{"nodes":[{"name":"pve-node","status":"online"},{"name":"minipc","status":"online"},{"name":"pi","status":"online"}]}}`
 
@@ -475,6 +510,7 @@ func TestExtractFacts_QueryTopology(t *testing.T) {
 }
 
 func TestExtractFacts_QueryTopology_UsesGovernedSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "topology"}
 	result := `{"summary":{"total_nodes":1,"total_vms":1,"running_vms":1,"total_system_containers":0,"running_containers":0,"total_docker_hosts":0},"proxmox":{"nodes":[{"name":"finance-node.internal","status":"online","policy":{"sensitivity":"sensitive","routing":{"scope":"local-first","redact":["hostname","platform-id","alias"]}},"ai_safe_summary":"agent resource; status online; redacted for cloud summary"}]}}`
 
@@ -485,6 +521,7 @@ func TestExtractFacts_QueryTopology_UsesGovernedSummary(t *testing.T) {
 }
 
 func TestExtractFacts_QueryTopology_NamesConnectionOfRepeatedNode(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "topology"}
 	result := `{"summary":{"total_nodes":2},"proxmox":{"nodes":[{"name":"pmx1","instance":"site-a","status":"online"},{"name":"pmx1","instance":"site-b","status":"offline"}]}}`
 
@@ -495,6 +532,7 @@ func TestExtractFacts_QueryTopology_NamesConnectionOfRepeatedNode(t *testing.T) 
 }
 
 func TestExtractFacts_QueryTopology_GovernedNodeKeepsConnectionOut(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "topology"}
 	result := `{"summary":{"total_nodes":1},"proxmox":{"nodes":[{"name":"finance-node","instance":"finance-site","status":"online","policy":{"sensitivity":"sensitive","routing":{"scope":"local-first","redact":["hostname","platform-id","alias"]}},"ai_safe_summary":"agent resource; status online; redacted for cloud summary"}]}}`
 
@@ -507,6 +545,7 @@ func TestExtractFacts_QueryTopology_GovernedNodeKeepsConnectionOut(t *testing.T)
 // --- Health ---
 
 func TestExtractFacts_QueryHealth(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "health"}
 	result := `{"connections":[{"instance_id":"pve-node","connected":true},{"instance_id":"minipc","connected":true},{"instance_id":"pi","connected":true}]}`
 
@@ -520,6 +559,7 @@ func TestExtractFacts_QueryHealth(t *testing.T) {
 }
 
 func TestExtractFacts_QueryHealth_Disconnected(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "health"}
 	result := `{"connections":[{"instance_id":"pve-node","connected":true},{"instance_id":"minipc","connected":false},{"instance_id":"pi","connected":true}]}`
 
@@ -534,6 +574,7 @@ func TestExtractFacts_QueryHealth_Disconnected(t *testing.T) {
 // --- Alerts: Findings ---
 
 func TestExtractFacts_AlertsFindings(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "findings"}
 	// Real response format: {"active": [...], "counts": {"active": N, "dismissed": N}}
 	result := `{"active":[{"key":"high-cpu-vm101","severity":"warning","title":"High CPU on vm101","resource_id":"vm101"},{"key":"disk-full-ct200","severity":"critical","title":"Disk full on ct200","resource_id":"ct200"}],"counts":{"active":2,"dismissed":1}}`
@@ -559,6 +600,7 @@ func TestExtractFacts_AlertsFindings(t *testing.T) {
 // --- Alerts: List ---
 
 func TestExtractFacts_AlertsList(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "list"}
 	result := `{"alerts":[{"resource_name":"vm101","type":"cpu","severity":"critical","value":95.2,"threshold":80,"status":"active"},{"resource_name":"ct200","type":"memory","severity":"warning","value":82.0,"threshold":90,"status":"active"}]}`
 
@@ -582,6 +624,7 @@ func TestExtractFacts_AlertsList(t *testing.T) {
 // --- Metrics: Baselines ---
 
 func TestExtractFacts_MetricsBaselines(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "baselines"}
 	// Real format: baselines.{nodeName}.{resourceKey:metricType} with mean/std_dev/min/max
 	result := `{"baselines":{"pve-node":{"pve-node:101:cpu":{"mean":12.3,"std_dev":5.0,"min":0.1,"max":78.5},"pve-node:101:memory":{"mean":65.0,"std_dev":10.0,"min":20.0,"max":89.0}},"minipc":{"minipc:200:cpu":{"mean":5.0,"std_dev":2.0,"min":0.5,"max":20.0},"minipc:200:memory":{"mean":40.0,"std_dev":8.0,"min":10.0,"max":55.0}}}}`
@@ -609,6 +652,7 @@ func TestExtractFacts_MetricsBaselines(t *testing.T) {
 }
 
 func TestExtractFacts_MetricsBaselines_Cap(t *testing.T) {
+	t.Parallel()
 	// Build a response with 15 nodes — should cap at 10
 	baselines := make(map[string]interface{})
 	for i := 0; i < 15; i++ {
@@ -630,6 +674,7 @@ func TestExtractFacts_MetricsBaselines_Cap(t *testing.T) {
 // --- Storage: Disk Health ---
 
 func TestExtractFacts_StorageDiskHealth(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "disk_health"}
 	result := `{"hosts":[{"hostname":"pve-node","smart":[{"device":"/dev/sda","model":"WD Blue","health":"PASSED"},{"device":"/dev/sdb","model":"Samsung","health":"FAILED"}]},{"hostname":"minipc","smart":[{"device":"/dev/sda","model":"Crucial","health":"PASSED"}]}]}`
 
@@ -666,6 +711,7 @@ func TestExtractFacts_StorageDiskHealth(t *testing.T) {
 // --- Metrics: Physical Disks ---
 
 func TestExtractFacts_MetricsDisks(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "disks"}
 	result := `{"disks":[{"host":"Tower","device":"/dev/sda","model":"WD Blue","health":"PASSED"},{"host":"Tower","device":"/dev/sdb","model":"Samsung","health":"PASSED"},{"host":"Mini","device":"/dev/sda","model":"Crucial","health":"FAILED"}]}`
 
@@ -685,6 +731,7 @@ func TestExtractFacts_MetricsDisks(t *testing.T) {
 }
 
 func TestExtractFacts_MetricsDisks_AllPassed(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "disks"}
 	result := `{"disks":[{"host":"Tower","device":"/dev/sda","health":"PASSED"},{"host":"Tower","device":"/dev/sdb","health":"PASSED"}]}`
 
@@ -697,30 +744,35 @@ func TestExtractFacts_MetricsDisks_AllPassed(t *testing.T) {
 // --- PredictFactKeys: New entries ---
 
 func TestPredictFactKeys_QueryTopology(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{"action": "topology"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "topology:summary", keys[0])
 }
 
 func TestPredictFactKeys_QueryHealth(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{"action": "health"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "health:connections", keys[0])
 }
 
 func TestPredictFactKeys_AlertsFindings(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_alerts", map[string]interface{}{"action": "findings"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "findings:overview", keys[0])
 }
 
 func TestPredictFactKeys_AlertsList(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_alerts", map[string]interface{}{"action": "list"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "alerts:overview", keys[0])
 }
 
 func TestPredictFactKeys_MetricsBaselines(t *testing.T) {
+	t.Parallel()
 	// Even with resource_id, predict always returns the marker key
 	keys := PredictFactKeys("pulse_metrics", map[string]interface{}{"action": "baselines", "resource_id": "vm101"})
 	require.Len(t, keys, 1)
@@ -728,24 +780,28 @@ func TestPredictFactKeys_MetricsBaselines(t *testing.T) {
 }
 
 func TestPredictFactKeys_MetricsBaselinesGlobal(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_metrics", map[string]interface{}{"action": "baselines"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "baselines:queried", keys[0])
 }
 
 func TestPredictFactKeys_StoragePools(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "pools"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "storage:pools:queried", keys[0])
 }
 
 func TestPredictFactKeys_StorageDiskHealth(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "disk_health"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "disk_health:queried", keys[0])
 }
 
 func TestPredictFactKeys_MetricsDisks(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_metrics", map[string]interface{}{"action": "disks"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "physical_disks:queried", keys[0])
@@ -754,6 +810,7 @@ func TestPredictFactKeys_MetricsDisks(t *testing.T) {
 // --- Metrics: Temperatures ---
 
 func TestExtractFacts_MetricsTemperatures(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "temperatures"}
 	result := `[{"hostname":"pve-node","cpu_temps":{"core0":52,"core1":55},"disk_temps":{"sda":38,"sdb":42}},{"hostname":"minipc","cpu_temps":{"core0":45},"disk_temps":{}}]`
 
@@ -785,6 +842,7 @@ func TestExtractFacts_MetricsTemperatures(t *testing.T) {
 }
 
 func TestExtractFacts_MetricsTemperatures_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "temperatures"}
 	result := `[]`
 
@@ -797,6 +855,7 @@ func TestExtractFacts_MetricsTemperatures_Empty(t *testing.T) {
 // --- Storage: RAID ---
 
 func TestExtractFacts_StorageRAID(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "raid"}
 	result := `{"hosts":[{"hostname":"pve-node","arrays":[{"device":"/dev/md0","level":"raid1","state":"clean","failed_devices":0,"total_devices":2},{"device":"/dev/md1","level":"raid5","state":"degraded","failed_devices":1,"total_devices":4}]}]}`
 
@@ -813,6 +872,7 @@ func TestExtractFacts_StorageRAID(t *testing.T) {
 }
 
 func TestExtractFacts_StorageRAID_AllClean(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "raid"}
 	result := `{"hosts":[{"hostname":"minipc","arrays":[{"device":"/dev/md0","level":"raid1","state":"clean","failed_devices":0,"total_devices":2}]}]}`
 
@@ -824,6 +884,7 @@ func TestExtractFacts_StorageRAID_AllClean(t *testing.T) {
 // --- Storage: Backups ---
 
 func TestExtractFacts_StorageBackups(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "backups"}
 	result := `{"pbs":[{},{}],"pve":[{}],"pbs_servers":[{"name":"pbs-minipc","status":"connected","datastores":[{"name":"datastore1","usage_percent":42.5}]}]}`
 
@@ -856,6 +917,7 @@ func TestExtractFacts_StorageBackups(t *testing.T) {
 }
 
 func TestExtractFacts_StorageBackups_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "backups"}
 	result := `{"pbs":[],"pve":[],"pbs_servers":[]}`
 
@@ -868,24 +930,28 @@ func TestExtractFacts_StorageBackups_Empty(t *testing.T) {
 // --- PredictFactKeys: New extractors ---
 
 func TestPredictFactKeys_StorageRAID(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "raid"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "raid:queried", keys[0])
 }
 
 func TestPredictFactKeys_StorageBackups(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "backups"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "backups:queried", keys[0])
 }
 
 func TestPredictFactKeys_MetricsTemperatures(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_metrics", map[string]interface{}{"action": "temperatures"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "temperatures:queried", keys[0])
 }
 
 func TestExtractFacts_ValueTruncation(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"command": "long-output-cmd", "target_host": "host1"}
 	// Create a result with very long output
 	longOutput := `{"success":true,"exit_code":0,"output":"` + bigContent(500) + `"}`
@@ -898,6 +964,7 @@ func TestExtractFacts_ValueTruncation(t *testing.T) {
 // --- Change 2: Query List Extractor ---
 
 func TestExtractFacts_QueryList(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "list"}
 	result := `{"nodes":[{"name":"pve-node","status":"online"},{"name":"minipc","status":"online"}],"vms":[{"name":"win10","status":"running"},{"name":"ubuntu","status":"stopped"}],"containers":[{"name":"postfix","status":"running"},{"name":"nginx","status":"running"},{"name":"test","status":"stopped"}],"docker_hosts":[{"hostname":"pve-node","display_name":"Delly Docker","container_count":5}],"total":{"nodes":2,"vms":2,"containers":3,"docker_hosts":1}}`
 
@@ -914,6 +981,7 @@ func TestExtractFacts_QueryList(t *testing.T) {
 }
 
 func TestExtractFacts_QueryList_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "list"}
 	result := `{"nodes":[],"vms":[],"containers":[],"docker_hosts":[],"total":{"nodes":0,"vms":0,"containers":0,"docker_hosts":0}}`
 
@@ -922,6 +990,7 @@ func TestExtractFacts_QueryList_Empty(t *testing.T) {
 }
 
 func TestExtractFacts_QueryList_TypeFiltered(t *testing.T) {
+	t.Parallel()
 	// Real-world: model calls pulse_query with action=list AND type=vms
 	// The response only has the vms array, but total has all counts
 	input := map[string]interface{}{"action": "list", "type": "vms"}
@@ -948,6 +1017,7 @@ func TestExtractFacts_QueryList_TypeFiltered(t *testing.T) {
 }
 
 func TestPredictFactKeys_QueryList(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{"action": "list"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "inventory:summary", keys[0])
@@ -956,6 +1026,7 @@ func TestPredictFactKeys_QueryList(t *testing.T) {
 // --- Change 3: Query Config Extractor ---
 
 func TestExtractFacts_QueryConfig_LXC(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "config", "resource_id": "106", "node": "pve-node"}
 	result := `{"guest_type":"lxc","vmid":106,"name":"postfix-server","node":"pve-node","hostname":"postfix","os_type":"ubuntu","onboot":true,"mounts":[{"key":"mp0","mountpoint":"/data"},{"key":"mp1","mountpoint":"/logs"}],"disks":[{"key":"rootfs"}]}`
 
@@ -978,6 +1049,7 @@ func TestExtractFacts_QueryConfig_LXC(t *testing.T) {
 }
 
 func TestExtractFacts_QueryConfig_VM(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "config", "resource_id": "200"}
 	result := `{"guest_type":"qemu","vmid":200,"name":"win10","node":"minipc","os_type":"win10","onboot":false,"disks":[{"key":"scsi0"},{"key":"scsi1"}]}`
 
@@ -994,6 +1066,7 @@ func TestExtractFacts_QueryConfig_VM(t *testing.T) {
 }
 
 func TestExtractFacts_QueryConfig_UsesGovernedSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "config", "resource_id": "106", "node": "pve-node"}
 	result := `{"guest_type":"lxc","vmid":106,"name":"postfix-server","node":"pve-node","hostname":"postfix.internal","os_type":"ubuntu","policy":{"sensitivity":"sensitive","routing":{"scope":"local-first","redact":["hostname","platform-id","alias"]}},"ai_safe_summary":"system container resource; status online; linked to parent resource; redacted for cloud summary","onboot":true,"mounts":[{"key":"mp0","mountpoint":"/data"}]}`
 
@@ -1006,6 +1079,7 @@ func TestExtractFacts_QueryConfig_UsesGovernedSummary(t *testing.T) {
 }
 
 func TestExtractFacts_QueryConfig_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "config", "resource_id": "999"}
 	result := `{}`
 
@@ -1014,6 +1088,7 @@ func TestExtractFacts_QueryConfig_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_QueryConfig(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action":      "config",
 		"resource_id": "106",
@@ -1025,6 +1100,7 @@ func TestPredictFactKeys_QueryConfig(t *testing.T) {
 }
 
 func TestPredictFactKeys_QueryConfig_NoNode(t *testing.T) {
+	t.Parallel()
 	// Without node, still predicts the cached key
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action":      "config",
@@ -1035,6 +1111,7 @@ func TestPredictFactKeys_QueryConfig_NoNode(t *testing.T) {
 }
 
 func TestPredictFactKeys_QueryConfig_NoResourceID(t *testing.T) {
+	t.Parallel()
 	// Without resource_id, can't predict anything
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action": "config",
@@ -1045,6 +1122,7 @@ func TestPredictFactKeys_QueryConfig_NoResourceID(t *testing.T) {
 // --- Change 4: PredictFactKeys for query:get ---
 
 func TestPredictFactKeys_QueryGet_WithResourceID(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action":      "get",
 		"resource_id": "106",
@@ -1055,6 +1133,7 @@ func TestPredictFactKeys_QueryGet_WithResourceID(t *testing.T) {
 }
 
 func TestPredictFactKeys_QueryGet_NoResourceID(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action": "get",
 	})
@@ -1064,6 +1143,7 @@ func TestPredictFactKeys_QueryGet_NoResourceID(t *testing.T) {
 // --- Change 5: PredictFactKeys for search ---
 
 func TestPredictFactKeys_QuerySearch(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action": "search",
 		"query":  "postfix",
@@ -1073,6 +1153,7 @@ func TestPredictFactKeys_QuerySearch(t *testing.T) {
 }
 
 func TestPredictFactKeys_QuerySearch_NoQuery(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_query", map[string]interface{}{
 		"action": "search",
 	})
@@ -1082,6 +1163,7 @@ func TestPredictFactKeys_QuerySearch_NoQuery(t *testing.T) {
 // --- Change 1: Negative Marker Tests ---
 
 func TestNegativeMarker_TextResponse(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Simulate: tool returns plain text that doesn't parse as JSON
@@ -1119,6 +1201,7 @@ func TestNegativeMarker_TextResponse(t *testing.T) {
 }
 
 func TestNegativeMarker_NotStoredOnSuccess(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Simulate: tool returns valid JSON that ExtractFacts can parse
@@ -1142,6 +1225,7 @@ func TestNegativeMarker_NotStoredOnSuccess(t *testing.T) {
 }
 
 func TestNegativeMarker_GatePreventsRetry(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Store a negative marker (as would happen after a text response)
@@ -1159,6 +1243,7 @@ func TestNegativeMarker_GatePreventsRetry(t *testing.T) {
 // --- categoryForPredictedKey ---
 
 func TestCategoryForPredictedKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		key      string
 		expected FactCategory
@@ -1226,6 +1311,7 @@ func TestCategoryForPredictedKey(t *testing.T) {
 // --- Storage: Ceph ---
 
 func TestExtractFacts_Ceph(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "ceph"}
 	result := `[{"name":"ceph-main","health":"HEALTH_OK","details":{"osd_count":6,"osds_up":6,"osds_down":0,"monitors":3,"usage_percent":42.5}}]`
 
@@ -1246,6 +1332,7 @@ func TestExtractFacts_Ceph(t *testing.T) {
 }
 
 func TestExtractFacts_Ceph_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "ceph"}
 	result := `[]`
 
@@ -1256,6 +1343,7 @@ func TestExtractFacts_Ceph_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_Ceph(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "ceph"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "ceph:queried", keys[0])
@@ -1264,6 +1352,7 @@ func TestPredictFactKeys_Ceph(t *testing.T) {
 // --- Storage: Ceph Details ---
 
 func TestExtractFacts_CephDetails(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "ceph_details"}
 	result := `{"hosts":[{"hostname":"node1","health":{"status":"HEALTH_OK"},"osd_map":{"num_osds":4,"num_up":4,"num_down":0},"pg_map":{"usage_percent":35.2},"pools":[{},{}]}],"total":1}`
 
@@ -1283,6 +1372,7 @@ func TestExtractFacts_CephDetails(t *testing.T) {
 }
 
 func TestExtractFacts_CephDetails_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "ceph_details"}
 	result := `{"hosts":[],"total":0}`
 
@@ -1293,6 +1383,7 @@ func TestExtractFacts_CephDetails_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_CephDetails(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "ceph_details"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "ceph_details:queried", keys[0])
@@ -1301,6 +1392,7 @@ func TestPredictFactKeys_CephDetails(t *testing.T) {
 // --- Storage: Snapshots ---
 
 func TestExtractFacts_Snapshots(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "snapshots"}
 	result := `{"snapshots":[{"vmid":100,"vm_name":"docker","type":"qemu","node":"minipc","snapshot_name":"snap1"},{"vmid":100,"vm_name":"docker","type":"qemu","node":"minipc","snapshot_name":"snap2"},{"vmid":106,"vm_name":"postfix","type":"lxc","node":"pve-node","snapshot_name":"backup"}],"total":3}`
 
@@ -1315,6 +1407,7 @@ func TestExtractFacts_Snapshots(t *testing.T) {
 }
 
 func TestExtractFacts_Snapshots_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "snapshots"}
 	result := `{"snapshots":[],"total":0}`
 
@@ -1325,6 +1418,7 @@ func TestExtractFacts_Snapshots_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_Snapshots(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "snapshots"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "snapshots:queried", keys[0])
@@ -1333,6 +1427,7 @@ func TestPredictFactKeys_Snapshots(t *testing.T) {
 // --- Storage: Replication ---
 
 func TestExtractFacts_Replication(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "replication"}
 	result := `[{"id":"106-0","guest_id":106,"guest_name":"postfix","source_node":"pve-node","target_node":"minipc","status":"ok","error":""},{"id":"200-0","guest_id":200,"guest_name":"win10","source_node":"pve-node","target_node":"minipc","status":"error","error":"connection refused"}]`
 
@@ -1349,6 +1444,7 @@ func TestExtractFacts_Replication(t *testing.T) {
 }
 
 func TestExtractFacts_Replication_AllOK(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "replication"}
 	result := `[{"id":"106-0","guest_id":106,"guest_name":"postfix","source_node":"pve-node","target_node":"minipc","status":"ok","error":""}]`
 
@@ -1358,6 +1454,7 @@ func TestExtractFacts_Replication_AllOK(t *testing.T) {
 }
 
 func TestExtractFacts_Replication_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "replication"}
 	result := `[]`
 
@@ -1368,6 +1465,7 @@ func TestExtractFacts_Replication_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_Replication(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "replication"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "replication:queried", keys[0])
@@ -1376,6 +1474,7 @@ func TestPredictFactKeys_Replication(t *testing.T) {
 // --- Storage: PBS Jobs ---
 
 func TestExtractFacts_PBSJobs(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "pbs_jobs"}
 	result := `{"instance":"pbs-minipc","jobs":[{"id":"j1","type":"backup","store":"datastore1","status":"ok","error":""},{"id":"j2","type":"backup","store":"datastore1","status":"error","error":"timeout"},{"id":"j3","type":"sync","store":"datastore2","status":"ok","error":""}],"total":3}`
 
@@ -1392,6 +1491,7 @@ func TestExtractFacts_PBSJobs(t *testing.T) {
 }
 
 func TestExtractFacts_PBSJobs_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "pbs_jobs"}
 	result := `{"instance":"pbs-minipc","jobs":[],"total":0}`
 
@@ -1402,6 +1502,7 @@ func TestExtractFacts_PBSJobs_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_PBSJobs(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "pbs_jobs"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "pbs_jobs:queried", keys[0])
@@ -1410,6 +1511,7 @@ func TestPredictFactKeys_PBSJobs(t *testing.T) {
 // --- Storage: Resource Disks ---
 
 func TestExtractFacts_ResourceDisks(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "resource_disks"}
 	result := `{"resources":[{"vmid":106,"name":"postfix","type":"lxc","node":"pve-node","disks":[{"mountpoint":"/","usage_percent":45.2},{"mountpoint":"/data","usage_percent":85.0}]},{"vmid":200,"name":"win10","type":"qemu","node":"minipc","disks":[{"mountpoint":"C:","usage_percent":92.3}]}],"total":2}`
 
@@ -1426,6 +1528,7 @@ func TestExtractFacts_ResourceDisks(t *testing.T) {
 }
 
 func TestExtractFacts_ResourceDisks_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "resource_disks"}
 	result := `{"resources":[],"total":0}`
 
@@ -1436,6 +1539,7 @@ func TestExtractFacts_ResourceDisks_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_ResourceDisks(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "resource_disks"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "resource_disks:queried", keys[0])
@@ -1444,6 +1548,7 @@ func TestPredictFactKeys_ResourceDisks(t *testing.T) {
 // --- Docker: Services ---
 
 func TestExtractFacts_DockerServices(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "services"}
 	result := `{"host":"pve-node","services":[{"name":"nginx","mode":"replicated","desired_tasks":3,"running_tasks":3},{"name":"redis","mode":"replicated","desired_tasks":2,"running_tasks":1}],"total":2}`
 
@@ -1461,6 +1566,7 @@ func TestExtractFacts_DockerServices(t *testing.T) {
 }
 
 func TestExtractFacts_DockerServices_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "services"}
 	result := `{"host":"pve-node","services":[],"total":0}`
 
@@ -1471,6 +1577,7 @@ func TestExtractFacts_DockerServices_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_DockerServices(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_docker", map[string]interface{}{"action": "services"})
 	require.Len(t, keys, 2)
 	assert.Equal(t, "docker_services:queried", keys[0])
@@ -1480,6 +1587,7 @@ func TestPredictFactKeys_DockerServices(t *testing.T) {
 // --- Docker: Updates ---
 
 func TestExtractFacts_DockerUpdates(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "updates"}
 	result := `{"updates":[{"container_name":"nginx","update_available":true},{"container_name":"redis","update_available":false}],"total":2}`
 
@@ -1492,6 +1600,7 @@ func TestExtractFacts_DockerUpdates(t *testing.T) {
 }
 
 func TestPredictFactKeys_DockerUpdates(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_docker", map[string]interface{}{"action": "updates"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "docker_updates:queried", keys[0])
@@ -1500,6 +1609,7 @@ func TestPredictFactKeys_DockerUpdates(t *testing.T) {
 // --- Docker: Swarm ---
 
 func TestExtractFacts_DockerSwarm(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "swarm"}
 	result := `{"host":"pve-node","status":{"node_role":"manager","local_state":"active","control_available":true,"cluster_name":"prod"}}`
 
@@ -1513,6 +1623,7 @@ func TestExtractFacts_DockerSwarm(t *testing.T) {
 }
 
 func TestPredictFactKeys_DockerSwarm(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_docker", map[string]interface{}{"action": "swarm"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "docker_swarm:status", keys[0])
@@ -1521,6 +1632,7 @@ func TestPredictFactKeys_DockerSwarm(t *testing.T) {
 // --- Docker: Tasks ---
 
 func TestExtractFacts_DockerTasks(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "tasks"}
 	result := `{"host":"pve-node","service":"nginx","tasks":[{"current_state":"running"},{"current_state":"running"},{"current_state":"failed","error":"OOM killed"}],"total":3}`
 
@@ -1535,6 +1647,7 @@ func TestExtractFacts_DockerTasks(t *testing.T) {
 }
 
 func TestPredictFactKeys_DockerTasks(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_docker", map[string]interface{}{"action": "tasks"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "docker_tasks:queried", keys[0])
@@ -1543,6 +1656,7 @@ func TestPredictFactKeys_DockerTasks(t *testing.T) {
 // --- Docker: Unknown action ---
 
 func TestExtractFacts_DockerUnknown(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "control"}
 	result := `some text result`
 
@@ -1553,6 +1667,7 @@ func TestExtractFacts_DockerUnknown(t *testing.T) {
 // --- Kubernetes: Clusters ---
 
 func TestExtractFacts_K8sClusters(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "clusters"}
 	result := `{"clusters":[{"name":"prod","display_name":"Production","status":"healthy","node_count":3,"pod_count":42,"ready_nodes":3}],"total":1}`
 
@@ -1570,6 +1685,7 @@ func TestExtractFacts_K8sClusters(t *testing.T) {
 }
 
 func TestExtractFacts_K8sClusters_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "clusters"}
 	result := `{"clusters":[],"total":0}`
 
@@ -1580,6 +1696,7 @@ func TestExtractFacts_K8sClusters_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_K8sClusters(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_kubernetes", map[string]interface{}{"action": "clusters"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "k8s-clusters:queried", keys[0])
@@ -1588,6 +1705,7 @@ func TestPredictFactKeys_K8sClusters(t *testing.T) {
 // --- Kubernetes: Nodes ---
 
 func TestExtractFacts_K8sNodes(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "nodes"}
 	result := `{"cluster":"prod","nodes":[{"name":"node1","ready":true},{"name":"node2","ready":true},{"name":"node3","ready":false}],"total":3}`
 
@@ -1602,6 +1720,7 @@ func TestExtractFacts_K8sNodes(t *testing.T) {
 }
 
 func TestPredictFactKeys_K8sNodes(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_kubernetes", map[string]interface{}{"action": "nodes"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "k8s-nodes:queried", keys[0])
@@ -1610,6 +1729,7 @@ func TestPredictFactKeys_K8sNodes(t *testing.T) {
 // --- Kubernetes: Pods ---
 
 func TestExtractFacts_K8sPods(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "pods"}
 	result := `{"cluster":"prod","pods":[{"name":"nginx-1","namespace":"default","phase":"Running","restarts":0},{"name":"redis-1","namespace":"default","phase":"Running","restarts":10},{"name":"broken-1","namespace":"test","phase":"CrashLoopBackOff","restarts":0}],"total":3}`
 
@@ -1624,6 +1744,7 @@ func TestExtractFacts_K8sPods(t *testing.T) {
 }
 
 func TestPredictFactKeys_K8sPods(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_kubernetes", map[string]interface{}{"action": "pods"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "k8s-pods:queried", keys[0])
@@ -1632,6 +1753,7 @@ func TestPredictFactKeys_K8sPods(t *testing.T) {
 // --- Kubernetes: Deployments ---
 
 func TestExtractFacts_K8sDeployments(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "deployments"}
 	result := `{"cluster":"prod","deployments":[{"name":"nginx","namespace":"default","desired_replicas":3,"ready_replicas":3,"available_replicas":3},{"name":"redis","namespace":"default","desired_replicas":2,"ready_replicas":1,"available_replicas":1}],"total":2}`
 
@@ -1646,6 +1768,7 @@ func TestExtractFacts_K8sDeployments(t *testing.T) {
 }
 
 func TestPredictFactKeys_K8sDeployments(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_kubernetes", map[string]interface{}{"action": "deployments"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "k8s-deployments:queried", keys[0])
@@ -1654,6 +1777,7 @@ func TestPredictFactKeys_K8sDeployments(t *testing.T) {
 // --- PMG: Status ---
 
 func TestExtractFacts_PMGStatus(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "status"}
 	result := `{"instances":[{"name":"pmg-main","host":"10.0.0.5","status":"running","version":"8.1.2"}],"total":1}`
 
@@ -1669,6 +1793,7 @@ func TestExtractFacts_PMGStatus(t *testing.T) {
 }
 
 func TestExtractFacts_PMGStatus_Empty(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "status"}
 	result := `{"instances":[],"total":0}`
 
@@ -1679,6 +1804,7 @@ func TestExtractFacts_PMGStatus_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_PMGStatus(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_pmg", map[string]interface{}{"action": "status"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "pmg:queried", keys[0])
@@ -1687,6 +1813,7 @@ func TestPredictFactKeys_PMGStatus(t *testing.T) {
 // --- PMG: Mail Stats ---
 
 func TestExtractFacts_PMGMailStats(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "mail_stats"}
 	result := `{"instance":"pmg-main","stats":{"total_in":1500,"total_out":800,"spam_in":200,"virus_in":5}}`
 
@@ -1702,6 +1829,7 @@ func TestExtractFacts_PMGMailStats(t *testing.T) {
 }
 
 func TestPredictFactKeys_PMGMailStats(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_pmg", map[string]interface{}{"action": "mail_stats"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "pmg_mail_stats:queried", keys[0])
@@ -1710,6 +1838,7 @@ func TestPredictFactKeys_PMGMailStats(t *testing.T) {
 // --- PMG: Queues ---
 
 func TestExtractFacts_PMGQueues(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "queues"}
 	result := `{"instance":"pmg-main","queues":[{"node":"pmg1","active":5,"deferred":12,"total":17},{"node":"pmg2","active":2,"deferred":3,"total":5}]}`
 
@@ -1724,6 +1853,7 @@ func TestExtractFacts_PMGQueues(t *testing.T) {
 }
 
 func TestPredictFactKeys_PMGQueues(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_pmg", map[string]interface{}{"action": "queues"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "pmg_queues:queried", keys[0])
@@ -1732,6 +1862,7 @@ func TestPredictFactKeys_PMGQueues(t *testing.T) {
 // --- PMG: Spam ---
 
 func TestExtractFacts_PMGSpam(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "spam"}
 	result := `{"instance":"pmg-main","quarantine":{"spam":150,"virus":3,"total":153}}`
 
@@ -1746,6 +1877,7 @@ func TestExtractFacts_PMGSpam(t *testing.T) {
 }
 
 func TestPredictFactKeys_PMGSpam(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("pulse_pmg", map[string]interface{}{"action": "spam"})
 	require.Len(t, keys, 1)
 	assert.Equal(t, "pmg_spam:queried", keys[0])
@@ -1754,6 +1886,7 @@ func TestPredictFactKeys_PMGSpam(t *testing.T) {
 // --- Patrol: Get Findings ---
 
 func TestExtractFacts_PatrolGetFindings(t *testing.T) {
+	t.Parallel()
 	result := `{"ok":true,"count":3,"findings":[{"key":"high-cpu","severity":"warning","title":"High CPU","resource_id":"vm101"},{"key":"disk-full","severity":"critical","title":"Disk Full","resource_id":"ct200"},{"key":"low-mem","severity":"warning","title":"Low Memory","resource_id":"vm102"}]}`
 
 	facts := ExtractFacts("patrol_get_findings", nil, result)
@@ -1770,6 +1903,7 @@ func TestExtractFacts_PatrolGetFindings(t *testing.T) {
 }
 
 func TestExtractFacts_PatrolGetFindings_Empty(t *testing.T) {
+	t.Parallel()
 	result := `{"ok":true,"count":0,"findings":[]}`
 
 	facts := ExtractFacts("patrol_get_findings", nil, result)
@@ -1779,6 +1913,7 @@ func TestExtractFacts_PatrolGetFindings_Empty(t *testing.T) {
 }
 
 func TestPredictFactKeys_PatrolGetFindings(t *testing.T) {
+	t.Parallel()
 	keys := PredictFactKeys("patrol_get_findings", nil)
 	require.Len(t, keys, 1)
 	assert.Equal(t, "patrol_findings:queried", keys[0])
@@ -1789,6 +1924,7 @@ func TestPredictFactKeys_PatrolGetFindings(t *testing.T) {
 // don't match what ExtractFacts actually stores — making the gate useless.
 
 func TestPredictExtractRoundtrip(t *testing.T) {
+	t.Parallel()
 	// Each entry: tool, input, sample result, description
 	// PredictFactKeys must return at least one key that appears in ExtractFacts output.
 	cases := []struct {
@@ -1920,6 +2056,7 @@ func keys(m map[string]bool) []string {
 // Also validates MarkerExpansion enrichment for marker-based extractors.
 
 func TestGateFlowEndToEnd(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		tool         string
@@ -1995,6 +2132,7 @@ func TestGateFlowEndToEnd(t *testing.T) {
 // the negative marker prevents re-execution on the next call.
 
 func TestNegativeMarkerGateFlow(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	tool := "pulse_storage"

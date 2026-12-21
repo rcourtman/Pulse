@@ -130,6 +130,7 @@ func assertAlertMissing(t *testing.T, m *Manager, alertID string) {
 }
 
 func TestUnifiedGuestDiskRenotificationRespectsMaxAlertsHour(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.GuestDefaults = ThresholdConfig{
@@ -187,6 +188,7 @@ func TestUnifiedGuestDiskRenotificationRespectsMaxAlertsHour(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceMajorFamilies(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -267,6 +269,7 @@ func TestCheckUnifiedResourceMajorFamilies(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceSupportsKubernetesTrueNASAndVMwareMetricTargets(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -440,6 +443,7 @@ func TestCheckUnifiedResourceSupportsKubernetesTrueNASAndVMwareMetricTargets(t *
 }
 
 func TestCheckUnifiedResourceUsesKubernetesTrueNASAndVMwareOverrides(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.KubernetesDefaults.CPU = &HysteresisThreshold{Trigger: 95, Clear: 90}
@@ -490,6 +494,7 @@ func TestCheckUnifiedResourceUsesKubernetesTrueNASAndVMwareOverrides(t *testing.
 }
 
 func TestUnifiedResourceInputFromKubernetesTrueNASAndVMwareResources(t *testing.T) {
+	t.Parallel()
 	pod := unifiedresources.Resource{
 		ID:         " k8s:prod/ns:default/pod:api-7d9f ",
 		Type:       unifiedresources.ResourceTypePod,
@@ -653,6 +658,7 @@ func TestUnifiedResourceInputFromKubernetesTrueNASAndVMwareResources(t *testing.
 }
 
 func TestCheckUnifiedResourceHonorsKubernetesTrueNASAndVMwareGlobalDisables(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.DisableAllKubernetes = true
@@ -685,6 +691,7 @@ func TestCheckUnifiedResourceHonorsKubernetesTrueNASAndVMwareGlobalDisables(t *t
 }
 
 func TestCheckUnifiedResourceRejectsLegacyGuestTypeAlias(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -699,6 +706,7 @@ func TestCheckUnifiedResourceRejectsLegacyGuestTypeAlias(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceOverrideLowerThresholdCreatesAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.Overrides["vm-override"] = ThresholdConfig{
@@ -717,6 +725,7 @@ func TestCheckUnifiedResourceOverrideLowerThresholdCreatesAlert(t *testing.T) {
 }
 
 func TestResolveResourceThresholdsUsesCephStorageSourceAlias(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -738,6 +747,7 @@ func TestResolveResourceThresholdsUsesCephStorageSourceAlias(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceNilInputNoPanic(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -751,6 +761,7 @@ func TestCheckUnifiedResourceNilInputNoPanic(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceDisabledThresholdsNoAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.GuestDefaults.Disabled = true
@@ -767,6 +778,7 @@ func TestCheckUnifiedResourceDisabledThresholdsNoAlert(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceAnnotatesMetricAlertsWithCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -802,6 +814,7 @@ func TestCheckUnifiedResourceAnnotatesMetricAlertsWithCanonicalSpecMetadata(t *t
 }
 
 func TestCheckUnifiedResourceKeepsInstanceScopedNodeDisplayNames(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -860,6 +873,7 @@ func TestCheckUnifiedResourceKeepsInstanceScopedNodeDisplayNames(t *testing.T) {
 }
 
 func TestCheckGuestPerDiskAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -908,6 +922,7 @@ func TestCheckGuestPerDiskAnnotatesCanonicalSpecMetadata(t *testing.T) {
 // reading still over the guest's own trigger, and the next poll raised it
 // again.
 func TestCheckGuestDropsRemovedTagsFromOpenAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -948,6 +963,7 @@ func TestCheckGuestDropsRemovedTagsFromOpenAlerts(t *testing.T) {
 }
 
 func TestCheckGuestPerDiskCleansUpRemovedDiskAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1010,6 +1026,7 @@ func TestCheckGuestPerDiskCleansUpRemovedDiskAlerts(t *testing.T) {
 }
 
 func TestCheckGuestDiskAlertMigrationDoesNotCrossGuestIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1064,6 +1081,7 @@ func TestCheckGuestDiskAlertMigrationDoesNotCrossGuestIdentity(t *testing.T) {
 }
 
 func TestCheckGuestClearsPerDiskAlertsWhenGuestStops(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1110,6 +1128,7 @@ func TestCheckGuestClearsPerDiskAlertsWhenGuestStops(t *testing.T) {
 }
 
 func TestCheckNodeTemperatureAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1143,6 +1162,7 @@ func TestCheckNodeTemperatureAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckGuestPoweredOffAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1169,6 +1189,7 @@ func TestCheckGuestPoweredOffAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckNodeOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1198,6 +1219,7 @@ func TestCheckNodeOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPBSOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1227,6 +1249,7 @@ func TestCheckPBSOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckStorageOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1255,6 +1278,7 @@ func TestCheckStorageOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPMGOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1284,6 +1308,7 @@ func TestCheckPMGOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestHandleDockerHostOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1312,6 +1337,7 @@ func TestHandleDockerHostOfflineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckDockerContainerStateAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1348,6 +1374,7 @@ func TestCheckDockerContainerStateAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckDockerServiceAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1384,6 +1411,7 @@ func TestCheckDockerServiceAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckDockerServiceUpdateStateAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -1420,6 +1448,7 @@ func TestCheckDockerServiceUpdateStateAnnotatesCanonicalSpecMetadata(t *testing.
 }
 
 func TestCheckPMGQueueDepthAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	pmg := models.PMGInstance{
@@ -1446,6 +1475,7 @@ func TestCheckPMGQueueDepthAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPMGOldestMessageAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	pmg := models.PMGInstance{
@@ -1474,6 +1504,7 @@ func TestCheckPMGOldestMessageAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPMGNodeQueueAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	pmg := models.PMGInstance{
@@ -1499,6 +1530,7 @@ func TestCheckPMGNodeQueueAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPMGQuarantineAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	pmg := models.PMGInstance{
@@ -1524,6 +1556,7 @@ func TestCheckPMGQuarantineAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestCheckPMGAnomalyAnnotatesCanonicalSpecMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	base := time.Now().Add(-13 * time.Hour)
 
@@ -1570,6 +1603,7 @@ func TestCheckPMGAnomalyAnnotatesCanonicalSpecMetadata(t *testing.T) {
 }
 
 func TestUnifiedResourceInputExcludesDockerAppContainers(t *testing.T) {
+	t.Parallel()
 	// Docker containers are evaluated by CheckDockerHost against the
 	// docker:{host}/{containerName} override key (#1601); unified eval must
 	// not double-evaluate them under a second identity.
@@ -1596,6 +1630,7 @@ func TestUnifiedResourceInputExcludesDockerAppContainers(t *testing.T) {
 }
 
 func TestUnifiedStorageForecastKeepsCanonicalMetricSpecAcrossPlatforms(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	input := &UnifiedResourceInput{
@@ -1618,6 +1653,7 @@ func TestUnifiedStorageForecastKeepsCanonicalMetricSpecAcrossPlatforms(t *testin
 }
 
 func TestUnifiedMetricNoisyWarningWaitsButCriticalFiresImmediately(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	input := &UnifiedResourceInput{
 		ID:     "vm-noisy-memory",
@@ -1642,6 +1678,7 @@ func TestUnifiedMetricNoisyWarningWaitsButCriticalFiresImmediately(t *testing.T)
 }
 
 func TestNodeUsageDispatchPreservesSeparatelyEvaluatedTemperature(t *testing.T) {
+	t.Parallel()
 	m, elapsed := continuityManager(t, false)
 	m.mu.Lock()
 	m.config.NodeDefaults.Temperature = &HysteresisThreshold{Trigger: 80, Clear: 70}
@@ -1743,6 +1780,7 @@ func activeNodeTemperatureAlert(t *testing.T, m *Manager) *Alert {
 }
 
 func TestOpenTemperatureAlertReportsLiveReadingWhileItHolds(t *testing.T) {
+	t.Parallel()
 	m, clock := newMetricStatusTestManager(t)
 	// Buffered so a dispatch never blocks the evaluator; len() counts sends.
 	notified := make(chan struct{}, 64)
@@ -1833,6 +1871,7 @@ func TestOpenTemperatureAlertReportsLiveReadingWhileItHolds(t *testing.T) {
 }
 
 func TestBuildMetricAlertStatusCarriesWindowAndMonotonicRecovery(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 10, 6, 10, 49, 0, 0, time.UTC)
 	status := buildMetricAlertStatus(metricStatusInput{
 		value:                74,
@@ -1902,6 +1941,7 @@ func trueNASDiskTemperatureAlert(t *testing.T, m *Manager, resource unifiedresou
 // storage table, Physical Disks and Patrol judge heat by: per disk type,
 // unless the user saved a TrueNAS-wide value, with a per-disk override first.
 func TestTrueNASDiskTemperatureAlertsFollowDiskTemperaturePolicy(t *testing.T) {
+	t.Parallel()
 	nvme63 := trueNASTemperatureDisk("nvme0n1", "nvme", 63)
 	nvme72 := trueNASTemperatureDisk("nvme1n1", "nvme", 72)
 	sata56 := trueNASTemperatureDisk("sda", "sata", 56)
@@ -2013,6 +2053,7 @@ func TestTrueNASDiskTemperatureAlertsFollowDiskTemperaturePolicy(t *testing.T) {
 
 // A last-known reading the source no longer collects is not evidence of heat.
 func TestTrueNASDiskTemperatureAlertIgnoresRetainedReading(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := unifiedEvalBaseConfig()
 	cfg.TrueNASDiskDefaults = ThresholdConfig{}

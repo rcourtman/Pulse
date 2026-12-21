@@ -22,13 +22,20 @@ import {
 } from '@/utils/discoveryTarget';
 import {
   buildFastResourceStorePatchOps,
-  getFastResourceMergePatchKeys,
+  carryDeltaMergedResourceMark,
+  getAppliedFastResourcePatchKeys,
+  isFastPatchedResource,
   mergeCanonicalResourceDeltaSnapshot,
   mergeCanonicalResourceSnapshot,
   unionResourceChangedKeys,
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
 import { apiFetchJSON } from '@/utils/apiClient';
+import {
+  getServerClockOffsetMs,
+  getServerNow,
+  observeServerClockSample,
+} from '@/utils/relativeTimeClock';
 
 // Advertised to the server as max_message_bytes on the upgrade request; the
 // server withholds any state frame larger than this and the store recovers
@@ -227,7 +234,7 @@ const buildAutoRegisterNotificationKey = (node: AutoRegisterNotificationPayload)
 const shouldShowAutoRegisterNotification = (
   message: TimestampedWSMessage,
   node: AutoRegisterNotificationPayload,
-  now = Date.now(),
+  now = getServerNow(),
   connectionOpenedAtMs = 0,
 ): boolean => {
   const source = node.source?.trim().toLowerCase();
@@ -594,6 +601,7 @@ export function createWebSocketStore(url: string) {
   let reconnectTimeout = 0;
   let reconnectDelayTimeout = 0;
   let lastServerActivityAt = Date.now();
+  let lastPingSentAtMs: number | null = null;
   let heartbeatInterval = 0;
   let reconnectAttempt = 0;
   let isReconnecting = false;
@@ -865,11 +873,7 @@ export function createWebSocketStore(url: string) {
     if (alignedPatchIndices) {
       for (const index of alignedPatchIndices) {
         const row = nextResources[index];
-        const fastKeys = getFastResourceMergePatchKeys(
-          changedResourceKeys,
-          row.id,
-          currentResources[index],
-        );
+        const fastKeys = getAppliedFastResourcePatchKeys(row, currentResources[index]);
         if (fastKeys) {
           for (const op of buildFastResourceStorePatchOps(row, fastKeys)) {
             if (op.leaf !== undefined) {
@@ -892,9 +896,17 @@ export function createWebSocketStore(url: string) {
         } else {
           setState('resources', index, reconcile(row, { key: 'id' }));
         }
+        carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
       setState('resources', reconcile(nextResources, { key: 'id' }));
+      // The store keeps its own row object for an id it already held, so each
+      // one takes over whether its new content came out of the delta merge.
+      const storedResources = state.resources;
+      for (let index = 0; index < nextResources.length; index += 1) {
+        const stored = storedResources[index];
+        if (stored) carryDeltaMergedResourceMark(nextResources[index], stored);
+      }
     }
     const committedChangedIds = changedResourceIds ? new Set(changedResourceIds) : null;
     const committedChangedKeys = changedResourceKeys ?? null;
@@ -919,6 +931,30 @@ export function createWebSocketStore(url: string) {
       resourceChangeHistory = [];
     }
     syncContainerCommands(nextResources, changedResourceIds);
+  };
+
+  // Merges the changed raw rows into display rows. A patch's keys describe a
+  // row's whole change only when the merge built it by patching the row the
+  // store holds. Any other changed row has no usable per-key shape, for this
+  // tick or for a catch-up window that spans it, so its keys become unknown
+  // before anything is committed or published.
+  const mergeResourceDelta = (
+    baseline: Resource[],
+    changedResourceIds: ReadonlySet<string>,
+    changedResourceKeys: Map<string, readonly string[] | null>,
+  ): Resource[] => {
+    const nextResources = mergeCanonicalResourceDeltaSnapshot(
+      baseline,
+      state.resources,
+      changedResourceIds,
+      changedResourceKeys,
+    );
+    for (const row of nextResources) {
+      if (changedResourceKeys.get(row.id) && !isFastPatchedResource(row)) {
+        changedResourceKeys.set(row.id, null);
+      }
+    }
+    return nextResources;
   };
 
   const isOperatorInputActive = () =>
@@ -989,12 +1025,7 @@ export function createWebSocketStore(url: string) {
       const changedResourceKeys = new Map(deferredResourceKeys);
       deferredResourceIds.clear();
       deferredResourceKeys.clear();
-      const nextResources = mergeCanonicalResourceDeltaSnapshot(
-        baseline,
-        state.resources,
-        changedResourceIds,
-        changedResourceKeys,
-      );
+      const nextResources = mergeResourceDelta(baseline, changedResourceIds, changedResourceKeys);
       commitDeferredMerge = () =>
         commitResources(nextResources, changedResourceIds, changedResourceKeys);
     }
@@ -1393,11 +1424,10 @@ export function createWebSocketStore(url: string) {
                     deferredResourceIds.clear();
                     deferredResourceKeys.clear();
                     changedResourceKeys = combinedKeys;
-                    nextResources = mergeCanonicalResourceDeltaSnapshot(
+                    nextResources = mergeResourceDelta(
                       rawServerResources,
-                      state.resources,
                       changedResourceIds,
-                      changedResourceKeys,
+                      combinedKeys,
                     );
                   }
                 }
@@ -1480,7 +1510,9 @@ export function createWebSocketStore(url: string) {
               // Updated recentlyResolved
             }
             const nextLastUpdate =
-              typeof message.data.lastUpdate === 'number' ? message.data.lastUpdate : Date.now();
+              typeof message.data.lastUpdate === 'number'
+                ? message.data.lastUpdate
+                : getServerNow();
             if (
               typeof document !== 'undefined' &&
               document.visibilityState !== 'hidden' &&
@@ -1519,7 +1551,22 @@ export function createWebSocketStore(url: string) {
           ws.send(JSON.stringify({ type: 'pong', data: { timestamp: Date.now() } }));
         }
       } else if (message.type === 'pong') {
-        // Server acknowledged our ping
+        // Server acknowledged our ping with its live wall-clock timestamp.
+        const rawPongTimestamp = asRecord(message.data)?.timestamp;
+        const serverPongMs = parseTimestampMs(rawPongTimestamp);
+        if (serverPongMs !== null) {
+          const isSecondsPrecision =
+            (typeof rawPongTimestamp === 'number' && rawPongTimestamp < 1_000_000_000_000) ||
+            (typeof rawPongTimestamp === 'string' &&
+              Number.isFinite(Number(rawPongTimestamp)) &&
+              Number(rawPongTimestamp) < 1_000_000_000_000);
+          observeServerClockSample(serverPongMs, {
+            requestStartedAtMs: lastPingSentAtMs,
+            responseReceivedAtMs: Date.now(),
+            precisionMs: isSecondsPrecision ? 1_000 : 0,
+          });
+        }
+        lastPingSentAtMs = null;
         logger.debug('Received pong from server');
       } else if (message.type === 'welcome') {
         // Welcome message from server
@@ -1541,8 +1588,17 @@ export function createWebSocketStore(url: string) {
         const nodeName = node.name || node.host;
         const nodeType = node.type === 'pve' ? 'Proxmox VE' : 'Proxmox Backup Server';
 
+        const serverConnectionOpenedAtMs =
+          currentConnectionOpenedAtMs > 0
+            ? currentConnectionOpenedAtMs + getServerClockOffsetMs()
+            : 0;
         if (
-          shouldShowAutoRegisterNotification(message, node, Date.now(), currentConnectionOpenedAtMs)
+          shouldShowAutoRegisterNotification(
+            message,
+            node,
+            getServerNow(),
+            serverConnectionOpenedAtMs,
+          )
         ) {
           notificationStore.success(
             `${nodeType} node "${nodeName}" was successfully auto-registered and is now being monitored!`,
@@ -1702,6 +1758,7 @@ export function createWebSocketStore(url: string) {
       reconnectAttempt = 0; // Reset reconnect attempts on successful connection
       isReconnecting = false;
       lastServerActivityAt = Date.now();
+      lastPingSentAtMs = null;
       currentConnectionOpenedAtMs = lastServerActivityAt;
 
       // Start heartbeat to keep connection alive
@@ -1716,7 +1773,8 @@ export function createWebSocketStore(url: string) {
             socket.close(4000, 'Heartbeat timeout');
             return;
           }
-          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: Date.now() } }));
+          lastPingSentAtMs = Date.now();
+          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: lastPingSentAtMs } }));
         }
       }, heartbeatIntervalMs);
 
@@ -1783,6 +1841,7 @@ export function createWebSocketStore(url: string) {
 
       // Clear heartbeat interval
       clearHeartbeatInterval();
+      lastPingSentAtMs = null;
 
       if (isDisposed) {
         return;

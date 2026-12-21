@@ -9,7 +9,7 @@ import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getRBACFeatureGateCopy, type RBACFeatureGateCopy } from '@/utils/rbacPresentation';
 
-export type RBACFeatureGateKind = 'roles' | 'user-assignments';
+type RBACFeatureGateKind = 'roles' | 'user-assignments';
 export type RBACFeatureGateLocation = 'settings_roles_panel' | 'settings_user_assignments_panel';
 
 interface UseRBACFeatureGateStateOptions {

@@ -63,6 +63,7 @@ func expectNoAlertCallback(t *testing.T, name string, ch <-chan string) {
 // and anything that follows the alert rather than the notification must hear
 // them.
 func TestAlertFiringCallbackHearsAlertsBeforeDeliveryIsTurnedOn(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	if state := m.GetConfig().ActivationState; state != ActivationPending {
 		t.Fatalf("expected a fresh manager to start with delivery pending review, got %q", state)
@@ -76,6 +77,7 @@ func TestAlertFiringCallbackHearsAlertsBeforeDeliveryIsTurnedOn(t *testing.T) {
 }
 
 func TestAlertFiringCallbackHearsAlertsOnceWhenDeliveryIsOn(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.ActivationState = ActivationActive
@@ -94,6 +96,7 @@ func TestAlertFiringCallbackHearsAlertsOnceWhenDeliveryIsOn(t *testing.T) {
 // That holds the alert back from firing subscribers exactly as it holds back
 // the notification, whether or not delivery is turned on.
 func TestAlertFiringCallbackSkipsAcknowledgedAndSnoozedAlerts(t *testing.T) {
+	t.Parallel()
 	for _, activation := range []ActivationState{ActivationPending, ActivationActive} {
 		t.Run(string(activation), func(t *testing.T) {
 			m := newTestManager(t)

@@ -6,7 +6,7 @@ import {
   type Route,
 } from "@playwright/test";
 import { preferredPlaywrightRouteBaseURL } from "./runtime-defaults";
-import { ensureAuthenticated } from "./helpers";
+import { ensureSessionAuthenticated } from "./helpers";
 
 const DEV_SERVER_URL = preferredPlaywrightRouteBaseURL();
 const PURCHASE_START_PATH = "/auth/license-purchase-start";
@@ -370,6 +370,8 @@ async function configureBillingFixtures(
     activationState?: { current: boolean };
   } = {},
 ) {
+  // A checkout popup opened with noopener cannot inherit tab-local token auth.
+  await ensureSessionAuthenticated(page);
   const activationState = options.activationState ?? { current: false };
   const requestCounts: BillingFixtureRequests = {
     inactive: {
@@ -449,14 +451,9 @@ async function configureBillingFixtures(
 }
 
 async function openMonitoredSystemUpgradeArrival(page: Page) {
-  await ensureAuthenticated(page);
-  await page.goto(`${DEV_SERVER_URL}/settings/pulse-intelligence/billing/plan?intent=self_hosted_plan`, {
-    waitUntil: "domcontentloaded",
-  });
-  await expect(page.getByRole("tab", { name: "Plan" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await page.goto(FINAL_RESTARTABLE_BILLING_URL, { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(FINAL_RESTARTABLE_BILLING_URL);
+  await expect(page.getByRole("heading", { level: 3, name: "Current plan", exact: true })).toBeVisible();
   await expect(page.getByText("Select a plan", { exact: true })).toBeVisible();
   await expect(page.getByText("Current plan: Community")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hide counting rules" })).toHaveCount(0);
@@ -744,11 +741,6 @@ test.describe("Self-hosted upgrade return flow", () => {
   test("reopens owned billing when Pulse Account handoff is unavailable", async ({
     page,
   }, testInfo) => {
-    // Real product defect, not spec rot: the plans link opens with
-    // rel=noopener so the failure page can never redirect the original tab,
-    // and the in-popup fallback redirect strands the popup on "/" without
-    // the unavailable notice. Re-enable once the return flow is fixed.
-    test.fixme(true, "unavailable-handoff return strands users on / (tracked)");
     test.skip(
       testInfo.project.name.startsWith("mobile-"),
       "Desktop-only billing continuity",

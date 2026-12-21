@@ -1,5 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { Button } from '@/components/shared/Button';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -39,6 +39,13 @@ import {
   getVmwareRowIndicator,
   type VmwareDatastoreStatusFilter,
 } from './vmwarePageModel';
+import {
+  VsphereStaleBanner,
+  createLiveStaleValue,
+  createVsphereStaleTableState,
+  formatVsphereStaleLabel,
+  getVsphereRowStaleLabel,
+} from './vsphereStaleHelpers';
 
 const VSPHERE_DATASTORE_STATUS_OPTIONS: PlatformTableFilterOption<VmwareDatastoreStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -152,9 +159,7 @@ export const VsphereDatastoresTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereDatastoreSortValue),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
-    tableState.filtered().some((datastore) => getVmwareStaleNotice(datastore) !== null),
-  );
+  const staleState = createVsphereStaleTableState(tableState.filtered, getVmwareStaleNotice);
 
   return (
     <Show
@@ -168,13 +173,22 @@ export const VsphereDatastoresTable: Component<{
       }
     >
       <div class="space-y-3">
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="vsphere-datastores-stale-banner">
-            <strong>Some vSphere datastore readings are stale.</strong> Affected capacity, host
-            mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes
-            may be missing.
-          </InlineNotice>
-        </Show>
+        <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-datastores-collection-banner"
+          detailTestId="vsphere-datastores-collection-banner-detail"
+          title="Some vSphere datastore collections failed."
+          body="Affected capacity, host mounts, VM counts, and health reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
+          when={staleState.hasStale()}
+          summary={staleState.summary()}
+          testId="vsphere-datastores-stale-banner"
+          detailTestId="vsphere-datastores-stale-banner-detail"
+          title="Some vSphere datastore readings are stale."
+          body="Affected capacity, host mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes may be missing."
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -190,6 +204,8 @@ export const VsphereDatastoresTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="datastores"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -200,6 +216,11 @@ export const VsphereDatastoresTable: Component<{
               icon={props.emptyIcon}
               title="No datastores match current filters"
               description="Adjust the search or status filter to see more vSphere datastores."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
@@ -289,7 +310,12 @@ export const VsphereDatastoresTable: Component<{
                         datastore.storage?.topConsumers?.map((consumer) => consumer.name),
                       ),
                     );
-                    const issue = createMemo(() => getVmwareDatastoreIssue(datastore));
+                    const issue = createLiveStaleValue(
+                      () => getVmwareDatastoreIssue(datastore),
+                      (base) => Boolean(base?.staleLastReadingMs),
+                      (nowMs) => getVmwareDatastoreIssue(datastore, nowMs),
+                      staleState.readNow,
+                    );
                     const indicator = () =>
                       getVmwareRowIndicator(datastore, issue(), datastore.status);
                     const name = () => datastoreName(datastore);
@@ -335,8 +361,14 @@ export const VsphereDatastoresTable: Component<{
                                   {name()}
                                 </span>
                                 <Show when={issue()?.stale}>
-                                  <span class="block text-[10px] font-medium text-amber-800 dark:text-amber-300">
-                                    Stale data
+                                  <span
+                                    class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                    title={issue()?.staleDetail}
+                                  >
+                                    {formatVsphereStaleLabel(
+                                      getVsphereRowStaleLabel(issue()?.staleCollectionFailed),
+                                      issue()?.staleAge,
+                                    )}
                                   </span>
                                 </Show>
                               </div>

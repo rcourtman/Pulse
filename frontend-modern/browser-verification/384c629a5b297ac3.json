@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "4c9eb82dc005eec1eecabaaa5fbdf887e479dfa3",
+  "verified_at": "2026-12-13T09:29:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "9d04d546d4865e549eec38de5b6d3e97916d2ba8abeda05b3e9a733da5f7789b",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "c7fdd43856a2390b1748a47e4db19cc0476f97a7a1ca1949dabd727d7b39b3b5",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "2aaec2d8c6b2ac9e5febd19c676e8ab81a3822194d967e364e87cd4a8604fec3",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "2f385e3d2a331ffd4481612403936e0ce7b466a29967998e97cf9f89371d9abd",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "ab742fc7042720138a224f1022b1ab93435e663fec0d7150b3b1c449d2253be6"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base fa2238ed679cca8696c912a40698acfacec35a81 vs patched f939a9ceb1dc78486fed64df571f556a90c341cf verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 16 visually inspected captures",
+    "/map overview with mixed healthy (pve-prod-1), explicit collection-error (pve-edge-2 + billing-api + tank-nvme), and quiet stale (pve-remote-3) Proxmox VE resources: after replaces false-green dots on pve-edge-2, billing-api, and tank-nvme with amber needs-attention dots, adds POLL ERR host header pill and 3 need attention filter pill, and splits the warning banner into 'Some map collections failed and other readings are stale. 3 resources in this view reported collection errors and 1 has stopped reporting.' while leaving pve-prod-1 green and pve-remote-3 slate-grey Not reporting",
+    "/map pve-edge-2 host inspector drawer (1440x900 light/dark and 390x844 light): after adds amber Collection error warning header with Proxmox VE 401 Unauthorized and storage pool poll-failure reasons, amber Collection error badge on tank-nvme storage pool, Needs attention 1 filter chip, and amber Collection error badge plus failure reason on billing-api",
+    "/map Hide names mode with pve-edge-2 drawer open (1440x900 light): redacts hostnames, VM/pool names, and raw 10.20.30.40 IP error text while preserving POLL ERR and Collection error labels",
+    "/map Critical & warning attention filter (1440x900 light): narrows view to 3 of 7 resources (pve-edge-2, billing-api, tank-nvme) and updates banner to 'Some map collections failed. 3 resources in this view reported collection errors.'"
+  ],
+  "interactions": [
+    "Loaded /map in light and dark themes at 1440x900 and 390x844, compared before and after banner copy, host POLL ERR pill, and resource dots",
+    "Clicked pve-edge-2 host header to open the inspector drawer at 1440x900 light/dark and 390x844 light and inspected Collection error header, reasons, storage pool badge, and guest row",
+    "Toggled Hide names while inspecting pve-edge-2 to confirm raw IP and host redaction in both drawer and banner",
+    "Toggled Hide names off, closed drawer, and clicked '3 need attention' to verify collection-error resources remain visible under Critical & warning filter and banner updates to collection-errors-only copy"
+  ]
+}

@@ -31,6 +31,7 @@ type HostContinuityEntry struct {
 	RemovedTokenHash  string    `json:"removedTokenHash,omitempty"`
 	DeniedTokenIDs    []string  `json:"deniedTokenIds,omitempty"`
 	AgentVersion      string    `json:"agentVersion,omitempty"`
+	APTCheckState     string    `json:"aptCheckState,omitempty"`
 	Platform          string    `json:"platform,omitempty"`
 	NodeLinkSource    string    `json:"nodeLinkSource,omitempty"`
 	LinkedNodeID      string    `json:"linkedNodeId,omitempty"`

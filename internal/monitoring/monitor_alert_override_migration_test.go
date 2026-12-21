@@ -160,6 +160,7 @@ func waitForAlertResolution(t *testing.T, resolutions <-chan string, resourceID 
 }
 
 func TestSyncUnifiedResourceAlertsPersistsAndEvaluatesTrueNASOverrideSuccession(t *testing.T) {
+	t.Parallel()
 	const (
 		oldID       = "agent-535886018cb53055"
 		newID       = "agent-b9ed6d0e20e94eaf"
@@ -392,6 +393,7 @@ func TestMigrateAvailabilityLinkedResourcesFailsClosedOnAmbiguity(t *testing.T) 
 }
 
 func TestSyncUnifiedResourceAlertsMigratesDockerContainerOverrideKeys(t *testing.T) {
+	t.Parallel()
 	dockerApp := func(id, hostID, containerID, name string) unifiedresources.Resource {
 		return unifiedresources.Resource{
 			ID:   id,

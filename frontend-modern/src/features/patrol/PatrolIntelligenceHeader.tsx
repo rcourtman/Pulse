@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { A, useLocation } from '@solidjs/router';
 import PlayIcon from 'lucide-solid/icons/play';
 import SettingsIcon from 'lucide-solid/icons/settings';
-import DownloadIcon from 'lucide-solid/icons/download';
+import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { TogglePrimitive } from '@/components/shared/Toggle';
@@ -16,9 +16,16 @@ import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import {
   presentationPolicyHidesCommercialSurfaces,
   presentationPolicyHidesUpgradePrompts,
-  presentationPolicyIsReadOnly,
 } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanManagePatrolSettings,
+  sessionCanOpenInfrastructureFromPatrol,
+  sessionCanOpenPatrolSettingsLinks,
+  sessionCanReadPatrolAutonomy,
+  sessionCanTriggerPatrolRun,
+} from './patrolSessionAccess';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPatrolPageHeaderMeta } from '@/utils/patrolPagePresentation';
 import { getPatrolTriggerStatusSummary } from '@/utils/patrolRunPresentation';
 import { getPatrolSetupAction } from '@/utils/patrolRuntimeActions';
@@ -50,6 +57,7 @@ export function getPatrolAutopilotExpiry(expiresAt?: string | null): Date | null
 
 export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState }) {
   const state = props.state;
+  const now = useRelativeTimeNow();
   const autopilotExpiry = createMemo(() =>
     getPatrolAutopilotExpiry(state.autopilotStatus()?.expiresAt),
   );
@@ -87,6 +95,20 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
       state.runtimeState() === 'active' &&
       state.patrolReadiness()?.status === 'not_ready',
   );
+  const canReadAutonomy = createMemo(() => sessionCanReadPatrolAutonomy());
+  const canManagePatrolSettings = createMemo(() => sessionCanManagePatrolSettings());
+  const canOpenPatrolSettings = createMemo(() => sessionCanOpenPatrolSettingsLinks());
+  const canTriggerRun = createMemo(() => sessionCanTriggerPatrolRun());
+  const canOpenInfrastructure = createMemo(() => sessionCanOpenInfrastructureFromPatrol());
+  const showRunControl = createMemo(() =>
+    runBlockedByProviderSetup() ? canOpenPatrolSettings() : canTriggerRun(),
+  );
+  const showSettingsLink = createMemo(
+    () => !runBlockedByProviderSetup() && canOpenPatrolSettings(),
+  );
+  const showHeaderActions = createMemo(
+    () => !state.shouldShowPatrolSetupOnly() && (showRunControl() || showSettingsLink()),
+  );
   const runButtonDisabled = createMemo(() => runControlBusy() || !state.canTriggerPatrol());
   const runButtonLabel = createMemo(() =>
     state.isTriggeringPatrol()
@@ -96,29 +118,35 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         : 'Check now',
   );
   const renderRunControl = (className: string) => (
-    <Show
-      when={!runBlockedByProviderSetup()}
-      fallback={
-        <A
-          href={providerSetupAction().href}
-          aria-label={`${providerSetupAction().label}: ${state.triggerPatrolDisabledReason() || 'Patrol setup needs attention'}`}
-          title={state.triggerPatrolDisabledReason() || providerSetupAction().label}
+    <Show when={showRunControl()}>
+      <Show
+        when={!runBlockedByProviderSetup()}
+        fallback={
+          <A
+            href={providerSetupAction().href}
+            aria-label={`${providerSetupAction().label}: ${state.triggerPatrolDisabledReason() || 'Patrol setup needs attention'}`}
+            title={state.triggerPatrolDisabledReason() || providerSetupAction().label}
+            class={className}
+          >
+            <SettingsIcon class="h-4 w-4" aria-hidden="true" />
+            Fix setup
+          </A>
+        }
+      >
+        <button
+          type="button"
+          onClick={() => state.handleRunPatrol()}
+          disabled={runButtonDisabled()}
+          title={state.triggerPatrolDisabledReason()}
           class={className}
         >
-          <SettingsIcon class="w-4 h-4" />
-          Fix setup
-        </A>
-      }
-    >
-      <button
-        onClick={() => state.handleRunPatrol()}
-        disabled={runButtonDisabled()}
-        title={state.triggerPatrolDisabledReason()}
-        class={className}
-      >
-        <PlayIcon class={`w-4 h-4 ${runControlBusy() ? 'animate-pulse' : ''}`} />
-        {runButtonLabel()}
-      </button>
+          <PlayIcon
+            class={`h-4 w-4 ${runControlBusy() ? 'motion-safe:animate-pulse' : ''}`}
+            aria-hidden="true"
+          />
+          {runButtonLabel()}
+        </button>
+      </Show>
     </Show>
   );
   const effectiveAutonomyLevel = createMemo<PatrolAutonomyLevel>(() =>
@@ -151,7 +179,9 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
       state.autoFixLocked() &&
       autonomyAvailability().kind === 'runtime_locked',
   );
-  const shouldShowAutonomyActionColumn = createMemo(() => shouldShowAutonomyOptions());
+  const shouldShowAutonomyActionColumn = createMemo(
+    () => canManagePatrolSettings() && shouldShowAutonomyOptions(),
+  );
   const showAutonomyAvailabilityPrompt = createMemo(
     () =>
       state.autoFixLocked() &&
@@ -217,29 +247,6 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
       <Show when={showAutonomyAvailabilityNote()}>
         <p class="mt-2 text-xs leading-5 text-muted">{autonomyAvailability().body}</p>
       </Show>
-      <Show when={showAutonomyAvailabilityPrompt()}>
-        <div class="mt-3 flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center sm:justify-between">
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-blue-950 dark:text-blue-100">
-              {autonomyAvailability().title}
-            </p>
-            <p class="mt-1 text-xs leading-5 text-blue-800 dark:text-blue-200">
-              {autonomyAvailability().body}
-            </p>
-          </div>
-          <Show when={showAutonomyUpgradeAction() && autonomyAvailability().destination?.href}>
-            <UpgradeButtonLink
-              destination={autonomyAvailability().destination!}
-              size="sm"
-              mobileFullWidth={false}
-              class="shrink-0"
-            >
-              <DownloadIcon class="h-4 w-4" />
-              {autonomyAvailability().actionLabel}
-            </UpgradeButtonLink>
-          </Show>
-        </div>
-      </Show>
       <Show when={state.isUpdatingAutonomy()}>
         <div role="status" class="sr-only">
           Saving Patrol mode
@@ -295,66 +302,75 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   });
 
   return (
-    <div class="space-y-4">
+    <div class="space-y-2.5">
       <PatrolAutopilotAcknowledgementDialog state={state} />
       <PageHeader
         id="patrol-title"
-        description={headerMeta().description}
+        description={
+          canReadAutonomy()
+            ? headerMeta().description
+            : 'Patrol monitors your infrastructure and brings current issues to you.'
+        }
         title={
-          <span class="inline-flex items-center gap-3" title={headerMeta().titleTooltip}>
-            <PulsePatrolLogo class="w-6 h-6 text-base-content" decorative />
+          <span class="inline-flex items-center gap-2.5" title={headerMeta().titleTooltip}>
+            <PulsePatrolLogo class="w-5 h-5 text-base-content" decorative />
             <span>{headerMeta().title}</span>
           </span>
         }
-        class="relative z-200 mb-3"
+        class="relative z-200 mb-1"
       />
 
       <section id={PATROL_CONTROL_ANCHOR} class="border-y border-border">
-        <div class="flex flex-col gap-3 px-1 py-2 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
-          <div class="flex min-w-0 items-start gap-3">
-            <div class="pt-0.5">
-              <TogglePrimitive
-                checked={state.patrolEnabledLocal()}
-                disabled={state.isTogglingPatrol()}
-                onToggle={state.handleTogglePatrol}
-                size="sm"
-                ariaLabel="Toggle Patrol"
-              />
-            </div>
+        <div class="flex flex-col gap-2 px-1 py-1.5 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex min-w-0 items-start gap-2.5">
+            <Show when={canManagePatrolSettings()}>
+              <div class="pt-0.5">
+                <TogglePrimitive
+                  checked={state.patrolEnabledLocal()}
+                  disabled={state.isTogglingPatrol()}
+                  onToggle={state.handleTogglePatrol}
+                  size="sm"
+                  ariaLabel="Toggle Patrol"
+                />
+              </div>
+            </Show>
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-sm font-semibold text-base-content">
+                <h2 class="text-[13px] font-semibold text-base-content">
                   {state.patrolEnabledLocal()
                     ? state.shouldShowPatrolSetupOnly()
                       ? 'Patrol is not running yet'
                       : 'Watching your infrastructure'
                     : 'Patrol is off'}
                 </h2>
-                <span class="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
-                  {selectedAutonomyExperience().label}
-                </span>
+                <Show when={canReadAutonomy()}>
+                  <span class="rounded-sm border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
+                    {selectedAutonomyExperience().label}
+                  </span>
+                </Show>
               </div>
               <Show when={!state.patrolEnabledLocal()}>
-                <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
+                <p class="mt-0.5 max-w-3xl text-xs leading-snug text-muted">
                   Turn Patrol on when you want it to watch your estate in the background.
                 </p>
               </Show>
               <Show when={!state.shouldShowPatrolSetupOnly() && triggerStatusSummary()}>
-                <p class="mt-1 text-xs leading-5 text-muted">{triggerStatusSummary()}</p>
+                <p class="mt-0.5 text-xs leading-snug text-muted">{triggerStatusSummary()}</p>
               </Show>
-              <Show when={!shouldShowAutonomyActionColumn()}>
-                <div class="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs leading-5 text-muted">
+              <Show when={canReadAutonomy() && !shouldShowAutonomyActionColumn()}>
+                <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs leading-snug text-muted">
                   <span class="font-semibold text-base-content">Patrol mode</span>
                   <span>{selectedAutonomyPolicy().detail}</span>
                 </div>
               </Show>
               <Show when={!state.shouldShowPatrolSetupOnly() && recency().timestamp}>
-                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted">
+                <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug text-muted">
                   <span>
                     {recency().label}:{' '}
                     {formatRelativeTime(recency().timestamp, {
                       compact: true,
                       emptyText: 'Never',
+                      now: now(),
                     })}
                   </span>
                   <Show when={recency().resourcesCheckedLabel}>
@@ -374,19 +390,19 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
             </div>
           </div>
 
-          <Show when={!state.shouldShowPatrolSetupOnly()}>
+          <Show when={showHeaderActions()}>
             <div class="grid w-full shrink-0 grid-cols-2 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center">
               {renderRunControl(
-                'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover disabled:bg-surface-alt disabled:text-muted sm:min-h-0',
+                'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-surface-alt disabled:text-muted sm:min-h-0',
               )}
-              <Show when={!runBlockedByProviderSetup()}>
+              <Show when={showSettingsLink()}>
                 <A
                   href={settingsTabPath('system-ai-patrol')}
                   aria-label="Open Patrol settings"
                   title="Open Patrol settings"
-                  class="flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content sm:min-h-0"
+                  class="flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
-                  <SettingsIcon class="h-4 w-4" />
+                  <SettingsIcon class="h-4 w-4" aria-hidden="true" />
                   Settings
                 </A>
               </Show>
@@ -395,6 +411,37 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         </div>
 
         <span id={PATROL_OPERATIONS_LOOP_ANCHOR} class="sr-only" aria-hidden="true" />
+        {/* A licensed install on the community build reads "Watch only" above.
+            The reason and the way out stay on the page, not inside the
+            collapsed mode section, where nobody who just paid would look. */}
+        <Show when={showAutonomyAvailabilityPrompt()}>
+          <div
+            data-testid="patrol-runtime-required-notice"
+            class="border-t border-border-subtle px-1 py-3 sm:px-2"
+          >
+            <div class="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-blue-950 dark:text-blue-100">
+                  {autonomyAvailability().title}
+                </p>
+                <p class="mt-1 text-xs leading-5 text-blue-800 dark:text-blue-200">
+                  {autonomyAvailability().body}
+                </p>
+              </div>
+              <Show when={showAutonomyUpgradeAction() && autonomyAvailability().destination?.href}>
+                <UpgradeButtonLink
+                  destination={autonomyAvailability().destination!}
+                  size="sm"
+                  mobileFullWidth={false}
+                  class="shrink-0"
+                >
+                  {autonomyAvailability().actionLabel}
+                  <ArrowRightIcon class="h-4 w-4" aria-hidden="true" />
+                </UpgradeButtonLink>
+              </Show>
+            </div>
+          </div>
+        </Show>
         <Show when={shouldShowAutonomyActionColumn()}>
           <details ref={setModeDisclosure} class="border-t border-border-subtle px-1 py-1 sm:px-2">
             <summary class="min-h-11 cursor-pointer text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
@@ -412,10 +459,12 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         <Show when={state.patrolEnabledLocal() && !state.shouldShowPatrolSetupOnly()}>
           <PatrolCommandAccessStrip
             autonomyLevel={effectiveAutonomyLevel()}
-            readOnly={presentationPolicyIsReadOnly()}
+            readOnly={!canOpenInfrastructure()}
           />
         </Show>
-        <Show when={state.defaultModeApplied() && !state.autoFixLocked()}>
+        <Show
+          when={canManagePatrolSettings() && state.defaultModeApplied() && !state.autoFixLocked()}
+        >
           <div
             role="status"
             data-testid="patrol-default-mode-notice"

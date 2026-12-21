@@ -15,10 +15,12 @@ import (
 	"net/textproto"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 func TestNewEnhancedEmailManager(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "smtp.example.com",
@@ -42,6 +44,7 @@ func TestNewEnhancedEmailManager(t *testing.T) {
 }
 
 func TestCheckRateLimit_NoLimit(t *testing.T) {
+	t.Parallel()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		RateLimit: 0, // No limit
 	})
@@ -55,6 +58,7 @@ func TestCheckRateLimit_NoLimit(t *testing.T) {
 }
 
 func TestCheckRateLimit_ExceedsLimit(t *testing.T) {
+	t.Parallel()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		RateLimit: 3,
 	})
@@ -77,6 +81,7 @@ func TestCheckRateLimit_ExceedsLimit(t *testing.T) {
 }
 
 func TestCheckRateLimit_ResetsAfterMinute(t *testing.T) {
+	t.Parallel()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		RateLimit: 2,
 	})
@@ -96,7 +101,60 @@ func TestCheckRateLimit_ResetsAfterMinute(t *testing.T) {
 	}
 }
 
+// A full local window must not dead-letter a queued email burst. The sender
+// declares the refusal as rate limited, hands the queue the window reset as its
+// retry delay, and returns without sleeping through transport retries that
+// could only meet the same window.
+func TestSendEmailWithRetry_LocalRateLimitDefersToWindowReset(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewEnhancedEmailManager(EmailProviderConfig{
+			EmailConfig: EmailConfig{
+				SMTPHost: "invalid.host.test",
+				SMTPPort: 587,
+				From:     "test@example.com",
+				To:       []string{"recipient@example.com"},
+			},
+			MaxRetries: 2,
+			RetryDelay: 3,
+			RateLimit:  1,
+		})
+		manager.rateLimit.mu.Lock()
+		manager.rateLimit.lastSent = time.Now().Add(-45 * time.Second)
+		manager.rateLimit.sentCount = 1
+		manager.rateLimit.mu.Unlock()
+
+		started := time.Now()
+		sendErr := manager.SendEmailWithRetry("Test", "<p>test</p>", "test")
+		if elapsed := time.Since(started); elapsed != 0 {
+			t.Fatalf("local rate limit held the sender for %s", elapsed)
+		}
+		if sendErr == nil || !strings.Contains(sendErr.Error(), "rate limit exceeded") {
+			t.Fatalf("expected local rate limit error, got %v", sendErr)
+		}
+		// The queue sees the error through the delivery wrapper.
+		queued := fmt.Errorf("failed to send email: %w", sendErr)
+		class := ClassifyNotificationFailureError(queued)
+		if class != NotificationFailureRateLimited {
+			t.Fatalf("class = %q, want %q", class, NotificationFailureRateLimited)
+		}
+		retryAfter, ok := RetryAfterFromError(queued)
+		if !ok || retryAfter != 16*time.Second {
+			t.Fatalf("retry after = %s (present %v), want 16s to the next whole second after reset", retryAfter, ok)
+		}
+		if backoff := calculateBackoffForRetry(1, class, retryAfter); backoff != retryAfter {
+			t.Fatalf("queue retry backoff = %s, want window reset %s", backoff, retryAfter)
+		}
+
+		time.Sleep(retryAfter)
+		if err := manager.checkRateLimit(); err != nil {
+			t.Fatalf("window still closed at the advertised retry time: %v", err)
+		}
+	})
+}
+
 func TestSendViaProvider_ProviderUsernameDefaults(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name             string
 		provider         string
@@ -162,6 +220,7 @@ func TestSendViaProvider_ProviderUsernameDefaults(t *testing.T) {
 }
 
 func TestSendViaProvider_PostmarkUsernameFromPassword(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -185,6 +244,7 @@ func TestSendViaProvider_PostmarkUsernameFromPassword(t *testing.T) {
 }
 
 func TestSendViaProvider_RoutingByTLSConfig(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		tls          bool
@@ -251,6 +311,7 @@ func TestSendViaProvider_RoutingByTLSConfig(t *testing.T) {
 }
 
 func TestSendEmailWithRetry_RetriesOnFailure(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -276,6 +337,7 @@ func TestSendEmailWithRetry_RetriesOnFailure(t *testing.T) {
 }
 
 func TestSendEmailWithRetry_RateLimitPreventsRetry(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -307,6 +369,7 @@ func TestSendEmailWithRetry_RateLimitPreventsRetry(t *testing.T) {
 }
 
 func TestSendEmailOnce_BuildsMultipartMessage(t *testing.T) {
+	t.Parallel()
 	// We can't test actual sending, but we can verify the method doesn't panic
 	// with valid inputs and returns expected connection error
 	config := EmailProviderConfig{
@@ -333,6 +396,7 @@ func TestSendEmailOnce_BuildsMultipartMessage(t *testing.T) {
 }
 
 func TestBuildMultipartEmailMessage_EncodesMultipartBodies(t *testing.T) {
+	t.Parallel()
 	addresses := resolvedEmailAddresses{
 		from: &mail.Address{
 			Name:    "Pulse Sender",
@@ -427,6 +491,7 @@ func TestBuildMultipartEmailMessage_EncodesMultipartBodies(t *testing.T) {
 }
 
 func TestBuildMultipartEmailMessageWithAttachments_EncodesReportAttachment(t *testing.T) {
+	t.Parallel()
 	addresses := resolvedEmailAddresses{
 		from: &mail.Address{Address: "sender@example.com"},
 		to:   []*mail.Address{{Address: "recipient@example.com"}},
@@ -465,6 +530,7 @@ func TestBuildMultipartEmailMessageWithAttachments_EncodesReportAttachment(t *te
 }
 
 func TestAlertThreadMessageID_DeterministicPerIncident(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1711711711, 1234).UTC()
 
 	first := alertThreadMessageID("alert-1", start)
@@ -485,6 +551,7 @@ func TestAlertThreadMessageID_DeterministicPerIncident(t *testing.T) {
 }
 
 func TestBuildMultipartEmailMessage_ThreadingHeaders(t *testing.T) {
+	t.Parallel()
 	addresses := resolvedEmailAddresses{
 		from: &mail.Address{Address: "sender@example.com"},
 		to:   []*mail.Address{{Address: "recipient@example.com"}},
@@ -520,6 +587,7 @@ func TestBuildMultipartEmailMessage_ThreadingHeaders(t *testing.T) {
 }
 
 func TestBuildMultipartEmailMessageWithAttachments_ThreadingHeaders(t *testing.T) {
+	t.Parallel()
 	addresses := resolvedEmailAddresses{
 		from: &mail.Address{Address: "sender@example.com"},
 		to:   []*mail.Address{{Address: "recipient@example.com"}},
@@ -544,6 +612,7 @@ func TestBuildMultipartEmailMessageWithAttachments_ThreadingHeaders(t *testing.T
 }
 
 func TestTestConnection_TLSRouting(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		tls     bool
@@ -615,6 +684,7 @@ func TestTestConnection_TLSUsesDialerTimeout(t *testing.T) {
 }
 
 func TestSendTLS_ConnectionError(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -640,6 +710,7 @@ func TestSendTLS_ConnectionError(t *testing.T) {
 }
 
 func TestSendStartTLS_ConnectionError(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -665,6 +736,7 @@ func TestSendStartTLS_ConnectionError(t *testing.T) {
 }
 
 func TestSendPlain_ConnectionError(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -690,6 +762,7 @@ func TestSendPlain_ConnectionError(t *testing.T) {
 }
 
 func TestCheckRateLimit_NegativeLimit(t *testing.T) {
+	t.Parallel()
 	// Negative rate limit should be treated as no limit
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		RateLimit: -1,
@@ -703,6 +776,7 @@ func TestCheckRateLimit_NegativeLimit(t *testing.T) {
 }
 
 func TestCheckRateLimit_Concurrency(t *testing.T) {
+	t.Parallel()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		RateLimit: 100,
 	})
@@ -743,6 +817,7 @@ func TestSanitizeEmailHeaderValue(t *testing.T) {
 }
 
 func TestSendEmailOnceRejectsInvalidFromAddress(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -763,6 +838,7 @@ func TestSendEmailOnceRejectsInvalidFromAddress(t *testing.T) {
 }
 
 func TestSendViaProviderRejectsInvalidRecipientAddress(t *testing.T) {
+	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			SMTPHost: "invalid.host.test",
@@ -862,6 +938,7 @@ func TestSendPlain_Success(t *testing.T) {
 }
 
 func TestSendTLS_Success(t *testing.T) {
+	t.Parallel()
 	// We don't need a real TLS server here. This is an error-path sanity check that
 	// exercises the TLS dialer logic without binding ports (which can be blocked in CI).
 	addr := "127.0.0.1:1"

@@ -1,6 +1,6 @@
 import type { SourceType } from '@/types/resource';
 
-export interface SourceTypePresentation {
+interface SourceTypePresentation {
   label: string;
   badgeClasses: string;
 }

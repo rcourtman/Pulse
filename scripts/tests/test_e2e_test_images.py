@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +35,7 @@ class DockerDouble:
     """Record real helper invocations; supply local deterministic saved bytes."""
 
     def __init__(self):
+        self.lock = threading.Lock()
         self.calls = []
         self.fail = None
         self.records = {
@@ -48,7 +50,8 @@ class DockerDouble:
         self.records["pulse-e2e-seed:test"]["Config"]["Labels"] = None
 
     def __call__(self, *args, capture=False):
-        self.calls.append(args)
+        with self.lock:
+            self.calls.append(args)
         if self.fail and args[:len(self.fail)] == self.fail:
             raise subprocess.CalledProcessError(1, args)
         if args == ("git", "rev-parse", "HEAD"):
@@ -104,12 +107,17 @@ class E2EImageBundleTest(unittest.TestCase):
         IMAGES.build(self.directory, IDENTITY)
         builds = [args for args in self.docker.calls if args[:2] == ("docker", "build")]
         self.assertEqual(len(builds), 2)
-        self.assertEqual(builds[0], (
+        expected_pulse = (
             "docker", "build", "--platform=linux/amd64", "--label",
             f"{IMAGES.REVISION_LABEL}={SOURCE}", "-t", "pulse:test", "--target",
             "e2e_runtime", "--build-arg", "GO_BUILD_TAGS=", ".",
-        ))
-        self.assertEqual(builds[1][-3:], ("-t", "pulse-mock-github:test", "./tests/integration/mock-github-server"))
+        )
+        expected_mock = (
+            "docker", "build", "--platform=linux/amd64", "--label",
+            f"{IMAGES.REVISION_LABEL}={SOURCE}", "-t", "pulse-mock-github:test",
+            "./tests/integration/mock-github-server",
+        )
+        self.assertEqual(set(builds), {expected_pulse, expected_mock})
         pulls = [args for args in self.docker.calls if args[:3] == ("docker", "image", "pull")]
         self.assertEqual(pulls, [("docker", "image", "pull", "--platform=linux/amd64", IMAGES.seed_image())])
         saved = next(args for args in self.docker.calls if args[:3] == ("docker", "image", "save"))
@@ -124,6 +132,19 @@ class E2EImageBundleTest(unittest.TestCase):
         self.assertEqual(self.docker.calls[0], ("docker", "image", "load", "--input", str(self.directory / IMAGES.ARCHIVE)))
         self.assertEqual(len(self.docker.calls), 4)  # one load, three identity reads
         self.assertFalse(any("build" in args or "pull" in args for args in self.docker.calls))
+
+    def test_independent_image_builds_and_seed_pull_run_concurrently(self):
+        barrier = threading.Barrier(3, timeout=5)
+        original = self.docker
+
+        def synchronized(*args, capture=False):
+            if args[:2] == ("docker", "build") or args[:3] == ("docker", "image", "pull"):
+                barrier.wait()
+            return original(*args, capture=capture)
+
+        with patch.object(IMAGES, "run", synchronized):
+            IMAGES.build(self.directory, IDENTITY)
+        self.assertTrue((self.directory / IMAGES.MANIFEST).is_file())
 
     def test_binding_rejects_another_checkout_and_malformed_run(self):
         self.assertEqual(IMAGES.binding(), IDENTITY)
@@ -148,7 +169,9 @@ class E2EImageBundleTest(unittest.TestCase):
                 self.docker.fail = command
                 with self.assertRaises(subprocess.CalledProcessError):
                     IMAGES.build(self.directory, IDENTITY)
-                self.assertEqual(sum(args[:len(command)] == command for args in self.docker.calls), 1)
+                matching = [args for args in self.docker.calls if args[:len(command)] == command]
+                self.assertGreaterEqual(len(matching), 1)
+                self.assertEqual(len(matching), len(set(matching)))
                 self.assertFalse((self.directory / IMAGES.MANIFEST).exists())
                 self.assertFalse(self.output.exists())
 
@@ -377,9 +400,21 @@ class E2EImageWorkflowTest(unittest.TestCase):
 
     def assert_workflow(self, workflow):
         producer = job_block(workflow, "test-images")
-        self.assertIn("needs: tier-selection", producer)
+        self.assertIn("needs: scope", producer)
+        self.assertIn(
+            "if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'",
+            producer,
+        )
         self.assertIn("timeout-minutes: 30", producer)
-        self.assertIn('python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"', producer)
+        self.assertIn(
+            '        id: bundle\n'
+            '        env:\n'
+            '          DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker\n'
+            '        run: |\n'
+            '          mkdir -m 700 "$DOCKER_CONFIG"\n'
+            '          python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"\n',
+            producer,
+        )
         self.assertIn("artifact-id: ${{ steps.images.outputs.artifact-id }}", producer)
         self.assertIn("manifest-sha256: ${{ steps.bundle.outputs.manifest-sha256 }}", producer)
         self.assertIn("if-no-files-found: error", producer)
@@ -404,15 +439,18 @@ class E2EImageWorkflowTest(unittest.TestCase):
             for ignored in ("continue-on-error", "if:", "||"):
                 self.assertNotIn(ignored, admission)
             self.assertLess(start, consumer.index("- name: Start "))
-            # Images arrive only as this run's artifact. The browser OS
-            # package cache is the job's only Actions cache and must never
-            # become a second, cross-run image channel.
+            # Images arrive only as this run's artifact. Browser OS packages
+            # and Playwright browser binaries are the job's only Actions caches
+            # and must never become a second, cross-run image channel.
             cache_steps = re.findall(
                 r"(?ms)^        uses: actions/cache/(?:restore|save)@.*?(?=^      - name:|\Z)", consumer
             )
-            self.assertEqual(len(cache_steps), 2)
+            self.assertEqual(len(cache_steps), 4)
+            os_pkg_steps = [s for s in cache_steps if "path: ~/.cache/pulse-browser-os-packages\n" in s]
+            browser_steps = [s for s in cache_steps if "path: ~/.cache/ms-playwright\n" in s]
+            self.assertEqual(len(os_pkg_steps), 2)
+            self.assertEqual(len(browser_steps), 2)
             for step in cache_steps:
-                self.assertIn("path: ~/.cache/pulse-browser-os-packages\n", step)
                 self.assertNotIn("pulse-e2e-images", step)
                 self.assertNotIn("docker", step.lower())
         self.assertIn("timeout-minutes: 60", job_block(workflow, "e2e"))
@@ -450,7 +488,11 @@ class E2EImageWorkflowTest(unittest.TestCase):
     def test_rebuild_cross_run_and_ignored_admission_mutants_rejected(self):
         source = WORKFLOW.read_text()
         for old, new in (
+            ("DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker", "DOCKER_CONFIG: ~/.docker"),
+            ('mkdir -m 700 "$DOCKER_CONFIG"', 'mkdir -p "$DOCKER_CONFIG"'),
             ("needs: [tier-selection, test-images]", "needs: tier-selection"),
+            ("  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'\n",
+             "  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n"),
             ("artifact-ids: ${{ needs.test-images.outputs.artifact-id }}", "name: latest-test-images"),
             ('python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images"', 'docker build -t pulse:test .'),
             ('python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images"', 'python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images" || true'),

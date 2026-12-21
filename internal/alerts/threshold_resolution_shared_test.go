@@ -20,6 +20,7 @@ func boolPtr(v bool) *bool {
 }
 
 func TestApplyThresholdOverrideIncludesLifecycleFields(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	base := ThresholdConfig{
@@ -80,6 +81,7 @@ func TestApplyThresholdOverrideIncludesLifecycleFields(t *testing.T) {
 }
 
 func TestCheckGuestStoppedUsesResolvedThresholdsForPoweredOff(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	guestID := BuildGuestKey("pve1", "node1", 100)
 
@@ -126,6 +128,7 @@ func TestCheckGuestStoppedUsesResolvedThresholdsForPoweredOff(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceUsesCanonicalGuestOverrideKey(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := BuildGuestKey("pve1", "node1", 100)
 
@@ -159,6 +162,7 @@ func TestCheckUnifiedResourceUsesCanonicalGuestOverrideKey(t *testing.T) {
 }
 
 func TestCheckUnifiedResourceUsesStableClusteredGuestOverrideKey(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := BuildGuestKey("pve1", "node2", 101)
 
@@ -191,6 +195,7 @@ func TestCheckUnifiedResourceUsesStableClusteredGuestOverrideKey(t *testing.T) {
 }
 
 func TestCheckNodeDisabledOverrideClearsExistingAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	node := models.Node{
 		ID:       "node/pve-1",
@@ -262,6 +267,7 @@ func testNodeWithHostAgent() (models.Node, models.Host) {
 // A host agent on a Proxmox node takes over CPU, memory and disk alerts, but it
 // has no CPU temperature metric, so the node must keep raising temperature.
 func TestCheckNodeKeepsTemperatureAlertWhenHostAgentMonitorsNode(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -294,6 +300,7 @@ func TestCheckNodeKeepsTemperatureAlertWhenHostAgentMonitorsNode(t *testing.T) {
 // A node alert that was open when the host agent registered must be handed
 // over, not frozen until the agent goes offline.
 func TestCheckNodeReleasesOpenMetricAlertWhenHostAgentRegisters(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -333,6 +340,7 @@ func TestCheckNodeReleasesOpenMetricAlertWhenHostAgentRegisters(t *testing.T) {
 // Missing temperature telemetry is not a reading: it must not resolve an open
 // node temperature alert, while a disabled threshold still clears it.
 func TestCheckNodeMissingTemperatureDoesNotResolveOpenAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -369,6 +377,7 @@ func TestCheckNodeMissingTemperatureDoesNotResolveOpenAlert(t *testing.T) {
 // alerts switched off, or one agent threshold off, the node keeps those alerts
 // so the machine is never left unmonitored.
 func TestCheckNodeKeepsUsageMetricsTheAgentDoesNotEvaluate(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Manager, models.Node, models.Host) {
 		m := newTestManager(t)
 		m.mu.Lock()
@@ -431,6 +440,7 @@ func TestCheckNodeKeepsUsageMetricsTheAgentDoesNotEvaluate(t *testing.T) {
 // the node, a second linked agent's metrics count, and the node's disk metric
 // belongs to the agent only when the agent evaluates that same filesystem.
 func TestCheckNodeUsageOwnershipFollowsWhatAgentsEvaluate(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Manager, models.Node, models.Host) {
 		m := newTestManager(t)
 		m.mu.Lock()
@@ -520,6 +530,7 @@ func TestCheckNodeUsageOwnershipFollowsWhatAgentsEvaluate(t *testing.T) {
 // A missing reading keeps the incident but must not let a sustained-for or
 // recovery delay complete across the gap in evidence.
 func TestCheckNodeMissingTemperatureInterruptsTimingRuns(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -585,6 +596,7 @@ func TestCheckNodeMissingTemperatureInterruptsTimingRuns(t *testing.T) {
 // them against node thresholds, not fall through to guest thresholds, which
 // have no temperature threshold and used to resolve a live temperature alert.
 func TestConfigSaveKeepsNodeTemperatureAlertOverTrigger(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -616,6 +628,7 @@ func TestConfigSaveKeepsNodeTemperatureAlertOverTrigger(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesSharedAgentOverrideResolution(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -650,6 +663,7 @@ func TestReevaluateActiveAlertsUsesSharedAgentOverrideResolution(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesSharedStorageOverrideResolution(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -680,6 +694,7 @@ func TestReevaluateActiveAlertsUsesSharedStorageOverrideResolution(t *testing.T)
 }
 
 func TestReevaluateActiveAlertsUsesStorageMetadataForCephPoolAlias(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := "pve5-ceph-pool-data_replication"
 
@@ -714,6 +729,7 @@ func TestReevaluateActiveAlertsUsesStorageMetadataForCephPoolAlias(t *testing.T)
 }
 
 func TestStorageThresholdResolutionUsesAliasIDs(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -738,6 +754,7 @@ func TestStorageThresholdResolutionUsesAliasIDs(t *testing.T) {
 }
 
 func TestCheckStorageOfflineUsesSharedThresholdResolution(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	storage := models.Storage{
 		ID:     "storage1",
@@ -770,6 +787,7 @@ func TestCheckStorageOfflineUsesSharedThresholdResolution(t *testing.T) {
 }
 
 func TestCheckSnapshotsUsesGuestContextForCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -848,6 +866,7 @@ func TestCheckSnapshotsUsesGuestContextForCustomRules(t *testing.T) {
 }
 
 func TestCheckBackupsUsesGuestContextForCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -952,6 +971,7 @@ func TestCheckBackupsUsesGuestContextForCustomRules(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesGuestContextForMetricCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := BuildGuestKey("pve1", "node1", 100)
 
@@ -999,6 +1019,7 @@ func TestReevaluateActiveAlertsUsesGuestContextForMetricCustomRules(t *testing.T
 }
 
 func TestReevaluateActiveAlertsUsesGuestContextForBackupCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := BuildGuestKey("pve1", "node1", 100)
 
@@ -1058,6 +1079,7 @@ func TestReevaluateActiveAlertsUsesGuestContextForBackupCustomRules(t *testing.T
 }
 
 func TestReevaluateActiveAlertsUsesGuestContextForPoweredOffCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resourceID := BuildGuestKey("pve1", "node1", 100)
 
@@ -1100,6 +1122,7 @@ func TestReevaluateActiveAlertsUsesGuestContextForPoweredOffCustomRules(t *testi
 }
 
 func TestReevaluateActiveAlertsUsesPBSResourceTypeMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()
@@ -1131,6 +1154,7 @@ func TestReevaluateActiveAlertsUsesPBSResourceTypeMetadata(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesKubernetesResourceTypeMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "k8s:prod/ns:default/pod:api-7d9f"
@@ -1162,6 +1186,7 @@ func TestReevaluateActiveAlertsUsesKubernetesResourceTypeMetadata(t *testing.T) 
 }
 
 func TestReevaluateActiveAlertsUsesTrueNASResourceTypeMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "storage:truenas-main/pool:tank"
@@ -1194,6 +1219,7 @@ func TestReevaluateActiveAlertsUsesTrueNASResourceTypeMetadata(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesVMwareResourceTypeMetadata(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	resourceID := "vmware:vc-1:datastore:datastore-301"
@@ -1226,6 +1252,7 @@ func TestReevaluateActiveAlertsUsesVMwareResourceTypeMetadata(t *testing.T) {
 }
 
 func TestGuestFilesystemDisableOverrideExcludesMountAndAggregate(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	guestID := BuildGuestKey("pve1", "node1", 101)
 
@@ -1271,6 +1298,7 @@ func TestGuestFilesystemDisableOverrideExcludesMountAndAggregate(t *testing.T) {
 }
 
 func TestGuestFilesystemThresholdOverrideOwnsMountEvaluation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	guestID := BuildGuestKey("pve1", "node1", 101)
 
@@ -1331,6 +1359,7 @@ func TestGuestFilesystemThresholdOverrideOwnsMountEvaluation(t *testing.T) {
 }
 
 func TestGuestFilesystemEvidenceSuppressesDuplicateAggregateAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	guestID := BuildGuestKey("pve1", "node1", 109)
 	m.mu.Lock()
@@ -1362,6 +1391,7 @@ func TestGuestFilesystemEvidenceSuppressesDuplicateAggregateAlert(t *testing.T) 
 // threshold of 70 raised at 80 under a default of 90, notifying recovery, and
 // the next poll raised it again as a new alert.
 func TestConfigSaveJudgesFilesystemAlertsByTheirOwnThreshold(t *testing.T) {
+	t.Parallel()
 	perDisk := func() *HysteresisThreshold { return &HysteresisThreshold{Trigger: 70, Clear: 65} }
 	abovePerDisk := func() *HysteresisThreshold { return &HysteresisThreshold{Trigger: 85, Clear: 80} }
 
@@ -1477,6 +1507,7 @@ func TestConfigSaveJudgesFilesystemAlertsByTheirOwnThreshold(t *testing.T) {
 // canonical state key, so hysteresis resolution must not remove only the
 // unregistered legacy "<resourceID>-<metric>" ID.
 func TestCheckMetricResolveRemovesCanonicallyKeyedAlert(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 
@@ -1516,6 +1547,7 @@ func TestCheckMetricResolveRemovesCanonicallyKeyedAlert(t *testing.T) {
 // CheckHost does: the per-type trigger the user set, else the agent default,
 // and nothing at all once the agent default is switched off.
 func TestDiskTemperatureThresholdMatchesCheckHostPolicy(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	for diskType, want := range map[string]HysteresisThreshold{
@@ -1573,6 +1605,7 @@ func TestDiskTemperatureThresholdMatchesCheckHostPolicy(t *testing.T) {
 // metric this report, or it still holds an alert or run for it. Configuration
 // alone is not coverage.
 func TestCheckNodeKeepsMetricsTheAgentCannotEvaluate(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Manager, models.Node, models.Host) {
 		m := newTestManager(t)
 		m.mu.Lock()
@@ -1614,6 +1647,7 @@ func TestCheckNodeKeepsMetricsTheAgentCannotEvaluate(t *testing.T) {
 // reports no reading for that metric, so the old run cannot keep ownership and
 // leave the node silent.
 func TestDisabledAgentThresholdReleasesPendingRunWithoutReading(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -1662,6 +1696,7 @@ func TestDisabledAgentThresholdReleasesPendingRunWithoutReading(t *testing.T) {
 // nor remove a newer report's link, and a report started before the agent went
 // offline is stale.
 func TestHostAgentNodeLinkFollowsConfigAndReportOrder(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -1736,6 +1771,7 @@ func TestHostAgentNodeLinkFollowsConfigAndReportOrder(t *testing.T) {
 // An agent that reports unlinked hands its former node the usage metrics back
 // on the node's next check, even while the agent's own alert is still firing.
 func TestCheckNodeTakesBackMetricsWhenAgentUnlinks(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -1766,6 +1802,7 @@ func TestCheckNodeTakesBackMetricsWhenAgentUnlinks(t *testing.T) {
 // beats the per-type DiskFillByType default; otherwise the node released its
 // disk alert to an agent applying a looser per-type threshold.
 func TestHostDiskOverrideBeatsDiskFillByType(t *testing.T) {
+	t.Parallel()
 	for _, overrideOn := range []string{"linked node", "agent"} {
 		t.Run(overrideOn, func(t *testing.T) {
 			m := newTestManager(t)
@@ -1813,6 +1850,7 @@ func TestHostDiskOverrideBeatsDiskFillByType(t *testing.T) {
 // Releasing a metric drops its explicit intent grace run too, so a later
 // resume does not activate at once on time counted while nothing evaluated.
 func TestReleaseCanonicalMetricAlertClearsIntentPending(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	spec, err := buildCanonicalMetricSpec("homelab-delly2", "delly2", "node", "cpu", nil)
 	if err != nil {
@@ -1842,6 +1880,7 @@ func TestReleaseCanonicalMetricAlertClearsIntentPending(t *testing.T) {
 // Missing storage observations break confirmation runs, not the occurrence.
 // Exercise the public evaluator and both live/shadow reducers, not seeded state.
 func TestStorageConnectivityObservationGaps(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"", "unknown", " UNKNOWN "} {
 		t.Run("activation/"+gap, func(t *testing.T) {
 			m := newShadowFeedManager(t)
@@ -1905,6 +1944,7 @@ func TestStorageConnectivityObservationGaps(t *testing.T) {
 }
 
 func TestStorageConnectivityGapRestartsIntentGrace(t *testing.T) {
+	t.Parallel()
 	m := newShadowFeedManager(t)
 	var tick time.Duration
 	m.intentClock = func() time.Duration { return tick }
@@ -1957,6 +1997,7 @@ func TestStorageConnectivityGapRestartsIntentGrace(t *testing.T) {
 // Usage has delayed activation but immediate measured recovery. Do not invent
 // a recovery stability window to fit the memory/temperature timing fixtures.
 func TestStorageCapacityGapHoldsOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"missing", "unconfirmed-zero", "negative", "offline", "unavailable"} {
 		t.Run(gap, func(t *testing.T) {
 			m, elapsed := continuityManager(t, false)
@@ -1999,6 +2040,7 @@ func TestStorageCapacityGapHoldsOccurrence(t *testing.T) {
 // per-type entry; the first override in the chain decides even when it sets no
 // Disk Temp; and a host whose alerts are off judges no heat.
 func TestHostDiskTemperatureThresholdMatchesCheckHostOverrides(t *testing.T) {
+	t.Parallel()
 	const hostID = "host-temp-policy"
 	const nodeID = "pve1-node1"
 	const vmID = "pve1-node1-105"
@@ -2144,6 +2186,7 @@ func TestHostDiskTemperatureThresholdMatchesCheckHostOverrides(t *testing.T) {
 // them. Disable all TrueNAS silences the alert without changing the policy,
 // as the agent switches do for agent disks.
 func TestTrueNASDiskTemperatureThresholdMatchesTrueNASDiskAlerts(t *testing.T) {
+	t.Parallel()
 	disk := trueNASTemperatureDisk("nvme0n1", "nvme", 0)
 
 	const canonicalDiskID = "physical-disk:canonical-nvme0n1"
@@ -2337,6 +2380,7 @@ func TestTrueNASDiskTemperatureThresholdMatchesTrueNASDiskAlerts(t *testing.T) {
 // IsTrueNASDiskResource names the disks the unified evaluator judges as
 // TrueNAS disks, the ones TrueNASDiskTemperatureThreshold resolves.
 func TestIsTrueNASDiskResourceMatchesTheUnifiedEvaluator(t *testing.T) {
+	t.Parallel()
 	agentDisk := unifiedresources.Resource{
 		ID: "physical-disk:host-1/nvme0n1", Type: unifiedresources.ResourceTypePhysicalDisk,
 		Sources:      []unifiedresources.DataSource{unifiedresources.SourceAgent},

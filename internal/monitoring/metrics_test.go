@@ -3,8 +3,10 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,9 +15,27 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	internalerrors "github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 )
+
+func TestAvailabilityRosterReadMetricsStartAtZero(t *testing.T) {
+	const name = "pulse_scheduler_availability_roster_reads_total"
+	reg := prometheus.NewPedanticRegistry()
+	newPollMetrics(reg)
+	const want = `# HELP pulse_scheduler_availability_roster_reads_total Completed Availability planning roster reads by result: error, empty, or targets.
+# TYPE pulse_scheduler_availability_roster_reads_total counter
+pulse_scheduler_availability_roster_reads_total{result="empty"} 0
+pulse_scheduler_availability_roster_reads_total{result="error"} 0
+pulse_scheduler_availability_roster_reads_total{result="targets"} 0
+`
+	if err := testutil.GatherAndCompare(reg, strings.NewReader(want), name); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -31,6 +51,8 @@ func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 		start := func(m *Monitor, id int) func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
+			untrack := m.trackSchedulerQueues(ctx)
+			t.Cleanup(untrack)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
@@ -40,6 +62,7 @@ func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 			return func() {
 				cancel()
 				<-done
+				untrack()
 			}
 		}
 		stopLeftFirst := start(left, 1)
@@ -732,6 +755,91 @@ func TestRecordResult_FailureWithNilErrorClassifiesAsNone(t *testing.T) {
 	}
 }
 
+func TestPBSPollContextErrorsOnPrometheusScrape(t *testing.T) {
+	server := newPBSHealthTestServer(t)
+	m := newPBSHealthAuthorityMonitor([]config.PBSInstance{{Name: "archive", Host: server.server.URL}})
+	client, err := pbs.NewClient(pbs.ClientConfig{
+		Host: server.server.URL, TokenName: "fixture@pbs!reader", TokenValue: "fixture-only",
+		Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewPedanticRegistry()
+	m.pollMetrics = newPollMetrics(reg)
+
+	// This is the real PBS poll's early context check, which returns the raw
+	// context error to the result recorder rather than a MonitorError.
+	expired, stopDeadline := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stopDeadline()
+	m.pollPBSInstance(expired, "archive", client)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	m.pollPBSInstance(canceled, "archive", client)
+
+	// Exercise the wrapped context error from the HTTP client as well. Both
+	// the version read and its fallback see the deadline before returning.
+	server.setMode(pbsHealthTestTimeout)
+	timed, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	m.pollPBSInstance(timed, "archive", client)
+
+	// A non-context provider failure keeps its connection classification.
+	server.setMode(pbsHealthTestUnavailable)
+	m.pollPBSInstance(t.Context(), "archive", client)
+
+	response := httptest.NewRecorder()
+	promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(response, httptest.NewRequest("GET", "/metrics", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("scrape returned %d: %s", response.Code, response.Body)
+	}
+	var got []string
+	for line := range strings.SplitSeq(response.Body.String(), "\n") {
+		if strings.HasPrefix(line, "pulse_monitor_poll_errors_total{") {
+			got = append(got, line)
+		}
+		if strings.HasPrefix(line, "pulse_monitor_poll_last_success_timestamp{") {
+			t.Errorf("failed polls published a successful poll timestamp: %s", line)
+		}
+	}
+	want := []string{
+		`pulse_monitor_poll_errors_total{error_type="canceled",instance="archive",instance_type="pbs"} 1`,
+		`pulse_monitor_poll_errors_total{error_type="connection",instance="archive",instance_type="pbs"} 1`,
+		`pulse_monitor_poll_errors_total{error_type="timeout",instance="archive",instance_type="pbs"} 2`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("PBS error samples =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(response.Body.String(), `pulse_monitor_poll_total{instance="archive",instance_type="pbs",result="error"} 4`) {
+		t.Fatal("all four results must still count as failed polls")
+	}
+	t.Logf("PBS /metrics: %q; four failed poll results and no success timestamp", got)
+}
+
+func TestNodePollContextErrorsPreserveCause(t *testing.T) {
+	pm := newFullTestPollMetrics(t)
+	providerFailure := internalerrors.WrapConnectionError("node_status", "pve", errors.New("provider did not answer"))
+	for _, tc := range []struct {
+		name, category string
+		err            error
+	}{
+		{"deadline", "timeout", errors.Join(providerFailure, context.DeadlineExceeded)},
+		{"canceled", "canceled", internalerrors.WrapAPIError("node_status", "pve", fmt.Errorf("read: %w", context.Canceled), 0)},
+		{"untyped", "unknown", errors.New("context deadline exceeded")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at := time.Now()
+			pm.RecordNodeResult(NodePollResult{
+				InstanceType: "pve", InstanceName: "fixture", NodeName: tc.name,
+				Error: tc.err, StartTime: at, EndTime: at,
+			})
+			if got := getCounterVecValue(pm.nodePollErrors, "pve", "fixture", tc.name, tc.category); got != 1 {
+				t.Errorf("node poll errors labeled %q = %v, want 1", tc.category, got)
+			}
+		})
+	}
+}
+
 func TestRecordResult_NegativeDurationClampedToZero(t *testing.T) {
 	t.Parallel()
 
@@ -1347,9 +1455,9 @@ func TestClaimedPollOverdueMetricKeepsTheOldestOutstandingWork(t *testing.T) {
 		reg := prometheus.NewRegistry()
 		progress := newPollMetrics(reg).workProgress
 		now := time.Now()
-		oldest := progress.begin(pollWorkRunning, now.Add(-30*time.Second))
-		newer := progress.begin(pollWorkRunning, now.Add(-10*time.Second))
-		future := progress.begin(pollWorkWaitingForSlot, now.Add(time.Minute))
+		oldest := progress.begin(InstanceTypePVE, pollWorkRunning, now.Add(-30*time.Second))
+		newer := progress.begin(InstanceTypePVE, pollWorkRunning, now.Add(-10*time.Second))
+		future := progress.begin(InstanceTypePVE, pollWorkWaitingForSlot, now.Add(time.Minute))
 		assertClaimedPollOverdue(t, reg, 0, 30)
 		progress.finish(oldest)
 		assertClaimedPollOverdue(t, reg, 0, 10)
@@ -1364,6 +1472,7 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 		defer cancel()
 		reg := prometheus.NewRegistry()
 		m := &Monitor{taskQueue: NewTaskQueue(), deadLetterQueue: NewTaskQueue(), pollMetrics: newPollMetrics(reg)}
+		defer m.trackSchedulerQueues(ctx)()
 		limiter := newPollTaskWorkerLimiter(1)
 		if !limiter.acquire(ctx) {
 			t.Fatal("could not reserve the only worker slot")
@@ -1371,8 +1480,10 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 		defer limiter.release()
 
 		now := time.Now()
-		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: now})
-		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "next", NextRun: now.Add(20 * time.Second)})
+		held := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: now}
+		next := ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "next", NextRun: now.Add(20 * time.Second)}
+		m.taskQueue.Upsert(held)
+		m.taskQueue.Upsert(next)
 		m.deadLetterQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePMG, InstanceName: "parked", NextRun: now})
 		// Keep the worker slot occupied until the dispatcher exits. The
 		// PVE claim is waiting for that slot and no provider can run.
@@ -1432,9 +1543,13 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 
 		cancel()
 		<-exited
-		if m.taskQueue.Size() != 1 {
-			t.Fatal("fixture lost the undispatched PBS poll")
+		for _, want := range []ScheduledTask{held, next} {
+			if queued, ok := m.taskQueue.Get(want.InstanceType, want.InstanceName); !ok || queued != want {
+				t.Fatalf("stopped queue lost %s poll: %+v (queued=%v)", want.InstanceType, queued, ok)
+			}
 		}
+		// Both tasks remain queued locally, but the stopped worker no
+		// longer contributes either task to the process-wide scrape.
 		scrape("dispatcher stopped", dueNone, "pulse_monitor_poll_queue_depth 0", `pulse_scheduler_queue_depth{instance_type="pbs"} 0`)
 	})
 }

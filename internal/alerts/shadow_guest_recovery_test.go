@@ -123,6 +123,7 @@ func TestShadowGuestRecoveryRestartsPendingRun(t *testing.T) {
 // recovery. Expected-offline continues to hold activation after recovery;
 // unsuppression must still wait the full new grace and fire normally.
 func TestShadowGuestRecoveryAfterFiringAndFeedRestart(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "container"} {
 		for _, restart := range []bool{false, true} {
 			name := kind + "/continuous-feed"

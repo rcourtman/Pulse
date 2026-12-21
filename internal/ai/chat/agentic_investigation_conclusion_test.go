@@ -38,6 +38,7 @@ func toolNames(list []providers.Tool) []string {
 }
 
 func TestAgenticLoopPatrolInvestigationFinalTurnOffersOnlyTheConclusion(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	var requests []providers.ChatRequest
 	provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
@@ -70,6 +71,7 @@ func TestAgenticLoopPatrolInvestigationFinalTurnOffersOnlyTheConclusion(t *testi
 }
 
 func TestAgenticLoopPatrolInvestigationAsksForSummaryAfterConclusion(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	var requests []providers.ChatRequest
 	provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
@@ -112,6 +114,7 @@ func TestAgenticLoopPatrolInvestigationAsksForSummaryAfterConclusion(t *testing.
 }
 
 func TestAgenticLoopPatrolInvestigationConcludesBeforeItsDeadline(t *testing.T) {
+	t.Parallel()
 	provider := &stubStreamingProvider{}
 	var requests []providers.ChatRequest
 	provider.chatStream = func(_ context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
@@ -146,6 +149,7 @@ func TestAgenticLoopPatrolInvestigationConcludesBeforeItsDeadline(t *testing.T) 
 }
 
 func TestInvestigationConclusionReserve(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		slowest time.Duration
@@ -166,6 +170,7 @@ func TestInvestigationConclusionReserve(t *testing.T) {
 }
 
 func TestInvestigationStreamIdleTimeoutWidensOnlySubscriptionInvestigationTurns(t *testing.T) {
+	t.Parallel()
 	base := PatrolProviderStreamIdleTimeout
 	cases := []struct {
 		name     string
@@ -189,6 +194,7 @@ func TestInvestigationStreamIdleTimeoutWidensOnlySubscriptionInvestigationTurns(
 }
 
 func TestInvestigationSummaryTimeoutUsesTheRemainingDeadline(t *testing.T) {
+	t.Parallel()
 	base := 20 * time.Second
 	if got := investigationSummaryTimeout(context.Background(), tools.ProfilePatrolInvestigation, base); got != base {
 		t.Fatalf("no deadline: timeout = %s, want %s", got, base)
@@ -211,6 +217,7 @@ func TestInvestigationSummaryTimeoutUsesTheRemainingDeadline(t *testing.T) {
 }
 
 func TestInvestigationSummaryRetainsStreamIdleTimeout(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		profile      tools.ExecutionProfile

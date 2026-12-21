@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { InlineDetailPanel, type DetailSection } from '@/components/shared/DetailSectionTable';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { AlertSeverityBadge, AlertSeverityDot } from '@/components/shared/AlertSeverityBadge';
@@ -33,11 +34,11 @@ import { getAlertFilteredEmptyState } from '@/utils/alertOverviewPresentation';
 import { getAlertSeverityIndicator } from '@/utils/alertSeverityPresentation';
 import type { Resource, ResourceType } from '@/types/resource';
 
-export type PlatformAlertTablePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
-export type PlatformAlertTableAttrPrefix = 'docker' | 'kubernetes' | 'truenas' | 'vsphere';
-export type PlatformAlertSeverityBucket = 'critical' | 'warning' | 'info';
+type PlatformAlertTablePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
+type PlatformAlertTableAttrPrefix = 'docker' | 'kubernetes' | 'truenas' | 'vsphere';
+type PlatformAlertSeverityBucket = 'critical' | 'warning' | 'info';
 
-export interface PlatformAlertIncidentBase {
+interface PlatformAlertIncidentBase {
   id: string;
   resource: Resource;
   resourceId: string;
@@ -53,7 +54,7 @@ export interface PlatformAlertIncidentBase {
   action: string;
 }
 
-export interface PlatformAlertsTableProps<T extends PlatformAlertIncidentBase, S extends string> {
+interface PlatformAlertsTableProps<T extends PlatformAlertIncidentBase, S extends string> {
   platform: PlatformAlertTablePlatform;
   attrPrefix: PlatformAlertTableAttrPrefix;
   incidents: T[];
@@ -103,6 +104,12 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
     [`data-${props.attrPrefix}-alert-detail-row`]: id,
   });
 
+  const resolveStaleNotice = (incident: T) => {
+    const base = getPlatformResourceStaleNotice(props.platform, incident.resource);
+    if (!base?.lastReadingMs) return base;
+    return getPlatformResourceStaleNotice(props.platform, incident.resource, now());
+  };
+
   const detailPanelAttrs = (id: string) => ({
     [`data-${props.attrPrefix}-alert-detail-for`]: id,
   });
@@ -131,6 +138,8 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun={props.rowNoun}
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -141,6 +150,11 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
               icon={props.emptyIcon}
               title={filteredEmptyState().title}
               description={filteredEmptyState().description}
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
@@ -173,8 +187,7 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                   {(incident) => {
                     const detailRowId = () => drawer.detailRowId(incident);
                     const isExpanded = () => drawer.isExpanded(incident);
-                    const staleNotice = () =>
-                      getPlatformResourceStaleNotice(props.platform, incident.resource);
+                    const staleNotice = () => resolveStaleNotice(incident);
                     const titleMeta = () =>
                       props.resourceTitleMeta
                         ? props.resourceTitleMeta(incident)
@@ -220,11 +233,12 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                                 <Show when={staleNotice()}>
                                   {(stale) => (
                                     <span
-                                      class="block truncate text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                      class="block whitespace-normal text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                       title={stale().detail}
                                       data-platform-alert-stale={props.attrPrefix}
                                     >
                                       {stale().label}
+                                      <Show when={stale().age}>{(age) => <> · {age()}</>}</Show>
                                     </span>
                                   )}
                                 </Show>
@@ -288,9 +302,12 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                                   >
                                     <InlineNotice tone="warning" role="status">
                                       <span class="font-medium">{stale().label}.</span>{' '}
-                                      {ensureStaleNoticeSentence(stale().detail)} This alert
-                                      reflects the last report received and may no longer be
-                                      current.
+                                      <span aria-live="off">
+                                        {ensureStaleNoticeSentence(stale().detail)}
+                                      </span>{' '}
+                                      {
+                                        'This alert reflects the last report received and may no longer be current.'
+                                      }
                                     </InlineNotice>
                                   </div>
                                 )}

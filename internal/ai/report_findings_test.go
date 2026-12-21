@@ -6,6 +6,7 @@ import (
 )
 
 func TestFindingOverlapsWindow_DetectedInsideWindow(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-1 * time.Hour)
 	end := time.Now()
 	f := &Finding{DetectedAt: start.Add(15 * time.Minute)}
@@ -15,6 +16,7 @@ func TestFindingOverlapsWindow_DetectedInsideWindow(t *testing.T) {
 }
 
 func TestFindingOverlapsWindow_DetectedAfterWindow(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-2 * time.Hour)
 	end := time.Now().Add(-1 * time.Hour)
 	f := &Finding{DetectedAt: time.Now()}
@@ -24,6 +26,7 @@ func TestFindingOverlapsWindow_DetectedAfterWindow(t *testing.T) {
 }
 
 func TestFindingOverlapsWindow_DetectedBeforeButResolvedInside(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-1 * time.Hour)
 	end := time.Now()
 	resolved := start.Add(10 * time.Minute)
@@ -37,6 +40,7 @@ func TestFindingOverlapsWindow_DetectedBeforeButResolvedInside(t *testing.T) {
 }
 
 func TestFindingOverlapsWindow_DetectedAndResolvedBefore(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-1 * time.Hour)
 	end := time.Now()
 	resolved := start.Add(-30 * time.Minute)
@@ -50,12 +54,14 @@ func TestFindingOverlapsWindow_DetectedAndResolvedBefore(t *testing.T) {
 }
 
 func TestFindingOverlapsWindow_NilFinding(t *testing.T) {
+	t.Parallel()
 	if findingOverlapsWindow(nil, time.Now(), time.Now().Add(time.Hour)) {
 		t.Fatal("nil finding should not overlap")
 	}
 }
 
 func TestFindingOverlapsWindow_StillActive(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-1 * time.Hour)
 	end := time.Now()
 	// Detected before window, never resolved -> still active during window

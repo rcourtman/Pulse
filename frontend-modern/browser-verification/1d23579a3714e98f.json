@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "b6c36002d789c1570ecb5473bb369922ae3c107d",
+  "verified_at": "2026-12-16T11:26:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/UpdateBanner.tsx",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts",
+    "frontend-modern/src/stores/updates.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/UpdateBanner.tsx": "9e6bf916c7dd85df8746e5c636255f069cf60ed6a26b4f57b21b597329dbcbef",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx": "f35b6267e3aedc19abfbec0a13cc99e34b29fcae55592baef09a0edd105f6537",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "9e434c73d2e5b0321c45a98b035a10b65e8bffad7ecddfcfc52162cfe1fbb978",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx": "32ed1c11c5b16283e3a223097a07f2c77a05324e442dad70b8d9e30c221af697",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "0ad1f6ab81eb7ad905f17d6ec06d621d09d9da0651f68e2e9a46f26379a40c10",
+    "frontend-modern/src/stores/updates.ts": "334f310de434458d3dae929a4088857ea97834e487cf3b7d076d8eed3fe78407"
+  },
+  "routes": [
+    "/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base b6c36002d7 vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 forbidden requests, 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 7 pixel-reviewed AFTER captures (14 paired PNGs total)",
+    "/docker non-admin org-manager session with warm localStorage pulse-updates cache from an earlier admin session (1440x900 light): BEFORE leaked UpdateBanner and fired GET /api/updates/plan (403) showing red Update check incomplete + Retry; AFTER suppresses UpdateBanner cleanly with 0 /api/updates/plan requests, 0 403s, and preserves footer Version 6.10.0",
+    "/docker settings:read-only API token session with UpdateBanner expanded (1440x900 light and 390x844 dark phone): preserves version banner, What's new highlights, Upgrade checks Pass, and release notes links while hiding Apply Update and Apply Update Automatically and showing the inline settings:write access note",
+    "/docker settings:read-only API token session on container gluetun with host_commands_disabled (1440x900 light and 390x844 dark phone): hides collapsed Apply Update, renders passive locked Update badge (enableUpdateTriggers 1 -> 0), and omits Enable remote commands from the container actions menu (enableMenuTriggers 1 -> 0) while keeping Remote commands are off on tower",
+    "/docker instance admin control (1440x900 light): pixel-identical before/after preserving Apply Update, Apply Update Automatically, clickable amber Update enable trigger, Enable remote commands menu item, and EnableRemoteCommandsDialog with Generate command for tower and Open full installer"
+  ],
+  "interactions": [
+    "Loaded /docker with seeded localStorage pulse-updates cache as non-admin org manager (systemSettingsRead=false) and confirmed UpdateBanner stayed hidden with 0 /api/updates/plan requests",
+    "Loaded /docker as settings:read-only API token, clicked Show update details at 1440x900 light and 390x844 dark phone, and confirmed Apply Update Automatically was replaced by the inline settings:write access note",
+    "Opened Container actions for gluetun dropdown as settings:read-only API token and confirmed Enable remote commands menu item was absent while disabled reason remained visible",
+    "Loaded /docker as instance admin, expanded UpdateBanner, opened Container actions for gluetun, and clicked the locked Update trigger to open EnableRemoteCommandsDialog confirming Generate command for tower and Open full installer remained intact"
+  ]
+}

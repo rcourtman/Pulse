@@ -148,6 +148,38 @@ const waitingDetail = (updatedAt = '2026-07-12T00:02:00Z'): ActionDetailResponse
 };
 
 describe('ActionReviewDialog trust gates', () => {
+  it('requires a complete group review before approving or running an update', async () => {
+    const audit = makeAudit('resolved', new Date(Date.now() + 600000).toISOString());
+    const member = {
+      name: 'gluetun',
+      running: true,
+      image: 'gluetun',
+      imageId: 'old',
+      target: 'next',
+    };
+    const params = {
+      networkRevision: 'review',
+      networkMembers: [member, { ...member, name: 'app' }],
+      upgradeClients: 'app',
+    };
+    audit.request = { ...audit.request, capabilityName: 'update', params };
+    const [current, setCurrent] = createSignal(detail(audit));
+    render(() => <ActionReviewDialog detail={current()} onClose={vi.fn()} />);
+    await screen.findByText('Update together');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDefined();
+    for (const state of ['pending_approval', 'approved'] as const) {
+      setCurrent(
+        detail({
+          ...audit,
+          state,
+          request: { ...audit.request, params: { ...params, upgradeClients: 'unknown' } },
+        }),
+      );
+      await screen.findByText(/cannot display all reviewed changes/);
+      expect(screen.queryByRole('button', { name: /Approve|Run action/ })).toBeNull();
+    }
+  });
+
   it('re-reads a fresh receipt wait without dispatching again and shows a recorded completion', async () => {
     const current = waitingDetail(new Date(Date.now() - 5 * 60 * 1000).toISOString());
     const completed = {
@@ -688,5 +720,87 @@ describe('ActionReviewDialog trust gates', () => {
     );
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Run action' })).toBeNull();
+  });
+
+  it('auto-polls pending receipts and updates to the settled outcome without manual clicks', async () => {
+    vi.useFakeTimers();
+    const pending = waitingDetail(new Date().toISOString());
+    const settled: ActionDetailResponse = {
+      ...pending,
+      audit: {
+        ...pending.audit,
+        state: 'failed',
+        result: {
+          success: false,
+          actionResultV2: {
+            version: 2,
+            execution: {
+              status: 'failed',
+              reasonCode: 'update_failed_rolled_back',
+              summary: 'The update failed and the agent rolled back to the original container.',
+            },
+            verification: { status: 'inconclusive', evidenceClass: 'none' },
+            compensation: {
+              support: 'declared',
+              status: 'succeeded',
+              summary:
+                'The update failed and Pulse confirmed the original container was restored and is running.',
+            },
+          },
+        },
+      },
+      attempt: { ...pending.attempt!, state: 'receipt_recorded' },
+      receipt: {
+        attemptId: 'attempt-1',
+        actionId: 'action-1',
+        transportRequestId: 'attempt-1',
+        receivedAt: new Date().toISOString(),
+      },
+    };
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce(settled);
+
+    const [selected, setSelected] = createSignal(pending);
+    render(() => (
+      <ActionReviewDialog detail={selected()} onClose={vi.fn()} onChanged={setSelected} />
+    ));
+
+    expect(screen.getByTestId('action-receipt-waiting')).toBeVisible();
+    expect(screen.getByText(/Checking automatically every few seconds/)).toBeVisible();
+
+    await vi.advanceTimersByTimeAsync(4000);
+
+    await waitFor(() => {
+      expect(ResourceActionsAPI.getAction).toHaveBeenCalledWith('action-1');
+      expect(screen.queryByTestId('action-receipt-waiting')).toBeNull();
+    });
+    expect(screen.getByTestId('action-outcome-headline')).toHaveTextContent(
+      'Action failed, and Pulse confirmed the previous state was restored.',
+    );
+  });
+
+  it('explains connection loss calmly inside the waiting banner when execute fails into receipt_pending', async () => {
+    const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');
+    audit.state = 'approved';
+    const pending = waitingDetail(new Date().toISOString());
+    vi.mocked(ResourceActionsAPI.executeAction).mockRejectedValueOnce(
+      new Error('504 Gateway Timeout'),
+    );
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce(pending);
+
+    const [selected, setSelected] = createSignal(detail(audit));
+    render(() => (
+      <ActionReviewDialog detail={selected()} onClose={vi.fn()} onChanged={setSelected} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-receipt-waiting')).toBeVisible();
+    });
+    expect(screen.getByTestId('action-receipt-waiting-note')).toHaveTextContent(
+      /Pulse already sent this action once\. Checking automatically/,
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('504 Gateway Timeout')).toBeNull();
   });
 });

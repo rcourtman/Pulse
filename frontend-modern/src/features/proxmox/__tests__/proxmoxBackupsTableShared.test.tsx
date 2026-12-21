@@ -209,7 +209,7 @@ describe('backup-date-evidence age cell', () => {
           />
         ));
         const value = screen.getByText('Unknown');
-        expect(value).toHaveClass('text-amber-600');
+        expect(value).toHaveClass('text-amber-700');
         if (compact) expect(value).toHaveClass('text-[10px]');
         expect(value).toHaveAccessibleName(/Unknown age/);
         expect(value.title).not.toContain(createdAt);
@@ -226,7 +226,7 @@ describe('backup-date-evidence age cell', () => {
       />
     ));
     const value = screen.getByText('1h');
-    expect(value).toHaveClass('text-emerald-600');
+    expect(value).toHaveClass('text-emerald-700');
     expect(value.title).toContain(createdAt);
   });
 });
@@ -251,7 +251,7 @@ describe('backup age cell on the shared clock', () => {
     ));
 
     expect(screen.getByTestId('full')).toHaveTextContent('6h ago');
-    expect(screen.getByText('6h')).toHaveClass('text-emerald-600');
+    expect(screen.getByText('6h')).toHaveClass('text-emerald-700');
 
     // Eight days pass with no new backup and no data refresh. The next clock
     // tick moves both ages and drops the backup out of the current band.
@@ -260,7 +260,7 @@ describe('backup age cell on the shared clock', () => {
 
     expect(screen.getByTestId('full')).toHaveTextContent('8d ago');
     const compact = screen.getByText('8d');
-    expect(compact).toHaveClass('text-amber-600');
+    expect(compact).toHaveClass('text-amber-700');
     expect(compact.closest('[title]')?.getAttribute('title')).toBe(
       `Aging backup age · ${createdAt}`,
     );
@@ -284,7 +284,7 @@ describe('backup age cell on the shared clock', () => {
 
     const cell = within(screen.getByTestId('boundary')).getByTitle(/backup age/);
     expect(cell).toHaveTextContent('7d ago');
-    expect(cell).toHaveClass('text-amber-600');
+    expect(cell).toHaveClass('text-amber-700');
   });
 
   it('does not band a backup that finished after the last clock tick as unknown', () => {
@@ -305,7 +305,7 @@ describe('backup age cell on the shared clock', () => {
     ));
 
     const fresh = within(screen.getByTestId('fresh')).getByText('now');
-    expect(fresh).toHaveClass('text-emerald-600');
+    expect(fresh).toHaveClass('text-emerald-700');
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
   });
 });

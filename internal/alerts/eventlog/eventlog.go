@@ -193,7 +193,7 @@ func OpenInMemory() (*Store, error) {
 }
 
 func openDSN(dbPath, dsn string) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open alert event log: %w", err)
 	}
@@ -219,7 +219,7 @@ func openDSN(dbPath, dsn string) (*Store, error) {
 		log.Error().Err(schemaErr).Msg("alert event database unavailable; retaining independent journal owner")
 	}
 	if dbPath != ":memory:" {
-		reader, err := sql.Open("sqlite", sqliteDSN(dbPath)+"&mode=ro&_pragma=query_only(1)")
+		reader, err := pdb.OpenSQLite(sqliteDSN(dbPath) + "&mode=ro&_pragma=query_only(1)")
 		if err != nil {
 			db.Close()
 			return nil, fmt.Errorf("open alert event reader: %w", err)
@@ -327,31 +327,41 @@ func (s *Store) ensureSnapshotColumn() error {
 // for the SQLite writer. Unchanged decision episodes are coalesced. Capacity or
 // I/O refusal records a gap rather than claiming successful retention.
 func (s *Store) Append(event Event) {
+	if msg, err := s.AppendDiagnostic(event); err != nil {
+		log.Error().Err(err).Msg(msg)
+	}
+}
+
+// AppendDiagnostic retains one diagnostic event independently of SQLite, then
+// wakes the background committer. On admission or journal failure it records
+// the dropped/gap state, releases store locks and operation tracking, and
+// returns the diagnostic message and error so callers holding their own locks
+// can write the log after unlocking.
+func (s *Store) AppendDiagnostic(event Event) (string, error) {
 	if s == nil {
-		return
+		return "", nil
 	}
 	if err := s.beginOperation(1, true); err != nil {
 		s.dropped.Add(1)
-		log.Error().Err(err).Msg("closed event log rejected diagnostic event")
-		return
+		return "closed event log rejected diagnostic event", err
 	}
 	defer s.operations.Done()
 	if event.OccurredAt.IsZero() {
 		event.OccurredAt = time.Now()
 	}
 	s.episodeMu.Lock()
-	defer s.episodeMu.Unlock()
 	signature := ""
 	if event.AlertID != "" && coalescesUnchangedDeliveryEpisode(event.Type) {
 		signature = deliveryEpisodeSignature(event)
 		if s.episodes[event.AlertID] == signature {
-			return
+			s.episodeMu.Unlock()
+			return "", nil
 		}
 	}
 	if _, err := s.journalEvents([]Event{event}, true); err != nil {
 		s.dropped.Add(1)
-		log.Error().Err(err).Msg("alert event not retained; history gap recorded")
-		return
+		s.episodeMu.Unlock()
+		return "alert event not retained; history gap recorded", err
 	}
 	if signature != "" {
 		s.episodes[event.AlertID] = signature
@@ -360,6 +370,8 @@ func (s *Store) Append(event Event) {
 	}
 	s.appended.Add(1)
 	s.signalWriter()
+	s.episodeMu.Unlock()
+	return "", nil
 }
 
 // AppendDurable journals and commits one lifecycle fact. An error means the

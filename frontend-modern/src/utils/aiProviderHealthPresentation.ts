@@ -1,6 +1,6 @@
 export type AIProviderHealthStatus = 'not_configured' | 'checking' | 'ok' | 'error';
 
-export interface AIProviderHealthPresentation {
+interface AIProviderHealthPresentation {
   label: string;
   badgeClass: string;
 }

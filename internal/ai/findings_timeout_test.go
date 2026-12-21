@@ -6,6 +6,7 @@ import (
 )
 
 func TestShouldInvestigate_FailedTimeoutUsesScheduledCadence(t *testing.T) {
+	t.Parallel()
 	// Failed timeouts use the scheduled assessment cadence.
 	fifteenMinsAgo := time.Now().Add(-15 * time.Minute)
 	f := &Finding{
@@ -33,6 +34,7 @@ func TestShouldInvestigate_FailedTimeoutUsesScheduledCadence(t *testing.T) {
 }
 
 func TestShouldInvestigate_FailedProviderUsesScheduledCadence(t *testing.T) {
+	t.Parallel()
 	// Finding with no special outcome (regular failure) at 15 minutes ago
 	// remains eligible for the next scheduled assessment.
 	fifteenMinsAgo := time.Now().Add(-15 * time.Minute)
@@ -60,6 +62,7 @@ func TestShouldInvestigate_FailedProviderUsesScheduledCadence(t *testing.T) {
 }
 
 func TestCanRetryInvestigation_TimeoutUsesShortCooldown(t *testing.T) {
+	t.Parallel()
 	fifteenMinsAgo := time.Now().Add(-15 * time.Minute)
 	f := &Finding{
 		ID:                    "f1",
@@ -82,6 +85,7 @@ func TestCanRetryInvestigation_TimeoutUsesShortCooldown(t *testing.T) {
 }
 
 func TestCanRetryInvestigation_NonTimeoutKeepsLongCooldown(t *testing.T) {
+	t.Parallel()
 	fifteenMinsAgo := time.Now().Add(-15 * time.Minute)
 	f := &Finding{
 		ID:                    "f1",

@@ -1,4 +1,13 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, type Component } from 'solid-js';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import {
+  Show,
+  createResource,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  type Component,
+} from 'solid-js';
 import XIcon from 'lucide-solid/icons/x';
 import ArrowUpRightIcon from 'lucide-solid/icons/arrow-up-right';
 import { ResourceActionsAPI } from '@/api/resourceActions';
@@ -24,6 +33,7 @@ import { getAPTActionPresentation } from './aptActionPresentation';
 // The server's bounded reconciliation window is one hour. This is only a
 // presentation threshold: the server remains the authority for every write.
 const RECEIPT_WAIT_RECOVERY_AGE_MS = 60 * 60 * 1000;
+const RECEIPT_POLL_INTERVAL_MS = 4000;
 
 const agedReceiptPending = (detail: ActionDetailResponse | null, now: number): boolean => {
   if (detail?.audit.state !== 'executing' || detail.attempt?.state !== 'receipt_pending') {
@@ -52,6 +62,7 @@ export const ActionReviewDialog: Component<{
 }> = (props) => {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
+  const [receiptWaitingNote, setReceiptWaitingNote] = createSignal('');
   const [receiptRefreshError, setReceiptRefreshError] = createSignal('');
   const [clock, setClock] = createSignal(Date.now());
   const [canForceFail, setCanForceFail] = createSignal(false);
@@ -96,6 +107,15 @@ export const ActionReviewDialog: Component<{
   const canOfferRecovery = createMemo(
     () => !readOnly() && canForceFail() && agedReceiptPending(props.detail, clock()),
   );
+  let activeAuditId: string | undefined;
+  createEffect(() => {
+    const nextAuditId = props.detail?.audit.id;
+    if (nextAuditId !== activeAuditId) {
+      activeAuditId = nextAuditId;
+      setError('');
+      setReceiptWaitingNote('');
+    }
+  });
   createEffect(() => {
     const detail = props.detail;
     setReceiptRefreshError('');
@@ -108,6 +128,9 @@ export const ActionReviewDialog: Component<{
       detail.attempt?.state !== 'receipt_pending' ||
       readOnly()
     ) {
+      if (detail?.audit.state !== 'executing' || detail.attempt?.state !== 'receipt_pending') {
+        setReceiptWaitingNote('');
+      }
       return;
     }
     let current = true;
@@ -130,11 +153,66 @@ export const ActionReviewDialog: Component<{
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     onCleanup(() => window.clearInterval(timer));
   });
+  // Poll automatically while waiting for an agent receipt so long-running
+  // updates or dropped HTTP responses settle in the open dialog without manual
+  // retries. Re-reading the action record never re-dispatches execution.
+  createEffect(() => {
+    const actionId = audit()?.id;
+    if (!actionId || !receiptWaiting()) return;
+    let active = true;
+    let polling = false;
+    const poll = async () => {
+      if (!active || polling || busy()) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      polling = true;
+      try {
+        const latest = await ResourceActionsAPI.getAction(actionId);
+        if (!active) return;
+        setReceiptRefreshError('');
+        if (latest.audit.state !== 'executing') {
+          setError('');
+          setReceiptWaitingNote('');
+        }
+        await props.onChanged?.(latest);
+      } catch {
+        /* keep waiting quietly until the next automatic poll or manual check */
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
+    }, RECEIPT_POLL_INTERVAL_MS);
+    onCleanup(() => {
+      active = false;
+      window.clearInterval(timer);
+    });
+  });
   const hasCurrentPolicyProvenance = createMemo(
     () => audit()?.plan.policyDecision?.status === 'resolved',
   );
   const readiness = createMemo(() => props.detail?.readiness);
   const reviewedPlanHash = createMemo(() => audit()?.plan.planHash?.trim() || '');
+  // Do not offer approval while a held or incomplete review hides affected clients.
+  const networkParams = createMemo(() => {
+    const request = audit()?.request;
+    const params = request?.params;
+    return request?.capabilityName === 'update' &&
+      params &&
+      ('networkRevision' in params || 'networkMembers' in params || 'upgradeClients' in params)
+      ? params
+      : undefined;
+  });
+  const [networkModule] = createResource(
+    () => !!networkParams() && isFeatureAvailable('dockerNetworkUpdate'),
+    () => import('./NetworkUpdateReview').catch(() => null),
+  );
+  const networkReview = createMemo(() => {
+    const params = networkParams();
+    if (params && isFeatureAvailable('dockerNetworkUpdate'))
+      return networkModule()?.renderNetworkReview(params);
+  });
+  const reviewComplete = () => !networkParams() || !!networkReview();
   const aptParametersValid = createMemo(() => {
     const action = audit();
     return action ? getAPTActionPresentation(action)?.parametersValid !== false : false;
@@ -150,18 +228,22 @@ export const ActionReviewDialog: Component<{
     reviewedPlanHash() &&
     hasCurrentPolicyProvenance() &&
     aptParametersValid() &&
+    reviewComplete() &&
     !isExpired() &&
     audit()?.state === 'pending_approval';
   const canApprove = () => canReject() && readiness()?.ready === true;
   // Low-risk capabilities (rollback-supported, routine) collapse the decision
   // to one confirmation: a single click records the approval and dispatches
   // execution. Both lifecycle records are still written server-side.
-  const singleConfirmation = createMemo(() => audit()?.capabilityAutoAuthorization === 'low_risk');
+  const singleConfirmation = createMemo(
+    () => !networkParams() && audit()?.capabilityAutoAuthorization === 'low_risk',
+  );
   const canExecute = () =>
     !readOnly() &&
     reviewedPlanHash() &&
     hasCurrentPolicyProvenance() &&
     aptParametersValid() &&
+    reviewComplete() &&
     !isExpired() &&
     readiness()?.ready === true &&
     (audit()?.state === 'approved' ||
@@ -180,6 +262,10 @@ export const ActionReviewDialog: Component<{
       return 'This action has no reviewed plan identity. Close it and create a new plan before approving or running anything.';
     if (!hasCurrentPolicyProvenance())
       return 'This action has no current server policy provenance. Close it and create a new plan before approving or running anything.';
+    if (!reviewComplete())
+      return networkModule.loading
+        ? 'Loading the reviewed changes…'
+        : 'This build cannot display all reviewed changes. Close the action and review it again.';
     if (!aptParametersValid())
       return 'This host-maintenance action contains unexpected operator-selected parameters. Close it and create a new plan. Do not approve or run this record.';
     if (readiness() && !readiness()!.ready) {
@@ -193,6 +279,7 @@ export const ActionReviewDialog: Component<{
   const canRefreshPlan = createMemo(
     () =>
       !readOnly() &&
+      reviewComplete() &&
       Boolean(reviewedPlanHash()) &&
       (readiness()?.refreshable === true || isExpired()) &&
       ['planned', 'pending_approval', 'approved', 'expired'].includes(audit()?.state ?? ''),
@@ -205,11 +292,12 @@ export const ActionReviewDialog: Component<{
     return reason || cause.message || fallback;
   };
 
-  const refresh = async () => {
+  const refresh = async (): Promise<ActionDetailResponse | undefined> => {
     const actionId = audit()?.id;
-    if (!actionId) return;
+    if (!actionId) return undefined;
     const detail = await ResourceActionsAPI.getAction(actionId);
     await props.onChanged?.(detail);
+    return detail;
   };
 
   const refreshReceipt = async () => {
@@ -279,6 +367,7 @@ export const ActionReviewDialog: Component<{
     if (!action || busy()) return;
     setBusy(true);
     setError('');
+    setReceiptWaitingNote('');
     try {
       await ResourceActionsAPI.decideAction(
         action.id,
@@ -296,11 +385,25 @@ export const ActionReviewDialog: Component<{
         'Action approved and dispatched. Review the recorded outcome below.',
       );
     } catch (cause) {
-      setError(actionableErrorMessage(cause, 'The action could not be approved and run.'));
+      let latest: ActionDetailResponse | undefined;
       try {
-        await refresh();
+        latest = await ResourceActionsAPI.getAction(action.id);
       } catch {
         /* keep the actionable error; a refresh failure must not mask it */
+      }
+      if (latest?.audit.state === 'executing' && latest.attempt?.state === 'receipt_pending') {
+        setError('');
+        setReceiptWaitingNote(
+          'The request lost its connection before finishing, but Pulse already sent this action once. Checking automatically for the agent receipt.',
+        );
+      } else if (latest?.audit.result?.actionResultV2) {
+        setError('');
+        setReceiptWaitingNote('');
+      } else {
+        setError(actionableErrorMessage(cause, 'The action could not be approved and run.'));
+      }
+      if (latest) {
+        await props.onChanged?.(latest);
       }
     } finally {
       setBusy(false);
@@ -312,6 +415,7 @@ export const ActionReviewDialog: Component<{
     if (!action || busy()) return;
     setBusy(true);
     setError('');
+    setReceiptWaitingNote('');
     try {
       await ResourceActionsAPI.executeAction(
         action.id,
@@ -321,11 +425,25 @@ export const ActionReviewDialog: Component<{
       await refresh();
       notificationStore.success('Action sent. Its recorded outcome is below.');
     } catch (cause) {
-      setError(actionableErrorMessage(cause, 'The action could not be run.'));
+      let latest: ActionDetailResponse | undefined;
       try {
-        await refresh();
+        latest = await ResourceActionsAPI.getAction(action.id);
       } catch {
         /* keep the actionable execution error */
+      }
+      if (latest?.audit.state === 'executing' && latest.attempt?.state === 'receipt_pending') {
+        setError('');
+        setReceiptWaitingNote(
+          'The request lost its connection before finishing, but Pulse already sent this action once. Checking automatically for the agent receipt.',
+        );
+      } else if (latest?.audit.result?.actionResultV2) {
+        setError('');
+        setReceiptWaitingNote('');
+      } else {
+        setError(actionableErrorMessage(cause, 'The action could not be run.'));
+      }
+      if (latest) {
+        await props.onChanged?.(latest);
       }
     } finally {
       setBusy(false);
@@ -408,13 +526,13 @@ export const ActionReviewDialog: Component<{
       <Show when={audit()}>
         {(record) => (
           <div class="flex max-h-[min(90vh,900px)] flex-col">
-            <header class="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+            <header class="flex items-start justify-between gap-3 border-b border-border bg-surface-alt/70 px-4 py-2.5">
+              <div class="min-w-0">
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">
                   Governed action review
                 </p>
-                <div class="mt-1 flex flex-wrap items-center gap-2">
-                  <h2 id="action-review-title" class="text-xl font-semibold">
+                <div class="mt-0.5 flex flex-wrap items-center gap-2">
+                  <h2 id="action-review-title" class="text-base font-semibold leading-snug">
                     {formatActionName(record().request.capabilityName)}
                   </h2>
                   <MetadataBadge
@@ -427,40 +545,38 @@ export const ActionReviewDialog: Component<{
                       : getActionAuditStatePresentation(record()).label}
                   </MetadataBadge>
                 </div>
-                <p class="mt-1 text-sm text-muted">
-                  {resource().label}
-                  <Show when={resource().detail}> · {resource().detail}</Show>
-                </p>
-                <Show when={resourceHref() || originDestination()}>
-                  <div class="mt-2 -ml-2.5 flex flex-wrap items-center gap-1">
-                    <Show when={resourceHref()}>
-                      {(href) => (
-                        <ButtonLink
-                          href={href()}
-                          variant="ghost"
-                          size="xs"
-                          class="min-h-11 gap-1.5 sm:min-h-0"
-                        >
-                          Open resource
-                          <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
-                        </ButtonLink>
-                      )}
-                    </Show>
-                    <Show when={originDestination()}>
-                      {(destination) => (
-                        <ButtonLink
-                          href={destination().href}
-                          variant="ghost"
-                          size="xs"
-                          class="min-h-11 gap-1.5 sm:min-h-0"
-                        >
-                          {destination().exact ? 'Open Patrol record' : 'Open Patrol'}
-                          <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
-                        </ButtonLink>
-                      )}
-                    </Show>
-                  </div>
-                </Show>
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span>
+                    {resource().label}
+                    <Show when={resource().detail}> · {resource().detail}</Show>
+                  </span>
+                  <Show when={resourceHref()}>
+                    {(href) => (
+                      <ButtonLink
+                        href={href()}
+                        variant="ghost"
+                        size="xs"
+                        class="min-h-11 gap-1 px-1.5 sm:min-h-0"
+                      >
+                        Open resource
+                        <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                      </ButtonLink>
+                    )}
+                  </Show>
+                  <Show when={originDestination()}>
+                    {(destination) => (
+                      <ButtonLink
+                        href={destination().href}
+                        variant="ghost"
+                        size="xs"
+                        class="min-h-11 gap-1 px-1.5 sm:min-h-0"
+                      >
+                        {destination().exact ? 'Open Patrol record' : 'Open Patrol'}
+                        <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                      </ButtonLink>
+                    )}
+                  </Show>
+                </div>
               </div>
               <Button
                 variant="ghost"
@@ -468,15 +584,15 @@ export const ActionReviewDialog: Component<{
                 aria-label="Close action review"
                 onClick={props.onClose}
               >
-                <XIcon class="h-5 w-5" />
+                <XIcon class="h-4 w-4" />
               </Button>
             </header>
-            <div class="overflow-y-auto px-5 py-4">
+            <div class="overflow-y-auto px-4 py-3">
               <Show when={receiptWaiting()}>
                 <section
                   aria-labelledby="action-receipt-waiting-heading"
                   data-testid="action-receipt-waiting"
-                  class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/40"
+                  class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs dark:bg-amber-950/40"
                 >
                   <h3 id="action-receipt-waiting-heading" class="font-semibold">
                     Waiting for the agent receipt
@@ -486,15 +602,27 @@ export const ActionReviewDialog: Component<{
                     still be working or may have finished. Do not start the action again from a new
                     plan. Check the actual resource if the wait persists.
                   </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    class="mt-3"
-                    isLoading={busy()}
-                    onClick={() => void refreshReceipt()}
-                  >
-                    Check for receipt
-                  </Button>
+                  <Show when={receiptWaitingNote()}>
+                    <p
+                      data-testid="action-receipt-waiting-note"
+                      class="mt-2 font-medium text-amber-950 dark:text-amber-100"
+                    >
+                      {receiptWaitingNote()}
+                    </p>
+                  </Show>
+                  <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isLoading={busy()}
+                      onClick={() => void refreshReceipt()}
+                    >
+                      Check for receipt
+                    </Button>
+                    <span class="text-xs text-muted">
+                      Checking automatically every few seconds while this dialog is open.
+                    </span>
+                  </div>
                   <Show when={receiptRefreshError()}>
                     <p role="alert" class="mt-2 text-red-800 dark:text-red-200">
                       {receiptRefreshError()}
@@ -502,7 +630,11 @@ export const ActionReviewDialog: Component<{
                   </Show>
                 </section>
               </Show>
-              <ActionDecisionPacket audit={record()} detail={props.detail ?? undefined} />
+              <ActionDecisionPacket
+                networkReview={networkReview()}
+                audit={record()}
+                detail={props.detail ?? undefined}
+              />
               <Show when={canOfferRecovery()}>
                 <section
                   aria-labelledby="action-stuck-recovery-heading"
@@ -593,7 +725,7 @@ export const ActionReviewDialog: Component<{
                 </div>
               </Show>
             </div>
-            <footer class="flex flex-col-reverse gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-end">
+            <footer class="flex flex-col-reverse gap-2 border-t border-border bg-surface-alt/70 px-4 py-2.5 sm:flex-row sm:justify-end">
               <Button onClick={props.onClose}>Close</Button>
               <Show when={canRefreshPlan()}>
                 <Button variant="primary" isLoading={busy()} onClick={() => void refreshPlan()}>

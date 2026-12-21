@@ -18,8 +18,10 @@ type agentReportErrorResponse struct {
 }
 
 func TestAgentReportHandlersClassifyBodyFailures(t *testing.T) {
-	unified, _ := newUnifiedAgentHandlers(t, nil)
-	kubernetes, _ := newKubernetesAgentHandlers(t, nil)
+	t.Parallel()
+	// These requests must be rejected by decoding, before monitor lookup.
+	unified := &UnifiedAgentHandlers{}
+	kubernetes := &KubernetesAgentHandlers{}
 
 	tests := []struct {
 		name         string
@@ -70,6 +72,7 @@ func TestAgentReportHandlersClassifyBodyFailures(t *testing.T) {
 }
 
 func TestAgentReportItemCounterCountsItemsAndRecords(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		document string
 		items    int64
@@ -105,8 +108,10 @@ func TestAgentReportItemCounterCountsItemsAndRecords(t *testing.T) {
 }
 
 func TestAgentReportHandlersRejectReportsOverItemLimits(t *testing.T) {
-	unified, _ := newUnifiedAgentHandlers(t, nil)
-	kubernetes, _ := newKubernetesAgentHandlers(t, nil)
+	t.Parallel()
+	// No monitor is needed to test the pre-apply item and record limits.
+	unified := &UnifiedAgentHandlers{}
+	kubernetes := &KubernetesAgentHandlers{}
 	docker := &DockerAgentHandlers{}
 
 	tests := []struct {
@@ -170,6 +175,7 @@ func TestAgentReportHandlersRejectReportsOverItemLimits(t *testing.T) {
 }
 
 func TestDecodeCompressedAgentReportItemLimitsAreInclusive(t *testing.T) {
+	t.Parallel()
 	const decodedLimit = 64 * 1024
 	const maxRecords = decodedLimit / agentReportDecodedBytesPerRecord
 	const maxItems = decodedLimit / agentReportDecodedBytesPerItem

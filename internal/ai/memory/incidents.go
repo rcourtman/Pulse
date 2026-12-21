@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
@@ -475,11 +476,21 @@ func (s *IncidentStore) RecordAlertUnacknowledged(alert *alerts.Alert, user stri
 	s.saveAsync()
 }
 
-// alertResolvedEventSummary is the timeline line for an alert's close: the
-// handover account when it closed without recovering, else "Alert resolved".
+// Older package recoveries carried the original firing count and message.
+// Only a below-minimum snapshot can describe the result of the check.
+func packageRecoverySummary(kind, message string, value, threshold float64) string {
+	if featurerelease.SoftwareUpdates() && kind == "package-updates" && value >= 0 && value < threshold {
+		return strings.TrimSpace(message)
+	}
+	return ""
+}
+
 func alertResolvedEventSummary(alert *alerts.Alert) string {
 	if alert != nil {
 		if summary := alert.Resolution.Summary(); summary != "" {
+			return summary
+		}
+		if summary := packageRecoverySummary(alert.Type, alert.Message, alert.Value, alert.Threshold); summary != "" {
 			return summary
 		}
 	}
@@ -1147,6 +1158,14 @@ func incidentEventSummaryFromChange(change unifiedresources.ResourceChange, even
 		if _, ok := stringMetadata(change.Metadata, unifiedresources.MetadataAlertResolution); ok {
 			if reason := strings.TrimSpace(change.Reason); reason != "" {
 				return reason
+			}
+		}
+		if kind, _ := stringMetadata(change.Metadata, unifiedresources.MetadataAlertType); kind == "package-updates" {
+			value, hasValue := change.Metadata[unifiedresources.MetadataAlertValue].(float64)
+			threshold, hasThreshold := change.Metadata[unifiedresources.MetadataAlertThreshold].(float64)
+			message, _ := stringMetadata(change.Metadata, unifiedresources.MetadataAlertMessage)
+			if summary := packageRecoverySummary(kind, message, value, threshold); hasValue && hasThreshold && summary != "" {
+				return summary
 			}
 		}
 		return "Alert resolved"

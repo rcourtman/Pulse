@@ -143,7 +143,6 @@ class RegistryAuditTest(unittest.TestCase):
             },
             ("frontend-primitives", "agent-doctor-settings-framing"): {
                 "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx",
-                "frontend-modern/src/components/Settings/__tests__/settingsHeaderMeta.branchcov0713.test.ts",
             },
             ("monitoring", "host-agent-ingest-runtime"): {
                 "internal/monitoring/issue1595_collection_trust_test.go",
@@ -171,7 +170,6 @@ class RegistryAuditTest(unittest.TestCase):
                 "internal/api/connections_aggregator_test.go",
                 "internal/fleethealth/agent_test.go",
                 "internal/monitoring/agent_fleet_doctor_test.go",
-                "internal/monitoring/monitoring_fleet_doctor_helpers_branchcov0716_test.go",
             },
             ("monitoring", "diskinventory-collection-trust"): {
                 "internal/hostagent/issue1595_sas_collection_test.go",
@@ -1189,12 +1187,25 @@ class RegistryAuditTest(unittest.TestCase):
             "internal/unifiedresources/code_standards_test.go",
         }
 
-        report = audit_registry_payload(payload, tracked_files=tracked_files, status_lane_ids={"L6"})
-
-        self.assertIn(
-            "registry.json missing shared ownership entry for 'internal/api/resources.go' owned by ['api-contracts', 'unified-resources']",
-            "\n".join(report["errors"]),
+        overlap = (
+            "registry.json missing shared ownership entry for 'internal/api/resources.go' "
+            "owned by ['api-contracts', 'unified-resources']"
         )
+        for verification_valid in (True, False):
+            with self.subTest(verification_valid=verification_valid):
+                subject = copy.deepcopy(payload)
+                if not verification_valid:
+                    subject["subsystems"][1]["verification"] = None
+                with patch.object(
+                    registry_audit, "owned_runtime_files", wraps=registry_audit.owned_runtime_files,
+                ) as scan:
+                    report = audit_registry_payload(
+                        subject, tracked_files=tracked_files, status_lane_ids={"L6"},
+                    )
+                self.assertIn(overlap, report["errors"])
+                if not verification_valid:
+                    self.assertIn("subsystems[1].verification must be an object", report["errors"])
+                self.assertEqual(scan.call_count, len(subject["subsystems"]))
 
     def test_audit_registry_payload_rejects_stale_or_wrong_shared_ownership(self) -> None:
         payload = {

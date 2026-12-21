@@ -123,6 +123,7 @@ func captureNotificationQueueLogs(t *testing.T) *bytes.Buffer {
 // The notification queue must take the shared page cache bound instead of a
 // private 64 MB cache held outside the Go heap (#1803).
 func TestNotificationQueueUsesSharedPageCacheBound(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)

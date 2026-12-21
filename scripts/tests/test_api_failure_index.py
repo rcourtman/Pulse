@@ -23,6 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RECORDER = ROOT / '.github/scripts/record-internal-api-test-seconds.py'
 
 
+def fixture_env():
+    # These synthetic producers finish all subtests before exit. Keep race
+    # instrumentation, but don't idle a second after each successful run.
+    return {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off',
+            'GOTOOLCHAIN': 'local', 'GORACE': 'atexit_sleep_ms=0'}
+
+
 def event(action, test=None, output=None, elapsed=None, time=None):
     value = {'Action': action, 'Package': 'example/internal/api'}
     if time is not None:
@@ -50,6 +57,78 @@ class APIFailureIndexTest(unittest.TestCase):
                                     timeout=10)
             raw = Path(str(seconds) + '.failures.json').read_text()
             return result, seconds.read_text(), json.loads(raw), raw
+
+    def test_first_report_phases_stay_visible_without_exposing_passing_logs(self):
+        root = 'TestPulseAgentStateDirLifecycleIntegration'
+        package = 'github.com/rcourtman/pulse-go-rewrite/scripts/installtests'
+        prefix = '    agent_state_dir_lifecycle_test.go:589: '
+        good = ('FIRST_REPORT_PHASES start_unix_ms=1796288400000 enrollment_ms=90 '
+                'config_200_ms=100 attempt_ms=4012 observed_ms=4050 predicate=true')
+        timeout = ('FIRST_REPORT_PHASES start_unix_ms=1796288400000 enrollment_ms=90 '
+                   'config_200_ms=100 attempt_ms=missing observed_ms=20300 predicate=false')
+        child_good = ('FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400101 '
+                      'assembly_return_unix_ms=1796288403999 transport_enter_unix_ms=1796288404010')
+        child_partial = ('FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400101 '
+                         'assembly_return_unix_ms=missing transport_enter_unix_ms=missing')
+        assembly_good = ('FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=0 local_sensors_ms=90 '
+                         'topology_ms=105 smart_ms=142 peer_sensors_ms=150 packages_ms=180 '
+                         'cleanup_ms=3800 finalize_ms=3880')
+        assembly_partial = ('FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=0 local_sensors_ms=90 '
+                            'topology_ms=105 smart_ms=142 peer_sensors_ms=150 packages_ms=180 '
+                            'cleanup_ms=missing finalize_ms=missing')
+        default = 'default_state_commands_disabled'
+        custom = 'custom_state_commands_enabled'
+        for verdict in ('pass', 'fail'):
+            with self.subTest(verdict=verdict):
+                def row(action, test=None, output=None):
+                    return event(action, test, output).replace('example/internal/api', package)
+
+                stream = row('run', root)
+                expected = []
+                for arm, phases, child, assembly in (
+                    (default, good, child_good, assembly_good),
+                    (custom, good, child_good, assembly_good) if verdict == 'pass'
+                    else (custom, timeout, child_partial, assembly_partial),
+                ):
+                    test = f'{root}/{arm}'
+                    stream += row('run', test)
+                    for marker in (phases, child, assembly):
+                        stream += row('output', test, prefix + marker + '\n') * 2
+                        expected.append(f'{arm}: {marker}')
+                    stream += row(verdict, test)
+                stream += (row('output', f'{root}/foreign-arm', prefix + child_good + '\n') +
+                           row('output', root + '/' + default, prefix + good + ' trailing-text\n') +
+                           row('output', root + '/' + default,
+                               prefix + assembly_good.replace('packages_ms=180', 'packages_ms=secret') + '\n') +
+                           row(verdict, root) + row(verdict))
+                result, _, index, raw = self.record(stream, [root], package)
+                self.assertEqual(result.returncode, int(verdict == 'fail'), result.stderr)
+                self.assertEqual(index['package_terminal_action'], verdict)
+                self.assertNotIn('start_unix_ms', raw)
+                self.assertNotIn('assembly_enter_unix_ms', raw)
+                self.assertNotIn('metrics_ms', raw)
+                promoted = [line for line in result.stdout.splitlines() if line.startswith((default, custom))]
+                self.assertEqual(promoted, expected)
+                if verdict == 'pass':
+                    self.assertNotIn('trailing-text', result.stdout)
+                else:
+                    self.assertIn('trailing-text', result.stdout)  # Existing failure output is intact.
+
+    def test_first_report_marker_is_not_promoted_from_another_package_or_arm(self):
+        root = 'TestPulseAgentStateDirLifecycleIntegration'
+        marker = ('    agent_state_dir_lifecycle_test.go:589: FIRST_REPORT_CHILD_PHASES '
+                  'assembly_enter_unix_ms=missing assembly_return_unix_ms=missing transport_enter_unix_ms=missing\n')
+        for package, path, payload in (
+            ('example/internal/api', root + '/default_state_commands_disabled', marker),
+            ('github.com/rcourtman/pulse-go-rewrite/scripts/installtests', root + '/private-arm', marker),
+            ('github.com/rcourtman/pulse-go-rewrite/scripts/installtests',
+             root + '/custom_state_commands_enabled', marker.rstrip() + ' not-a-phase\n'),
+        ):
+            stream = (event('run', root) + event('output', path, payload) +
+                      event('pass', root) + event('pass')).replace('example/internal/api', package)
+            result, _, _, _ = self.record(stream, [root], package)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, '')
 
     def test_spilled_output_keeps_interleaved_unicode_and_unfinished_order(self):
         names = ['TestBroken', 'TestQuiet', 'TestSkipped', 'TestZPending', 'TestAPending']
@@ -543,7 +622,7 @@ func ExampleFixture() { fmt.Println("fixture")
 // Output: fixture
 }
 ''')
-            env = {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off', 'GOTOOLCHAIN': 'local'}
+            env = fixture_env()
             listing = subprocess.run(['go', 'test', '-race', '-list', '.', '.'],
                                      cwd=root, env=env, text=True, capture_output=True, timeout=120)
             self.assertEqual(listing.returncode, 0, listing.stderr)
@@ -736,8 +815,7 @@ func TestParallelSubtests(t *testing.T) {
     }
 }
 ''')
-            env = {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off',
-                   'GOTOOLCHAIN': 'local', 'GOMAXPROCS': '1'}
+            env = {**fixture_env(), 'GOMAXPROCS': '1'}
             run = subprocess.run(
                 ['go', 'test', '-race', '-count=1', '-timeout', '30s', '-json', '.'],
                 cwd=root, env=env, text=True, capture_output=True, timeout=120)
@@ -762,6 +840,84 @@ func TestParallelSubtests(t *testing.T) {
             self.assertIsNotNone(pkg_seconds)
             self.assertGreaterEqual(parsed['TestParallelSubtests'], 0.40)
             self.assertLessEqual(parsed['TestParallelSubtests'], pkg_seconds)
+
+    def test_top_level_parallel_tests_record_fractional_wall_seconds(self):
+        # Two top-level t.Parallel() tests without subtests share a 10s window
+        # while Go reports Elapsed=10.00 for each. The recorder must credit
+        # each with its 5.00s fractional wall share so parallel-heavy shards
+        # are not over-counted relative to sequential shards.
+        t = lambda s: f'2026-12-21T18:00:{s:09.6f}Z'
+        stream = (
+            event('start', time=t(0)) +
+            event('run', 'TestParOne', time=t(0)) +
+            event('pause', 'TestParOne', time=t(0)) +
+            event('run', 'TestParTwo', time=t(0)) +
+            event('pause', 'TestParTwo', time=t(0)) +
+            event('cont', 'TestParOne', time=t(0)) +
+            event('cont', 'TestParTwo', time=t(0)) +
+            event('pass', 'TestParOne', elapsed=10.0, time=t(10)) +
+            event('pass', 'TestParTwo', elapsed=10.0, time=t(10)) +
+            event('pass', elapsed=10.0, time=t(10))
+        )
+        result, seconds, index, _ = self.record(stream, ['TestParOne', 'TestParTwo'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(index['completed_top_level_test_count'], 2)
+        self.assertEqual(
+            seconds,
+            '# package-seconds 10.00\n'
+            'TestParOne 5.00\n'
+            'TestParTwo 5.00\n',
+        )
+
+    def test_top_level_parallel_without_timestamps_falls_back_to_elapsed(self):
+        stream = (
+            event('start') +
+            event('run', 'TestParUntimed') +
+            event('pause', 'TestParUntimed') +
+            event('cont', 'TestParUntimed') +
+            event('pass', 'TestParUntimed', elapsed=3.25) +
+            event('pass', elapsed=3.25)
+        )
+        result, seconds, _, _ = self.record(stream, ['TestParUntimed'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seconds, '# package-seconds 3.25\nTestParUntimed 3.25\n')
+
+    def test_top_level_parallel_wall_time_is_clamped_to_package_seconds(self):
+        stream = (
+            event('start', time='2026-12-21T18:00:00.000000000Z') +
+            event('run', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('pause', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('cont', 'TestParSkew', time='2026-12-21T18:00:00.000000000Z') +
+            event('pass', 'TestParSkew', elapsed=1.0, time='2026-12-21T18:05:00.000000000Z') +
+            event('pass', elapsed=1.50, time='2026-12-21T18:05:00.000000000Z')
+        )
+        result, seconds, _, _ = self.record(stream, ['TestParSkew'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seconds, '# package-seconds 1.50\nTestParSkew 1.50\n')
+
+    def test_refresh_normalizes_overcounted_parallel_shards_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Over-counted parallel shard: sum 20.00s > package-seconds 10.00s -> scale 0.5
+            (root / 'api-0.txt').write_text(
+                '# package-seconds 10.00\nTestParA 12.00\nTestParB 8.00\n',
+                encoding='utf-8',
+            )
+            # Normal sequential shard with startup overhead: sum 4.00s < package-seconds 6.00s -> scale 1.0
+            (root / 'api-1.txt').write_text(
+                '# package-seconds 6.00\nTestSeqA 4.00\n',
+                encoding='utf-8',
+            )
+            weights = root / 'weights.out'
+            result = subprocess.run(
+                [sys.executable, str(ROOT / '.github/scripts/refresh-internal-api-test-seconds.py'),
+                 '--dir', str(root), '--output', str(weights)],
+                text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = weights.read_text(encoding='utf-8')
+            self.assertIn('TestParA 6.00\n', text)
+            self.assertIn('TestParB 4.00\n', text)
+            self.assertIn('TestSeqA 4.00\n', text)
 
 
 if __name__ == '__main__':

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +124,112 @@ func TestHandleGetRuntimeBrandingReturnsPersistedBrandForEntitledRuntime(t *test
 	if !got.Enabled || got.DisplayName != "Acme Operations" ||
 		!strings.HasPrefix(got.LogoDataURL, "data:image/png;base64,") {
 		t.Fatalf("unexpected runtime branding response: %+v", got)
+	}
+}
+
+func newTestBrandingPersistence(t *testing.T) *config.ConfigPersistence {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".encryption.key"), []byte("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"), 0o600); err != nil {
+		t.Fatalf("seed encryption key: %v", err)
+	}
+	return config.NewConfigPersistence(dir)
+}
+
+func TestHandleUpdateRuntimeBrandingPersistsAndClearsBrandForEntitledRuntime(t *testing.T) {
+	service := pkglicensing.NewService()
+	service.SetCurrentForTesting(&pkglicensing.License{
+		Claims: pkglicensing.Claims{
+			LicenseID: "lic_runtime_branding_write",
+			Email:     "msp@example.test",
+			Tier:      pkglicensing.TierEnterprise,
+		},
+		ValidatedAt: time.Now(),
+	})
+	SetLicenseServiceProvider(reportBrandLicenseProvider{service: service})
+	t.Cleanup(func() { SetLicenseServiceProvider(nil) })
+
+	persistence := newTestBrandingPersistence(t)
+	handler := &SystemSettingsHandler{persistence: persistence}
+
+	pngB64 := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n"))
+	putBody := `{"displayName":"Northwind Client Ops","logoBase64":"data:image/png;base64,` + pngB64 + `","logoFormat":"png"}`
+	putReq := httptest.NewRequest(http.MethodPut, "/api/runtime/branding", strings.NewReader(putBody))
+	putRec := httptest.NewRecorder()
+	handler.HandleUpdateRuntimeBranding(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, want 200: %s", putRec.Code, putRec.Body.String())
+	}
+
+	var putResp RuntimeBrandingResponse
+	if err := json.NewDecoder(putRec.Body).Decode(&putResp); err != nil {
+		t.Fatalf("decode PUT response: %v", err)
+	}
+	if !putResp.Enabled || putResp.DisplayName != "Northwind Client Ops" || !strings.HasPrefix(putResp.LogoDataURL, "data:image/png;base64,") {
+		t.Fatalf("unexpected PUT response: %+v", putResp)
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/runtime/branding", nil)
+	getRec := httptest.NewRecorder()
+	handler.HandleGetRuntimeBranding(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, want 200", getRec.Code)
+	}
+	var getResp RuntimeBrandingResponse
+	if err := json.NewDecoder(getRec.Body).Decode(&getResp); err != nil {
+		t.Fatalf("decode GET response: %v", err)
+	}
+	if getResp != putResp {
+		t.Fatalf("GET response %+v != PUT response %+v", getResp, putResp)
+	}
+
+	clearReq := httptest.NewRequest(http.MethodPut, "/api/runtime/branding", strings.NewReader(`{"displayName":"","logoBase64":"","logoFormat":""}`))
+	clearRec := httptest.NewRecorder()
+	handler.HandleUpdateRuntimeBranding(clearRec, clearReq)
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("clear PUT status = %d, want 200: %s", clearRec.Code, clearRec.Body.String())
+	}
+	var cleared RuntimeBrandingResponse
+	if err := json.NewDecoder(clearRec.Body).Decode(&cleared); err != nil {
+		t.Fatalf("decode clear response: %v", err)
+	}
+	if cleared.Enabled || cleared.DisplayName != "" || cleared.LogoDataURL != "" {
+		t.Fatalf("expected cleared branding, got %+v", cleared)
+	}
+}
+
+func TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement(t *testing.T) {
+	service := pkglicensing.NewService()
+	SetLicenseServiceProvider(reportBrandLicenseProvider{service: service})
+	t.Cleanup(func() { SetLicenseServiceProvider(nil) })
+
+	handler := &SystemSettingsHandler{persistence: newTestBrandingPersistence(t)}
+	req := httptest.NewRequest(http.MethodPut, "/api/runtime/branding", strings.NewReader(`{"displayName":"Acme"}`))
+	rec := httptest.NewRecorder()
+	handler.HandleUpdateRuntimeBranding(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestHandleUpdateRuntimeBrandingRejectsInvalidPayload(t *testing.T) {
+	service := pkglicensing.NewService()
+	service.SetCurrentForTesting(&pkglicensing.License{
+		Claims: pkglicensing.Claims{
+			LicenseID: "lic_runtime_branding_invalid",
+			Email:     "msp@example.test",
+			Tier:      pkglicensing.TierEnterprise,
+		},
+		ValidatedAt: time.Now(),
+	})
+	SetLicenseServiceProvider(reportBrandLicenseProvider{service: service})
+	t.Cleanup(func() { SetLicenseServiceProvider(nil) })
+
+	handler := &SystemSettingsHandler{persistence: newTestBrandingPersistence(t)}
+	req := httptest.NewRequest(http.MethodPut, "/api/runtime/branding", strings.NewReader(`{"displayName":"Acme","unknownField":"bad"}`))
+	rec := httptest.NewRecorder()
+	handler.HandleUpdateRuntimeBranding(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }

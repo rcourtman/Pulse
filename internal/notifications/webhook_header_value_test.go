@@ -10,6 +10,7 @@ import (
 )
 
 func TestWebhookHeaderValue(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, value, want string }{
 		{"ordinary id", "docker:edge/4f0cd2a9b1c30::metric-threshold:memory:alert", "docker:edge/4f0cd2a9b1c30::metric-threshold:memory:alert"},
 		{"non-ascii name", "WARNING: nœud-東京-🚨", "WARNING: nœud-東京-🚨"},
@@ -34,6 +35,7 @@ func TestWebhookHeaderValue(t *testing.T) {
 // A container ID or name is whatever an agent reports. One holding a control
 // byte must not stop the request that also carries other hosts' alerts.
 func TestWebhookDeliversAlertsWithControlBytesInHeaderValues(t *testing.T) {
+	t.Parallel()
 	hostile := &alerts.Alert{
 		ID:           "docker:edge/4f0c\x01d2a9b1c30::metric-threshold:memory",
 		Type:         "memory",

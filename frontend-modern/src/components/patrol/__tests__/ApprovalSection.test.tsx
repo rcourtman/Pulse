@@ -118,6 +118,7 @@ describe('ApprovalSection typed action handoff', () => {
     ));
 
     expect(await screen.findByText('Loading the proposed action…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the proposed action…');
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
 
     finishRead(investigation(actionReference('pending_approval')));
@@ -125,7 +126,7 @@ describe('ApprovalSection typed action handoff', () => {
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
   });
 
-  it('reads the action again on its own after a failed read', async () => {
+  it('reads the action again on its own after a failed read without falsely claiming legacy history', async () => {
     // Findings refreshes no longer remount the review, so it retries itself.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
@@ -135,13 +136,30 @@ describe('ApprovalSection typed action handoff', () => {
       );
 
       renderSection('fix_queued');
-      expect(await screen.findByText('Action details unavailable')).toBeInTheDocument();
+      const alert = await screen.findByRole('alert', { name: 'Action read failed' });
+      expect(alert).toHaveTextContent('Could not load the proposed action.');
+      expect(alert).toHaveTextContent('This does not mean no action exists.');
+      expect(screen.queryByText('Action details unavailable')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
 
       vi.advanceTimersByTime(30_000);
       expect(await screen.findByRole('link', { name: /review in actions/i })).toBeInTheDocument();
+      expect(screen.queryByRole('alert', { name: 'Action read failed' })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('recovers from a failed action read when the operator clicks Retry', async () => {
+    getInvestigationMock.mockRejectedValueOnce(new Error('backend offline'));
+    getInvestigationMock.mockResolvedValueOnce(investigation(actionReference('pending_approval')));
+
+    renderSection('fix_queued');
+    expect(await screen.findByRole('alert', { name: 'Action read failed' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('link', { name: /review in actions/i })).toBeInTheDocument();
+    expect(screen.queryByRole('alert', { name: 'Action read failed' })).not.toBeInTheDocument();
   });
 
   it('deep-links a pending action to its exact governed review', async () => {

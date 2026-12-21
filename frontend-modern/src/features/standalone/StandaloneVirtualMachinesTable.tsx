@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, onCleanup, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { EnhancedCPUBar } from '@/components/Workloads/EnhancedCPUBar';
 import { MetricBar } from '@/components/Workloads/MetricBar';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -14,6 +14,7 @@ import {
   createPlatformResourceDetailState,
   createPlatformResourceLabelResolver,
   getPlatformResourceDetailRowInteractionProps,
+  useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   getPlatformInlineStateClass,
@@ -41,9 +42,10 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
-  describeStaleStandaloneVMs,
+  describeStaleStandaloneVMsParts,
   getStandaloneVMStaleness,
   type StandaloneStaleNotice,
+  type StandaloneStaleSourceEntry,
 } from './standaloneStaleness';
 import {
   STANDALONE_VM_SORT_KEYS,
@@ -55,6 +57,7 @@ import {
   getStandaloneVMStateLabel,
   getStandaloneVMTotalDiskIORate,
   getStandaloneVMTotalNetIORate,
+  isStandaloneVMLastReportedStopped,
   mapStandaloneVMStatus,
   matchesStandaloneVMHostScope,
   resolveStandaloneVMHostName,
@@ -157,7 +160,7 @@ export const StandaloneVirtualMachinesTable: Component<{
   });
   const staleVmsBanner = createMemo(() => {
     const nowMs = now();
-    const entries: { name: string; age: string | null }[] = [];
+    const entries: StandaloneStaleSourceEntry[] = [];
     for (const vm of hostScopedVms()) {
       const parentHost = resolveStandaloneVMHostResource(vm, machinesById(), machinesByName());
       const stale = getStandaloneVMStaleness(vm, parentHost, nowMs);
@@ -166,10 +169,11 @@ export const StandaloneVirtualMachinesTable: Component<{
         entries.push({
           name: hostLabel !== '—' ? hostLabel : getStandaloneVMName(vm),
           age: stale.age,
+          lastReadingMs: stale.lastReadingMs,
         });
       }
     }
-    return describeStaleStandaloneVMs(entries);
+    return describeStaleStandaloneVMsParts(entries, nowMs);
   });
   const tableState = createPlatformTableFilterState({
     resources: hostScopedVms,
@@ -206,36 +210,7 @@ export const StandaloneVirtualMachinesTable: Component<{
   ]);
   const vmsFocus = createPlatformHostScopeFocus();
 
-  createEffect(() => {
-    if (typeof document === 'undefined' || !drawer.expandedResourceId()) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey
-      ) {
-        return;
-      }
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest('[role="dialog"], [aria-modal="true"]')) {
-        return;
-      }
-      if (
-        target instanceof HTMLElement &&
-        target.closest('input, textarea, select, [contenteditable="true"]') &&
-        !target.closest('[data-inline-detail-row]')
-      ) {
-        return;
-      }
-      event.preventDefault();
-      drawer.close();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
-  });
+  useEscapeToClosePlatformResourceDetail(drawer);
 
   const clearHostScope = () => {
     props.onClearHostScope?.();
@@ -274,9 +249,12 @@ export const StandaloneVirtualMachinesTable: Component<{
     >
       <div class="space-y-3" data-testid="standalone-vms-table">
         <Show when={staleVmsBanner()}>
-          {(message) => (
+          {(banner) => (
             <InlineNotice tone="warning" role="status" data-testid="standalone-vms-stale-banner">
-              {message()}
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="standalone-vms-stale-banner-detail">
+                {banner().detail}
+              </span>
             </InlineNotice>
           )}
         </Show>
@@ -294,6 +272,8 @@ export const StandaloneVirtualMachinesTable: Component<{
           visible={tableState.visible()}
           total={tableState.total()}
           rowNoun="VMs"
+          hasActiveFilters={tableState.hasActiveFilters() || Boolean(selectedHostId())}
+          onResetFilters={resetFilters}
         />
 
         <Show
@@ -408,7 +388,6 @@ export const StandaloneVirtualMachinesTable: Component<{
                       resolveStandaloneVMHostName(vm, machinesById(), machinesByName());
                     const hypervisor = () => getStandaloneVMHypervisorLabel(vm);
                     const staleNotice = () => getStandaloneVMStaleness(vm, parentHost(), now());
-                    const statusBucket = () => mapStandaloneVMStatus(vm, parentHost(), now());
                     const indicator = () =>
                       getSimpleStatusIndicator(
                         getStandaloneVMDisplayStatus(vm, parentHost(), now()),
@@ -417,7 +396,9 @@ export const StandaloneVirtualMachinesTable: Component<{
                     const dotLabel = () =>
                       staleNotice() ? `${stateLabel()} · Stale` : stateLabel();
                     const note = () => vmStateNote(vm, parentHost(), staleNotice(), now());
-                    const isStopped = () => statusBucket() === 'stopped';
+                    // Stale shutdowns need attention, but still have no live
+                    // utilization to show for their last reported state.
+                    const isStopped = () => isStandaloneVMLastReportedStopped(vm);
                     const cpuPercent = () => getPlatformTableFiniteMetric(vm.cpu?.current);
                     const vcpus = () => {
                       const count = vm.virtualMachine?.vcpus;
@@ -635,7 +616,17 @@ export const StandaloneVirtualMachinesTable: Component<{
                                   class="mb-3"
                                   data-testid="standalone-vm-stale-notice"
                                 >
-                                  {notice().detail}
+                                  <span>{notice().detailLead}</span>
+                                  <Show when={notice().detailBody}>
+                                    {(body) => (
+                                      <span
+                                        aria-live="off"
+                                        data-testid="standalone-vm-stale-notice-detail"
+                                      >
+                                        {body()}
+                                      </span>
+                                    )}
+                                  </Show>
                                 </InlineNotice>
                               )}
                             </Show>

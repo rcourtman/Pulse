@@ -691,6 +691,7 @@ func TestDockerMutatingCommandsRespectCanonicalSecurityPosture(t *testing.T) {
 }
 
 func TestGuestDiskObservationContract(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy-origin-admission", testGuestDiskLegacyObservationAge)
 	t.Run("original-source-age", testGuestDiskOriginalObservationAge)
 	t.Run("repeated-canonical-polls", testGuestDiskRepeatedPollsAndCanonicalOrigin)
@@ -2295,5 +2296,45 @@ func TestUnifiedSnapshotPreservesCapturedHistoryTargets(t *testing.T) {
 	fallback := unifiedSnapshotResources(monitorUnifiedStateView{resources: rows})
 	if fallback[0].MetricsTarget != oldTarget {
 		t.Fatal("projection-less fallback lost its supplied coordinate")
+	}
+	fallback[0].Name = "caller-change"
+	if rows[0].Name != "" {
+		t.Fatal("projection-less snapshot shares its rows with the read-state view")
+	}
+}
+
+// The REST seed decorates its own snapshot copy in place, once, and never the
+// read-state rows other readers share, with or without a target projection.
+func TestUnifiedSnapshotDecoratesOnlyItsOwnCopy(t *testing.T) {
+	m := newTestMonitor(t)
+	if err := m.dockerMetadataStore.Set("docker-host-1:container:container-new", &config.DockerMetadata{
+		CustomURL: "https://app.internal",
+	}); err != nil {
+		t.Fatalf("seed docker metadata: %v", err)
+	}
+	rows := []unifiedresources.Resource{{
+		ID:   "app-row",
+		Type: unifiedresources.ResourceTypeAppContainer,
+		Docker: &unifiedresources.DockerData{
+			HostSourceID: "docker-host-1",
+			ContainerID:  "container-new",
+		},
+		CustomURL: "https://stale.internal",
+	}}
+	for name, view := range map[string]monitorUnifiedStateView{
+		"projection": {resources: rows, metricsTargets: projectionMetricsTargets{}},
+		"fallback":   {resources: rows},
+	} {
+		got := unifiedSnapshotResources(view)
+		m.applyPersistedMetadataToOwnedUnifiedResources(got)
+		if got[0].CustomURL != "https://app.internal" {
+			t.Fatalf("%s: CustomURL = %q, want persisted metadata URL", name, got[0].CustomURL)
+		}
+		if rows[0].CustomURL != "https://stale.internal" {
+			t.Fatalf("%s: decoration edited the shared read-state row: %q", name, rows[0].CustomURL)
+		}
+		if got[0].Docker != rows[0].Docker {
+			t.Fatalf("%s: snapshot should copy rows, not nested registry state", name)
+		}
 	}
 }

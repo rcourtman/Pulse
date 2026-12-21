@@ -37,6 +37,7 @@ func invalidGuestAgentTypedReplies() map[string]string {
 // No command, diagnostic or postflight lock read may follow an impossible
 // typed reply until its existing uncertainty deadline has expired.
 func TestGuestAgentTypedSuccessDefersEveryRead(t *testing.T) {
+	t.Parallel()
 	for name, body := range invalidGuestAgentTypedReplies() {
 		t.Run(name, func(t *testing.T) {
 			if guestAgentSuccessResponse([]byte(body)) {
@@ -88,6 +89,7 @@ func TestGuestAgentTypedSuccessDefersEveryRead(t *testing.T) {
 }
 
 func TestGuestAgentTypedSuccessFixtureIsolation(t *testing.T) {
+	t.Parallel()
 	var commands, configs atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {
@@ -198,6 +200,7 @@ func TestGuestAgentTypedSuccessSharesUnrenewedFenceAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentTypedSuccessPreservesFieldAndMeasurementSemantics(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"null-fields":      `{"data":{"result":null,"content":null,"truncated":null}}`,
 		"empty-fields":     `{"data":{"result":[],"content":"","truncated":false}}`,

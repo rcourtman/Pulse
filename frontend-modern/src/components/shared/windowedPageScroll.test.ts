@@ -5,7 +5,6 @@ import {
   findWindowedPageScrollContainer,
   wheelDeltaInPixels,
 } from './windowedPageScroll';
-import windowedPageScrollSource from './windowedPageScroll.ts?raw';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -30,7 +29,7 @@ describe('windowedPageScroll', () => {
     expect(addEventListenerSpy).toHaveBeenCalledWith('scroll', onScroll, { passive: true });
     expect(addEventListenerSpy).toHaveBeenCalledWith('wheel', onWheel, { passive: true });
     expect(addEventListenerSpy).toHaveBeenCalledWith('resize', onResize);
-    expect(windowedPageScrollSource).not.toContain("addEventListener('touch");
+    expect(addEventListenerSpy).toHaveBeenCalledTimes(3);
 
     window.dispatchEvent(new Event('scroll'));
     window.dispatchEvent(new WheelEvent('wheel', { deltaY: 24 }));

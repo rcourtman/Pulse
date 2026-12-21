@@ -1,10 +1,10 @@
 import { formatRelativeTime } from '@/utils/format';
 
-export interface UnifiedAgentInventoryLike {
+interface UnifiedAgentInventoryLike {
   capabilities: string[];
 }
 
-export interface UnifiedAgentLastSeenLike {
+interface UnifiedAgentLastSeenLike {
   status: string;
   lastSeen?: number;
   removedAt?: number;

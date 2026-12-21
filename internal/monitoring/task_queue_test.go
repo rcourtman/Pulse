@@ -8,7 +8,98 @@ import (
 	"time"
 )
 
+func TestTaskQueueAvailabilityRefreshKeepsClaimAndProviderBoundaries(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		q := NewTaskQueue()
+		now := time.Now()
+		check := ScheduledTask{InstanceType: InstanceTypeAvailability, InstanceName: "shared", NextRun: now}
+		pve := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: check.InstanceName, NextRun: now.Add(-time.Second)}
+		pbs := ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: check.InstanceName, NextRun: now.Add(time.Minute)}
+		deleted := ScheduledTask{InstanceType: InstanceTypeAvailability, InstanceName: "queued", NextRun: now.Add(time.Minute)}
+
+		claim := func(want ScheduledTask) ScheduledTask {
+			t.Helper()
+			got, ok := q.WaitNext(t.Context())
+			if !ok || got != want {
+				t.Fatalf("claim = %+v (%v), want %+v", got, ok, want)
+			}
+			return got
+		}
+		verifyIndex := func(want int) {
+			t.Helper()
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			if got := len(q.availabilityEntries); got != want {
+				t.Errorf("indexed checks = %d, want %d", got, want)
+			}
+			for key, entry := range q.entries {
+				if key.kind == InstanceTypeAvailability && q.availabilityEntries[key.name] != entry {
+					t.Errorf("check %q does not share its queue entry with the index", key.name)
+				}
+			}
+		}
+
+		q.Upsert(pve)
+		q.Upsert(pbs)
+		q.Upsert(check)
+		q.Upsert(deleted)
+		revision := q.availabilityPlanRevision()
+		pveClaim, checkClaim := claim(pve), claim(check)
+		verifyIndex(2)
+		retired := q.watchClaimRetirement(checkClaim)
+		q.refreshAvailabilitySchedule(nil)
+		verifyIndex(1) // A running check still owns its entry until it returns.
+		select {
+		case <-retired:
+		default:
+			t.Error("removed running check did not signal retirement")
+		}
+		if !q.canStartClaim(pveClaim) || q.canStartClaim(checkClaim) {
+			t.Fatal("Availability refresh retired the wrong claims")
+		}
+		if got, ok := q.Get(pbs.InstanceType, pbs.InstanceName); !ok || got != pbs {
+			t.Errorf("queued PBS peer changed: %+v (%v)", got, ok)
+		}
+		q.upsertPlan(deleted, revision)
+		if _, ok := q.Get(deleted.InstanceType, deleted.InstanceName); ok {
+			t.Error("stale planner restored the deleted check")
+		}
+
+		replacement := check
+		replacement.Interval = time.Minute
+		q.refreshAvailabilitySchedule(map[string]ScheduledTask{check.InstanceName: replacement})
+		if _, ok := q.Get(check.InstanceType, check.InstanceName); ok {
+			t.Fatal("replacement escaped the outgoing claim before it returned")
+		}
+		q.completeClaim(checkClaim, check, pollAfterBackoff)
+		verifyIndex(1)
+		q.completeClaim(claim(replacement), ScheduledTask{}, noPollReschedule)
+		verifyIndex(0) // Also remove a normally finished claim with no successor.
+
+		q.Upsert(check)
+		q.refreshAvailabilitySchedule(nil)
+		q.completeClaim(pveClaim, pve, pollOnCadence)
+		verifyIndex(0)
+		if got, ok := q.Get(pve.InstanceType, pve.InstanceName); !ok || got != pve {
+			t.Errorf("PVE peer did not retain its successor: %+v (%v)", got, ok)
+		}
+
+		claimed := check
+		claimed.NextRun = time.Time{}
+		q.Upsert(claimed)
+		claimed = claim(claimed)
+		q.Remove(claimed.InstanceType, claimed.InstanceName)
+		q.completeClaim(claimed, check, pollOnCadence)
+		verifyIndex(0) // Returning a retired claim without replacement.
+		if got := q.Size(); got != 2 {
+			t.Errorf("queue has %d tasks, want the two Proxmox peers only", got)
+		}
+	})
+}
+
 func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -18,7 +109,10 @@ func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
 		check := func(phase string, depth, ready int, overdue time.Duration) {
 			t.Helper()
 			public := q.Snapshot()
-			metrics, counts := q.snapshotWithTypeCounts(nil)
+			metrics, counts, readable := q.trySnapshotWithTypeCounts(nil)
+			if !readable {
+				t.Fatalf("%s: idle test queue could not be read", phase)
+			}
 			for _, sample := range []QueueSnapshot{public, metrics} {
 				if sample.Depth != depth || sample.DueWithinSeconds != ready || sample.OldestOverdueSeconds != overdue.Seconds() {
 					t.Errorf("%s: got depth=%d ready=%d overdue=%v, want %d/%d/%v",
@@ -72,6 +166,7 @@ func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
 }
 
 func TestTaskQueueReadinessReusesFullScanAfterOutlierRemoval(t *testing.T) {
+	t.Parallel()
 	q := NewTaskQueue()
 	now := time.Now()
 	add := func(name string, deadline time.Time) {
@@ -115,6 +210,7 @@ func TestTaskQueueReadinessReusesFullScanAfterOutlierRemoval(t *testing.T) {
 }
 
 func TestTaskQueue_Snapshot(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		tasks                []ScheduledTask
@@ -342,6 +438,7 @@ func TestTaskQueue_Snapshot(t *testing.T) {
 }
 
 func TestTaskQueue_SnapshotTracksHeapMembershipAndAge(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -413,6 +510,7 @@ func TestTaskQueue_SnapshotTracksHeapMembershipAndAge(t *testing.T) {
 }
 
 func TestTaskQueue_Upsert(t *testing.T) {
+	t.Parallel()
 	t.Run("insert into empty queue", func(t *testing.T) {
 		queue := NewTaskQueue()
 		task := ScheduledTask{
@@ -713,6 +811,7 @@ func TestTaskQueue_Upsert(t *testing.T) {
 }
 
 func TestTaskQueue_Remove(t *testing.T) {
+	t.Parallel()
 	t.Run("remove from empty queue", func(t *testing.T) {
 		queue := NewTaskQueue()
 
@@ -969,6 +1068,7 @@ func TestTaskQueue_Remove(t *testing.T) {
 }
 
 func TestTaskHeap_Pop(t *testing.T) {
+	t.Parallel()
 	t.Run("pop from empty heap returns nil", func(t *testing.T) {
 		h := &taskHeap{}
 
@@ -1112,6 +1212,7 @@ func verifyHeapInvariant(t *testing.T, queue *TaskQueue) {
 }
 
 func TestTaskQueue_KeepsSameNameTargetsIndependent(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -1175,6 +1276,7 @@ func (c *firstQueueErrContext) Err() error {
 }
 
 func TestWaitNext_CancelBeforeClaimUnderContention(t *testing.T) {
+	t.Parallel()
 	q := NewTaskQueue()
 	due := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "site"}
 	q.Upsert(due)
@@ -1341,6 +1443,7 @@ func TestWaitNext_MultipleTasks(t *testing.T) {
 }
 
 func TestWaitNext_RearmsForShorterCadence(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -1382,6 +1485,7 @@ func TestWaitNext_RearmsForShorterCadence(t *testing.T) {
 }
 
 func TestTaskQueue_RefreshWithoutChangingHeapOrder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		due := time.Now().Add(time.Second)
@@ -1427,6 +1531,7 @@ func TestTaskQueue_RefreshWithoutChangingHeapOrder(t *testing.T) {
 }
 
 func TestWaitNext_RechecksAfterHeadRemoval(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -1463,6 +1568,7 @@ func TestWaitNext_RechecksAfterHeadRemoval(t *testing.T) {
 }
 
 func TestWaitNext_WakesWhenClaimReturnsAnExplicitSuccessor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())

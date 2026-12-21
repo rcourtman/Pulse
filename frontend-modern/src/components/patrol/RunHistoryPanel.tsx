@@ -52,7 +52,7 @@ export function RunHistoryPanel(props: RunHistoryPanelProps) {
           <button
             type="button"
             onClick={() => props.onSelectRun(null)}
-            class="shrink-0 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+            class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400 sm:min-h-0"
           >
             Show all runs
           </button>
@@ -60,20 +60,26 @@ export function RunHistoryPanel(props: RunHistoryPanelProps) {
       </div>
 
       <Show when={props.loading}>
-        <div class="text-xs text-muted">{getRunHistoryLoadingState()}</div>
+        <div role="status" class="text-xs text-muted">
+          {getRunHistoryLoadingState()}
+        </div>
       </Show>
 
       <Show when={!props.loading && props.runs.length === 0}>
         <EmptyState
           variant="panel"
-          icon={<RefreshCwIcon class="h-5 w-5" />}
+          icon={<RefreshCwIcon class="h-5 w-5" aria-hidden="true" />}
           title={getRunHistoryEmptyState().text}
         />
       </Show>
 
       <Show when={!props.loading && props.runs.length > 0}>
         <div class="space-y-3">
-          <div class="max-h-112 space-y-2 overflow-y-auto pr-1">
+          <div
+            tabIndex={0}
+            aria-label="Patrol run history"
+            class="max-h-112 space-y-2 overflow-y-auto rounded-sm pr-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
             <For each={visibleRuns()}>
               {(run) => (
                 <RunHistoryEntry
@@ -90,8 +96,9 @@ export function RunHistoryPanel(props: RunHistoryPanelProps) {
           <Show when={props.runs.length > INITIAL_VISIBLE_RUN_HISTORY_COUNT}>
             <button
               type="button"
+              aria-expanded={showOlderRuns()}
               onClick={() => setShowOlderRuns((expanded) => !expanded)}
-              class="w-full rounded-md border border-border-subtle bg-surface-alt px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content"
+              class="min-h-11 w-full rounded-md border border-border-subtle bg-surface-alt px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
             >
               <Show
                 when={!showOlderRuns()}

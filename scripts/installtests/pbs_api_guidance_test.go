@@ -228,6 +228,7 @@ func TestPBSAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 }
 
 func TestPBSAPIGuidanceRejectsUnsafeRecipesAndExactParent(t *testing.T) {
+	t.Parallel()
 	blocks := pbsAPIGuidance(t)
 	for name, edit := range map[string][2]string{
 		"curl config": {"curl --disable ", "curl "}, "body disclosure": {`--output "$result_file" `, ""},

@@ -302,6 +302,9 @@ const buildTelemetryPreviewPayload = (
 describe('useSystemSettingsState', () => {
   let useSystemSettingsState: UseSystemSettingsStateModule['useSystemSettingsState'];
   let getSystemSettingsMock: ReturnType<typeof vi.fn>;
+  let getRuntimeDisplayMock: ReturnType<typeof vi.fn>;
+  let getRuntimeBrandingMock: ReturnType<typeof vi.fn>;
+  let updateRuntimeBrandingMock: ReturnType<typeof vi.fn>;
   let getTelemetryPreviewMock: ReturnType<typeof vi.fn>;
   let resetTelemetryInstallIDMock: ReturnType<typeof vi.fn>;
   let getVersionMock: ReturnType<typeof vi.fn>;
@@ -313,6 +316,17 @@ describe('useSystemSettingsState', () => {
     vi.resetModules();
 
     getSystemSettingsMock = vi.fn();
+    getRuntimeDisplayMock = vi.fn().mockResolvedValue({ pvePollingInterval: 30 });
+    getRuntimeBrandingMock = vi.fn().mockResolvedValue({
+      enabled: false,
+      displayName: '',
+      logoDataUrl: '',
+    });
+    updateRuntimeBrandingMock = vi.fn().mockResolvedValue({
+      enabled: true,
+      displayName: '',
+      logoDataUrl: '',
+    });
     getTelemetryPreviewMock = vi.fn();
     resetTelemetryInstallIDMock = vi.fn();
     getVersionMock = vi.fn().mockResolvedValue({
@@ -332,6 +346,9 @@ describe('useSystemSettingsState', () => {
     vi.doMock('@/api/settings', () => ({
       SettingsAPI: {
         getSystemSettings: getSystemSettingsMock,
+        getRuntimeDisplay: getRuntimeDisplayMock,
+        getRuntimeBranding: getRuntimeBrandingMock,
+        updateRuntimeBranding: updateRuntimeBrandingMock,
         getTelemetryPreview: getTelemetryPreviewMock,
         resetTelemetryInstallID: resetTelemetryInstallIDMock,
         updateSystemSettings: updateSystemSettingsMock,
@@ -806,6 +823,73 @@ describe('useSystemSettingsState', () => {
     expect(notificationStore.success).toHaveBeenCalledWith('Telemetry install ID reset', 3000);
 
     confirmSpy.mockRestore();
+    dispose();
+  });
+
+  it('loads and saves client branding via /api/runtime/branding for org-scoped sessions', async () => {
+    const { syncSessionSettingsCapabilities } =
+      await import('@/stores/sessionSettingsCapabilities');
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: {
+        infrastructureRead: true,
+        availabilityRead: true,
+        diagnosticsRead: false,
+        systemLogsRead: false,
+        pulseIntelligenceRead: true,
+        reportingRead: true,
+        systemSettingsRead: false,
+        patrolRun: false,
+        discoveryRead: false,
+        actionApprove: false,
+        apiAccessRead: false,
+        apiAccessWrite: false,
+        authenticationRead: false,
+        authenticationWrite: false,
+        singleSignOnRead: false,
+        singleSignOnWrite: false,
+        roles: false,
+        users: false,
+        auditLog: false,
+        auditWebhooksRead: false,
+        auditWebhooksWrite: false,
+        relayRead: false,
+        relayWrite: false,
+        billingAdmin: false,
+      },
+    });
+
+    getRuntimeBrandingMock.mockResolvedValue({
+      enabled: true,
+      displayName: 'Northstar IT',
+      logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+
+    const { hookState, dispose } = mountHookWithTab('system-general');
+    const { loadRuntimeBranding } = await import('@/stores/systemSettings');
+
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(getSystemSettingsMock).not.toHaveBeenCalled();
+    expect(getRuntimeDisplayMock).toHaveBeenCalledOnce();
+    expect(getRuntimeBrandingMock).toHaveBeenCalledOnce();
+    expect(hookState.reportBrandDisplayName()).toBe('Northstar IT');
+    expect(hookState.reportBrandLogoBase64()).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(hookState.reportBrandLogoFormat()).toBe('png');
+
+    hookState.setReportBrandDisplayName('  Northstar Managed Cloud  ');
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).not.toHaveBeenCalled();
+    expect(updateRuntimeBrandingMock).toHaveBeenCalledWith({
+      displayName: 'Northstar Managed Cloud',
+      logoBase64: 'data:image/png;base64,iVBORw0KGgo=',
+      logoFormat: 'png',
+    });
+    expect(loadRuntimeBranding).toHaveBeenCalledOnce();
+
     dispose();
   });
 });

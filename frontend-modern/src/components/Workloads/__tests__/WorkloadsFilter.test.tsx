@@ -951,6 +951,43 @@ describe('WorkloadsFilter', () => {
       expect(screen.queryByTestId('column-picker')).not.toBeInTheDocument();
     });
   });
+
+  describe('I/O value colouring control', () => {
+    it('switches between Outliers and By rate, shows the rate legend when enabled, and hides in sparklines mode', () => {
+      const [colorByRate, setColorByRate] = createSignal(false);
+      const [displayMode, setDisplayMode] = createSignal<'bars' | 'sparklines'>('bars');
+
+      render(() => (
+        <WorkloadsFilter
+          {...makeProps({
+            metricDisplayMode: displayMode,
+            setMetricDisplayMode: setDisplayMode,
+            ioColorByRate: colorByRate,
+            setIOColorByRate: setColorByRate,
+          })}
+        />
+      ));
+
+      const region = openViewPreferences();
+      const group = within(region).getByRole('group', { name: 'I/O value colouring' });
+      expect(within(group).getByRole('button', { name: 'Outliers' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(within(region).queryByTestId('io-rate-legend')).not.toBeInTheDocument();
+
+      fireEvent.click(within(group).getByRole('button', { name: 'By rate' }));
+      expect(colorByRate()).toBe(true);
+      expect(within(region).getByTestId('io-rate-legend')).toHaveTextContent(
+        'Each rate on its own: 1 MB/s and up, 10 MB/s and up. Under 1 KB/s stays faint. Shows activity, not a problem.',
+      );
+
+      setDisplayMode('sparklines');
+      expect(
+        within(region).queryByRole('group', { name: 'I/O value colouring' }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('WorkloadsFilter in kiosk mode', () => {

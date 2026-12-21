@@ -137,6 +137,8 @@ eval "$DOCKER_PLAN_COMMAND"
 }
 
 func TestAURUpdater(t *testing.T) {
+	t.Parallel()
+
 	updater := NewAURUpdater()
 
 	t.Run("SupportsApply", func(t *testing.T) {
@@ -166,6 +168,8 @@ func TestAURUpdater(t *testing.T) {
 }
 
 func TestInstallShAdapter_SupportsApply(t *testing.T) {
+	t.Parallel()
+
 	adapter := &InstallShAdapter{}
 
 	if !adapter.SupportsApply() {
@@ -174,6 +178,8 @@ func TestInstallShAdapter_SupportsApply(t *testing.T) {
 }
 
 func TestInstallShAdapter_GetDeploymentType(t *testing.T) {
+	t.Parallel()
+
 	adapter := &InstallShAdapter{}
 
 	if adapter.GetDeploymentType() != "systemd" {
@@ -182,6 +188,8 @@ func TestInstallShAdapter_GetDeploymentType(t *testing.T) {
 }
 
 func TestNewInstallShAdapter(t *testing.T) {
+	t.Parallel()
+
 	adapter := NewInstallShAdapter()
 
 	if adapter == nil {

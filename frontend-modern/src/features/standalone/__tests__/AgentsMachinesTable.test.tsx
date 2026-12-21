@@ -1,9 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { MonitoringAPI } from '@/api/monitoring';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
@@ -16,12 +24,15 @@ vi.mock('@/components/Infrastructure/ResourceDetailDrawer', () => ({
   ResourceDetailDrawer: (props: {
     initialShowAccessContext?: boolean;
     initialShowHostDetails?: boolean;
+    headerActions?: unknown;
   }) => (
     <div
       data-testid="resource-detail-drawer"
       data-initial-show-access-context={String(props.initialShowAccessContext ?? false)}
       data-initial-show-host-details={String(props.initialShowHostDetails ?? true)}
-    />
+    >
+      {props.headerActions as never}
+    </div>
   ),
 }));
 
@@ -178,6 +189,7 @@ beforeEach(() => {
 
 afterEach(() => {
   temperatureThresholds.value = undefined;
+  syncSessionPresentationPolicy({ requiresAuth: false });
   cleanup();
   setActiveAlerts(reconcile({}));
   window.localStorage.clear();
@@ -517,7 +529,7 @@ describe('AgentsMachinesTable', () => {
     expect(row('nas')).not.toHaveClass('bg-red-50');
   });
 
-  it('shows the live Unraid array reason on its collapsed row and keeps the full status explanation', () => {
+  it('explains active alerts and degraded health on the StatusDot tooltip without adding inline prose to the row', () => {
     const machine = (id: string, agentId: string, overrides: Partial<Resource> = {}) =>
       resource({
         id,
@@ -581,7 +593,7 @@ describe('AgentsMachinesTable', () => {
       within(rowEl('owner')).queryByText(/Unraid array is running without parity protection/),
     ).toBeNull();
 
-    // An active assessment adds a readable headline only to its owning machine.
+    // Active unacknowledged alerts override the tooltip and tint only on the owning machine.
     setActiveAlerts({
       assessment: {
         ...assessment,
@@ -594,14 +606,15 @@ describe('AgentsMachinesTable', () => {
       'Critical · Unraid array reports 1 missing disk(s)',
     );
     expect(dot('namesake')).toHaveAttribute('title', 'Online');
-    expect(within(rowEl('owner')).getByText('Critical · 1 missing disk')).toBeVisible();
+    expect(rowEl('owner').querySelector('[data-unraid-array-alert]')).toBeNull();
+    expect(within(rowEl('owner')).queryByText(/missing disk/)).toBeNull();
     expect(rowEl('owner')).toHaveClass('bg-red-50');
     expect(within(rowEl('namesake')).queryByText(/missing disk/)).toBeNull();
     expect(rowEl('namesake')).not.toHaveClass('bg-red-50');
 
     // Acknowledging falls back to the underlying health risk summary.
     setActiveAlerts('assessment', 'acknowledged', true);
-    expect(within(rowEl('owner')).queryByText(/missing disk/)).toBeNull();
+    expect(rowEl('owner')).not.toHaveClass('bg-red-50');
     expect(dot('owner')).toHaveAttribute(
       'title',
       'Warning · Unraid array is running without parity protection',
@@ -879,6 +892,70 @@ describe('AgentsMachinesTable', () => {
 
     expect(screen.getByText('(stale)')).toBeInTheDocument();
     expect(screen.getByTitle(/Agent has stopped reporting/)).toBeInTheDocument();
+  });
+
+  it('marks in the Agent column which reporting agents the older-agent notice counts', () => {
+    const machines = [
+      resource({
+        id: 'behind',
+        name: 'Behind',
+        lastSeen: Date.now(),
+        agent: { agentVersion: '6.10.0' },
+      }),
+      resource({
+        id: 'current',
+        name: 'Current',
+        lastSeen: Date.now(),
+        agent: { agentVersion: 'v6.11.0-beta.6' },
+      }),
+      resource({
+        id: 'silent',
+        name: 'Silent',
+        status: 'online',
+        agent: { agentVersion: '6.9.0', stale: true, lastReportAt: '2026-07-08T09:00:00Z' },
+      }),
+    ];
+    const { unmount } = render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        targetAgentVersion="6.11.0-beta.6"
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const cues = screen.getAllByTestId('agent-machine-older-agent');
+    expect(cues).toHaveLength(1);
+    expect(cues[0]).toHaveTextContent('older agent');
+    expect(cues[0].parentElement).toHaveTextContent('6.10.0older agent');
+    expect(cues[0].parentElement).toHaveAttribute(
+      'title',
+      'This agent (v6.10.0) is older than v6.11.0-beta.6. Update it for the latest fixes and machine details.',
+    );
+    // A non-reporting agent keeps its stale verdict instead of an update cue.
+    expect(screen.getByText('(stale)')).toBeInTheDocument();
+    unmount();
+
+    // Read-only sessions hide the notice, so they hide its row cue too.
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        targetAgentVersion="6.11.0-beta.6"
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    expect(screen.queryByTestId('agent-machine-older-agent')).not.toBeInTheDocument();
   });
 
   it('renders multi-disk machine usage as vertical mini-bars', () => {
@@ -1634,7 +1711,7 @@ describe('AgentsMachinesTable', () => {
     ) as HTMLElement;
     // 61°C is below the default critical level, so the red text comes from
     // the configured thresholds.
-    expect(within(trigger).getByText('61°C')).toHaveClass('text-red-600');
+    expect(within(trigger).getByText('61°C')).toHaveClass('text-red-700', 'dark:text-red-300');
   });
 
   it('shows a retained disk temperature as last known, never as a current reading', async () => {
@@ -1995,5 +2072,315 @@ describe('AgentsMachinesTable', () => {
     expect(onOpenHostVms).toHaveBeenCalledTimes(1);
     expect(onOpenHostVms).toHaveBeenCalledWith(tower);
     expect(screen.queryByTestId('resource-detail-drawer')).not.toBeInTheDocument();
+  });
+
+  it('hides machine removal controls in read-only sessions and omits dead action buttons on agentless rows', async () => {
+    const agentHost = resource({
+      id: 'agent:readonly-host',
+      name: 'Readonly Host',
+      platformId: 'host-ro-1',
+    });
+    const agentlessHost = resource({
+      id: 'availability:ping-only',
+      name: 'Ping Host',
+      type: 'network-endpoint',
+      platformId: 'ping-only',
+      platformType: 'availability',
+      sourceType: 'api',
+      availability: { targetKind: 'machine' },
+    });
+
+    const { unmount } = render(() => (
+      <AgentsMachinesTable
+        resources={[agentHost, agentlessHost]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    expect(
+      screen.getByRole('button', { name: 'Machine actions for Readonly Host' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Machine actions for Ping Host' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: true,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+    });
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={[agentHost]}
+        vmCountByMachineId={() => new Map([['agent:readonly-host', 2]])}
+        onOpenHostVms={vi.fn()}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Machine actions for Readonly Host' }),
+    ).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByText('Readonly Host'));
+    const drawer = screen.getByTestId('resource-detail-drawer');
+    expect(drawer).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole('button', { name: 'View 2 VMs on Readonly Host' }),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).queryByRole('button', { name: 'Remove Readonly Host from Pulse' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('manages Actions menu focus with APG keyboard semantics and flips upward near the bottom of the viewport', async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+
+    try {
+      render(() => (
+        <AgentsMachinesTable
+          resources={[
+            resource({
+              id: 'agent:bottom-host',
+              name: 'Bottom Host',
+              platformId: 'host-bottom-1',
+            }),
+          ]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No machines"
+          emptyDescription="Install Pulse Agent."
+        />
+      ));
+
+      const trigger = screen.getByRole('button', { name: 'Machine actions for Bottom Host' });
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        x: 900,
+        y: 560,
+        top: 560,
+        bottom: 588,
+        left: 900,
+        right: 928,
+        width: 28,
+        height: 28,
+        toJSON: () => ({}),
+      });
+
+      await fireEvent.click(trigger);
+
+      const menu = screen.getByRole('menu');
+      const menuItem = within(menu).getByRole('menuitem', {
+        name: 'Remove Bottom Host from Pulse',
+      });
+      expect(trigger).toHaveAttribute('aria-controls', menu.id);
+      expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
+
+      await waitFor(() => {
+        expect(document.activeElement).toBe(menuItem);
+      });
+
+      const topPx = Number.parseFloat(menu.style.top);
+      expect(topPx).toBeLessThan(560);
+
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(document.activeElement).toBe(trigger);
+      });
+    } finally {
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
+  });
+
+  it('exposes VM navigation and two-step removal in the expanded drawer, collapses on Escape, and re-shows a re-enrolled host', async () => {
+    const tower = resource({
+      id: 'agent:tower-drawer',
+      name: 'Tower Drawer',
+      platformId: 'host-tower-drawer',
+    });
+    const onOpenHostVms = vi.fn();
+    const [resources, setResources] = createSignal<Resource[]>([tower]);
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={resources()}
+        vmCountByMachineId={() => new Map([['agent:tower-drawer', 3]])}
+        onOpenHostVms={onOpenHostVms}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    // Open row detail drawer, verify Escape stays suppressed while Actions menu is open.
+    await fireEvent.click(screen.getByText('Tower Drawer'));
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+
+    const menuTrigger = screen.getByRole('button', { name: 'Machine actions for Tower Drawer' });
+    await fireEvent.click(menuTrigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    // First Escape closes only the Actions menu and leaves the expanded drawer open.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+
+    // Second Escape collapses the expanded machine drawer.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('resource-detail-drawer')).not.toBeInTheDocument();
+
+    // Re-open drawer, test VM action and two-step inline remove with cancel and confirm.
+    await fireEvent.click(screen.getByText('Tower Drawer'));
+    const drawer = screen.getByTestId('resource-detail-drawer').closest('[data-inline-detail-row]');
+    expect(drawer).toBeTruthy();
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', { name: 'View 3 VMs on Tower Drawer' }),
+    );
+    expect(onOpenHostVms).toHaveBeenCalledWith(tower);
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Remove Tower Drawer from Pulse',
+      }),
+    );
+    expect(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    ).toBeInTheDocument();
+    await fireEvent.click(within(drawer as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    expect(
+      within(drawer as HTMLElement).queryByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    ).not.toBeInTheDocument();
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Remove Tower Drawer from Pulse',
+      }),
+    );
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(deleteAgentMock).toHaveBeenCalledWith('agent:tower-drawer');
+      expect(screen.queryByText('Tower Drawer')).not.toBeInTheDocument();
+    });
+
+    // Backend confirms deletion, then host re-enrolls with the same resource ID.
+    setResources([]);
+    setResources([tower]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Tower Drawer')).toBeInTheDocument();
+    });
+  });
+
+  it('uses WCAG AA amber styling for stale agent versions and dismisses metric tooltips on Escape', async () => {
+    render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({
+            id: 'agent:stale-tooltip',
+            name: 'Stale Tooltip Host',
+            platformId: 'host-stale-tooltip',
+            agent: {
+              agentVersion: '6.0.2',
+              stale: true,
+              lastReportAt: '2026-07-08T09:00:00Z',
+            },
+            identity: {
+              ips: ['10.0.0.10', '10.0.0.11'],
+            },
+          }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const versionSpan = screen.getByText(/6\.0\.2/);
+    expect(versionSpan).toHaveClass('text-amber-800', 'dark:text-amber-300');
+
+    await openMachineColumnPicker();
+    await fireEvent.click(screen.getByLabelText('IP'));
+
+    const ipTrigger = document.querySelector('[data-agent-machine-ip-trigger="true"]');
+    expect(ipTrigger).toBeTruthy();
+    await fireEvent.focus(ipTrigger!);
+    expect(document.querySelector('[data-agent-machine-ip-tooltip="true"]')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-agent-machine-ip-tooltip="true"]'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('hides machine removal controls for non-admin viewers and tokens without settings:write', async () => {
+    const box = resource({
+      id: 'agent:scoped-box',
+      name: 'Scoped Box',
+      platformId: 'host-scoped-box',
+    });
+
+    // Non-admin browser viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    render(() => (
+      <AgentsMachinesTable
+        resources={[box]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
+    await fireEvent.click(screen.getByText('Scoped Box'));
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+
+    // settings:read-only API token (no settings:write)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+
+    // API token with settings:write restores both controls
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:write'],
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Machine actions for Scoped Box' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove Scoped Box from Pulse' }),
+    ).toBeInTheDocument();
   });
 });

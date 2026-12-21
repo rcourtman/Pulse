@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestExportSensitivityFloor(t *testing.T) {
+	t.Parallel()
 	if got := ExportSensitivityFloor(nil); got != SensitivityPublic {
 		t.Fatalf("ExportSensitivityFloor(nil) = %q, want %q", got, SensitivityPublic)
 	}
@@ -34,6 +35,7 @@ func TestExportSensitivityFloor(t *testing.T) {
 }
 
 func TestExportDecisionForContext(t *testing.T) {
+	t.Parallel()
 	if got, reason := ExportDecisionForContext(SensitivityPublic, 0, 0); got != ExportAllowed || reason != "public unified resource context" {
 		t.Fatalf("public decision = (%q, %q), want (%q, %q)", got, reason, ExportAllowed, "public unified resource context")
 	}

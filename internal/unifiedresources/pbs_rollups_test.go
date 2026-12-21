@@ -9,6 +9,7 @@ import (
 // --- summarizePBSAffectedDatastores ---
 
 func TestSummarizePBSAffectedDatastores_Empty(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSAffectedDatastores(nil)
 	if got != "" {
 		t.Errorf("expected empty for nil, got %q", got)
@@ -16,6 +17,7 @@ func TestSummarizePBSAffectedDatastores_Empty(t *testing.T) {
 }
 
 func TestSummarizePBSAffectedDatastores_Single(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSAffectedDatastores([]string{"ds1"})
 	expected := "Affects 1 backup datastore: ds1"
 	if got != expected {
@@ -24,6 +26,7 @@ func TestSummarizePBSAffectedDatastores_Single(t *testing.T) {
 }
 
 func TestSummarizePBSAffectedDatastores_Multiple(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSAffectedDatastores([]string{"ds1", "ds2", "ds3"})
 	expected := "Affects 3 backup datastores: ds1, ds2, ds3"
 	if got != expected {
@@ -34,6 +37,7 @@ func TestSummarizePBSAffectedDatastores_Multiple(t *testing.T) {
 // --- summarizePBSProtectedWorkloads ---
 
 func TestSummarizePBSProtectedWorkloads_ZeroCount(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSProtectedWorkloads(0, nil)
 	if got != "" {
 		t.Errorf("expected empty for 0 count, got %q", got)
@@ -41,6 +45,7 @@ func TestSummarizePBSProtectedWorkloads_ZeroCount(t *testing.T) {
 }
 
 func TestSummarizePBSProtectedWorkloads_NoNames(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSProtectedWorkloads(3, nil)
 	expected := "Puts backups for 3 protected workloads at risk"
 	if got != expected {
@@ -49,6 +54,7 @@ func TestSummarizePBSProtectedWorkloads_NoNames(t *testing.T) {
 }
 
 func TestSummarizePBSProtectedWorkloads_SingleWorkload(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSProtectedWorkloads(1, []string{"web-server"})
 	expected := "Puts backups for 1 protected workload at risk: web-server"
 	if got != expected {
@@ -57,6 +63,7 @@ func TestSummarizePBSProtectedWorkloads_SingleWorkload(t *testing.T) {
 }
 
 func TestSummarizePBSProtectedWorkloads_WithRemaining(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSProtectedWorkloads(10, []string{"vm-1", "vm-2", "vm-3"})
 	expected := "Puts backups for 10 protected workloads at risk: vm-1, vm-2, vm-3, and 7 more"
 	if got != expected {
@@ -65,6 +72,7 @@ func TestSummarizePBSProtectedWorkloads_WithRemaining(t *testing.T) {
 }
 
 func TestSummarizePBSProtectedWorkloads_ExactMatch(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSProtectedWorkloads(2, []string{"vm-1", "vm-2"})
 	expected := "Puts backups for 2 protected workloads at risk: vm-1, vm-2"
 	if got != expected {
@@ -75,6 +83,7 @@ func TestSummarizePBSProtectedWorkloads_ExactMatch(t *testing.T) {
 // --- summarizePBSPosture ---
 
 func TestSummarizePBSPosture_NilPBS(t *testing.T) {
+	t.Parallel()
 	got := summarizePBSPosture(nil)
 	if got != "" {
 		t.Errorf("expected empty for nil PBS, got %q", got)
@@ -82,6 +91,7 @@ func TestSummarizePBSPosture_NilPBS(t *testing.T) {
 }
 
 func TestSummarizePBSPosture_NeitherAffected(t *testing.T) {
+	t.Parallel()
 	pbs := &PBSData{}
 	got := summarizePBSPosture(pbs)
 	if got != "" {
@@ -90,6 +100,7 @@ func TestSummarizePBSPosture_NeitherAffected(t *testing.T) {
 }
 
 func TestSummarizePBSPosture_OnlyDatastores(t *testing.T) {
+	t.Parallel()
 	pbs := &PBSData{
 		AffectedDatastoreCount: 1,
 		AffectedDatastores:     []string{"ds1"},
@@ -102,6 +113,7 @@ func TestSummarizePBSPosture_OnlyDatastores(t *testing.T) {
 }
 
 func TestSummarizePBSPosture_OnlyWorkloads(t *testing.T) {
+	t.Parallel()
 	pbs := &PBSData{
 		ProtectedWorkloadCount: 5,
 		ProtectedWorkloadNames: []string{"vm-1", "vm-2"},
@@ -114,6 +126,7 @@ func TestSummarizePBSPosture_OnlyWorkloads(t *testing.T) {
 }
 
 func TestSummarizePBSPosture_CombinedDatastoresAndWorkloads(t *testing.T) {
+	t.Parallel()
 	pbs := &PBSData{
 		AffectedDatastoreCount: 2,
 		AffectedDatastores:     []string{"ds1", "ds2"},
@@ -130,12 +143,14 @@ func TestSummarizePBSPosture_CombinedDatastoresAndWorkloads(t *testing.T) {
 // --- pbsDatastoreAffectsPosture ---
 
 func TestPbsDatastoreAffectsPosture_Nil(t *testing.T) {
+	t.Parallel()
 	if pbsDatastoreAffectsPosture(nil) {
 		t.Error("nil resource should not affect posture")
 	}
 }
 
 func TestPbsDatastoreAffectsPosture_NoRiskNoIncidents(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{ID: "r-1", Storage: &StorageMeta{}}
 	if pbsDatastoreAffectsPosture(resource) {
 		t.Error("resource with no risk and no incidents should not affect posture")
@@ -143,6 +158,7 @@ func TestPbsDatastoreAffectsPosture_NoRiskNoIncidents(t *testing.T) {
 }
 
 func TestPbsDatastoreAffectsPosture_WithRisk(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Storage: &StorageMeta{
@@ -158,6 +174,7 @@ func TestPbsDatastoreAffectsPosture_WithRisk(t *testing.T) {
 }
 
 func TestPbsDatastoreAffectsPosture_WithIncidents(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Incidents: []ResourceIncident{
@@ -170,6 +187,7 @@ func TestPbsDatastoreAffectsPosture_WithIncidents(t *testing.T) {
 }
 
 func TestPbsDatastoreAffectsPosture_EmptyRiskReasons(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Storage: &StorageMeta{
@@ -187,6 +205,7 @@ func TestPbsDatastoreAffectsPosture_EmptyRiskReasons(t *testing.T) {
 // --- isPBSDatastoreResource ---
 
 func TestIsPBSDatastoreResource_Valid(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Type: ResourceTypeStorage,
 		Storage: &StorageMeta{
@@ -200,6 +219,7 @@ func TestIsPBSDatastoreResource_Valid(t *testing.T) {
 }
 
 func TestIsPBSDatastoreResource_CaseInsensitive(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Type: ResourceTypeStorage,
 		Storage: &StorageMeta{
@@ -213,6 +233,7 @@ func TestIsPBSDatastoreResource_CaseInsensitive(t *testing.T) {
 }
 
 func TestIsPBSDatastoreResource_WrongType(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Type: ResourceTypeVM,
 		Storage: &StorageMeta{
@@ -226,12 +247,14 @@ func TestIsPBSDatastoreResource_WrongType(t *testing.T) {
 }
 
 func TestIsPBSDatastoreResource_Nil(t *testing.T) {
+	t.Parallel()
 	if isPBSDatastoreResource(nil) {
 		t.Error("nil should not be PBS datastore")
 	}
 }
 
 func TestIsPBSDatastoreResource_NilStorage(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{Type: ResourceTypeStorage}
 	if isPBSDatastoreResource(resource) {
 		t.Error("nil storage should not be PBS datastore")
@@ -241,6 +264,7 @@ func TestIsPBSDatastoreResource_NilStorage(t *testing.T) {
 // --- normalizePBSLookupName ---
 
 func TestNormalizePBSLookupName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -261,6 +285,7 @@ func TestNormalizePBSLookupName(t *testing.T) {
 // --- selectPBSInstanceResource ---
 
 func TestSelectPBSInstanceResource_EmptyKey(t *testing.T) {
+	t.Parallel()
 	index := map[string][]*Resource{
 		"test": {{ID: "r-1"}},
 	}
@@ -270,6 +295,7 @@ func TestSelectPBSInstanceResource_EmptyKey(t *testing.T) {
 }
 
 func TestSelectPBSInstanceResource_SingleMatch(t *testing.T) {
+	t.Parallel()
 	r := &Resource{ID: "pbs-1"}
 	index := map[string][]*Resource{
 		"pbs-server": {r},
@@ -281,6 +307,7 @@ func TestSelectPBSInstanceResource_SingleMatch(t *testing.T) {
 }
 
 func TestSelectPBSInstanceResource_AmbiguousMultipleMatches(t *testing.T) {
+	t.Parallel()
 	index := map[string][]*Resource{
 		"pbs-server": {{ID: "r-1"}, {ID: "r-2"}},
 	}
@@ -290,6 +317,7 @@ func TestSelectPBSInstanceResource_AmbiguousMultipleMatches(t *testing.T) {
 }
 
 func TestSelectPBSInstanceResource_NoMatch(t *testing.T) {
+	t.Parallel()
 	index := map[string][]*Resource{
 		"pbs-server": {{ID: "r-1"}},
 	}

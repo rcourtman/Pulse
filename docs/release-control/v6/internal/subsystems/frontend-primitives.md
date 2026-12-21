@@ -20,6 +20,10 @@
 
 ## Purpose
 
+### Patrol observation presentation
+
+The shared run presentation renders the recorded filesystem summary and a warning badge for the observations status. The empty Inbox uses that same measured summary.
+
 ### Stage 2 Cloud Companion Settings surface gated by featureReleases.json (1 December 2026)
 
 `frontend-modern/src/utils/featureReleases.json` adds `cloudCompanion` at stage `build` (`guides: []`). `settingsNavigationModel.ts`, `settingsNavCatalog.ts`, `settingsNavVisibility.ts`, `settingsHeaderMeta.ts`, `settingsPanelRegistry*.ts`, `CloudCompanionPanel.tsx`, and the EN/DE/ES/FR message catalogs add `system-cloud-companion` behind `featureGate: 'cloudCompanion'`. Whenever `isFeatureAvailable('cloudCompanion')` is false (every release build), Settings navigation hides the item and route guards block `/settings/system-cloud-companion`. In development builds, unlicensed installs see a calm `FeatureGateSection` preview and licensed installs manage the off-site watchdog and browser remote access links. Covered by `CloudCompanionPanel.test.tsx`, `settingsArchitecture.test.ts`, `settingsLocalization.test.ts`, `npm run lint:feature-releases`, and Playwright verification across release-hidden and build-enabled modes.
@@ -1147,6 +1151,8 @@ deltas through the actual Workloads projection, both drawers and trusted
 keyboard/touch controls at desktop and phone widths.
 
 ### Patrol setup panel uses existing form primitives
+
+The empty Inbox uses neutral styling when the latest check has no recorded resource coverage. A fresh timestamp alone cannot enable the healthy empty state. Alert-backed items remain available for review.
 
 `PatrolSetupPanel.tsx` builds the provider choice from `SelectionCardGroup`
 (compact), the inputs from the shared form classes, results from
@@ -2458,7 +2464,9 @@ horizontal overflow, while `overscroll-behavior-y: chain` progressively removes
 Chromium's table-local boundary effect without blocking propagation to the app
 scroll shell. A platform page must not remove this variant or create a competing
 phone table scroller to recover columns that should be handled by responsive
-priority.
+priority. The phone route sweep checks that these tables fit inside the
+shell and that visible tracks retain width. Other dense tables keep their
+horizontal scroll boundary when their columns exceed the available space.
 
 Expandable platform summary rows use
 `getPlatformResourceDetailRowInteractionProps` (or
@@ -2807,6 +2815,30 @@ removal/failure retention and containing publication remain separate evidence.
 
 ## Shared Boundaries
 
+A retained check state can cross a whole backup without a new sample.
+Mark the overlap with the missing-reading pattern in that case. Keep
+the surrounding states visible and show the sample count for a clear
+result. The interval disclosure explains the distinction.
+
+**Monitoring readiness assertion.** Operators should be able to spot the
+condition, its timing and gaps in evidence at a glance. Prefer position,
+shape and a short accessible label. Use colour as a second cue. Keep
+supporting explanations and exact records available on demand. Verify
+the collapsed view on desktop and phone widths before relying on it.
+
+A newer backup than the selected guest task leaves the comparison inline
+with an explanation and no picker. Ceph and storage pool details share
+the lazy chart entry while each drawer retains its own history range,
+loading boundary and chart state.
+
+Coverage opens the optional comparison inline in the existing detail row.
+Use the shared labelled select and keep the selected address readable at phone
+width. The aligned backup and check bars, distinct patterns and short timing
+label must answer the question at a glance. Keep exact readings and explanatory
+copy in the interval disclosure, accessible without colour or hover. Return
+focus to the comparison toggle on Escape. The release switch guards the
+entire entry point, including its unavailable state.
+
 ### Transport-independent operator rows
 
 Proxmox/Storage and Docker presenters retain the shared table/detail, responsive
@@ -2847,6 +2879,22 @@ hover and as the accessible name. Grouped platform tables that already name
 the group in a shared grouped-table header row drop columns that would repeat
 the group's own value on every row.
 
+### Platform stale notices name what went quiet
+
+`features/platformPage/staleSourceSummary.ts` turns the resources a page's
+stale notice is about into one sentence: at most three names, longest silence
+first, each with the age of that provider source's own last delivery
+(`sourceStatus[source].lastSeen`, never the resource's agent-refreshed
+`lastSeen`; a Go zero time is unset), then a count of the rest. Without a
+delivery time it falls back to the backend `telemetry_stale` age, and without
+either it says no reading time was reported. When only non-named rows are
+stale it counts them instead. The TrueNAS Overview notice renders this line
+under its heading with the shared relative-time clock, marked
+`aria-live="off"` so the `role="status"` notice is not re-announced on each
+tick; the per-row badge tooltip is no longer the only place the age appears.
+`staleSourceSummary.test.ts` and `TrueNASPageSurface.contract.test.tsx` pin
+the ordering, naming limit, fallbacks, counted alerts and ticking age.
+
 ### Ceph health projections
 
 `ProxmoxCephTable` uses one health classification for the row, status-filter
@@ -2855,6 +2903,9 @@ both remain critical, including when no manager daemons are reported. A
 missing service tally must not turn explicit critical provider health into a
 healthy table verdict. Mounted regressions in `ProxmoxCephTable.test.tsx` pin
 the native/normalized vocabulary and selected/unselected critical filtering.
+Keep each Ceph count label in one text node per responsive segment. This
+keeps separators with their values and avoids a separate reactive insertion
+for every number in the lazy table chunk.
 
 
 ### Retained state in bounded platform windows
@@ -3166,6 +3217,9 @@ unified-resource owner supplies StorageClass, PersistentVolume, and
 PersistentVolumeClaim-specific columns. Kubernetes networking inventory also
 follows that same primitive boundary while the unified-resource owner supplies
 Service, Ingress, and EndpointSlice-specific columns.
+Proxmox Ceph inline details derive the initial expansion from the resource
+count. A deliberate collapse or selection takes precedence across filters
+and refreshes. The shared detail row and its toggle still own focus return.
 Outdated-agent notices on platform pages are part of this same shared
 frontend/platform primitive boundary and must compose
 `frontend-modern/src/components/shared/InlineNotice.tsx` for the dense notice
@@ -3254,6 +3308,13 @@ scan-friendly without hiding any container from drilldown.
 
 1. `frontend-modern/src/components/CommercialMigrationBanner.tsx` shared with `cloud-paid`: the global commercial migration notice is both a cloud-paid entitlement recovery surface and a shared app-shell notice primitive consumer.
 2. `frontend-modern/src/components/Infrastructure/useTableWindowing.ts` shared with `performance-and-scalability`: the shared bounded table-window controller is both a canonical frontend rendering primitive and a fleet-scale scrolling hot-path boundary.
+   An initial reveal is resolved during render. Later scrolling can move away
+   from that row. Consumers that supply an estimated row height size their
+   window from the viewport within the existing cap. Other tables retain
+   their fixed budgets. Map spotlight styles dim SVG marks immediately so a
+   single pointer movement cannot start thousands of opacity transitions.
+   The host layout resolves ownership against its visible tiles independently
+   of the role layout so a folded role group cannot suppress the spotlight.
 3. `frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx` shared with `ai-runtime`, `api-contracts`: the External agents settings panel is the optional settings-shell projection of Pulse MCP onboarding, the AI runtime connected-agent onboarding surface, and a presentation consumer of the shared agent capabilities frontend client.
 4. `frontend-modern/src/components/Settings/APIAccessPanel.tsx` shared with `security-privacy`: the API Access settings intro is both a security/privacy token-management trust surface and a canonical settings-shell presentation boundary.
    The panel may own shell placement and local action layout, but
@@ -5047,6 +5108,11 @@ default` instead of fusing provider and badge text such as
 
 ## Completion Obligations
 
+Fixed bottom action bars can mark their container with
+`data-fixed-bottom-actions`. While the bar is present, the shared notification
+stack moves to the top safe area. A confirmation paused by hover or focus
+must leave the save and discard controls available at every supported width.
+
 Coverage-table polling must preserve the DOM identity of an unchanged logical
 row, including its focused expansion control, rather than keying rendering by
 replacement snapshot object identity. The isolated Chromium polling check in
@@ -5651,6 +5717,8 @@ resolves late` in
 
 ## Current State
 
+Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
+
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.
 
 ### Infrastructure Map live glanceable visual encodings and real-estate host diagram polish (27 November 2026)
@@ -5667,7 +5735,7 @@ resolves late` in
 
 ### Infrastructure Map automatic cluster frames, host micro-meters, VLAN cables, and labelled hover arcs (27 November 2026)
 
-`layoutHostDiagram` (`infrastructureMapHostDiagram.ts`) now automatically wraps clusters of 2 or more hosts sharing a `clusterId` inside a dashed cluster container with shared storage pools in its footer, upgrades host headers to a 2-row architectural strip carrying live CPU/RAM micro-meters, inline amber `BUSY` link-saturation and `DOWN` link-down pills, and a non-overlapping clickable workload count pill (`host:<id>`) that opens the host drawer without leaving the map. Host drop connectors adopt the host's single-network colour (`net0` to `net5`) or amber (`attention`) when NIC utilization reaches 80% or higher, busy host frames with 5 or more loose workloads across multiple categories automatically group them under uppercase category sub-headers, and `renderMapLinkRings` draws midpoint relationship pills (`.pulse-map-link-label`) on hover arcs when 6 or fewer arcs are shown. `InfrastructureMapSurface` and `drawPosterFooter` render a conditional link-speed width key whenever any host or network reports link speed.
+`layoutHostDiagram` (`infrastructureMapHostDiagram.ts`) now automatically wraps clusters of 2 or more hosts sharing a `clusterId` inside a dashed cluster container with shared storage pools in its footer, upgrades host headers to a 2-row architectural strip carrying live CPU/RAM micro-meters, inline amber `BUSY` link-saturation and `DOWN` link-down pills, and a non-overlapping clickable workload count pill (`host:<id>`) that opens the host drawer without leaving the map. Host drop connectors adopt the host's single-network colour (`net0` to `net5`) or amber (`attention`) when NIC utilization reaches 80% or higher, busy host frames with 5 or more loose workloads across multiple categories automatically group them under uppercase category sub-headers, and `renderMapLinkRings` places relationship labels (`.pulse-map-link-label`) along up to six hover arcs where they fit. Labels stay inside the scene and clear of tiles, inspector targets, headings and other labels. `InfrastructureMapSurface` and `drawPosterFooter` render a conditional link-speed width key whenever any host or network reports link speed.
 
 ### Infrastructure Map host-framed architectural view and Published & routed drawer (27 November 2026)
 
@@ -7937,8 +8005,13 @@ runtime logic inline. Audit-log filter option labels must come from
 label primitive instead of hard-coded title-case strings in the settings shell.
 When the shared runtime-capabilities store reports `paid_runtime_required` for
 `audit_logging`, Settings navigation must keep the Audit Log surface reachable
-and the panel must render paid-runtime-required copy with the private Pulse Pro
-download action. The runtime mismatch is not a plan upsell and must not be
+and the panel must render paid-runtime-required copy with a `Switch to Pulse
+Pro` action that opens the Plan tab (`PRO_RUNTIME_SWITCH_HREF` in
+`frontend-modern/src/utils/pricingHandoff.ts`), which owns the in-place
+switch, the Docker commands and the downloads link. The hook must not use the
+runtime block's `action_url` as the destination: the download page asks for an
+activation key and a CPU architecture, and the Plan tab does not. The runtime
+mismatch is not a plan upsell and must not be
 hidden by ordinary missing-feature navigation filtering.
 Audit-log fetch failures must preserve the structured backend error object
 through `apiErrorFromResponse` and render customer-facing copy from
@@ -7976,8 +8049,9 @@ Slack, ntfy or email delivery (issue #1344 tried to add a Discord webhook
 here). The link is a plain anchor the app Router intercepts.
 The same paid-runtime-required route applies to Audit Webhooks: missing
 `audit_logging` caused by a community runtime must keep the panel reachable,
-hide normal upgrade-plan prompts, and present the private Pulse Pro runtime
-download action instead of describing the feature as an unlicensed Pro upsell.
+hide normal upgrade-plan prompts, and present the same `Switch to Pulse Pro`
+action to the Plan tab instead of describing the feature as an unlicensed Pro
+upsell. `useAuditLogPanelState.test.tsx` proves both hooks route there.
 
 The diagnostics settings surface now follows that same owner split.
 `frontend-modern/src/components/Settings/DiagnosticsPanel.tsx` stays the
@@ -8195,6 +8269,11 @@ model data plus customer-facing update status/action copy.
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.
+It also exports `getDockerImageEnvLine`, the one builder of the
+`PULSE_IMAGE=image@sha256:...` line that both that card and the Pro Docker
+update steps tell the user to save in the compose project's `.env`, so a
+later plain `docker compose up -d` keeps the container on the image just
+pulled.
 `frontend-modern/src/components/Settings/UpdateHistorySection.tsx` joins that
 split as the presentation owner for the update history table and the
 rollback confirmation dialog: the panel shell mounts it as a section and must
@@ -9600,6 +9679,16 @@ a temperature only when the reading was collected now
 `internal/unifiedresources/proxmox_sensor_setup.go`), so a retained one cannot
 hide the notice for a disk Pulse cannot read now.
 
+Disk source staleness reaches the pool drawer through the same shared
+storage presenters. The linked-disk model in
+`frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts`
+carries the shared `getPhysicalDiskStaleDetail` text, and
+`storagePoolDrawerPresentation.ts` renders it as one wrapping warning
+`makeDetailRow` in the existing Worth checking block and as a "Stale data:"
+suffix on the linked-disk hover summary. It adds no new primitive, tone or
+layout, and does not re-read `sourceStatus` outside the shared freshness
+helper.
+
 The focused browser proofs are
 `frontend-modern/src/features/patrol/__tests__/patrolRunAcceptance.test.ts`,
 `frontend-modern/src/components/Storage/__tests__/DiskDetail.test.tsx`,
@@ -9802,6 +9891,54 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map health when updates stop
+
+Map dots, accessible names, inspector filters and saved images use the
+same snapshot health. The page schedules the newest sample's expiry even
+when the next traffic reading expires later. A healthy dot becomes
+Not reporting with the stale banner and returns to the reported state on
+refresh. Neither layout infers health from a missing traffic rate.
+
+### Map keyboard focus
+
+Keyboard navigation must keep the focused SVG target visible inside the
+zoomed drawing and above the sticky inspector. The shell owns vertical
+scrolling. Pointer focus and a redraw must preserve the current scroll.
+
+### Map label contrast
+
+Use separate text colours for readings and warnings on tinted tiles.
+Keep names and initials opaque when an item is off. Use the muted theme
+colour for those labels and reserve reduced opacity for logos. Verify the
+same SVG renderer on the page and in exports, in both light and dark themes.
+
+### Map inspector history (11 December 2026)
+
+Below the desktop breakpoint, opening the inspector adds a router entry.
+Choosing a network from the list adds one more. Back retraces those steps
+and Forward reopens them. All networks reuses the list step. Close, Escape,
+a backdrop press or applying a filter returns directly to the map. The
+wide docked panel adds no history entries. Keep the search in each panel
+independent and return focus to the opener on dismissal.
+
+### Map keyboard navigation and screen readers (11 December 2026)
+
+The on-page SVG exposes the named resource and inspector targets. Its artwork
+and connection rings stay out of the accessibility tree. A refresh replaces
+the artwork while retaining focus on unchanged targets. There is one Tab
+stop across tiles, groups and networks. Home then Up reaches the headings.
+Left and Right move between them and Down returns to the tile. The Map inspector
+uses the shared dialog stack below 1024px. Tab stays inside the overlay and
+Escape clears the active search before it closes the drawer. At wider sizes
+the inspector remains a complementary panel alongside the map.
+
+### Map summaries and connection hints (11 December 2026)
+
+On narrow screens the summaries wrap and the traffic shortcut uses its
+short label. All summaries still open the same drawers. The legend invites
+hover or keyboard focus on desktop and a tap on touch layouts. The guide
+explains how Pulse collects the data.
+
 ### The map page reports its own use (18 November 2026)
 
 `InfrastructureMapSurface.tsx` records content-free milestones through
@@ -9819,6 +9956,11 @@ it polls the infrastructure summary and no guest history. The embedded
 workloads table below it owns guest history and passes `series: 'guests'`.
 `ProxmoxNodesTable.test.tsx` pins the option; the per-page polling budget
 belongs to performance-and-scalability.
+
+A temporary History preview keeps the measured CPU, memory and disk bars
+mounted in the same cells, invisible and inert. Leaving the row restores
+the same bars without measuring their labels from scratch. Permanent Trends
+mode renders only the sparklines.
 
 ### Proxmox Storage reuses the shared product-family source scope
 
@@ -10056,7 +10198,11 @@ Email, webhook, Apprise, and entitled mobile-push panels compose the
 feature-owned `DestinationSeveritySelect` rather than implementing separate
 labels, option vocabularies, or responsive layouts. The control builds on the
 shared `FormSelect` primitive, exposes one associated label, and uses the same
-`All alerts` / `Critical alerts only` presentation at desktop and phone widths.
+`All alerts` / `Warnings and critical alerts` / `Warning alerts only` /
+`Critical alerts only` presentation at desktop and phone widths, coerced by
+the shared `toNotificationMinimumSeverity` helper in
+`utils/notificationMinimumSeverity.ts`. Mobile push hides both warning options
+because the Relay policy is all/critical only.
 Destination-specific help may explain transport semantics—mobile copy states
 its privacy and current-state boundary—but it must not redefine the policy.
 Alert feature state owns persistence and entitlement gating; the primitive
@@ -11678,8 +11824,44 @@ tab; no local link styling or copy is drafted in the panel.
 `showPressedTooltip` in `frontend-modern/src/components/shared/useTooltipState.ts`,
 which shows on every device. On a touch screen it ignores hover calls, including
 the mouse-leave the browser synthesizes once the tooltip mounts, and ends on the
-next press or scroll. `ContainerUpdateBadge.tsx` uses it for a locked or settled
+next press or scroll. A control can also call the returned cleanup function
+when its reason changes or the control disappears. An older cleanup cannot
+hide another control's explanation. A caller can keep the card on scroll while the target
+remains in place. The Map checks the same tile and viewport bounds for both
+the card and its second tap. Browser scroll anchoring during a live update
+can change the scroll offset without moving that tile.
+`ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
+
+### Docker shared network updates
+
+The development-only `dockerNetworkUpdate` entry gates the provider review
+and its action summary. `NetworkUpdateDialog` uses the shared Dialog and
+Button controls. List the entire outage and default client image changes to
+off. A changed review requires reopening. Planning hands off to the existing
+action review and never executes the operation. Keep the unavailable state
+for unsupported owners, builds and inventories.
+
+`NetworkImageDetails` distinguishes available from selected digests. Show
+the proposed digest only on an upgrade. A reconnect keeps the original
+image. Keep the same evidence in the approval packet and the selection
+dialog. Exercise both builds in `tests/integration/tests/docker-network-update.spec.ts`.
+
+With the same switch, show a refused start in the existing State cell
+and drawer. Explain the wait, and offer Retry start through the existing
+lifecycle control when the agent reports recovery. Keep capability,
+readiness, read-only and approval checks. A refresh never queues a retry.
+
+A direct update refused with `docker_network_shared` shows a passive Manual
+indicator. The table explains it on hover, focus or press, and the drawer
+keeps the server's instructions visible. Active container alerts share the
+name line without adding a second row or displacing the health verdict.
+When the Updates column already shows a confirmed update, the name skips
+the duplicate update warning. Other warnings and critical alerts still
+appear there. A missing or failed check restores the warning.
+When a review request fails, show the reason at the button without
+requiring another hover or key press. Keep the user's focus if they
+have moved to another control.
 
 ### Relay settings capability helper (6 November 2026)
 
@@ -11921,6 +12103,34 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 - Supported Community systemd and Proxmox VE hosts with the updated helper can enable Automatic Updates on Preview, while unsupported hosts (Docker, Pulse Pro, source builds, missing or disabled timer, missing or outdated helper) render the toggle disabled with a specific explanation and keep the header check-mode label aligned.
 - The unchecked toggle track uses high-contrast neutral classes (`bg-slate-300 dark:bg-slate-600`) against the `bg-surface-alt` card background.
 
+### Apprise destination inline validation and quick-fix controls (19 December 2026)
+
+`frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx` composes existing shared `SettingsPanel`, `FormSelect`, `FormTextarea`, `Toggle`, and `TlsVerificationWarningBanner` primitives while moving Server URL, Delivery targets, and saved API key validation directly beneath their owning controls with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` inline quick-fix actions. Shared primitives are unchanged. Verified by `AlertAppriseDestinationsSection.test.tsx`, `SharedPrimitives.guardrails.test.ts`, `shared-template-audit.mjs`, and desktop/mobile browser captures on `/alerts/notifications`.
+
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.
+
+### Per-guest backup freshness editor in Alerts Recovery section (19 December 2026)
+
+`BackupGuestFreshnessOverridesCard.tsx`, `ThresholdsTableProxmoxBackupsSection.tsx`, `guestBackupFreshnessModel.ts`, `useThresholdsOverrideMutations.ts`, `useThresholdsTableState.ts`, `alertsConfigurationModel.ts`, and `useAlertsConfigurationState.ts` expose per-guest `Fresh Hours` and `Stale Hours` overrides inside **Alerts → Thresholds → Proxmox → Recovery** using existing `Card`, `Button`, `FormSelect`, and `ThresholdPairValidationBanner` primitives with responsive desktop/mobile touch-target sizing and read-only session gating. Shared primitive contracts are unchanged; verified by `SharedPrimitives.guardrails.test.ts`, `guestBackupFreshnessModel.test.ts`, `BackupGuestFreshnessOverridesCard.test.tsx`, `alertsConfigurationModel.test.ts`, and before/after Playwright browser captures.
+
+### Email destination inline validation and saved-password re-entry controls (20 December 2026)
+
+`frontend-modern/src/components/Alerts/EmailProviderSelect.tsx` and the alerts destination hooks (`helpers.ts`, `types.ts`, `useAlertDestinationsState.ts`, `useAlertDestinationsTabState.ts`, `useAlertsConfigurationState.ts`) reuse existing `FormSelect`, `FormTextarea`, `TagInput`, and form control primitives while presenting inline red `role="alert"` validation beneath `SMTP server`, `SMTP port`, `From address`, `Password / API key`, and `Recipients (one per line)` with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` quick-fix buttons, plus explicit saved vs unset password placeholders. Shared primitives are unchanged; verified by `EmailProviderSelect.test.tsx`, `alertEmailPresentation.test.ts`, `SharedPrimitives.guardrails.test.ts`, and desktop/mobile browser captures on `/alerts/notifications`.
+
+### Alert delivery activity destination triage and 44px phone filter touch targets (20 December 2026)
+
+`frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx`, `AlertDeliveryHealthCard.tsx`, `AlertWebhookDestinationsSection.tsx`, `DestinationsTabContent.tsx`, and `frontend-modern/src/components/Alerts/WebhookConfigList.tsx` reuse existing `Card`, `Button`, and `SettingsPanel` primitives while adding destination filtering, fail-closed `Disabled`/`Removed` badges, `Open settings` focus-managed section jumps (`#email-notifications`, `#apprise-notifications`, `#webhook-notifications`, `[data-webhook-id]`), inline filtered-cause guidance when the degraded health card is absent, and `min-h-11 sm:min-h-0` (44px mobile) touch targets on delivery health and activity cause/destination filters. Shared primitives are unchanged; verified by `AlertDeliveryLogCard.test.tsx`, `AlertDeliveryHealthCard.test.tsx`, `DestinationsTab.recoveryediting.test.tsx`, `alertDestinationsPresentation.test.ts`, and comparable desktop/mobile browser captures on `/alerts/notifications`.
+
+### Delivery rehearsal failure diagnosis, destination jumps, and 44px phone summary targets (20 December 2026)
+
+`frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx` and `frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx` reuse existing `SettingsPanel`, `StatusIndicatorBadge`, `TechnicalDetailsDisclosure`, and `Button` primitives while surfacing inline failure-category labels, `Not retried` badges, actionable failure-cause guidance inside `Delivery details`, fail-closed `Disabled`/`Removed` destination badges, `Open settings` focus-managed destination jumps (`min-h-11 sm:min-h-0`), `Recovery delivery` summaries, and a `44px` phone touch target (`py-3 sm:py-0`) with collapsed failure badges on `Rehearse alert delivery`. Shared primitives are unchanged; verified by `AlertDeliveryRehearsal.test.tsx`, `DestinationsTab.recoveryediting.test.tsx`, and comparable desktop/phone browser captures on `/alerts/notifications`.
+
+### Inline destination test diagnostic banner and 44px phone controls (20 December 2026)
+
+`frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`, `EmailProviderSelect.tsx`, `WebhookConfig*.tsx`, `useWebhookConfigState.ts`, and `frontend-modern/src/features/alerts/{AlertAppriseDestinationsSection,AlertEmailDestinationsSection,AlertWebhookDestinationsSection,tabs/DestinationsTabContent,useAlertDestinationsTabState,useAlertWebhookDestinationsState}.ts(x)` compose semantic alert/status banners (`role="alert"` / `role="status"`), server-authoritative failure-category and `Not retried` badges, collapsible `Technical details` `<details>` blocks, and `Dismiss` buttons with `min-h-11 sm:min-h-0` (44px mobile) touch targets and `0px` horizontal overflow on desktop and `390px` phone viewports. Shared primitives are unchanged; verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/alerts/notifications`.
+
+### Proxmox Backups disabled collection banner, coverage cues, and PBS server cues (20 December 2026)
+
+`frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`, and `ProxmoxBackupServersTable.tsx` compose existing `InlineNotice`, `StatusDot`, `DetailSectionTable`, and router `<A>` primitives with `min-h-11 sm:min-h-0` mobile link targets to surface disabled global backup polling and per-connection backup collection toggles without showing green `protected` or `PBS reachable` indicators while collection is off. Shared primitives are unchanged; verified by `proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`, `ProxmoxBackupsTable.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/proxmox/backups`.

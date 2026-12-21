@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,7 @@ WEIGHTS = {
     package: ROOT / f"scripts/release_control/{package.rsplit('/', 1)[-1]}-test-seconds.txt"
     for package in PACKAGES
 }
+PR_WEIGHT_PREFIX = "# PR_WEIGHT "
 
 
 def source_tests(output: str) -> list[str]:
@@ -70,6 +72,33 @@ def test_filter(names: list[str], selected: list[str]) -> list[str]:
     return [flag, value]
 
 
+def binary_test_filter(filters: list[str]) -> list[str]:
+    if len(filters) != 2 or filters[0] not in ("-run", "-skip"):
+        raise ValueError(f"unexpected slice filter: {filters!r}")
+    return [f"-test.{filters[0].lstrip('-')}", filters[1]]
+
+
+def package_dir(package: str) -> Path:
+    candidate = ROOT / package.removeprefix(MODULE).removeprefix("./")
+    return candidate if candidate.is_dir() else ROOT
+
+
+def select_for_package(names: list[str], index: int, package: str, count: int) -> tuple[list[str], str]:
+    weights = WEIGHTS[package]
+    if package != "internal/monitoring" or count != 3:
+        return select(names, index, weights, count), "default"
+    # The PR tail has a different balance from the two-way push/patch jobs.
+    # The shared table's commented profile leaves the legacy schedule intact.
+    lines = [line.removeprefix(PR_WEIGHT_PREFIX) for line in weights.read_text().splitlines()
+             if line.startswith(PR_WEIGHT_PREFIX)]
+    if not lines or not lines[0].startswith("DEFAULT_WEIGHT "):
+        raise ValueError("three-way monitoring weights have no default")
+    with tempfile.TemporaryDirectory(prefix="monitoring-pr-weights-") as temporary:
+        profile = Path(temporary) / weights.name
+        profile.write_text("\n".join(lines) + "\n")
+        return select(names, index, profile, count), "three-way-pr"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", choices=PACKAGES, required=True)
@@ -88,40 +117,80 @@ def main() -> int:
     environment["GOFLAGS"] = environment.get("GOFLAGS", "") + (
         " -run= -skip= -list= -exec= -fuzz= -short=false -failfast=false"
         " -c=false -n=false -bench= -shuffle=off")
-    listing = subprocess.run(["go", "test", "-race", "-json=false", "-list", ".", package],
-                             cwd=ROOT, env=environment, capture_output=True, text=True)
-    if listing.returncode:
-        sys.stdout.write(listing.stdout)
-        sys.stderr.write(listing.stderr)
-        return listing.returncode
-    try:
-        names = source_tests(listing.stdout)
-        weights = WEIGHTS[args.package]
-        selected = select(names, args.index, weights, args.count)
-        filters = test_filter(names, selected)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"Backend slice selection failed: {error}", file=sys.stderr)
-        if isinstance(error, subprocess.CalledProcessError):
-            sys.stdout.write(error.stdout or "")
-            sys.stderr.write(error.stderr or "")
-        return 2
-    (args.output / "listed.tests").write_text("\n".join(names) + "\n")
-    selection = args.output / "selected.tests"
-    selection.write_text("\n".join(selected) + "\n")
-    command = ["go", "test", "-race", "-count=1", "-timeout", "50m", "-json",
-               *filters, package]
-    print(f"{args.package} slice {args.index}/{args.count}: {len(selected)} of {len(names)} roots "
-          f"({selected[0]} .. {selected[-1]})", flush=True)
-    with subprocess.Popen(command, cwd=ROOT, env=environment, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT) as process:
-        recorded = subprocess.run(
-            [sys.executable, str(RECORDER), str(args.output / "timings.txt"),
-             str(selection), MODULE + args.package], stdin=process.stdout, cwd=ROOT)
-        process.stdout.close()
-        test_exit = process.wait()
+    # Compile and link the race test binary once, then reuse that exact binary
+    # for both root discovery (-test.list=.) and JSON-recorded execution
+    # (go tool test2json). This avoids linking the full -race binary twice.
+    with tempfile.TemporaryDirectory(prefix="go-slice-bin-") as bin_dir:
+        binary = Path(bin_dir) / (args.package.rsplit("/", 1)[-1] + ".test")
+        compiled = subprocess.run(
+            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), package],
+            cwd=ROOT, env=environment, capture_output=True, text=True,
+        )
+        if compiled.returncode:
+            sys.stdout.write(compiled.stdout)
+            sys.stderr.write(compiled.stderr)
+            return compiled.returncode
+        if not binary.is_file():
+            print(f"Backend slice compile produced no test binary for {package}.", file=sys.stderr)
+            return 2
+        pkg_dir = package_dir(args.package)
+        listing_env = {**environment, "GORACE": (environment.get("GORACE", "") + " atexit_sleep_ms=0").strip()}
+        listing = subprocess.run([str(binary), "-test.list=."],
+                                 cwd=pkg_dir, env=listing_env, capture_output=True, text=True)
+        if listing.returncode:
+            sys.stdout.write(listing.stdout)
+            sys.stderr.write(listing.stderr)
+            return listing.returncode
+        try:
+            names = source_tests(listing.stdout)
+            selected, weight_profile = select_for_package(names, args.index, args.package, args.count)
+            filters = test_filter(names, selected)
+            binary_filters = binary_test_filter(filters)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"Backend slice selection failed: {error}", file=sys.stderr)
+            if isinstance(error, subprocess.CalledProcessError):
+                sys.stdout.write(error.stdout or "")
+                sys.stderr.write(error.stderr or "")
+            return 2
+        (args.output / "listed.tests").write_text("\n".join(names) + "\n")
+        selection = args.output / "selected.tests"
+        selection.write_text("\n".join(selected) + "\n")
+        # Run the compiled test binary directly and pipe its output into
+        # `go tool test2json -t -p <pkg>` (stdin mode) rather than spawning the
+        # binary as a child of `test2json`. Go's `cmd/test2json` ignores SIGINT
+        # before execing a child command, which leaks SIG_IGN to tests and their
+        # non-interactive shell subprocesses (breaking SIGINT trap tests).
+        binary_command = [str(binary), "-test.paniconexit0", "-test.v=test2json",
+                          "-test.timeout=50m", *binary_filters]
+        converter_command = ["go", "tool", "test2json", "-t", "-p", MODULE + args.package]
+        print(f"{args.package} slice {args.index}/{args.count}: {len(selected)} of {len(names)} roots "
+              f"({selected[0]} .. {selected[-1]})", flush=True)
+        with subprocess.Popen(binary_command, cwd=pkg_dir, env=environment,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+            converter_exit = None
+            try:
+                with subprocess.Popen(converter_command, cwd=ROOT, env=environment,
+                                      stdin=process.stdout, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT) as converter:
+                    process.stdout.close()
+                    try:
+                        recorded = subprocess.run(
+                            [sys.executable, str(RECORDER), str(args.output / "timings.txt"),
+                             str(selection), MODULE + args.package],
+                            stdin=converter.stdout, cwd=ROOT)
+                    finally:
+                        converter.stdout.close()
+                        converter_exit = converter.wait()
+            finally:
+                if not process.stdout.closed:
+                    process.stdout.close()
+                test_exit = process.wait()
+        if test_exit == 0 and converter_exit != 0:
+            test_exit = converter_exit if converter_exit is not None else 1
     receipt = {"package": MODULE + args.package, "index": args.index, "count": args.count,
                "listed_roots": len(names), "selected_roots": len(selected),
-               "weights": str(weights.relative_to(ROOT)),
+               "weights": str(WEIGHTS[args.package].relative_to(ROOT)),
+               "weight_profile": weight_profile,
                "test_exit": test_exit, "recorder_exit": recorded.returncode}
     (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt), flush=True)

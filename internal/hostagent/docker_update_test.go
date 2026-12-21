@@ -8,6 +8,7 @@ import (
 )
 
 func TestRunDockerContainerUpdateForwardsTheStepThatStoppedIt(t *testing.T) {
+	t.Parallel()
 	payload := boundUpdatePayload(t)
 	client := newUpdateTestClient(stubDockerUpdater{outcome: agentexec.DockerContainerUpdateOutcome{
 		ContainerName: "app", Error: "Failed to pull image nginx:latest: toomanyrequests",
@@ -24,6 +25,7 @@ func TestRunDockerContainerUpdateForwardsTheStepThatStoppedIt(t *testing.T) {
 }
 
 func TestRunDockerContainerUpdateDropsTheStepCodeOnceAChangeStarted(t *testing.T) {
+	t.Parallel()
 	payload := boundUpdatePayload(t)
 	client := newUpdateTestClient(stubDockerUpdater{outcome: agentexec.DockerContainerUpdateOutcome{
 		ContainerName: "app", Error: "Failed to rename container for backup: busy",

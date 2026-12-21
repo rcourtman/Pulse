@@ -1,6 +1,13 @@
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import type { Resource } from '@/types/resource';
 import { ProxmoxBackupServersTable } from '../ProxmoxBackupServersTable';
 

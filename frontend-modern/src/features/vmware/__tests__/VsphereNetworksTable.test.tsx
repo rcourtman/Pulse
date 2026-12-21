@@ -38,6 +38,44 @@ afterEach(() => {
 });
 
 describe('VsphereNetworksTable', () => {
+  it('counts and sorts attached VMs by reference without hiding their display names', async () => {
+    const network = (id: string, networkVmIds?: string[], networkVmNames?: string[]) =>
+      makeNetwork({ id, vmware: { entityType: 'network', networkVmIds, networkVmNames } });
+    const networks = [
+      network('Names only', undefined, ['gateway-a', 'gateway-b']),
+      network('IDs only', ['vm-104']),
+      network('Same-name VMs', ['vm-101', 'vm-102', 'vm-103'], ['app-01']),
+      network('No attachments'),
+    ];
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks}
+        scope={networks}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+        showToolbar={false}
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(row('Same-name VMs').getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(row('Same-name VMs').getByText('app-01')).toBeInTheDocument();
+    expect(row('Names only').getByRole('cell', { name: '2' })).toBeInTheDocument();
+    expect(row('IDs only').getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(row('No attachments').getByRole('cell', { name: '0' })).toBeInTheDocument();
+
+    const vmHeader = screen.getByRole('columnheader', { name: 'VMs' });
+    await fireEvent.click(within(vmHeader).getByRole('button'));
+    expect(vmHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(
+      [...screen.getByRole('table').querySelectorAll('[data-vsphere-network-row]')].map((element) =>
+        element.getAttribute('data-vsphere-network-row'),
+      ),
+    ).toEqual(['Same-name VMs', 'Names only', 'IDs only', 'No attachments']);
+  });
+
   it('renders vCenter network topology as a table', async () => {
     const vmNetwork = makeNetwork({ id: 'VM Network', name: 'VM Network' });
     const edgeStateful = makeNetwork({
@@ -166,7 +204,10 @@ describe('VsphereNetworksTable', () => {
     ));
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
-    expect(row('Edge Trunk').getByText('Stale data')).toBeInTheDocument();
+    // An explicit vCenter collection failure is named as such on the row,
+    // matching the collections-failed banner above the table.
+    expect(row('Edge Trunk').getByText('Collection error')).toBeInTheDocument();
+    expect(row('Edge Trunk').queryByText('Stale data')).not.toBeInTheDocument();
     const phoneReason = (name: string) =>
       screen
         .getByText(name, { exact: true })
@@ -178,7 +219,7 @@ describe('VsphereNetworksTable', () => {
     expect(phoneReason('Edge Trunk')).toHaveTextContent(
       'vCenter collection error: vCenter session expired',
     );
-    expect(row('Backup VLAN').getByText('Stale data')).toBeInTheDocument();
+    expect(row('Backup VLAN').getByText('Collection error')).toBeInTheDocument();
     expect(row('Backup VLAN').getByTitle('Attention')).toHaveClass('bg-red-500');
     expect(
       screen.getByText('Backup VLAN').closest('tr')?.querySelector('[data-vsphere-health]'),
@@ -208,7 +249,7 @@ describe('VsphereNetworksTable', () => {
       fresh,
     ]);
 
-    expect(row('Edge Trunk').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('Edge Trunk').queryByText('Collection error')).not.toBeInTheDocument();
     expect(row('Edge Trunk').getByTitle('Online')).toBeInTheDocument();
     expect(phoneReason('Edge Trunk')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toHaveAttribute(
@@ -285,5 +326,194 @@ describe('VsphereNetworksTable', () => {
     ));
 
     expect(screen.queryByTestId('vsphere-networks-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('qualifies backend health-stale networks, keeps pending sightings quiet, and matches error text in search', async () => {
+    const healthStale = makeNetwork({
+      id: 'Core VLAN',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '11m' }] },
+    });
+    const errored = makeNetwork({
+      id: 'Edge Trunk',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'vCenter session expired' },
+      },
+    });
+    const pending = makeNetwork({
+      id: 'Pending VLAN',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const networks = [healthStale, errored, pending];
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks}
+        scope={networks}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(screen.getByTestId('vsphere-networks-stale-banner')).toBeInTheDocument();
+    expect(row('Core VLAN').getByText('Stale data · 11m')).toBeInTheDocument();
+    expect(row('Edge Trunk').getByText('Collection error')).toBeInTheDocument();
+    expect(row('Pending VLAN').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('Pending VLAN').getByTitle('Online')).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere networks');
+    await fireEvent.input(search, { target: { value: 'session expired' } });
+    expect(screen.getByText('Edge Trunk', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Core VLAN', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('Pending VLAN', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('names stale vCenter connections longest silence first, deduplicates networks, ticks live, and reacts to filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+
+      const networks = [
+        makeNetwork({
+          id: 'VM Network',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-live',
+            connectionName: 'Live vCenter',
+            vcenterHost: 'vcsa-live.local',
+          },
+          sourceStatus: { vmware: { status: 'online', lastSeen: agoIso(5_000) } },
+        }),
+        makeNetwork({
+          id: 'Prod Trunk A',
+          lastSeen: now - 5_000,
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(4 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeNetwork({
+          id: 'Prod Trunk B',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) } },
+        }),
+        makeNetwork({
+          id: 'US vDS',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-us',
+            connectionName: 'US vCenter',
+            vcenterHost: 'vcsa-us.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(90 * MIN) } },
+        }),
+        makeNetwork({
+          id: 'AP Edge VLAN',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-ap',
+            connectionName: 'AP vCenter',
+            vcenterHost: 'vcsa-ap.local',
+          },
+          sourceStatus: { vmware: { status: 'error', lastSeen: agoIso(35 * MIN) } },
+        }),
+        makeNetwork({
+          id: 'DR Backup VLAN',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-dr',
+            connectionName: 'DR vCenter',
+            vcenterHost: 'vcsa-dr.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '15m' }] },
+        }),
+      ];
+
+      render(() => (
+        <VsphereNetworksTable
+          networks={networks}
+          scope={networks}
+          emptyIcon={<span />}
+          emptyTitle="No networks"
+          emptyDescription="No networks"
+        />
+      ));
+
+      const detail = screen.getByTestId('vsphere-networks-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago and DR vCenter (no report for 15m).',
+      );
+      // AP vCenter reports an explicit collection error, so it is named in the
+      // separate collections-failed banner instead of the stale one.
+      expect(detail).not.toHaveTextContent('AP vCenter');
+      expect(screen.getByTestId('vsphere-networks-collection-banner')).toHaveTextContent(
+        'Some vSphere network collections failed.',
+      );
+      const collectionDetail = screen.getByTestId('vsphere-networks-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 35 mins ago.');
+      expect(collectionDetail).not.toHaveTextContent('EU vCenter');
+      expect(detail).not.toHaveTextContent('Live vCenter');
+      const apRow = within(screen.getByText('AP Edge VLAN', { exact: true }).closest('tr')!);
+      // The row names the failure like the banner does and keeps the reading age.
+      expect(apRow.getByText('Collection error · 35m')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 15m).',
+      );
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
+      expect(apRow.getByText('Collection error · 1h')).toBeInTheDocument();
+
+      const search = screen.getByPlaceholderText('Search vSphere networks');
+      await fireEvent.input(search, { target: { value: 'DR Backup VLAN' } });
+      expect(screen.queryByTestId('vsphere-networks-collection-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vsphere-networks-stale-banner-detail')).toHaveTextContent(
+        'Last vCenter reading: DR vCenter (no report for 15m).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    const rows = [makeNetwork({ id: 'VM Network', name: 'VM Network' })];
+    render(() => (
+      <VsphereNetworksTable
+        networks={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere networks');
+    await fireEvent.input(search, { target: { value: 'no-such-net-xyz' } });
+    expect(screen.getByText('No networks match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('VM Network')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
   });
 });

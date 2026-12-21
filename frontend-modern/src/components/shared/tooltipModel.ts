@@ -41,17 +41,11 @@ export function resolveTooltipPosition(options: ResolveTooltipPositionOptions): 
   const direction = options.direction ?? 'up';
 
   let left = options.x;
-  let top = options.y;
-
   if (align === 'center') {
     left = options.x - options.rect.width / 2;
   }
 
-  if (direction === 'up') {
-    top = options.y - options.rect.height - padding;
-  } else {
-    top = options.y + padding;
-  }
+  let top = direction === 'up' ? options.y - options.rect.height - padding : options.y + padding;
 
   const maxLeft = options.viewportWidth - options.rect.width - viewportPadding;
   const maxTop = options.viewportHeight - options.rect.height - viewportPadding;

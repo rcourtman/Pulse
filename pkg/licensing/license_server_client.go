@@ -170,6 +170,46 @@ func (c *LicenseServerClient) ExchangeLegacyLicense(ctx context.Context, req Exc
 	return c.postActivationRequest(ctx, "/v1/licenses/exchange", "exchange", req)
 }
 
+// RequestCompanionTrial requests a verification code email for a 14-day no-card Cloud Companion trial.
+func (c *LicenseServerClient) RequestCompanionTrial(ctx context.Context, req CompanionTrialRequest) (*CompanionTrialRequestResponse, error) {
+	if err := c.ready(); err != nil {
+		return nil, err
+	}
+
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("marshal companion trial request: %w", err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/trials/companion/request", bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("create companion trial request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Idempotency-Key", generateIdempotencyKey())
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, transportError("companion_trial_request", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusCreated {
+		return nil, c.parseError(resp)
+	}
+
+	var result CompanionTrialRequestResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode companion trial response: %w", err)
+	}
+	return &result, nil
+}
+
+// ConfirmCompanionTrial verifies the emailed code and activates a 14-day no-card Cloud Companion trial.
+func (c *LicenseServerClient) ConfirmCompanionTrial(ctx context.Context, req CompanionTrialConfirmRequest) (*ActivateInstallationResponse, error) {
+	return c.postActivationRequest(ctx, "/v1/trials/companion/confirm", "companion_trial_confirm", req)
+}
+
 // RefreshGrant calls the license server to refresh a relay grant.
 // The installationToken is sent as a Bearer token in the Authorization header.
 func (c *LicenseServerClient) RefreshGrant(ctx context.Context, installationID, installationToken string, req RefreshGrantRequest) (*RefreshGrantResponse, error) {

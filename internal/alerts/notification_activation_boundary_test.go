@@ -6,6 +6,7 @@ import (
 )
 
 func TestNotificationActivationDoesNotSuppressDetectionOrActiveReadModel(t *testing.T) {
+	t.Parallel()
 	for _, activationState := range []ActivationState{
 		ActivationPending,
 		ActivationSnoozed,

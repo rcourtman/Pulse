@@ -3,7 +3,7 @@ import {
   getSelfHostedFeaturesForRole,
 } from './selfHostedFeatureCatalog.generated';
 
-export type SelfHostedTierKey = 'community' | 'relay' | 'pro' | 'business';
+type SelfHostedTierKey = 'community' | 'companion' | 'relay' | 'pro' | 'business';
 
 export interface SelfHostedPlanDefinition {
   tier: SelfHostedTierKey;
@@ -22,33 +22,37 @@ export interface SelfHostedPlanDefinition {
   comparisonGroups?: readonly SelfHostedPlanComparisonGroup[];
 }
 
-export interface SelfHostedPlanComparisonGroup {
+interface SelfHostedPlanComparisonGroup {
   title: string;
   items: readonly string[];
 }
 
+// Order and wording follow the public Pro card served by the license server
+// (pulse-pro license-server/public_pricing.go), so the app and the site make
+// one pitch: what Patrol does first, then what a larger setup and a team add.
 const PRO_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
+  {
+    title: 'Patrol acts on what it finds',
+    items: [
+      'Investigates each finding and explains the root cause',
+      'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+      'Uses your own LLM key or a local model',
+    ],
+  },
+  {
+    title: 'For larger setups',
+    items: [
+      'One place to configure every agent',
+      'Scheduled PDF and CSV reports',
+      'Commercial support, typically within two business days',
+    ],
+  },
   {
     title: 'For your team',
     items: [
       '3 named team seats',
       'Roles and permissions (RBAC)',
-      'Signed audit logging and SIEM webhooks',
-    ],
-  },
-  {
-    title: 'For larger estates',
-    items: [
-      'Scheduled PDF and CSV reports',
-      'Agent profiles for multi-host configuration',
-      'Commercial support, typically within two business days',
-    ],
-  },
-  {
-    title: 'Patrol',
-    items: [
-      'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-      'Patrol fixes issues and verifies the result',
+      'Signed audit log, with SIEM forwarding',
     ],
   },
 ];
@@ -76,7 +80,7 @@ const BUSINESS_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
   },
 ];
 
-export interface SelfHostedFeatureRow {
+interface SelfHostedFeatureRow {
   key: string;
   name: string;
   community: boolean | string;
@@ -84,13 +88,13 @@ export interface SelfHostedFeatureRow {
   pro: boolean | string;
 }
 
-export interface SelfHostedLinkCTA {
+interface SelfHostedLinkCTA {
   preface: string;
   label: string;
   href: string;
 }
 
-export interface SelfHostedCommercialPresentation {
+interface SelfHostedCommercialPresentation {
   pageTitle: string;
   pageDescription: string;
   currentPlanLabel: string;
@@ -102,18 +106,25 @@ export interface SelfHostedCommercialPresentation {
   footerLinks: readonly SelfHostedLinkCTA[];
 }
 
+const catalogTierForSelfHostedTier = (tier: SelfHostedTierKey): 'community' | 'relay' | 'pro' => {
+  if (tier === 'business') return 'pro';
+  if (tier === 'companion') return 'community';
+  return tier;
+};
+
 const getTierEntitlementHighlights = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'primary_pillar').map(
+  getSelfHostedFeaturesForRole(catalogTierForSelfHostedTier(tier), 'primary_pillar').map(
     (entry) => entry.comparisonName,
   );
 
 const getTierIncludedExtras = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'included_extra').map(
+  getSelfHostedFeaturesForRole(catalogTierForSelfHostedTier(tier), 'included_extra').map(
     (entry) => entry.displayName,
   );
 
 const SELF_HOSTED_PLAN_DEFAULT_ENTITLEMENT_LABELS: Record<SelfHostedTierKey, string> = {
   community: 'Community',
+  companion: 'Cloud Companion',
   relay: 'Relay',
   pro: 'Pulse Pro',
   business: 'Pulse Business',
@@ -126,6 +137,8 @@ export function getSelfHostedPlanEntitlementSummary(
   switch (tier) {
     case 'community':
       return `${planLabel} is active on this instance. It includes self-hosted monitoring, 90-day metric history, watch-only Patrol, update alerts, and SSO.`;
+    case 'companion':
+      return `${planLabel} is active on this instance. It includes off-site outage watchdog alerts and zero-config HTTPS browser remote access alongside all Community monitoring features.`;
     case 'relay':
       return `${planLabel} is active on this instance. It includes Pulse Mobile pairing and push notifications until 31 March 2027.`;
     case 'pro':
@@ -192,11 +205,12 @@ export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] =
     entitlementSummary: getSelfHostedPlanEntitlementSummary('pro'),
     entitlementHighlights: getTierEntitlementHighlights('pro'),
     includedExtras: getTierIncludedExtras('pro'),
-    // Pro is sold as the plan for teams and larger estates: organisation
-    // features lead, Patrol autonomy follows.
+    // Pro is sold as the plan for larger setups and small teams. Patrol's
+    // paid side leads because paying installs use it at least as much as the
+    // team features (2026-12-06), which reverses the 2026-10-21 order.
     comparisonSummary:
-      'For small teams and larger estates: team access with audit logging, reporting, checks from outside your network, and support, plus Patrol fixes.',
-    comparisonTagline: 'For small teams and larger estates',
+      'For larger setups and small teams: Patrol investigates and fixes what it finds, with agent configuration in one place, reporting, team access with audit logging, and support.',
+    comparisonTagline: 'For larger setups and small teams',
     comparisonGroups: PRO_COMPARISON_GROUPS,
     highlights: PRO_COMPARISON_GROUPS.flatMap((group) => group.items),
   },
@@ -215,6 +229,27 @@ export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] =
     comparisonGroups: BUSINESS_COMPARISON_GROUPS,
     highlights: BUSINESS_COMPARISON_GROUPS.flatMap((group) => group.items),
   },
+  {
+    tier: 'companion',
+    name: 'Cloud Companion',
+    price: '$5/month',
+    subline: 'or $49/year',
+    billingExtrasSummary: 'Off-site outage watchdog and HTTPS remote access',
+    entitlementSummary: getSelfHostedPlanEntitlementSummary('companion'),
+    entitlementHighlights: [
+      'Off-site outage watchdog alerts',
+      'Zero-config HTTPS browser remote access',
+    ],
+    includedExtras: [],
+    comparisonSummary:
+      'Off-site outage alerts when your server or home internet goes dark, plus zero-config HTTPS browser access on the standard Community build.',
+    comparisonTagline: 'Off-site watchdog and remote access',
+    highlights: [
+      'Off-site dead-man outage alerts (Discord, Slack, ntfy, webhook)',
+      'Zero-config HTTPS browser remote access without port forwarding',
+      'Runs on the standard Community build with no reinstall',
+    ],
+  },
 ] as const;
 
 export const SELF_HOSTED_PLAN_BY_TIER: Record<SelfHostedTierKey, SelfHostedPlanDefinition> = {
@@ -222,6 +257,7 @@ export const SELF_HOSTED_PLAN_BY_TIER: Record<SelfHostedTierKey, SelfHostedPlanD
   relay: SELF_HOSTED_PLAN_DEFINITIONS[1],
   pro: SELF_HOSTED_PLAN_DEFINITIONS[2],
   business: SELF_HOSTED_PLAN_DEFINITIONS[3],
+  companion: SELF_HOSTED_PLAN_DEFINITIONS[4],
 };
 
 export function getSelfHostedPlanDefinitionForBillingTier(
@@ -231,6 +267,11 @@ export function getSelfHostedPlanDefinitionForBillingTier(
     case 'community':
     case 'free':
       return SELF_HOSTED_PLAN_BY_TIER.community;
+    case 'companion':
+    case 'companion_trial':
+    case 'companion_monthly':
+    case 'companion_annual':
+      return SELF_HOSTED_PLAN_BY_TIER.companion;
     case 'relay':
       return SELF_HOSTED_PLAN_BY_TIER.relay;
     case 'pro':

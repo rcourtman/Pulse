@@ -1,7 +1,6 @@
 import type { Temperature } from '@/types/api';
 
-export type TemperatureTransport =
-  'disabled' | 'socket-proxy' | 'https-proxy' | 'ssh' | 'ssh-blocked';
+type TemperatureTransport = 'disabled' | 'socket-proxy' | 'https-proxy' | 'ssh' | 'ssh-blocked';
 
 // Node configuration types
 
@@ -83,7 +82,7 @@ export interface PVENodeConfig {
   clusterNodeDisplayNameOverrides?: ClusterNodeDisplayNameOverridePayload[];
 }
 
-export interface PBSNodeConfig {
+interface PBSNodeConfig {
   id: string;
   name: string;
   host: string;
@@ -97,6 +96,7 @@ export interface PBSNodeConfig {
   fingerprint?: string;
   verifySSL: boolean;
   temperatureMonitoringEnabled?: boolean | null;
+  monitorBackups?: boolean;
   monitorDatastores: boolean;
   monitorSyncJobs: boolean;
   monitorVerifyJobs: boolean;
@@ -105,7 +105,7 @@ export interface PBSNodeConfig {
   excludeDatastores: string[];
 }
 
-export interface PMGNodeConfig {
+interface PMGNodeConfig {
   id: string;
   name: string;
   host: string;

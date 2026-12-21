@@ -20,6 +20,7 @@ import (
 )
 
 func TestWindowsSignedUpdateTransportUsesActualUpdaterRoute(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		name := "canonical"
 		if legacy {
@@ -68,6 +69,7 @@ func TestWindowsSignedUpdateTransportUsesActualUpdaterRoute(t *testing.T) {
 }
 
 func TestWindowsSignedUpdatePowerShellExitContract(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows PowerShell 5.1 exit semantics require Windows")
 	}
@@ -92,6 +94,7 @@ func TestWindowsSignedUpdatePowerShellExitContract(t *testing.T) {
 }
 
 func TestWindowsSignedUpdateRequiresActualConsumerResult(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, refusal string
 		report        host.AgentInfo
@@ -116,6 +119,7 @@ func TestWindowsSignedUpdateRequiresActualConsumerResult(t *testing.T) {
 }
 
 func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -123,13 +127,14 @@ func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
 	var workflow struct {
 		On   map[string]struct{ Paths []string }
 		Jobs map[string]struct {
-			Runner string `yaml:"runs-on"`
-			Needs  string
-			Steps  []struct {
-				Name, Run string
-				Continue  bool `yaml:"continue-on-error"`
-				Env       map[string]string
-				With      map[string]string
+			Runner  string `yaml:"runs-on"`
+			Needs   string
+			Outputs map[string]string
+			Steps   []struct {
+				ID, Name, Run, Uses, If string
+				Continue                bool `yaml:"continue-on-error"`
+				Env                     map[string]string
+				With                    map[string]string
 			}
 		}
 	}
@@ -163,13 +168,39 @@ func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
 	if !foundProducer || !foundConsumer {
 		t.Fatal("missing required exact-source producer or native terminal acceptance")
 	}
-	for _, job := range []string{"windows-update-producer", "windows-signed-autoupdate"} {
-		found := false
-		for _, step := range workflow.Jobs[job].Steps {
-			found = found || step.With["name"] == "windows-update-packet-${{ github.run_id }}-${{ github.run_attempt }}"
+	const selectedID = "${{ needs.windows-update-producer.outputs.packet-artifact-id }}"
+	if producer.Outputs["packet-artifact-id"] != "${{ steps.upload-packet.outputs.artifact-id }}" {
+		t.Fatal("consumer cannot reuse the actual producer output on a failed-job retry")
+	}
+	var uploadPath, downloadPath string
+	for _, step := range producer.Steps {
+		if step.ID != "upload-packet" {
+			continue
 		}
-		if !found {
-			t.Fatal("production responses can come from another run/attempt")
+		if !strings.HasPrefix(step.Uses, "actions/upload-artifact@") ||
+			step.With["name"] != "windows-update-packet-${{ github.run_id }}-${{ github.run_attempt }}" ||
+			step.With["if-no-files-found"] != "error" || step.Continue {
+			t.Fatal("packet upload must bind the actual producer attempt and fail on absence")
 		}
+		uploadPath = step.With["path"]
+	}
+	requireID := false
+	for _, step := range consumer.Steps {
+		if step.Env["PACKET_ARTIFACT_ID"] == selectedID && step.If == "" && !step.Continue &&
+			strings.Contains(step.Run, `$env:PACKET_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z'`) &&
+			strings.Contains(step.Run, "throw 'Missing or invalid Windows update packet artifact ID from producer.'") {
+			requireID = true
+		}
+		if !strings.HasPrefix(step.Uses, "actions/download-artifact@") {
+			continue
+		}
+		if !requireID || step.If != "" || step.Continue || step.With["artifact-ids"] != selectedID ||
+			step.With["merge-multiple"] != "true" || len(step.With) != 3 {
+			t.Fatal("expect one admitted producer artifact ID with no name, pattern or alternate run fallback")
+		}
+		downloadPath = step.With["path"]
+	}
+	if uploadPath != "${{ runner.temp }}/windows-update-packet" || downloadPath != uploadPath {
+		t.Fatal("missing exact packet transport between producer and consumer")
 	}
 }

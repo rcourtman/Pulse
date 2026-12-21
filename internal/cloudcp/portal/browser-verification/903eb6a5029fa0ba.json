@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "parent": "df29d99212d3cefddd50bef848ec208ad081ca3f",
+  "content_fingerprint": "903eb6a5029fa0ba",
+  "verified_blobs": {
+    "internal/cloudcp/portal/dist/build_manifest.json": "cfb712fb7eebc769a983b24df6a980a750c31969",
+    "internal/cloudcp/portal/dist/portal_app.css": "6e7f58b203317dd0fd9aab1bb4edad512e93209d",
+    "internal/cloudcp/portal/dist/portal_app.js": "26f76c7506ef0ab014dbe42c4fc338122d1f649f",
+    "internal/cloudcp/portal/frontend/src/account_view.test.ts": "0066bb4e1006bfe20b1d34d9116d55019513ca4c",
+    "internal/cloudcp/portal/frontend/src/account_view.ts": "0e1283081addc7cb9e01c1db8246c1d5331f14c7",
+    "internal/cloudcp/portal/frontend/src/shell_view.test.ts": "d15c0bdebd6a3a57f48ae5b8f049b38a4464c3b1",
+    "internal/cloudcp/portal/frontend/src/shell_view.ts": "0ccaf1f02d1db86ce1dd12dd380428b6d4f543d3",
+    "internal/cloudcp/portal/frontend/src/styles.css": "7d6ea09c40566275bf48c715accdf70981490f5d",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.test.ts": "11b1fba7f15bbf69d0a81ce94f28f84ae7080740",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.ts": "784d18bae1458f2f7a2bfd166e1bed462b0598f2"
+  },
+  "verified_at": "2026-12-13T11:51:44.608118+00:00",
+  "surface": "Embedded Pulse Account /portal Clients overview and Client onboarding panel: stale health checks, last agent recency, readable alert ages, and mobile status labels",
+  "command": "pulse-worker-browser /var/lib/pulse-maintainer/worker-outputs/web-product-j4f6sxwq/capture_portal_health.cjs internal/cloudcp/portal .tmp-browser-proof/captures portal-after",
+  "runtime": {
+    "playwright": "pulse-worker-browser",
+    "chromium": "headless"
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "checks": 14,
+  "result": "passed",
+  "fixture": "Real portal.html template, rebuilt portal_app.js/portal_app.css, fixed clock 2026-12-13T12:00:00Z, reserved example.com identities covering fresh healthy, 18m stale healthy, unhealthy, checking/onboarding, and suspended client workspaces.",
+  "comparisons": "Baseline af97082020 rendered 18m-stale Meridian Dental as green Healthy/Ready (3 ready, 4 to review), hid last_agent_seen_at everywhere, formatted 18h alert age as 1080 min ago, and showed unlabeled stacked pills (including standalone -) on 390px phones. Final source renders amber Stale \u00b7 18m and Review (2 ready, 5 to review), shows Last agent 22m ago and panel ages (Stale \u00b7 18m ago / 3 agents \u00b7 22m ago), formats alert age as 18h ago, preserves healthy/unhealthy/checking/suspended controls, and renders Setup/Alerts/Health labels on 390px phones with 0 console/page errors and 0px horizontal overflow.",
+  "captures": {
+    "count": 14,
+    "pairs": 7,
+    "states": [
+      "clients-overview-desktop-light",
+      "clients-overview-desktop-dark",
+      "client-onboarding-drawer-desktop-light",
+      "client-onboarding-drawer-desktop-dark",
+      "clients-overview-phone-light",
+      "clients-overview-phone-dark",
+      "client-onboarding-drawer-phone-light"
+    ],
+    "location": "Worker output captures/ (portal-before-*.png and portal-after-*.png); all 14 images visually inspected via read_file."
+  },
+  "limits": "Portal presentation and embedded bundle verification only; full Go test suite runs in publisher PR CI. Main frontend-modern guard skips internal/cloudcp/portal; this receipt independently binds its own parent and final blob hashes."
+}

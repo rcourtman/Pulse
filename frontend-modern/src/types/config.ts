@@ -1,24 +1,4 @@
 /**
- * Configuration Type Definitions
- *
- * This file defines the types for Pulse's configuration structure.
- * Configuration is split into three files:
- *
- * 1. .env - Authentication credentials (AuthConfig)
- * 2. system.json - Application settings (SystemConfig)
- * 3. nodes.enc - Encrypted node credentials (NodesConfig)
- */
-
-/**
- * Authentication configuration from .env file
- * These are environment variables for authentication ONLY
- */
-export interface AuthConfig {
-  PULSE_AUTH_USER: string; // Admin username
-  PULSE_AUTH_PASS: string; // Bcrypt hashed password
-}
-
-/**
  * System settings from system.json file
  * These are application behavior settings
  */
@@ -30,7 +10,7 @@ export interface ReportBrandSettings {
   logoFormat?: 'png' | 'jpg' | 'jpeg' | 'gif' | '';
 }
 
-export type AutoUpdateUnsupportedReason =
+type AutoUpdateUnsupportedReason =
   | 'env_disabled'
   | 'source_build'
   | 'docker'
@@ -42,9 +22,9 @@ export type AutoUpdateUnsupportedReason =
   | 'timer_disabled'
   | 'helper_missing';
 
-export type AutoUpdatePreviewUnsupportedReason = 'helper_outdated';
+type AutoUpdatePreviewUnsupportedReason = 'helper_outdated';
 
-export type AutoUpdateMechanism = 'systemd_timer' | 'in_app';
+type AutoUpdateMechanism = 'systemd_timer' | 'in_app';
 
 export interface AutoUpdateCapability {
   supported: boolean;
@@ -86,40 +66,6 @@ export interface SystemConfig {
 }
 
 /**
- * Node instance configuration (stored encrypted in nodes.enc)
- */
-export interface NodeInstance {
-  name: string;
-  url: string;
-  username: string;
-  password?: string; // Encrypted at rest
-  token?: string; // Optional API token
-  fingerprint?: string; // TLS certificate fingerprint
-}
-
-/**
- * PVE-specific node configuration
- */
-export interface PVENodeConfig extends NodeInstance {
-  realm?: string; // Authentication realm (pam, pve, etc.)
-}
-
-/**
- * PBS-specific node configuration
- */
-export interface PBSNodeConfig extends NodeInstance {
-  datastore?: string; // Default datastore
-}
-
-/**
- * Nodes configuration from nodes.enc file
- */
-export interface NodesConfig {
-  pveInstances: PVENodeConfig[];
-  pbsInstances: PBSNodeConfig[];
-}
-
-/**
  * API response for security status
  */
 export interface SecurityStatusSettingsCapabilities {
@@ -141,6 +87,16 @@ export interface SecurityStatusSettingsCapabilities {
    * Investigate is only offered to sessions the run route accepts.
    */
   patrolRun: boolean;
+  discoveryRead?: boolean;
+  actionApprove?: boolean;
+  /**
+   * Mirrors requireAlertPolicyManager + monitoring:write on alert policy
+   * mutations (PUT /api/alerts/config, PUT /api/alerts/deadman/config,
+   * PUT /api/alerts/intent-policies, POST /api/alerts/activate, and
+   * DELETE /api/alerts/history), so RBAC alert operators can edit thresholds
+   * and schedule without notification-destination authority.
+   */
+  alertPolicyWrite?: boolean;
   apiAccessRead: boolean;
   apiAccessWrite: boolean;
   authenticationRead: boolean;

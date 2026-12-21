@@ -6,14 +6,16 @@ Pulse's audit log records security-relevant events with tamper-evident signature
 
 An active licence alone does not enable the audit UI/API on the public
 Community runtime (`audit_logging` is blocked with `paid_runtime_required`).
-If the panel says **Pulse Pro runtime required**, open **Settings → System →
-Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab)
-to switch in place on eligible systemd or Proxmox VE LXC installs (**Switch
-this install to Pulse Pro**) or get digest-pinned image commands on Docker
-(**Switch this container to Pulse Pro**), or follow **Download Pulse Pro** to
-the private runtime for your deployment (see
-[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
-Do not buy a second licence or reset the data directory to clear this gate.
+If the panel says **Pulse Pro runtime required**, use its **Switch to Pulse
+Pro** button to open **Settings → System → Plans & Billing**
+(`/settings/pulse-intelligence/billing/plan`, **Plan** tab), where you can
+switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this
+install to Pulse Pro**), get digest-pinned image commands on Docker (**Switch
+this container to Pulse Pro**), or follow **Download Pulse Pro**
+(`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
+switch (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+Your data and settings stay as they are. Do not buy a second licence or reset
+the data directory to clear this gate.
 
 For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API Reference](API.md#-audit-log-pro).
 
@@ -336,6 +338,17 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Because `/api/audit*` and `/api/admin/webhooks/audit` require instance-administrator authority, non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
+
+### Audit Webhook Destination Rules
+
+SIEM forwarding configured under **Settings → Security → Audit Webhooks** (`/settings/security-webhooks`, `/api/admin/webhooks/audit`) accepts `http` and `https` targets and validates every destination both at save time and before delivery:
+
+- **Refused addresses and hostnames:** `localhost` (`127.0.0.1`, `::1`), private networks (`RFC 1918` and `fc00::/7`), link-local (`169.254.0.0/16`, `fe80::/10`), multicast, unspecified (`0.0.0.0/8`), and internal hostnames containing `metadata.google`, `metadata.azure`, `169.254.169.254`, `internal`, `.local`, or `.localhost`.
+- **Cloud metadata and credential endpoints:** Every cloud metadata and platform-credential address is always refused at both save time and delivery time, including `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog` (in any case or trailing-dot form), and NAT64/6to4/Teredo/ISATAP IPv6 transition addresses embedding a blocked IPv4 destination.
+- **Overlay receivers:** Audit webhooks do not apply Pulse Cloud's tenant-only special-use block (`TreatSpecialUseAsPrivate`), so a non-metadata receiver in `100.64.0.0/10` (such as a Tailscale endpoint) remains deliverable.
+- **Separate from notification webhook allowlists:** **Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks** applies only to alert notification webhooks and does not relax this audit webhook restriction. Neither path permits cloud metadata or credential endpoints ahead of any operator allowlist.
+
+See [Webhooks](WEBHOOKS.md) for queue size, retry backoff, and signature-verification semantics.
 
 ---
 

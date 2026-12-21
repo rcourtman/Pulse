@@ -629,6 +629,71 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_low_memory_stall_help_names_the_warning_the_update_window_shows(self):
+        # The update window links here once a step stops changing (#5912).
+        # Whoever follows that link must recognise the same warning, step and
+        # delay in the Help, so a renamed warning or a new delay fails here.
+        heading = "In-app update stalls during extraction on a low-memory LXC or small host"
+        text = " ".join(section("AUTO_UPDATE", heading, "###").split())
+        frontend = ROOT / "frontend-modern/src/components"
+        modal = (frontend / "UpdateProgressModal.tsx").read_text(encoding="utf-8")
+        readiness = (frontend / "updateReadinessModel.ts").read_text(encoding="utf-8")
+        links = (ROOT / "frontend-modern/src/utils/docsLinks.ts").read_text(encoding="utf-8")
+
+        for marker in (
+            'title="No progress reported for a while"',
+            "Last step: {stepLabel(status()!.message)}",
+            "Reloading",
+            "this page does not stop it",
+            "href={LOW_MEMORY_UPDATE_DOC_URL}",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, modal)
+        self.assertIn(
+            "export const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}"
+            "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;",
+            links,
+        )
+        self.assertIn("export const UPDATE_PROGRESS_STALL_TIMEOUT_MS = 120_000;", readiness)
+
+        for phrase in (
+            "**No progress reported for a while**",
+            "**Last step: Extracting update**",
+            "no new step has been reported for two minutes",
+            "cannot tell a slow extraction from a stuck one",
+            "reloading the page does not stop the update",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_update_confirmation_points_low_memory_hosts_at_the_same_help(self):
+        # The confirmation window names the stall before an in-app update
+        # starts. Its memory size and the reason must match the Help it links.
+        heading = "In-app update stalls during extraction on a low-memory LXC or small host"
+        text = " ".join(section("AUTO_UPDATE", heading, "###").split())
+        confirmation = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateConfirmationModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+
+        for marker in (
+            "href={LOW_MEMORY_UPDATE_DOC_URL}",
+            "Pulse keeps running while it is extracted",
+            "about 1&nbsp;GiB of memory",
+            "which stop Pulse first",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, confirmation)
+
+        for phrase in (
+            "1 GiB RAM",
+            "extracts the release archive while the Pulse server is still running",
+            "sudo systemctl stop pulse",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
     def test_upgrade_v6_links_low_memory_lxc_extraction_stall_recovery(self):
         anchor = "AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
         shipped_upgrade = (ROOT / "frontend-modern/public/docs/UPGRADE_v6.md").read_text(encoding="utf-8")
@@ -642,6 +707,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         lxc = " ".join(section("UPGRADE_v6", "systemd and Proxmox LXC installs", "###").split())
         for phrase in (
             "memory-constrained Proxmox LXC",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
             "`tmpfs`",
             "sudo systemctl stop pulse",
             f"]({anchor})",
@@ -651,6 +718,11 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
 
         failed = " ".join(section("UPGRADE_v6", "Failed or interrupted upgrade", "###").split())
         for phrase in (
+            "**No progress reported for a while**",
+            "two minutes",
+            "last reported step, percentage, and local time",
+            "**Reload to check**",
+            "reloading the page does not stop the update",
             "Checksum verification passed",
             "`In progress`",
             "does not prove an updater is still running",
@@ -674,15 +746,329 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         lxc = " ".join(section("DEPLOYMENT_MODELS", "systemd and Proxmox LXC", "###").split())
         for phrase in (
             "memory-constrained Proxmox LXC",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
+            "**No progress reported for a while**",
+            "two minutes",
+            "**Reload to check**",
             "df -hT / /tmp /var/lib/pulse",
             "`tmpfs`",
             "`In progress`",
+            "does not prove an updater is still running",
+            "once Pulse starts again",
+            "`Failed`",
+            "stopped before it finished",
             "systemctl is-active pulse",
             "sudo systemctl stop pulse",
             f"]({anchor})",
         ):
             with self.subTest(section="deployment_models_lxc", phrase=phrase):
                 self.assertIn(phrase, lxc)
+
+    def test_auto_update_overview_matches_confirmation_and_progress_stall_ui(self):
+        anchor = "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
+        available = " ".join(section("AUTO_UPDATE", "When an Update is Available", "###").split())
+        progress = " ".join(section("AUTO_UPDATE", "Progress Tracking", "###").split())
+        confirmation = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateConfirmationModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        modal = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateProgressModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+
+        self.assertIn("props.plan.canAutoUpdate", confirmation)
+        self.assertIn("about 1&nbsp;GiB of memory", confirmation)
+        self.assertIn("Pulse keeps running while it is extracted", confirmation)
+        for phrase in (
+            "Low-memory host notice",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
+            f"[low-memory update steps]({anchor})",
+        ):
+            with self.subTest(section="available", phrase=phrase):
+                self.assertIn(phrase, available)
+
+        self.assertIn('title="No progress reported for a while"', modal)
+        self.assertIn("Reload to check", modal)
+        self.assertIn("Reloading", modal)
+        self.assertIn("does not stop it", modal)
+        self.assertIn("status()?.status === 'extracting'", modal)
+        for phrase in (
+            "**No progress reported for a while**",
+            "two minutes",
+            "last reported step, percentage, and local time",
+            "live elapsed age",
+            "**Reload to check**",
+            "reloading the page does not stop the update",
+            f"[low-memory update steps]({anchor})",
+        ):
+            with self.subTest(section="progress", phrase=phrase):
+                self.assertIn(phrase, progress)
+
+    def test_update_banner_recovery_pro_docker_copy_and_failure_footer_match_ui(self):
+        checks = " ".join(section("AUTO_UPDATE", "Upgrade checks", "###").split())
+        progress = " ".join(section("AUTO_UPDATE", "Progress Tracking", "###").split())
+        docker = " ".join(section("AUTO_UPDATE", "Docker", "###").split())
+        banner = (ROOT / "frontend-modern/src/components/UpdateBanner.tsx").read_text(encoding="utf-8")
+        modal = (ROOT / "frontend-modern/src/components/UpdateProgressModal.tsx").read_text(
+            encoding="utf-8"
+        )
+        store = (ROOT / "frontend-modern/src/stores/updates.ts").read_text(encoding="utf-8")
+
+        for marker in (
+            "Update check incomplete",
+            "Could not load update instructions or upgrade checks",
+            "retryPlanFetch",
+            "Pulse Pro update",
+            "dockerUpdate().composePullCommand",
+            "dockerUpdate().composeUpCommand",
+            "Open Private Release Access",
+        ):
+            with self.subTest(banner_marker=marker):
+                self.assertIn(marker, banner)
+        self.assertIn("normalizeDockerUpdate", store)
+
+        for phrase in (
+            "`GET /api/updates/plan`",
+            "**Update check incomplete**",
+            "**Retry**",
+            "**Could not load update instructions or upgrade checks**",
+        ):
+            with self.subTest(checks_phrase=phrase):
+                self.assertIn(phrase, checks)
+
+        for phrase in (
+            "**Pulse Pro update**",
+            "**Settings → System → Updates**",
+            "copyable digest-pinned pull and restart commands",
+            "preserved across page reloads",
+            "**Open Private Release Access →**",
+        ):
+            with self.subTest(docker_phrase=phrase):
+                self.assertIn(phrase, docker)
+
+        for marker in (
+            "<StalledRelativeAge timestamp={lastMovementAt()} />",
+            "Hide update progress. The update continues server-side.",
+            "View History",
+            "Reload Page",
+        ):
+            with self.subTest(modal_marker=marker):
+                self.assertIn(marker, modal)
+
+        for phrase in (
+            "live elapsed age",
+            "hides the progress window without stopping the server-side update",
+            "**Reload Page** (reloading checks which version is running rather than starting another update) and **Close** stay available",
+            "**View History** appears beside them when your session can open the system update settings",
+            "**Close**",
+        ):
+            with self.subTest(progress_phrase=phrase):
+                self.assertIn(phrase, progress)
+
+    def test_deployment_models_and_upgrade_v6_match_update_recovery_and_pro_state(self):
+        pro_updater = (ROOT / "internal/updates/pro_auto_update.go").read_text(encoding="utf-8")
+        self.assertIn('proAutoUpdateStateFileName = "pro-auto-update-state.json"', pro_updater)
+
+        deploy_config = " ".join(section("DEPLOYMENT_MODELS", "Where Configuration Lives", "##").split())
+        deploy_lxc = " ".join(section("DEPLOYMENT_MODELS", "systemd and Proxmox LXC", "###").split())
+        deploy_docker = " ".join(section("DEPLOYMENT_MODELS", "Docker", "###").split())
+        upgrade_doc = " ".join(guide("UPGRADE_v6").split())
+
+        self.assertIn("`pro-auto-update-state.json`", deploy_config)
+        for label, text in (("DEPLOYMENT_MODELS/lxc", deploy_lxc), ("UPGRADE_v6", upgrade_doc)):
+            for phrase in (
+                "`GET /api/updates/plan`",
+                "**Update check incomplete**",
+                "**Could not load update instructions or upgrade checks**",
+                "**Retry**",
+                "live elapsed age",
+                "without stopping the server-side update",
+                "**Reload Page** and **Close** stay available, with **View History** for administrators who can open update settings",
+                "(AUTO_UPDATE.md#progress-tracking)",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        for label, text in (("DEPLOYMENT_MODELS/docker", deploy_docker), ("UPGRADE_v6", upgrade_doc)):
+            for phrase in (
+                "`container-data-persistence`",
+                "**Pulse Pro update**",
+                "**Settings → System → Updates**",
+                "copyable digest-pinned pull and restart commands",
+                "preserved across page reloads",
+                "**Open Private Release Access →**",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        for name in ("DEPLOYMENT_MODELS.md", "UPGRADE_v6.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (ROOT / "docs" / name).read_text(encoding="utf-8"),
+                    (ROOT / "frontend-modern/public/docs" / name).read_text(encoding="utf-8"),
+                )
+
+    def test_pro_docker_switch_env_persistence_and_preview_channel_match_source(self):
+        plan_section = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        updates_model = (
+            ROOT / "frontend-modern/src/components/Settings/updatesSettingsModel.ts"
+        ).read_text(encoding="utf-8")
+        pro_switch = (
+            ROOT / "internal/updates/pro_runtime_switch.go"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("title: 'Sign in to the Pulse Pro registry'", plan_section),
+            ("title: 'Save the Pulse Pro image in .env'", plan_section),
+            ("title: 'Save the new image in .env'", updates_model),
+            ("`PULSE_IMAGE=${ref}`", updates_model),
+            ("func (m *Manager) resolveProRuntimeSwitchChannel(", pro_switch),
+            ('if currentInfo != nil && detectChannelFromVersion(currentInfo.Version) == "rc"', pro_switch),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        switch_section = " ".join(
+            section("AUTO_UPDATE", "Switching from Community to the Pulse Pro Runtime", "##").split()
+        )
+        docker_section = " ".join(section("AUTO_UPDATE", "Docker", "###").split())
+        for phrase in (
+            "sign in to the Pulse Pro registry first",
+            "save the pinned `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file",
+            "does not put the container back on the Community image",
+            "automatically checks and switches through the preview (`rc`) broker channel",
+            "even while **Update Channel** stays on its `stable` default",
+        ):
+            with self.subTest(switch_phrase=phrase):
+                self.assertIn(phrase, switch_section)
+        self.assertIn(
+            "saving the new `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file",
+            docker_section,
+        )
+        self.assertEqual(
+            (ROOT / "docs/AUTO_UPDATE.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
+        )
+
+    def test_post_upgrade_monitoring_checks_match_notifications_token_and_webhook_runtime(self):
+        resumed = " ".join(section("AUTO_UPDATE", "Check that monitoring resumed", "###").split())
+        self.assertNotIn("Alerts → Destinations", resumed)
+        for phrase in (
+            "**Alerts → Notifications** (`/alerts/notifications`)",
+            "`bound_by_token_ids` and `bound_by_token_names`",
+            "**Settings → Security → API Access**",
+            "UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked",
+            "cloud metadata and credential endpoint floor ahead of any private-CIDR allowlist",
+            "**Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, resumed)
+
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        self.assertIn("isCloudMetadataWebhookHost(host)", webhook_ssrf)
+        self.assertIn("Allowed Private IP Ranges for Webhooks", webhook_ssrf)
+        overview_tab = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("/alerts/notifications#notification-delivery-activity", overview_tab)
+
+    def test_update_history_inline_failure_causes_match_ui_and_drop_hover_instruction(self):
+        presentation = (
+            ROOT / "frontend-modern/src/components/Settings/updateHistoryPresentation.ts"
+        ).read_text(encoding="utf-8")
+        section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/UpdateHistorySection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Failure cause: ", section_tsx)
+
+        history_doc = " ".join(section("AUTO_UPDATE", "Update History", "##").split())
+        for label in (
+            "Interrupted",
+            "Disk space",
+            "Download",
+            "Signature check",
+            "Checksum check",
+            "Extraction",
+            "Pre-install check",
+            "Backup",
+            "Install",
+            "Staging",
+            "Restart",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(f"'{label}'", presentation)
+                self.assertIn(f"`{label}`", history_doc)
+        self.assertIn("inline directly beneath the entry row (without requiring hover)", history_doc)
+
+        stall_doc = " ".join(
+            section(
+                "AUTO_UPDATE",
+                "In-app update stalls during extraction on a low-memory LXC or small host",
+                "###",
+            ).split()
+        )
+        self.assertNotIn("Hover the status", stall_doc)
+        self.assertIn("shows an `Interrupted` badge inline beneath the row", stall_doc)
+        self.assertIn(
+            "*Pulse stopped before this update finished, so no result was recorded.*",
+            stall_doc,
+        )
+        self.assertEqual(
+            (ROOT / "docs/AUTO_UPDATE.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
+        )
+
+    def test_troubleshooting_agent_fleet_update_and_identity_routing(self):
+        workflow = " ".join(section("TROUBLESHOOTING", "Choose the affected workflow", "##").split())
+        self.assertIn("](#agent-fleet-update-or-identity-issue)", workflow)
+        self.assertIn("**Agent Doctor**", workflow)
+
+        fleet = " ".join(section("TROUBLESHOOTING", "Agent fleet update or identity issue", "####").split())
+        for phrase in (
+            "GET /api/agents/diagnostics",
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "**Settings → Security → API Access**",
+            "noexec",
+            "**Settings → System → Updates → Update History**",
+            "`Interrupted`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, fleet)
+
+        for name, anchor, heading in (
+            ("UNIFIED_AGENT", "agent-not-updating", "### Agent Not Updating"),
+            (
+                "UNIFIED_AGENT",
+                "commands-enabled-but-remote-control-blocked",
+                "### Commands enabled but remote control blocked",
+            ),
+            (
+                "TRUENAS",
+                "agent-install-stops-at-the-url-check-on-scale",
+                "### Agent install stops at the URL check on SCALE",
+            ),
+            ("API", "auto-register-public", "### Auto-Register (Public)"),
+            ("AUTO_UPDATE", "update-history", "## Update History"),
+        ):
+            with self.subTest(guide=name, anchor=anchor):
+                self.assertIn(f"]({name}.md#{anchor})", fleet)
+                shipped = (ROOT / "frontend-modern/public/docs" / f"{name}.md").read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn(f"\n{heading}\n", shipped)
+
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
 
 
 if __name__ == "__main__":

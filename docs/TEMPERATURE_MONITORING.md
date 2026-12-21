@@ -34,6 +34,7 @@ Notes:
 - Check the active agent's version, last report and the affected host's reading
   before changing its setup. A current server does not upgrade every agent.
 - When a Proxmox host has recent usable agent temperature data, Pulse treats the agent as the source of truth and does not also try SSH temperature collection for that host. SMART-only agent reports on hosts without a CPU sensor chip also count as usable agent temperature data.
+- When an NVMe drive reports a 128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the agent keeps the drive's SMART temperature, health, wear, and remaining readings instead of dropping the record. Disk Details shows any capped counter as **At or above reporting limit**, and capped media errors still raise `Media errors detected (count at or above reporting limit)`. See [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health).
 - Agent temperatures are stamped with the agent's own report time, not the merged Proxmox poll time, and stay valid only while the agent remains inside its reporting lease (6x the agent reporting interval, clamped between 60 seconds and 10 minutes). If the agent stops reporting, Pulse stops carrying its last sensor reading past that lease so stale temperatures do not keep feeding live views, alerts, or History, and falls back to an active sibling cluster sensor reading or configured SSH fallback when available.
 - Pulse matches a Proxmox node to its linked Agent ID first and falls back to an unlinked hostname match only when unambiguous across all Proxmox connections. It never borrows sensors from a same-named node on another connection, a linked guest agent, or an agent manually split from that node.
 
@@ -42,10 +43,19 @@ Notes:
 On a Linux Proxmox VE cluster host running with `--enable-proxmox`, the unified
 agent also discovers online sibling cluster nodes with
 `pvesh get /cluster/status --output-format json` and runs `sensors -j` on each
-online peer over Proxmox's inter-node root SSH key (`/root/.ssh/id_ed25519` or
-`/root/.ssh/id_rsa`). That collection runs in parallel with an 8-second per-peer
+online peer over Proxmox's inter-node root SSH keys. Each of
+`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists is offered, in that
+order, so a peer that trusts only the RSA key used by `pvecm` still accepts the
+connection. That collection runs in parallel with an 8-second per-peer
 timeout and a 15-second total budget, using `BatchMode=yes`, `ConnectTimeout=5`,
 `StrictHostKeyChecking=no`, and `UserKnownHostsFile=/dev/null`.
+
+When a peer read fails, the agent log records a warning naming the peer, its
+address, the keys offered, and the reason (`authentication refused`,
+`timed out`, or `connection failed`). Repeated failures for the same peer and
+reason are logged at debug level for the next hour, and the first successful
+read afterwards is logged once as recovered. Output returned by the peer is not
+written to the log.
 
 To keep temperature collection strictly local to each host and stop inter-node
 SSH peer reads, pass `--disable-cluster-peer-sensors` or set
@@ -70,9 +80,23 @@ only rather than the peer's full native sensor inventory.
 The overview's CPU temperature is not the full agent sensor list. On
 **Machines**, open the affected machine, expand **Details**, then **Machine →
 Show details**, and look for **Thermals**. For a merged Proxmox entry, the
-inner section is labelled **Host → Show host** instead. This card can show
-other temperatures and current fan RPM already present in the agent report;
-no SSH setup, driver change or additional permission is needed to open it.
+inner section is labelled **Host → Show host** instead. For a linked Proxmox
+Backup Server host, open **Proxmox → Backups → Backup Servers**, expand a
+datastore row (or the server row itself when it has no datastores), and choose
+**Show server** to view its **Thermals** and **Custom Metrics**. This card can
+show other temperatures and current fan RPM already present in the agent report.
+No SSH setup, driver change or additional permission is needed to open it.
+
+Starting in **v6.12.0**, when the Linux agent reports native hardware sensors
+(`sensors.native`), Pulse groups those temperature and fan readings by exact
+chip identifier instead of flattening them into a single list. On a Proxmox
+node, open the node drawer and expand **Details** to see the **Hardware
+sensors** section with one card per chip. On standalone machines and linked PBS
+hosts, the **Thermals** card renders the same chip-grouped cards (keeping
+duplicate chips separate, disambiguating duplicate channel labels with their
+channel name, and showing **Invalid**, **Unavailable**, or **(last known)**
+when a sensor reading is unusable or the agent stops reporting) while keeping
+GPU, thermal pressure, RAPL power, and SMART disk rows.
 
 With usable `sensors -j` output, the Linux agent also retains positive
 non-CPU temperatures below 150 °C and positive fan RPM. Labels combine the
@@ -90,12 +114,24 @@ to whichever drive was hotter. The same rule applies to DIMMs and fan
 controllers. It affects new readings only. It cannot tell you which chip
 produced an old reading stored under the shared key in an external chart.
 
-The card is a reading list, not a sensor picker. It does not offer friendly-name
-editing, fan min/max, a separate History series or an alert threshold for each
+To alert on individual Linux hardware sensors (such as DDR5 DIMM, VRM, battery,
+or motherboard temperatures), open **Alerts → Thresholds → Machines** and use
+the **Machine Sensors** section. It lists every usable temperature sensor a
+machine reports, plus any sensor with saved settings so a sensor that stops
+reporting or belongs to an offline machine stays editable and removable.
+**Machine Sensors** has no **Global Defaults** row and no **Alerts** toggle:
+unconfigured sensors start **Off** with no default limit, so seeing a reading
+in **Thermals** does not mean Pulse will alert on it until you set a limit on
+that sensor's row. Saving **Off** clears the threshold, saved overrides show as
+**Custom** with a revert action, and a row's delay action opens the alert
+intent editor for that sensor.
+
+The **Thermals** card itself is a reading list, not a sensor picker. It does
+not offer friendly-name editing, fan min/max, a separate History series per
 extra sensor, or selection of a different sensor for the CPU row. CPU
-temperature History and CPU alerts remain CPU readings; a battery temperature
-must not be treated as CPU temperature. Seeing a battery reading here does not
-mean Pulse will alert on it. If a needed reading is absent, use the
+temperature History and the main CPU temperature alert remain CPU readings. A
+battery or DIMM temperature is not treated as CPU temperature. If a needed
+reading is absent, use the
 [existing-reading guidance](#check-existing-linux-readings-safely), not another
 agent install or wider host access.
 
@@ -215,8 +251,8 @@ development override to repair a missing reading.
 Only for an already configured SSH fallback, use its existing restricted key
 and separately verified host-key trust from the Pulse server's account. Do not
 accept a new or changed host key merely to obtain a temperature. This Bash
-check requests the sensor wrapper once, with a fifteen-second overall bound
-and two-second forced-stop grace, and keeps output private:
+check requests the sensor wrapper once, with the same ten-second overall bound
+Pulse uses, a two-second forced-stop grace, and keeps output private:
 
 ```bash
 (
@@ -225,7 +261,7 @@ umask 077
 command -v timeout >/dev/null || { printf 'GNU timeout is required for this bounded check.\n'; exit 1; }
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/pulse-temperature-ssh.XXXXXX") || exit $?
 check_exit=0
-timeout --signal=TERM --kill-after=2s 15s \
+timeout --signal=TERM --kill-after=2s 10s \
   ssh -T -i /path/to/pulse-key -o BatchMode=yes -o IdentitiesOnly=yes \
     -o StrictHostKeyChecking=yes -o ConnectTimeout=5 -o ConnectionAttempts=1 \
     -o ServerAliveInterval=5 -o ServerAliveCountMax=1 \
@@ -247,9 +283,12 @@ the exit, relevant redacted error and affected sensor if help is needed.
 ### Troubleshooting
 
 - If temperatures are unavailable, use the [local reading check](#check-existing-linux-readings-safely) before considering setup changes. An empty reading is not a reason for automatic hardware detection.
+- If a physical disk has no temperature and its health shows **Standby**, the disk was asleep when the agent checked. The agent does not wake a sleeping disk, so the temperature and health verdict return the next time the disk is active. Nothing needs changing.
+- If a physical disk temperature looks muted or stops updating when its reporting agent, Proxmox poller, or TrueNAS source goes quiet or hits a collection error, Pulse retains the last-known reading rather than blanking it or raising a live **Running Hot** verdict. On explicit collection failures, the affected disk row shows **Poll failed** (`Poll failed · <age>` when the last reading age is known) instead of **Stale** or **Stale data** while keeping **Replace Now** or **Needs Attention** visible, and the expanded disk drawer leads with **Poll failed. Retained last-known disk readings.** alongside any reported poll error (or **Stale data. Retained last-known disk readings.** for quiet staleness). The drawer labels the retained value **Last known temperature** and defers temperature and SMART history charts as last-known values until live reporting recovers. Physical-disk staleness checks and `Poll failed · <age>` timestamps are anchored to live server wall time from non-cached HTTP `Date` headers and WebSocket `pong` heartbeats rather than your browser's local clock, so a skewed workstation clock does not falsely show healthy drives as stale or shift retained reading ages.
+- If a disk has no temperature and is not in standby, check that `smartctl` is installed and that the agent can run it. Some NAS systems keep `smartctl` outside the service's `PATH`. See [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health) for the requirements and the `PULSE_SMARTCTL_PATH` setting.
 - If the unified agent is already reporting temperatures for a Proxmox host, SSH collection is not required for that host.
 - Ensure the SSH key entry is present and restricted to `/usr/local/sbin/pulse-sensors`.
-- SSH temperature commands enforce a 15-second timeout, a 1 MiB output limit, and strict host-key checks against `~/.ssh/known_hosts_sensors`.
+- SSH temperature reads stop after 10 seconds, or sooner when the Proxmox poll's own time limit is nearer, and are skipped when that poll has already run out of time. A read that ends early leaves the last reading in place for a short while, so one slow read does not blank the temperature. SSH temperature commands also enforce a 1 MiB output limit and strict host-key checks against `~/.ssh/known_hosts_sensors`.
 - Repeated hard SSH failures (authentication failure, refusal, or unusable output) back off per host starting at 30 seconds up to 15 minutes. Transient timeouts hold at the 30-second floor, and host-key-scan backoff does not double it.
 - Replacing the configured SSH key file on disk clears per-host SSH and host-key backoff automatically on the next poll cycle, so you do not need to restart Pulse or wait out a 15-minute backoff after repairing a key.
 

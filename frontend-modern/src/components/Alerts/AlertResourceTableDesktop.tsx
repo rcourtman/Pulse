@@ -68,12 +68,14 @@ interface AlertResourceTableDesktopProps {
 }
 
 export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps) {
+  const isReadOnly = () => Boolean(props.table.readOnly);
+  const canBulkEdit = () => !isReadOnly() && Boolean(props.table.onBulkEdit);
   const totalColumnCount = () =>
     props.table.columns.length +
     2 +
     (props.table.showAlertsColumn === false ? 0 : 1) +
     (props.table.showOfflineAlertsColumn ? 1 : 0) +
-    (props.table.onBulkEdit ? 1 : 0);
+    (canBulkEdit() ? 1 : 0);
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
     const order = getAlertResourceTableOfflineStateOrder();
@@ -169,7 +171,8 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
       activeMetricInput={props.activeMetricInput}
       isActiveLayout={props.isActiveLayout}
       setActiveMetricInput={props.setActiveMetricInput}
-      showBulkSelection={Boolean(props.table.onBulkEdit)}
+      showBulkSelection={canBulkEdit()}
+      readOnly={isReadOnly()}
       selected={props.selectedIds().has(resource.id)}
       onToggleSelection={(checked) => props.toggleSelection(resource.id, checked)}
     />
@@ -183,7 +186,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
       <Table class="w-full whitespace-normal">
         <TableHeader>
           <TableRow class="text-muted">
-            <Show when={props.table.onBulkEdit}>
+            <Show when={canBulkEdit()}>
               <TableHead
                 class={`${getPlatformTableHeadClassForKind('badge')} w-10 border-r border-border`}
               >
@@ -244,7 +247,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
             <TableRow
               class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? 'opacity-40' : ''}`}
             >
-              <Show when={props.table.onBulkEdit}>
+              <Show when={canBulkEdit()}>
                 <TableCell
                   class={`${getPlatformTableCellClassForKind('badge')} border-r border-border`}
                 />
@@ -263,7 +266,9 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                       <TogglePrimitive
                         size="sm"
                         checked={!props.table.globalDisableFlag?.()}
+                        disabled={isReadOnly()}
                         onToggle={() => {
+                          if (isReadOnly()) return;
                           props.table.onToggleGlobalDisable?.();
                           props.table.setHasUnsavedChanges?.(true);
                         }}
@@ -307,7 +312,9 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                           layout="table"
                           value={props.table.globalDefaults?.[metric]}
                           fallback={props.table.globalDefaultFallbacks?.[metric]}
+                          readOnly={isReadOnly()}
                           onChange={(value) => {
+                            if (isReadOnly()) return;
                             props.table.setGlobalDefaults?.((prev) => ({
                               ...prev,
                               [metric]: value,
@@ -338,8 +345,10 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
 
                           return renderToggleBadge({
                             isEnabled: !defaultDisabled,
+                            disabled: isReadOnly(),
                             size: 'md',
                             onToggle: () => {
+                              if (isReadOnly()) return;
                               props.table.onToggleGlobalDisableOffline?.();
                               props.table.setHasUnsavedChanges?.(true);
                             },
@@ -367,9 +376,9 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
 
                       return renderOfflineStateButton(
                         state,
-                        disabledGlobally,
+                        disabledGlobally || isReadOnly(),
                         () => {
-                          if (disabledGlobally) return;
+                          if (disabledGlobally || isReadOnly()) return;
                           const next = nextOfflineState(state);
                           props.table.onSetGlobalOfflineState?.(next);
                         },
@@ -403,7 +412,13 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                       />
                     </ActionIconButton>
                   </Show>
-                  <Show when={props.hasCustomGlobalDefaults() && props.table.onResetDefaults}>
+                  <Show
+                    when={
+                      !isReadOnly() &&
+                      props.hasCustomGlobalDefaults() &&
+                      props.table.onResetDefaults
+                    }
+                  >
                     <ActionIconButton
                       onClick={() => props.table.onResetDefaults?.()}
                       label={getAlertResourceTableResetFactoryDefaultsLabel()}
@@ -413,7 +428,12 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                       <Trash2 class="w-4 h-4" aria-hidden="true" />
                     </ActionIconButton>
                   </Show>
-                  <Show when={!props.table.showDelayColumn && !props.hasCustomGlobalDefaults()}>
+                  <Show
+                    when={
+                      !props.table.showDelayColumn &&
+                      (isReadOnly() || !props.hasCustomGlobalDefaults())
+                    }
+                  >
                     <span class="text-sm text-slate-400" aria-hidden="true">
                       -
                     </span>
@@ -432,7 +452,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
             <TableRow
               class={`bg-surface-alt ${props.table.globalDisableFlag?.() ? 'opacity-40' : ''}`}
             >
-              <Show when={props.table.onBulkEdit}>
+              <Show when={canBulkEdit()}>
                 <TableCell
                   class={`${getPlatformTableCellClassForKind('badge')} border-r border-border`}
                 />
@@ -467,10 +487,12 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                         <input
                           type="number"
                           min="0"
+                          disabled={isReadOnly()}
                           value={overrideDelay !== undefined ? overrideDelay : ''}
                           placeholder={String(typeDefaultDelay)}
-                          class="w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                          class={`w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
                           onInput={(e) => {
+                            if (isReadOnly()) return;
                             const raw = e.currentTarget.value;
                             if (raw === '') {
                               props.table.onMetricDelayChange?.(metric, null);

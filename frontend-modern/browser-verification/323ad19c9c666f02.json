@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "41efd5158982cb2c75b06700280c9f2d8454cfcd",
+  "verified_at": "2026-12-05T21:27:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "192db7d0ae7ba027101eb75a8da8cf6c75ec3734883b4362a93bed49747a2b85",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "47ed3532040632c3f57c95988850412c53cb78f2d68747feb89f61d1aaa5264e",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "af399b0601c4bfa317e8976e4efb3197f3ffc5dac4c676517193546f12376802"
+  },
+  "routes": [
+    "/standalone",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base 41efd51589 (before) vs candidate build (after) at fixed clock 2026-12-05T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (16 captures, 0px horizontal overflow, 0 page/console errors).",
+    "/standalone Machines with 5 stale agent hosts (alpha-edge 8m, bravo-nas 12m, charlie-lab 15m, delta-vault 42m, zulu-never with Go zero lastSeen 0001-01-01T00:00:00Z and TLS handshake failed) plus healthy prod-live: before showed 'Telemetry is stale for alpha-edge (8m), bravo-nas (12m), charlie-lab (15m), +2 more.' hiding zulu-never and delta-vault while rendering zulu-never as 'Stale · 739954d' and Seen '739954d ago'; after shows 'Telemetry is stale for zulu-never (no reading time reported), delta-vault (42m), charlie-lab (15m), +2 more.' and renders zulu-never cleanly as 'Stale data' with Seen '—'.",
+    "/standalone/vms Virtual Machines with 6 stale VMs across the 5 stale hosts (including two VMs on charlie-lab with 15m and 25m telemetry_stale) plus healthy kvm-live: before showed 'Host agent telemetry is stale for alpha-edge (8m), bravo-nas (12m), charlie-lab (15m), +2 more.' hiding zulu-never and delta-vault, dropping charlie-lab's 25m staleness, and rendering kvm-zulu as 'Running stale · 739954d'; after shows 'Host agent telemetry is stale for zulu-never (no reading time reported), delta-vault (42m), charlie-lab (25m), +2 more.' and renders kvm-zulu cleanly as 'Running stale'.",
+    "Pixel inspection of all 16 before/after screenshots via native image reads confirmed crisp light/dark contrast, clean 1-line desktop and 4-line 390px mobile wrapping, zero horizontal overflow, elimination of Go zero-time 739954d artifacts, and preserved table rows, VM counts, filters, and metric bars with zero glance loss."
+  ],
+  "interactions": [
+    "Loaded /standalone and /standalone/vms in light and dark themes at 1440x900 and 390x900 for both unmodified base and candidate production builds.",
+    "Fast-forwarded the Playwright clock by 60 seconds on both routes: before left ages frozen; after ticked /standalone from delta-vault (42m), charlie-lab (15m) to delta-vault (43m), charlie-lab (16m) and /standalone/vms from delta-vault (42m) to delta-vault (43m) while keeping zulu-never (no reading time reported) first and charlie-lab (25m) monotonic."
+  ]
+}

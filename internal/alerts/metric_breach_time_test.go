@@ -29,6 +29,7 @@ func metricBreachTime(t *testing.T, status *models.MetricAlertStatus) time.Time 
 }
 
 func TestMetricBreachTimeTracksTheEvaluatedBreach(t *testing.T) {
+	t.Parallel()
 	m, clock := newMetricStatusTestManager(t)
 	fired := fireNodeTemperatureAlert(t, m, clock, 85)
 	lastBreach := fired.LastSeen
@@ -68,6 +69,7 @@ func TestMetricBreachTimeTracksTheEvaluatedBreach(t *testing.T) {
 }
 
 func TestMetricBreachTimeRestoredWithoutLiveStatus(t *testing.T) {
+	t.Parallel()
 	for _, durable := range []bool{false, true} {
 		name := "recovery mirror"
 		var options []ManagerOption
@@ -146,6 +148,7 @@ func TestMetricBreachTimeRestoredWithoutLiveStatus(t *testing.T) {
 }
 
 func TestMetricBreachTimeUnknownUntilANewBreach(t *testing.T) {
+	t.Parallel()
 	m, clock := newMetricStatusTestManager(t)
 	fired := fireNodeTemperatureAlert(t, m, clock, 85)
 	// An older checkpoint can have the incident and value but no date. The

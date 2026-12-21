@@ -28,6 +28,7 @@ func actionResultTestEvidence(class ActionEvidenceClass) []ActionEvidence {
 }
 
 func TestNormalizeActionResultV2DoesNotMutateSharedInput(t *testing.T) {
+	t.Parallel()
 	input := ActionResultV2{
 		Version:      ActionResultV2Version,
 		Execution:    ActionExecutionTruth{Status: ActionExecutionSucceeded},
@@ -71,6 +72,7 @@ func actionResultTestTime(value time.Time) *time.Time {
 }
 
 func TestNormalizeActionResultTruthMatrix48(t *testing.T) {
+	t.Parallel()
 	executions := []ActionExecutionStatus{ActionExecutionNotRun, ActionExecutionSucceeded, ActionExecutionFailed, ActionExecutionInconclusive}
 	verifications := []ActionVerificationStatus{ActionVerificationNotAttempted, ActionVerificationConfirmed, ActionVerificationContradicted, ActionVerificationInconclusive}
 	classes := []ActionEvidenceClass{ActionEvidenceNone, ActionEvidenceAgentAttested, ActionEvidenceIndependent}
@@ -122,6 +124,7 @@ func TestNormalizeActionResultTruthMatrix48(t *testing.T) {
 }
 
 func TestValidateActionResultEvidenceClassMatrix(t *testing.T) {
+	t.Parallel()
 	base := ActionResultV2{
 		Version:      ActionResultV2Version,
 		Execution:    ActionExecutionTruth{Status: ActionExecutionSucceeded},
@@ -145,6 +148,7 @@ func TestValidateActionResultEvidenceClassMatrix(t *testing.T) {
 }
 
 func TestActionResultLegacyProjectionMatrix48(t *testing.T) {
+	t.Parallel()
 	executions := []ActionExecutionStatus{ActionExecutionNotRun, ActionExecutionSucceeded, ActionExecutionFailed, ActionExecutionInconclusive}
 	verifications := []ActionVerificationStatus{ActionVerificationNotAttempted, ActionVerificationConfirmed, ActionVerificationContradicted, ActionVerificationInconclusive}
 	classes := []ActionEvidenceClass{ActionEvidenceNone, ActionEvidenceAgentAttested, ActionEvidenceIndependent}
@@ -183,6 +187,7 @@ func TestActionResultLegacyProjectionMatrix48(t *testing.T) {
 }
 
 func TestCompleteActionExecutionRequiresExplicitResult(t *testing.T) {
+	t.Parallel()
 	record := atomicLifecycleTestRecord("act-nil-result", ActionStateExecuting)
 	completed, _, err := CompleteActionExecution(record, nil, "operator", record.CreatedAt.Add(time.Minute))
 	if err != nil {
@@ -195,6 +200,7 @@ func TestCompleteActionExecutionRequiresExplicitResult(t *testing.T) {
 }
 
 func TestKnownPreDispatchRefusalIsNotRunAndNotVerified(t *testing.T) {
+	t.Parallel()
 	record := atomicLifecycleTestRecord("action-refused", ActionStateExecuting)
 	refused, _, err := RefuseActionExecution(record, ErrActionPlanDrift, "operator", time.Now().UTC())
 	if err != nil {
@@ -207,6 +213,7 @@ func TestKnownPreDispatchRefusalIsNotRunAndNotVerified(t *testing.T) {
 }
 
 func TestLegacyDockerAndProxmoxReadbackFailureMigratesSucceededContradicted(t *testing.T) {
+	t.Parallel()
 	legacy := &ExecutionResult{Success: false, ErrorMessage: "container lifecycle action completed but verification did not confirm the expected state", Verification: &ActionVerificationResult{Ran: true, Success: false, RanAt: time.Now().UTC(), Note: "expected running=true"}}
 	truth := ActionResultV2FromLegacy(legacy, VerificationOutcome{Status: VerificationUnknown}, false, "app-container:42", time.Now().UTC())
 	if truth.Execution.Status != ActionExecutionSucceeded || truth.Verification.Status != ActionVerificationContradicted || truth.Verification.EvidenceClass != ActionEvidenceAgentAttested {
@@ -215,6 +222,7 @@ func TestLegacyDockerAndProxmoxReadbackFailureMigratesSucceededContradicted(t *t
 }
 
 func TestLegacyVerifiedDefaultsToAgentAttested(t *testing.T) {
+	t.Parallel()
 	truth := ActionResultV2FromLegacy(&ExecutionResult{Success: true}, VerificationOutcome{Status: VerificationVerified, EvidenceSummary: "healthy"}, false, "vm:42", time.Now().UTC())
 	if truth.Verification.Status != ActionVerificationConfirmed || truth.Verification.EvidenceClass != ActionEvidenceAgentAttested {
 		t.Fatalf("legacy verified=%#v", truth.Verification)
@@ -222,6 +230,7 @@ func TestLegacyVerifiedDefaultsToAgentAttested(t *testing.T) {
 }
 
 func TestLegacyTimeoutAndDisconnectMigrateInconclusive(t *testing.T) {
+	t.Parallel()
 	for _, message := range []string{"context deadline exceeded", "transport timed out after dispatch", "agent disconnected before receipt", "connection reset by peer"} {
 		t.Run(message, func(t *testing.T) {
 			truth := ActionResultV2FromLegacy(&ExecutionResult{Success: false, ErrorMessage: message}, VerificationOutcome{Status: VerificationFailed}, false, "vm:42", time.Now().UTC())
@@ -233,6 +242,7 @@ func TestLegacyTimeoutAndDisconnectMigrateInconclusive(t *testing.T) {
 }
 
 func TestMalformedStoredActionResultV2FailsClosed(t *testing.T) {
+	t.Parallel()
 	valid := ActionResultV2{
 		Version: ActionResultV2Version, Execution: ActionExecutionTruth{Status: ActionExecutionSucceeded},
 		Verification: ActionVerificationTruth{Status: ActionVerificationConfirmed, EvidenceClass: ActionEvidenceIndependent, Evidence: actionResultTestEvidence(ActionEvidenceIndependent)},
@@ -270,6 +280,7 @@ func TestMalformedStoredActionResultV2FailsClosed(t *testing.T) {
 }
 
 func TestInconclusiveEvidenceReasonSurvivesNormalization(t *testing.T) {
+	t.Parallel()
 	verification := &ActionVerificationResult{Ran: false, Note: "agent disconnected after dispatch"}
 	legacy := NormalizeActionVerificationResult(verification)
 	if legacy == nil || legacy.Note != "" {
@@ -282,6 +293,7 @@ func TestInconclusiveEvidenceReasonSurvivesNormalization(t *testing.T) {
 }
 
 func TestActionEvidenceCanonicalDigestStable(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceIndependent)[0]
 	first, err := NormalizeActionEvidence(evidence)
 	if err != nil {
@@ -297,6 +309,7 @@ func TestActionEvidenceCanonicalDigestStable(t *testing.T) {
 }
 
 func TestActionEvidenceCanonicalDigestChangesWithRetainedSemanticFields(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceIndependent)[0]
 	first, err := NormalizeActionEvidence(evidence)
 	if err != nil {
@@ -313,6 +326,7 @@ func TestActionEvidenceCanonicalDigestChangesWithRetainedSemanticFields(t *testi
 }
 
 func TestActionEvidenceRedactionPreservesTruthAndCanonicalDigest(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceAgentAttested)[0]
 	evidence.Summary = "Authorization: Bearer secret-token"
 	normalized, err := NormalizeActionEvidence(evidence)
@@ -325,6 +339,7 @@ func TestActionEvidenceRedactionPreservesTruthAndCanonicalDigest(t *testing.T) {
 }
 
 func TestActionEvidenceRejectsUnboundedPayload(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceAgentAttested)[0]
 	evidence.Summary = strings.Repeat("x", ActionEvidenceMaxTextBytes+1)
 	if _, err := NormalizeActionEvidence(evidence); !errors.Is(err, ErrActionEvidenceBounds) {
@@ -333,6 +348,7 @@ func TestActionEvidenceRejectsUnboundedPayload(t *testing.T) {
 }
 
 func TestActionEvidenceBoundsApplyBeforeSecretRedaction(t *testing.T) {
+	t.Parallel()
 	oversizedSecret := "Authorization: Bearer " + strings.Repeat("x", ActionEvidenceMaxTextBytes+1)
 	tests := []struct {
 		name   string
@@ -356,6 +372,7 @@ func TestActionEvidenceBoundsApplyBeforeSecretRedaction(t *testing.T) {
 }
 
 func TestActionResultRedactionDeepCopiesAndRecomputesDigest(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceAgentAttested)[0]
 	evidence.Summary = "Authorization: Bearer secret-token"
 	evidence.Digest = "not-a-valid-digest"
@@ -376,6 +393,7 @@ func TestActionResultRedactionDeepCopiesAndRecomputesDigest(t *testing.T) {
 }
 
 func TestActionResultRedactionFailsClosedOnMalformedEvidence(t *testing.T) {
+	t.Parallel()
 	evidence := actionResultTestEvidence(ActionEvidenceAgentAttested)[0]
 	evidence.Summary = "Authorization: Bearer must-not-leak"
 	evidence.Refs = []ActionEvidenceRef{{ID: "token=ref-secret", Kind: "audit", Digest: "malformed"}}
@@ -400,6 +418,7 @@ func TestActionResultRedactionFailsClosedOnMalformedEvidence(t *testing.T) {
 }
 
 func TestCompensationNeverRewritesPrimaryResult(t *testing.T) {
+	t.Parallel()
 	failedCompensation := ActionCompensationTruth{
 		Support: ActionCompensationDeclared, Strategy: "restore_snapshot", Trigger: "verification_contradicted", Status: ActionCompensationFailed, ReasonCode: "restore_failed",
 		AttemptID: "comp-1", StepID: "restore", StartedAt: actionResultTestTime(time.Now().UTC().Add(-time.Minute)), CompletedAt: actionResultTestTime(time.Now().UTC()),
@@ -416,6 +435,7 @@ func TestCompensationNeverRewritesPrimaryResult(t *testing.T) {
 }
 
 func TestCompensationSucceededRequiresRestorationVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	result := ActionResultV2{Version: ActionResultV2Version, Execution: ActionExecutionTruth{Status: ActionExecutionFailed, ReasonCode: "update_failed"}, Verification: ActionVerificationTruth{Status: ActionVerificationContradicted, EvidenceClass: ActionEvidenceAgentAttested, Evidence: actionResultTestEvidence(ActionEvidenceAgentAttested)}, Compensation: ActionCompensationTruth{Support: ActionCompensationDeclared, Strategy: "restore_backup", Trigger: "verification_contradicted", Status: ActionCompensationSucceeded, AttemptID: "comp-1", StepID: "restore", StartedAt: actionResultTestTime(now.Add(-time.Minute)), CompletedAt: actionResultTestTime(now), Execution: &ActionExecutionTruth{Status: ActionExecutionSucceeded}}}
 	if _, err := NormalizeActionResultV2(result); err == nil {
@@ -431,6 +451,7 @@ func TestCompensationSucceededRequiresRestorationVerification(t *testing.T) {
 }
 
 func TestCompensationStateShapeValidationMatrix(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	digest := "sha256:" + strings.Repeat("b", 64)
 	confirmed := ActionVerificationTruth{Status: ActionVerificationConfirmed, EvidenceClass: ActionEvidenceIndependent, Evidence: actionResultTestEvidence(ActionEvidenceIndependent)}
@@ -464,6 +485,7 @@ func TestCompensationStateShapeValidationMatrix(t *testing.T) {
 }
 
 func TestActionEvidencePreservesSeparateObserverAndReceiverClocks(t *testing.T) {
+	t.Parallel()
 	for _, skew := range []time.Duration{-2 * time.Second, 0, 2 * time.Second} {
 		t.Run(skew.String(), func(t *testing.T) {
 			evidence := actionResultTestEvidence(ActionEvidenceAgentAttested)[0]

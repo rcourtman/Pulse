@@ -8,7 +8,7 @@ import {
   PLATFORM_TABLE_PHONE_IDENTITY_WIDTH_PERCENT,
 } from '@/features/platformPage/sharedPlatformPage';
 
-export type DockerContainerTableColumnId =
+type DockerContainerTableColumnId =
   | 'container'
   | 'host'
   | 'runtime'

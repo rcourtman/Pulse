@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "9388dda9335ed2ed9c2c90b7ee8093a864fcef57",
+  "verified_at": "2026-12-21T18:19:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerOperationalModel.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerOperationalModel.ts": "5b2201bdba831962dfeb195c54b84a45c867caee2c054e00f0051dd52b1e42be",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "00674673be72c5fe8760982f778bfb28b415697fffd6de3c26a651e4500f6bc6",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "eb562edda1cfc1c9ccfc20e68c668abb9ce77c1fd3c86239217f5345b0d1310e",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "2ac02c601f0262f4744f08838018615d2ca5c3596ed6d7e24a1292e0101de9cf",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "4d70d437de440e092b08c285f7d37d5b1295c802a63ea8cc3603b1e48d31a421",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "e8815b376988c0ae1e4f01fc71235003b4278e4753272498ce97e633bb8445f7"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 1280,
+      "height": 860
+    },
+    {
+      "width": 1280,
+      "height": 960
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired Chromium captures (pulse-worker-browser) on production builds of base 9388dda9335ed2ed9c2c90b7ee8093a864fcef57 (before) and this candidate (after) with identical deterministic fixtures (2026-12-21T18:05:00Z), themes, and viewports",
+    "Standalone Machines at 1280x800 light and 1280x800 dark: hybrid live agent with stale unrelated Docker source and older top-level lastSeen (hybrid-live-04) is removed from the top stale banner and restored to Healthy (Healthy 2 / Degraded 2) with green Online dot and full-opacity live bars; canonical stale agent (edge-stale-02, Stale · 18m) and collection-errored agent (vault-err-03, Collection error · 12m) dim retained CPU/Memory/Disk cells (opacity-50) while keeping machine identity, Agent version, and Last seen crisp",
+    "Expanded machine drawer for canonical stale edge-stale-02 (agent.stale: false, sourceStatus.agent.status: stale) at 1280x960 light: dimmed row metrics sit above the drawer while Details -> Machine qualifies Disks (Last known 68% · 340 GB / 500 GB), RAID (clean (last known)), native Hardware sensors (46.5°C (last known)), and Custom Metrics (24% (last known))",
+    "Expanded machine drawer for prod-live-01 (agent online, docker pending without error) at 1280x860 light: false red Pulse coverage (1/2 unhealthy) row is eliminated from Operator context while live current metrics stay unaffected",
+    "Standalone Machines at 390x844 phone light: green live rows for hybrid-live-04 and prod-live-01, dimmed amber rows for edge-stale-02 and vault-err-03, and accurate top banners render with 0px horizontal overflow",
+    "Zero console errors, zero page errors, zero unexpected failed requests, and 0px horizontal overflow across all five scenarios; direct pixel review completed via read_file on all five before/after pairs"
+  ],
+  "interactions": [
+    "Loaded /standalone/machines at 1280x800 (light and dark) and 390x844 (light) and verified top stale and collection-failed banners, status filter counts, and row metric dimming across all four machines",
+    "Expanded edge-stale-02 and prod-live-01 machine drawers via row clicks and opened Details -> Machine disclosures at desktop light viewport to verify last-known qualification on Disks, RAID, Thermals, native sensors, Custom Metrics, and Pulse coverage"
+  ]
+}

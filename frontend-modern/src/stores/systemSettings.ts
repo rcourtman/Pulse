@@ -99,8 +99,4 @@ export function updateDockerUpdateActionsSetting(disabled: boolean): void {
   setDisableDockerUpdateActions(disabled);
 }
 
-export function updateReduceProUpsellNoiseSetting(enabled: boolean): void {
-  setReduceProUpsellNoise(enabled);
-}
-
 export { runtimeBranding };

@@ -82,6 +82,7 @@ func intentParityScenarios() []intentParityScenario {
 }
 
 func TestReducerParityWithManagerIntentGate(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range intentParityScenarios() {
 		scenario := scenario
 		t.Run(scenario.name, func(t *testing.T) {

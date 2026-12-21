@@ -75,6 +75,7 @@ function BackupIndicator(props: {
   guestName?: string;
   backupRunning?: boolean;
   guestReadEvidence?: GuestDrawerGuestReadEvidence;
+  alertResourceIds?: string[];
 }) {
   if (props.isTemplate) return null;
 
@@ -84,6 +85,7 @@ function BackupIndicator(props: {
       backupRunning={props.backupRunning}
       guestName={props.guestName}
       guestReadEvidence={props.guestReadEvidence}
+      alertResourceIds={props.alertResourceIds}
       indicator
     />
   );
@@ -115,7 +117,7 @@ function getBackupAgeBadgeClass(status: WorkloadsGuestBackupDisplayStatus): stri
 
   switch (status) {
     case 'fresh':
-      return `${layout} text-green-600 dark:text-green-400`;
+      return `${layout} text-green-700 dark:text-green-300`;
     case 'stale':
       return `${pill} border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-900/70 dark:bg-yellow-950/40 dark:text-yellow-300`;
     case 'overdue':
@@ -337,6 +339,8 @@ function BackupStatusCell(props: {
   indicator?: boolean;
   guestName?: string;
   guestReadEvidence?: GuestDrawerGuestReadEvidence;
+  /** The guest's alert override keys, so its own backup age limits apply. */
+  alertResourceIds?: string[];
 }) {
   const now = useRelativeTimeNow();
   const tip = useTooltip();
@@ -345,9 +349,8 @@ function BackupStatusCell(props: {
   let closeButton: HTMLButtonElement | undefined;
 
   const alertsActivation = useAlertsActivation();
-  const info = createMemo(() =>
-    getBackupInfo(props.lastBackup, alertsActivation.getBackupThresholds(), now()),
-  );
+  const thresholds = createMemo(() => alertsActivation.getBackupThresholds(props.alertResourceIds));
+  const info = createMemo(() => getBackupInfo(props.lastBackup, thresholds(), now()));
   // The badge shows "running" while a backup is underway: green would claim
   // a completed backup that does not exist yet, and the age states would
   // hide that the situation is being remediated. The age itself still
@@ -366,9 +369,7 @@ function BackupStatusCell(props: {
   // table row on each shared-clock tick. Unknown/future evidence has no time.
   const completionTime = () =>
     hasCompletedBackup() ? formatBackupCompletionTime(props.lastBackup!) : null;
-  const ageRule = createMemo(() =>
-    getWorkloadsGuestBackupAgeRule(info().status, alertsActivation.getBackupThresholds()),
-  );
+  const ageRule = createMemo(() => getWorkloadsGuestBackupAgeRule(info().status, thresholds()));
   const ariaLabel = createMemo(() => {
     const currentInfo = info();
     if (props.indicator) {
@@ -406,7 +407,7 @@ function BackupStatusCell(props: {
         <p class="font-medium text-base-content wrap-break-word">{props.guestName}</p>
       </Show>
       <Show when={props.backupRunning}>
-        <p class="text-blue-600 dark:text-blue-400">Backup running now…</p>
+        <p class="text-blue-700 dark:text-blue-300">Backup running now…</p>
       </Show>
       <Show when={completionTime()}>
         {(completion) => (
@@ -471,7 +472,7 @@ function BackupStatusCell(props: {
               <Show when={evidenceProps.dialog}>
                 <a
                   href={getShippedDocUrl('VM_DISK_MONITORING.md')}
-                  class="inline-flex min-h-6 items-center font-medium text-blue-600 dark:text-blue-400 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                  class="inline-flex min-h-6 items-center font-medium text-blue-700 dark:text-blue-300 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   Backup safety guidance
                 </a>

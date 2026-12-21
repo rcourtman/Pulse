@@ -29,6 +29,7 @@ func aptWorkflowTestHost(now time.Time) *ur.HostView {
 }
 
 func TestAPTWorkflowWatcherEmitsDeterministicCapabilityBoundFindings(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 12, 8, 0, 0, 0, time.UTC)
 	host := aptWorkflowTestHost(now)
 	readState := &mockReadState{hosts: []*ur.HostView{host}}
@@ -54,6 +55,7 @@ func TestAPTWorkflowWatcherEmitsDeterministicCapabilityBoundFindings(t *testing.
 }
 
 func TestAPTWorkflowWatcherLegacyReceiptProtocolWithFreshTelemetryEmitsNothing(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 12, 8, 0, 0, 0, time.UTC)
 	resource := hostResourceForAPTTest(aptWorkflowTestHost(now), now)
 	resource.Agent.OperationReceiptVersion = 0
@@ -66,6 +68,7 @@ func TestAPTWorkflowWatcherLegacyReceiptProtocolWithFreshTelemetryEmitsNothing(t
 }
 
 func TestAPTWorkflowWatcherReplayAndFutureTimesRemainUnresolved(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 12, 8, 0, 0, 0, time.UTC)
 	active := []*Finding{{ID: "apt:host-update:agent:host-1", ResourceID: "agent:host-1", Source: aptWorkflowFindingSource}}
 	tests := []struct {
@@ -96,6 +99,7 @@ func TestAPTWorkflowWatcherReplayAndFutureTimesRemainUnresolved(t *testing.T) {
 }
 
 func TestAPTWorkflowWatcherCapabilityLossDoesNotResolveActiveFinding(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 12, 8, 0, 0, 0, time.UTC)
 	resource := hostResourceForAPTTest(aptWorkflowTestHost(now), now)
 	resource.Agent.PackageUpdates.PendingCount = 0
@@ -113,6 +117,7 @@ func TestAPTWorkflowWatcherCapabilityLossDoesNotResolveActiveFinding(t *testing.
 }
 
 func TestAPTWorkflowWatcherFreshClearReconcilesAndRemovalIsExplicit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 12, 8, 0, 0, 0, time.UTC)
 	resource := hostResourceForAPTTest(aptWorkflowTestHost(now), now)
 	resource.Agent.PackageUpdates.PendingCount = 0

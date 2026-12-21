@@ -4,6 +4,7 @@ package installtests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -495,7 +496,10 @@ func waitForAutoUpdateTimerExit(readStat func() ([]byte, error), deadline time.T
 			lastStat = stat
 			break
 		}
-		if os.IsNotExist(err) {
+		// Open fails with ENOENT once the pid is reaped. If the process is
+		// reaped between open and read, the read itself fails with ESRCH.
+		// Both observe an exited manager; other errors stay unknown.
+		if os.IsNotExist(err) || errors.Is(err, syscall.ESRCH) {
 			return nil
 		}
 		if err != nil {
@@ -526,6 +530,7 @@ func TestAutoUpdateTimerExitObservation(t *testing.T) {
 		want   string
 	}{
 		{name: "absent", err: os.ErrNotExist},
+		{name: "reaped_during_read", err: &os.PathError{Op: "read", Path: "/proc/42/stat", Err: syscall.ESRCH}},
 		{name: "zombie", states: []string{"42 (sleep) Z 1"}},
 		{name: "exit_after_parent", states: []string{"42 (sleep) R 1", "42 (sleep) R 1", "42 (sleep) Z 1"}},
 		{name: "comm_with_delimiter", states: []string{"42 (a ) Z misleading name) R 1", "42 (a ) Z misleading name) Z 1"}},

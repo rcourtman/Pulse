@@ -9,7 +9,6 @@ import {
   Suspense,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import useWorkloadsSource from '../useWorkloads.ts?raw';
 import { guestDiskDeferrals } from '@/components/Workloads/__fixtures__/guestDiskDeferrals';
 import type { VM } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -1313,6 +1312,40 @@ describe('useWorkloads', () => {
         },
         {
           ...sampleResource,
+          id: 'docker-container-gluetun',
+          type: 'app-container',
+          name: 'gluetun',
+          status: 'running',
+          sources: ['docker'],
+          docker: {
+            containerId: 'vpn',
+            hostSourceId: 'tower',
+            hostname: 'Tower',
+            runtime: 'docker',
+            networkUpdate: {
+              revision: 'group-review',
+              members: [
+                {
+                  id: 'vpn',
+                  name: 'gluetun',
+                  image: 'qmcgaw/gluetun',
+                  imageId: 'old',
+                  target: 'new',
+                  running: true,
+                },
+                {
+                  id: 'client',
+                  name: 'app',
+                  image: 'app:latest',
+                  imageId: 'current',
+                  running: false,
+                },
+              ],
+            },
+          },
+        },
+        {
+          ...sampleResource,
           id: 'docker-container-frigate-141',
           type: 'app-container',
           name: 'frigate',
@@ -1381,7 +1414,7 @@ describe('useWorkloads', () => {
     });
 
     await flushAsync();
-    await waitForWorkloadCount(() => result!.workloads().length, 7);
+    await waitForWorkloadCount(() => result!.workloads().length, 8);
 
     const byName = new Map(result!.workloads().map((workload) => [workload.name, workload]));
     expect(byName.get('vm-101')?.platformType).toBe('proxmox-pve');
@@ -1402,6 +1435,14 @@ describe('useWorkloads', () => {
       sourceHash: 'reviewed',
     });
     expect(byName.get('nextcloud')?.composeUpdate).toBeUndefined();
+    expect(byName.get('gluetun')?.networkUpdate).toMatchObject({
+      revision: 'group-review',
+      members: [
+        { name: 'gluetun', target: 'new' },
+        { name: 'app', running: false },
+      ],
+    });
+    expect(byName.get('frigate')?.networkUpdate).toBeUndefined();
     expect(byName.get('crm-app-01')?.platformType).toBe('vmware-vsphere');
     expect(byName.get('crm-app-01')?.node).toBe('esxi-01');
     expect(byName.get('crm-app-01')?.instance).toBe('Compute-A');
@@ -1538,6 +1579,56 @@ describe('useWorkloads', () => {
         uptime: true,
       },
     });
+
+    dispose();
+  });
+
+  // #5267: Proxmox carries the VM's QEMU guest-agent version on the platform
+  // facet. It must reach the row without posing as an in-guest Pulse agent.
+  it('maps the QEMU guest-agent version apart from the Pulse agent version', async () => {
+    apiFetchJSONMock.mockResolvedValueOnce({
+      data: [
+        { ...sampleResource, proxmox: { agentVersion: ' 9.2.0 ' } },
+        {
+          ...sampleResource,
+          id: 'cluster-a-pve1-102',
+          name: 'vm-102',
+          vmid: 102,
+          proxmox: { agentVersion: '10.1.0' },
+          agent: { agentId: 'agent-102', agentVersion: '6.9.0' },
+        },
+        {
+          ...sampleResource,
+          id: 'cluster-a-pve1-201',
+          type: 'system-container',
+          name: 'ct-201',
+          vmid: 201,
+          proxmox: { agentVersion: '9.2.0' },
+        },
+      ],
+      meta: { totalPages: 1 },
+    });
+
+    let dispose = () => {};
+    let result: ReturnType<UseWorkloadsModule['useWorkloads']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      const [enabled] = createSignal(true);
+      result = useWorkloads(enabled);
+    });
+
+    await waitForWorkloadCount(() => result!.workloads().length, 3);
+    const byName = new Map(result!.workloads().map((workload) => [workload.name, workload]));
+
+    expect(byName.get('vm-101')?.qemuAgentVersion).toBe('9.2.0');
+    expect(byName.get('vm-101')?.agentVersion).toBeUndefined();
+    expect(byName.get('vm-101')?.agentKind).toBeUndefined();
+    expect(byName.get('vm-102')).toMatchObject({
+      qemuAgentVersion: '10.1.0',
+      agentVersion: '6.9.0',
+      agentKind: 'pulse',
+    });
+    expect(byName.get('ct-201')?.qemuAgentVersion).toBeUndefined();
 
     dispose();
   });
@@ -1979,10 +2070,27 @@ describe('useWorkloads', () => {
     dispose();
   });
 
-  it('normalizes org scope through the shared helper', () => {
-    expect(useWorkloadsSource).toContain('normalizeOrgScope(getOrgID())');
-    expect(useWorkloadsSource).not.toContain("const DEFAULT_ORG_SCOPE = 'default'");
-    expect(useWorkloadsSource).not.toContain('const normalizeOrgScope =');
+  it('normalizes org scope through the shared helper', async () => {
+    eventBus.emit('org_switched', 'default');
+    apiFetchJSONMock.mockResolvedValue({
+      data: [sampleResource],
+      meta: { totalPages: 1 },
+    });
+    let dispose = () => {};
+    let result: ReturnType<typeof useWorkloads> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads();
+    });
+    await flushAsync();
+    await waitForWorkloadCount(() => result!.workloads().length);
+    const callsAfterDefault = apiFetchJSONMock.mock.calls.length;
+
+    eventBus.emit('org_switched', '   ');
+    await flushAsync();
+    expect(result!.workloads()).toHaveLength(1);
+    expect(apiFetchJSONMock.mock.calls.length).toBe(callsAfterDefault);
+    dispose();
   });
 
   it.each(['api', 'snapshot'] as const)(
@@ -2099,6 +2207,272 @@ describe('useWorkloads', () => {
       }
     },
   );
+
+  it('captures valid provider lastSeen into lastReadingMs, ignores Go zero time, and ticks live via resolveWorkloadStalePresentation', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen25m = new Date(nowMs - 25 * 60_000).toISOString();
+    const lastSeen12m = new Date(nowMs - 12 * 60_000).toISOString();
+
+    const [snapshot, setSnapshot] = createSignal<any[]>([]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+
+    try {
+      setSnapshot([
+        {
+          ...sampleResource,
+          id: 'pve-lastseen-only',
+          name: 'db-primary',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'stale',
+              lastSeen: lastSeen25m,
+              error: 'dial tcp 10.0.0.10:8006: i/o timeout',
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-with-age-and-lastseen',
+          name: 'web-edge',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: lastSeen12m },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-zero-time',
+          name: 'lab-zero',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '' }] },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          },
+        },
+      ]);
+      await flushAsync();
+
+      const byId = new Map(result.workloads().map((guest) => [guest.id, guest]));
+      const lastSeenOnly = byId.get('pve-lastseen-only')?.telemetryStale;
+      expect(lastSeenOnly?.lastReadingMs).toBe(Date.parse(lastSeen25m));
+      expect(resolveWorkloadStalePresentation(lastSeenOnly!, nowMs)).toEqual({
+        age: '25m',
+        badge: 'Stale · 25m',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 25m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 25m ago.',
+      });
+      expect(resolveWorkloadStalePresentation(lastSeenOnly!, nowMs + 60_000)).toEqual({
+        age: '26m',
+        badge: 'Stale · 26m',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 26m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 26m ago.',
+      });
+
+      const withAge = byId.get('pve-with-age-and-lastseen')?.telemetryStale;
+      expect(withAge?.lastReadingMs).toBe(Date.parse(lastSeen12m));
+      expect(resolveWorkloadStalePresentation(withAge!, nowMs + 60_000).badge).toBe('Stale · 13m');
+      expect(resolveWorkloadStalePresentation(withAge!, nowMs + 60_000).detail).toContain(
+        '(last report 13m ago)',
+      );
+
+      const zeroTime = byId.get('pve-zero-time')?.telemetryStale;
+      expect(zeroTime?.lastReadingMs).toBeUndefined();
+      expect(resolveWorkloadStalePresentation(zeroTime!, nowMs)).toEqual({
+        age: null,
+        badge: 'Stale data',
+        detail: 'Proxmox has not updated this recently. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before polling stopped.',
+      });
+    } finally {
+      dispose();
+    }
+  });
+
+  it('distinguishes explicit primary-provider collection errors from quiet staleness with live-ticking badges', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen25m = new Date(nowMs - 25 * 60_000).toISOString();
+    const lastSeen18m = new Date(nowMs - 18 * 60_000).toISOString();
+
+    const [snapshot, setSnapshot] = createSignal<any[]>([]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+
+    try {
+      setSnapshot([
+        {
+          ...sampleResource,
+          id: 'pve-unauth-201',
+          name: 'billing-api',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+          sourceStatus: {
+            proxmox: {
+              status: 'unauthorized',
+              error: 'Proxmox API token rejected (401)',
+              lastSeen: lastSeen25m,
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-error-unaged-202',
+          name: 'auth-worker',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'error',
+              error: 'dial tcp 10.20.30.40:8006: i/o timeout',
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-pending-error-203',
+          name: 'pending-fail',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'unknown',
+              error: 'HTTP 502 Bad Gateway',
+            },
+          },
+        },
+        {
+          id: 'vsphere-error-204',
+          type: 'vm',
+          name: 'vcenter-billing-01',
+          status: 'running',
+          lastSeen: lastSeen18m,
+          sources: ['vmware-vsphere'],
+          platformScopes: ['vmware-vsphere'],
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+          sourceStatus: {
+            vmware: {
+              status: 'failed',
+              error: 'vCenter SOAP session expired',
+              lastSeen: lastSeen18m,
+            },
+          },
+          vmware: { managedObjectId: 'vm-204', connectionName: 'vc-edge' },
+        },
+      ]);
+      await flushAsync();
+
+      const byId = new Map(result.workloads().map((guest) => [guest.id, guest]));
+
+      const pveUnauth = byId.get('pve-unauth-201')?.telemetryStale;
+      expect(pveUnauth).toEqual({
+        kind: 'collection-error',
+        label: 'Collection error',
+        age: '25m',
+        error: 'Proxmox API token rejected (401)',
+        lastReadingMs: Date.parse(lastSeen25m),
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 25m ago). Showing the last values received.',
+      });
+      expect(resolveWorkloadStalePresentation(pveUnauth!, nowMs + 60_000)).toEqual({
+        age: '26m',
+        badge: 'Collection error · 26m',
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 26m ago). Showing the last values received.',
+        deferredMetricMessage: 'Collection error. Last value received 26m ago.',
+      });
+
+      const pveUnaged = byId.get('pve-error-unaged-202')?.telemetryStale;
+      expect(pveUnaged?.kind).toBe('collection-error');
+      expect(resolveWorkloadStalePresentation(pveUnaged!, nowMs)).toEqual({
+        age: null,
+        badge: 'Collection error',
+        detail:
+          'Proxmox collection error: dial tcp 10.20.30.40:8006: i/o timeout. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before collection failed.',
+      });
+
+      const pvePendingError = byId.get('pve-pending-error-203')?.telemetryStale;
+      expect(pvePendingError?.kind).toBe('collection-error');
+      expect(pvePendingError?.detail).toBe(
+        'Proxmox collection error: HTTP 502 Bad Gateway. Showing the last values received.',
+      );
+
+      const vsphereFailed = byId.get('vsphere-error-204')?.telemetryStale;
+      expect(vsphereFailed?.kind).toBe('collection-error');
+      expect(resolveWorkloadStalePresentation(vsphereFailed!, nowMs)).toEqual({
+        age: '18m',
+        badge: 'Collection error · 18m',
+        detail:
+          'vCenter collection error: vCenter SOAP session expired (last report 18m ago). Showing the last values received.',
+        deferredMetricMessage: 'Collection error. Last value received 18m ago.',
+      });
+    } finally {
+      dispose();
+    }
+  });
+
+  it('does not borrow aggregate health telemetry_stale age when an unrelated source is impaired', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-13T15:00:00.000Z');
+    const [snapshot] = createSignal([
+      {
+        ...sampleResource,
+        id: 'pve-hybrid-error-205',
+        name: 'hybrid-err-vm',
+        type: 'vm',
+        sources: ['proxmox-pve', 'pulse-agent'],
+        sourceStatus: {
+          'proxmox-pve': {
+            status: 'error',
+            error: '401 Unauthorized',
+          },
+          'pulse-agent': {
+            status: 'stale',
+            lastSeen: '2026-12-13T13:00:00.000Z',
+          },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: 'No telemetry received for 2h' }],
+        },
+      } as any,
+    ]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+    try {
+      await flushAsync();
+      const stale = result.workloads().find((g) => g.id === 'pve-hybrid-error-205')?.telemetryStale;
+      expect(stale?.kind).toBe('collection-error');
+      expect(stale?.age).toBeUndefined();
+      expect(resolveWorkloadStalePresentation(stale!, nowMs)).toEqual({
+        age: null,
+        badge: 'Collection error',
+        detail: 'Proxmox collection error: 401 Unauthorized. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before collection failed.',
+      });
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('resource-owned workload identity', () => {

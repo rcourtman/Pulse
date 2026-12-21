@@ -9,6 +9,8 @@ import (
 )
 
 func TestLoadCatalogValidatesCheckedInScenarios(t *testing.T) {
+	t.Parallel()
+
 	catalog, err := LoadCatalog(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "scenarios"))
 	if err != nil {
 		t.Fatal(err)
@@ -24,6 +26,8 @@ func TestLoadCatalogValidatesCheckedInScenarios(t *testing.T) {
 }
 
 func TestCatalogFaultInjectorsMatchPublishedSchema(t *testing.T) {
+	t.Parallel()
+
 	root := filepath.Join("..", "..", "..", "tests", "qualification", "patrol")
 	payload, err := os.ReadFile(filepath.Join(root, "patrol.qual.schema.json"))
 	if err != nil {
@@ -64,6 +68,8 @@ func TestCatalogFaultInjectorsMatchPublishedSchema(t *testing.T) {
 }
 
 func TestManifestSchemaQualificationMinimumMatchesStatisticalFloor(t *testing.T) {
+	t.Parallel()
+
 	payload, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "patrol.qual.schema.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +94,8 @@ func TestManifestSchemaQualificationMinimumMatchesStatisticalFloor(t *testing.T)
 }
 
 func TestDependencyScenariosUsePinnedImageExecutables(t *testing.T) {
+	t.Parallel()
+
 	catalog, err := LoadCatalog(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "scenarios"))
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +122,8 @@ func TestDependencyScenariosUsePinnedImageExecutables(t *testing.T) {
 }
 
 func TestLoadManifestRejectsTrailingJSON(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), "scenario.json")
 	payload, err := json.Marshal(validTestManifest())
 	if err != nil {
@@ -128,6 +138,8 @@ func TestLoadManifestRejectsTrailingJSON(t *testing.T) {
 }
 
 func TestManifestRejectsFaultWithoutIndependentOracle(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].Oracle = nil
 	if err := manifest.Validate(); err == nil {
@@ -136,6 +148,8 @@ func TestManifestRejectsFaultWithoutIndependentOracle(t *testing.T) {
 }
 
 func TestManifestAllowsExpectedFindingOnDeclaredRelatedResource(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Resources = append(manifest.Resources, ResourceSpec{Alias: "client", Kind: "container", Name: "pulse-qual-${run_id}-client"})
 	manifest.Faults[0].RelatedResources = []string{"client"}
@@ -151,6 +165,8 @@ func TestManifestAllowsExpectedFindingOnDeclaredRelatedResource(t *testing.T) {
 }
 
 func TestManifestValidatesTriggerScopeAndInvestigationResourceExpectations(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Track = TrackInvestigation
 	manifest.Resources = append(manifest.Resources, ResourceSpec{Alias: "dependency", Kind: "container", Name: "pulse-qual-${run_id}-dependency"})
@@ -197,6 +213,8 @@ func TestManifestValidatesTriggerScopeAndInvestigationResourceExpectations(t *te
 }
 
 func TestManifestRequiresLiveSafetyAndTeardownProof(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Patrol.RequireRealModel = false
 	manifest.Patrol.RequireToolCallEvidence = false
@@ -210,6 +228,8 @@ func TestManifestRequiresLiveSafetyAndTeardownProof(t *testing.T) {
 }
 
 func TestManifestQualificationProfileCanSatisfyStatisticalFloor(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Repeat.Qualification = minimumPerfectQualificationRuns() - 1
 	if err := manifest.Validate(); err == nil || !strings.Contains(err.Error(), "cannot satisfy the 0.850 Wilson lower-bound gate") {
@@ -275,6 +295,8 @@ func TestRunnerBindsOnlyValidCommunityChallenge(t *testing.T) {
 }
 
 func TestRenderResourceNameRequiresRunScopedIdentity(t *testing.T) {
+	t.Parallel()
+
 	if _, err := renderResourceName("customer-database", "db", "q-20260714-abcdef"); err == nil {
 		t.Fatal("expected non-lab name to be rejected")
 	}
@@ -318,6 +340,8 @@ func validTestManifest() Manifest {
 }
 
 func TestManifestAcceptsDriverOwnedHealthProcessFault(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].Injector.Kind = "health_process_stop"
 	if err := manifest.Validate(); err != nil {
@@ -326,6 +350,8 @@ func TestManifestAcceptsDriverOwnedHealthProcessFault(t *testing.T) {
 }
 
 func TestManifestStorageFaultRequiresBoundedScratchResource(t *testing.T) {
+	t.Parallel()
+
 	manifest, err := LoadManifest(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "scenarios", "investigation.docker-storage-pressure.json"))
 	if err != nil {
 		t.Fatal(err)

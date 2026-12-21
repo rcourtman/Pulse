@@ -515,6 +515,7 @@ class ResolveReleasePromotionTest(unittest.TestCase):
             ),
             unsigned_windows_exception=False,
             unsigned_windows_reason_input="",
+            windows_authenticode_available=False,
             list_stable_tags_fn=lambda: ["v6.3.1", "v6.3.0"],
             list_same_version_rc_tags_fn=lambda version: [],
             changed_paths_fn=lambda tag: ["internal/monitoring/metrics_history.go"],
@@ -529,7 +530,7 @@ class ResolveReleasePromotionTest(unittest.TestCase):
         self.assertEqual(metadata["unsigned_windows_exception"], "true")
         self.assertIn("until availability is explicitly restored", metadata["unsigned_windows_reason"])
 
-    def test_future_stable_release_stays_unsigned_until_authenticode_is_restored(self) -> None:
+    def test_future_stable_release_stays_unsigned_when_authenticode_unavailable(self) -> None:
         metadata = resolver.resolve_metadata(
             changed_paths_fn=lambda tag: ["VERSION"],
             version="6.4.0",
@@ -542,6 +543,7 @@ class ResolveReleasePromotionTest(unittest.TestCase):
             release_notes_input=(
                 "Windows Unified Agent binaries are not Authenticode-signed for v6.4.0."
             ),
+            windows_authenticode_available=False,
             list_stable_tags_fn=lambda: ["v6.3.2", "v6.3.1"],
             tag_exists_fn=lambda tag: tag in {"v6.4.0-rc.1", "v6.3.2"},
             tag_commit_fn=lambda tag: "rc-commit" if tag == "v6.4.0-rc.1" else "v632-commit",
@@ -553,6 +555,45 @@ class ResolveReleasePromotionTest(unittest.TestCase):
         self.assertEqual(metadata["require_windows_signing"], "false")
         self.assertEqual(metadata["unsigned_windows_exception"], "true")
 
+    def test_stable_release_requires_windows_signing_by_default_after_restoration(self) -> None:
+        metadata = resolver.resolve_metadata(
+            changed_paths_fn=lambda tag: ["VERSION"],
+            version="6.11.0",
+            promoted_from_tag_input="v6.11.0-rc.1",
+            rollback_version_input="v6.10.0",
+            ga_date_input="",
+            v5_eos_date_input="",
+            hotfix_exception=False,
+            hotfix_reason_input="",
+            release_notes_input=(
+                "Windows Unified Agent binaries are Authenticode-signed through SignPath Foundation."
+            ),
+            list_stable_tags_fn=lambda: ["v6.10.0", "v6.9.0"],
+            tag_exists_fn=lambda tag: tag in {"v6.11.0-rc.1", "v6.10.0"},
+            tag_commit_fn=lambda tag: "rc-commit" if tag == "v6.11.0-rc.1" else "v6100-commit",
+            head_descends_from_fn=lambda commit: True,
+            release_published_unix_fn=lambda tag: 100,
+            now_unix_fn=lambda: 100 + (25 * 3600),
+        )
+
+        self.assertEqual(metadata["require_windows_signing"], "true")
+        self.assertEqual(metadata["unsigned_windows_exception"], "false")
+        self.assertEqual(metadata["unsigned_windows_reason"], "")
+
+        prerelease = resolver.resolve_metadata(
+            version="6.11.0-rc.1",
+            promoted_from_tag_input="",
+            rollback_version_input="v6.10.0",
+            ga_date_input="",
+            v5_eos_date_input="",
+            hotfix_exception=False,
+            hotfix_reason_input="",
+            release_notes_input="Prerelease candidate notes.",
+            tag_exists_fn=lambda tag: tag == "v6.10.0",
+        )
+        self.assertEqual(prerelease["require_windows_signing"], "false")
+        self.assertEqual(prerelease["unsigned_windows_exception"], "false")
+
     def test_unsigned_windows_exception_is_rejected_for_other_stable_versions(self) -> None:
         with self.assertRaisesRegex(
             ValueError,
@@ -560,9 +601,9 @@ class ResolveReleasePromotionTest(unittest.TestCase):
         ):
             resolver.resolve_metadata(
                 changed_paths_fn=lambda tag: ["VERSION"],
-                version="6.4.0",
+                version="6.11.0",
                 promoted_from_tag_input="",
-                rollback_version_input="v6.3.2",
+                rollback_version_input="v6.10.0",
                 ga_date_input="",
                 v5_eos_date_input="",
                 hotfix_exception=True,
@@ -570,7 +611,6 @@ class ResolveReleasePromotionTest(unittest.TestCase):
                 release_notes_input="Windows binaries are not Authenticode-signed.",
                 unsigned_windows_exception=True,
                 unsigned_windows_reason_input="Not approved for this version.",
-                windows_authenticode_available=True,
                 tag_exists_fn=lambda tag: True,
             )
 

@@ -203,6 +203,31 @@ func isHostFilesystemResourceID(resourceID string) bool {
 	return ok && strings.HasPrefix(child, "disk:")
 }
 
+// Used only when a caller has no configured alert manager.
+var factoryHostFilesystemPolicy = &Manager{config: DefaultAlertConfig()}
+
+// HostFilesystemPolicy returns the resource ID and fill threshold used by CheckHost.
+// Reading it does not advance the alert's activation or recovery timers.
+func (m *Manager) HostFilesystemPolicy(host models.Host, disk models.Disk) (string, float64) {
+	if m == nil {
+		m = factoryHostFilesystemPolicy
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	disabled, _ := m.alertPolicyTypeSwitchesNoLock("agent")
+	thresholds := m.resolveHostThresholdsNoLock(host.ID, host.LinkedNodeID, host.LinkedVMID, host.LinkedContainerID)
+	id, _ := hostDiskResourceID(host, disk)
+	if !m.config.Enabled || disabled || thresholds.Disabled {
+		return id, 0
+	}
+	override, exists := m.hostThresholdOverrideNoLock(host.ID, host.LinkedNodeID, host.LinkedVMID, host.LinkedContainerID)
+	threshold, _ := m.hostDiskUsageThresholdNoLock(id, disk.Device, thresholds.Disk, exists && override.Disk != nil)
+	if threshold == nil {
+		return id, 0
+	}
+	return id, threshold.Trigger
+}
+
 // hostDiskUsageThresholdNoLock resolves the usage threshold one agent
 // filesystem is judged by: the filesystem's own override, then an explicit
 // host or inherited disk override, then the fill threshold for its hardware
@@ -786,6 +811,9 @@ func (m *Manager) CheckHost(host models.Host) {
 			}
 		}
 	}
+
+	// Release alerts for arrays a complete inventory no longer lists.
+	m.reconcileRetiredHostRAIDAlerts(host)
 }
 
 // HandleHostOnline clears offline tracking and alerts for a host agent.
@@ -830,19 +858,58 @@ func (m *Manager) HandleHostRemoved(host models.Host) {
 	m.clearHostDiskTemperatureAlerts(host.ID)
 }
 
+// interruptHostUsageMetricRuns drops pending CPU, memory and filesystem usage
+// runs and restarts firing recovery runs for one host agent, without opening or
+// resolving anything. The first report after the gap starts a fresh run.
+func (m *Manager) interruptHostUsageMetricRuns(hostID string) {
+	resourceID := hostResourceID(hostID)
+	filesystemPrefix := resourceID + "/disk:"
+	m.mu.Lock()
+	changed := false
+	for _, metric := range []string{"cpu", "memory"} {
+		changed = m.interruptMetricRunNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric)) || changed
+	}
+	filesystems := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.CollectPendingResourceIDs(filesystems, func(id string) bool { return strings.HasPrefix(id, filesystemPrefix) })
+	}
+	for _, alert := range m.activeAlerts {
+		if alert != nil && alert.Type == "disk" && strings.HasPrefix(alert.ResourceID, filesystemPrefix) {
+			filesystems[alert.ResourceID] = struct{}{}
+		}
+	}
+	diskSignal := MetricAlertIntentSignal("disk")
+	for _, pending := range m.intentPending {
+		if pending.Signal == diskSignal && strings.HasPrefix(pending.ResourceID, filesystemPrefix) {
+			filesystems[pending.ResourceID] = struct{}{}
+		}
+	}
+	for filesystem := range filesystems {
+		changed = m.interruptMetricRunNoLock(filesystem, canonicalMetricSpecID(filesystem, "disk"), canonicalMetricStateID(filesystem, "disk")) || changed
+	}
+	m.mu.Unlock()
+	if changed {
+		m.saveActiveAlertsAsync("host telemetry expired")
+	}
+}
+
 // HandleHostTelemetryExpired re-evaluates transient storage-operation evidence
 // after the host reporting lease ends. Connectivity remains a separate signal
-// evaluated by HandleHostOffline; non-transient metric and disk alerts retain
-// their existing confirmation policy until that connectivity transition.
+// evaluated by HandleHostOffline; non-transient metric and disk alerts stay
+// open under their existing confirmation policy until that connectivity
+// transition, but their sustained-for and recovery runs restart: an expired
+// lease is a gap in evidence, and no delay may count the silence.
 func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	if host.ID == "" {
 		return
 	}
 
 	// Expiry interrupts timing, not the separate connectivity confirmation.
+	m.interruptHostUsageMetricRuns(host.ID)
 	m.interruptHostDiskTemperatureRuns(host.ID)
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
+	m.resetHostRAIDAbsences(host.ID)
 
 	if host.Unraid != nil {
 		unraid := *host.Unraid
@@ -1035,9 +1102,10 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 
 	// Host is confirmed offline. Clear all host-scoped metrics and storage-health alerts
 	// so the connectivity alert becomes the only active signal for this agent.
+	var clears alertClearDiagnostics
 	m.mu.Lock()
 	for _, mt := range []string{"cpu", "memory"} {
-		m.clearAlertNoLock(canonicalMetricStateID(resourceKey, mt))
+		clears.resolveNoLock(m, canonicalMetricStateID(resourceKey, mt))
 	}
 
 	diskResourcePrefixes := []string{
@@ -1063,9 +1131,10 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 		}
 	}
 	for _, staleAlertID := range alertsToClear {
-		m.clearAlertNoLock(staleAlertID)
+		clears.resolveNoLock(m, staleAlertID)
 	}
 	m.mu.Unlock()
+	clears.emit()
 	m.clearHostRAIDAlerts(host.ID)
 	m.clearHostUnraidAlerts(host.ID)
 
@@ -1103,8 +1172,12 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 		hostDiskTemperatureResourcePrefix(hostID),
 	}
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 	m.resetHostSMARTDiskAbsencesNoLock(hostID)
 
 	for storageKey, alert := range m.activeAlerts {
@@ -1122,7 +1195,7 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 		if !matches {
 			continue
 		}
-		m.clearAlertNoLock(alertID)
+		clears.resolveNoLock(m, alertID)
 	}
 }
 
@@ -1251,8 +1324,12 @@ func (m *Manager) cleanupHostDiskTemperatureAlerts(hostID string, seen map[strin
 
 	resourcePrefix := hostDiskTemperatureResourcePrefix(hostID)
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	// Absent resources map to the storage keys of their active alerts; a
 	// resource with only a pending run maps to none.
@@ -1313,7 +1390,7 @@ func (m *Manager) cleanupHostDiskTemperatureAlerts(hostID string, seen map[strin
 		// A departed disk never sends the reading that would close its run.
 		intentChanged = m.interruptHostDiskTemperatureRunNoLock(resourceID) || intentChanged
 		for _, storageKey := range storageKeys {
-			m.clearAlertNoLock(storageKey)
+			clears.resolveNoLock(m, storageKey)
 		}
 	}
 }
@@ -1426,8 +1503,12 @@ func (m *Manager) cleanupHostCustomSensorAlerts(hostID string, seen map[string]s
 		return
 	}
 	prefix := hostResourceID(hostID) + "/custom:"
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) {
 			continue
@@ -1437,7 +1518,7 @@ func (m *Manager) cleanupHostCustomSensorAlerts(hostID string, seen map[string]s
 				continue
 			}
 		}
-		m.clearAlertNoLock(storageKey)
+		clears.resolveNoLock(m, storageKey)
 	}
 }
 
@@ -1457,8 +1538,12 @@ func (m *Manager) clearGuestMetricAlerts(guestID string, metrics ...string) int 
 
 	perDiskPrefix := fmt.Sprintf("%s-disk-", guestID)
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	cleared := 0
 	for storageKey, alert := range m.activeAlerts {
@@ -1474,7 +1559,7 @@ func (m *Manager) clearGuestMetricAlerts(guestID string, metrics ...string) int 
 				continue
 			}
 		}
-		m.clearAlertNoLock(storageKey)
+		clears.resolveNoLock(m, storageKey)
 		cleared++
 	}
 
@@ -1488,8 +1573,12 @@ func (m *Manager) cleanupGuestDiskAlerts(guestID string, seen map[string]struct{
 
 	prefix := fmt.Sprintf("%s-disk-", guestID)
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	cleared := 0
 	for storageKey, alert := range m.activeAlerts {
@@ -1504,7 +1593,7 @@ func (m *Manager) cleanupGuestDiskAlerts(guestID string, seen map[string]struct{
 				continue
 			}
 		}
-		m.clearAlertNoLock(storageKey)
+		clears.resolveNoLock(m, storageKey)
 		cleared++
 	}
 
@@ -1531,8 +1620,12 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 		fmt.Sprintf("%s/disk:", hostResourceID(host.ID)),
 	}
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
@@ -1556,7 +1649,7 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 		if _, exists := seen[alert.ResourceID]; exists {
 			continue
 		}
-		m.clearAlertNoLock(alertID)
+		clears.resolveNoLock(m, alertID)
 	}
 }
 
@@ -1831,15 +1924,20 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 
 	resourcePrefix := hostResourceID(hostID) + "/raid:"
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
+	m.resetHostRAIDAbsencesNoLock(hostID)
 
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || alert.Type != "raid" {
 			continue
 		}
 		if strings.HasPrefix(alert.ResourceID, resourcePrefix) || strings.HasPrefix(alert.CanonicalSpecID, resourcePrefix) {
-			m.clearAlertNoLock(storageKey)
+			clears.resolveNoLock(m, storageKey)
 		}
 	}
 }

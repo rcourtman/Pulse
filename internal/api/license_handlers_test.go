@@ -1968,3 +1968,159 @@ func TestLicenseGatedEmptyResponse_HostedEntitlementsReturnEmptyArrayWhenLocked(
 		t.Fatalf("expected empty array [], got %s", rec.Body.String())
 	}
 }
+
+func TestHandleCompanionTrialEndpoints_ValidationAndHostedRefusal(t *testing.T) {
+	tempDir := t.TempDir()
+	mtp := config.NewMultiTenantPersistence(tempDir)
+
+	hostedHandler := NewLicenseHandlers(mtp, true)
+	req := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/request", strings.NewReader(`{"email":"a@example.com"}`))
+	rec := httptest.NewRecorder()
+	hostedHandler.HandleRequestCompanionTrial(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("hosted request expected 403, got %d", rec.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/confirm", strings.NewReader(`{"email":"a@example.com","code":"123456"}`))
+	rec2 := httptest.NewRecorder()
+	hostedHandler.HandleConfirmCompanionTrial(rec2, req2)
+	if rec2.Code != http.StatusForbidden {
+		t.Fatalf("hosted confirm expected 403, got %d", rec2.Code)
+	}
+
+	selfHosted := NewLicenseHandlers(mtp, false)
+	badReq := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/request", strings.NewReader(`{"email":""}`))
+	badRec := httptest.NewRecorder()
+	selfHosted.HandleRequestCompanionTrial(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty email expected 400, got %d", badRec.Code)
+	}
+
+	badConfirm := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/confirm", strings.NewReader(`{"email":"a@example.com","code":""}`))
+	badConfirmRec := httptest.NewRecorder()
+	selfHosted.HandleConfirmCompanionTrial(badConfirmRec, badConfirm)
+	if badConfirmRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty code expected 400, got %d", badConfirmRec.Code)
+	}
+}
+
+func TestHandleConfirmCompanionTrial_ClearsCommercialMigrationState(t *testing.T) {
+	t.Setenv("PULSE_LICENSE_DEV_MODE", "false")
+
+	now := time.Now().UTC()
+	periodEnd := now.Add(14 * 24 * time.Hour)
+	grantExp := now.Add(72 * time.Hour)
+	grantJWT, grantPublicKey, err := licensetestsupport.GenerateGrantJWTForTesting(pkglicensing.GrantClaims{
+		LicenseID:        "lic_comp_trial",
+		InstallationID:   "inst_comp_trial",
+		LicenseVersion:   1,
+		Tier:             string(pkglicensing.TierCompanion),
+		PlanKey:          pkglicensing.PlanKeyCompanionTrial,
+		State:            "active",
+		Features:         pkglicensing.TierFeatures[pkglicensing.TierCompanion],
+		IssuedAt:         now.Unix(),
+		ExpiresAt:        grantExp.Unix(),
+		CurrentPeriodEnd: periodEnd.Unix(),
+		Email:            "trial@example.com",
+	})
+	if err != nil {
+		t.Fatalf("generate grant jwt: %v", err)
+	}
+	license.SetPublicKey(grantPublicKey)
+	t.Cleanup(func() { license.SetPublicKey(nil) })
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if handleTestInstallationStatus(w, r, 1) {
+			return
+		}
+		if r.URL.Path != "/v1/trials/companion/confirm" {
+			t.Fatalf("path = %q, want /v1/trials/companion/confirm", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(pkglicensing.ActivateInstallationResponse{
+			License: pkglicensing.ActivateResponseLicense{
+				LicenseID:        "lic_comp_trial",
+				State:            "active",
+				Tier:             string(pkglicensing.TierCompanion),
+				Features:         pkglicensing.TierFeatures[pkglicensing.TierCompanion],
+				LicenseVersion:   1,
+				CurrentPeriodEnd: periodEnd.Format(time.RFC3339),
+			},
+			Installation: pkglicensing.ActivateResponseInstallation{
+				InstallationID:    "inst_comp_trial",
+				InstallationToken: "pit_live_comp_trial",
+				Status:            "active",
+			},
+			Grant: pkglicensing.GrantEnvelope{
+				JWT:       grantJWT,
+				JTI:       "grt_comp_trial",
+				ExpiresAt: grantExp.Format(time.RFC3339),
+			},
+		})
+	}))
+	defer server.Close()
+	t.Setenv("PULSE_LICENSE_SERVER_URL", server.URL)
+
+	handler := createTestHandler(t)
+	store := config.NewFileBillingStore(handler.mtPersistence.BaseDataDir())
+	if err := store.SaveBillingState("default", &pkglicensing.BillingState{
+		Capabilities:      []string{},
+		Limits:            map[string]int64{},
+		MetersEnabled:     []string{},
+		PlanVersion:       string(entitlements.SubStateExpired),
+		SubscriptionState: entitlements.SubStateExpired,
+		CommercialMigration: &pkglicensing.CommercialMigrationStatus{
+			Source:            pkglicensing.CommercialMigrationSourceV5License,
+			State:             pkglicensing.CommercialMigrationStatePending,
+			Reason:            pkglicensing.CommercialMigrationReasonExchangeUnavailable,
+			RecommendedAction: pkglicensing.CommercialMigrationActionRetryActivation,
+		},
+	}); err != nil {
+		t.Fatalf("SaveBillingState: %v", err)
+	}
+
+	body := strings.NewReader(`{"email":"trial@example.com","code":"123456"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/confirm", body)
+	rec := httptest.NewRecorder()
+	handler.HandleConfirmCompanionTrial(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	loaded, err := store.GetBillingState("default")
+	if err != nil {
+		t.Fatalf("GetBillingState: %v", err)
+	}
+	if loaded == nil {
+		t.Fatal("expected billing state to remain")
+	}
+	if loaded.CommercialMigration != nil {
+		t.Fatalf("commercial_migration=%+v, want nil after companion trial activation", loaded.CommercialMigration)
+	}
+
+	// The commercial posture the global migration banner reads, and the
+	// entitlement payload behind the Settings licence panel, must agree.
+	for _, endpoint := range []struct {
+		path   string
+		handle http.HandlerFunc
+	}{
+		{"/api/license/commercial-posture", handler.HandleCommercialPosture},
+		{"/api/license/entitlements", handler.HandleEntitlements},
+	} {
+		getRec := httptest.NewRecorder()
+		endpoint.handle(getRec, httptest.NewRequest(http.MethodGet, endpoint.path, nil))
+		if getRec.Code != http.StatusOK {
+			t.Fatalf("%s status %d: %s", endpoint.path, getRec.Code, getRec.Body.String())
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(getRec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode %s: %v", endpoint.path, err)
+		}
+		if migration, ok := payload["commercial_migration"]; ok && migration != nil {
+			t.Fatalf("%s commercial_migration=%v, want absent after companion trial activation", endpoint.path, migration)
+		}
+		if tier, _ := payload["tier"].(string); tier != string(pkglicensing.TierCompanion) {
+			t.Fatalf("%s tier=%q, want %q", endpoint.path, tier, pkglicensing.TierCompanion)
+		}
+	}
+}

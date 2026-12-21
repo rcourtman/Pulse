@@ -84,6 +84,8 @@ func newValidCompleteUpdateResult(req DockerContainerUpdatePayload) DockerContai
 // --- DecodeDockerContainerUpdatePayload: strict acceptance & rejection ---
 
 func TestDecodeDockerContainerUpdatePayloadStrictAcceptance(t *testing.T) {
+	t.Parallel()
+
 	valid := newBoundUpdatePayload(t)
 	validJSON, err := json.Marshal(valid)
 	if err != nil {
@@ -160,6 +162,8 @@ func TestDecodeDockerContainerUpdatePayloadStrictAcceptance(t *testing.T) {
 // --- DecodeDockerContainerUpdateResultPayload: strict acceptance & rejection ---
 
 func TestDecodeDockerContainerUpdateResultPayloadStrictAcceptance(t *testing.T) {
+	t.Parallel()
+
 	validResult := newValidCompleteUpdateResult(newBoundUpdatePayload(t))
 	validJSON, err := json.Marshal(validResult)
 	if err != nil {
@@ -231,6 +235,8 @@ func TestDecodeDockerContainerUpdateResultPayloadStrictAcceptance(t *testing.T) 
 // --- BindDockerContainerUpdatePayload ---
 
 func TestBindDockerContainerUpdatePayload(t *testing.T) {
+	t.Parallel()
+
 	t.Run("nil payload rejected", func(t *testing.T) {
 		if err := BindDockerContainerUpdatePayload(nil); err == nil {
 			t.Fatal("nil payload was accepted by bind")
@@ -269,6 +275,8 @@ func TestBindDockerContainerUpdatePayload(t *testing.T) {
 // --- dockerContainerUpdateRequestDigest (white-box) ---
 
 func TestDockerContainerUpdateRequestDigest(t *testing.T) {
+	t.Parallel()
+
 	base := DockerContainerUpdatePayload{
 		ActionID:            "action-1",
 		Operation:           DockerContainerOperationUpdate,
@@ -326,6 +334,8 @@ func TestDockerContainerUpdateRequestDigest(t *testing.T) {
 // --- ValidateDockerContainerUpdatePayload: every branch ---
 
 func TestValidateDockerContainerUpdatePayloadBranches(t *testing.T) {
+	t.Parallel()
+
 	base := newBoundUpdatePayload(t)
 
 	for _, tc := range []struct {
@@ -469,6 +479,8 @@ func TestValidateDockerContainerUpdatePayloadBranches(t *testing.T) {
 // --- ValidateDockerContainerUpdateResultPayload: every branch ---
 
 func TestValidateDockerContainerUpdateResultPayloadBranches(t *testing.T) {
+	t.Parallel()
+
 	base := newValidCompleteUpdateResult(newBoundUpdatePayload(t))
 
 	for _, tc := range []struct {
@@ -670,6 +682,8 @@ func TestValidateDockerContainerUpdateResultPayloadBranches(t *testing.T) {
 // --- DockerContainerUpdateOperationIdentity ---
 
 func TestDockerContainerUpdateOperationIdentity(t *testing.T) {
+	t.Parallel()
+
 	req := newBoundUpdatePayload(t)
 	identity := DockerContainerUpdateOperationIdentity("  agent-42  ", req)
 	if identity.AttemptID != req.RequestID {
@@ -698,6 +712,8 @@ func TestDockerContainerUpdateOperationIdentity(t *testing.T) {
 // --- ValidateDockerContainerUpdateResultForRequest: every cross-validation branch ---
 
 func TestValidateDockerContainerUpdateResultForRequestBranches(t *testing.T) {
+	t.Parallel()
+
 	req := newBoundUpdatePayload(t)
 
 	t.Run("happy path", func(t *testing.T) {

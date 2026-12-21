@@ -11,6 +11,7 @@ import (
 )
 
 func TestBuildConnectedInfrastructure_AppliesIgnoreStateToActiveSurfaces(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -79,6 +80,7 @@ func TestBuildConnectedInfrastructure_AppliesIgnoreStateToActiveSurfaces(t *test
 }
 
 func TestBuildConnectedInfrastructure_UsesSharedDisplayNameFallback(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -114,6 +116,7 @@ func TestBuildConnectedInfrastructure_UsesSharedDisplayNameFallback(t *testing.T
 }
 
 func TestBuildConnectedInfrastructure_UsesSharedTopLevelSystemGrouping(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -158,6 +161,7 @@ func TestBuildConnectedInfrastructure_UsesSharedTopLevelSystemGrouping(t *testin
 }
 
 func TestBuildConnectedInfrastructure_KeepsPlatformConnectionsActiveWhenHostTelemetryIgnored(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -223,6 +227,7 @@ func TestBuildConnectedInfrastructure_KeepsPlatformConnectionsActiveWhenHostTele
 }
 
 func TestBuildConnectedInfrastructure_ProjectsTrueNASSurface(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -257,6 +262,7 @@ func TestBuildConnectedInfrastructure_ProjectsTrueNASSurface(t *testing.T) {
 }
 
 func TestConnectedInfrastructureTrueNASDoesNotImitateAHostAgent(t *testing.T) {
+	t.Parallel()
 	const connectionID, hostname, realID = "native-connection", "nas", "reporting-agent"
 	now := time.Now().UTC()
 	provider := truenas.NewLiveProviderForConnection(nil, connectionID)
@@ -366,6 +372,7 @@ func TestConnectedInfrastructureTrueNASDoesNotImitateAHostAgent(t *testing.T) {
 }
 
 func TestBuildConnectedInfrastructure_PreservesLinkedGuestIdentity(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -424,6 +431,7 @@ func TestBuildConnectedInfrastructure_PreservesLinkedGuestIdentity(t *testing.T)
 }
 
 func TestBuildConnectedInfrastructure_IgnoresChildPlatformResources(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	items := buildConnectedInfrastructure(nil, []unifiedresources.Resource{
 		{
@@ -467,6 +475,7 @@ func TestBuildConnectedInfrastructure_IgnoresChildPlatformResources(t *testing.T
 }
 
 func TestBuildConnectedInfrastructure_ResolvesLegacyAgentUpgradePlatform(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	cases := []struct {
 		name     string
@@ -513,6 +522,7 @@ func TestBuildConnectedInfrastructure_ResolvesLegacyAgentUpgradePlatform(t *test
 }
 
 func TestBuildConnectedInfrastructure_AmbiguousFallbackKeepsEverySurface(t *testing.T) {
+	t.Parallel()
 	resources := []unifiedresources.Resource{
 		{ID: "platform-a", Type: unifiedresources.ResourceTypeAgent, Name: "Platform A", Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve-a", NodeName: "tower.lab"}},
 		{ID: "platform-b", Type: unifiedresources.ResourceTypeAgent, Name: "Platform B", Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve-b", NodeName: "tower.lab"}},

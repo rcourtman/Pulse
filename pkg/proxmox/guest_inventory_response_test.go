@@ -15,6 +15,7 @@ import (
 // Enumerations drive removal, backup-template policy and History. Exercise the
 // real HTTP readers on both production routes, with no QGA commands or retries.
 func TestGuestInventoryResponseAdmission(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"cluster", "qemu", "lxc"} {
 		t.Run(kind, func(t *testing.T) {
 			row := `{"vmid":105,"type":"qemu","node":"member","name":"fixture","status":"running"}`
@@ -108,6 +109,7 @@ func TestGuestInventoryResponseAdmission(t *testing.T) {
 }
 
 func TestGuestInventoryCountersArePerRow(t *testing.T) {
+	t.Parallel()
 	// Use the same ordered fixture on the cluster path and both node paths.
 	// Neither zero nor an integer above 2^53 should be rounded into absence,
 	// and a sibling's counters must not populate a null or omitted field.

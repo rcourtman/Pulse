@@ -9,6 +9,7 @@ import (
 )
 
 func TestMergeNVMeTempsIntoDisks(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		disks    []models.PhysicalDisk
@@ -306,6 +307,7 @@ func TestMergeNVMeTempsIntoDisks(t *testing.T) {
 }
 
 func TestMergeNVMeTempsIntoDisks_OriginalSliceUnchanged(t *testing.T) {
+	t.Parallel()
 	original := []models.PhysicalDisk{
 		{Node: "node1", DevPath: "/dev/nvme0n1", Type: "nvme", Temperature: 0},
 	}
@@ -334,6 +336,7 @@ func TestMergeNVMeTempsIntoDisks_OriginalSliceUnchanged(t *testing.T) {
 }
 
 func TestNormalizeSMARTDeviceIdentifier(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want string
@@ -353,6 +356,7 @@ func TestNormalizeSMARTDeviceIdentifier(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_EnrichesMissingIdentityAndZFSPool(t *testing.T) {
+	t.Parallel()
 	powerOnHours := int64(12345)
 	percentageUsed := 12
 	disks := []models.PhysicalDisk{
@@ -427,6 +431,7 @@ func TestMergeHostAgentSMARTIntoDisks_EnrichesMissingIdentityAndZFSPool(t *testi
 }
 
 func TestMergeHostAgentSMARTIntoDisks_PreservesExistingProxmoxIdentity(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{
 			ID:           "pve1-node1--dev-sdb",
@@ -478,6 +483,7 @@ func TestMergeHostAgentSMARTIntoDisks_PreservesExistingProxmoxIdentity(t *testin
 }
 
 func TestMergeNVMeTempsIntoDisks_DuplicateSerialFailsClosed(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{
 		ID:      "disk-1",
 		Node:    "node1",

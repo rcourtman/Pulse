@@ -83,6 +83,20 @@ describe('App platform navigation admission', () => {
     expect(getDefaultWorkspaceRoute(duringReconnect.visibility, true)).toBe('/docker/overview');
   });
 
+  it('keeps software updates out of automatic workspace selection', () => {
+    const machine = makeResource({
+      agent: { packageUpdates: { supported: true, pendingCount: 3, rebootRequired: true } },
+    });
+    const before = resolvePlatformNavigationAdmission([makeResource({})], true);
+    const after = resolvePlatformNavigationAdmission([machine], true);
+    expect(after.visibility).toEqual(before.visibility);
+    for (const settingsAccess of [false, true]) {
+      expect(getDefaultWorkspaceRoute(after.visibility, settingsAccess)).toBe(
+        getDefaultWorkspaceRoute(before.visibility, settingsAccess),
+      );
+    }
+  });
+
   it('keeps an evidence-free first load unresolved despite stale browser-local metadata', () => {
     window.localStorage.setItem('guest_metadata', JSON.stringify({ id: 'stale-machine' }));
     window.localStorage.setItem('docker_metadata', JSON.stringify({ id: 'stale-docker' }));
@@ -413,6 +427,7 @@ describe('App architecture', () => {
       '<Route path={`${STANDALONE_PATH}/*`} component={StandalonePage} />',
       '<Route path={`${ROOT_PATROL_PATH}/*`} component={AIIntelligencePage} />',
       '<Route path={INFRASTRUCTURE_MAP_PATH} component={InfrastructureMapRoute} />',
+      '<Route path="/software-updates" component={SoftwareUpdatesRoute} />',
     ]) {
       expect(appSource).toContain(route);
     }

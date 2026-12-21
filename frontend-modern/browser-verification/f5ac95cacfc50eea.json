@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "13f8481608f67493f40fffbf83d4f5ba925ebbb3",
+  "verified_at": "2026-12-06T18:55:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "3023000eb0e1b2a87e854d547baea0247fa25b6abe795978c10a66d18fd659c1",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "9ffe0df9ba738bc46d32a0f302bd08f1a627bbc7e8a00147ef54f4ef4ec6ab69",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx": "426624365f2e97fa14aeba9bb1c83699fdc520e3e1997762d863bf0d845dcab7",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts": "814aebc264b268aabe1bb387efbde04aef5af52301b482668f6fec6714ed85cc",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "9de7097184b9b8ff097ac7159a579285f1f183441e971e4bf272f89a5119e98b",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "de082b264c102488899d2e8d0a8a8af589b1c25108a203ccc21f06f262418db6",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts": "f5a2403daa0e6868c247eebdc98d5a974705624811f66c5dd5cdad0257125655"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (13f8481608) and after Chromium captures via pulse-worker-browser across light and dark themes at 1440x900 desktop and 390x900 mobile, with 0 console errors, 0 page errors, and 0px horizontal overflow; all retained before/after PNGs visually inspected.",
+    "Proxmox VMs & Containers card layout (rendered below 1728px, including 1440x900 desktop and 390x900 mobile): verified Global Defaults Reset to factory defaults button, expandable per-metric Alert Delay (s) grid showing 25s override, Select all + per-card checkboxes with floating Bulk Edit pill cleanly clearing mobile bottom nav and desktop unsaved-changes bar, Custom badge and saved override note visibility on overridden VM cards, and zero-match search filter empty state.",
+    "Docker Container Runtimes (ThresholdsTableDockerHostsSection) at 1440x900 desktop and 390x900 mobile: verified Global Defaults Offline alerts default On/Off toggle renders, flips to Off, and triggers unsaved changes; verified docker-prod-01 with disableConnectivity displays Custom badge, accent border, and Revert to defaults on mobile."
+  ],
+  "interactions": [
+    "Expanded Proxmox VMs & Containers, opened Alert Delay settings (verified 25s CPU delay input), toggled Select all (verified 2 selected floating Bulk Edit pill), clicked Reset to factory defaults (verified CPU default reset 92 -> 80), cleared selection, and searched a non-matching term to verify the card-layout empty filter state.",
+    "Opened Docker Container Runtimes on desktop and mobile, toggled Offline alerts default from On to Off, and verified the unsaved changes bar appeared."
+  ]
+}

@@ -24,10 +24,10 @@ import {
  * reached, the dialog hands off to the scoped manual installer.
  */
 
-export type ClusterAgentDeployNodeState =
+type ClusterAgentDeployNodeState =
   'idle' | 'checking' | 'installing' | 'connecting' | 'connected' | 'failed';
 
-export interface ClusterAgentDeployNodeProgress {
+interface ClusterAgentDeployNodeProgress {
   state: ClusterAgentDeployNodeState;
   detail?: string;
 }
@@ -84,7 +84,7 @@ const NODE_STATE_PRESENTATION: Record<
   },
 };
 
-export const clusterDeployUnavailableReason = (node: ClusterDeployCandidateNode): string => {
+const clusterDeployUnavailableReason = (node: ClusterDeployCandidateNode): string => {
   if (node.reason === 'no_address') {
     return 'Pulse has no IP address for this node. Set its connection address under Manage.';
   }

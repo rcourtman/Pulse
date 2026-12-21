@@ -167,7 +167,7 @@ func exercisePBSBudgetAcceptedListings(t *testing.T) {
 					f.at.Add(15 * 60)
 					f.phase.Store(1)
 					startReads := f.reads.Load()
-					owner := f.m.beginPBSBackupPoll("pbs-main", f.client, time.Time{}, time.Now())
+					owner, _ := f.m.beginPBSBackupPoll("pbs-main", f.client, time.Time{}, time.Now())
 					if owner == nil {
 						t.Fatal("collection owner was not admitted")
 					}
@@ -265,6 +265,7 @@ func exercisePBSBudgetAcceptedListings(t *testing.T) {
 }
 
 func TestPBSBudgetAcceptedEmptyDoesNotProveUnreadAbsence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newPBSBudgetFixture(t, kind, "datastore")

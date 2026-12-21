@@ -8,7 +8,7 @@ export interface ResourceMetadataRecord {
   notes?: string[];
 }
 
-export interface ResourceMetadataAPI<T extends ResourceMetadataRecord> {
+interface ResourceMetadataAPI<T extends ResourceMetadataRecord> {
   getMetadata(id: string): Promise<T>;
   getAllMetadata(): Promise<Record<string, T>>;
   updateMetadata(id: string, metadata: Partial<T>): Promise<T>;

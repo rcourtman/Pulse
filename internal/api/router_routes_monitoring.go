@@ -15,7 +15,10 @@ func (r *Router) registerMonitoringResourceRoutes(
 	hostMetadataHandler *HostMetadataHandler,
 	infraUpdateHandlers *UpdateDetectionHandlers,
 ) {
-	r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, r.handleSchedulerHealth))
+	// The scheduler snapshot names each connection with its URL, poll errors,
+	// breaker state and dead-letter tasks, so it is a monitoring read like the
+	// routes below: an agent-report or settings-only token gets 403.
+	r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleSchedulerHealth)))
 	r.mux.HandleFunc("/api/storage/", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleStorage)))
 	r.mux.HandleFunc("/api/storage-charts", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleStorageCharts)))
 	r.mux.HandleFunc("/api/charts", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleCharts)))
@@ -374,8 +377,10 @@ func (r *Router) registerMonitoringResourceRoutes(
 	// Scopes bind API tokens only, so the requests that change the
 	// organization's alert policy or erase its history also need one of its
 	// managers, or an RBAC grant to write alerts, in a session
-	// (requireAlertPolicyManager).
-	r.mux.HandleFunc("/api/alerts/", RequireAuth(r.config, requireAlertPolicyManager(r.config, r.authorizer, r.alertHandlers.HandleAlerts)))
+	// (requireAlertPolicyManager). Those callers are held to the tenant
+	// outbound policy for destinations the server will reach, such as the
+	// External watchdog ping URL (withTenantOutboundPolicy).
+	r.mux.HandleFunc("/api/alerts/", RequireAuth(r.config, requireAlertPolicyManager(r.config, r.authorizer, withTenantOutboundPolicy(r.config, r.alertHandlers.HandleAlerts))))
 
 	// Notification destinations are the request organization's own: every
 	// handler reads and writes through that organization's monitor, so its

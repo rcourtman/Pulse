@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "820854ead596f6a3901e6c02858d3af819cef916",
+  "verified_at": "2026-12-19T18:33:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "6149260233462a76516c152a5b24373da0a8742272ac7ce915e712e7e8104e02",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx": "f8cd180f46270ce626f15c8c151cef2ee461b88ce44aad5f7ce70095caf2f71c",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "111b38065e107b1ecbf733750228e79e4af9fffbefc83f2d97f0737877302ad6",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts": "966cbdb02f90ee3a360b732a486b668c39b35e80c5f78405ce14242db24bcec3",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "19c51ebd71f2389a9c047d508b84708298e021c4733dbbf4ace48ab902c397c4",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "2bc433f9139f6cebde5a3bbaa1f3294b51dce4345beb23d1f00eb9992f908bf4",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "38b5432a1930bf694a440e09642b6d037567537dd49d6bafac4d1cf926bf112a"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox#backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Offline production Vite dist bundles for base (820854ead5) and change served via pulse-worker-browser (Chromium 141.0.7390.37) against identical synthetic Proxmox cluster fixture (pve1/pve2, daily-web VM 101, weekly-archive VM 105 with saved 192h/216h backup freshness override, monthly-db Container 202) across light and dark themes at desktop 1440x900 and mobile 390x844",
+    "Before (base): Recovery section renders Global Defaults (24h/72h/7d/14d) and Orphaned backups with no per-guest backup freshness card (hasPerGuestCard=false, 0px overflow, 0 page errors)",
+    "After (change): Recovery section renders Per-guest backup freshness card between Global Defaults and Orphaned backups showing weekly-archive (VM 105 · pve1, Custom badge, 192h/216h) and guest picker listing daily-web and monthly-db (hasPerGuestCard=true, cardWidth 950px desktop / 312px mobile, 0px document overflow, 0 page errors across all 4 viewport/theme combinations)",
+    "Partial override state (monthly-db Fresh Hours=720, Stale Hours blank) displays Effective: 720h fresh · 720h stale",
+    "Inverted pair state (monthly-db Fresh Hours=720, Stale Hours=100) displays inline ThresholdPairValidationBanner alert with Set Stale Hours to 720 and Set Fresh Hours to 100 quick-fix buttons"
+  ],
+  "interactions": [
+    "Opened /alerts/thresholds/proxmox#backups at 1440x900 and 390x844 in light and dark themes and inspected comparable before/after PNG captures including focused mobile card captures",
+    "Selected monthly-db (Container 202) in Choose a guest to override backup freshness and clicked Add guest",
+    "Entered 720 into Fresh Hours for monthly-db and verified effective freshness hint",
+    "Entered 100 into Stale Hours for monthly-db, verified inline validation alert, clicked Set Stale Hours to 720 quick fix and verified alert cleared",
+    "Entered 768 into Stale Hours for monthly-db, clicked Save Changes, and verified PUT /api/alerts/config persisted overrides['guest:pve-cluster:202'].backup={enabled:true,warningDays:0,criticalDays:0,freshHours:720,staleHours:768} while preserving overrides['guest:pve-cluster:105'].backup"
+  ]
+}

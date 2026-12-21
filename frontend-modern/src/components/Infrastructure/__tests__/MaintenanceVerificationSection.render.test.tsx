@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MaintenanceVerificationReport } from '@/api/maintenanceVerification';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 
 const api = vi.hoisted(() => ({ apiFetchJSON: vi.fn() }));
@@ -62,6 +63,7 @@ describe('durable maintenance verification evidence', () => {
     api.apiFetchJSON.mockReset();
   });
   afterEach(() => {
+    syncSessionPresentationPolicy(null);
     cleanup();
     resetCreateNonSuspendingQueryCacheForTest();
     vi.useRealTimers();
@@ -431,5 +433,56 @@ describe('durable maintenance verification evidence', () => {
       expect(screen.getByText(label).nextElementSibling).toHaveTextContent(count);
     }
     expect(screen.getByText('Run a scoped Patrol check for this resource')).toBeInTheDocument();
+  });
+
+  it('hides Rerun verification and Mark reviewed in read-only and monitoring:read-only sessions while preserving readable reports', async () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    const first = await mount([report()]);
+    expect(screen.getByTestId('maintenance-verification-status-healthy')).toHaveTextContent(
+      'Healthy',
+    );
+    expect(screen.getByText('Recorded recovery evidence')).toBeInTheDocument();
+    expect(screen.queryByTestId('maintenance-verification-rerun')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('maintenance-verification-review')).not.toBeInTheDocument();
+    first.unmount();
+
+    resetCreateNonSuspendingQueryCacheForTest();
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: ['monitoring:read'],
+    });
+    await mount([report()]);
+    expect(screen.getByTestId('maintenance-verification-status-healthy')).toHaveTextContent(
+      'Healthy',
+    );
+    expect(screen.queryByTestId('maintenance-verification-rerun')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('maintenance-verification-review')).not.toBeInTheDocument();
+  });
+
+  it('provides accessible touch targets, focus rings, and a safe fallback for unknown statuses', async () => {
+    await mount([
+      report({
+        status: 'unexpected_status' as MaintenanceVerificationReport['status'],
+      }),
+    ]);
+    const rerun = screen.getByTestId('maintenance-verification-rerun');
+    const review = screen.getByTestId('maintenance-verification-review');
+    expect(rerun).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:ring-2');
+    expect(review).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:ring-2');
+    expect(
+      screen.getByTestId('maintenance-verification-status-unexpected_status'),
+    ).toHaveTextContent('unexpected_status');
   });
 });

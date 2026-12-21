@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "7c43a0b0322b0716e1eee84d16317012196da6b8",
+  "verified_at": "2026-12-11T12:44:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "c968c35b783f3aefa4dac5605012d305a3cac788219a759bd7713429439b0499",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "83fbb88e0051b1f834a73678b3eb7dd59c5cac1d1c2da4bb9ac2a83158ed5acd"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Authenticated Docker Overview compared before and after on matched, synthetic registry-produced source sightings. The 14-minute Docker silence remains visible in the row and detail next to the distinct Critical OOM alert.",
+    "The fresh Docker host with a 43-minute-stale linked agent no longer claims Docker silence; its Warning incident, summary and open details are retained. Native inspection of all 16 paired captures showed the cues and alert severity at both sizes."
+  ],
+  "interactions": [
+    "Opened the alert details with Enter on desktop and a tap on the phone. Search for Stale data returned both alerts before and only the silent Docker reporter after the change.",
+    "Delivered the fresh registry projection through the fixture WebSocket. The freshness notice cleared without clearing the Critical alert, closing the detail or reloading the route."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

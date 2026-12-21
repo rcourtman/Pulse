@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "8d34884559aa4340af8a041d7053def7e1b03b19",
+  "verified_at": "2026-12-06T03:46:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "3107965ef91e03411d66944018b355076a386d0f795dfe4cf5a5635e11703b73",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "3b52ba84ebc5cf960a589d2afc975cce5559e753caea68baac25e8b2fbaf302d",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "fbacfb363890be3e3233fa16aa6d6f3c00de70fd1a6e59e32e9481a651f0bc1a",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "6605ed73faea2ca9626e17d249a792840972b135861db149c01c2e5deeef6a02",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "cf64f8de1f840b8495804c351540b459a4274ba3872cbabcd686321e4210a9ae",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "de17978177995b41ca0b660d79c632785676655162a57585dc597ce665d57e93",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx": "b7598036dd30091908555efa604673d33c03a306ed98c8636d110c65a773947a"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (0addf9a807 main) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (32 paired captures visually inspected pixel-by-pixel, 0 console/page errors, 0px horizontal overflow)",
+    "/vmware/overview: esxi-prod-01.lab.local renders Stale data · 25m -> Stale data · 26m and open ResourceDetailDrawer Worth checking -> Readings ticks vCenter has not updated this recently (last report 25m ago) -> (last report 26m ago); esxi-edge-01.lab.local ticks Stale data · 12m -> Stale data · 13m; esxi-zero-01.lab.local (Go zero-time 0001-01-01T00:00:00Z) stays cleanly Stale data; esxi-live-01.lab.local remains healthy",
+    "/vmware/storage: lazy-loaded VsphereDatastoresTable renders with stale banner ticking to 26 mins ago, nvme-prod-ds01 ticking Stale data · 25m -> Stale data · 26m and mobile reason updating to (last report 26m ago), and ssd-live-ds01 remaining healthy",
+    "/vmware/networks: lazy-loaded VsphereNetworksTable renders with stale banner ticking to 26 mins ago, Prod-VLAN-100 ticking Stale data · 25m -> Stale data · 26m and mobile reason updating to (last report 26m ago), and Live-VLAN-200 remaining healthy",
+    "/vmware/activity: lazy-loaded VsphereActivityTable renders with stale banner ticking to 26 mins ago, esxi-prod-01.lab.local activity row ticking Stale data · 25m -> Stale data · 26m, and expanded ActivityDetail stale-readings notice ticking (last report 25m ago) -> (last report 26m ago)"
+  ],
+  "interactions": [
+    "Expanded esxi-prod-01.lab.local host row disclosure on /vmware/overview at desktop and mobile (light and dark) to inspect ResourceDetailDrawer Worth checking -> Readings alongside the top stale banner and sibling host rows",
+    "Navigated directly to lazy-loaded /vmware/storage, /vmware/networks, and /vmware/activity tabs at desktop and mobile (light and dark) to verify Suspense resolution, stale banners, and live row silence ages",
+    "Expanded the stale esxi-prod-01.lab.local task row on /vmware/activity across desktop and mobile (light and dark) to inspect the live-ticking ActivityDetail stale-readings notice",
+    "Fast-forwarded Playwright virtual clock +60s from 2026-12-06T12:00:00Z on every route/viewport/theme pair and confirmed all row badges, mobile reasons, and open drawers advance in lockstep with top stale banners"
+  ]
+}

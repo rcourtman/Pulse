@@ -1,4 +1,4 @@
-import { useLocation, useSearchParams } from '@solidjs/router';
+import { A, useLocation, useSearchParams } from '@solidjs/router';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
@@ -13,7 +13,14 @@ import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import { updateStore } from '@/stores/updates';
 import type { Resource } from '@/types/resource';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PlatformErrorState,
   PlatformSectionTabs,
@@ -32,6 +39,7 @@ import {
   TRUENAS_TAB_SPECS,
   buildTrueNASPageModel,
   getTrueNASPageTabSpecs,
+  getTrueNASStaleNotice,
   type TrueNASPageModel,
   type TrueNASPageTabId,
   type TrueNASStorageKindFilter,
@@ -59,8 +67,46 @@ const VALID_TABS = new Set<TrueNASPageTabId>(TRUENAS_TAB_SPECS.map((tab) => tab.
 const TrueNASIcon = getPlatformIcon('truenas');
 const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
 
-const hasStaleTrueNASReading = (resource: Resource) =>
-  getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale';
+type TrueNASReadingWarning = 'stale' | 'collection';
+
+const getTrueNASReadingWarning = (resource: Resource): TrueNASReadingWarning | null => {
+  if (!getTrueNASStaleNotice(resource)) return null;
+  const rawStatus = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
+  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
+  // An explicit failure is actionable; elapsed time alone does not establish
+  // a failed poll. Keep ordinary pending discovery quiet.
+  if (status === 'error' || status === 'failed' || status === 'unauthorized') return 'collection';
+  if (status === 'pending' && !getResourceStaleness(resource)) return null;
+  return 'stale';
+};
+
+// Names the stale systems and the age of each one's last TrueNAS reading, so
+// the notice says which appliance went quiet and for how long without
+// hovering each row's badge. The age ticks with the shared clock; the line is
+// not re-announced on each tick.
+const TrueNASStaleReadingDetail = (props: {
+  systems: readonly StaleSourceItem[];
+  alertCount: number;
+  testId: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.systems, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+      affectedCount: props.alertCount,
+      affectedNoun: ['alert', 'alerts'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
 
 export function TrueNASPageSurface() {
   const location = useLocation();
@@ -110,12 +156,25 @@ export function TrueNASPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildTrueNASPageModel(resources()));
-  const hasStaleOverviewReadings = createMemo(
-    () =>
-      activeTab() === 'overview' &&
-      (model().systems.some(hasStaleTrueNASReading) ||
-        model().incidents.some(({ resource }) => hasStaleTrueNASReading(resource))),
-  );
+  const overviewWarnings = createMemo(() => {
+    const summarize = (kind: TrueNASReadingWarning) => ({
+      systems: summarizeStaleSourceItems(
+        model().systems,
+        TRUENAS_PLATFORM_FILTER,
+        (system) => getTrueNASReadingWarning(system) === kind,
+      ),
+      alertCount: model().incidents.filter(
+        ({ resource }) => getTrueNASReadingWarning(resource) === kind,
+      ).length,
+    });
+    return { stale: summarize('stale'), collection: summarize('collection') };
+  });
+  const staleOverview = () => overviewWarnings().stale;
+  const collectionOverview = () => overviewWarnings().collection;
+  const hasStaleOverview = () =>
+    staleOverview().systems.length > 0 || staleOverview().alertCount > 0;
+  const hasCollectionOverview = () =>
+    collectionOverview().systems.length > 0 || collectionOverview().alertCount > 0;
   const protection = useRecoveryPoints(() =>
     requestedTab() === 'protection' && model().systems.length > 0
       ? {
@@ -196,18 +255,47 @@ export function TrueNASPageSurface() {
             />
             <Show when={activeTab() === 'overview'}>
               <div class="space-y-4">
-                <Show when={hasStaleOverviewReadings()}>
+                <Show when={hasStaleOverview() || hasCollectionOverview()}>
                   <div
                     role="status"
                     class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
                   >
                     <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <div>
-                      <p class="text-sm font-semibold">Some TrueNAS readings are stale</p>
-                      <p class="text-xs leading-5">
-                        An online Pulse agent does not confirm that TrueNAS is still updating.
-                        Health alerts may be missing or still reflect an earlier poll.
-                      </p>
+                    <div class="min-w-0 space-y-2">
+                      <Show when={hasStaleOverview()}>
+                        <div data-testid="truenas-overview-stale-notice">
+                          <p class="text-sm font-semibold">Some TrueNAS readings are stale</p>
+                          <p class="text-xs leading-5">
+                            An online Pulse agent does not confirm that TrueNAS is still updating.
+                            Health alerts may be missing or still reflect an earlier poll.
+                          </p>
+                          <TrueNASStaleReadingDetail
+                            systems={staleOverview().systems}
+                            alertCount={staleOverview().alertCount}
+                            testId="truenas-overview-stale-detail"
+                          />
+                        </div>
+                      </Show>
+                      <Show when={hasCollectionOverview()}>
+                        <div data-testid="truenas-overview-collection-notice">
+                          <p class="text-sm font-semibold">TrueNAS collection failed</p>
+                          <p class="text-xs leading-5">
+                            Health alerts may be missing or out of date. Check the affected TrueNAS
+                            connections in Settings, even if the Pulse agent is online.
+                          </p>
+                          <TrueNASStaleReadingDetail
+                            systems={collectionOverview().systems}
+                            alertCount={collectionOverview().alertCount}
+                            testId="truenas-overview-collection-detail"
+                          />
+                        </div>
+                      </Show>
+                      <A
+                        href="/docs/TRUENAS#stale-truenas-data"
+                        class="inline-block text-xs font-medium underline underline-offset-2"
+                      >
+                        How to check TrueNAS polling
+                      </A>
                     </div>
                   </div>
                 </Show>

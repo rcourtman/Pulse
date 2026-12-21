@@ -1,7 +1,10 @@
-import { Show, type JSX } from 'solid-js';
+import { Show, createMemo, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
+  PlatformResponsiveTableLabel,
   PlatformTableEmptyState,
   PlatformTableShell,
   PlatformTableToolbar,
@@ -20,10 +23,20 @@ import {
   createPlatformResourceDetailState,
   type PlatformResourceDetailState,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
-import { getTrueNASStaleNotice, type TrueNASStaleNotice } from './truenasPageModel';
+import {
+  getTrueNASStaleCompactLabel,
+  getTrueNASStaleNotice,
+  type PartitionedTrueNASWarningSystems,
+  type TrueNASStaleNotice,
+} from './truenasPageModel';
 
 export const createTrueNASDetailState = (idPrefix: string): PlatformResourceDetailState =>
   createPlatformResourceDetailState({ idPrefix });
@@ -34,12 +47,24 @@ export type TrueNASStateNote = {
   tone: 'danger' | 'warning';
 };
 
+// The inline state note names a failed collection as such; only a quiet source
+// reads "not updated".
+export const getTrueNASStaleNoteShort = (stale: Pick<TrueNASStaleNotice, 'kind'>): string =>
+  stale.kind === 'collection-error' ? 'collection error' : 'not updated';
+
 export const resolveTrueNASAttentionNote = (
   resource: Resource,
   rawState: string | undefined,
+  nowMs?: number,
 ): TrueNASStateNote => {
-  const stale = getTrueNASStaleNotice(resource);
-  if (stale) return { short: 'not updated', full: stale.detail, tone: 'warning' };
+  const stale = getTrueNASStaleNotice(resource, nowMs);
+  if (stale) {
+    return {
+      short: getTrueNASStaleNoteShort(stale),
+      full: stale.detail,
+      tone: 'warning',
+    };
+  }
   const state = asTrimmedString(rawState);
   return {
     short: state ? null : 'not reported',
@@ -49,6 +74,90 @@ export const resolveTrueNASAttentionNote = (
     tone: 'warning',
   };
 };
+
+export const createTrueNASStaleNowReader = <T,>(
+  items: () => readonly T[],
+  getResource: (item: T) => Resource = (item) => item as Resource,
+): (() => () => number | undefined) => {
+  const hasLiveStaleAge = createMemo(() =>
+    items().some(
+      (item) => typeof getTrueNASStaleNotice(getResource(item))?.lastReadingMs === 'number',
+    ),
+  );
+  return createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+};
+
+export type TrueNASInventoryFreshnessKind = 'services' | 'apps' | 'vms' | 'shares';
+
+const TRUENAS_INVENTORY_FRESHNESS_COPY: Record<
+  TrueNASInventoryFreshnessKind,
+  readonly [noun: string, fields: string]
+> = {
+  services: ['service', 'service states, boot settings, and process details'],
+  apps: ['app', 'app states, resource usage, container counts, and update indicators'],
+  vms: ['VM', 'VM states and configuration details'],
+  shares: ['share', 'share states, paths, access settings, and client rules'],
+};
+
+function TrueNASFreshnessDetail(props: { items: readonly StaleSourceItem[]; testId: string }) {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+}
+
+export function TrueNASFreshnessNotices(props: {
+  kind: TrueNASInventoryFreshnessKind;
+  freshness: PartitionedTrueNASWarningSystems;
+}) {
+  const copy = () => TRUENAS_INVENTORY_FRESHNESS_COPY[props.kind];
+  const renderBanner = (
+    items: () => readonly StaleSourceItem[],
+    bucket: 'collection' | 'stale',
+  ) => (
+    <Show when={items().length > 0}>
+      <InlineNotice
+        tone="warning"
+        role="status"
+        data-testid={`truenas-${props.kind}-${bucket}-notice`}
+      >
+        <strong>
+          {bucket === 'collection'
+            ? `Some TrueNAS ${copy()[0]} collections failed.`
+            : `Some TrueNAS ${copy()[0]} readings are stale.`}
+        </strong>{' '}
+        {`Affected ${copy()[1]} reflect the last successful TrueNAS poll${
+          bucket === 'collection'
+            ? ` because Pulse could not refresh TrueNAS ${copy()[0]} data. Check the affected TrueNAS connections in Settings.`
+            : ', not current conditions.'
+        }`}
+        <TrueNASFreshnessDetail
+          items={items()}
+          testId={`truenas-${props.kind}-${bucket}-notice-detail`}
+        />
+      </InlineNotice>
+    </Show>
+  );
+  return (
+    <>
+      {renderBanner(() => props.freshness.collectionFailed, 'collection')}
+      {renderBanner(() => props.freshness.stale, 'stale')}
+    </>
+  );
+}
 
 export function TrueNASStateNoteDetails(props: {
   note: TrueNASStateNote | null;
@@ -100,7 +209,7 @@ export function TrueNASPhoneStateNote(props: {
   );
 }
 
-export type TrueNASCommonTableProps = {
+type TrueNASCommonTableProps = {
   emptyIcon: JSX.Element;
   emptyTitle: string;
   emptyDescription: string;
@@ -115,13 +224,27 @@ export function TrueNASStaleBadge(props: {
     <Show when={props.notice}>
       {(notice) => (
         <span
-          class="block truncate text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
+          class="block text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
           title={notice().detail}
           data-truenas-system-stale={props.attr === 'system' ? 'true' : undefined}
           data-truenas-storage-stale={props.attr === 'storage' ? 'true' : undefined}
           data-truenas-protection-stale-cue={props.attr === 'protection' ? 'true' : undefined}
         >
-          {notice().badge}
+          {/* The age wraps below the label rather than being clipped, so a
+              narrow phone name column still shows how old the reading is. */}
+          <Show when={notice().age} fallback={<span class="block truncate">{notice().badge}</span>}>
+            {(age) => (
+              <span class="flex flex-wrap items-baseline gap-x-1">
+                <span class="min-w-0 truncate">
+                  <PlatformResponsiveTableLabel
+                    compact={getTrueNASStaleCompactLabel(notice())}
+                    full={notice().badge}
+                  />
+                </span>{' '}
+                <span class="shrink-0 whitespace-nowrap">· {age()}</span>
+              </span>
+            )}
+          </Show>
         </span>
       )}
     </Show>
@@ -207,6 +330,8 @@ type TrueNASTableFilterState<TStatus extends string> = {
   countForStatus: (value: TStatus) => number;
   visible: () => number;
   total: () => number;
+  hasActiveFilters?: () => boolean;
+  resetFilters?: () => void;
 };
 
 export function TrueNASTableFrame<TStatus extends string>(props: {
@@ -224,6 +349,8 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   hasActiveFilters?: boolean;
   onResetFilters?: () => void;
   notice?: JSX.Element;
+  freshnessKind?: TrueNASInventoryFreshnessKind;
+  freshness?: PartitionedTrueNASWarningSystems;
   title: string;
   actions?: JSX.Element;
   tableClass: string;
@@ -231,6 +358,16 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   body: JSX.Element;
 }) {
   const noun = () => props.rowNoun;
+  const hasActiveFilters = () =>
+    props.hasActiveFilters ?? props.tableState.hasActiveFilters?.() ?? false;
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    props.tableState.resetFilters?.();
+  };
+  const canResetFilters = () => Boolean(props.onResetFilters || props.tableState.resetFilters);
   return (
     <Show
       when={props.hasItems}
@@ -244,6 +381,9 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
     >
       <div class="space-y-3">
         {props.notice}
+        <Show when={props.freshnessKind && props.freshness}>
+          <TrueNASFreshnessNotices kind={props.freshnessKind!} freshness={props.freshness!} />
+        </Show>
         <Show when={props.common.showToolbar !== false}>
           <PlatformTableToolbar
             search={props.tableState.search}
@@ -264,8 +404,8 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
             visible={props.tableState.visible()}
             total={props.tableState.total()}
             rowNoun={noun()}
-            hasActiveFilters={props.hasActiveFilters}
-            onResetFilters={props.onResetFilters}
+            hasActiveFilters={hasActiveFilters()}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
         </Show>
 
@@ -278,6 +418,13 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
               description={
                 props.filteredEmptyDescription ??
                 `Adjust the search or status filter to see more TrueNAS ${noun()}.`
+              }
+              actions={
+                <Show when={canResetFilters()}>
+                  <Button variant="secondary" size="sm" onClick={resetFilters}>
+                    Reset filters
+                  </Button>
+                </Show>
               }
             />
           }

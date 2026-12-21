@@ -7,6 +7,11 @@ Choose an actually [published software release](https://github.com/rcourtman/Pul
 not a draft, source tag or Helm-chart asset. Keep the existing runtime edition:
 public Community downloads do not replace a private Pro build.
 
+For the current v6 release candidate packet, see:
+
+- `docs/releases/RELEASE_NOTES_v6.11.0-rc.4.md`
+- `docs/releases/V6_CHANGELOG_v6.11.0-rc.4.md`
+
 For the current stable v6 packet, see:
 
 - `docs/releases/RELEASE_NOTES_v6.10.0.md`
@@ -177,7 +182,11 @@ historical choice is not a safe downgrade procedure for a current installation.
 - Choose a maintenance window: updates interrupt monitoring and alert delivery.
   Arrange independent coverage. Do not update during a backup, freeze/thaw or
   an unresponsive-workload incident; use the [backup safety precaution](VM_DISK_MONITORING.md#backup-safety)
-  before restoring paused monitoring.
+  before restoring paused monitoring. When rebooting a host that runs Pulse
+  itself, active `resource_and_descendants` maintenance windows on current
+  builds publish missing Proxmox VE/PBS poll resources before alert evaluation
+  and resolve unpublished Docker container ancestry across host continuity and
+  linked Proxmox VMs or nodes so startup alerts stay suppressed.
 - Open **Settings → System → Updates** and review the upgrade checks on the
   update plan (`GET /api/updates/plan`). Alongside the server update path and
   agent continuity checks, Pulse checks `agent-migration-security` (warning
@@ -187,7 +196,11 @@ historical choice is not a safe downgrade procedure for a current installation.
   no loaded `agent:report` token or all loaded agent reporting tokens are
   expired, and warning when any expires within 14 days), and on Docker
   deployments `container-data-persistence` (warning when `/proc/self/mountinfo`
-  shows the data directory is on the container root filesystem). These checks
+  shows the data directory is on the container root filesystem). If
+  `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+  check incomplete** and **Could not load update instructions or upgrade
+  checks** with an inline **Retry** button so you can re-fetch the plan without
+  reloading. These checks
   describe the currently reported fleet and server update path, not every
   installed agent's continuity or convergence.
 - If the instance uses SSO without a configured local administrator, verify the
@@ -195,6 +208,15 @@ historical choice is not a safe downgrade procedure for a current installation.
   authentication alone does not grant instance-administrator access; an unmapped,
   `operator` or `viewer` SSO session cannot manage settings or transfer configuration.
   Do not remove role gating to repair a denial.
+- If the instance uses OIDC or SAML with an identity provider on the same host
+  or behind an `http://` to `https://` redirect, review
+  [SSO outbound network and redirect boundaries](#sso-outbound-network-and-redirect-boundaries)
+  before upgrading: v6 blocks loopback and link-local addresses (including
+  rootless Podman `pasta` host gateways such as `169.254.1.1`) and cross-origin
+  redirects on server-side IdP fetches by default. Same-host loopback or
+  link-local routes require either a routable LAN/container-network address or
+  opting in the exact `https://` origin with `PULSE_SSO_TRUSTED_ORIGINS` on
+  self-hosted servers.
 - Review [API changes](#api-changes) for existing integrations and
   [paid licensing connectivity](#breaking-change-paid-licensing-requires-connectivity)
   before changing a paid installation. Preserve the private Pro runtime.
@@ -213,9 +235,12 @@ Do not apply default installation paths over a custom deployment.
 
 On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM
 with limited swap), the in-app updater can stall during extraction while Pulse is
-still running (especially if `/tmp` is `tmpfs`). Take a consistent backup first,
-stop Pulse (`sudo systemctl stop pulse`) to free memory, and complete a manual
-update instead. See
+still running (especially if `/tmp` is `tmpfs`). Before starting an in-app
+update, the confirmation window notes that hosts with about 1 GiB of memory can
+stall because Pulse keeps running while it is extracted and links the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host).
+Take a consistent backup first, stop Pulse (`sudo systemctl stop pulse`) to free
+memory, and complete a manual update instead. See
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host).
 
 If a community helper selects a Helm-chart asset, use
@@ -242,7 +267,14 @@ Change the configured image to the exact published tag first, then pull and
 recreate only the Pulse service, preserving mounted data, credentials and
 collector settings. Pulling a different tag does not change a hardcoded Compose
 image or the running container. Keep a private Pro image private; do not replace
-it with `rcourtman/pulse`. Do not run `docker compose down`, remove volumes or
+it with `rcourtman/pulse`. When an update is available for a Pulse Pro
+container, the expanded update banner (**Pulse Pro update**) and **Settings →
+System → Updates** provide copyable digest-pinned pull and restart commands
+(preserved across page reloads), starting with saving the new
+`PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose
+file so a later plain `docker compose up -d` does not revert the container to
+the previous image, alongside **Open Private Release Access →**.
+Do not run `docker compose down`, remove volumes or
 recreate unrelated services for a Pulse-only update.
 
 Before recreating a Docker container, confirm that the active data directory
@@ -280,23 +312,52 @@ command, URL or report.
   An amber **Updates stalled** badge in the header means `GET /api/health`
   reported `websocketStateStalled: true` on a standalone server (the backend is
   reachable, but live dashboard state updates are stalled), and **Waiting for
-  data** means the WebSocket connected before the first snapshot arrived. A
-  green connection badge or response from `/api/health` does not prove every
-  collector recovered. Read-only `GET /api/monitoring/scheduler/health` and
-  `GET /api/resources` can supplement, not replace, those observations.
+  data** means the WebSocket connected before the first snapshot arrived. If
+  the **Connecting to Pulse** screen waits longer than 10 seconds before the
+  workspace opens, it checks `GET /api/health` itself and distinguishes a
+  stalled state build (`The Pulse server is responding, but preparing dashboard
+  data has been stalled for at least 30 seconds.`) from an unanswered health
+  check (`Pulse did not answer its health check. The server may be stopped,
+  still starting or unreachable from this browser.`), with **Open
+  troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file.
+  A green connection badge or response from `/api/health` does not prove every
+  collector recovered. Check for explicit **Collection error** or **Poll
+  failed** badges across Proxmox, TrueNAS, vSphere, Docker, and Kubernetes
+  (including TrueNAS **Health Alerts** and VMware/vSphere **Health Signals**
+  tables) rather than assuming quiet staleness. Read-only
+  `GET /api/monitoring/scheduler/health` and `GET /api/resources` can
+  supplement, not replace, those observations.
 - Check ordinary notification delivery already observed and its destination/
   resource identity. A successful Test does not prove ordinary delivery; do not
   send a Test, trigger an alert or replay a queue just to complete this checklist.
 - Check agents individually where used. A current server does not prove that
-  every installed agent upgraded, authenticated or resumed reporting. On Windows,
+  every installed agent upgraded, authenticated or resumed reporting. If
+  `/api/auto-register` requests pile up after an upgrade on a fleet whose short
+  hostnames do not resolve on the Pulse host, current builds resolve configured
+  hostnames in bounded parallel lookups outside the registration lock (2-second
+  timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding
+  those hostnames to DNS or `/etc/hosts` prevents the queue from backing up. On Windows,
   if an agent's automatic update fails with `downloaded executable --version failed`
-  and `Access is denied` on a `pulse-agent-*.tmp` path, keep endpoint protection
-  and TLS verification enabled and follow
+  and `Access is denied` on a `pulse-agent-*.tmp` or `pulse-agent-*.exe` path,
+  keep endpoint protection and TLS verification enabled and follow
   [Windows agent update recovery](UNIFIED_AGENT.md#agent-not-updating) (using
   **Settings → Infrastructure → Agent Doctor** so `install.ps1` prepares a `.exe`
   binary while keeping the saved agent ID and hostname, and trusting any private
   or self-signed HTTPS certificate in the Windows **Local Machine** Trusted Root
-  Certification Authorities store).
+  Certification Authorities store). On Linux, upgrading from an older agent that
+  checked for pending APT packages automatically turns APT checks off by default
+  until you opt in locally on that machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`
+  in the agent service environment or `--enable-apt-update-checks`, then
+  restart). Off or missing means the pending package count is unknown rather
+  than zero (independent Proxmox checks can still report updates). Open
+  **Settings → Infrastructure → Package update checks (APT)** to
+  review per-agent status (`Off after upgrade`, `Off`, `On`, `Automatic on older
+  agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No report`, or
+  `Agent stopped reporting`) and local setup steps. Other monitoring continues with checks off.
+  Remove any systemd APT
+  drop-in override before applying or rolling back the safe service profile,
+  then restore it and restart afterwards. See
+  [Unified Agent](UNIFIED_AGENT.md#features) for the full systemd instructions.
 - If monitoring was paused for backup safety, restore only its previously active
   services/timers after independent thaw, every-covered-filesystem writes and
   workload liveness checks pass. An OK backup task is not that proof.
@@ -312,16 +373,31 @@ Use [update failure checks](AUTO_UPDATE.md#update-failed) and, if needed,
 [timer-only containment](AUTO_UPDATE.md#pause-further-unattended-attempts-without-stopping-pulse)
 without stopping a working Pulse server. Do not start, cancel or repeat an
 uncertain in-progress updater. Do not repeat the update, reboot, restore, run
-Diagnostics or delete rollback backups merely to obtain evidence.
+Diagnostics or delete rollback backups merely to obtain evidence. When a Pulse
+Pro binary or signature download fails, Pulse strips the short-lived signed
+URL's query string so the **Update Failed** dialog, update status API, **Update
+History**, and server logs record only the artifact's `scheme://host/path`
+rather than credential-bearing query parameters.
 
-If an in-app update on a low-memory LXC or small systemd host stalled immediately
-after `Checksum verification passed` (pinning CPU and leaving an `In progress`
-row in **Update History** after the process was stopped), follow
+If an in-app update reports no progress for two minutes, the progress window
+shows **No progress reported for a while** with the last reported step,
+percentage, and local time it last moved alongside a live elapsed age, offers
+**Reload to check** (reloading the page does not stop the update), and links
+the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+when the last step is extraction. Closing the modal while an update is still
+running hides the progress window without stopping the server-side update, and
+when an update fails, **Reload Page** and **Close** stay available, with **View History** for
+administrators who can open update settings
+([details](AUTO_UPDATE.md#progress-tracking)). If an in-app update on a low-memory LXC or
+small systemd host stalled immediately after `Checksum verification passed`
+(pinning CPU and showing an `In progress` row in **Update History**), follow
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host):
-that left-over `In progress` row does not prove an updater is still running, so
-check `systemctl is-active pulse` and `df -hT / /tmp /var/lib/pulse`, then stop
-Pulse before completing a manual CLI update rather than retrying the in-app
-button while Pulse is live.
+that `In progress` row does not prove an updater is still running, and once
+Pulse starts again the interrupted attempt is listed as `Failed` because Pulse
+stopped before it finished. Check `systemctl is-active pulse` and
+`df -hT / /tmp /var/lib/pulse`, then stop Pulse before completing a manual CLI
+update rather than retrying the in-app button while Pulse is live.
 
 An older binary may not understand newer data. Use the
 [stopped-service recovery procedure](AUTO_UPDATE.md#manual-rollback) for matching
@@ -336,9 +412,49 @@ backups, full logs or deployment configuration.
 
 No. Upgrade the existing Pulse server installation in place.
 
+On a v5 systemd or LXC install, the signed server installer (`install.sh`)
+from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2 does not
+recognise the version line v5 prints (`pulse version v5.x.y`). It stops with
+this message:
+`Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`
+Nothing on your server has changed. Pulse v6.11.0-beta.3 and later recognise
+the v5 line. Download `install.sh` from v6.11.0-beta.3 or a later release, as
+described in [the manual update procedure](INSTALL.md#manual-update), not from
+an older release. The v5 `/bin/update` helper ignores `--version`, so it can
+offer a prerelease rather than the version you asked for.
+
 ### Do I need to uninstall my existing Pulse Unified Agents first?
 
 No. Use the unified installer to upgrade existing agent deployments in place. Generate the current command from **Settings → Infrastructure → Install on a host**, then run it on the host that already has the v5 agent service. You do not need to remove the old service first.
+
+Your Pulse server supplies the agent installer, so whether this path can stall
+depends on the server's version. On a host that still has the v5 agent binary at
+`/usr/local/bin/pulse-agent`, the agent installer served by Pulse v6.4.5 to
+v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop with no output just after its
+preflight checks. It is waiting on the old v5 binary, which does not know the
+newer `collector-read-token` and `collector-read-agent-id` commands and starts
+running as an ordinary agent instead. If you interrupt that process, the
+installer then fails with `Invalid token format. Token should be a hexadecimal
+string.` Both the update command and the install command can hit this.
+
+Installers served by Pulse v6.11.0-beta.3 and later check whether the
+installed agent knows those commands before running it. A v5 agent does not, so
+the installer reads the saved token and agent ID files directly instead of
+waiting on the old binary, and the steps below are not needed.
+
+If your server serves an affected installer and it stalls like that, run these
+steps on that host as root:
+
+1. Press Ctrl+C to stop the installer. If `pgrep -af 'pulse-agent collector-read'`
+   still lists a process, end it with `pkill -f 'pulse-agent collector-read'`.
+2. Stop the old agent with `systemctl stop pulse-agent`.
+3. Move the v5 binary aside rather than deleting it, for example
+   `mv /usr/local/bin/pulse-agent /root/pulse-agent.v5.bak`.
+4. In **Settings → Infrastructure → Install on a host**, generate a fresh
+   install command with a new agent token, and run it on that host.
+
+Keep the moved v5 binary until the host reports to v6. Hosts that upgrade
+without stalling need none of these steps.
 
 ### Does upgrading the Pulse server prove that all agents have upgraded?
 
@@ -359,7 +475,10 @@ Use the manual path for v5 agents, PVE host agents, agents with auto-update
 disabled, and agents blocked by authentication, missing connection state,
 download, trust, or self-test failures. For v5-to-v6 upgrades, generate the
 current command from **Settings → Infrastructure → Install on a host** and run it
-on the host with the existing agent service. A v5 agent can be missing from v6
+on the host with the existing agent service. If that installer stalls on the old
+v5 binary, follow
+[the v5 agent recovery steps](#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first).
+A v5 agent can be missing from v6
 Reporting until it has upgraded, authenticated, and sent its first v6 report.
 
 For agents already visible to v6, open an outdated-agent notice or **Agent
@@ -394,13 +513,32 @@ agent with the replacement before revoking the old token. Revoking the token
 currently used by an agent stops that agent from authenticating until it is
 reinstalled or reconfigured with a valid token.
 
+For a commands-enabled agent (`agent:exec`), finish the rotation by revoking the
+older superseded token in **Settings → Security → API Access** once the host is
+using the replacement. Exclusive command-token ownership refuses subsequent
+command-channel registrations while another unexpired token in the same
+organization remains bound to that host's agent ID. Generating another install
+command only mints another token and repeats the refusal. When that happens, the
+Pulse server warning names the conflicting token IDs and names
+(`bound_by_token_ids` and `bound_by_token_names`). Revoke the superseded token
+in **Settings → Security → API Access**, and the running agent is admitted on
+its next reconnect without reinstalling again.
+
 ### Where do I check installed agent versions in v6?
 
-After an agent reports to v6, check the relevant platform page or **Machines**
-view for the agent-backed host and version/status details. Version and outdated
-agent notices appear only after the agent has successfully reported; they are
-not an offline inventory of every v5 service that existed before the server
-upgrade. On the host itself, confirm the local binary with:
+On **Machines**, check the **Agent** column for the version Pulse last received.
+A circled up arrow beside the version marks a reporting agent that is older
+than the target version. Open **Which hosts?** in the older-agent notice for
+the list, or follow [the agent fleet troubleshooting steps](TROUBLESHOOTING.md#agent-fleet-update-or-identity-issue)
+if an update is needed.
+
+**(stale)** means the displayed version is last known and the agent has stopped
+reporting. Check why it stopped reporting before treating the version as
+current. No arrow does not prove an agent is up to date: Pulse can only compare
+versions it knows, and read-only views hide the older-agent cue. The list is not
+an inventory of every v5 service that existed before the server upgrade.
+
+On the host itself, confirm the local binary with:
 
 ```bash
 pulse-agent --version
@@ -467,6 +605,56 @@ only when `FRONTEND_PORT` is unset, so existing installs keep their listener
 port after upgrade. Move deployments to `FRONTEND_PORT`; when both variables
 are set, `FRONTEND_PORT` wins.
 
+### SSO Outbound Network and Redirect Boundaries
+
+Starting in v6.0.0, server-side OIDC discovery, JWKS, token, and userinfo
+fetches, SAML metadata downloads, and SSO connection tests validate both the
+configured URL and its resolved IP addresses:
+
+- **Allowed by default:** public and private LAN/VLAN addresses over `http://`
+  or `https://`.
+- **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local
+  (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host
+  gateways such as `169.254.1.1`), cloud metadata and credential endpoints
+  (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`,
+  AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
+  `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, and
+  `metadata.goog`, including trailing-dot forms, which are refused regardless
+  of any outbound allow option), multicast, and unspecified addresses (`0.0.0.0`,
+  `::`). From v6.2.0, IPv6 transition addresses embedding any blocked IPv4
+  destination are blocked too.
+- **Same-origin redirects only:** every redirect hop is re-checked against the
+  same IP policy and must keep the same scheme, host, and effective port
+  (`redirects must stay on the same origin`).
+- **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh,
+  token exchange, and token refresh requests use a 15-second HTTP client
+  timeout (matching the 15-second sign-in callback deadline) on both default and
+  custom CA bundle clients. If an identity provider's `jwks_uri` or token
+  endpoint stalls and fails after 15 seconds, the next sign-in retries a fresh
+  fetch automatically without restarting Pulse.
+
+If an existing v5 setup reached a same-host identity provider through loopback
+or a link-local gateway, or relied on an `http://` to `https://` or cross-host
+redirect, configure the final `https://` issuer or metadata URL directly and
+reach the provider over a routable private LAN/VLAN or shared container-network
+address while keeping TLS verification enabled. On a self-hosted server where
+loopback or a link-local host gateway is the only route, set
+`PULSE_SSO_TRUSTED_ORIGINS` to the provider's exact `https://` origin(s) and
+restart Pulse (TLS verification and same-origin redirects stay on, cloud
+metadata endpoints remain blocked, add the host to `NO_PROXY` when an HTTP
+proxy is set, and hosted Pulse Cloud ignores the variable). See
+[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
+
+Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks
+enforce the same shared cloud metadata and platform-credential floor ahead of
+**Allowed Private IP Ranges for Webhooks** at both URL validation and dial time
+(covering literals, IPv4-mapped and NAT64/6to4/Teredo transition forms,
+trailing-dot metadata hostnames, and resolved DNS answers), so allowlisting a
+broad range such as `169.254.0.0/16` does not admit cloud metadata endpoints.
+Cloud Companion off-site webhooks also refuse private, loopback, link-local, and
+special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
+`240.0.0.0/4`).
+
 ### API Changes
 
 Unified Resources is now the canonical model and endpoint family:
@@ -488,7 +676,15 @@ standalone/unresolved and are never guessed.
 
 Pulse v6 feature gating is driven by the entitlements endpoint:
 
-- `GET /api/license/entitlements`
+- `GET /api/license/entitlements` (authenticated callers receive plan,
+  capabilities, and limits, while API tokens without `settings:read` omit
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed`)
+- `GET /api/license/status` requires administrator authority and `settings:read`,
+  the `/api/license/monitored-system-ledger` routes (`/explain` and `/preview`)
+  require `monitoring:read`, and `GET /api/license/commercial-posture` stays
+  readable by authenticated callers without licensee email, licence expiry, or
+  capabilities.
 
 For self-hosted v6, Pulse no longer sells monitored-system volume. Core
 monitoring stays available across Community and Pro. Relay is no longer sold;
@@ -546,7 +742,21 @@ After activating a paid licence on a Community install, open **Settings → Syst
   a rollback backup, and restart Pulse in place while keeping your monitoring
   data and configuration intact.
 - **Docker:** when eligible, **Switch this container to Pulse Pro** provides
-  digest-pinned Compose pull and recreate commands for the private Pro image.
+  four steps for your Docker host in your Compose directory: (1) sign in to the
+  Pulse Pro registry first (entering your activation key at Docker's hidden
+  Password prompt, because a Community container has not signed in yet and the
+  pull is refused until you do), (2) save the digest-pinned
+  `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose
+  file (or update any fixed `image:` line) so a later plain
+  `docker compose up -d` does not put the container back on the Community
+  image, (3) pull the digest-pinned Pulse Pro image, and (4) recreate the
+  container with the same mounted data volume.
+- **Preview builds:** a Community install already running a preview build
+  (`-beta` or `-rc`) automatically checks and switches through the preview
+  (`rc`) broker channel even while **Update Channel** stays on its `stable`
+  default, so it switches to its matching Pulse Pro preview build instead of
+  being refused as `older_release`. An explicitly requested channel still takes
+  precedence, and stable installs remain on the configured channel.
 
 For manual downloads or deployments where in-app switching is not offered, use
 <https://pulserelay.pro/download.html> with your activation key instead (see

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -77,6 +79,12 @@ func TestServeFrontendHandler_StaticAndSPA(t *testing.T) {
 	if err := os.WriteFile(tmp+"/logo.svg", []byte("<svg></svg>"), 0o644); err != nil {
 		t.Fatalf("write svg: %v", err)
 	}
+	if err := os.WriteFile(tmp+"/manifest.webmanifest", []byte(`{"name":"Pulse"}`), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if err := os.WriteFile(tmp+"/pwa-192.png", []byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
 	if err := os.WriteFile(tmp+"/assets/index-abc123.css", []byte("body{}"), 0o644); err != nil {
 		t.Fatalf("write css: %v", err)
 	}
@@ -118,6 +126,23 @@ func TestServeFrontendHandler_StaticAndSPA(t *testing.T) {
 	}
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
 		t.Fatalf("expected no-cache headers, got %q", cc)
+	}
+
+	// Install metadata is served with nosniff, so browsers only accept the
+	// manifest and icons when they carry their real content types.
+	for path, want := range map[string]string{
+		"/manifest.webmanifest": "application/manifest+json",
+		"/pwa-192.png":          "image/png",
+	} {
+		req = httptest.NewRequest(http.MethodGet, path, nil)
+		rec = httptest.NewRecorder()
+		handler(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", path, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != want {
+			t.Fatalf("%s content type = %q, want %q", path, ct, want)
+		}
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/app/settings", nil)
@@ -260,5 +285,65 @@ func TestServeFrontendHandlerMissingAssetsDoNotBecomeSPA(t *testing.T) {
 				t.Errorf("immutable cache = %t, want %t", got, tc.immutable)
 			}
 		})
+	}
+}
+
+func TestServeFrontendHandler_PrecompressedGzip(t *testing.T) {
+	resetDevProxy()
+	t.Cleanup(resetDevProxy)
+	t.Setenv("FRONTEND_DEV_SERVER", "")
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "assets"), 0o755); err != nil {
+		t.Fatalf("mkdir assets: %v", err)
+	}
+	orig := strings.Repeat("console.log('pulse');", 64)
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	if _, err := gw.Write([]byte(orig)); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "assets", "app-deadbeef.js.gz"), buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write gz asset: %v", err)
+	}
+	t.Setenv("PULSE_FRONTEND_DIR", tmp)
+	handler := serveFrontendHandler()
+
+	// Client supporting gzip gets raw precompressed bytes directly.
+	req := httptest.NewRequest(http.MethodGet, "/assets/app-deadbeef.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gzip status = %d", rec.Code)
+	}
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected Content-Encoding gzip, got %q", rec.Header().Get("Content-Encoding"))
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("expected javascript Content-Type, got %q", rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected immutable cache control, got %q", rec.Header().Get("Cache-Control"))
+	}
+	decoded, err := gunzipBytes(rec.Body.Bytes())
+	if err != nil || string(decoded) != orig {
+		t.Fatalf("gzip roundtrip mismatch: err=%v len=%d", err, len(decoded))
+	}
+
+	// Client without Accept-Encoding receives transparently decompressed bytes.
+	reqPlain := httptest.NewRequest(http.MethodGet, "/assets/app-deadbeef.js", nil)
+	recPlain := httptest.NewRecorder()
+	handler(recPlain, reqPlain)
+	if recPlain.Code != http.StatusOK {
+		t.Fatalf("plain status = %d", recPlain.Code)
+	}
+	if enc := recPlain.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("expected no Content-Encoding header, got %q", enc)
+	}
+	if recPlain.Body.String() != orig {
+		t.Fatalf("plain body mismatch: got %d bytes want %d", recPlain.Body.Len(), len(orig))
 	}
 }

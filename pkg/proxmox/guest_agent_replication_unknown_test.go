@@ -31,6 +31,7 @@ func replicationSafetyReads(c replicationSafetyReader) map[string]func() error {
 // that its guest thawed. A subsequent positive status, not an error body or
 // an expired process-local fence, must be what restores guest commands.
 func TestGuestAgentReplicationHTTP500DefersEveryReader(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"direct", "cluster"} {
 		for _, wasActive := range []bool{false, true} {
 			name := kind + "/initial-unknown"

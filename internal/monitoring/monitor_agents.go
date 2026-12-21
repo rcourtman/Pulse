@@ -14,7 +14,9 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -998,20 +1000,6 @@ func (m *Monitor) hostAgentTokenUsedOutsideRemoval(
 	return false
 }
 
-func (m *Monitor) restoreHostContinuityAfterFailedRemoval(
-	hostID string,
-	previous config.HostContinuityEntry,
-	existed bool,
-) error {
-	if m == nil || m.hostContinuityStore == nil {
-		return nil
-	}
-	if existed {
-		return m.hostContinuityStore.Upsert(previous)
-	}
-	return m.hostContinuityStore.Delete(hostID)
-}
-
 func (m *Monitor) restoreHostContinuityAfterFailedRemovalDurable(
 	hostID string,
 	continuity config.HostContinuityEntry,
@@ -1918,6 +1906,28 @@ func (m *Monitor) snapshotBackedAgentLookupReadState() unifiedresources.ReadStat
 	return unifiedresources.NewMonitorAdapterWithStaleThresholds(registry, thresholds)
 }
 
+// previousHostReportView finds the prior agent row that a host report without
+// its own token record inherits token details from. A report that carries a
+// token record never reads that row, so it builds no lookup registry.
+func (m *Monitor) previousHostReportView(
+	identifier string,
+	tokenRecord *config.APITokenRecord,
+) (*unifiedresources.HostView, bool) {
+	if tokenRecord != nil {
+		return nil, false
+	}
+	readState := m.snapshotBackedAgentLookupReadState()
+	if readState == nil {
+		return nil, false
+	}
+	for _, candidate := range readState.Hosts() {
+		if candidate != nil && candidate.AgentID() == identifier {
+			return candidate, true
+		}
+	}
+	return nil, false
+}
+
 func (m *Monitor) hostContinuitySince(now time.Time) time.Time {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -2186,6 +2196,7 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 		TokenID:              strings.TrimSpace(host.TokenID),
 		TokenHash:            strings.TrimSpace(host.TokenHash),
 		AgentVersion:         strings.TrimSpace(host.AgentVersion),
+		APTCheckState:        host.APTCheckState,
 		Platform:             strings.TrimSpace(host.Platform),
 		NodeLinkSource:       host.NodeLinkSource,
 		LinkedNodeID:         persistedNodeLinkTarget(m.hostContinuityStore, host),
@@ -2329,6 +2340,7 @@ func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 		Status:            "online",
 		LastSeen:          entry.LastSeen,
 		AgentVersion:      strings.TrimSpace(entry.AgentVersion),
+		APTCheckState:     entry.APTCheckState,
 		MachineID:         strings.TrimSpace(entry.MachineID),
 		TokenID:           strings.TrimSpace(entry.TokenID),
 		TokenHash:         strings.TrimSpace(entry.TokenHash),
@@ -2631,6 +2643,15 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, err := m.applyDockerReport(report, tokenRecord)
+	completed = err == nil
+	return host, err
+}
+
+func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing real containers into the fixture fabric.
@@ -2897,7 +2918,15 @@ func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *con
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
 		}
+		if payload.NetworkUpdate.Valid(container.ID) && featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
+			container.NetworkUpdate = payload.NetworkUpdate.Clone()
+		}
 		container.ComposeSourceRegistered = payload.ComposeSourceRegistered || payload.ComposeUpdate != nil
+		if payload.VPNStart.Valid() && container.State == "exited" && runtime == "docker" &&
+			!container.ComposeSourceRegistered && featurerelease.DockerNetworkReporter(report.Agent.Version) &&
+			strings.HasPrefix(container.NetworkMode, "container:") {
+			container.VPNStart = payload.VPNStart
+		}
 		if payload.ComposeUpdate.Valid() && payload.ComposeUpdate.Project == payload.Labels["com.docker.compose.project"] && payload.ComposeUpdate.Service == payload.Labels["com.docker.compose.service"] {
 			container.ComposeUpdate = payload.ComposeUpdate.Clone()
 		}
@@ -3205,6 +3234,9 @@ func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *con
 	}
 
 	m.state.UpsertDockerHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(dockerConnectionPrefix+host.ID, true)
 
 	if !hadStoredDockerHost {
@@ -3701,6 +3733,15 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 // accepted=true ONLY when the live report was accepted and applied (false for
 // mock-mode discards and stale/duplicate ordering rejections).
 func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, accepted, err := m.applyHostReportWithStatus(report, tokenRecord)
+	completed = err == nil
+	return host, accepted, err
+}
+
+func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
 	if mock.IsMockEnabled() {
 		// Mock mode suspends real pull-based collection outright (PVE/PBS/PMG
 		// clients are never built), and push-based agent reports get the same
@@ -3769,11 +3810,6 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 		baseIdentifier = strings.TrimSpace(persisted.HostID)
 	}
 
-	readState := m.snapshotBackedAgentLookupReadState()
-	var existingHosts []*unifiedresources.HostView
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
 	existingHostModels := m.state.GetHosts()
 
 	reportMachineID := strings.TrimSpace(report.Host.MachineID)
@@ -3965,13 +4001,8 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 	defer unlockHostReport()
 
 	// Identity resolution happens before taking the per-host lock. Refresh the
-	// shared read model after waiting so token inheritance and previous-state
-	// comparisons use the latest accepted report, not the pre-wait snapshot.
-	readState = m.snapshotBackedAgentLookupReadState()
-	existingHosts = nil
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
+	// host models after waiting so comparisons use the latest accepted report,
+	// not the pre-wait snapshot.
 	existingHostModels = m.state.GetHosts()
 
 	reportOrder, accepted := m.reserveHostReportOrder(identifier, report, receivedAt)
@@ -3979,15 +4010,11 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 		return m.applyRejectedHostReportLiveness(identifier, report, receivedAt, reportOrder), false, nil
 	}
 
-	var previous *unifiedresources.HostView
-	var hasPrevious bool
-	for _, candidate := range existingHosts {
-		if candidate != nil && candidate.AgentID() == identifier {
-			previous = candidate
-			hasPrevious = true
-			break
-		}
-	}
+	// Only a report without its own token record inherits the prior agent
+	// row's token, and only that needs the snapshot-backed lookup registry.
+	// Building it re-ingests the whole estate, so a token-authenticated report
+	// skips it rather than rebuilding every resource on every report (#1803).
+	previous, hasPrevious := m.previousHostReportView(identifier, tokenRecord)
 
 	displayName := strings.TrimSpace(report.Host.DisplayName)
 	if displayName == "" {
@@ -4235,6 +4262,7 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 			SMART:              convertAgentSMARTToModels(report.Sensors.SMART),
 		},
 		RAID:                    raid,
+		RAIDInventoryComplete:   report.RAIDInventoryComplete,
 		Unraid:                  unraidData,
 		Ceph:                    cephData,
 		Libvirt:                 libvirtData,
@@ -4254,7 +4282,7 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 		AgentUpdate:             agentUpdate,
 		AgentModules:            convertAgentModuleStatuses(report.Agent.Modules),
 		AgentPrivilege:          convertAgentPrivilegeStatus(report.Agent.Privilege),
-		PackageUpdates:          convertHostPackageUpdateStatus(report.Host.PackageUpdates, observedAt),
+		PackageUpdates:          convertHostPackageUpdateStatus(&report, observedAt),
 		StorageCleanup:          convertHostStorageCleanupStatus(report.Host.StorageCleanup, observedAt),
 		IsLegacy:                isLegacyAgent(report.Agent.Type),
 		IdentityConflict:        identityConflict,
@@ -4311,6 +4339,7 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 			prior = hostFromContinuityEntry(entry)
 		}
 	}
+	host.APTCheckState = aptCheckState(report, prior)
 	// Link host agent to matching PVE node/VM/container by hostname
 	// This prevents duplication when users install agents on PVE cluster nodes
 	linkedNodeID, linkedVMID, linkedContainerID := m.findLinkedProxmoxEntityFromPrior(
@@ -4431,6 +4460,9 @@ func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecor
 	}
 
 	m.state.UpsertHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	// A split recorded since the check above is applied by the state under
 	// its own lock; what follows (the node's back link, the agent's LXC
 	// filesystems, its alert coverage and the persisted continuity) uses the
@@ -4628,8 +4660,42 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 	return pools
 }
 
-func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, observedAt time.Time) *models.HostPackageUpdateStatus {
-	if status == nil {
+// Retain only the consent transition across restarts. An old server can
+// supply a previous version but no package history. That proves an upgrade,
+// never that a particular machine previously returned an inventory.
+func aptCheckState(report agentshost.Report, prior models.Host) string {
+	enabled := report.Host.APTChecksEnabled
+	if enabled == nil {
+		status := report.Host.PackageUpdates
+		if status != nil && status.Supported && status.Manager == "apt" && status.Error == "" && !status.CheckedAt.IsZero() {
+			return "automatic"
+		}
+		return ""
+	}
+	if *enabled {
+		return "enabled"
+	}
+	machine := strings.TrimSpace(report.Host.MachineID)
+	if prior.IdentityConflict != nil || (prior.MachineID != "" && machine != prior.MachineID) {
+		return "disabled"
+	}
+	switch prior.APTCheckState {
+	case "automatic", "disabled-after-upgrade":
+		return "disabled-after-upgrade"
+	case "":
+		version := strings.TrimSpace(report.Agent.Version)
+		if strings.TrimSpace(report.Agent.UpdatedFrom) != "" ||
+			(prior.AgentVersion != "" && version != "" && version != prior.AgentVersion) {
+			return "disabled-after-upgrade"
+		}
+	}
+	return "disabled"
+}
+
+func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
+	host := report.Host
+	status := host.PackageUpdates
+	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
 	}
 	packages := make([]models.HostPackageUpdate, len(status.Packages))
@@ -4640,17 +4706,40 @@ func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, obse
 			AvailableVersion: strings.TrimSpace(pkg.AvailableVersion),
 		}
 	}
-	return &models.HostPackageUpdateStatus{
-		Supported:      status.Supported,
-		Manager:        strings.TrimSpace(status.Manager),
-		InventoryHash:  strings.TrimSpace(status.InventoryHash),
-		PendingCount:   max(0, status.PendingCount),
-		Packages:       packages,
-		CheckedAt:      status.CheckedAt.UTC(),
-		ObservedAt:     observedAt.UTC(),
-		RebootRequired: status.RebootRequired,
-		Error:          strings.TrimSpace(status.Error),
+	result := &models.HostPackageUpdateStatus{
+		APTInspectionIssue: report.ValidatedAPTInspectionIssue(),
+		Supported:          status.Supported,
+		Manager:            strings.TrimSpace(status.Manager),
+		InventoryHash:      strings.TrimSpace(status.InventoryHash),
+		PendingCount:       max(0, status.PendingCount),
+		Packages:           packages,
+		CheckedAt:          status.CheckedAt.UTC(),
+		ObservedAt:         observedAt.UTC(),
+		RebootRequired:     status.RebootRequired,
+		Error:              strings.TrimSpace(status.Error),
 	}
+	// Legacy reports keep their package count, never a fabricated refresh.
+	// A stamp observed after the simulation cannot vouch for that snapshot.
+	if report.AllowsAPTMetadata() &&
+		result.Supported && result.Manager == "apt" && result.Error == "" &&
+		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
+		if report.AllowsKernelInventory() {
+			result.KernelInventory = status.KernelInventory.Validated()
+		}
+		// Accept only one form of evidence. Unknown or contradictory reports
+		// cannot establish freshness or supply arbitrary agent text.
+		switch status.APTMetadataIssue {
+		case "":
+			if status.APTRefreshMarkerAt.Unix() > 0 && !status.APTRefreshMarkerAt.After(result.CheckedAt) {
+				result.APTRefreshMarkerAt = status.APTRefreshMarkerAt.UTC()
+			}
+		case agentshost.APTListsMissing, agentshost.APTRefreshUnknown, agentshost.APTMetadataUnverifiable, agentshost.APTScanIncomplete:
+			if status.APTRefreshMarkerAt.IsZero() {
+				result.APTMetadataIssue = status.APTMetadataIssue
+			}
+		}
+	}
+	return result
 }
 
 func convertHostStorageCleanupStatus(status *agentshost.StorageCleanupStatus, observedAt time.Time) *models.HostStorageCleanupStatus {

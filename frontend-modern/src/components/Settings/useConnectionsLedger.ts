@@ -1,5 +1,6 @@
 import { createMemo } from 'solid-js';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import {
   formatConnectionErrorMessage,
   formatPartialReadErrorMessage,
@@ -34,7 +35,7 @@ export { surfaceLabel };
 const POLL_INTERVAL_MS = 15000;
 const CONNECTIONS_LEDGER_QUERY_KEY = 'settings-infrastructure-connections';
 
-export const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
+const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
   pve: 'Proxmox VE',
   pbs: 'Proxmox Backup Server',
   pmg: 'Proxmox Mail Gateway',
@@ -524,7 +525,7 @@ const systemToRow = (
   return buildRow(system.type, primaryConnection, componentConnections, system, members, rollup);
 };
 
-export interface ConnectionsLedger {
+interface ConnectionsLedger {
   connections: () => Connection[];
   rows: () => InfrastructureSystemRow[];
   findById: (id: string) => Connection | undefined;
@@ -546,6 +547,7 @@ const EMPTY_CONNECTIONS_LEDGER_SNAPSHOT: ConnectionsLedgerSnapshot = {
 
 export const useConnectionsLedger = (): ConnectionsLedger => {
   const rowCache = new Map<string, CachedInfrastructureSystemRow>();
+  const serverClockOffsetMs = useServerClockOffsetMs();
 
   const cacheRow = (
     activeKeys: Set<string>,
@@ -592,6 +594,7 @@ export const useConnectionsLedger = (): ConnectionsLedger => {
   const snapshot = () => ledgerSnapshot.value() ?? EMPTY_CONNECTIONS_LEDGER_SNAPSHOT;
   const connections = () => snapshot().connections ?? [];
   const rows = createMemo<InfrastructureSystemRow[]>(() => {
+    serverClockOffsetMs();
     const allConnections = connections();
     const systems = snapshot().systems ?? [];
     const activeCacheKeys = new Set<string>();

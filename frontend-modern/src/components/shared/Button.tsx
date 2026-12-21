@@ -18,7 +18,7 @@ import {
 } from './buttonModel';
 import { LoadingSpinner } from './LoadingSpinner';
 
-export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isLoading?: boolean;
@@ -34,14 +34,14 @@ export interface ButtonLinkProps extends JSX.AnchorHTMLAttributes<HTMLAnchorElem
   preserveOpener?: boolean;
 }
 
-export interface CommandCopyButtonProps extends Omit<
+interface CommandCopyButtonProps extends Omit<
   ButtonProps,
   'children' | 'isLoading' | 'size' | 'variant'
 > {
   label?: string;
 }
 
-export interface CopyValueButtonProps extends Omit<
+interface CopyValueButtonProps extends Omit<
   JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   'children' | 'onClick' | 'value'
 > {
@@ -56,7 +56,7 @@ export interface CopyValueButtonProps extends Omit<
   children?: JSX.Element;
 }
 
-export interface ActionIconButtonProps extends Omit<
+interface ActionIconButtonProps extends Omit<
   JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   'children'
 > {
@@ -67,12 +67,12 @@ export interface ActionIconButtonProps extends Omit<
   children: JSX.Element;
 }
 
-export interface DrawerHeaderActionGroupProps extends JSX.HTMLAttributes<HTMLDivElement> {
+interface DrawerHeaderActionGroupProps extends JSX.HTMLAttributes<HTMLDivElement> {
   class?: string;
   children?: JSX.Element;
 }
 
-export interface DrawerHeaderActionButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
+interface DrawerHeaderActionButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
   class?: string;
   children?: JSX.Element;
 }

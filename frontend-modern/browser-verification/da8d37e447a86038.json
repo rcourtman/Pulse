@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "a26013a5a9efa4978b9cb62b9f317321a9d2a7c3",
+  "verified_at": "2026-12-09T17:18:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksDialog.tsx",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "054e06378425d22486688126325d5fb6b269858477cb2b8a19e2da4acc42628e",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "043cdfe5e4ad51569ff4ec6326cba53128e3ba107afd7f959f46f042a7b4db2b",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "1d89e5da9c104fde3d9fd45e9d1f2951877df3cb6bfbcc16111d8bbcc3678c3b",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksDialog.tsx": "6127d232b1491d0b2bda29498989ffc94f3020f7962c4a76aa07947bda6fb5d3",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "9effc24c98b279b2263f68cc6c5eed2907be87cb4715c890a41181e39803715e"
+  },
+  "routes": [
+    "/kubernetes",
+    "/patrol",
+    "/alerts",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Kubernetes degraded node drawer Overview with deferred memory note below plot and Split merged resource hidden on Overview",
+    "Kubernetes degraded node drawer Manage tab showing Split merged resource",
+    "Patrol review split pane in desktop light and dark modes with Lifecycle actions above the fold",
+    "Alerts History expanded timeline row with inline note textarea and Save Note button",
+    "Proxmox Workloads Web links side drawer in desktop and 390x844 mobile viewports"
+  ],
+  "interactions": [
+    "Expanded Kubernetes degraded node drawer and switched from Overview to Manage tab",
+    "Clicked Start review on Patrol workbench and inspected review pane in light and dark modes",
+    "Opened Alerts History and expanded first alert row timeline panel",
+    "Opened Workloads Web links dialog on desktop and 390x844 mobile viewports"
+  ]
+}

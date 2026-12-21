@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	"github.com/rs/zerolog/log"
-	_ "modernc.org/sqlite"
 )
 
 var (
@@ -67,7 +67,7 @@ func NewStore(dir string) (*Store, error) {
 		},
 	}.Encode()
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open magic link db: %w", err)
 	}

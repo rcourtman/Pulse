@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "592c3c3c7ef543f2cce79369c32427ddba2462d7",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/types/workloads.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "d489e94143ea50d91dc4c73e6aabea865203602f8206b3dda5729c023f9020a8",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "bf8333f1e4cebeaf4a7559b64eb1455977afdb84e5a24181504671a9e1127f54",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "d743bc67c31dc8db05aadaa965a0f5aa0c4c35f3052796ff36a1efa441df69d5",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx": "0b55b201e7df7f9df215e265b407307c0ff948bca5c68fa5e26d3d807e4da7c2",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts": "2dc67a2b9038988f90f8dbce28d2b4fb36cb19121a8ad9732aa6fbe32721f02e",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "b1eb070c759cf701ee6f6e9e4325821c1347c32e0d275825fc327f08a1d87d5e",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx": "c3ce05ab6f8a55ac86df513c32990c9ba46af23261ebb01168f3870b758adc06",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "990f1ba6f4bd9c013e089ffce953e12d50e9f285515c71c21b0be0beea4c607d",
+    "frontend-modern/src/hooks/useWorkloads.ts": "065f668bfeedbae1da03ee295f883c8dcf5a3090b4ccee893224ef7f16d29ab2",
+    "frontend-modern/src/types/resource.ts": "903dde990b509f517e348c809088b64492c88d08506f70441ebf9ddbbc0015d1",
+    "frontend-modern/src/types/workloads.ts": "1465a5aa1fcc0c26c194cf979f9e7b8c19c90a52558c0acb52d2d97c8cb29190",
+    "frontend-modern/src/utils/featureReleases.json": "42e9e5124f910f694059be9e8c280fa7f1573967010d5fb42fad0fbec4b8085f"
+  },
+  "routes": [
+    "/docker?tab=containers"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Playwright Chromium with the Vite Docker table, resource drawer and action review using fixture inventory, alerts and action responses.",
+    "Loading, manual handling, development group, running and stopped clients, optional image change, reconnect only, stale group and refused plan.",
+    "Pending approval, missing policy evidence, approved, completed with agent verification, retained filter on reload. Production component build at 1280 and 390 hides group controls even with development metadata."
+  ],
+  "interactions": [
+    "Open from table with keyboard and touch, expand image information, close with Escape and backdrop, check focus return and cancel a stale selection.",
+    "Open from drawer, submit without a client upgrade, review a refusal, select a client, retry and inspect reviewed members and digests.",
+    "Approve the mocked action and check there was no execution. Run it separately with the same plan hash, inspect the recorded result, close, filter to active alerts and reload."
+  ],
+  "verified_at": "2026-12-21T12:58:51Z",
+  "result": "passed"
+}

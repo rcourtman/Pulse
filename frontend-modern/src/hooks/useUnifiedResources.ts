@@ -45,6 +45,7 @@ import { getExplicitResourceClusterName } from '@/utils/agentResources';
 import type { ResourceListFacetsPayload } from '@/types/api';
 import {
   buildFastResourceStorePatchOps,
+  getAppliedFastResourcePatchKeys,
   getFastResourceMergePatchKeys,
   mergeCanonicalResource,
   mergeCanonicalResourceDeltaSnapshot,
@@ -570,7 +571,7 @@ type APIListResponse = {
   facets?: ResourceListFacetsPayload;
 };
 
-export type UnifiedResourceAggregations = {
+type UnifiedResourceAggregations = {
   total: number;
   byType: Partial<Record<ResourceType, number>>;
 };
@@ -1345,29 +1346,28 @@ const buildUnifiedResourceFacets = (resources: readonly Resource[]): UnifiedReso
 };
 
 /**
- * Resolve the small set of store rows that need reconciliation for one
- * canonical realtime revision. A structural mismatch returns `null` so the
- * caller can fall back to a full keyed reconcile for additions, removals, type
- * membership changes, or order changes. Each server row is one display row,
- * so only the changed rows need reconciling.
+ * Resolve the small set of store rows that need reconciliation to bring a
+ * route store from the rows it last took in (`applied`) to `next`. A changed
+ * row is always a new object in the cache and an unchanged one keeps its
+ * object, so identity tells them apart. A structural mismatch returns `null`
+ * so the caller can fall back to a full keyed reconcile for additions,
+ * removals, type membership changes, or order changes.
  */
-export const resolveIncrementalResourcePatchIndices = (
-  current: readonly Resource[],
+export const resolveAppliedResourcePatchIndices = (
+  applied: readonly Resource[],
   next: readonly Resource[],
-  changedIds: ReadonlySet<string>,
 ): number[] | null => {
-  if (current.length !== next.length) return null;
+  if (applied.length !== next.length) return null;
 
   const patchIndices: number[] = [];
   for (let index = 0; index < next.length; index += 1) {
-    const currentResource = current[index];
+    const appliedResource = applied[index];
     const nextResource = next[index];
-    if (!currentResource || !nextResource || currentResource.id !== nextResource.id) {
+    if (appliedResource === nextResource) continue;
+    if (!appliedResource || !nextResource || appliedResource.id !== nextResource.id) {
       return null;
     }
-    if (changedIds.has(nextResource.id)) {
-      patchIndices.push(index);
-    }
+    patchIndices.push(index);
   }
   return patchIndices;
 };
@@ -1405,6 +1405,9 @@ const seedUnifiedResourcesCacheFromAllResources = (
   entry.hasSnapshot = true;
   entry.cachedAt = allResourcesEntry.cachedAt;
   entry.lastFetchAt = allResourcesEntry.lastFetchAt;
+  // These rows are already a projection of this realtime generation. They
+  // have no independent REST enrichment to merge back into the estate.
+  entry.realtimeVersion = allResourcesEntry.realtimeVersion;
 
   return entry;
 };
@@ -1518,18 +1521,6 @@ export const __resetUnifiedResourcesCacheForTests = () => {
   unifiedResourcesCaches.clear();
 };
 
-export const getCachedUnifiedResources = (options?: {
-  cacheKey?: string;
-  orgID?: string | null;
-}): Resource[] => {
-  const cacheKey = (options?.cacheKey || ALL_RESOURCES_CACHE_KEY).trim();
-  const scopedCacheKey = buildScopedUnifiedResourcesCacheKey(
-    cacheKey,
-    normalizeOrgScope(options?.orgID ?? getOrgID()),
-  );
-  return getUnifiedResourcesCacheEntry(scopedCacheKey).resources;
-};
-
 type UnifiedResourcesInitialHydration = 'immediate' | 'prefer-ws' | 'prefer-ws-then-rest';
 
 type UseUnifiedResourcesOptions = {
@@ -1572,6 +1563,10 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
   const hasCachedResources = cacheEntry.hasSnapshot;
 
   const [resources, setResources] = createStore<Resource[]>(initialResources);
+  // The rows this instance's store last took in. Instances on one cache key
+  // share the cache entry but each has a store of its own to bring up to date,
+  // so what a store already holds is tracked here, not on the entry.
+  let appliedResources: readonly Resource[] = initialResources;
   const [resourceSnapshotChange, setResourceSnapshotChange] = createSignal<{
     version: number;
     changedIds: ReadonlySet<string> | null;
@@ -1610,6 +1605,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
       return;
     }
     setResources(reconcile(next, { key: 'id' }));
+    appliedResources = next;
     setResourceSnapshotChange({ version: ++resourceSnapshotVersion, changedIds: null });
     setPolicyPosture(targetEntry.policyPosture);
     setAggregations(targetEntry.aggregations);
@@ -1960,6 +1956,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
             catchUp.changedKeys ?? undefined,
             resource.id,
             cachedById.get(resource.id),
+            resource as Resource,
           )
             ? (resource as Resource)
             : (unwrap(resource) as Resource);
@@ -1999,9 +1996,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
         ? cacheEntry.facets
         : buildUnifiedResourceFacets(projectedFacetResources);
     // The all-resources route shares this cache object. Keep its prior state
-    // before publishing the new generation so it can use the same bounded
-    // changed-ID path as source-scoped projections.
-    const previousProjectedResources = cacheEntry.resources;
+    // before publishing the new generation.
     const previousCacheRealtimeVersion = cacheEntry.realtimeVersion;
     const previousCacheHasSnapshot = cacheEntry.hasSnapshot;
     const now = Date.now();
@@ -2035,20 +2030,19 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
       allResourcesEntry.realtimeVersion = resourceChange.version;
     }
 
-    const cacheEntryCatchUp =
+    // Bring this instance's store from the rows it last took in to the new
+    // generation, row by row. The entry's realtime version cannot say how far
+    // behind a store is: every instance on the cache key shares it, so the
+    // first to run a tick moved it, and each other instance then found nothing
+    // to catch up on and reconciled the whole estate, on every tick.
+    const previouslyAppliedResources = appliedResources;
+    const incrementalPatchIndices =
       previousCacheHasSnapshot &&
       previousCacheRealtimeVersion > 0 &&
+      (resourceChange.changedIds !== null || realtimeSnapshotAlreadyApplied) &&
       resolvedProjectedResources === projectedResources
-        ? resolveCatchUpMeta(previousCacheRealtimeVersion)
+        ? resolveAppliedResourcePatchIndices(previouslyAppliedResources, resolvedProjectedResources)
         : null;
-    const canPatchProjectionIncrementally = cacheEntryCatchUp !== null;
-    const incrementalPatchIndices = canPatchProjectionIncrementally
-      ? resolveIncrementalResourcePatchIndices(
-          resources as unknown as Resource[],
-          resolvedProjectedResources,
-          cacheEntryCatchUp!.changedIds,
-        )
-      : null;
 
     setUnifiedResourcesCache(
       cacheEntry,
@@ -2066,19 +2060,14 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
       } else {
         incrementalPatchIndices.forEach((index) => {
           const nextRow = resolvedProjectedResources[index];
-          const previousRow = previousProjectedResources[index];
-          const fastKeys =
-            previousRow && previousRow.id === nextRow.id
-              ? getFastResourceMergePatchKeys(
-                  cacheEntryCatchUp!.changedKeys ?? undefined,
-                  nextRow.id,
-                  previousRow,
-                )
-              : null;
+          const fastKeys = getAppliedFastResourcePatchKeys(
+            nextRow,
+            previouslyAppliedResources[index],
+          );
           if (fastKeys) {
-            // A fast-path row differs from the store row only in its patched
-            // subtrees; committing those per key avoids the full-row reconcile
-            // whose unwrap pass deep-walks every field.
+            // A row patched from the one this store holds differs from it only
+            // in its patched subtrees; committing those per key avoids the
+            // full-row reconcile whose unwrap pass deep-walks every field.
             for (const op of buildFastResourceStorePatchOps(nextRow, fastKeys)) {
               if (op.leaf !== undefined) {
                 setResources(
@@ -2100,9 +2089,13 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
           }
         });
       }
+      appliedResources = resolvedProjectedResources;
       setResourceSnapshotChange({
         version: ++resourceSnapshotVersion,
-        changedIds: incrementalPatchIndices === null ? null : cacheEntryCatchUp!.changedIds,
+        changedIds:
+          incrementalPatchIndices === null
+            ? null
+            : new Set(incrementalPatchIndices.map((index) => resolvedProjectedResources[index].id)),
       });
       setPolicyPosture(cacheEntry.policyPosture);
       setAggregations(cacheEntry.aggregations);
@@ -2190,6 +2183,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
     batch(() => {
       setError(retainReadError ? nextCacheEntry.readError : undefined);
       setResources(reconcile(scopedResources, { key: 'id' }));
+      appliedResources = scopedResources;
       setResourceSnapshotChange({ version: ++resourceSnapshotVersion, changedIds: null });
       setPolicyPosture(scopedPolicyPosture);
       setAggregations(scopedAggregations);

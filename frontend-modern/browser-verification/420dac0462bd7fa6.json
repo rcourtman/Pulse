@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "237806943b8f0e9c5dfce706aeef84a00b0d9118",
+  "verified_at": "2026-12-02T23:17:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "c096125ca3cb74b881522d90cde9343d70355e3f1f89aa7a0b8c4a46605a1c51",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts": "308c0f40d355136362a8480571afcbd10249a9e6826c31316a9d900319784bb1"
+  },
+  "routes": [
+    "/docker/applications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Identical synthetic REST mixed and recovered snapshots on base and candidate, including paused/exited, partially unknown, running without a health result, explicitly healthy, unhealthy, and stale Compose projects",
+    "Positive status filter before/after with identical fixtures; neutral filter on candidate"
+  ],
+  "interactions": [
+    "Open phone filters, select positive filter, check the neutral filter, and restore All",
+    "Use Enter to open the existing project detail, inspect Paused and Exited container rows, and return to All applications",
+    "Refresh via the normal metadata event and re-read Docker resources. Assert status text and compact labels fit, and open all twelve captures natively."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}

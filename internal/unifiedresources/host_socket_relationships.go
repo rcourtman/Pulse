@@ -44,168 +44,171 @@ func hostActivePeerSnapshotsOf(hosts []models.Host) []hostActivePeerSnapshot {
 // reported by host agents into canonical RelCommunicatesWith relationships
 // strictly between monitored resources in this registry. Unknown LAN IPs and
 // IPs shared ambiguously by multiple resources are skipped.
+const ambiguousSocketPeerIP = "\x00"
+
 func (rr *ResourceRegistry) refreshHostSocketPeerRelationshipsLocked() {
 	if !rr.hostActivePeersRead {
 		return
 	}
-	// Index every unambiguous internal IP address owned by a monitored
-	// compute/infrastructure resource in this registry.
-	ipOwners := make(map[string]map[string]struct{})
-	addResourceIP := func(resourceID, rawIP string) {
-		addr, ok := normalizeSocketPeerIP(rawIP)
-		if !ok {
-			return
-		}
-		owners := ipOwners[addr]
-		if owners == nil {
-			owners = make(map[string]struct{}, 1)
-			ipOwners[addr] = owners
-		}
-		owners[resourceID] = struct{}{}
-	}
-
-	for id, resource := range rr.resources {
-		if resource == nil || !eligibleSocketPeerTarget(resource.Type) {
-			continue
-		}
-		for _, ip := range resource.Identity.IPAddresses {
-			addResourceIP(id, ip)
-		}
-		if resource.Agent != nil {
-			for _, nic := range resource.Agent.NetworkInterfaces {
-				for _, ip := range nic.Addresses {
-					addResourceIP(id, ip)
-				}
-			}
-		}
-		if resource.Proxmox != nil {
-			for _, nic := range resource.Proxmox.NetworkInterfaces {
-				for _, ip := range nic.Addresses {
-					addResourceIP(id, ip)
-				}
-			}
-		}
-	}
-
-	uniqueResourceByIP := make(map[string]string, len(ipOwners))
-	for ip, owners := range ipOwners {
-		if len(owners) != 1 {
-			continue
-		}
-		for ownerID := range owners {
-			uniqueResourceByIP[ip] = ownerID
-		}
-	}
-
-	type edgeKey struct {
-		sourceID string
-		targetID string
-	}
-	type edgeAcc struct {
-		ports      map[int]struct{}
-		observedAt time.Time
-	}
-	edges := make(map[edgeKey]*edgeAcc)
-
-	agentSource := rr.bySource[SourceAgent]
+	hasPeers := false
 	for _, host := range rr.hostActivePeers {
-		if len(host.peers) == 0 {
-			continue
-		}
-		sourceID := agentSource[normalizeSourceID(host.hostID)]
-		if sourceID == "" {
-			continue
-		}
-		hostResource := rr.resources[sourceID]
-		if hostResource == nil {
-			continue
-		}
-		observedAt := host.lastSeen
-		if observedAt.IsZero() {
-			observedAt = time.Now().UTC()
-		}
-
-		for _, peer := range host.peers {
-			remoteIP, ok := normalizeSocketPeerIP(peer.RemoteIP)
-			if !ok {
-				continue
-			}
-			peerResourceID := uniqueResourceByIP[remoteIP]
-			if peerResourceID == "" || peerResourceID == sourceID {
-				continue
-			}
-			peerResource := rr.resources[peerResourceID]
-			if peerResource == nil {
-				continue
-			}
-			// Skip direct parent-child links (a host talking to a guest
-			// already contained inside it); cross-host and cross-guest edges
-			// carry the real architectural dependency signal.
-			if isDirectParentChild(hostResource, peerResource) {
-				continue
-			}
-
-			var edgeSourceID, edgeTargetID string
-			var port int
-			if peer.Inbound {
-				if peer.LocalPort == 0 {
-					continue
-				}
-				edgeSourceID = peerResourceID
-				edgeTargetID = sourceID
-				port = int(peer.LocalPort)
-			} else {
-				if peer.RemotePort == 0 {
-					continue
-				}
-				edgeSourceID = sourceID
-				edgeTargetID = peerResourceID
-				port = int(peer.RemotePort)
-			}
-
-			key := edgeKey{sourceID: edgeSourceID, targetID: edgeTargetID}
-			acc := edges[key]
-			if acc == nil {
-				acc = &edgeAcc{
-					ports:      make(map[int]struct{}, 2),
-					observedAt: observedAt,
-				}
-				edges[key] = acc
-			}
-			acc.ports[port] = struct{}{}
-			if observedAt.After(acc.observedAt) {
-				acc.observedAt = observedAt
-			}
+		if len(host.peers) > 0 {
+			hasPeers = true
+			break
 		}
 	}
 
-	relationshipsBySource := make(map[string][]ResourceRelationship, len(edges))
-	for key, acc := range edges {
-		ports := make([]int, 0, len(acc.ports))
-		for port := range acc.ports {
-			ports = append(ports, port)
+	var relationshipsBySource map[string][]ResourceRelationship
+	if hasPeers {
+		// Index every unambiguous internal IP address owned by a monitored
+		// compute/infrastructure resource in this registry. An IP claimed by
+		// multiple resources switches to ambiguousSocketPeerIP.
+		uniqueResourceByIP := make(map[string]string, len(rr.resources))
+		addResourceIP := func(resourceID, rawIP string) {
+			addr, ok := normalizeSocketPeerIP(rawIP)
+			if !ok {
+				return
+			}
+			if prev, exists := uniqueResourceByIP[addr]; !exists {
+				uniqueResourceByIP[addr] = resourceID
+			} else if prev != resourceID {
+				uniqueResourceByIP[addr] = ambiguousSocketPeerIP
+			}
 		}
-		sort.Ints(ports)
-		if len(ports) > 8 {
-			ports = ports[:8]
+
+		for id, resource := range rr.resources {
+			if resource == nil || !eligibleSocketPeerTarget(resource.Type) {
+				continue
+			}
+			for _, ip := range resource.Identity.IPAddresses {
+				addResourceIP(id, ip)
+			}
+			if resource.Agent != nil {
+				for _, nic := range resource.Agent.NetworkInterfaces {
+					for _, ip := range nic.Addresses {
+						addResourceIP(id, ip)
+					}
+				}
+			}
+			if resource.Proxmox != nil {
+				for _, nic := range resource.Proxmox.NetworkInterfaces {
+					for _, ip := range nic.Addresses {
+						addResourceIP(id, ip)
+					}
+				}
+			}
 		}
-		rel := ResourceRelationship{
-			SourceID:   key.sourceID,
-			TargetID:   key.targetID,
-			Type:       RelCommunicatesWith,
-			Confidence: 0.9,
-			Active:     true,
-			Discoverer: hostSocketPeerRelationshipDiscoverer,
-			ObservedAt: acc.observedAt,
-			LastSeenAt: acc.observedAt,
-			Metadata: map[string]any{
-				"port":     ports[0],
-				"ports":    ports,
-				"protocol": "tcp",
-			},
+
+		type edgeKey struct {
+			sourceID string
+			targetID string
 		}
-		normalizeResourceRelationship(&rel)
-		relationshipsBySource[key.sourceID] = append(relationshipsBySource[key.sourceID], rel)
+		type edgeAcc struct {
+			ports      map[int]struct{}
+			observedAt time.Time
+		}
+		edges := make(map[edgeKey]*edgeAcc)
+
+		agentSource := rr.bySource[SourceAgent]
+		for _, host := range rr.hostActivePeers {
+			if len(host.peers) == 0 {
+				continue
+			}
+			sourceID := agentSource[normalizeSourceID(host.hostID)]
+			if sourceID == "" {
+				continue
+			}
+			hostResource := rr.resources[sourceID]
+			if hostResource == nil {
+				continue
+			}
+			observedAt := host.lastSeen
+			if observedAt.IsZero() {
+				observedAt = time.Now().UTC()
+			}
+
+			for _, peer := range host.peers {
+				remoteIP, ok := normalizeSocketPeerIP(peer.RemoteIP)
+				if !ok {
+					continue
+				}
+				peerResourceID := uniqueResourceByIP[remoteIP]
+				if peerResourceID == "" || peerResourceID == ambiguousSocketPeerIP || peerResourceID == sourceID {
+					continue
+				}
+				peerResource := rr.resources[peerResourceID]
+				if peerResource == nil {
+					continue
+				}
+				// Skip direct parent-child links (a host talking to a guest
+				// already contained inside it); cross-host and cross-guest edges
+				// carry the real architectural dependency signal.
+				if isDirectParentChild(hostResource, peerResource) {
+					continue
+				}
+
+				var edgeSourceID, edgeTargetID string
+				var port int
+				if peer.Inbound {
+					if peer.LocalPort == 0 {
+						continue
+					}
+					edgeSourceID = peerResourceID
+					edgeTargetID = sourceID
+					port = int(peer.LocalPort)
+				} else {
+					if peer.RemotePort == 0 {
+						continue
+					}
+					edgeSourceID = sourceID
+					edgeTargetID = peerResourceID
+					port = int(peer.RemotePort)
+				}
+
+				key := edgeKey{sourceID: edgeSourceID, targetID: edgeTargetID}
+				acc := edges[key]
+				if acc == nil {
+					acc = &edgeAcc{
+						ports:      make(map[int]struct{}, 2),
+						observedAt: observedAt,
+					}
+					edges[key] = acc
+				}
+				acc.ports[port] = struct{}{}
+				if observedAt.After(acc.observedAt) {
+					acc.observedAt = observedAt
+				}
+			}
+		}
+
+		relationshipsBySource = make(map[string][]ResourceRelationship, len(edges))
+		for key, acc := range edges {
+			ports := make([]int, 0, len(acc.ports))
+			for port := range acc.ports {
+				ports = append(ports, port)
+			}
+			sort.Ints(ports)
+			if len(ports) > 8 {
+				ports = ports[:8]
+			}
+			rel := ResourceRelationship{
+				SourceID:   key.sourceID,
+				TargetID:   key.targetID,
+				Type:       RelCommunicatesWith,
+				Confidence: 0.9,
+				Active:     true,
+				Discoverer: hostSocketPeerRelationshipDiscoverer,
+				ObservedAt: acc.observedAt,
+				LastSeenAt: acc.observedAt,
+				Metadata: map[string]any{
+					"port":     ports[0],
+					"ports":    ports,
+					"protocol": "tcp",
+				},
+			}
+			normalizeResourceRelationship(&rel)
+			relationshipsBySource[key.sourceID] = append(relationshipsBySource[key.sourceID], rel)
+		}
 	}
 
 	changed := false

@@ -13,7 +13,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { createVisibleTableColumnSpan } from '@/components/shared/tableVisibleColumnSpan';
 import { usePlatformWindowedItems } from './usePlatformWindowedItems';
 
-export interface PlatformWindowedRowsProps<Row> {
+interface PlatformWindowedRowsProps<Row> {
   items: Accessor<readonly Row[]>;
   children: (item: Row, index: Accessor<number>) => JSX.Element;
   /**

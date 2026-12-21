@@ -58,6 +58,22 @@ ambiguity controls; `monitor_maintenance_subjects_test.go` covers detectors,
 timed/scope policy, notification callbacks and unchanged recovery/history IDs.
 
 
+### Development Docker network update reviews
+
+Project the provider's validated `networkUpdate` on its existing container
+resource. The versioned review is an input to the admin-only update action,
+never a stored group or an auto-authorized action. Match every client to
+the host inventory and command identity. Require the exact revision and
+complete ordered names, including reconnect-only and stopped clients.
+Changing selection changes the action digest. No group metadata grants
+permission to run the single-container update on a shared provider.
+
+Load `NetworkUpdateReview` only for a supported group request. Keep approval
+and execution unavailable while the review loads, when the build excludes
+it or when the selection cannot be matched to the ordered members. Never
+collapse this review into one approval and execution button. The server
+still checks the group against the authoritative inventory at dispatch.
+
 ### Docker hosts carry their failure-logs setting (14 November 2026)
 
 Compose membership on app-container resources uses the runtime host source ID,
@@ -728,6 +744,24 @@ guest power state does not override the provider's metric admission rules.
 
 ### Websocket-first routes always obtain their REST snapshot (21 October 2026)
 
+A scoped route seeded from fresh all-resource rows inherits their realtime
+generation. When that generation is already applied, compare the projected
+row identities before reconciling the route store. An unchanged projection
+has no changed IDs. The seed never supplies a scoped REST timestamp or
+authoritative scoped facets. Real updates, reordered rows and REST
+revalidation still flow through the shared hook.
+
+The Map highlights relationships by dimming unrelated SVG marks immediately.
+Host ownership is recorded before the By role group limits apply. Each
+layout connects only the endpoints in its own drawing. A workload visible
+in By host keeps its host link even when By role folds either endpoint.
+Hover and focus keep the connection arcs and peer rings visible even when
+there is no clear space for a relationship label. Adjacent Compact tiles can
+use an arc above or below the row to keep the label clear of both icons.
+The Map browser test checks the rendered opacity of the hovered guest and
+an unrelated mark. The unrelated mark must dim without a transition so the
+browser can open the guest without animating thousands of marks.
+
 Action readiness, scoped facets and other REST-only enrichment arrive only
 from the REST resource endpoints. A `prefer-ws-then-rest` route that mounted on
 a cache seeded from the websocket-fed all-resources cache (in-app navigation
@@ -1356,6 +1390,13 @@ unfiltered reads retain their own ownership; this is not a global revocation
 broadcast. Transient failures still retain applicable snapshots, and compact
 snapshot-only rows still make no remote history reads.
 
+Expanding an ESXi host on the vSphere overview reads that host's change
+history through resource facets. Opening Manage requests its action audits.
+The inline drawer leaves the intelligence query off. Other inline rows keep
+their snapshot-only behaviour. The mounted drawer test and
+`37-vmware-resource-history-drawer.spec.ts` cover the request boundaries,
+host identity, action outcomes and filtering.
+
 Failed change/action reads are unavailable, not “loaded” or empty. The Manage
 tab keeps a failed action read's retry visible even without retained rows,
 without changing the action client's existing unavailable-plan responses.
@@ -1880,7 +1921,6 @@ isolation and replacement of a failed outcome by a newly accepted success.
     10a. `internal/unifiedresources/xcpng.go`
 11. `internal/unifiedresources/resolve.go`
 12. `internal/unifiedresources/resolve_context.go`
-13. `internal/unifiedresources/resolved_host_set.go`
 14. `internal/unifiedresources/snapshot_source_filter.go`
 15. `internal/unifiedresources/store.go`
 16. `internal/unifiedresources/kubernetes_capabilities.go`
@@ -2015,6 +2055,15 @@ isolation and replacement of a failed outcome by a newly accepted success.
 146. `frontend-modern/src/pages/InfrastructureMap.tsx`
 
 ## Shared Boundaries
+
+Compare a task only with the latest completed backup resolved to the
+same Coverage workload. No current guest placement, check link or equal
+VMID on another connection can fill a missing task.
+
+The Coverage comparison chooses network endpoints through the monitoring
+resource projection. The availability target ID owns the history read and
+the resource ID opens the Availability detail. A current resource link
+does not establish historical guest ownership or preselect a check.
 
 ### REST facets and container table projection
 
@@ -2515,6 +2564,9 @@ the daemon tally as width shrinks, keeps one five-value phone projection
 (cluster, health, OSDs, pools, capacity) whose values each fit whole, and
 leaves quorum membership and the FSID to the cluster disclosure, where the
 FSID stays searchable and is shown in full.
+The compact OSD ratio is a complete value on phones. Wider layouts append
+the in-service tally separately. Monitor ratios describe running daemons
+only and do not assert quorum membership.
 The Ceph table's shared health classification treats both native `HEALTH_ERR`
 and the server-normalized `ERR` as critical. Row status, status-filter counts,
 and the drawer header use that same classification, including when no manager
@@ -2711,7 +2763,8 @@ stays with the embedded workloads table below it, so the nodes table adds no
 guest-history poll to the page. The same node reader backs the History
 hover lens on node rows and requests the node `temperature` series with
 CPU, memory and disk, so the Temp column charts the node's own stored
-readings. The value beside that line keeps the node's own temperature
+readings. Previewing history preserves the node's measured usage bars and
+their live readings. The value beside the temperature line keeps the node's own temperature
 thresholds and open-alert tone, matching the gauge it replaces. Workload status buckets read the canonical
 health too: a running workload whose unified health names an open
 `warning_alert` or `critical_alert` reason counts under Attention, while
@@ -2889,6 +2942,9 @@ those rows through a variant-switched generic inventory table. Swarm service
 rows must preserve the service update status emitted by the Docker adapter, and
 engine storage rows must stay host-scoped with table proof hooks so browser
 proof can distinguish a populated disk-usage tab from an empty fixture.
+On phones the storage row keeps image, container and volume sizes with
+their units. Build cache remains in the host detail alongside the other
+three buckets. The volume list reserves room for size and creation time.
 Runtime container detail payloads must preserve the agent-reported lifecycle
 timestamps, Podman pod/compose/auto-update/user-namespace metadata, and
 cumulative block I/O totals on `DockerData`. They must also preserve nullable,
@@ -3068,25 +3124,63 @@ Nesting comes from `parentId` and cluster frames from `clusterId`. Which
 host, cluster or network a thing is drawn with never depends on its name.
 Health is `resource.health.verdict`, and raw status is read only when a
 resource carries no verdict, so a stopped guest is off, not failed.
-The map is one drawing, the service diagram (`infrastructureMapServices.ts`,
-`infrastructureMapDiagram.ts`): one tile per guest or container, boxed by
-purpose, between the ways in above and storage, backups and hardware below.
-It has no second view. A drawing that re-lays what a platform page already
-lists (hosts with their guests, networks with their members) does not belong
-on it.
-The whole map is on screen at once. `fitServiceDiagram` lays it out for the
-space left under the toolbar, wider than that space when a wider layout is
-shorter, and scales it down to fit, so the page does not scroll to show it.
-When names would be scaled too small to read the page draws icons alone. Do
-not add anything to the map that can only be reached by scrolling it. The
-saved image is not fitted. It is seen without the page, so it carries what
-the page keeps beside the drawing: every name written out, on a second line
-when it needs one, because nobody can hover an image, and the key to the
-status dots, because the page's legend is not in it. It is laid out at a
+By host and By role share one service diagram and one resource model.
+When the newest real sample reaches the Map expiry deadline, that model
+changes healthy verdicts to not reporting for both layouts, the inspector
+and exports. Preserve critical, attention, off and unknown states. A new
+sample clears the snapshot override without mutating unified resources.
+An individual rate timing out does not change a resource's health.
+The attention filter, count and host inspector follow the same health
+verdict. An observed link state alone cannot change it. The inspector
+links to Alerts only for a matching active alert.
+Network link speeds and down counts come from the addressed interfaces
+placed on each segment by `resolveMapNetworks`. Count an interface once
+per displayed network after segments fold together. An unassigned port
+stays on the host. Published ports retain a host-only label when all
+bindings for that number are loopback, including when names are hidden.
+The map makes no claim about external reachability.
+The page and saved image use the same label colours. Small traffic and
+status labels must retain 4.5 to 1 contrast over their tinted backgrounds.
+Powered-off names and initials use opaque muted text, with the hollow dot
+still indicating the off state.
+The saved image follows the chosen layout, density and filter. It carries
+the status key, latest sample time when available and any stale warning.
+A filtered image gives the visible and total counts with the kinds of
+filters applied. Search text and network identifiers stay out of the
+caption. It is laid out at a
 poster width of 1480 pixels, and at a wider one of a fixed few only when that
 comes out clearly shorter, which is when it keeps a layer from wrapping.
 Anything the page explains outside the drawing or on hover has to be drawn
 into the saved image as well.
+In the By host layout (`layoutHostDiagram` in `infrastructureMapHostDiagram.ts`)
+every host hangs off one bus from its network. Short host cards stack in a
+column beside a tall one, each stepping in from one rail, wherever that makes
+the hosts shorter, so a one-container host does not take a full-height slot
+and push the row into a wrap that scales the whole map down. The bus, a
+wrapped row's trunk and a column's rail are structure: thin, in the accent
+tone, with no live flow. Live flow is drawn only on the line into each host,
+where that host's own counters measure it. No line runs from the hosts to
+Backups or Checks, because those cover the estate and not one host.
+A Docker host is drawn as the Proxmox guest it runs in only when its
+`docker.hostSourceId` is `proxmox-lxc-docker:<connection>:<node>:<vmid>` and
+exactly one guest carries that tail as `proxmox.sourceId`
+(`MapHost.insideGuestId` in `infrastructureMapModel.ts`). A shared name or
+address is never enough, in keeping with the rule above. By host, such a
+Docker host gets no frame: the guest's tile and what runs inside it share one
+box (`DiagramHostStack.guestId`) on the guest's host, the host still counts
+guests only, and what runs inside a guest does not use the host's tile limit.
+By role, it gets no hardware tile and the guest's tile is tied to what it
+runs. A full host may take a fourth column of named tiles only where that
+makes the hosts shorter on the page.
+Inside such a guest, a container is not drawn beside the guest when it is the
+guest's own app: exactly one container there shares the guest's catalogue app
+(or its name, where the catalogue knows neither), its health is `ok` or equal
+to the guest's, and no filter is active (`standsFor` in
+`buildServiceDiagram`). The guest's tile then stands for both. It takes the
+container's published ports, ingress hosts and pending updates, says
+`Runs in Docker as <name>`, and every link or sentence about the container
+lands on it, so the exposed list and the ties lose nothing. A container in a
+different state from its guest always keeps its own tile.
 The map is drawn in the product's own style and must not grow one of its own.
 On the page every structural colour is a reference to a semantic token
 variable (`MAP_PAGE_PALETTES` in `infrastructureMapRender.ts`), a box is a
@@ -3438,7 +3532,6 @@ tags; only cluster-scoped or non-namespaced kinds (cluster, node, PV,
 StorageClass, namespace itself) keep bespoke identity construction. 5. Add platform registry, resolution, host-dedup, or monitored-system
 projection behavior through `internal/unifiedresources/registry.go`,
 `internal/unifiedresources/resolve.go`,
-`internal/unifiedresources/resolved_host_set.go`,
 `internal/unifiedresources/snapshot_source_filter.go`,
 `internal/unifiedresources/store.go`,
 `internal/unifiedresources/kubernetes_capabilities.go`,
@@ -3488,7 +3581,37 @@ content-equivalent to the full path (facet keeps, deletion semantics, and
 default-policy synthesis included), must never adopt raw-baseline subtrees
 by reference, and any row outside the allow-list must take the full path.
 Agent rows still take it: the fast path has not been shown equivalent for
-their facet keeps since the browser stopped coalescing host rows. Route-prefetch and route-realtime
+their facet keeps since the browser stopped coalescing host rows.
+Since 4 December 2026 the allow-list also holds `sourceStatus`, `health`,
+`relationships`, and the `kubernetes` and `docker` facets with their
+`platformData` mirrors. Every polled row's delta carries `sourceStatus` (each
+source's last-seen time moves on every poll), so until then no changed row
+took the fast path on a live estate and every refresh cloned, canonicalized,
+merged and reconciled each one, in the connection store and again in the
+hook's cache. The fast path prunes source status to the row's own source list
+as the full merge does; a pod must carry a cluster id of its own (without one
+it takes its cluster from the facet) and a Docker facet must carry evidence.
+A row whose agent waits for its first report merges whole, because that state
+withdraws every metric and no patch names them. Three rules hold the fast
+path equal to the full one. A row takes it only when the delta merge itself
+built its previous display row: one that was only canonicalized (first sight,
+a full snapshot) or that REST enrichment rebuilt takes the full merge once
+more, because the merge can still owe it work no patch names (a storage row's
+synthesized agent mirror goes on its first merge), and the first refresh
+after a snapshot therefore costs what every refresh used to. The connection
+store publishes per-key shapes only for rows it patched; every other changed
+row's shape is unknown, for that revision and any window that spans it. And a
+store commits a row key by key only onto the row it was patched from, which
+`getAppliedFastResourcePatchKeys` answers; any other row is reconciled whole.
+Each hook instance reconciles the rows whose cache object differs from the
+one its own store last took in. The cache entry's realtime revision cannot
+say how far behind a store is: instances on one cache key share it, so the
+first to run a refresh moved it and every other instance then reconciled the
+whole estate, on every refresh (Alerts mounts the all-resources hook twice).
+On the end-to-end suite's mock estate of 1,799 resources, 90 to 97 percent of
+the rows a refresh changes now take the fast path (agent rows and a few
+facets do not), and captured refreshes replayed through both paths left
+identical rows in the store and in a downstream cache. Route-prefetch and route-realtime
 activation are separate:
 a prefetched hidden surface may retain REST data without subscribing its full
 projection to every realtime tick, and activation catches up from the shared
@@ -3525,6 +3648,12 @@ for the `/api/connections` fleet command-policy truth described above.
 Resource consumers must also use the API-owned agent update target when
 comparing resource-carried agent versions; the running app build version is
 not a resource freshness contract.
+Platform stale notices that state when a provider last reported read that
+provider's own `sourceStatus` entry through
+`features/platformPage/staleSourceSummary.ts`, because a linked agent keeps
+the merged resource's `lastSeen` current while the provider poll is silent.
+Which resources are stale still comes from the page's existing source-status
+and `telemetry_stale` rules; the summary only names them and dates them.
 Kubernetes node rows are cluster-agent-backed for this purpose: even when a
 canonical `k8s-node` row is a pure Kubernetes API projection with no merged
 `agent` facet, `internal/unifiedresources/adapters.go` must carry the
@@ -3593,6 +3722,9 @@ A container's update controls read its `docker.hostSourceId`, `containerId`,
 `updateStatus` and the resource's `actionReadiness` through one helper,
 `getDockerContainerUpdateAction`, shared by the containers table and the
 drawer, so an update the server refuses is refused the same way in both.
+The Docker table suppresses a duplicate update warning only beside the
+container name. The active filter and drawer continue to use every matched
+alert, including the ones represented in the Updates column.
 Those open alerts come from the websocket `activeAlerts` map through
 `getAlertsForUnifiedResource` in `frontend-modern/src/utils/alerts.ts`, which
 the Docker host drawer (`DockerHostDrawerOverview.tsx`) uses the same way.
@@ -4344,6 +4476,275 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+Guest identity persistence and inventory reconciliation follow the same Software updates stage. When held, preserve canonical slot lookup and avoid reading or creating guest bindings. Host projection suppresses restored APT detail on downgrade while retaining the ordinary count and check time.
+
+Software updates uses `agent.packageUpdates.aptInspectionIssue` to explain a failed development APT check in the machine row and offer local guidance on expansion. Never use a partial inventory as a count. A separate valid Proxmox report can still supply its own count. Consent, identity and connectivity take precedence over inspection guidance.
+
+The offline package proposal experiment uses only opted-in development APT reports
+on standalone Debian 13 and Ubuntu 24.04 amd64 agents. It checks the existing
+45-minute telemetry window and a list marker within 24 hours. The experiment
+withholds stale, ambiguous, conflicting or revoked evidence. Count distinct
+notices separately from matched packages. An exact version match is evidence
+of a published update, not proof of repository provenance or exposure.
+
+Run `go run ./internal/unifiedresources/softwareupdates/replay` for the
+fixed lab replay and `go test ./internal/unifiedresources/softwareupdates/...`
+for the consent, freshness, version and coverage checks. These fixtures cover
+two notices only. Live classification, feed updates and wider coverage remain
+open under `software-updates-development`. No agent, observer or browser
+starts this experiment.
+
+The kernel replay uses the same fresh development observation and the current
+validated kernel inventory on that resource. Ingestion accepts the inventory
+only with both local permissions. A missing, revoked, conflicting or unverified
+observation withholds the result. The replay never reconstructs inventory
+from a running release, package proposals or a previous report.
+
+The development replay trusts two separately reviewed tables in
+`softwareupdates/kernel_data.go`. A replay notice selects a vendor record
+by distribution release and advisory ID. Its own claims and host inventory
+cannot add records. Check the publication date against the snapshot and
+require an exact match to the reviewed image, source version and Built-Using.
+Only explicitly selected, archived images on the same track with an earlier
+linux source version establish a transition.
+
+When refreshing the offline sample, take dated linux security updates from
+the [Debian tracker](https://security-tracker.debian.org/tracker/) and
+[Ubuntu Security Notices](https://ubuntu.com/security/notices). Exclude
+withdrawn and regression-only entries. Independently verify archive signatures
+and package index hashes before recording signed amd64 image names, versions
+and linux Built-Using values. Keep the two inputs independent of test results.
+For Debian 12 and 13, require a unique standard image with the fixed source
+version as its binary version. For Ubuntu 22.04 and 24.04 generic GA images,
+require the same notice to name the exact package and binary version for
+that series. This admits documented signing rebuilds such as
+[USN-7383-1](https://ubuntu.com/security/notices/USN-7383-1) without
+stripping revision suffixes or treating a running release as binary proof.
+
+The offline Debian LTS replay requires a dated DLA security update for the
+same suite, linux source and exact fixed version. A regression update may
+identify a reviewed predecessor but cannot establish a security fix. Reject
+missing records, unsupported suites and records issued after the snapshot.
+Use Debian 12 for the reviewed LTS examples. Debian 11 is restricted to
+historical LTS snapshots through August 2026. The exercise makes no claim
+about extended support or the completeness of future notice coverage.
+
+Distinguish a published build, its presence in the inventory and a running
+release comparison. None establishes a pending upgrade, effective runtime
+protection or reboot need. Keep kernel findings out of package counts.
+Proxmox and other kernel tracks need their own vendor evidence. The release
+build excludes both replays. This remains offline under
+`software-updates-development` with no new agent collection, Pulse storage or UI.
+
+**Local signed catalogue experiment.** Only the development replay command
+imports catalogues. Its separate SQLite file holds the current signed public
+document, trust pin, generation, digest and clock history for one release.
+Open it through the shared `pkg/db.OpenSQLite` driver boundary.
+Never use an application database for this file. Check runs classify only
+synthetic observations through the same development, consent and freshness
+checks. No network fetch, host observation or classification result is saved.
+The no-argument replay remains a fixed historical exercise.
+
+Use a private directory and supply an independently trusted Ed25519 public
+key as 64 hex characters. Obtain a minimum acceptable generation through the
+same trusted channel. Never accept a public key from the catalogue. The
+development command supports Debian 12 and 13 and Ubuntu 22.04 and 24.04.
+
+```sh
+replay=./internal/unifiedresources/softwareupdates/replay
+go run "$replay" example -release 24.04
+go run "$replay" init -state "$state" -key "$pin" -release 24.04 -minimum "$floor"
+go run "$replay" import -state "$state" -key "$pin" -file "$catalogue" -signature "$signature"
+go run "$replay" check -state "$state" -key "$pin"
+```
+
+The example prints an unsigned historical specimen. Never advance its dates
+to represent fresh evidence. For a repeatable test with temporary signing
+keys and controlled time, run `go test ./internal/unifiedresources/softwareupdates/replay -run Catalogue`.
+Sign the exact compact Go JSON encoding of the v1 publication, up to 1 MiB,
+with no trailing newline. The detached signature is 64 raw bytes. An accepted
+publication attests to the reviewer's dates and selection. Its package and
+kernel bindings must still agree with the independently reviewed records.
+An archive signature or vendor feed is never verified by this local command.
+
+**Independent package review.** Frozen v1 stores still accept only the
+original bindings. To try new ordinary packages, create a separate store
+and pass `-review-key "$reviewer"` alongside `-key "$pin"` on init, import
+and check. Pin two different, independently provisioned Ed25519 public keys.
+The ordered pair requires v2 on every read and write. Omitting, exchanging
+or adding a key cannot change an existing store's policy.
+
+The reviewer independently checks the vendor notice, release and update
+type. Verify the distribution signature on InRelease and check the size and
+SHA-256 of each compressed main amd64 Packages index before extracting rows.
+Record the advisory input digest, publication date, source and fixed version.
+Include the security index target and each explicitly reviewed predecessor
+with its own index digest. For an absent Source field use the binary name.
+For an absent source version use the binary version. Reject differing source
+and binary versions in this experiment. Use only the same series, source,
+package and architecture for earlier builds. A lower version alone gives
+no evidence of eligibility.
+
+Use schema `pulse-offline-advisories-v2`. Keep frozen records in `notices`
+and put the normalized evidence in `reviews` using `PackageReview`. The
+reviewer signs the concatenation of ASCII `pulse-offline-package-review-v1`,
+one zero byte, the raw 32-byte publisher public key and the compact Go JSON
+publication with `approval` omitted. Encode that signature as standard base64
+in `approval`. The publisher signs the resulting complete bytes as in v1.
+Both signatures cover the release, generation, clocks, selection and
+withdrawals. See `TestCatalogueReviewRoles` for an executable example.
+
+Derive new bindings only after both signatures verify. Accept Debian 12
+bookworm DLA and Debian 13 trixie DSA security fixes. Require the Ubuntu
+22.04 jammy or 24.04 noble USN to name the exact binary and version too.
+Active reviewed records must agree on one target index. Keep earlier
+bindings immutable under their ID, including when withdrawn. Reject
+conflicting evidence as one unit for that release. Preserve its previous
+generation only until its existing deadline. Kernel evidence stays frozen.
+Digests support review of the original inputs. The local replay depends on
+the reviewer for their authenticity and on separate custody of the two
+keys. It cannot detect collusion, missed notices or unreported withdrawals.
+An unmatched proposal remains unclassified.
+
+Reject future evidence, conflicting or decreasing generations and regressions
+in publication, reconciliation or archive times. A replacement includes
+every prior ID. Retain a withdrawn record with `Withdrawn` set to true.
+Removal, silent reinstatement and extending unchanged evidence are invalid.
+Reimporting identical bytes cannot refresh them. Recheck the signature and
+deadline at every use. The experiment cuts off at the earliest of publisher
+expiry, archive Valid-Until (required for Debian), 24 hours after the archive
+date and 24 hours after the advisory check. Host evidence can expire sooner.
+Expired evidence yields no findings. An invalid import cannot replace
+the last verified generation or extend its lifetime. A failed database
+write must roll back the generation and clock together. Report rollback
+errors alongside the original write error. Reopening after interruption
+must never expose a partially updated generation or clock.
+
+This assumes a protected local state file and clock. Clock regression blocks
+use. Restoring a database backup can also restore old counters. After state
+loss, recovery or key replacement, bootstrap a separate store with a trusted
+current generation floor. Automatic key rotation, remote distribution and
+publisher completeness remain outside the local experiment.
+
+**Offline package review experiment.**
+
+The development-only `review` command compares proposed package transitions with an
+independent reconstruction. It writes a simulation to standard output.
+It cannot import a catalogue, contact a publisher, change a decision file,
+read a Pulse database or request a host observation. Release builds exclude
+the command. Existing consent checks remain in the classifier.
+
+Run from the repository root with private local files. Use one release per
+invocation. The first run needs no decisions.
+
+```sh
+tool=./internal/unifiedresources/softwareupdates/replay
+go run "$tool" review -proposals proposed.json -evidence independent.json -queue
+go run "$tool" review -proposals proposed.json -evidence independent.json -decisions decisions.json
+go test ./internal/unifiedresources/softwareupdates/replay -run TestReview
+```
+
+The queue groups unresolved sources by advisory in the last observation.
+The default JSON report includes every observation, both underlying records,
+the exact fingerprint, the reviewer and the decision deadline. Compare
+adjacent records to inspect changes, including earlier versions and evidence
+references. Counts are per advisory and source. Carried decisions are a
+subset of reviewed and rejected claims. No count indicates host coverage.
+
+**Review inputs.**
+
+Use the JSON field order and casing of the Go structs in
+`replay/review.go` and `package_review.go`.
+Whitespace is optional. Include zero values. Use RFC 3339 times and
+lowercase hex SHA-256 digests. Each file is a regular file up to 16 MiB.
+`TestReviewOnlyCommand` constructs an example with two cycles.
+
+Each collector supplies an array of `reviewCycle` values in increasing
+replay time. Pair observations by release and `At`. The independent collector
+must reconstruct its own records before seeing proposed versions. Verify
+original vendor evidence, signer authorization and archive signatures outside
+the command. Store the raw inputs and the exact extraction policy alongside
+the replay. Different digests alone cannot establish independence.
+
+- `Checked` records the latest advisory reconciliation. `Archive`,
+  `ValidUntil` and `IndexSHA256` identify the authenticated archive.
+  Debian requires an expiry. Use null when Ubuntu omits it. Both histories
+  must agree on the archive and policy. Times compare by instant, so the
+  same `ValidUntil` written with different RFC 3339 offsets agrees, both
+  between the two histories and across cycles that republish one archive
+  (`TestReviewValidUntilComparesInstants`). The earlier reconciliation, archive
+  date and archive expiry limit the evidence lifetime to at most 24 hours.
+- Set `Complete` only for a complete observation of the chosen sample.
+  To model an outage, retain the last known clocks and digests and set it
+  false. Missing rows and partial observations withhold decisions. They do
+  not prove withdrawal. Omitted input on both sides before first observation
+  is undetectable.
+- `Records` contains package reviews with an additional `Replaces` string.
+  Use an empty string unless a correction supersedes a specific earlier ID
+  for this source. Supply this link even for an incomplete fix. A link on
+  either side suppresses the old claim for the rest of the replay. Never
+  infer it from a revision suffix.
+- `AdvisorySHA256` identifies the individual evidence record on each side.
+  Include its security meaning, correction context and signer information.
+  Include the verification rules and trust roots in `PolicySHA256`.
+  Hashing a whole feed here would reopen unrelated decisions at every change.
+  A current index refresh can preserve a decision only after both collectors
+  reproduce the same transition. Prior index digests remain part of the claim.
+  Build and predecessor order are immaterial.
+
+**Simulated decisions.**
+
+Copy a pending fingerprint and its observation time from the report into
+a separate JSON array. Each entry contains `At`, `Fingerprint`, `Reviewer`,
+`Reason`, `Action` (accept or reject) and `Until`, in that order. Use an
+explicit later expiry. Decisions are local test inputs. Reviewer names have
+no authentication and confer no authority outside this replay.
+
+Run again with the same history and the decisions file. Unmatched decisions,
+ambiguous records, clock reversals and invalid file structure abort the
+run without a partial report. A conflict, withdrawal or evidence gap holds
+the affected claim. An interrupted or expired decision cannot silently
+return. Changed evidence or policy requires a fresh decision. A later
+complete observation can reuse an unexpired decision for identical facts.
+No claim here can enable a finding, even if marked reviewed.
+
+### Development guest identity across registry rebuilds
+
+The development registry remembers which Proxmox guest UID first occupied
+each VMID and which canonical ID each UID received. Scope both bindings to
+the tenant, provider instance and guest type. A live migration or a change
+of VMID must preserve the same UID's resource. Reusing a number with a new
+UID must isolate the new guest from the earlier guest's links and history,
+including after an empty poll or a database reopen. If a known slot stops
+reporting its UID, withhold the confirmed identity until evidence returns.
+Without any UID observations Pulse cannot distinguish replacement from
+continuity at the same VMID. The first observation preserves the existing ID.
+
+Temporary rows for a known slot without a UID have a reserved
+`proxmox-unverified-` prefix. Never reuse the old linkable fallback ID.
+Reject both link directions in both stores and ignore such edges during
+replay, including after a restart. Preserve existing links to confirmed
+identities and normal behaviour on providers that never supplied a UID.
+
+The registry does not link agents by name or change their local consent.
+Before Preview, validate guest replacement and restore on real Proxmox,
+review ambiguous reporters and confirm pairings independently. Release
+builds must leave the development bindings untouched.
+
+Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
+
+Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
+
+An opted-in development agent reports either a refresh marker or one aptMetadataIssue after a successful simulation. Inspect names, file types, sizes and modification times only. A missing standard lists directory or a completed scan with no usable index means lists-missing. An index without a usable timestamp means refresh-unknown. Unsafe paths, failed reads or a future marker mean unverifiable. Reaching the scan limit without proving absence means incomplete. Do not transmit repository names, paths or raw errors. A report with neither field, an unknown reason or contradictory evidence remains undated. All such counts remain historical.
+
+Keep the optional installed image inventory on the reporting agent's package snapshot. Preserve `kernelVersion` separately as the last reported running release. Never infer the selected boot image, a pending reboot or an active security fix from installed package versions. A linked Proxmox node's update count cannot supply this inventory.
+
+The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
+
+Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
+
+Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check.
+
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
 `hostVersionLabelOf` in `infrastructureMapModel.ts` now normalizes raw `darwin` agent OS names cleanly to `macOS` instead of exposing raw Darwin kernel major numbers (`darwin 27`) on host frame headers, and `buildServiceDiagram` (`infrastructureMapServices.ts`) propagates positive storage pool `totalBytes` onto `DiagramTile` (taking the max across merged pools) so host storage bars can scale track width proportionally by capacity.
@@ -4576,6 +4977,190 @@ What the diagram does with them:
   phone saves icons until Names is chosen. No pinch-to-zoom canvas
   and no separate phone page: one drawing, one layout engine. Design, options and
   renders are in the map's demand-ledger entry (19 November 2026).
+- On a window too short to hold the map at a size that can be read, the
+  map is not held to one screen either (3 December 2026). Where the
+  one-screen fit of the detail being drawn comes out below
+  `MAP_READABLE_SCALE` (0.9), automatic density tries names within
+  two screens before switching to icons. Compact and an explicit density
+  choice first try a screen and a half (`MAP_SCROLL_FIRST_SCREENS`).
+  Where that is still too small, `fitServiceDiagramToWidth` keeps the
+  shortest page at full scale (`MAP_SCROLL_SCALE`), or the largest
+  drawing where no layout reaches it, and the page scrolls. Scrolling has
+  to buy a map that can be read within `MAP_SCROLL_MAX_SCREENS` (four): a
+  width fit that runs longer gives way to the largest drawing four screens
+  hold, and where that is below `MAP_READABLE_SCALE` too the map stays on
+  one screen, the overview it was, with the zoom control to read it. The
+  end-to-end suite's estate of about a thousand resources set that limit:
+  without it the width fit drew it over some twenty screens at 1280 by 720,
+  which is a list and not a map. That estate is not laid out again to
+  learn this, because each layout of it is a long wait and the fit runs on
+  every refresh: the area the one-screen layout would cover at
+  `MAP_READABLE_SCALE` is compared with the four screens first, with half
+  as much again allowed (`MAP_SCROLL_AREA_SLACK`), and an estate past that
+  costs no more than it did. A density the user chose is preserved.
+  In Compact, a missing logo can fall back to a short VM or container
+  number. Anonymisation strips that number before either layout runs.
+- A map taller than the window keeps its footer on screen (3 December
+  2026). The footer is the legend and, in its place while a tile is
+  pointed at or focused, the inspector bar. It was in the flow under the
+  drawing, so on a map that scrolls (a short window, or an estate that
+  runs past one screen even at `FIT_MIN_SCALE`) pointing at a tile near
+  the top wrote what it is screens below: at 1280 by 720 on the
+  end-to-end suite's estate of about a thousand resources, 1,365px under
+  the window's foot. From `md` up, which is where `PHONE_WINDOW` ends,
+  the footer is `position: sticky` at the foot of the app's scrolling
+  area, above the navigation bar by `--pulse-mobile-nav-height`, on the
+  page's own `bg-surface`. Its offset takes back the scrolling area's
+  bottom padding (`sm:py-6` in `App.tsx`), which a sticky box is held
+  inside of, so no strip of map shows beneath it: change the two
+  together. A phone keeps the legend at the foot of the page, because a
+  tap reads a tile in a tooltip there and the height is the map's. Do not
+  put the footer back in the flow on a window that scrolls, and do not
+  let the inspector take a different box from the legend: hover must not
+  move the map.
+- The map marks at most `MAP_MAX_SPIKING_TILES` (twelve) tiles as
+  spiking (3 December 2026). `isSpikingServiceTile` calls a tile a spike
+  at 2 MB/s of network or disk whatever the rest of the estate is doing,
+  so on a busy estate nearly every active tile was one: the suite's
+  estate marked 858 of its 966 active tiles. A mark on nine tiles in ten
+  says nothing about which stand out, and each mark is two CSS animations
+  (`pulse-map-spike` and its halo) that the browser repaints on every
+  frame. With 1,716 of them, in the suite's headless browser on a virtual
+  machine, tasks longer than 50ms took 86% of an idle half minute on the
+  page's main thread, each frame about 90ms, against 21% with Live
+  traffic off, and clicks on the toolbar ran past ten seconds. Where more tiles
+  are over the line than the limit, `busiestSpikingTileIds` keeps the
+  busiest by share of the estate's peak (network and disk each against
+  their own peak, ties by id so a redraw marks the same ones), and
+  `layoutHostDiagram` marks only those. An estate with twelve or fewer
+  marks every one, as before, and the rule for what counts as a spike is
+  unchanged. With the limit the same measure read 39%, a frame took
+  about 50ms, and the map's end-to-end spec, which had failed every run,
+  passed. Half of what a frame still cost then was how the remaining
+  pulses were animated (next entry). None of it was measured in a
+  browser with a graphics card. Do not raise the limit to cover an
+  estate, and do not add a per-tile animation to the map without
+  bounding how many tiles can carry it.
+- A busy tile pulses by its fill and outline opacity, never by `opacity`
+  (4 December 2026). The pulse keyframes in `infrastructureMap.css`
+  animated `opacity`, which makes the browser draw each pulsing element
+  as a see-through group of its own. The flow lines repaint the drawing
+  on every frame, and with sixty-six such groups on the suite's estate
+  each frame cost 45 to 49ms of the page's own thread outside script,
+  against 21 to 25ms with the pulses stopped (processor time, three
+  rounds each, so other work on the machine does not skew it). Pulsing
+  `fill-opacity` and `stroke-opacity` reads 22 to 28ms, the same as no
+  pulse, and the checks a press goes through before it lands fell from
+  about half a second to about 0.3s. The keyframes write only the
+  middle of each pulse, as a share of the opacities `nodeToSvg` draws
+  the tile with (0.65 of a busy tile's, 0.56 of a spiking one's, a halo
+  between 0.42 and 0.1 of its outline), and a unit test reads the
+  stylesheet against the drawn values. Change the two together, and do
+  not animate `opacity` on a mark inside the map's SVG.
+- The fit keeps the layout it last settled on (4 December 2026).
+  `fitServiceDiagram` searches up to 25 layouts, and five more for each
+  way of giving names room, and the page fits on every refresh: on the
+  suite's estate about 35 layouts and 300ms of every refresh, to arrive
+  where it was the time before. With a `FitMemory` it makes the layout
+  it last chose for that space, detail level and filter first, and keeps
+  it where `placesOf` reads the same (the same tiles in the same places
+  under the same names, in a scene of the same size), because what the
+  search weighs is box sizes and those have not moved. Anything else is
+  searched as before, and the answer is the one a search gives: the unit
+  test compares the two. A refresh's fit fell to one layout and about
+  50ms, the block a refresh puts on the page from about 1.6s to 1.0 to
+  1.3s (most of what is left is the app-wide store update, which other
+  pages pay too), and going back to a detail level already drawn from
+  476ms of fitting to 42ms. The page keeps its choices outside the
+  component (`fitChoices` in `InfrastructureMapSurface.tsx`), at most
+  twelve. `fitServiceDiagramToWidth` still searches its page length
+  every time. A press that changes what is drawn (a first change of
+  detail, hiding names, clearing a filter) still searches and redraws
+  the estate inside its own handler: 0.9 to 1.5s on a thousand
+  resources on that machine when it is quiet, more than 2.5s when it is
+  not. (The next entry is what that press costs since.) Do not add
+  anything to a remembered choice that a refresh changes, or the memory
+  never answers.
+- A search reads sizes and draws only the layout it picks (4 December
+  2026). The search weighs nothing but how big a layout comes out, and
+  both layouts size every box before they draw one, so
+  `measureServiceDiagram` and `measureHostDiagram` run the same placing
+  with `sizeOnly` set on the painter and stop short of the scene nodes,
+  the links and the traffic peaks. `fitServiceDiagram` and
+  `fitServiceDiagramToWidth` try their widths by size and draw the one
+  they choose. The names search still draws one layout for each way of
+  giving names room, because the cut labels it counts exist only in a
+  drawing. The answer is the one a search that draws everything gives,
+  and the unit tests compare them: a size against the drawn scene's, and
+  a fit against a search that draws every layout. On the suite's estate
+  all 275 sizes read across a first draw and ten presses matched the
+  layout drawn in full. `FittedDiagram.layouts`
+  still counts the layouts tried and `drawn` how many of them were built.
+  Nothing drawn may move or resize a box, or the two stop agreeing: new
+  sizing goes in a `size*` function, never in a `draw*` one. Two more
+  things went with it. `clearFilters` and `toggleNamesHidden` set several
+  signals, and Solid does not batch an event handler, so each setter
+  fitted and rendered the estate before the next one ran; each is now one
+  `batch`. And a drawing with a different number of targets was read
+  twice, once to compare and once by `svg.innerHTML`; `drawMapSceneBody`
+  now moves in the nodes it already read. On the suite's thousand-resource
+  estate on `pulse-dev`, in headless Chromium at 1280 by 720 with the load
+  average between 8 and 16, the work inside a press fell from 0.96 to
+  1.12s to 0.31 to 0.38s for Detailed, from 0.88 to 1.21s to 0.35s for
+  hiding names, from 0.85 to 0.93s to 0.34 to 0.40s for showing them
+  again, from 0.32 to 0.47s to 0.23 to 0.28s for Compact and from 0.54 to
+  0.66s to 0.21 to 0.24s for Clear filters; a press reached the screen in
+  0.5 to 0.9s where it took 0.6 to 1.8s; and the fitting in a first draw
+  fell from 1.9s across 102 layouts to 0.4s with five drawn. What is left
+  of a press is mostly the browser's: putting 13 to 19 thousand SVG
+  elements in, then styling, laying out and painting them. Clear filters
+  still fits a second time, when the bars above the map change height
+  after the press: that fit is one remembered layout of about 50ms and
+  writes nothing to the page, because the drawing comes out the same.
+  Every refresh still renders and replaces every mark (about 45ms to
+  render and 0.1 to 0.35s in the page). What a press waits behind now
+  is a refresh, not its own work. A press on a tile's link costs the map
+  a millisecond, and it is the one the end-to-end spec still lost to its
+  ten second limit: a real pointer press waits for the page's thread,
+  and one refresh holds that thread for 1.2 to 1.6s on this estate at a
+  load average of 6 to 12 on eight cores, and held it for 4.5s under one
+  measured press. The map's fit, render and page work are 0.25 to 0.65s
+  of such a task. Settings and Alerts, which draw no map, were held for
+  0.6 to 2.7s at a time on the same estate (at a load average of 13 to
+  28), so the rest is the store update every page pays, and that is the
+  next cost to take out.
+- The store update was taken out the same day (see the fast merge path
+  under realtime delta reconciliation above). On that estate on
+  `pulse-dev`, in headless Chromium at 1280 by 720 with the production
+  bundle, the longest task of an ordinary refresh at rest fell from 0.37
+  to 0.99s to 0.12 to 0.31s on Settings, from 1.09 to 2.68s to 0.25 to
+  0.55s on Alerts and from 0.83 to 1.90s to 0.51 to 1.20s on the Map
+  (load average 5.6 to 10.8 before and 2.3 to 7.5 after, two runs each
+  way, on eight cores). What a refresh still costs the Map is the map's
+  own: `buildInfrastructureMapModel`, the fit and render effects and the
+  browser's style, layout and paint of the replaced marks. The first
+  refresh after a full snapshot still merges every changed row whole.
+- A refresh keeps the targets it can (3 December 2026). The page puts the
+  drawing in again on every refresh, and it used to do that by replacing
+  everything inside the SVG, the target of every tile, header and pill
+  included. On an estate whose readings change on every refresh that
+  took the element out from under the pointer every few seconds: a press
+  that a refresh landed in the middle of was dropped, and a hover that
+  had not finished had nothing left to finish on, which is how the
+  end-to-end spec's pointer journey failed one run in seven after the
+  spike limit. `drawMapSceneBody` now replaces the marks whole and keeps
+  each target where the new drawing has the same one in the same place
+  in the order (the same tile by `data-map-tile`, or the same header or
+  pill by its index), making it read exactly as the fresh one does. A
+  target whose resource changed is replaced by itself, and a drawing with
+  a different number of targets is replaced whole, as before. The targets
+  have to stay the last things drawn for this to hold, which is the order
+  `layoutHostDiagram` and `layoutServiceDiagram` already build. The page
+  still hands focus back to the same resource after each drawing, for the
+  cases where its element is a new one. Do not go back to
+  `svg.innerHTML`, and do not store anything on a target element that a
+  fresh one would not carry: what the page adds (the tab stop, the
+  spotlight class, `aria-describedby`) is put back after every drawing.
 - On the page a name too long for one line of the usual 92px tile is
   written out, at a cost of up to a tenth of the map's size. Before 20
   November 2026 the page always cut names to that one line and left the
@@ -4611,9 +5196,16 @@ What the diagram does with them:
   (`setTabStop` in `InfrastructureMapSurface.tsx`). When the resource with
   the focus is gone after a redraw, the focus and the stop go to the tile
   now in its place, so a live update never drops a keyboard user off the
-  map to the top of the page. The renderer is unchanged: it still marks
-  every tile focusable, so the roving stop is the page's and no saved or
-  embedded drawing depends on it. An arrow goes to the nearest tile in
+  map to the top of the page. Group and network headers share that same
+  stop. Home then Up reaches the first header. Left and Right cycle
+  through the headers, Enter opens the inspector and Down returns to
+  the previous tile. Across a redraw the page identifies a header by its
+  network ID or group key, so changing counts do not change the selection.
+  Only named targets enter the accessibility tree. Saved images are
+  independent of the keyboard state. Live traffic dots start at their
+  connection and travel along a relative path so a redraw cannot briefly
+  place them at the top left of the drawing before motion starts.
+  An arrow goes to the nearest tile in
   line that way on the drawing (`nextMapHitIndex` in
   `infrastructureMapLayout.ts`, worked out from the scene, not the DOM).
   Up and down with none in line, it is the nearest off to the side; left
@@ -4716,6 +5308,19 @@ apps: Pulse does not know which app talks to which, so it does not say.
 the `infrastructure-map` proof policy. `InfrastructureMapSurface.test.tsx`,
 added with the use counters (telemetry schema v24), renders the page and is in
 the policy too.
+
+### Returning to Map (11 December 2026)
+
+The Map route owns a visit across resource navigation. The app scroll shell
+bounds its lifetime. Only the visit ID and inspector depth go into router
+state. Search text, network IDs and filter choices stay in memory with
+the scroll offset. The page restores that offset once the live SVG mounts.
+The current unified resources still determine the drawing. A fresh visit
+uses the saved layout preferences and starts without a filter.
+
+The route tests in `InfrastructureMapSurface.test.tsx` cover visit isolation
+and overlay history. The phone journeys in `71-infrastructure-map.spec.ts`
+check resource links, scroll restoration and the nested network inspector.
 
 ### The infrastructure map has an owner (18 November 2026)
 
@@ -5527,6 +6132,11 @@ trail inside the resource-detail workflow through the canonical
 `frontend-modern/src/utils/actionAuditPresentation.ts` labels. The resource
 drawer must treat gated action-audit reads as unavailable rather than turning
 ordinary infrastructure inspection into an upgrade-prompt path.
+A client whose VPN start is blocked lacks the Start capability until
+the agent verifies recovery. A retry uses the same single-container
+Start capability with admin approval and no automatic authorization.
+A recovered provider never causes a client to start by itself.
+
 Docker / Podman container lifecycle controls in
 `frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx` and
 `dockerContainerLifecycleActions.ts` are unified-resource capability consumers:
@@ -6812,6 +7422,9 @@ The shared node-state adapter (`nodeFromResource` in
 cluster labels through that same helper into the node's `clusterName`, so the
 Proxmox host drawer keeps the same canonical cluster name as the rest of the
 unified resource model instead of rewriting the label locally.
+The Proxmox Ceph table derives automatic expansion from the full cluster
+list until a user picks or closes a row. Filtering to one matching result
+must never replace that choice or change which cluster is selected.
 Native provider tables keep a phone projection: prioritized identity and
 operational columns sized to the available width, with no local or
 document-level horizontal scrolling, for Proxmox backup, coverage, recoverable, Ceph, Mail Gateway, and replication rows; Docker native
@@ -8714,6 +9327,14 @@ for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
 columns, which repeat one value per group, and the group header names the
 engine once; flat mode keeps both columns.
+
+### Docker container rows preserve health and alert context
+
+`DockerContainerView.NetworkMode` exposes the reported runtime mode for update
+readiness. The table and drawer consume the server's action refusal even when
+the affected containers are outside the filter. An alert leaves the health dot
+and state intact. Its inline indicator shows severity and count, with the
+alert types available on focus, hover or press and full details in the drawer.
 
 ### Existing Docker update and expanded identity text remain readable
 
@@ -10884,3 +11505,12 @@ preserving cache reuse within any settled generation while requiring
 affirmative live monitor provenance (excluding legacy fallback snapshots)
 before counting telemetry. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
+
+### Backup server disabled-collection cues keep unified resource projection unchanged (20 December 2026)
+
+`frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx` overlays
+disabled backup collection cues from `GET /api/backups/pbs` `meta.collection`
+onto PBS server group headers, Backups cells, and datastore drawers without
+mutating unified resource schemas, IDs, or PBS server/agent correlation.
+Verified by `ProxmoxBackupsDisabledCollection.test.tsx` and
+`ProxmoxBackupsTable.test.tsx`.

@@ -18,6 +18,7 @@ func activeOccurrenceFromSnapshot(m *Manager, id string, startedAt time.Time) bo
 }
 
 func TestActiveAlertOccurrenceMatchesSnapshot(t *testing.T) {
+	t.Parallel()
 	startedAt := time.Unix(1700000000, 0)
 	older := startedAt.Add(-time.Hour)
 	canonical := canonicalMetricStateID("fixture", "cpu")

@@ -14,6 +14,7 @@ import (
 )
 
 func TestPreRequestContextCheck_WithinLimit(t *testing.T) {
+	t.Parallel()
 	// Create a request that fits within the context window.
 	// Verify no modifications happen (tools still present, messages unchanged).
 	req := providers.ChatRequest{
@@ -35,6 +36,7 @@ func TestPreRequestContextCheck_WithinLimit(t *testing.T) {
 }
 
 func TestPreRequestContextCheck_OverLimit_Compacts(t *testing.T) {
+	t.Parallel()
 	// Create messages that exceed a small model's context.
 	// Verify compactOldToolResults is effective.
 	largeContent := make([]byte, 200_000)
@@ -58,6 +60,7 @@ func TestPreRequestContextCheck_OverLimit_Compacts(t *testing.T) {
 }
 
 func TestPreRequestContextCheck_WayOverLimit_DropsTools(t *testing.T) {
+	t.Parallel()
 	// Simulate the scenario where even after compaction, we're over limit.
 	// This tests the logic path, not the full loop.
 	// Create a request with a system prompt that alone exceeds a tiny limit.
@@ -86,6 +89,7 @@ func TestPreRequestContextCheck_WayOverLimit_DropsTools(t *testing.T) {
 }
 
 func TestPreRequestContextCheck_FinalAbort(t *testing.T) {
+	t.Parallel()
 	// Simulate the scenario where system prompt alone is too large.
 	// Even after dropping tools and pruning, the request can't fit.
 	hugeSystem := strings.Repeat("x", 50_000) // ~12,500 tokens
@@ -108,6 +112,7 @@ func TestPreRequestContextCheck_FinalAbort(t *testing.T) {
 }
 
 func TestToolTokenCaching(t *testing.T) {
+	t.Parallel()
 	// Verify EstimateToolsTokens is deterministic (same result for same input)
 	tools := []providers.Tool{
 		{Name: "pulse_query", Description: "Query resources", InputSchema: map[string]interface{}{
@@ -130,6 +135,7 @@ func TestToolTokenCaching(t *testing.T) {
 }
 
 func TestAgenticLoopPreservesEarlierEvidenceWithinContextLimit(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{ControlLevel: tools.ControlLevelReadOnly})
 	evidence := `{"resource_id":"agent-hot","temperature":94,"alert_active":true,"observed_at":"2026-09-05T19:19:11Z","note":"` + strings.Repeat("observed evidence ", 40) + `"}`
 	executor.RegisterTool(tools.RegisteredTool{

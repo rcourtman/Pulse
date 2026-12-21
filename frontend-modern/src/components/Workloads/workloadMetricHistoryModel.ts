@@ -15,7 +15,7 @@ export interface WorkloadMetricSparklineSeries {
   points: MetricPoint[];
 }
 
-export interface WorkloadGuestMetricSeriesOptions {
+interface WorkloadGuestMetricSeriesOptions {
   memoryDisplayBasis?: 'guest' | 'host';
   parentMemoryTotal?: number;
 }
@@ -35,17 +35,17 @@ export interface WorkloadMetricHistoryReader {
   getNodeMetricSeries: (node: Node, metric: HostTableMetric) => WorkloadMetricSparklineSeries[];
 }
 
-export interface MetricMiniSparklineScale {
+interface MetricMiniSparklineScale {
   minValue: number;
   maxValue: number;
 }
 
-export interface MetricMiniSparklineTimeRange {
+interface MetricMiniSparklineTimeRange {
   minTimestamp: number;
   maxTimestamp: number;
 }
 
-export interface MetricMiniSparklineHoverEntry {
+interface MetricMiniSparklineHoverEntry {
   id: string;
   label: string;
   color: string;
@@ -87,7 +87,7 @@ export const WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE: WorkloadTableMetricHistoryRan
 // three pixels. Keeping this compact also bounds all-workload history payloads
 // when an operator changes range on a large estate.
 export const WORKLOAD_TABLE_HISTORY_MAX_POINTS = 36;
-export const MIN_PERCENT_SCALE_CEILING = 5;
+const MIN_PERCENT_SCALE_CEILING = 5;
 // Rate sparklines scale to their own peak, so without a floor a guest moving
 // between 2 KB/s and 6 KB/s draws the same full-height spike as one hitting
 // 500 MB/s. Background chatter stays near the axis below this ceiling.
@@ -101,7 +101,7 @@ export const MIN_TEMPERATURE_SCALE_SPAN = 25;
 
 export type WorkloadRateMetric = Extract<WorkloadTableMetric, 'netIo' | 'diskIo'>;
 
-export interface WorkloadRateMetricGlyph {
+interface WorkloadRateMetricGlyph {
   glyph: string;
   color: string;
   mono: boolean;

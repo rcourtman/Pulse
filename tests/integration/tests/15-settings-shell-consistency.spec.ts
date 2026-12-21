@@ -111,7 +111,9 @@ test.describe('Settings shell consistency', () => {
         test.skip(!(await isMultiTenantEnabled(page)), 'Multi-tenant feature not enabled in this environment');
       }
       await page.goto(panel.route, { waitUntil: 'domcontentloaded' });
-      await page.waitForURL(/\/settings/, { timeout: 15_000 });
+      const canonicalRoute = 'canonicalRoute' in panel ? panel.canonicalRoute : panel.route;
+      await expect(page).toHaveURL(new RegExp(`${canonicalRoute}$`));
+      await expect(page.locator('[data-settings-content]')).toBeVisible();
 
       if (isMobile) {
         // Mobile is a two-level workspace: the compact section header opens
@@ -120,7 +122,6 @@ test.describe('Settings shell consistency', () => {
         await page
           .getByRole('main')
           .getByRole('button', { name: 'Settings', exact: true })
-          .first()
           .click();
       }
 
@@ -132,7 +133,7 @@ test.describe('Settings shell consistency', () => {
 
       if (isMobile) {
         await expect(
-          navigation.getByRole('heading', { level: 1, name: 'Settings' }),
+          navigation.getByRole('heading', { level: 2, name: 'Settings', exact: true }),
           `${panel.route} should label the mobile settings index`,
         ).toBeVisible();
 
@@ -154,7 +155,6 @@ test.describe('Settings shell consistency', () => {
       const title = isMobile && 'mobileTitle' in panel ? panel.mobileTitle : panel.title;
       const pageHeading = page.getByRole('heading', { level: 1, name: title, exact: true });
       await expect(pageHeading, `${panel.route} should render the canonical page-shell heading`).toBeVisible();
-      const canonicalRoute = 'canonicalRoute' in panel ? panel.canonicalRoute : panel.route;
       await expect(page).toHaveURL(new RegExp(`${canonicalRoute}$`));
       if (!isMobile) {
         // Panel descriptions are desktop-only copy (hidden sm:block).

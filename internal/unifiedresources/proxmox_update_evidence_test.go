@@ -9,6 +9,7 @@ import (
 )
 
 func TestProxmoxUpdateEvidenceJSONCarriesAuthoritativeClears(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 10, 30, 5, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name string
@@ -62,6 +63,7 @@ func TestProxmoxUpdateEvidenceJSONCarriesAuthoritativeClears(t *testing.T) {
 }
 
 func TestProxmoxUpdateEvidenceJSONPreservesGuestsLegacyAndNil(t *testing.T) {
+	t.Parallel()
 	for _, p := range []*ProxmoxData{nil, {}, {VMID: 105, OSName: "Linux"}, {PendingUpdates: 7}} {
 		wire, err := json.Marshal(p)
 		if err != nil {
@@ -76,6 +78,7 @@ func TestProxmoxUpdateEvidenceJSONPreservesGuestsLegacyAndNil(t *testing.T) {
 }
 
 func TestMergeProxmoxDataTreatsUpdateEvidenceAsAuthoritative(t *testing.T) {
+	t.Parallel()
 	oldCheckedAt := time.Date(2026, 8, 29, 10, 0, 0, 0, time.UTC)
 	newCheckedAt := oldCheckedAt.Add(time.Hour)
 	existing := &ProxmoxData{

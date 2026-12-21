@@ -333,6 +333,7 @@ func buildSampleTopologyResources() []Resource {
 }
 
 func TestBuildTopology_FullProjectionAndRelationships(t *testing.T) {
+	t.Parallel()
 	fixedNow := time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC)
 	snap, ok := BuildTopology(buildSampleTopologyResources(), TopologyOptions{Now: fixedNow})
 	if !ok {
@@ -453,6 +454,7 @@ func TestBuildTopology_FullProjectionAndRelationships(t *testing.T) {
 }
 
 func TestBuildTopology_AnonymizeRedactsFilteredProxyAndRehashesEdges(t *testing.T) {
+	t.Parallel()
 	res := buildSampleTopologyResources()
 	rawSnap, ok := BuildTopology(res, TopologyOptions{RelationshipType: "shares_volume"})
 	if !ok {
@@ -506,6 +508,7 @@ func TestBuildTopology_AnonymizeRedactsFilteredProxyAndRehashesEdges(t *testing.
 }
 
 func TestBuildTopology_CombinedFiltersLimitAndNonFiniteFloats(t *testing.T) {
+	t.Parallel()
 	res := buildSampleTopologyResources()
 
 	// Strict intersection: focusing on Proxmox VM with platform=docker excludes the VM.
@@ -566,6 +569,7 @@ func TestBuildTopology_CombinedFiltersLimitAndNonFiniteFloats(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV2Regressions(t *testing.T) {
+	t.Parallel()
 	hostID := "pve:node:node1"
 	vmID := "z:pve:qemu:999"
 	mixedPoolID := "pve:storage:mixed-local"
@@ -740,6 +744,7 @@ func TestBuildTopology_AstraV2Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV3Regressions(t *testing.T) {
+	t.Parallel()
 	hostID := "pve:node:dual-down"
 	vmWithCopiedCheckID := "pve:qemu:500"
 	chkA := "availability:chk-1"
@@ -823,6 +828,7 @@ func TestBuildTopology_AstraV3Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV4Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)
 
 	// Two-site overlapping RFC1918 fixture + unscoped hosts + registry-resolved availability check
@@ -1090,6 +1096,7 @@ func TestBuildTopology_AstraV4Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV5Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 30, 0, 0, time.UTC)
 	parentA := "pve:node:site-a-host"
 	parentB := "pve:node:site-b-host"
@@ -1239,6 +1246,7 @@ func TestBuildTopology_AstraV5Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV6Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 45, 0, 0, time.UTC)
 	parentA := "pve:node:pve-site-a"
 	parentB := "pve:node:pve-site-b"
@@ -1360,6 +1368,7 @@ func TestBuildTopology_AstraV6Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV7Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 50, 0, 0, time.UTC)
 	esxiVC1 := "vmware:host:esxi-1"
 	esxiVC2 := "vmware:host:esxi-2"
@@ -1535,6 +1544,7 @@ func TestBuildTopology_AstraV7Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV8Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 55, 0, 0, time.UTC)
 	hvID := "pve:node:docker-hv"
 
@@ -1714,6 +1724,7 @@ func TestBuildTopology_AstraV8Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV9Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 5, 0, 0, time.UTC)
 	esxiA := "vmware:host:esxi-a"
 	esxiB := "vmware:host:esxi-b"
@@ -1914,6 +1925,7 @@ func TestBuildTopology_AstraV9Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV10Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 15, 0, 0, time.UTC)
 	pveParent := "pve:node:pve-v10"
 
@@ -2145,6 +2157,7 @@ func TestBuildTopology_AstraV10Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV11Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 25, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v11"
 
@@ -2379,6 +2392,7 @@ func TestBuildTopology_AstraV11Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV12Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 35, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v12"
 
@@ -2569,6 +2583,7 @@ func TestBuildTopology_AstraV12Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV13Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 40, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v13"
 
@@ -2696,6 +2711,7 @@ func TestBuildTopology_AstraV13Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV14Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 50, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v14"
 
@@ -2833,6 +2849,7 @@ func TestBuildTopology_AstraV14Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV15Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 55, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v15"
 
@@ -3001,6 +3018,7 @@ func TestBuildTopology_AstraV15Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV16Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 0, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v16"
 
@@ -3201,6 +3219,7 @@ func TestBuildTopology_AstraV16Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV17Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 10, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v17"
 
@@ -3432,6 +3451,7 @@ func TestBuildTopology_AstraV17Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV18Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 15, 0, 0, time.UTC)
 
 	resources := []Resource{
@@ -3529,6 +3549,7 @@ func TestBuildTopology_AstraV18Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV19Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 20, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v19"
 
@@ -3640,6 +3661,7 @@ func TestBuildTopology_AstraV19Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV20Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 30, 0, 0, time.UTC)
 
 	// 1. Anonymization must map unexpected node.Status, node.Type, network.Kind,
@@ -3928,6 +3950,7 @@ func TestBuildTopology_AstraV20Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV21Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 40, 0, 0, time.UTC)
 
 	// 1. Traefik non-host matchers with malformed arguments (e.g. PathPrefix(,))
@@ -4149,6 +4172,7 @@ func TestBuildTopology_AstraV21Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV22Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 50, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v22"
 
@@ -4325,6 +4349,7 @@ func TestBuildTopology_AstraV22Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV23Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 55, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v23"
 
@@ -4476,6 +4501,7 @@ func TestBuildTopology_AstraV23Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV24Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 0, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v24"
 
@@ -4615,6 +4641,7 @@ func TestBuildTopology_AstraV24Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV25Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 10, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v25"
 
@@ -4739,6 +4766,7 @@ func TestBuildTopology_AstraV25Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV26Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 20, 0, 0, time.UTC)
 
 	// 1. Traefik v2.11 proxy defaults to v2 syntax (multi-arg Host and Headers allowed).
@@ -4874,6 +4902,7 @@ func TestBuildTopology_AstraV26Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV27Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 25, 0, 0, time.UTC)
 	hostV2 := "docker:host:v27-v2"
 	hostV3 := "docker:host:v27-v3"
@@ -5032,6 +5061,7 @@ func TestBuildTopology_AstraV27Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV28Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 30, 0, 0, time.UTC)
 	hostV2 := "docker:host:v28-v2"
 
@@ -5105,6 +5135,7 @@ func TestBuildTopology_AstraV28Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV29Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 35, 0, 0, time.UTC)
 	hostID := "docker:host:v29"
 
@@ -5221,6 +5252,7 @@ func TestBuildTopology_AstraV29Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV30Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 40, 0, 0, time.UTC)
 	hostID := "docker:host:v30"
 
@@ -5317,6 +5349,7 @@ func TestBuildTopology_AstraV30Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV31Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 45, 0, 0, time.UTC)
 	hostID := "docker:host:v31"
 
@@ -5446,6 +5479,7 @@ func TestBuildTopology_AstraV31Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV32Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 50, 0, 0, time.UTC)
 	hostID := "docker:host:v32"
 
@@ -5604,6 +5638,7 @@ func TestBuildTopology_AstraV32Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV33Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 55, 0, 0, time.UTC)
 	hostID := "docker:host:v33"
 
@@ -5686,5 +5721,267 @@ func TestBuildTopology_AstraV33Regressions(t *testing.T) {
 	}
 	if !gotExp || !gotEdge {
 		t.Errorf("labeled-app-v33 expected exposure (%v) and exposed_by (%v) via real-cdp-v33", gotExp, gotEdge)
+	}
+}
+
+func TestBuildTopologyPreservesUnraidPlatformHealthAndParentName(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	resources := []Resource{
+		{
+			ID:       "agent:tower",
+			Type:     ResourceTypeAgent,
+			Name:     "Tower",
+			Status:   StatusWarning,
+			LastSeen: now,
+			Sources:  []DataSource{SourceAgent, SourceDocker},
+			Health: &ResourceHealth{
+				Verdict: HealthAttention,
+				Reasons: []ResourceHealthReason{{Code: "warning_alert", Detail: "Tower Array 82%"}},
+			},
+			Agent: &AgentData{
+				Hostname:    "Tower",
+				HostProfile: "unraid",
+				OSName:      "Unraid",
+			},
+			Docker: &DockerData{DockerVersion: "27.3.1"},
+		},
+		{
+			ID:         "vm:tower-ubuntu",
+			Type:       ResourceTypeVM,
+			Name:       "ubuntu-dev",
+			ParentName: "Tower",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Sources:    []DataSource{SourceAgent},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology")
+	}
+	var gotTower, gotVM *TopologyNode
+	for i := range snap.Nodes {
+		switch snap.Nodes[i].ID {
+		case "agent:tower":
+			gotTower = &snap.Nodes[i]
+		case "vm:tower-ubuntu":
+			gotVM = &snap.Nodes[i]
+		}
+	}
+	if gotTower == nil || gotTower.Platform != "unraid" {
+		t.Fatalf("tower node = %+v, want platform=unraid", gotTower)
+	}
+	if gotTower.Health == nil || gotTower.Health.Verdict != HealthAttention || len(gotTower.Health.Reasons) != 1 {
+		t.Fatalf("tower health = %+v, want attention with 1 reason", gotTower.Health)
+	}
+	if gotVM == nil || gotVM.ParentName != "Tower" {
+		t.Fatalf("vm node = %+v, want ParentName=Tower", gotVM)
+	}
+
+	anon, ok := BuildTopology(resources, TopologyOptions{Now: now, Anonymize: true})
+	if !ok {
+		t.Fatal("expected anonymized topology")
+	}
+	var sawAnonUnraid bool
+	for _, node := range anon.Nodes {
+		if node.Type == string(ResourceTypeAgent) {
+			if node.Platform != "unraid" {
+				t.Fatalf("anonymized unraid host platform = %q, want unraid: %+v", node.Platform, node)
+			}
+			sawAnonUnraid = true
+		}
+		if node.Health != nil {
+			for _, r := range node.Health.Reasons {
+				if r.Detail != "" {
+					t.Fatalf("anonymized health reason detail leaked: %+v", r)
+				}
+			}
+		}
+		if node.ParentName == "Tower" {
+			t.Fatalf("anonymized node leaked ParentName=Tower: %+v", node)
+		}
+	}
+	if !sawAnonUnraid {
+		t.Fatalf("expected anonymized unraid host node in %+v", anon.Nodes)
+	}
+}
+
+func TestBuildTopologyDeduplicatesProxmoxLXCDockerHostOntoGuest(t *testing.T) {
+	now := time.Date(2026, 12, 10, 17, 0, 0, 0, time.UTC)
+	pveID := "pve:delly"
+	guestID := "pve:delly:ct:105"
+	dockHostID := "docker:host:proxmox-lxc-docker:homelab:delly:105"
+	resources := []Resource{
+		{
+			ID:       pveID,
+			Type:     ResourceTypeAgent,
+			Name:     "delly",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{NodeName: "delly"},
+		},
+		{
+			ID:       guestID,
+			Type:     ResourceTypeSystemContainer,
+			Name:     "frigate-ct",
+			Status:   StatusOnline,
+			ParentID: &pveID,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{SourceID: "homelab:delly:105", NodeName: "delly"},
+		},
+		{
+			ID:       dockHostID,
+			Type:     "docker-host",
+			Name:     "frigate-ct",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Docker:   &DockerData{HostSourceID: "proxmox-lxc-docker:homelab:delly:105"},
+		},
+		{
+			ID:       "docker:frigate/app",
+			Type:     ResourceTypeAppContainer,
+			Name:     "frigate",
+			Status:   StatusOnline,
+			ParentID: &dockHostID,
+			LastSeen: now,
+			Docker:   &DockerData{Image: "ghcr.io/blakeblackshear/frigate:stable"},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology")
+	}
+	var gotContainer *TopologyNode
+	for i := range snap.Nodes {
+		if snap.Nodes[i].ID == dockHostID {
+			t.Fatalf("expected proxmox-lxc-docker host %q to be deduplicated, got %+v", dockHostID, snap.Nodes[i])
+		}
+		if snap.Nodes[i].ID == "docker:frigate/app" {
+			gotContainer = &snap.Nodes[i]
+		}
+	}
+	if gotContainer == nil {
+		t.Fatalf("expected container node in %+v", snap.Nodes)
+	}
+	if gotContainer.ParentID != guestID || gotContainer.ParentName != "frigate-ct" {
+		t.Fatalf("container parent = (%q, %q), want (%q, %q)", gotContainer.ParentID, gotContainer.ParentName, guestID, "frigate-ct")
+	}
+	var foundRunsOn bool
+	for _, e := range snap.Edges {
+		if e.SourceID == "docker:frigate/app" && e.TargetID == guestID && e.Type == string(RelRunsOn) {
+			foundRunsOn = true
+		}
+	}
+	if !foundRunsOn {
+		t.Fatalf("expected runs_on edge from container to enclosing Proxmox guest, edges=%+v", snap.Edges)
+	}
+
+	// Focusing on the folded docker-host ID resolves cleanly to the enclosing guest neighborhood.
+	focused, ok := BuildTopology(resources, TopologyOptions{Now: now, ResourceID: dockHostID})
+	if !ok || focused.Summary.NodeCount < 2 {
+		t.Fatalf("expected focused topology for folded host ID, ok=%v summary=%+v", ok, focused.Summary)
+	}
+}
+
+func TestBuildTopology_PBSDatastoreTypeAndSwarmPorts(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	hostID := "pve:node:pve1"
+	vmID := "pve:qemu:101"
+	pbsID := "pbs:datastore:offsite"
+	swarmHostID := "docker:host:swarm-mgr"
+	swarmSvcID := "docker:service:api"
+
+	resources := []Resource{
+		{
+			ID:         hostID,
+			Type:       ResourceTypeAgent,
+			Technology: "proxmox",
+			Name:       "pve1",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Proxmox:    &ProxmoxData{NodeName: "pve1"},
+		},
+		{
+			ID:         vmID,
+			Type:       ResourceTypeVM,
+			Technology: "proxmox",
+			Name:       "app-vm",
+			Status:     StatusOnline,
+			ParentID:   &hostID,
+			LastSeen:   now,
+			Proxmox:    &ProxmoxData{NodeName: "pve1", VMID: 101},
+		},
+		{
+			ID:         pbsID,
+			Type:       ResourceTypeStorage,
+			Technology: "pbs",
+			Name:       "offsite",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Storage: &StorageMeta{
+				Type: "pbs-datastore",
+				TopConsumers: []StorageConsumerMeta{
+					{ResourceID: vmID, ResourceType: ResourceTypeVM, Name: "app-vm", DiskCount: 1},
+				},
+			},
+		},
+		{
+			ID:       swarmHostID,
+			Type:     ResourceTypeAgent,
+			Name:     "swarm-mgr",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Docker:   &DockerData{Hostname: "swarm-mgr"},
+		},
+		{
+			ID:       swarmSvcID,
+			Type:     ResourceTypeDockerService,
+			Name:     "api",
+			Status:   StatusOnline,
+			ParentID: &swarmHostID,
+			LastSeen: now,
+			Docker: &DockerData{
+				ServiceName: "api",
+				EndpointPorts: []DockerServicePortMeta{
+					{PublishedPort: 8443, TargetPort: 8080, Protocol: "tcp"},
+					{PublishedPort: 51820, TargetPort: 51820, Protocol: "udp"},
+				},
+			},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology snapshot")
+	}
+
+	var foundProtectedBy bool
+	for _, e := range snap.Edges {
+		if e.SourceID == vmID && e.TargetID == pbsID && e.Type == string(RelProtectedBy) {
+			foundProtectedBy = true
+		}
+		if e.SourceID == vmID && e.TargetID == pbsID && e.Type == string(RelStoresOn) {
+			t.Fatalf("native pbs-datastore emitted stores_on instead of protected_by: %+v", e)
+		}
+	}
+	if !foundProtectedBy {
+		t.Fatalf("expected protected_by edge from %q to %q, edges=%+v", vmID, pbsID, snap.Edges)
+	}
+
+	var svcNode *TopologyNode
+	for i := range snap.Nodes {
+		if snap.Nodes[i].ID == swarmSvcID {
+			svcNode = &snap.Nodes[i]
+			break
+		}
+	}
+	if svcNode == nil {
+		t.Fatalf("expected Swarm service node %q in topology", swarmSvcID)
+	}
+	if len(svcNode.PublishedPorts) != 2 || svcNode.PublishedPorts[0] != "51820/udp" || svcNode.PublishedPorts[1] != "8443" {
+		t.Fatalf("Swarm PublishedPorts = %v, want [51820/udp 8443]", svcNode.PublishedPorts)
 	}
 }

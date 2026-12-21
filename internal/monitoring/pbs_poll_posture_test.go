@@ -202,6 +202,7 @@ func (f *pbsPosturePollFixture) assertProtected(t *testing.T, instance string) {
 // A colliding VMID reads as one guest everywhere: on the badge, on the recovery
 // point behind protection posture, and on the row the Backups table reads (#2681).
 func TestPBSCollidingGuestReadsAsOneGuestOnEverySurface(t *testing.T) {
+	t.Parallel()
 	backupAt := time.Now().Add(-14 * time.Hour).Truncate(time.Second)
 	owners := map[string]string{"100": "home@pbs!token", "200": "home@pbs!token", "300": "hetzner@pbs!token"}
 	for _, tc := range []struct {
@@ -313,6 +314,7 @@ func TestPBSCollidingGuestReadsAsOneGuestOnEverySurface(t *testing.T) {
 // A failed read keeps its rows listed, but they stop teaching: the collision
 // snapshot in the group that was read loses the source only those rows taught.
 func TestPBSCarriedRowsStopTeachingGuestSources(t *testing.T) {
+	t.Parallel()
 	backupAt := time.Now().Add(-14 * time.Hour).Truncate(time.Second)
 	owners := map[string]string{"100": "home@pbs!token", "200": "home@pbs!token", "300": "hetzner@pbs!token"}
 	var failTeacher, failAll atomic.Bool
@@ -400,6 +402,7 @@ func TestPBSCarriedRowsStopTeachingGuestSources(t *testing.T) {
 // the evidence no longer supports, on every surface. History must not put it back
 // on the recovery point alone (#2681).
 func TestPBSSecondInstallationWithdrawsUnsettledAttribution(t *testing.T) {
+	t.Parallel()
 	backupAt := time.Now().Add(-14 * time.Hour).Truncate(time.Second)
 	m, manager := recoveryIngestTestMonitor(t)
 	m.state = models.NewState()
@@ -459,10 +462,12 @@ func TestPBSSecondInstallationWithdrawsUnsettledAttribution(t *testing.T) {
 }
 
 func TestPBSOrdinaryPollRootNamespacePostureLifecycle(t *testing.T) {
+	t.Parallel()
 	exercisePBSRootNamespacePostureLifecycle(t, "vm")
 }
 
 func TestPBSOrdinaryPollRootNamespaceContainerPostureLifecycle(t *testing.T) {
+	t.Parallel()
 	exercisePBSRootNamespacePostureLifecycle(t, "ct")
 }
 
@@ -519,6 +524,7 @@ func exercisePBSRootNamespacePostureLifecycle(t *testing.T, backupType string) {
 }
 
 func TestPBSOrdinaryPollSnapshotFailuresDoNotClaimCompleteHistory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		mode        int32
@@ -569,6 +575,7 @@ func TestPBSOrdinaryPollSnapshotFailuresDoNotClaimCompleteHistory(t *testing.T) 
 }
 
 func TestPBSOrdinaryPollPartialNamespaceRetainsUnseenHistory(t *testing.T) {
+	t.Parallel()
 	f := newPBSPosturePollFixture(t, 2)
 	ds := []models.PBSDatastore{{Name: "archive", Namespaces: []models.PBSNamespace{{Path: ""}, {Path: "unreadable"}}}}
 	f.poll(t, "pbs-main", 0, ds)
@@ -599,6 +606,7 @@ func TestPBSOrdinaryPollPartialNamespaceRetainsUnseenHistory(t *testing.T) {
 }
 
 func TestPBSOrdinaryPollAmbiguousVMIDsStayUnlinked(t *testing.T) {
+	t.Parallel()
 	f := newPBSPosturePollFixture(t, 1)
 	vms := f.m.state.GetSnapshot().VMs
 	vms = append(vms, models.VM{ID: makeGuestID("other-cluster", "node-0", 100), VMID: 100, Instance: "other-cluster", Node: "node-0", Name: "guest-100", Status: "running"})

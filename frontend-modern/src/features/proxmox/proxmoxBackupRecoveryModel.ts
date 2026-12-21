@@ -2,6 +2,7 @@ import type { BackupTask, GuestSnapshot, PBSBackup, StorageBackup } from '@/type
 import type { ProtectionPosture, ProtectionState } from '@/types/recovery';
 import type { Resource } from '@/types/resource';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { backupLocationScope, type BackupLocationScope } from './proxmoxBackupLocation';
 
 import {
@@ -10,7 +11,7 @@ import {
   type ProxmoxBackupSourceKind,
 } from './proxmoxBackupSourcePresentation';
 
-export type RecoverableSourceKind = ProxmoxBackupSourceKind;
+type RecoverableSourceKind = ProxmoxBackupSourceKind;
 
 // `checking` and `not-evaluated` are presentation states, not server posture
 // states. They prevent an in-flight request or a non-canonical host/orphan row
@@ -63,6 +64,8 @@ export interface CoverageTask {
   label: string;
   startedAt: string;
   startedMs?: number;
+  /** Only a guest task with recorded timing can anchor an independent check. */
+  recordedEndMs?: number;
   durationSeconds?: number;
   /** Reported timing/status cannot establish a completed duration; not missing data or zero. */
   durationUnknown?: boolean;
@@ -154,7 +157,7 @@ export type RecoveryAgeBand = 'current' | 'aging' | 'stale' | 'unknown';
 
 export function getRecoveryAgeBand(
   createdMs: number | undefined,
-  nowMs: number = Date.now(),
+  nowMs: number = getServerNow(),
 ): RecoveryAgeBand {
   if (createdMs === undefined || createdMs <= 0 || !Number.isFinite(new Date(createdMs).getTime()))
     return 'unknown';
@@ -168,7 +171,7 @@ export function getRecoveryAgeBand(
 // A guest snapshot shares the guest's storage, so it is listed as restore
 // evidence but never counted as a backup. Mirrors the server posture rule that
 // "a snapshot is not a separate backup, so it does not count".
-export function isBackupArtifact(artifact: RecoverableArtifact): boolean {
+function isBackupArtifact(artifact: RecoverableArtifact): boolean {
   return artifact.sourceKind !== 'snapshot';
 }
 
@@ -608,7 +611,7 @@ function taskLabel(
 function taskDuration(
   task: BackupTask,
   nowMs: number,
-): Pick<CoverageTask, 'durationSeconds' | 'durationUnknown'> {
+): Pick<CoverageTask, 'durationSeconds' | 'durationUnknown' | 'recordedEndMs'> {
   if (!task.endTime) return {};
   const start = parseBackupTimestampMs(task.startTime);
   const end = parseBackupTimestampMs(task.endTime);
@@ -625,7 +628,10 @@ function taskDuration(
   ) {
     return { durationUnknown: true };
   }
-  return { durationSeconds: Math.round((end - start) / 1000) };
+  return {
+    durationSeconds: Math.round((end - start) / 1000),
+    ...(task.guestTimingRecorded === true ? { recordedEndMs: end } : {}),
+  };
 }
 
 function selectLatestTask(
@@ -677,7 +683,7 @@ export function getWorkloadRecoveryPostureLabel(posture: WorkloadRecoveryPosture
   }
 }
 
-export function isCoverageAttention(posture: WorkloadRecoveryPosture): boolean {
+function isCoverageAttention(posture: WorkloadRecoveryPosture): boolean {
   return posture === 'attention';
 }
 

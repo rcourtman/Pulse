@@ -1,8 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
-import { unwrap } from 'solid-js/store';
-import { getOrgID } from '@/utils/apiClient';
-import { eventBus } from '@/stores/events';
-import type { MonitoredSystemLedgerPreviewResponse } from '@/api/monitoredSystemLedger';
+import { batch, createSignal } from 'solid-js';
+import { createPlatformConnectionPanelCore } from './platformSettingsReader';
 import {
   VMwareAPI,
   isRedactedVMwareSecret,
@@ -13,16 +10,13 @@ import {
 import { apiErrorCode, apiErrorDetailField, apiErrorStatus } from '@/api/responseUtils';
 import { notificationStore } from '@/stores/notifications';
 import { logger } from '@/utils/logger';
-import {
-  buildMonitoredSystemImpactPreviewUnavailableState,
-  type MonitoredSystemImpactPreviewUnavailableState,
-} from '@/utils/monitoredSystemPresentation';
+import { buildMonitoredSystemImpactPreviewUnavailableState } from '@/utils/monitoredSystemPresentation';
 import {
   buildVMwareConnectionFailurePresentation,
   type VMwareConnectionFailurePresentation,
 } from './vmwareConnectionFailurePresentation';
 
-export interface VMwareConnectionFormState {
+interface VMwareConnectionFormState {
   name: string;
   host: string;
   port: string;
@@ -174,193 +168,67 @@ export function useVMwareSettingsPanelState({
   canLoad?: () => boolean;
   currentUser?: () => string | undefined;
 } = {}) {
-  const [connections, setConnections] = createSignal<VMwareConnection[]>([]);
-  const [loading, setLoading] = createSignal(true);
-  const [loadingError, setLoadingError] = createSignal<string | null>(null);
-  const [featureDisabled, setFeatureDisabled] = createSignal(false);
-  const [featureDisabledMessage, setFeatureDisabledMessage] = createSignal('');
-  const [dialogOpen, setDialogOpen] = createSignal(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = createSignal(false);
-  const [editingConnectionId, setEditingConnectionId] = createSignal<string | null>(null);
-  const [pendingDeleteConnection, setPendingDeleteConnection] =
-    createSignal<VMwareConnection | null>(null);
-  const [form, setForm] = createSignal<VMwareConnectionFormState>(createEmptyFormState());
-  const [saving, setSaving] = createSignal(false);
-  const [testing, setTesting] = createSignal(false);
-  const [deleting, setDeleting] = createSignal(false);
-  const [previewing, setPreviewing] = createSignal(false);
   const [connectionFailure, setConnectionFailure] =
     createSignal<VMwareConnectionFailurePresentation | null>(null);
   const [connectionTestFeedback, setConnectionTestFeedback] =
     createSignal<VMwareConnectionTestFeedback | null>(null);
-  const [monitoredSystemPreview, setMonitoredSystemPreview] =
-    createSignal<MonitoredSystemLedgerPreviewResponse | null>(null);
-  const [monitoredSystemPreviewUnavailableState, setMonitoredSystemPreviewUnavailableState] =
-    createSignal<MonitoredSystemImpactPreviewUnavailableState | null>(null);
-  const [monitoredSystemPreviewGenericError, setMonitoredSystemPreviewGenericError] = createSignal<
-    string | null
-  >(null);
-  const monitoredSystemPreviewErrorTitle = createMemo(
-    () => monitoredSystemPreviewUnavailableState()?.title ?? null,
-  );
-  const monitoredSystemPreviewError = createMemo(
-    () => monitoredSystemPreviewUnavailableState()?.message ?? monitoredSystemPreviewGenericError(),
-  );
-  const editingConnection = createMemo(
-    () => connections().find((connection) => connection.id === editingConnectionId()) ?? null,
-  );
-
-  const accessAllowed = () => canLoad?.() ?? true;
-  const currentOrg = () => getOrgID() || 'default';
-  const snapshot = () => ({
-    org: currentOrg(),
-    user: currentUser?.(),
-    allowed: accessAllowed(),
-    controller: new AbortController(),
-  });
-  const [reader, setReader] = createSignal(snapshot());
-  const [accessRejected, setAccessRejected] = createSignal(false);
-  let disposed = false;
-  let readController: AbortController | undefined;
-  let dialogVersion = 0;
-  const isCurrentReader = (accepted = reader()) =>
-    !disposed &&
-    accepted === reader() &&
-    !accepted.controller.signal.aborted &&
-    accepted.org === currentOrg() &&
-    accepted.user === currentUser?.() &&
-    accepted.allowed === accessAllowed();
-  const requestOptions = (accepted = reader(), signal = accepted.controller.signal) => ({
-    expectedOrgID: accepted.org,
-    signal,
-    retry: false,
-  });
-  const busy = () => saving() || testing() || deleting() || previewing();
-  const isCurrentConnection = (connection: VMwareConnection) =>
-    connections().some((current) => unwrap(current) === unwrap(connection));
-  const clearPreview = () => {
-    setMonitoredSystemPreview(null);
-    setMonitoredSystemPreviewUnavailableState(null);
-    setMonitoredSystemPreviewGenericError(null);
-  };
-  const resetDialogState = () => {
-    dialogVersion += 1;
-    setDialogOpen(false);
-    setEditingConnectionId(null);
-    setForm(createEmptyFormState());
-    setConnectionFailure(null);
-    setConnectionTestFeedback(null);
-    clearPreview();
-  };
-  const resetDeleteDialogState = () => {
-    setDeleteDialogOpen(false);
-    setPendingDeleteConnection(null);
-  };
-  const resetReader = (reload = true) => {
-    reader().controller.abort();
-    readController?.abort();
-    readController = undefined;
-    batch(() => {
-      // A returned user/org name does not revive an earlier reader's promises.
-      setReader(snapshot());
-      resetDialogState();
-      resetDeleteDialogState();
-      setConnections([]);
-      setLoadingError(null);
-      setFeatureDisabled(false);
-      setFeatureDisabledMessage('');
-      setAccessRejected(false);
-      setSaving(false);
-      setTesting(false);
-      setDeleting(false);
-      setPreviewing(false);
-      setLoading(false);
-    });
-    if (!disposed && reload) void loadConnections();
-  };
-  const ensureReader = () => {
-    if (isCurrentReader()) return true;
-    if (!disposed) resetReader();
-    return false;
-  };
-  const canAct = () =>
-    ensureReader() && accessAllowed() && !accessRejected() && !featureDisabled() && !busy();
-  const withdrawOnDenial = (error: unknown) => {
-    if (![401, 403].includes(apiErrorStatus(error) ?? 0)) return false;
-    resetReader(false);
-    setAccessRejected(true);
-    setLoadingError('VMware settings access could not be verified. Reload before making changes.');
-    return true;
-  };
-
-  const loadConnections = async () => {
-    if (!ensureReader() || !accessAllowed() || readController || busy()) return;
-    const accepted = reader();
-    const controller = new AbortController();
-    readController = controller;
-    const isCurrent = () => isCurrentReader(accepted) && readController === controller;
-    batch(() => {
-      setLoading(true);
-      setLoadingError(null);
-    });
-    try {
-      const nextConnections = await VMwareAPI.listConnections(
-        requestOptions(accepted, controller.signal),
-      );
-      if (!isCurrent()) return;
-      batch(() => {
-        setConnections(nextConnections);
-        if (
-          editingConnectionId() &&
-          !nextConnections.some((connection) => connection.id === editingConnectionId())
-        )
-          resetDialogState();
-        if (
-          pendingDeleteConnection() &&
-          !nextConnections.some((connection) => connection.id === pendingDeleteConnection()?.id)
-        )
-          resetDeleteDialogState();
-        setAccessRejected(false);
-        setFeatureDisabled(false);
-        setFeatureDisabledMessage('');
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      if (withdrawOnDenial(error)) return;
-      batch(() => {
-        setConnections([]);
-        resetDialogState();
-        resetDeleteDialogState();
-      });
-      if (apiErrorStatus(error) === 404) {
-        setFeatureDisabled(true);
-        setFeatureDisabledMessage(
-          getErrorMessage(error, 'VMware integration has been explicitly disabled'),
-        );
-        return;
-      }
-      setLoadingError(getErrorMessage(error, 'Failed to load VMware connections'));
-      logger.error('[VMware Settings] Failed to load connections', error);
-    } finally {
-      if (isCurrent()) {
-        readController = undefined;
-        setLoading(false);
-      }
-    }
-  };
-
-  createEffect(
-    on([accessAllowed, () => currentUser?.()], (current, previous) => {
-      if (!previous || current.some((value, index) => value !== previous[index])) resetReader();
-    }),
-  );
-  const unsubscribeOrg = eventBus.on('org_switched', () => {
-    if (!isCurrentReader()) resetReader();
-  });
-  onCleanup(() => {
-    disposed = true;
-    unsubscribeOrg();
-    resetReader(false);
+  const {
+    connections,
+    loading,
+    loadingError,
+    featureDisabled,
+    featureDisabledMessage,
+    dialogOpen,
+    setDialogOpen,
+    deleteDialogOpen,
+    setDeleteDialogOpen,
+    editingConnectionId,
+    setEditingConnectionId,
+    pendingDeleteConnection,
+    setPendingDeleteConnection,
+    form,
+    setForm,
+    saving,
+    setSaving,
+    testing,
+    setTesting,
+    deleting,
+    setDeleting,
+    previewing,
+    setPreviewing,
+    monitoredSystemPreview,
+    setMonitoredSystemPreview,
+    setMonitoredSystemPreviewUnavailableState,
+    setMonitoredSystemPreviewGenericError,
+    monitoredSystemPreviewErrorTitle,
+    monitoredSystemPreviewError,
+    editingConnection,
+    reader,
+    getDialogVersion,
+    bumpDialogVersion,
+    canEditDraft,
+    isCurrentReader,
+    requestOptions,
+    isCurrentConnection,
+    clearPreview,
+    resetDialogState,
+    resetDeleteDialogState,
+    canAct,
+    withdrawOnDenial,
+    loadConnections,
+  } = createPlatformConnectionPanelCore<VMwareConnection, VMwareConnectionFormState>({
+    canLoad,
+    currentUser,
+    createEmptyFormState,
+    clearFeedback: () => {
+      setConnectionFailure(null);
+      setConnectionTestFeedback(null);
+    },
+    listConnections: (reqOpts) => VMwareAPI.listConnections(reqOpts),
+    getErrorMessage,
+    platformName: 'VMware',
+    logPrefix: '[VMware Settings]',
+    disabledFallback: 'VMware integration has been explicitly disabled',
   });
 
   const openCreateDialog = () => {
@@ -397,9 +265,8 @@ export function useVMwareSettingsPanelState({
     if (!deleting()) resetDeleteDialogState();
   };
   const updateForm = (patch: Partial<VMwareConnectionFormState>) => {
-    if (!ensureReader() || !accessAllowed() || accessRejected() || !dialogOpen() || saving())
-      return;
-    dialogVersion += 1;
+    if (!canEditDraft() || !dialogOpen() || saving()) return;
+    bumpDialogVersion();
     batch(() => {
       setConnectionFailure(null);
       setConnectionTestFeedback(null);
@@ -425,8 +292,8 @@ export function useVMwareSettingsPanelState({
   const testCurrentForm = async () => {
     if (!canAct() || !dialogOpen()) return false;
     const accepted = reader();
-    const version = dialogVersion;
-    const isCurrent = () => isCurrentReader(accepted) && version === dialogVersion;
+    const version = getDialogVersion();
+    const isCurrent = () => isCurrentReader(accepted) && version === getDialogVersion();
     batch(() => {
       setTesting(true);
       setConnectionFailure(null);
@@ -512,8 +379,8 @@ export function useVMwareSettingsPanelState({
   const previewCurrentForm = async () => {
     if (!canAct() || !dialogOpen()) return null;
     const accepted = reader();
-    const version = dialogVersion;
-    const isCurrent = () => isCurrentReader(accepted) && version === dialogVersion;
+    const version = getDialogVersion();
+    const isCurrent = () => isCurrentReader(accepted) && version === getDialogVersion();
     batch(() => {
       setPreviewing(true);
       setConnectionFailure(null);

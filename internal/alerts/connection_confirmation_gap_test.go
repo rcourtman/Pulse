@@ -81,6 +81,7 @@ func TestConnectionConfirmationInterrupted(t *testing.T) {
 }
 
 func TestConnectionUnknownInterruptsRecoveryWithoutResolving(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"pending", "unknown"} {
 		t.Run(gap, func(t *testing.T) {
 			m := newShadowFeedManager(t)
@@ -141,6 +142,7 @@ func TestConnectionUnknownInterruptsRecoveryWithoutResolving(t *testing.T) {
 }
 
 func TestConnectionInterruptionRestartsIntentGrace(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"pending", "unknown", "healthy", "paused", "disabled", "offline-policy"} {
 		t.Run(gap, func(t *testing.T) {
 			m := newShadowFeedManager(t)

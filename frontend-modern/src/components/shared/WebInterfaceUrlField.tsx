@@ -22,7 +22,7 @@ export const WebInterfaceUrlField: Component<WebInterfaceUrlFieldProps> = (props
   return (
     <Show when={state.metadataId()}>
       <div class={rootClass()}>
-        <div class="text-[11px] font-medium uppercase tracking-wide text-base-content mb-2">
+        <div class="text-[11px] font-medium uppercase tracking-wide text-base-content mb-1.5">
           {title()}
         </div>
         <div class="flex flex-wrap items-center gap-2">

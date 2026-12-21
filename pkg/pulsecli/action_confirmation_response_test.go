@@ -91,6 +91,7 @@ func runActionConfirmationFixture(t *testing.T, command cliRedirectCommand, body
 }
 
 func TestActionsConfirmationRejectsUnboundOrIncompleteResponses(t *testing.T) {
+	t.Parallel()
 	for _, command := range actionConfirmationCommands() {
 		t.Run(command.name, func(t *testing.T) {
 			cases := []struct{ name, body string }{
@@ -168,6 +169,7 @@ func TestActionsConfirmationRejectsUnboundOrIncompleteResponses(t *testing.T) {
 }
 
 func TestActionsConfirmationPreservesBoundOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, command := range actionConfirmationCommands() {
 		t.Run(command.name, func(t *testing.T) {
 			outcomes := []string{"true", "false"}
@@ -230,6 +232,7 @@ func TestActionsConfirmationPreservesBoundOutcomes(t *testing.T) {
 }
 
 func TestActionsConfirmationPreservesHTTPRefusals(t *testing.T) {
+	t.Parallel()
 	for _, command := range actionConfirmationCommands() {
 		for _, status := range []int{401, 403, 409, 503} {
 			t.Run(fmt.Sprintf("%s/%d", command.name, status), func(t *testing.T) {

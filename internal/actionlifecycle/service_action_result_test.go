@@ -10,6 +10,7 @@ import (
 )
 
 func TestExecutorTupleNilNilPersistsInconclusiveContractViolation(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), &stubExecutor{})
 	plan, err := service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -31,6 +32,7 @@ func TestExecutorTupleNilNilPersistsInconclusiveContractViolation(t *testing.T) 
 }
 
 func TestExecutorTupleResultAndErrorIsContractViolation(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{result: &unified.ExecutionResult{Success: true}, err: context.DeadlineExceeded}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)
@@ -49,6 +51,7 @@ func TestExecutorTupleResultAndErrorIsContractViolation(t *testing.T) {
 }
 
 func TestExecutorTuplePostDispatchErrorPreservesReceiptPending(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{err: context.DeadlineExceeded}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)

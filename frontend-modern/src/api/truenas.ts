@@ -23,13 +23,13 @@ type RawTrueNASConnectionPoll = Partial<TrueNASConnectionPollStatus>;
 type RawTrueNASConnectionObservedSummary = Partial<TrueNASConnectionObservedSummary>;
 type RawTrueNASConnectionTransportStatus = Partial<TrueNASConnectionTransportStatus>;
 
-export interface TrueNASConnectionPollError {
+interface TrueNASConnectionPollError {
   at?: string;
   message?: string;
   category?: string;
 }
 
-export interface TrueNASConnectionPollStatus {
+interface TrueNASConnectionPollStatus {
   intervalSeconds?: number;
   lastAttemptAt?: string;
   lastSuccessAt?: string;
@@ -37,7 +37,7 @@ export interface TrueNASConnectionPollStatus {
   lastError?: TrueNASConnectionPollError;
 }
 
-export interface TrueNASConnectionObservedSummary {
+interface TrueNASConnectionObservedSummary {
   host?: string;
   resourceId?: string;
   collectedAt?: string;
@@ -51,7 +51,7 @@ export interface TrueNASConnectionObservedSummary {
   recoveryArtifacts: number;
 }
 
-export interface TrueNASConnectionTransportStatus {
+interface TrueNASConnectionTransportStatus {
   mode: 'negotiating' | 'jsonrpc-websocket' | 'legacy-rest';
   endpoint?: string;
   tls: boolean;
@@ -102,7 +102,7 @@ export interface TrueNASConnectionInput {
   monitorReplication?: boolean;
 }
 
-export interface TrueNASConnectionTestResult {
+interface TrueNASConnectionTestResult {
   success: boolean;
 }
 

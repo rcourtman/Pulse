@@ -7,7 +7,6 @@ database, Docker socket, workload or destination is used.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import errno
 import json
 import os
@@ -18,7 +17,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from unittest import mock
@@ -30,9 +28,6 @@ DOCKER_IDENTITY = f"{CONTAINER_ID} 2026-10-02T20:00:00Z true 0"
 PROCESS_IDENTITY = "4321 Sat Oct 3 00:00:00 2026"
 DEFAULT_IO = ("rchar: 987654\nwchar: 999999\nwrite_bytes: 1000\ncancelled_write_bytes: 20\n",
               "rchar: 999999\nwchar: 999999\nwrite_bytes: 13000\ncancelled_write_bytes: 30\n")
-DEADLINE_CASES = (("systemd", "systemctl", False),
-                  ("docker", "docker", False),
-                  ("docker", "docker", True))
 
 
 def section() -> str:
@@ -126,12 +121,25 @@ else:
 '''
 
 
-def run_owned(copied: str, env: dict[str, str]):
+# Admit only the exact documented timeout invocation. Exercise GNU timeout's
+# real group signalling with a short fixture duration, not a fake exit code.
+DEADLINE_TIMEOUT = """#!/bin/sh
+set -eu
+if [ "$#" -lt 3 ] || [ "$1" != '--signal=KILL' ] || [ "$2" != '80s' ] || [ "$3" != 'bash' ]; then
+    exit 98
+fi
+shift 2
+printf '%s\n' admitted > "$RECIPE_FIXTURE/deadline-admission"
+exec "$REAL_TIMEOUT" --signal=KILL 3s "$@"
+"""
+
+
+def run_owned(copied: str, env: dict[str, str], *, deadline: int = 83):
     with subprocess.Popen(["bash", "-c", copied], env=env, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
         try:
-            stdout, stderr = process.communicate(timeout=83)
+            stdout, stderr = process.communicate(timeout=deadline)
         except subprocess.TimeoutExpired:
             # This is an adverse test error, never an empty/passing sample.
             try:
@@ -165,9 +173,9 @@ def observe_owned_reader_exit(pid: int):
         time.sleep(min(0.01, left))
 
 
-class PerformanceTroubleshootingDocsTest(unittest.TestCase):
+class PerformanceRecipeFixture:
     def exercise(self, deployment: str, *, counters: tuple[str, str] = DEFAULT_IO,
-                 copied: str | None = None, **settings: str):
+                 copied: str | None = None, short_deadline: bool = False, **settings: str):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for name in ("date", "sleep", "systemctl", "ps", "awk", "sudo", "docker"):
@@ -179,8 +187,22 @@ class PerformanceTroubleshootingDocsTest(unittest.TestCase):
             env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
                        RECIPE_FIXTURE=str(directory), REAL_AWK=shutil.which("awk"),
                        DOCKER_IDENTITY=DOCKER_IDENTITY, **settings)
-            result = run_owned(copied if copied is not None else recipes()[deployment], env)
+            command = copied if copied is not None else recipes()[deployment]
+            if short_deadline:
+                real_timeout = shutil.which("timeout")
+                self.assertIsNotNone(real_timeout, "GNU timeout is required for deadline proof")
+                shim = directory / "timeout"
+                shim.write_text(DEADLINE_TIMEOUT, encoding="utf-8")
+                shim.chmod(0o700)
+                env["REAL_TIMEOUT"] = real_timeout
+                result = run_owned(command, env, deadline=10)
+            else:
+                result = run_owned(command, env)
             hung_reader = directory / "hung-reader.json"
+            if short_deadline:
+                self.assertTrue((directory / "deadline-admission").is_file(),
+                                "recipe did not use its exact documented timeout")
+                self.assertTrue(hung_reader.is_file(), "deadline did not exercise a live reader")
             if hung_reader.exists():
                 pid = json.loads(hung_reader.read_text())["pid"]
                 remaining = observe_owned_reader_exit(pid)
@@ -189,6 +211,14 @@ class PerformanceTroubleshootingDocsTest(unittest.TestCase):
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             return result, calls
 
+    def assert_unavailable(self, result):
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "", "an incomplete pair must not be published")
+        self.assertIn("unavailable", result.stderr)
+        self.assertNotIn("private", result.stderr)
+
+
+class PerformanceTroubleshootingDocsTest(PerformanceRecipeFixture, unittest.TestCase):
     def observe_reader_state(self, observation: str | OSError):
         """Drive the actual assertion without a real recipe or signalling."""
         original_read_text = Path.read_text
@@ -266,12 +296,6 @@ class PerformanceTroubleshootingDocsTest(unittest.TestCase):
         for observation in ("", "4321 (reader)", "4321 (reader) "):
             with self.subTest(observation=observation), self.assertRaises(IndexError):
                 self.observe_reader_state(observation)
-
-    def assert_unavailable(self, result):
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "", "an incomplete pair must not be published")
-        self.assertIn("unavailable", result.stderr)
-        self.assertNotIn("private", result.stderr)
 
     def test_shipped_source_and_shell_syntax(self):
         self.assertEqual(DOC.read_bytes(),
@@ -421,81 +445,6 @@ class PerformanceTroubleshootingDocsTest(unittest.TestCase):
                                             text=True, capture_output=True, timeout=3)
                     self.assert_unavailable(result)
                     self.assertIn("GNU timeout is required", result.stderr)
-
-    def test_real_deadlines_stop_all_owned_readers(self):
-        def exercise_case(case):
-            deployment, name, ignore_term = case
-            settings = {"HANG_TOOL": name}
-            if ignore_term:
-                settings["IGNORE_TERM"] = "1"
-            started = time.monotonic()
-            result, _ = self.exercise(deployment, **settings)
-            return result, time.monotonic() - started
-
-        # These three wait-bound controls share no fixture, environment or
-        # process group: exercise() owns a private directory and run_owned()
-        # starts a new session for each. Overlap only these fixed cases, not
-        # unittest's process-global mock controls or arbitrary smoke suites.
-        # Observe every future on the main test thread, including after a
-        # failed/exceptional case; leaving the executor drains all its work.
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            pending = [(case, pool.submit(exercise_case, case)) for case in DEADLINE_CASES]
-            for case, future in pending:
-                with self.subTest(deployment=case[0], ignore_term=case[2]):
-                    result, elapsed = future.result()
-                    self.assert_unavailable(result)
-                    self.assertEqual(result.returncode, 137)
-                    self.assertLess(elapsed, 83)
-
-    def test_deadline_controls_overlap_and_keep_every_case_gating(self):
-        # A barrier is causal proof of three live workers, not a fragile
-        # elapsed-time speed assertion. Each selected bad result must fail
-        # its own subtest while every other case is still observed.
-        for failed_case in (None, *DEADLINE_CASES):
-            with self.subTest(failed_case=failed_case):
-                barrier = threading.Barrier(3)
-                calls = []
-
-                def exercise(deployment, **settings):
-                    case = (deployment, settings["HANG_TOOL"], settings.get("IGNORE_TERM") == "1")
-                    calls.append(case)
-                    barrier.wait(timeout=2)
-                    status = 0 if case == failed_case else 137
-                    return subprocess.CompletedProcess([], status, "", "unavailable"), []
-
-                control = type(self)("test_real_deadlines_stop_all_owned_readers")
-                result = unittest.TestResult()
-                with mock.patch.object(control, "exercise", side_effect=exercise):
-                    control.run(result)
-                self.assertEqual(sorted(calls), sorted(DEADLINE_CASES))
-                self.assertEqual(result.errors, [])
-                self.assertEqual(len(result.failures), int(failed_case is not None))
-                if failed_case is not None:
-                    self.assertIn(f"deployment={failed_case[0]!r}", result.failures[0][0].id())
-                    self.assertIn(f"ignore_term={failed_case[2]!r}", result.failures[0][0].id())
-
-    def test_deadline_control_exceptions_do_not_lose_other_results(self):
-        barrier = threading.Barrier(3)
-        completed = []
-
-        def exercise(deployment, **settings):
-            case = (deployment, settings["HANG_TOOL"], settings.get("IGNORE_TERM") == "1")
-            barrier.wait(timeout=2)
-            if case == DEADLINE_CASES[0]:
-                raise RuntimeError("synthetic owned-reader observation failure")
-            completed.append(case)
-            # Both later cases fail too: merely submitting them or draining
-            # their commands is not enough; their verdicts must be collected.
-            return subprocess.CompletedProcess([], 0, "", "unavailable"), []
-
-        control = type(self)("test_real_deadlines_stop_all_owned_readers")
-        result = unittest.TestResult()
-        with mock.patch.object(control, "exercise", side_effect=exercise):
-            control.run(result)
-        self.assertEqual(sorted(completed), sorted(DEADLINE_CASES[1:]))
-        self.assertEqual(len(result.errors), 1)
-        self.assertIn("synthetic owned-reader observation failure", result.errors[0][1])
-        self.assertEqual(len(result.failures), 2)
 
     def test_guidance_preserves_scope_units_baselines_and_data_safety(self):
         guide = " ".join(section().split())

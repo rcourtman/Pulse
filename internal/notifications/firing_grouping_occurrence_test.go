@@ -48,6 +48,7 @@ func TestPendingFiringGroupSnapshotOrdering(t *testing.T) {
 		{name: "unknown_identifier", before: func(a *alerts.Alert) { a.ID = "" }, wantTwo: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 			t.Cleanup(m.Stop)
 			m.SetGroupingConfig(true, 3600, false, false)
@@ -115,6 +116,7 @@ func TestPendingFiringGroupCancellationAndFlush(t *testing.T) {
 	for _, target := range []string{"all", "webhook"} {
 		for _, flush := range []string{"disable", "zero_window", "disable_notifications"} {
 			t.Run(target+"/"+flush, func(t *testing.T) {
+				t.Parallel()
 				m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 				t.Cleanup(m.Stop)
 				m.SetGroupingConfig(true, 3600, false, false)

@@ -38,6 +38,11 @@ import {
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
@@ -45,12 +50,14 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
 import {
   buildTrueNASStorageTopologyRows,
+  collectTrueNASResourceWarningEntries,
   countTrueNASStorageTopologyMatches,
   filterTrueNASStorageTopologyRows,
   filterTrueNASStorageTopologyRowsByKind,
   getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
+  partitionTrueNASWarningSystems,
   type TrueNASDiskTemperatureThresholdResolver,
   type TrueNASStorageIssue,
   type TrueNASStorageStatusFilter,
@@ -173,10 +180,10 @@ const diskEndurance = (
       label: `${value.toFixed(0)}% left`,
       class:
         value < 20
-          ? 'text-red-600 dark:text-red-400'
+          ? 'text-red-700 dark:text-red-300'
           : value < 50
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-emerald-600 dark:text-emerald-400',
+            ? 'text-amber-700 dark:text-amber-300'
+            : 'text-emerald-700 dark:text-emerald-300',
     };
   }
   const percentageUsed = disk?.smart?.percentageUsed;
@@ -187,9 +194,9 @@ const diskEndurance = (
     label: `${used.toFixed(0)}% used`,
     class:
       used >= 90
-        ? 'text-red-600 dark:text-red-400'
+        ? 'text-red-700 dark:text-red-300'
         : used >= 80
-          ? 'text-amber-600 dark:text-amber-400'
+          ? 'text-amber-700 dark:text-amber-300'
           : 'text-base-content',
   };
 };
@@ -354,6 +361,27 @@ export const getTrueNASStorageTopologyIndentClass = (depth: number): string => {
   return 'pl-8 sm:pl-16';
 };
 
+const TrueNASStorageStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const TrueNASStorageTopologyTable: Component<{
   resources: Resource[];
   scope: Resource[];
@@ -440,9 +468,29 @@ export const TrueNASStorageTopologyTable: Component<{
       getTrueNASDiskTemperatureThresholds,
     ),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
+  const hasImpairedDisplayedRows = createMemo(() =>
     sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),
   );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some(
+      (row) => typeof getTrueNASStaleNotice(row.resource)?.lastReadingMs === 'number',
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+  const displayedFreshness = createMemo(() => {
+    if (!hasImpairedDisplayedRows()) {
+      return { collectionFailed: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    }
+    const entries = collectTrueNASResourceWarningEntries(
+      sortedRows().map((row) => row.resource),
+      props.scope,
+    );
+    return partitionTrueNASWarningSystems(entries);
+  });
+  const collectionFailedDisplayedSystems = () => displayedFreshness().collectionFailed;
+  const staleDisplayedSystems = () => displayedFreshness().stale;
 
   return (
     <TrueNASTableFrame
@@ -459,13 +507,35 @@ export const TrueNASStorageTopologyTable: Component<{
       hasActiveFilters={hasActiveFilters()}
       onResetFilters={resetFilters}
       notice={
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
-            <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
-            disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,
-            not current conditions.
-          </InlineNotice>
-        </Show>
+        <>
+          <Show when={collectionFailedDisplayedSystems().length > 0}>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              data-testid="truenas-storage-collection-notice"
+            >
+              <strong>Some TrueNAS storage collections failed.</strong> Affected pool, dataset, and
+              disk capacity, health, and temperature figures reflect the last successful TrueNAS
+              poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS
+              connections in Settings.
+              <TrueNASStorageStaleDetail
+                items={collectionFailedDisplayedSystems()}
+                testId="truenas-storage-collection-notice-detail"
+              />
+            </InlineNotice>
+          </Show>
+          <Show when={staleDisplayedSystems().length > 0}>
+            <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
+              <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
+              disk capacity, health, and temperature figures reflect the last successful TrueNAS
+              poll, not current conditions.
+              <TrueNASStorageStaleDetail
+                items={staleDisplayedSystems()}
+                testId="truenas-storage-stale-notice-detail"
+              />
+            </InlineNotice>
+          </Show>
+        </>
       }
       title="Storage"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
@@ -501,7 +571,11 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="numeric-value"
             sort={sort}
             sortKey={kindFilter() === 'disks' ? 'endurance' : 'disks'}
-            class="platform-table-mobile-w-15 md:w-[7%]"
+            class={
+              kindFilter() === 'disks'
+                ? 'platform-table-mobile-w-25 md:w-[10%]'
+                : 'platform-table-mobile-w-15 md:w-[7%]'
+            }
           >
             {kindFilter() === 'disks' ? 'Endurance' : 'Disks'}
           </PlatformSortableTableHead>
@@ -509,7 +583,11 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="numeric-value"
             sort={sort}
             sortKey="temp"
-            class={`${kindFilter() === 'disks' ? 'table-cell' : 'hidden lg:table-cell'} md:w-[7%]`}
+            class={`${
+              kindFilter() === 'disks'
+                ? 'table-cell platform-table-mobile-w-20'
+                : 'hidden lg:table-cell'
+            } md:w-[7%]`}
           >
             Temp
           </PlatformSortableTableHead>
@@ -517,7 +595,9 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="text"
             sort={sort}
             sortKey="health"
-            class="platform-table-phone-hidden md:w-[24%]"
+            class={`platform-table-phone-hidden ${
+              kindFilter() === 'disks' ? 'md:w-[21%]' : 'md:w-[24%]'
+            }`}
           >
             <PlatformResponsiveTableLabel compact="H" full="Health" />
           </PlatformSortableTableHead>
@@ -533,8 +613,13 @@ export const TrueNASStorageTopologyTable: Component<{
                 getSimpleStatusIndicator(
                   getTrueNASStorageDotStatus(resource(), getTrueNASDiskTemperatureThresholds),
                 );
+              const staleNotice = () => getTrueNASStaleNotice(resource(), readStaleNow()());
               const issue = createMemo(() =>
-                getTrueNASStorageIssue(resource(), getTrueNASDiskTemperatureThresholds),
+                getTrueNASStorageIssue(
+                  resource(),
+                  getTrueNASDiskTemperatureThresholds,
+                  readStaleNow()(),
+                ),
               );
               const isExpanded = () => drawer.isExpanded(resource());
               return (
@@ -564,10 +649,7 @@ export const TrueNASStorageTopologyTable: Component<{
                           >
                             {name()}
                           </div>
-                          <TrueNASStaleBadge
-                            notice={getTrueNASStaleNotice(resource())}
-                            attr="storage"
-                          />
+                          <TrueNASStaleBadge notice={staleNotice()} attr="storage" />
                         </div>
                       </TrueNASRowLead>
                     </TableCell>

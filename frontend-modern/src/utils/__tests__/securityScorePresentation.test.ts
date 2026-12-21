@@ -191,14 +191,14 @@ describe('securityScorePresentation', () => {
     ).toEqual(['enable-authentication', 'protect-exports', 'configure-https']);
   });
 
-  it('returns canonical yes/no feature-state presentation', () => {
+  it('returns canonical yes/no feature-state presentation with light and dark contrast', () => {
     expect(getSecurityFeatureStatePresentation(true)).toEqual({
       label: 'Yes',
-      className: 'text-green-600',
+      className: 'font-medium text-emerald-700 dark:text-emerald-300',
     });
     expect(getSecurityFeatureStatePresentation(false)).toEqual({
       label: 'No',
-      className: 'text-red-600',
+      className: 'font-medium text-red-700 dark:text-red-300',
     });
   });
 
@@ -217,8 +217,9 @@ describe('securityScorePresentation', () => {
     ).toMatchObject({
       cardClassName:
         'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/25',
-      iconClassName: 'text-emerald-500 dark:text-emerald-400',
+      iconClassName: 'text-emerald-700 dark:text-emerald-300',
       statusLabel: 'Enabled',
+      criticalLabelClassName: 'text-emerald-700 dark:text-emerald-300',
     });
 
     expect(
@@ -228,8 +229,9 @@ describe('securityScorePresentation', () => {
       }),
     ).toMatchObject({
       cardClassName: 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/25',
-      iconClassName: 'text-rose-500 dark:text-rose-400',
+      iconClassName: 'text-rose-700 dark:text-rose-300',
       statusLabel: 'Disabled',
+      criticalLabelClassName: 'text-rose-700 dark:text-rose-300',
     });
 
     expect(

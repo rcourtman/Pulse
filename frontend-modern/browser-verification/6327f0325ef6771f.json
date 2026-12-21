@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "def6f1a92a7e2e716fe8c3ac5c7052751213e9f4",
+  "verified_at": "2026-12-10T09:50:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "c6f0a2c078dacecd85d01d1021ae4ce2b70cbd8685363ff0300945b0acd6c43d"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Configured External watchdog card in Heartbeat healthy state (redacted URL placeholder, Last success 30s ago, Monitor progress 10s ago, 4 min clean restart interruption) on desktop light (1440x900) and phone dark (390x844), before (def6f1a92a) and after: updated /fail setup copy clarifies overdue undispatched polls waiting without worker pickup/return progress even when another worker still holds an older claim, wrapping cleanly with inline /fail code and zero horizontal overflow.",
+    "Configured External watchdog card in Monitoring stalled state after activating Refresh on desktop light (1440x900) and phone dark (390x844), before and after: Monitoring stalled badge, delivery-caveat notice, updated /fail setup copy, Last ping attempt UTC timestamp, and dispatch stall error box render cleanly without clipping or overflow."
+  ],
+  "interactions": [
+    "Loaded /alerts/notifications against stubbed GET /api/alerts/deadman/config and /api/alerts/deadman/status responses at fixed clock 2026-12-10T09:00:00Z via pulse-worker-browser (Playwright 1.56.1 / Chromium 141.0.7390.37).",
+    "Activated Refresh via keyboard Enter (desktop) and touch tap (phone) to transition from Heartbeat healthy to Monitoring stalled and verified two GET reads with zero API writes, zero console errors, zero page errors, and zero horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

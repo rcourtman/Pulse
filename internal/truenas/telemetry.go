@@ -12,7 +12,7 @@ var errNoSystemTelemetry = errors.New("truenas legacy REST reporting returned no
 
 func systemTelemetryAvailability(system SystemInfo) SystemTelemetryAvailability {
 	if system.Telemetry != nil {
-		return *system.Telemetry
+		return system.Telemetry.Clone()
 	}
 	// Compatibility for static snapshots written before per-metric presence.
 	// GetSystemInfo and both live telemetry parsers always set Telemetry, so

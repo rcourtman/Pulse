@@ -437,6 +437,3 @@ func (b *AgentEventBroadcaster) PublishActionCompletedRecord(orgID string, recor
 
 // AgentEventBroadcasterContextKey is the context key used to plumb
 // the broadcaster into request-scoped middleware where needed. Most
-// call sites don't need this — they hold a direct reference — but
-// keeping it here makes the dependency explicit.
-type agentEventBroadcasterContextKey struct{}

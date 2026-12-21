@@ -366,6 +366,27 @@ func (c *ConfigPersistence) RecordPatrolInvestigationMeasurementsWithRootConsent
 	return c.recordPatrolInvestigationMeasurements(root, orgID, sessions, now, true, expectedConsentGen, true)
 }
 
+// Capability metadata describes the estate. It is a fallback only when the
+// investigation did not record a specific reason for handing back the work.
+func investigationMeasurementHandoff(session *aicontracts.InvestigationSession, outcome string) aicontracts.InvestigationHandoffReason {
+	if outcome != string(aicontracts.OutcomeNeedsAttention) && outcome != string(aicontracts.OutcomeCannotFix) {
+		return ""
+	}
+	if reason := session.HandoffReason; reason.Valid() && reason != aicontracts.HandoffUnspecified {
+		return reason
+	}
+	switch {
+	case session.Action != nil && session.Action.State == "expired":
+		return aicontracts.HandoffActionExpired
+	case session.CommandsDisabled != nil:
+		return aicontracts.HandoffCommandsDisabled
+	case session.GuestActionsUnavailable != nil:
+		return aicontracts.HandoffGuestActionsUnavailable
+	default:
+		return aicontracts.HandoffUnspecified
+	}
+}
+
 func (c *ConfigPersistence) recordPatrolInvestigationMeasurements(root *ConfigPersistence, orgID string, sessions []*aicontracts.InvestigationSession, now time.Time, checkConsent bool, expectedConsentGen uint64, isReplay bool) (recorded bool, retErr error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -394,21 +415,7 @@ func (c *ConfigPersistence) recordPatrolInvestigationMeasurements(root *ConfigPe
 			continue
 		}
 		outcome := canonicalInvestigationMeasurementOutcome(session.Outcome, session.Status)
-		reason := session.HandoffReason
-		if outcome == string(aicontracts.OutcomeNeedsAttention) || outcome == string(aicontracts.OutcomeCannotFix) {
-			if session.Action != nil && session.Action.State == "expired" {
-				reason = aicontracts.HandoffActionExpired
-			} else if session.CommandsDisabled != nil {
-				reason = aicontracts.HandoffCommandsDisabled
-			} else if session.GuestActionsUnavailable != nil {
-				reason = aicontracts.HandoffGuestActionsUnavailable
-			}
-			if !reason.Valid() {
-				reason = aicontracts.HandoffUnspecified
-			}
-		} else {
-			reason = ""
-		}
+		reason := investigationMeasurementHandoff(session, outcome)
 		key := sha256.Sum256([]byte(orgID + "\x00" + session.ID))
 		keyHex := hex.EncodeToString(key[:])
 		entryFromReplay := isReplay

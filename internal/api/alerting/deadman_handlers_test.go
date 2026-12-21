@@ -10,11 +10,13 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestDeadManConfigurationHandlersKeepCredentialSecretAndUpdatesAtomic(t *testing.T) {
+	t.Parallel()
 	const secretURL = "https://watchdog.example.com/ping/credential-token"
 
 	t.Run("GET masks configured URL", func(t *testing.T) {
@@ -102,6 +104,7 @@ func TestDeadManConfigurationHandlersKeepCredentialSecretAndUpdatesAtomic(t *tes
 }
 
 func TestDeadManStatusHandlerReturnsOnlyOperationalReadModel(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	monitor := new(MockAlertMonitor)
 	monitor.On("DeadManStatus").Return(monitoring.DeadManStatus{
@@ -122,4 +125,87 @@ func TestDeadManStatusHandlerReturnsOnlyOperationalReadModel(t *testing.T) {
 	assert.NotContains(t, response.Body.String(), "pingUrl")
 	assert.NotContains(t, response.Body.String(), "fingerprint")
 	monitor.AssertExpectations(t)
+}
+
+// TestDeadManConfigurationHonoursTenantOutboundPolicy covers the External
+// watchdog save path for organization administrators without instance
+// authority: the watchdog worker pings the URL from the Pulse server, so a
+// tenant on Pulse Cloud must not aim it at a private address.
+func TestDeadManConfigurationHonoursTenantOutboundPolicy(t *testing.T) {
+	t.Parallel()
+	const privateURL = "http://10.0.0.5:8000/ping/credential-token"
+
+	t.Run("tenant without private networks is refused before persistence", func(t *testing.T) {
+		monitor := new(MockAlertMonitor)
+		handler := NewAlertHandlers(nil, monitor, nil)
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(
+			http.MethodPut,
+			"/api/alerts/deadman/config",
+			strings.NewReader(`{"pingUrl":"`+privateURL+`"}`),
+		)
+		request = request.WithContext(securityutil.WithTenantOutboundPolicy(
+			request.Context(),
+			securityutil.TenantOutboundPolicy{AllowPrivateNetworks: false},
+		))
+
+		handler.UpdateDeadManConfig(response, request)
+
+		assert.Equal(t, http.StatusForbidden, response.Code)
+		assert.NotContains(t, response.Body.String(), "credential-token")
+		monitor.AssertNotCalled(t, "UpdateDeadManConfig", mock.Anything)
+	})
+
+	t.Run("self-hosted tenant keeps private watchdogs", func(t *testing.T) {
+		monitor := new(MockAlertMonitor)
+		monitor.On("UpdateDeadManConfig", notifications.DeadManConfig{PingURL: privateURL}).Return(nil).Once()
+		handler := NewAlertHandlers(nil, monitor, nil)
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(
+			http.MethodPut,
+			"/api/alerts/deadman/config",
+			strings.NewReader(`{"pingUrl":"`+privateURL+`"}`),
+		)
+		request = request.WithContext(securityutil.WithTenantOutboundPolicy(
+			request.Context(),
+			securityutil.TenantOutboundPolicy{AllowPrivateNetworks: true},
+		))
+
+		handler.UpdateDeadManConfig(response, request)
+
+		assert.Equal(t, http.StatusOK, response.Code)
+		monitor.AssertExpectations(t)
+	})
+
+	t.Run("instance authority without a policy keeps private watchdogs", func(t *testing.T) {
+		monitor := new(MockAlertMonitor)
+		monitor.On("UpdateDeadManConfig", notifications.DeadManConfig{PingURL: privateURL}).Return(nil).Once()
+		handler := NewAlertHandlers(nil, monitor, nil)
+		response := httptest.NewRecorder()
+
+		handler.UpdateDeadManConfig(response, httptest.NewRequest(
+			http.MethodPut,
+			"/api/alerts/deadman/config",
+			strings.NewReader(`{"pingUrl":"`+privateURL+`"}`),
+		))
+
+		assert.Equal(t, http.StatusOK, response.Code)
+		monitor.AssertExpectations(t)
+	})
+
+	t.Run("cloud metadata URL is refused for everyone", func(t *testing.T) {
+		monitor := new(MockAlertMonitor)
+		handler := NewAlertHandlers(nil, monitor, nil)
+		response := httptest.NewRecorder()
+
+		handler.UpdateDeadManConfig(response, httptest.NewRequest(
+			http.MethodPut,
+			"/api/alerts/deadman/config",
+			strings.NewReader(`{"pingUrl":"http://168.63.129.16/ping/credential-token"}`),
+		))
+
+		assert.Equal(t, http.StatusBadRequest, response.Code)
+		assert.NotContains(t, response.Body.String(), "credential-token")
+		monitor.AssertNotCalled(t, "UpdateDeadManConfig", mock.Anything)
+	})
 }

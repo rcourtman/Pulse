@@ -613,15 +613,6 @@ func dispositionFromRecord(record unified.ActionAuditRecord) aicontracts.ActionD
 	}
 }
 
-func (b *patrolActionBroker) autoAuthorizationDecision(ctx context.Context, proposal aicontracts.ActionProposal) (bool, string, error) {
-	return b.autoAuthorizationDecisionAt(ctx, proposal, b.currentTime())
-}
-
-func (b *patrolActionBroker) autoAuthorizationDecisionAt(ctx context.Context, proposal aicontracts.ActionProposal, now time.Time) (bool, string, error) {
-	evaluation := evaluatePatrolActionPolicy(b.loadPatrolActionPolicyInputs(ctx, proposal), b.orgID, proposal, now)
-	return evaluation.autoAuthorized, evaluation.reason, evaluation.err
-}
-
 func (b *patrolActionBroker) currentTime() time.Time {
 	if b.now != nil {
 		return b.now().UTC()

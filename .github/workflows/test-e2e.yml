@@ -21,6 +21,7 @@ on:
       - 'scripts/collect_e2e_container_logs.py'
       - 'scripts/tests/test_e2e_container_logs.py'
       - 'scripts/ci_browser_proof_only.py'
+      - 'scripts/ci_docs_only.py'
   push:
     branches:
       - main
@@ -43,6 +44,8 @@ on:
       - 'scripts/tests/test_e2e_container_logs.py'
       - 'scripts/ci_browser_proof_only.py'
       - 'scripts/tests/test_ci_browser_proof_only.py'
+      - 'scripts/ci_docs_only.py'
+      - 'scripts/tests/test_ci_docs_only.py'
   workflow_dispatch:
 
 # Let branch runs finish so busy main and release branches retain verdicts.
@@ -62,15 +65,37 @@ jobs:
     timeout-minutes: 5
     outputs:
       proof_only: ${{ steps.diff.outputs.proof_only }}
+      docs_only: ${{ steps.diff.outputs.docs_only }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          # Classification compares two trees, not repository history.
+          fetch-depth: 1
 
       - name: Check shipped docs before dependency work
         run: python3 scripts/check_docs_mirror.py
+
+      - name: Fetch exact comparison base
+        env:
+          COMPARISON_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$COMPARISON_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$COMPARISON_BASE" == 0000000000000000000000000000000000000000 ]]; then
+            echo "No comparison base; retaining complete E2E checks."
+            exit 0
+          fi
+          if git cat-file -e "${COMPARISON_BASE}^{commit}" 2>/dev/null; then
+            exit 0
+          fi
+          # No branch/tag inventory, persisted credential, or unbounded fetch.
+          # An unavailable base keeps the existing all-checks path.
+          if ! timeout --kill-after=5s 60s git -c protocol.version=2 fetch \
+               --no-tags --no-recurse-submodules --depth=1 origin "$COMPARISON_BASE"; then
+            echo "::warning::Comparison base fetch failed; retaining complete E2E checks if unavailable."
+          fi
 
       - name: Validate browser receipt-only CI admission
         run: python3 scripts/tests/test_ci_browser_proof_only.py
@@ -80,15 +105,24 @@ jobs:
         env:
           DIFF_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           DIFF_HEAD: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          GOVERNANCE_TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
         run: |
           set -euo pipefail
           proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")
+          docs_only=false
+          if [ "$proof_only" != "true" ] &&
+             [ "$EVENT_NAME" != "workflow_dispatch" ] &&
+             [ "$GOVERNANCE_TARGET_BRANCH" = "main" ]; then
+            docs_only=$(python3 scripts/ci_docs_only.py --e2e-skip --base "$DIFF_BASE" --head "$DIFF_HEAD")
+          fi
           echo "proof_only=$proof_only" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
 
   tier-selection:
     name: Validate E2E tier selection
     needs: scope
-    if: needs.scope.outputs.proof_only != 'true'
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -114,7 +148,7 @@ jobs:
         run: python3 scripts/tests/test_browser_os_packages.py
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -152,7 +186,7 @@ jobs:
   offline-org-provisioning:
     name: Offline Organization provisioning
     needs: scope
-    if: needs.scope.outputs.proof_only != 'true'
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     # Fixture acceptance only, not quarantine promotion or private RBAC proof.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -166,7 +200,7 @@ jobs:
         run: python3 scripts/check_docs_mirror.py
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -175,9 +209,30 @@ jobs:
             frontend-modern/package-lock.json
             internal/cloudcp/portal/frontend/package-lock.json
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: true
+
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and most of cmd/pulse's dependency graph) read-only so
+      # local backend startup does not rebuild CGo and unchanged packages from
+      # scratch. Go validates every object by content hash, including embedded
+      # frontend assets; no test result or fixture state is ever cached.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
       # Apply only to this disposable hosted runner, never the maintainer host.
       # Keep the provider's repositories and apt authentication unchanged.
       - name: Bound browser OS dependency acquisition
@@ -202,6 +257,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install locked dependencies
         run: |
           npm ci --prefix tests/integration
@@ -223,6 +285,13 @@ jobs:
         with:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
       - name: Validate offline issuer boundaries
         working-directory: tests/integration
         run: >-
@@ -262,7 +331,8 @@ jobs:
 
   test-images:
     name: Build source-bound E2E images once
-    needs: tier-selection
+    needs: scope
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -274,11 +344,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same provider, pins and e2e_runtime contract as the former nine builds.
+      # All inputs are public. A rejected Docker Hub login inherited from
+      # the hosted runner would fail both builds and the pinned seed pull.
       # A provider refusal remains terminal: no mirror, login or pull retry.
       - name: Build and bind the test images
         id: bundle
-        run: python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker
+        run: |
+          mkdir -m 700 "$DOCKER_CONFIG"
+          python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"
 
       - name: Upload this run's exact test images
         id: images
@@ -317,7 +392,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -347,6 +422,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-webkit-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install Playwright dependencies
         # Chromium + WebKit requested 116 MB of authenticated OS packages in
         # the retained setup failure. Active downloads near 90 kB/s need over
@@ -369,6 +451,13 @@ jobs:
         with:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
 
       - name: Install Pulse Account frontend dependencies
         working-directory: internal/cloudcp/portal/frontend
@@ -563,10 +652,11 @@ jobs:
         run: python3 scripts/check_docs_mirror.py
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          package-manager-cache: false
+          cache: 'npm'
+          cache-dependency-path: tests/integration/package-lock.json
 
       # Apply only to this disposable hosted runner, never the maintainer host.
       # Keep the provider's repositories and apt authentication unchanged.
@@ -592,6 +682,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install Playwright dependencies
         timeout-minutes: 10
         working-directory: tests/integration
@@ -610,9 +707,12 @@ jobs:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
 
-      - name: Install Pulse Account frontend dependencies
-        working-directory: internal/cloudcp/portal/frontend
-        run: npm ci
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
 
       - name: Download this run's exact test images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -698,6 +798,7 @@ jobs:
       - name: Check E2E results
         env:
           PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
         run: |
           if [ "${{ needs.scope.result }}" != "success" ]; then
             echo "E2E change-scope admission did not pass."
@@ -717,6 +818,20 @@ jobs:
           fi
           if [ "$PROOF_ONLY" != "false" ]; then
             echo "E2E change scope is unknown; no runtime success is established."
+            exit 1
+          fi
+          if [ "$DOCS_ONLY" = "true" ]; then
+            for result in "${{ needs.tier-selection.result }}" "${{ needs.test-images.result }}" "${{ needs.e2e.result }}" "${{ needs.agent-registration.result }}"; do
+              if [ "$result" != "skipped" ]; then
+                echo "Unexpected runtime result for a documentation-only diff: $result"
+                exit 1
+              fi
+            done
+            echo "Documentation-only tree diff (excluding E2E-asserted guides); runtime E2E is not applicable. Public docs and mirror checks still validate documentation."
+            exit 0
+          fi
+          if [ "$DOCS_ONLY" != "false" ]; then
+            echo "E2E documentation scope is unknown; no runtime success is established."
             exit 1
           fi
           if [ "${{ needs.tier-selection.result }}" != "success" ]; then

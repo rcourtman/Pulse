@@ -6,6 +6,7 @@ import "testing"
 // vocabulary-drift controls. TrimSpace, not ASCII trimming or alias rewriting,
 // defines admission at this layer.
 func TestValidateRoleScopesUnicodeCompatibility(t *testing.T) {
+	t.Parallel()
 	roles := []string{
 		"\u00a0" + RuntimeRoleMonitoringCollector + "\u0085",
 		"\u2003" + RuntimeRoleActionRunner + "\u202f",
@@ -33,6 +34,7 @@ func TestValidateRoleScopesUnicodeCompatibility(t *testing.T) {
 }
 
 func TestValidateRoleScopesCollectorVocabularyStaysAligned(t *testing.T) {
+	t.Parallel()
 	scopes := MonitoringCollectorScopes()
 	if err := ValidateRoleScopes(RuntimeRoleMonitoringCollector, scopes); err != nil {
 		t.Fatalf("migration's complete collector vocabulary must be admitted: %v", err)

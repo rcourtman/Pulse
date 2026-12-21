@@ -7,6 +7,7 @@ import (
 )
 
 func TestSnapshotWithoutSources_ExcludesSourceSlices(t *testing.T) {
+	t.Parallel()
 	original := models.StateSnapshot{
 		Nodes:              []models.Node{{}},
 		VMs:                []models.VM{{}},
@@ -43,6 +44,7 @@ func TestSnapshotWithoutSources_ExcludesSourceSlices(t *testing.T) {
 }
 
 func TestSnapshotWithoutSources_NormalizesAliasesAndWhitespace(t *testing.T) {
+	t.Parallel()
 	original := models.StateSnapshot{
 		Nodes:              []models.Node{{}},
 		KubernetesClusters: []models.KubernetesCluster{{}},

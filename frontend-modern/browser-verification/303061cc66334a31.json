@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "a83181fd14ef57522d2019fd4fdb0faf5d149913",
+  "verified_at": "2026-12-09T21:48:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "8220979d1c54815bd9115719740b02e41737e34e17112c744e38f3a286263904"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1: paired light desktop and dark phone captures on the actual notifications route with synthetic watchdog API responses",
+    "Monitoring stalled: delivery caveat and remote follow-up visible below the badge; Last success, Monitor progress, failure count, HTTP 503 delivery error and URL controls remain visible",
+    "Unavailable read: Last known status remains Monitoring stalled, along with the caveat and prior evidence",
+    "Healthy recovery: no caveat or stale error; images match the parent on both viewports"
+  ],
+  "interactions": [
+    "Clicked desktop and tapped phone Refresh against a failed read, a fresh delivery-only failure and a healthy heartbeat",
+    "Verified that a failed read retains the last stall, a fresh delivery-only failure removes stall guidance without hiding its error, and a fresh heartbeat clears that error",
+    "Confirmed the stored URL input stayed empty and neither viewport had horizontal overflow"
+  ]
+}

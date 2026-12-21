@@ -10,6 +10,8 @@ import (
 )
 
 func TestScratchMeasurementRejectsUnboundedOrInvalidFilesystems(t *testing.T) {
+	t.Parallel()
+
 	for _, output := range []string{
 		"overlayfs 4096 2048 0", "tmpfs 4096 4096 0", "tmpfs 4096 2048 2049",
 		"tmpfs -1 2048 0", "tmpfs 0 2048 0", "tmpfs 4096 2048 -1",
@@ -31,6 +33,8 @@ func TestScratchMeasurementRejectsUnboundedOrInvalidFilesystems(t *testing.T) {
 }
 
 func TestScratchProbeRequiresPreparedContainerOwnership(t *testing.T) {
+	t.Parallel()
+
 	lab := &PreparedLab{RunID: "storage-ownership", ResourceIDs: map[string]string{"service": "expected-id"}}
 	for _, state := range []DockerState{
 		{Alias: "service", ID: "different-id", Labels: map[string]string{labRunLabel: labRunToken(lab.RunID), labAliasLabel: "service"}},

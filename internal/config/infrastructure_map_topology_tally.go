@@ -735,10 +735,6 @@ func (c *ConfigPersistence) promoteTopologyRetryLocked() bool {
 	return moved
 }
 
-func (c *ConfigPersistence) retainTopologyFailedDayRetry(day string, mask uint8) {
-	c.retainTopologyFailedDayRetryWithConsentGen(day, mask, false, 0)
-}
-
 func (c *ConfigPersistence) retainTopologyFailedDayRetryWithConsentGen(day string, mask uint8, checkConsent bool, consentGen uint64) {
 	if c == nil || !isValidTopologyDayKey(day) || mask == 0 {
 		return
@@ -787,10 +783,6 @@ func (c *ConfigPersistence) mergeTopologyDirtyMaintenanceConsentLocked(checkCons
 	}
 }
 
-func (c *ConfigPersistence) retainTopologyClearMissingRetry() {
-	c.retainTopologyClearMissingRetryWithConsent(false, 0)
-}
-
 func (c *ConfigPersistence) retainTopologyClearMissingRetryWithConsent(checkConsent bool, expectedConsentGen uint64) {
 	if c == nil {
 		return
@@ -801,10 +793,6 @@ func (c *ConfigPersistence) retainTopologyClearMissingRetryWithConsent(checkCons
 		c.topologyRetryClearMissing = true
 	}
 	c.topologyHighWaterMu.Unlock()
-}
-
-func (c *ConfigPersistence) retainTopologyMissingRetry(day string) {
-	c.retainTopologyMissingRetryWithConsent(day, false, 0)
 }
 
 func (c *ConfigPersistence) retainTopologyMissingRetryWithConsent(day string, checkConsent bool, expectedConsentGen uint64) {
@@ -819,10 +807,6 @@ func (c *ConfigPersistence) retainTopologyMissingRetryWithConsent(day string, ch
 	c.topologyRetryMarkMissing = true
 	c.topologyRetryClearMissing = false
 	c.topologyHighWaterMu.Unlock()
-}
-
-func (c *ConfigPersistence) retainTopologyRegressionRetry(lostDay, lostPruned string) {
-	c.retainTopologyRegressionRetryWithConsent(lostDay, lostPruned, false, 0)
 }
 
 func (c *ConfigPersistence) retainTopologyRegressionRetryWithConsent(lostDay, lostPruned string, checkConsent bool, expectedConsentGen uint64) {
@@ -950,14 +934,6 @@ func (c *ConfigPersistence) RecordInfrastructureMapTopologyRequestLossWithConsen
 	c.enqueueTopologyDirtyState("", day, expectedConsentGen, "", "", false, false, nowUTC)
 }
 
-// recordTopologyDeletionDeferred preserves deletion-specific evidence
-// (max(day, topologyHighWaterDay), topologyKnownPrunedBefore, markMissing=true)
-// when a snapshot observed ENOENT but TryLock could not immediately acquire
-// topologyMu.
-func (c *ConfigPersistence) recordTopologyDeletionDeferred(nowUTC time.Time) {
-	c.recordTopologyDeletionDeferredWithConsent(false, 0, nowUTC)
-}
-
 func (c *ConfigPersistence) recordTopologyDeletionDeferredWithConsent(checkConsent bool, expectedConsentGen uint64, nowUTC time.Time) {
 	if c == nil {
 		return
@@ -973,25 +949,11 @@ func (c *ConfigPersistence) recordTopologyDeletionDeferredWithConsent(checkConse
 	c.enqueueTopologyDirtyStateWithMaintenanceConsent("", "", 0, lostPruned, lostDay, true, false, checkConsent, expectedConsentGen, nowUTC)
 }
 
-// recordTopologyRegressionDeferred queues restore-regression evidence when a
-// snapshot detected a regressed older tally but TryLock could not acquire
-// topologyMu, so a restart before the next recheck does not adopt the old tally
-// as a healthy baseline.
-func (c *ConfigPersistence) recordTopologyRegressionDeferred(lostDay, lostPruned string, nowUTC time.Time) {
-	c.recordTopologyRegressionDeferredWithConsent(lostDay, lostPruned, false, 0, nowUTC)
-}
-
 func (c *ConfigPersistence) recordTopologyRegressionDeferredWithConsent(lostDay, lostPruned string, checkConsent bool, expectedConsentGen uint64, nowUTC time.Time) {
 	if c == nil {
 		return
 	}
 	c.enqueueTopologyDirtyStateWithMaintenanceConsent(lostDay, "", 0, lostPruned, "", false, false, checkConsent, expectedConsentGen, nowUTC)
-}
-
-// recordTopologyReappearanceDeferred queues clearing tally_missing after a
-// snapshot validated a reappeared tally under TryLock contention.
-func (c *ConfigPersistence) recordTopologyReappearanceDeferred(nowUTC time.Time) {
-	c.recordTopologyReappearanceDeferredWithConsent(false, 0, nowUTC)
 }
 
 func (c *ConfigPersistence) recordTopologyReappearanceDeferredWithConsent(checkConsent bool, expectedConsentGen uint64, nowUTC time.Time) {

@@ -35,6 +35,7 @@ func TestReleaseLdflagsServerIncludesCanonicalBuildMetadata(t *testing.T) {
 		"-X main.BuildTime=2026-03-15T20:00:00Z",
 		"-X main.GitCommit=abcdef1",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/updates.BuildVersion=v6.0.0-rc.1",
+		"-X github.com/rcourtman/pulse-go-rewrite/internal/featurerelease.serverVersion=v6.0.0-rc.1",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/dockeragent.Version=v6.0.0-rc.1",
 		"-X github.com/rcourtman/pulse-go-rewrite/pkg/licensing.EmbeddedPublicKey=ZmFrZS1saWNlbnNlLWtleQ==",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/license.EmbeddedPublicKey=ZmFrZS1saWNlbnNlLWtleQ==",

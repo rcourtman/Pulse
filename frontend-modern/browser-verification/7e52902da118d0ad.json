@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "13b42f2ca39f0c775478a21de0a6f2ad461fdf01",
+  "verified_at": "2026-12-12T09:16:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "961a2732956c9c479fea8c0e10700467bfd1fb4f1be8b414cad1e43beabd7519"
+  },
+  "routes": [
+    "/proof.html (vSphere Activity VsphereStaleBanner fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium light theme: four vCenters retain West, South and East and expose North with its 2-minute reading and 45m reported stale age. Paired desktop and phone pixels inspected without clipping.",
+    "Single source retains both distinct ages after narrowing the input."
+  ],
+  "interactions": [
+    "Used the fixture button to narrow the actual vSphere banner to North at both widths and checked the updated detail."
+  ]
+}

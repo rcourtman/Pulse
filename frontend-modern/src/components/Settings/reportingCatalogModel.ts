@@ -5,15 +5,15 @@ import {
 
 export type ReportingFormat = 'pdf' | 'csv';
 export type ReportingFilenameDateStyle = 'utc_yyyymmdd';
-export type ReportingFilenameSubject = 'resource_id';
-export type ReportingSingleResourceMethod = 'GET' | 'POST';
+type ReportingFilenameSubject = 'resource_id';
+type ReportingSingleResourceMethod = 'GET' | 'POST';
 
-export interface ReportingFormatDefinition {
+interface ReportingFormatDefinition {
   value: ReportingFormat;
   label: string;
 }
 
-export interface ReportingRangeDefinition {
+interface ReportingRangeDefinition {
   key: string;
   label: string;
   description: string;
@@ -40,12 +40,12 @@ export interface ReportingPerformanceReportDefinition {
   supportsCustomTitle: boolean;
 }
 
-export interface ReportingLockedStateDefinition {
+interface ReportingLockedStateDefinition {
   title: string;
   description: string;
 }
 
-export interface ReportingGuidanceDefinition {
+interface ReportingGuidanceDefinition {
   title: string;
   description: string;
 }

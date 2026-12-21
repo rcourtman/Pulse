@@ -106,3 +106,57 @@ func TestEvaluateResourceHealthMatchesCanonicalAliases(t *testing.T) {
 		t.Fatalf("alias alert verdict = %q, want critical", got.Verdict)
 	}
 }
+
+func TestEvaluateResourceHealthPtrAndStaticReasonAppendSafety(t *testing.T) {
+	now := time.Date(2026, 8, 31, 20, 0, 0, 0, time.UTC)
+	if got := EvaluateResourceHealthPtr(nil, nil, now); got.Verdict != HealthUnknown || len(got.Reasons) != 1 || got.Reasons[0].Code != "status_unknown" {
+		t.Fatalf("EvaluateResourceHealthPtr(nil) = %+v", got)
+	}
+
+	offlineStale := Resource{
+		ID:       "host-offline-stale",
+		Type:     ResourceTypeAgent,
+		Status:   StatusOffline,
+		LastSeen: now.Add(-15 * time.Minute),
+		SourceStatus: map[DataSource]SourceStatus{
+			SourceAgent: {Status: "stale", LastSeen: now.Add(-15 * time.Minute)},
+		},
+	}
+	gotStale := EvaluateResourceHealthPtr(&offlineStale, nil, now)
+	if gotStale.Verdict != HealthCritical || len(gotStale.Reasons) != 2 || gotStale.Reasons[0].Code != "offline" || gotStale.Reasons[1].Code != "telemetry_stale" {
+		t.Fatalf("offline+stale = %+v", gotStale)
+	}
+
+	offlineClean := Resource{ID: "host-offline-clean", Type: ResourceTypeAgent, Status: StatusOffline}
+	gotClean := EvaluateResourceHealthPtr(&offlineClean, nil, now)
+	if gotClean.Verdict != HealthCritical || len(gotClean.Reasons) != 1 || gotClean.Reasons[0].Code != "offline" {
+		t.Fatalf("offline clean = %+v", gotClean)
+	}
+}
+
+func TestResourceHealthDependsOnClock(t *testing.T) {
+	now := time.Date(2026, 8, 31, 20, 0, 0, 0, time.UTC)
+	if ResourceHealthDependsOnClock(nil) {
+		t.Fatal("nil resource should not depend on clock")
+	}
+	freshPod := Resource{ID: "pod-1", Type: ResourceTypePod, Status: StatusOnline, LastSeen: now}
+	if ResourceHealthDependsOnClock(&freshPod) {
+		t.Fatal("fresh pod without backup or stale source should not depend on clock")
+	}
+	podWithBackup := Resource{ID: "pod-2", Type: ResourceTypePod, Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{LastBackup: now.Add(-time.Hour)}}
+	if ResourceHealthDependsOnClock(&podWithBackup) {
+		t.Fatal("non-VM/LXC resource with LastBackup does not consult backup staleness")
+	}
+	vmWithBackup := Resource{ID: "vm-1", Type: ResourceTypeVM, Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{LastBackup: now.Add(-time.Hour)}}
+	if !ResourceHealthDependsOnClock(&vmWithBackup) {
+		t.Fatal("VM with LastBackup must depend on clock")
+	}
+	containerWithBackup := Resource{ID: "lxc-1", Type: ResourceTypeSystemContainer, Status: StatusOnline, LastSeen: now, Proxmox: &ProxmoxData{LastBackup: now.Add(-time.Hour)}}
+	if !ResourceHealthDependsOnClock(&containerWithBackup) {
+		t.Fatal("system container with LastBackup must depend on clock")
+	}
+	staleAgent := Resource{ID: "agent-1", Type: ResourceTypeAgent, Status: StatusOffline, LastSeen: now.Add(-time.Hour), SourceStatus: map[DataSource]SourceStatus{SourceAgent: {Status: "stale"}}}
+	if !ResourceHealthDependsOnClock(&staleAgent) {
+		t.Fatal("resource with stale source status must depend on clock")
+	}
+}

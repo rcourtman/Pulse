@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { ContainerUpdateBadge, UpdateButton } from '@/components/shared/ContainerUpdateBadge';
-import { getUpdatePlanErrorMessage } from '@/components/shared/containerUpdateBadgeModel';
+import {
+  ContainerUpdateBadge,
+  UpdateButton,
+  UpdateIcon,
+} from '@/components/shared/ContainerUpdateBadge';
+import {
+  getUpdatePlanErrorMessage,
+  hasContainerUpdateCheckedTime,
+} from '@/components/shared/containerUpdateBadgeModel';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
 import { ResourceActionsAPI } from '@/api/resourceActions';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import {
   getContainerUpdateState,
   markContainerUpdateError,
@@ -100,6 +108,92 @@ describe('ContainerUpdateBadge', () => {
         }),
       ),
     );
+  });
+
+  it('explains a refused plan at the focused button without another activation', async () => {
+    const [entry, setEntry] = createSignal<ReturnType<typeof getContainerUpdateState>>();
+    vi.mocked(getContainerUpdateState).mockImplementation(entry);
+    vi.mocked(markContainerUpdateError).mockImplementationOnce((_, __, message) => {
+      setEntry({ state: 'error', startedAt: Date.now(), message });
+    });
+    vi.mocked(ResourceActionsAPI.planAction).mockRejectedValueOnce(new Error('Review refused'));
+    const TooltipRoot = createTooltipSystem();
+    render(() => (
+      <>
+        <TooltipRoot />
+        <UpdateButton
+          resourceId="resource-1"
+          agentId="agent-1"
+          containerId="web"
+          containerName="web"
+          updateStatus={{ updateAvailable: true, lastChecked: 0 }}
+        />
+      </>
+    ));
+    const trigger = screen.getByRole('button', { name: /update/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(document.querySelector('[data-tooltip="true"]')).toHaveTextContent('Review refused'),
+    );
+    expect(trigger).toHaveFocus();
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(document.querySelector('[data-tooltip="true"]')).toBeNull();
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('reviews a fixed VPN group and explicitly opts in to a client image change', async () => {
+    const members = ['gluetun', 'byparr', 'qbittorrent'].map((name, i) => ({
+      id: name,
+      name,
+      image: name + ':latest',
+      imageId: 'old',
+      target: i === 1 ? undefined : 'new',
+      running: true,
+    }));
+    vi.mocked(ResourceActionsAPI.planAction).mockRejectedValueOnce(new Error('Group changed'));
+    const [revision, setRevision] = createSignal('first');
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="vpn"
+        containerName="gluetun"
+        resourceId="resource-1"
+        networkUpdate={{ revision: revision(), members }}
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Update together/ }));
+    const choice = await screen.findByRole('checkbox', { name: /qbittorrent/ });
+    expect(choice).not.toBeChecked();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    const evidence = screen.getByText('qbittorrent:latest').closest('details');
+    expect(evidence).toHaveTextContent('Current image ID old');
+    expect(evidence).toHaveTextContent('Available digest new');
+    fireEvent.click(choice);
+    expect(evidence).toHaveTextContent('Proposed digest new');
+    expect(evidence).not.toHaveTextContent('Available digest');
+    const review = screen.getByRole('button', { name: 'Review update' });
+    fireEvent.click(review);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Group changed');
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: {
+          networkMembers: members.map(({ name, running, image, imageId, target }) => ({
+            name,
+            running,
+            image,
+            imageId,
+            target: target ?? '',
+          })),
+          networkRevision: 'first',
+          upgradeClients: 'qbittorrent',
+        },
+      }),
+    );
+    setRevision('second');
+    expect(review).toBeDisabled();
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
   });
 
   it('renders the pinned badge instead of a failure for digest-pinned images', () => {
@@ -213,6 +307,26 @@ describe('ContainerUpdateBadge', () => {
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
   });
 
+  it('explains manual updates for network providers without sending a plan', () => {
+    const reason = 'Replacing vpn alone would disconnect client.';
+    render(() => (
+      <UpdateButton
+        agentId="host"
+        containerId="vpn"
+        containerName="vpn"
+        resourceId="app-container:vpn"
+        actionReadiness={[
+          { name: 'update', available: false, reasonCode: 'docker_network_shared', reason },
+        ]}
+        updateStatus={{ updateAvailable: true, lastChecked: 0 }}
+      />
+    ));
+    const status = screen.getByLabelText(`Update available. ${reason}`);
+    expect(status).toHaveTextContent('Manual');
+    fireEvent.click(status);
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+  });
+
   describe('on a touch screen', () => {
     const renderOnTouchScreen = (button: () => JSX.Element) => {
       vi.stubGlobal(
@@ -229,7 +343,7 @@ describe('ContainerUpdateBadge', () => {
     };
     const tooltipText = () => document.body.querySelector('[data-tooltip="true"]')?.textContent;
 
-    it('explains a locked update on a tap', () => {
+    it('explains a locked update on a tap and dismisses the reason on scroll', () => {
       renderOnTouchScreen(() => (
         <UpdateButton
           agentId="agent-1"
@@ -258,6 +372,8 @@ describe('ContainerUpdateBadge', () => {
       );
 
       expect(tooltipText()).toContain('Docker / Podman command agent is not connected.');
+      fireEvent.scroll(window);
+      expect(tooltipText()).toBeUndefined();
     });
 
     it('says why an update failed on a tap', () => {
@@ -274,6 +390,197 @@ describe('ContainerUpdateBadge', () => {
 
       expect(tooltipText()).toContain('Image pull timed out.');
     });
+
+    it('shows Check failed, Current, Pinned, read-only Update, and UpdateIcon details on tap without toggling a parent row', () => {
+      const checkedAt = Date.now() - 3 * 3_600_000 - 60_000;
+      const onRowClick = vi.fn();
+      renderOnTouchScreen(() => (
+        <div onClick={onRowClick}>
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: checkedAt,
+              error: 'registry unauthorized (401)',
+            }}
+          />
+          <ContainerUpdateBadge
+            showCurrent={true}
+            updateStatus={{
+              updateAvailable: false,
+              currentDigest: 'sha256:0123456789abcdef',
+              lastChecked: checkedAt,
+            }}
+          />
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: 0,
+              error: 'digest-pinned image',
+            }}
+          />
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+          <UpdateIcon
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+        </div>
+      ));
+
+      const failedBadge = screen.getByLabelText(
+        /Update check failed: registry unauthorized \(401\)/,
+      );
+      fireEvent.click(failedBadge);
+      expect(tooltipText()).toContain('registry unauthorized (401)');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const currentBadge = screen.getByLabelText(/Image is current/);
+      fireEvent.click(currentBadge);
+      expect(tooltipText()).toContain('Image is current');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const pinnedBadge = screen.getByLabelText(/pinned to a specific digest/i);
+      fireEvent.click(pinnedBadge);
+      expect(tooltipText()).toContain('pinned to a specific digest');
+
+      const readOnlyUpdate = screen.getByLabelText(/Image update available/);
+      fireEvent.click(readOnlyUpdate);
+      expect(tooltipText()).toContain('Image update available');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const iconBadge = screen.getByLabelText(/^Update available Current:/);
+      fireEvent.click(iconBadge);
+      expect(tooltipText()).toContain('Update available');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      expect(onRowClick).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows and dismisses tooltips on keyboard focus, Enter/Space, and Escape for passive badges and update buttons', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({ matches: true, media: '(hover: hover) and (pointer: fine)' }),
+    );
+    const checkedAt = Date.now() - 2 * 3_600_000 - 60_000;
+    const onRowClick = vi.fn();
+    const TooltipRoot = createTooltipSystem();
+    render(() => (
+      <>
+        <TooltipRoot />
+        <div onClick={onRowClick}>
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: checkedAt,
+              error: 'registry 429',
+            }}
+          />
+          <UpdateButton
+            agentId="agent-1"
+            containerId="container-kb"
+            containerName="web"
+            resourceId="resource-1"
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+        </div>
+      </>
+    ));
+
+    const tooltip = () => document.body.querySelector('[data-tooltip="true"]');
+    const failedBadge = screen.getByLabelText(/Update check failed: registry 429/);
+    expect(failedBadge).toHaveAttribute('tabindex', '0');
+    fireEvent.focus(failedBadge);
+    expect(tooltip()?.textContent).toContain('registry 429');
+    fireEvent.keyDown(failedBadge, { key: 'Escape' });
+    expect(tooltip()).toBeNull();
+
+    fireEvent.keyDown(failedBadge, { key: 'Enter' });
+    expect(tooltip()?.textContent).toContain('Checked 2 hours ago');
+    expect(onRowClick).not.toHaveBeenCalled();
+    fireEvent.blur(failedBadge);
+    expect(tooltip()).toBeNull();
+
+    const actionButton = screen.getByRole('button', { name: /Click to review and update/ });
+    fireEvent.focus(actionButton);
+    expect(tooltip()?.textContent).toContain('Click to review and update');
+    expect(tooltip()?.textContent).toContain('Checked 2 hours ago');
+    fireEvent.keyDown(actionButton, { key: 'Escape' });
+    expect(tooltip()).toBeNull();
+  });
+
+  it('forwards touchTarget to passive read-only badges rendered through UpdateButton', () => {
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-touch"
+        containerName="web"
+        touchTarget
+        updateStatus={{
+          updateAvailable: false,
+          lastChecked: 0,
+          error: 'registry timeout',
+        }}
+      />
+    ));
+
+    expect(screen.getByText('Check failed').closest('[tabindex="0"]')).toHaveClass(
+      'max-sm:min-h-11',
+    );
+  });
+
+  it('ticks cached check ages live on passive badges and validates checked timestamps', () => {
+    vi.useFakeTimers();
+    try {
+      const baseTime = Date.parse('2026-12-06T12:00:00.000Z');
+      vi.setSystemTime(baseTime);
+      const checkedAt = baseTime - 65_000;
+
+      expect(
+        hasContainerUpdateCheckedTime({ updateAvailable: false, lastChecked: checkedAt }),
+      ).toBe(true);
+      expect(hasContainerUpdateCheckedTime({ updateAvailable: false, lastChecked: 0 })).toBe(false);
+      expect(
+        hasContainerUpdateCheckedTime({
+          updateAvailable: false,
+          lastChecked: '0001-01-01T00:00:00Z' as unknown as number,
+        }),
+      ).toBe(false);
+
+      render(() => (
+        <ContainerUpdateBadge
+          showCurrent={true}
+          updateStatus={{
+            updateAvailable: false,
+            currentDigest: 'sha256:0123456789abcdef',
+            lastChecked: checkedAt,
+          }}
+        />
+      ));
+
+      const badge = screen.getByText('Current').parentElement!;
+      expect(badge.getAttribute('aria-label')).toContain('Checked 1 min ago');
+
+      vi.advanceTimersByTime(60_000);
+      expect(badge.getAttribute('aria-label')).toContain('Checked 2 mins ago');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers no update the server does not advertise', () => {
@@ -338,6 +645,79 @@ describe('ContainerUpdateBadge', () => {
     ).toBeInTheDocument();
   });
 
+  it('links a locked update to the connection checks in Help when the command channel is down', () => {
+    const rowClick = vi.fn();
+    render(() => (
+      <div onClick={rowClick}>
+        <UpdateButton
+          agentId="agent-1"
+          containerId="container-1"
+          containerName="jellyfin"
+          resourceId="resource-1"
+          actionReadiness={[
+            {
+              name: 'update',
+              available: false,
+              reasonCode: 'command_agent_disconnected',
+              reason: 'Docker / Podman command agent is not connected.',
+            },
+          ]}
+          hostName="omvfox"
+          hostCommandsEnabled={true}
+          touchTarget
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+        />
+      </div>
+    ));
+
+    const link = screen.getByRole('link', {
+      name: 'Update available. Command channel to omvfox is offline. Open Help for the connection checks.',
+    });
+    expect(link).toHaveAttribute('href', '/docs/DOCKER#command-agent-is-not-connected');
+    expect(link).toHaveClass('max-sm:min-h-11');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    // jsdom cannot navigate; the browser proof covers the routed navigation.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(rowClick).not.toHaveBeenCalled();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps other locked updates as a passive badge without a Help link', () => {
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="web"
+        resourceId="resource-1"
+        actionReadiness={[
+          {
+            name: 'update',
+            available: false,
+            reasonCode: 'command_agent_disconnected',
+            reason: 'Docker / Podman command agent is not connected.',
+          },
+        ]}
+        updateStatus={{
+          updateAvailable: true,
+          currentDigest: 'sha256:current',
+          latestDigest: 'sha256:latest',
+          lastChecked: 0,
+        }}
+      />
+    ));
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Update available. Docker / Podman command agent is not connected.'),
+    ).toHaveAttribute('tabindex', '0');
+  });
+
   it('keeps the button enabled when the update readiness entry is available', () => {
     render(() => (
       <UpdateButton
@@ -394,6 +774,34 @@ describe('ContainerUpdateBadge', () => {
 
     expect(screen.getByText('Check failed')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('names how old the registry check is on the current and failed-check badges', () => {
+    const checkedAt = Date.now() - 3 * 3_600_000 - 60_000;
+    render(() => (
+      <>
+        <ContainerUpdateBadge
+          showCurrent={true}
+          updateStatus={{
+            updateAvailable: false,
+            currentDigest: 'sha256:current',
+            lastChecked: checkedAt,
+          }}
+        />
+        <ContainerUpdateBadge
+          updateStatus={{ updateAvailable: false, lastChecked: checkedAt, error: 'registry 429' }}
+        />
+      </>
+    ));
+
+    expect(screen.getByText('Current').parentElement).toHaveAttribute(
+      'aria-label',
+      'Image is current\nDigest: sha256:curre...\nChecked 3 hours ago',
+    );
+    expect(screen.getByText('Check failed').parentElement).toHaveAttribute(
+      'aria-label',
+      'Update check failed: registry 429\nChecked 3 hours ago',
+    );
   });
 
   it('keeps an audited update pending when the registry check no longer shows an update', async () => {
@@ -527,6 +935,172 @@ describe('ContainerUpdateBadge', () => {
       'focus-visible:outline-blue-500',
     );
     expect(pill).not.toHaveClass('focus-visible:outline-primary');
+  });
+
+  it('marks completed updates with inconclusive verification as inconclusive instead of success', async () => {
+    vi.mocked(getContainerUpdateState).mockReturnValue({
+      state: 'queued',
+      startedAt: Date.now() - 10_000,
+      actionId: 'action-inconclusive-1',
+    });
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: {
+        id: 'action-inconclusive-1',
+        state: 'completed',
+        result: {
+          actionResultV2: {
+            execution: { status: 'succeeded' },
+            verification: {
+              status: 'inconclusive',
+              reasonCode: 'container_health_starting',
+              summary: 'Health check is still starting.',
+            },
+          },
+        },
+      },
+    } as never);
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="web"
+        resourceId="resource-1"
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /outcome not yet known/i }));
+    await waitFor(() =>
+      expect(markContainerUpdateInconclusive).toHaveBeenCalledWith(
+        'agent-1',
+        'container-1',
+        'action-inconclusive-1',
+      ),
+    );
+    expect(markContainerUpdateSuccess).not.toHaveBeenCalled();
+  });
+
+  it('surfaces the recorded execution failure summary on the row error state', async () => {
+    vi.mocked(getContainerUpdateState).mockReturnValue({
+      state: 'queued',
+      startedAt: Date.now() - 10_000,
+      actionId: 'action-failed-1',
+    });
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: {
+        id: 'action-failed-1',
+        state: 'failed',
+        result: {
+          actionResultV2: {
+            execution: {
+              status: 'failed',
+              reasonCode: 'update_failed_rolled_back',
+              summary: 'The update failed and the agent rolled back to the original container.',
+            },
+          },
+        },
+      },
+    } as never);
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="gluetun"
+        resourceId="resource-1"
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /outcome not yet known/i }));
+    await waitFor(() =>
+      expect(markContainerUpdateError).toHaveBeenCalledWith(
+        'agent-1',
+        'container-1',
+        'The update failed and the agent rolled back to the original container.',
+      ),
+    );
+  });
+
+  it('renders a passive read-only update badge instead of a clickable update button in read-only sessions', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+
+    try {
+      render(() => (
+        <UpdateButton
+          agentId="agent-1"
+          containerId="container-1"
+          containerName="web"
+          resourceId="resource-1"
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+        />
+      ));
+
+      expect(screen.getByText('Update')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
+  });
+
+  it('keeps the locked update badge passive for settings:read-only tokens that cannot mint an install command', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+
+    try {
+      render(() => (
+        <UpdateButton
+          agentId="tower-1"
+          containerId="container-1"
+          containerName="gluetun"
+          hostName="Tower"
+          hostCommandsEnabled={false}
+          resourceId="app-container:tower-1:gluetun"
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+          actionReadiness={[
+            {
+              name: 'update',
+              available: false,
+              reasonCode: 'host_commands_disabled',
+              reason: 'Commands are not enabled on the Pulse agent on Tower.',
+            },
+          ]}
+        />
+      ));
+
+      expect(screen.getByText('Update')).toBeInTheDocument();
+      expect(
+        document.querySelector('[data-enable-remote-commands-trigger="update"]'),
+      ).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
   });
 });
 

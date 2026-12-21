@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string): string => readFileSync(path.join(repoRoot, relative), 'utf8');
@@ -11,8 +11,7 @@ const guide = read('docs/PBS.md');
 const heading = 'Backups are visible but Coverage says Unprotected';
 const fragment = 'backups-are-visible-but-coverage-says-unprotected';
 const render = (markdown: string, slug: string) => {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, slug);
+  const article = renderSharedGuideArticle(slug, markdown);
   return article;
 };
 

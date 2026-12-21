@@ -1298,15 +1298,18 @@ curl() {
   arg="$1"; shift
   case "$arg" in -o) out="$1"; shift ;; https://*) url="$arg" ;; esac
  done
- [[ "$out" != - ]] || out=/dev/stdout
+ local src="$FIXTURE_DIR/installer"
  printf '%s\n' "$url" >> "$FIXTURE_DIR/downloads"
  if [[ "$url" == *.sshsig ]]; then
   [[ "$FAULT" != download_signature ]] || return 1
-  command cp "$FIXTURE_DIR/installer.sig" "$out"
+  src="$FIXTURE_DIR/installer.sig"
  else
   [[ "$FAULT" != download_installer ]] || return 1
-  command cp "$FIXTURE_DIR/installer" "$out"
  fi
+ # The updater streams "-o -" into a pipe. Write that stream directly:
+ # cp to /dev/stdout stats the device path, which macOS runners have
+ # intermittently refused with EBADF ("cannot stat '/dev/stdout'").
+ if [[ "$out" == - ]]; then command cat "$src"; else command cp "$src" "$out"; fi
 }
 # Pure-function manager doubles stay in this shell; the Python fixture uses
 # real timeout with an external confined manager to test actual deadlines.
@@ -1336,6 +1339,8 @@ cleanup_fixture() {
  fi
 }
 trap cleanup_fixture EXIT
+# A runner inside a systemd unit must not select the unit-exit notice.
+unset INVOCATION_ID
 result=failure
 if perform_update v6.5.0; then result=success; fi
 [[ "$result" == "$EXPECTED_RESULT" ]] || { echo "unexpected result: $result"; exit 1; }
@@ -1429,6 +1434,16 @@ printf 'TRANSACTION_ASSERTIONS_PASSED\n'
 		if !strings.Contains(string(out), observed) {
 			t.Fatalf("missing observed pipeline exits %q after signed installer execution:\n%s", observed, out)
 		}
+	}
+	// A retained /tmp copy does not outlive a PrivateTmp unit; the log must
+	// say how long it lasts and name the release to recover, and only then.
+	notice := "Retained backup "
+	if retained {
+		if !strings.Contains(string(out), notice) || !strings.Contains(string(out), "Previous release: Pulse v6.4.5.") {
+			t.Fatalf("retained backup lacks its lifetime and previous-release notice:\n%s", out)
+		}
+	} else if strings.Contains(string(out), notice) {
+		t.Fatalf("lifetime notice without a retained backup:\n%s", out)
 	}
 }
 

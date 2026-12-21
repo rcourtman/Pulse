@@ -8,6 +8,7 @@ import (
 )
 
 func TestPolicyEvaluator(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "policy-eval-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -127,6 +128,7 @@ func TestPolicyEvaluator(t *testing.T) {
 }
 
 func TestPolicyEvaluatorWithAttributes(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "policy-abac-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -228,6 +230,7 @@ func TestPolicyEvaluatorWithAttributes(t *testing.T) {
 }
 
 func TestPolicyEvaluatorWithInheritance(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "policy-inherit-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -294,6 +297,7 @@ func TestPolicyEvaluatorWithInheritance(t *testing.T) {
 }
 
 func TestRBACAuthorizer(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "rbac-auth-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -355,6 +359,7 @@ func TestRBACAuthorizer(t *testing.T) {
 }
 
 func TestMatchesResource(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		pattern  string
 		resource string
@@ -386,6 +391,7 @@ func TestMatchesResource(t *testing.T) {
 }
 
 func TestMatchesAction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		permAction      string
 		requestedAction string
@@ -499,6 +505,7 @@ func (m *failingBasicPolicyReader) GetUserPermissionsWithError(string) ([]Permis
 }
 
 func TestPolicyEvaluatorPreservesReadErrorsAndLegacyAdapters(t *testing.T) {
+	t.Parallel()
 	readErr := errors.New("synthetic policy read failure")
 	allow := Permission{Action: "read", Resource: "nodes", Effect: EffectAllow}
 	ctx := WithUser(context.Background(), "reader")

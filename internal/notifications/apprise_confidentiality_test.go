@@ -251,6 +251,7 @@ func TestAppriseTransportConfidentiality(t *testing.T) {
 }
 
 func TestAppriseSafeErrorPreservesClassification(t *testing.T) {
+	t.Parallel()
 	for _, cause := range []error{
 		context.DeadlineExceeded,
 		&net.DNSError{Name: appriseSecret, Err: "private DNS error"},

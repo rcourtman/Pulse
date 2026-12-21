@@ -624,3 +624,76 @@ func applyMetricBreachTimeMergePatch(previous, patch map[string]any) map[string]
 	}
 	return out
 }
+
+func TestBuildFrontendStateSnapshotMatchesGenericBytes(t *testing.T) {
+	state := models.StateFrontend{
+		Resources: []models.ResourceFrontend{
+			{
+				ID:          "node-1",
+				Type:        "node",
+				Name:        "pve & <alpha>",
+				DisplayName: "Node <1>",
+				Status:      "online",
+				Tags:        []string{"prod", "edge"},
+			},
+			{
+				ID:          "vm-100",
+				Type:        "vm",
+				Name:        "app > db",
+				DisplayName: "VM 100",
+				Status:      "running",
+			},
+		},
+		ConnectionHealth: map[string]bool{"pve": true},
+	}
+	fastSnap, err := buildFrontendStateSnapshot(state)
+	if err != nil {
+		t.Fatalf("buildFrontendStateSnapshot failed: %v", err)
+	}
+	genericSnap, err := buildGenericClientStateSnapshot(state)
+	if err != nil {
+		t.Fatalf("buildGenericClientStateSnapshot failed: %v", err)
+	}
+	if !reflect.DeepEqual(fastSnap.resourceOrder, genericSnap.resourceOrder) {
+		t.Fatalf("resourceOrder mismatch: got %v, want %v", fastSnap.resourceOrder, genericSnap.resourceOrder)
+	}
+	if !reflect.DeepEqual(fastSnap.fields, genericSnap.fields) {
+		t.Fatalf("fields mismatch: got %+v, want %+v", fastSnap.fields, genericSnap.fields)
+	}
+	wantByID := make(map[string][]byte, len(genericSnap.resourceOrder))
+	for _, id := range genericSnap.resourceOrder {
+		if !bytes.Equal(fastSnap.resources[id], genericSnap.resources[id]) {
+			t.Fatalf("resource %q bytes mismatch:\ngot:  %s\nwant: %s", id, fastSnap.resources[id], genericSnap.resources[id])
+		}
+		wantByID[id] = append([]byte(nil), genericSnap.resources[id]...)
+	}
+
+	// Reuse the scratch pool with completely different resources and verify the
+	// first snapshot's retained RawMessage slices remain isolated and unchanged.
+	secondState := models.StateFrontend{
+		Resources: []models.ResourceFrontend{
+			{
+				ID:          "other-node",
+				Type:        "node",
+				Name:        "pve-beta",
+				DisplayName: "Other Node",
+				Status:      "offline",
+			},
+			{
+				ID:          "other-ct",
+				Type:        "lxc",
+				Name:        "cache",
+				DisplayName: "Cache CT",
+				Status:      "stopped",
+			},
+		},
+	}
+	if _, err := buildFrontendStateSnapshot(secondState); err != nil {
+		t.Fatalf("second buildFrontendStateSnapshot failed: %v", err)
+	}
+	for id, want := range wantByID {
+		if !bytes.Equal(fastSnap.resources[id], want) {
+			t.Fatalf("resource %q mutated after pool reuse:\ngot:  %s\nwant: %s", id, fastSnap.resources[id], want)
+		}
+	}
+}

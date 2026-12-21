@@ -77,7 +77,7 @@ const toLookupResponseFromInfrastructureItem = (
 });
 
 /** The choices the install screen offers for what an agent may do on its host. */
-export interface InstallerHostOptions {
+interface InstallerHostOptions {
   enableCommands: boolean;
   enableFailureLogs: boolean;
 }

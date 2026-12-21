@@ -34,6 +34,7 @@ import (
 // This directly validates the "Pulse instance → relay server → mobile client"
 // end-to-end flow described in the L7 relay infrastructure readiness criteria.
 func TestClient_E2E_MultiMobileClientRelay(t *testing.T) {
+	t.Parallel()
 	// Use zerolog.Nop() to avoid "Log in goroutine after Test completed" panics
 	// from the async client goroutine writing after the test function returns.
 	logger := zerolog.Nop()
@@ -435,6 +436,7 @@ func TestClient_E2E_MultiMobileClientRelay(t *testing.T) {
 // channel and proxying data normally for the accepted one. This tests the
 // "partial failure" scenario in multi-client relay flows.
 func TestClient_E2E_ChannelRejectAndRecoverFlow(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -617,6 +619,7 @@ func TestClient_E2E_ChannelRejectAndRecoverFlow(t *testing.T) {
 // JWT authentication and the full proxy flow still works. This is important
 // for the v5→v6 transition period where some instances may still use legacy JWTs.
 func TestClient_E2E_LegacyJWTFallbackFlow(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	dataResponseCh := make(chan ProxyResponse, 1)
@@ -784,6 +787,7 @@ func TestClient_E2E_LegacyJWTFallbackFlow(t *testing.T) {
 // request body encoding and response body decoding. This covers the write
 // path that mobile apps use for actions like acknowledging alerts.
 func TestClient_E2E_POSTWithBodyProxy(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	type receivedRequest struct {

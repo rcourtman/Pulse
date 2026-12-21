@@ -10,6 +10,7 @@ import (
 )
 
 func TestAlertExaminedSince(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(NewService(config.NewConfigPersistence(t.TempDir()), nil), &patrolTestStateProvider{})
 	episodeStart := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 
@@ -40,6 +41,7 @@ func TestAlertExaminedSince(t *testing.T) {
 // not say, and told not to repeat it. A run for an alert that just fired keeps
 // its existing instruction.
 func TestSeedFindingsAndContext_SustainedAlertAsksForWhatTheAlertLeavesOut(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(NewService(config.NewConfigPersistence(t.TempDir()), nil), &patrolTestStateProvider{})
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	alertContext := &PatrolAlertContext{ResourceName: "minipc (/data)", AlertType: "disk", Level: "warning", Value: 93, Threshold: 90}

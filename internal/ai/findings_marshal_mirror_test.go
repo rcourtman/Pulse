@@ -11,6 +11,7 @@ import (
 // divergence (hidden via `json:"-"` on the public struct, round-tripped as
 // "alert_identifier" by the mirror).
 func TestFindingJSONMirrorStaysInSync(t *testing.T) {
+	t.Parallel()
 	assertMarshalMirrorInSync(t,
 		reflect.TypeOf(Finding{}),
 		reflect.TypeOf(findingJSON{}),

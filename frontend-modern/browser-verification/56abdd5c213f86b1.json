@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "6c99716b48b82fb69aaf69c7dce8d62774072323",
+  "verified_at": "2026-12-09T18:33:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsRecoveryDefaultsState.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "89d63b2f2d8deb846154ebde51c5352c572e65d9f4bd431fb3467305f1a99b6d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "986c2ad056793973b5373a551e28e86eecdd779ebc3017d0271dc97c0117a384",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx": "4b6512c34e99f69204d9d1a1d455cdeb2792c4bf7c432b2a81ac4bd3b0fc90be",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "842f1ce3ffb020553ef7c9bbb0eb7384d107921c06898daa86e05b4ac9fdd1de",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "cd058ddf53359a146b52afad6be7e195db1b29cea8f56e2fcbc042d0a3967f23",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "bc6e512b34358c904490c72a7259b3d08199d8f12c2d93cf7f3f3806fc2119e4",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsRecoveryDefaultsState.ts": "8d4b18a0109275040f1fcc492e52e8b28fc11d2652934909445619c9309baa60",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "6d36b5c774b4f6cda78c9629ecff8e11372f6be28ab2b1b391b0f2a7d15b6c95",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "c51ede54860ecaaca7a1ff9fa982d3485b13f4b34a129ea2f693ef99842c22bf",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "27f517e5a26aaa9a06ed476db6fb694da02a76e88d6ee24119b45da3c6d062d2"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/notifications",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Snapshot Critical Size Off toggle while Warning Size is 10 GiB: edit, save, post-save (no reload), and reload states at 1280x900 and 390x844 light showing truthful 10 / 10 On sync with backend NormalizeSnapshotDefaults",
+    "Notifications tab blocked Save with pre-existing invalid persisted Docker Memory Limit (95/80) and PMG Queue (1500/1000) pairs at 0 resources: unobstructed Open Thresholds button above unsaved bar at 1280x900 and 390x844 light",
+    "Zero-resource Docker Containers and Proxmox Mail Gateways threshold sections visible and expanded after deep-link jump without discard prompt, showing inline role=alert banner, quick fixes, and Global Defaults at 1280x900 and 390x844 light",
+    "Schedule tab blocked Save with pre-existing invalid persisted PMG Queue pair at 0 PMG servers in 1280x900 dark theme, followed by deep-link jump, quick fix, and full Save",
+    "SMART alert rules and Docker Swarm service gap inline pair-validation banners smoke-verified at 1280x900 light"
+  ],
+  "interactions": [
+    "Clicked Snapshot Critical Size Off toggle with Warning Size = 10 GiB, verified immediate client sync to 10 On, clicked Save Changes, verified PUT payload carries criticalSizeGiB: 10 and post-save (no reload) plus post-reload DOM both remain 10 On at desktop and mobile",
+    "Toggled Email notifications on /alerts/notifications with 0 Docker containers and 0 PMG servers, clicked Save Changes to verify PUT is blocked and alerts-save-validation-alert renders unobstructed above the unsaved bar, clicked Open Thresholds -> Docker (Containers) without a discard prompt, applied Set critical to 95%, clicked Save Changes, clicked Open Thresholds -> Proxmox (Mail Gateways), applied Set Queue Crit to 1500, and saved both fixed pairs plus email changes (putCount=1, putEmailCount=1)",
+    "Toggled Quiet hours on /alerts/schedule with 0 PMG servers in dark mode, clicked Save Changes, jumped via Open Thresholds -> Proxmox (Mail Gateways), applied Set Queue Crit to 1500, and saved cleanly (putCount=1) with 0 console errors, 0 page errors, and 0px horizontal overflow"
+  ]
+}

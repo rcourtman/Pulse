@@ -15,6 +15,7 @@ import (
 // Local HTTP receipt through the monitor callbacks and ordinary queue dispatcher.
 // This is graceful SQLite reopen coverage, not installed-provider or crash proof.
 func TestStorageMissingCapacityRestartNotificationReceipts(t *testing.T) {
+	t.Parallel()
 	type receipt struct {
 		Event      string         `json:"event"`
 		Identifier string         `json:"alertIdentifier"`

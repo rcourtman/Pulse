@@ -8,6 +8,7 @@ import (
 )
 
 func TestGuestAgentErrorReasonKeepsWireAndCommandEvidence(t *testing.T) {
+	t.Parallel()
 	const path = "/nodes/node/qemu/105/agent/get-fsinfo"
 	cases := []struct {
 		name, body string

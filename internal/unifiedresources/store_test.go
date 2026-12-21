@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
@@ -4766,4 +4767,16 @@ func TestLastResourceStatesReadsNewestTransitionAcrossStores(t *testing.T) {
 	if states["vm-e"] != "online" {
 		t.Fatalf("vm-e last state = %q, want online from the later instant", states["vm-e"])
 	}
+}
+
+func TestSoftwareUpdatesGuestHistoryStorage(t *testing.T) {
+	db, err := NewSQLiteResourceStore(t.TempDir(), "stage")
+	require.NoError(t, err)
+	defer db.Close()
+	var count int
+	require.NoError(t, db.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='proxmox_guest_identity'").Scan(&count))
+	want := featurerelease.SoftwareUpdates()
+	require.Equal(t, want, count == 1)
+	require.Equal(t, want, NewRegistry(db).guestHistory != nil)
+	require.Equal(t, want, NewRegistry(NewMemoryStore()).guestHistory != nil)
 }

@@ -68,9 +68,34 @@ class PlaywrightAcquisitionTest(unittest.TestCase):
                 # Browser setup must finish successfully before real journeys.
                 self.assertLess(i, journey)
                 self.assert_package_cache(steps, policies[0], i, journey, browsers)
+                self.assert_browser_binary_cache(steps, i, journey, browsers)
                 if job == "e2e":
                     self.assertRegex(block, r"(?m)^    timeout-minutes: 60$")
                     self.assertNotRegex(install, r"(?m)^        timeout-minutes: 10$")
+
+    def assert_browser_binary_cache(self, steps, install, journey, browsers):
+        """Cache exact lockfile-bound Playwright browsers while keeping --with-deps unconditional."""
+        def only(name):
+            found = [n for n, step in enumerate(steps) if step.startswith(name + "\n")]
+            self.assertEqual(len(found), 1, name)
+            return found[0]
+
+        restore = only("Restore Playwright browsers")
+        save = only("Save Playwright browsers")
+        self.assertLess(restore, install)
+        self.assertLess(install, save)
+        self.assertLess(save, journey)
+        slug = browsers.replace(" ", "-")
+        lock = "${{ hashFiles('tests/integration/package-lock.json') }}"
+        key = f"playwright-browsers-${{{{ runner.os }}}}-{slug}-{lock}"
+        self.assertIn(f"uses: actions/cache/restore@{CACHE_PIN} # v6.1.0\n", steps[restore])
+        self.assertIn("path: ~/.cache/ms-playwright\n", steps[restore])
+        self.assertIn(f"key: {key}\n", steps[restore])
+        self.assertNotIn("restore-keys:", steps[restore])
+        self.assertIn(f"uses: actions/cache/save@{CACHE_PIN} # v6.1.0\n", steps[save])
+        self.assertIn("if: steps.playwright-browsers.outputs.cache-hit != 'true'\n", steps[save])
+        self.assertIn("path: ~/.cache/ms-playwright\n", steps[save])
+        self.assertIn("key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}\n", steps[save])
 
     def assert_package_cache(self, steps, policy, install, journey, browsers):
         """Slow mirrors must not gate setup, and cached files must not bypass apt's authentication."""

@@ -148,6 +148,8 @@ func TestStrandedUpgrade_RCChannelPrefersNewerRCLine(t *testing.T) {
 
 // The exact version-string comparisons behind the stranded-upgrade cases.
 func TestVersionCompare_StrandedUpgradeStrings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		newer, older string
 	}{

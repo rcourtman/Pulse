@@ -102,6 +102,7 @@ func requireSinglePBSAlert(t *testing.T, m *Manager, alertType string, level Ale
 }
 
 func TestCheckPBSOfflineCanonicalOverrideBlocksAlertAndNotification(t *testing.T) {
+	t.Parallel()
 	pbs, adapter, canonicalID := newPBSOfflinePolicyFixture(t)
 
 	t.Run("legacy ID lookup reproduces disabled-policy notification leak", func(t *testing.T) {
@@ -222,6 +223,7 @@ func TestCheckPBSOfflineCanonicalOverrideBlocksAlertAndNotification(t *testing.T
 }
 
 func TestCheckPBSOfflineDoesNotRenotifyExistingAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.config.ActivationState = ActivationActive
 	dispatched := make(chan *Alert, 1)

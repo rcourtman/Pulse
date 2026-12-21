@@ -1,4 +1,4 @@
-import { Show, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, onCleanup, type Component, type JSX } from 'solid-js';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
@@ -22,6 +22,7 @@ import {
   PlatformWindowedRows,
   PlatformResponsiveTableLabel,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   formatPlatformTableBytesValue,
@@ -35,7 +36,7 @@ import type { DockerStorageUsageMeta, Resource } from '@/types/resource';
 import {
   applyDockerSourceFreshness,
   filterDockerStorageResources,
-  getDockerStaleNotice,
+  getDockerStorageStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerStorageUsageBucket,
   type DockerStorageFilter,
@@ -59,9 +60,10 @@ const DOCKER_STORAGE_USAGE_FILTER_OPTIONS: PlatformTableFilterOption<DockerStora
 import {
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStorageStaleSourcesBanner,
   dockerResourceName,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
+import { useDockerHostIdentities, useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 
 const bucketValue = (bucket?: DockerStorageUsageMeta): JSX.Element => {
   if (!hasDockerStorageUsageBucket(bucket)) return <span class="text-muted">—</span>;
@@ -74,7 +76,10 @@ const bucketValue = (bucket?: DockerStorageUsageMeta): JSX.Element => {
       class="block truncate tabular-nums text-base-content"
       title={`${formatPlatformTableBytesValue(totalSize, '0 B')} total · ${active}/${count} active · ${formatPlatformTableBytesValue(reclaimable, '0 B')} reclaimable`}
     >
-      {formatPlatformTableBytesValue(totalSize, '0 B')} · {active}/{count}
+      <PlatformResponsiveTableLabel
+        compact={formatPlatformTableBytesValue(totalSize, '0 B')}
+        full={`${formatPlatformTableBytesValue(totalSize, '0 B')} · ${active}/${count}`}
+      />
     </span>
   );
 };
@@ -117,9 +122,13 @@ const storageSummary = (host: Resource): string => {
 
 const StorageUsageDetail: Component<{ host: Resource; onClose: () => void }> = (props) => {
   const hostIdentities = useDockerHostIdentities();
-  const staleNotice = () => getDockerStaleNotice(props.host);
+  const staleNotice = createMemo(() => getDockerStorageStaleNotice(props.host));
   const indicator = () =>
-    applyDockerSourceFreshness(props.host, getSimpleStatusIndicator(props.host.status));
+    applyDockerSourceFreshness(
+      props.host,
+      getSimpleStatusIndicator(props.host.status),
+      staleNotice,
+    );
   const hostname = () =>
     asTrimmedString(props.host.docker?.hostname)
       ? hostIdentities().labelFor(props.host)
@@ -153,6 +162,7 @@ export const DockerStorageUsageTable: Component<{
   showToolbar?: boolean;
   externalSearch?: () => string;
   externalFilter?: () => DockerStorageFilter;
+  onResetFilters?: () => void;
 }> = (props) => {
   const storageHosts = () => props.hosts.filter(hasDockerEngineStorageUsage);
   const tableState = createPlatformTableFilterState({
@@ -162,8 +172,27 @@ export const DockerStorageUsageTable: Component<{
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });
+  const canResetFilters = () =>
+    Boolean(props.onResetFilters) ||
+    (props.externalSearch === undefined && props.externalFilter === undefined);
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    tableState.resetFilters();
+  };
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-storage-detail' });
   const hasFilteredSourceRows = () => (props.sourceCount ?? props.hosts.length) > 0;
+  const storageBannerScope = useDockerStorageStaleBannerScope();
+  if (storageBannerScope) {
+    onCleanup(
+      storageBannerScope.registerUsage(tableState.filtered, () => storageHosts().length > 0),
+    );
+  }
+  const staleBannerResources = createMemo(() =>
+    storageBannerScope ? storageBannerScope.combinedResources() : tableState.filtered(),
+  );
 
   return (
     <Show
@@ -197,9 +226,11 @@ export const DockerStorageUsageTable: Component<{
             total={tableState.total()}
             rowNoun="hosts"
             hasActiveFilters={tableState.hasActiveFilters()}
-            onResetFilters={tableState.resetFilters}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
         </Show>
+
+        <DockerStorageStaleSourcesBanner resources={staleBannerResources()} />
 
         <Show
           when={tableState.filtered().length > 0}
@@ -208,6 +239,11 @@ export const DockerStorageUsageTable: Component<{
               icon={props.emptyIcon}
               title="No storage rows match current filters"
               description="Adjust the search or status filter to see more rows."
+              actions={
+                canResetFilters() ? (
+                  <PlatformTableResetFiltersButton onReset={resetFilters} />
+                ) : undefined
+              }
             />
           }
         >
@@ -222,24 +258,24 @@ export const DockerStorageUsageTable: Component<{
                   Host
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[19%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[19%]`}
                 >
                   Images
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[19%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[19%]`}
                 >
                   <PlatformResponsiveTableLabel compact="Ctrs" full="Containers" />
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[20%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[20%]`}
                 >
                   <PlatformResponsiveTableLabel compact="Vols" full="Volumes" />
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[20%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-phone-hidden md:w-[20%]`}
                 >
-                  <PlatformResponsiveTableLabel compact="Cache" full="Build Cache" />
+                  Build Cache
                 </TableHead>
               </>
             }
@@ -248,9 +284,13 @@ export const DockerStorageUsageTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(host) => {
                     const name = () => asTrimmedString(host.name) || host.id;
-                    const staleNotice = () => getDockerStaleNotice(host);
+                    const staleNotice = createMemo(() => getDockerStorageStaleNotice(host));
                     const indicator = () =>
-                      applyDockerSourceFreshness(host, getSimpleStatusIndicator(host.status));
+                      applyDockerSourceFreshness(
+                        host,
+                        getSimpleStatusIndicator(host.status),
+                        staleNotice,
+                      );
                     const detailRowId = () => drawer.detailRowId(host);
                     const isExpanded = () => drawer.isExpanded(host);
                     return (
@@ -261,7 +301,9 @@ export const DockerStorageUsageTable: Component<{
                           onClick={() => drawer.toggle(host)}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
-                            <div class="flex min-w-0 items-center gap-2">
+                            <div
+                              class={`flex min-w-0 gap-2 ${staleNotice() ? 'items-start sm:items-center' : 'items-center'}`}
+                            >
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
                                 resourceLabel={name()}
@@ -272,11 +314,18 @@ export const DockerStorageUsageTable: Component<{
                                 size="sm"
                                 variant={indicator().variant}
                                 title={indicator().label}
+                                class={staleNotice() ? 'mt-1 sm:mt-0' : undefined}
                                 ariaHidden
                               />
-                              <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                              <div
+                                class={
+                                  staleNotice()
+                                    ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
+                                    : 'flex min-w-0 flex-1 items-center gap-1.5'
+                                }
+                              >
                                 <span
-                                  class="truncate font-semibold text-base-content"
+                                  class="block max-w-full truncate font-semibold text-base-content"
                                   title={name()}
                                 >
                                   {name()}
@@ -301,7 +350,7 @@ export const DockerStorageUsageTable: Component<{
                             {bucketValue(host.docker?.volumesUsage)}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
                           >
                             {bucketValue(host.docker?.buildCacheUsage)}
                           </TableCell>

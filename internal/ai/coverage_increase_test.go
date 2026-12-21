@@ -14,6 +14,7 @@ import (
 )
 
 func TestPatrolService_BroadcastFullChannel(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Subscribe with a small buffer
@@ -40,17 +41,8 @@ func TestPatrolService_BroadcastFullChannel(t *testing.T) {
 	}
 }
 
-type baselineResult struct {
-	severity baseline.AnomalySeverity
-	zScore   float64
-	bl       *baseline.MetricBaseline
-}
-
-type mockBaselineStore struct {
-	anomalies map[string]baselineResult
-}
-
 func TestGenerateRemediationSummary(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		command  string
 		context  map[string]interface{}
@@ -160,6 +152,7 @@ func (m *mockAlertProvider) GetAlertHistory(resourceID string, limit int) []Reso
 }
 
 func TestService_BuildEnrichedResourceContext(t *testing.T) {
+	t.Parallel()
 	s := NewService(nil, nil)
 
 	// Case 1: Patrol service is nil
@@ -374,6 +367,7 @@ func TestService_BuildEnrichedResourceContext(t *testing.T) {
 }
 
 func TestService_BuildIncidentContext(t *testing.T) {
+	t.Parallel()
 	s := NewService(nil, nil)
 
 	// Case 1: store is nil
@@ -450,6 +444,7 @@ func TestService_BuildIncidentContext(t *testing.T) {
 }
 
 func TestService_BuildIncidentContext_AlertIncludesCanonicalResourceChanges(t *testing.T) {
+	t.Parallel()
 	s := NewService(nil, nil)
 
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
@@ -499,6 +494,7 @@ func TestService_BuildIncidentContext_AlertIncludesCanonicalResourceChanges(t *t
 }
 
 func TestService_BuildRelationshipContext_UsesCanonicalReadState(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	s := NewService(nil, nil)
 	ps := NewPatrolService(nil, nil)
@@ -594,6 +590,7 @@ func TestService_BuildRelationshipContext_UsesCanonicalReadState(t *testing.T) {
 }
 
 func TestService_BuildRecentResourceChangesContext_FallsBackToMemoryFormatter(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	ps := NewPatrolService(nil, nil)
 	cd := newLegacyChangeDetector(t, legacyCreatedChange("res-fallback", "fallback-resource", "vm"))
@@ -605,7 +602,4 @@ func TestService_BuildRecentResourceChangesContext_FallsBackToMemoryFormatter(t 
 	if got == "" || got != want {
 		t.Fatalf("expected fallback recent-resource-changes context to use shared memory formatter:\nwant %q\n got %q", want, got)
 	}
-}
-
-type mockIncidentStore struct {
 }

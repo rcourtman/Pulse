@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	recoverymanager "github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager"
@@ -142,18 +143,6 @@ func (m *Monitor) ingestRecoveryPointsAsync(points []recovery.RecoveryPoint) {
 // slice is meaningful here: it clears the scope entirely (#1580).
 func (m *Monitor) ingestAndReconcileRecoveryPointsAsync(points []recovery.RecoveryPoint, scope recoveryReconcileScope) {
 	m.enqueueRecoveryIngest(recoveryIngestBatch{points: points, reconcile: &scope})
-}
-
-func (m *Monitor) ingestAndReconcileRecoveryPointsWithObservationsAsync(
-	points []recovery.RecoveryPoint,
-	observations []recovery.ProtectionProviderObservation,
-	scope recoveryReconcileScope,
-) {
-	m.enqueueRecoveryIngest(recoveryIngestBatch{
-		points:       points,
-		observations: observations,
-		reconcile:    &scope,
-	})
 }
 
 func (m *Monitor) ingestProtectionProviderObservationsAsync(
@@ -368,10 +357,12 @@ func (m *Monitor) ingestCompleteRecoveryInventory(
 	newDigests := make(map[string][16]byte, len(batch.points))
 	subjectKeySet := make(map[string]struct{}, 64)
 	var changedPoints []recovery.RecoveryPoint
+	var blankIDs int
 
 	for _, p := range batch.points {
 		id := strings.TrimSpace(p.ID)
 		if id == "" {
+			blankIDs++
 			continue
 		}
 		digest := digests.point(p)
@@ -379,12 +370,26 @@ func (m *Monitor) ingestCompleteRecoveryInventory(
 		if sk := strings.TrimSpace(recovery.SubjectKeyForPoint(p)); sk != "" {
 			subjectKeySet[sk] = struct{}{}
 		}
-		if prev == nil || p.Outcome == recovery.OutcomeRunning {
-			changedPoints = append(changedPoints, p)
+		if prev == nil {
 			continue
 		}
-		if oldDigest, exists := prev.pointDigests[id]; !exists || oldDigest != digest {
+		if oldDigest, exists := prev.pointDigests[id]; !exists || oldDigest != digest || p.Outcome == recovery.OutcomeRunning {
 			changedPoints = append(changedPoints, p)
+		}
+	}
+
+	if prev == nil {
+		// On a cold cache (including the first complete poll after a partial
+		// read), every valid point is written. UpsertPoints reads its input;
+		// reuse the inventory rather than growing a second full-sized slice.
+		changedPoints = batch.points
+		if blankIDs != 0 {
+			changedPoints = make([]recovery.RecoveryPoint, 0, len(batch.points)-blankIDs)
+			for _, p := range batch.points {
+				if strings.TrimSpace(p.ID) != "" {
+					changedPoints = append(changedPoints, p)
+				}
+			}
 		}
 	}
 
@@ -901,11 +906,16 @@ func (m *Monitor) purgeStalePVEPBSBackupsBestEffort(ctx context.Context) {
 		return
 	}
 
+	// Auto-registration can replace the live node slices during startup
+	// under config.Mu, without taking the monitor lock. Keep the existing
+	// config-before-monitor lock order and release both before doing I/O.
+	config.Mu.RLock()
 	m.mu.RLock()
 	rm := m.recoveryManager
 	orgID := strings.TrimSpace(m.orgID)
 	hasPBSDirectConnection := m.config != nil && len(m.config.PBSInstances) > 0
 	m.mu.RUnlock()
+	config.Mu.RUnlock()
 
 	if !hasPBSDirectConnection || rm == nil {
 		return

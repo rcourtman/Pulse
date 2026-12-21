@@ -9,6 +9,7 @@ import (
 )
 
 func TestSaveAIFindings_PreservesSuppressionRulesWhenNotProvided(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -52,6 +53,7 @@ func TestSaveAIFindings_PreservesSuppressionRulesWhenNotProvided(t *testing.T) {
 // holds. (A genuinely missing file loads as empty data with no error, so it
 // never reaches this path.)
 func TestSaveAIFindings_ReadErrorAbortsInsteadOfDroppingSuppressionRules(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -81,6 +83,7 @@ func TestSaveAIFindings_ReadErrorAbortsInsteadOfDroppingSuppressionRules(t *test
 // Explicit suppression rules need no read of the existing file, so a failing
 // read must not block that save.
 func TestSaveAIFindings_ExplicitRulesSaveDespiteReadError(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

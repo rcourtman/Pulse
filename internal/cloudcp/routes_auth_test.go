@@ -17,6 +17,8 @@ import (
 )
 
 func TestRegisterRoutes_StatusAuthModes(t *testing.T) {
+	t.Parallel()
+
 	t.Run("default requires admin key", func(t *testing.T) {
 		dir := t.TempDir()
 		reg, err := registry.NewTenantRegistry(dir)
@@ -76,6 +78,8 @@ func TestRegisterRoutes_StatusAuthModes(t *testing.T) {
 }
 
 func TestRegisterRoutes_AccountRoutesRequireSession(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -167,6 +171,8 @@ func TestRegisterRoutes_AccountRoutesRequireSession(t *testing.T) {
 }
 
 func TestRegisterRoutes_LogoutRevokesSession(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -405,6 +411,8 @@ func TestRegisterRoutes_AuditActorIgnoresClientHeaders(t *testing.T) {
 }
 
 func TestRegisterRoutes_PortalBootstrapRequiresSession(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -501,6 +509,8 @@ func TestRegisterRoutes_PortalBootstrapRequiresSession(t *testing.T) {
 }
 
 func TestRegisterRoutes_PortalPageSessionModes(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -603,6 +613,8 @@ func TestRegisterRoutes_PortalPageSessionModes(t *testing.T) {
 // On a provider-hosted platform any member may see the plan, but buying,
 // opening billing and refreshing the licence are owner or admin actions.
 func TestRegisterRoutes_ProviderMSPPurchaseRoutesRequireOwnerOrAdmin(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {

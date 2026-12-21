@@ -60,6 +60,7 @@ func requireAscendingIDs(t *testing.T, events []Event) {
 }
 
 func TestWalkByIDFollowsDurableIDsWhileWalkOldestStaysChronological(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	written := importDisordered(t, store, 9, TypeAcknowledged)
 
@@ -98,6 +99,7 @@ func TestWalkByIDFollowsDurableIDsWhileWalkOldestStaysChronological(t *testing.T
 }
 
 func TestWalkByIDAppliesEveryFilterAndLimit(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := recentBase()
 	types := []string{TypeFired, TypeNotificationDispatched, TypeResolved, TypeEscalated}
@@ -164,6 +166,7 @@ func TestWalkByIDAppliesEveryFilterAndLimit(t *testing.T) {
 }
 
 func TestWalkByIDPagesAcrossKeysetBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{maxQueryLimit - 1, maxQueryLimit, maxQueryLimit + 1, 2*maxQueryLimit + 1} {
 		t.Run(fmt.Sprintf("n=%d", n), func(t *testing.T) {
 			store := newTestStore(t)
@@ -203,6 +206,7 @@ func TestWalkByIDPagesAcrossKeysetBoundaries(t *testing.T) {
 }
 
 func TestWalkByIDReleasesEachPageReaderBeforeVisiting(t *testing.T) {
+	t.Parallel()
 	// The in-memory store has exactly one connection for reads and writes, so
 	// any database call from a visitor would block forever if the page cursor
 	// were still open.
@@ -233,6 +237,7 @@ func TestWalkByIDReleasesEachPageReaderBeforeVisiting(t *testing.T) {
 }
 
 func TestWalkByIDStopsAtCapturedHighWaterDuringConcurrentAppends(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		throughID int64
@@ -365,6 +370,7 @@ func TestWalkByIDStopsAtCapturedHighWaterDuringConcurrentAppends(t *testing.T) {
 }
 
 func TestWalkByIDReturnsVisitorErrorAndStops(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	importDisordered(t, store, 2*maxQueryLimit, TypeAcknowledged)
 	stopAt := maxQueryLimit + 3 // inside the second page
@@ -386,6 +392,7 @@ func TestWalkByIDReturnsVisitorErrorAndStops(t *testing.T) {
 }
 
 func TestWalkByIDSeeksPrimaryKeyWithoutSorting(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	importDisordered(t, store, 50, TypeAcknowledged)
 	query, args := idPageQuery(Filter{Types: []string{TypeFired, TypeAcknowledged}, AlertID: "alert-1",
@@ -411,6 +418,7 @@ func TestWalkByIDSeeksPrimaryKeyWithoutSorting(t *testing.T) {
 }
 
 func TestWalkByIDNilStoreAndVisitor(t *testing.T) {
+	t.Parallel()
 	var nilStore *Store
 	if err := nilStore.WalkByID(Filter{}, func(Event) error { return errors.New("unexpected visit") }); err != nil {
 		t.Fatalf("nil store walk: %v", err)

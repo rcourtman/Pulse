@@ -14,6 +14,7 @@ import (
 )
 
 func TestAssistantGuestMemoryContextAndFacts(t *testing.T) {
+	t.Parallel()
 	at := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
 	for _, kind := range []string{"vm", "system-container"} {
 		for _, tc := range []struct {

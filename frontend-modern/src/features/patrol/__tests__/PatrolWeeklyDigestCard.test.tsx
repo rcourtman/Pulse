@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolDigest } from '@/api/patrol';
 
@@ -186,12 +186,18 @@ describe('PatrolWeeklyDigestCard', () => {
     expect(await screen.findByText(/older runs are no longer kept/)).toBeInTheDocument();
   });
 
-  it('reports a failed load without pretending the week was empty', async () => {
+  it('reports a failed load with role="alert" and Retry without pretending the week was empty', async () => {
     apiMocks.getDigest.mockRejectedValueOnce(new Error('digest offline'));
+    apiMocks.getDigest.mockResolvedValueOnce(digest());
     render(() => <PatrolWeeklyDigestCard />);
-    expect(await screen.findByText("This week's summary is unavailable")).toBeInTheDocument();
-    expect(screen.getByText('digest offline')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("This week's summary is unavailable");
+    expect(alert).toHaveTextContent('digest offline');
     expect(screen.queryByText(/Patrol has not run/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Patrol runs')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('keeps tile copy honest for watch-only installs and unknown pricing', () => {
@@ -361,5 +367,29 @@ describe('PatrolWeeklyDigestCard', () => {
       screen.getByText('Patrol is watch only, so no fixes were proposed.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No fixes were needed.')).not.toBeInTheDocument();
+  });
+
+  it('ticks Last run relative age live without refetching', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-09-01T11:01:40Z'));
+    try {
+      apiMocks.getDigest.mockResolvedValueOnce(
+        digest({
+          runs: {
+            ...digest().runs,
+            last_run_at: '2026-09-01T11:00:00Z',
+          },
+        }),
+      );
+
+      render(() => <PatrolWeeklyDigestCard />);
+      expect(await screen.findByText('Last run 1 min ago.')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(30_000);
+      expect(await screen.findByText('Last run 2 mins ago.')).toBeInTheDocument();
+      expect(apiMocks.getDigest).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

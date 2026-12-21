@@ -11,6 +11,7 @@ import (
 )
 
 func TestRecentlyResolvedProjectionOwnsNestedMetadata(t *testing.T) {
+	t.Parallel()
 	closed := time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
 	stored := &Alert{
 		ID: "guest-101-memory", Type: "memory", Level: AlertLevelWarning,
@@ -60,6 +61,7 @@ func TestRecentlyResolvedProjectionOwnsNestedMetadata(t *testing.T) {
 }
 
 func TestRecentlyResolvedProjectionKeepsScopedNodeAndPublicFields(t *testing.T) {
+	t.Parallel()
 	at := time.Unix(1700000000, 0)
 	entry := func(resource, instance string) *ResolvedAlert {
 		return &ResolvedAlert{

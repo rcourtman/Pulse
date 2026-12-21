@@ -17,6 +17,7 @@ import (
 )
 
 func TestBuildCephClusterModelServiceRoles(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		service, status string
 		wantRunning     int
@@ -419,6 +420,7 @@ func TestIsCephStorageType(t *testing.T) {
 }
 
 func TestBuildCephClusterModelPreservesNativeHealthCheckCodes(t *testing.T) {
+	t.Parallel()
 	status := &proxmox.CephStatus{
 		FSID: "fsid-native",
 		Health: proxmox.CephHealth{

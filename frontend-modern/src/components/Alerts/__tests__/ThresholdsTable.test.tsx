@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
+import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
 import { ThresholdsTable } from '../ThresholdsTable';
 import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
 import type { PMGThresholdDefaults, SnapshotAlertConfig, BackupAlertConfig } from '@/types/alerts';
@@ -35,6 +36,7 @@ vi.mock('../ResourceTable', () => ({
     showOfflineAlertsColumn?: boolean;
     onSetOfflineState?: (id: string, state: 'off' | 'warning' | 'critical') => void;
     onSetGlobalOfflineState?: (state: 'off' | 'warning' | 'critical') => void;
+    onBulkEdit?: (ids: string[]) => void;
   }) => {
     const offlineStates = ['off', 'warning', 'critical'] as const;
     const resources =
@@ -86,6 +88,15 @@ vi.mock('../ResourceTable', () => ({
     return (
       <div data-testid={`resource-table-${title}`}>
         <div data-testid={`resource-count-${title}`}>{resources.length}</div>
+        {props.onBulkEdit ? (
+          <button
+            type="button"
+            data-testid="mock-bulk-edit-trigger"
+            onClick={() => props.onBulkEdit?.(resources.map((r: any) => r.id))}
+          >
+            Trigger bulk edit
+          </button>
+        ) : null}
         {props.showOfflineAlertsColumn && props.onSetGlobalOfflineState
           ? offlineStates.map((state) => (
               <button
@@ -117,7 +128,14 @@ vi.mock('../ResourceTable', () => ({
 
 vi.mock('../Thresholds/sections/CollapsibleSection', () => ({
   CollapsibleSection: (props: any) => (
-    <div data-testid={`section-${props.title}`}>{props.children}</div>
+    <div
+      data-testid={`section-${props.title}`}
+      data-empty-message={props.emptyMessage ?? ''}
+      data-has-clear-filters={props.onClearFilters ? 'true' : 'false'}
+      data-resource-count={props.resourceCount ?? ''}
+    >
+      {props.children}
+    </div>
   ),
 }));
 
@@ -1544,5 +1562,326 @@ describe('ThresholdsTable V6 ID compatibility', () => {
 
     const dismissButton = screen.getByRole('button', { name: /dismiss/i });
     expect(dismissButton.className).toContain('focus-visible:ring-2');
+  });
+
+  it('wires section-accurate bulk edit columns for Agent Hosts, Agent Disks, Docker Containers, and PBS Servers', () => {
+    // 1. Agent Hosts + Agent Disks on Machines tab
+    setPathname('/alerts/thresholds/systems');
+    const agentProps = {
+      ...baseProps(),
+      agents: [
+        {
+          id: 'agent-1',
+          name: 'app-host-01',
+          type: 'agent',
+          status: 'online',
+          agent: {
+            agentId: 'agent-1',
+            disks: [{ device: '/dev/sda1', mountpoint: '/var/data', total: 100, used: 40 }],
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(agentProps as any)} />);
+
+    const agentsSection = screen.getByTestId('section-Machines');
+    fireEvent.click(within(agentsSection).getByTestId('mock-bulk-edit-trigger'));
+    let dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('Disk Temp °C')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Temp °C')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    const agentDisksSection = screen.getByTestId('section-Machine Disks');
+    fireEvent.click(within(agentDisksSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('Disk %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('CPU %')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk R MB/s')).not.toBeInTheDocument();
+    cleanup();
+
+    // 2. Docker Containers on Docker tab
+    setPathname('/alerts/thresholds/docker');
+    const dockerProps = {
+      ...baseProps(),
+      containerRuntimes: [
+        {
+          id: 'docker:host-1',
+          name: 'docker-01',
+          type: 'docker-host',
+          status: 'online',
+          docker: { hostSourceId: 'host-1', hostname: 'docker-01' },
+        },
+      ],
+      allResources: [
+        {
+          id: 'docker:host-1/nginx',
+          name: 'nginx',
+          type: 'app-container',
+          status: 'running',
+          parentId: 'docker:host-1',
+          docker: { hostSourceId: 'host-1', containerId: 'abc123', containerName: 'nginx' },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(dockerProps as any)} />);
+    const dockerSection = screen.getByTestId('section-Containers');
+    fireEvent.click(within(dockerSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('CPU %')).toBeInTheDocument();
+    expect(within(dialog).getByText('Memory %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk %')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Temp °C')).not.toBeInTheDocument();
+    cleanup();
+
+    // 3. PBS Servers on Proxmox tab
+    setPathname('/alerts/thresholds/proxmox');
+    const pbsProps = {
+      ...baseProps(),
+      pbsInstances: [{ id: 'pbs-1', name: 'pbs-primary', host: '10.0.0.50', status: 'online' }],
+    };
+    render(() => <ThresholdsTable {...(pbsProps as any)} />);
+    const pbsSection = screen.getByTestId('section-PBS Servers');
+    fireEvent.click(within(pbsSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('CPU %')).toBeInTheDocument();
+    expect(within(dialog).getByText('Memory %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk R MB/s')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Net In MB/s')).not.toBeInTheDocument();
+  });
+
+  it('omits bulk edit on zero-column Kubernetes Namespaces and vSphere Networks sections', () => {
+    setPathname('/alerts/thresholds/kubernetes');
+    const k8sProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'k8s-ns-1',
+          name: 'production',
+          type: 'k8s-namespace',
+          platformType: 'kubernetes',
+          status: 'online',
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(k8sProps as any)} />);
+    const nsSection = screen.getByTestId('section-Namespaces');
+    expect(within(nsSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
+    cleanup();
+
+    setPathname('/alerts/thresholds/vmware');
+    const vmwareProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'vmware:vc-1:network:network-1',
+          name: 'VM Network',
+          displayName: 'VM Network',
+          type: 'network',
+          platformId: 'vc-1',
+          platformType: 'vmware-vsphere',
+          sourceType: 'api',
+          sources: ['vmware'],
+          status: 'online',
+          lastSeen: 123,
+          vmware: {
+            connectionName: 'Lab vCenter',
+            managedObjectId: 'network-1',
+            entityType: 'network',
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(vmwareProps as any)} />);
+    const netSection = screen.getByTestId('section-Networks');
+    expect(within(netSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
+  });
+
+  it('keeps Kubernetes and TrueNAS sections mounted on zero-match search and recovers via Reset filters', () => {
+    mockNavigate.mockImplementation((path: string) => {
+      const [pathname, search = ''] = path.split('?');
+      setPathname(pathname);
+      setSearch(search ? `?${search}` : '');
+    });
+
+    setPathname('/alerts/thresholds/kubernetes');
+    setSearch('?q=zzznomatch');
+    const k8sProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'k8s:cluster:prod-west',
+          name: 'prod-west',
+          displayName: 'prod-west',
+          type: 'k8s-cluster',
+          platformId: 'prod-west',
+          platformType: 'kubernetes',
+          status: 'online',
+          kubernetes: { clusterId: 'prod-west', clusterName: 'prod-west' },
+        },
+      ],
+    };
+
+    render(() => <ThresholdsTable {...(k8sProps as any)} />);
+    expect(screen.getByTestId('section-Clusters')).toBeInTheDocument();
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute('data-resource-count', '0');
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute(
+      'data-has-clear-filters',
+      'true',
+    );
+    const emptyBanner = screen.getByTestId('thresholds-filter-empty-state');
+    expect(emptyBanner).toHaveTextContent('No Kubernetes alert targets match the current filters.');
+
+    fireEvent.click(within(emptyBanner).getByRole('button', { name: 'Reset filters' }));
+    expect(getSearch()).toBe('');
+    expect(screen.queryByTestId('thresholds-filter-empty-state')).not.toBeInTheDocument();
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute('data-resource-count', '1');
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute(
+      'data-has-clear-filters',
+      'false',
+    );
+    cleanup();
+
+    setPathname('/alerts/thresholds/truenas');
+    setSearch('?q=zzznomatch');
+    const tnProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'truenas:nas-primary',
+          name: 'nas-primary',
+          displayName: 'nas-primary',
+          type: 'agent',
+          platformId: 'nas-primary',
+          platformType: 'truenas',
+          status: 'online',
+          truenas: { hostname: 'nas-primary' },
+        },
+      ],
+    };
+
+    render(() => <ThresholdsTable {...(tnProps as any)} />);
+    expect(screen.getByTestId('section-Systems')).toBeInTheDocument();
+    expect(screen.getByTestId('section-Systems')).toHaveAttribute('data-resource-count', '0');
+    const tnEmptyBanner = screen.getByTestId('thresholds-filter-empty-state');
+    expect(tnEmptyBanner).toHaveTextContent('No TrueNAS alert targets match the current filters.');
+    fireEvent.click(within(tnEmptyBanner).getByRole('button', { name: 'Reset filters' }));
+    expect(screen.queryByTestId('thresholds-filter-empty-state')).not.toBeInTheDocument();
+    expect(screen.getByTestId('section-Systems')).toHaveAttribute('data-resource-count', '1');
+  });
+
+  it('uses filter empty messages instead of unconfigured copy on filtered PBS, PMG, and guest sections', () => {
+    setPathname('/alerts/thresholds/proxmox');
+    setSearch('?q=zzznomatch');
+    const proxmoxProps = {
+      ...baseProps(),
+      allGuests: () => [
+        {
+          id: 'pve-main:pve-core:101',
+          name: 'app-vm-01',
+          type: 'vm',
+          platformId: 'pve-main',
+          platformType: 'proxmox-pve',
+          status: 'running',
+          proxmox: { vmid: 101, node: 'pve-core', instance: 'pve-main' },
+        },
+      ],
+      pbsInstances: [{ id: 'pbs-vault', name: 'pbs-vault', host: '10.0.0.50', status: 'online' }],
+      pmgInstances: [{ id: 'pmg-mx1', name: 'pmg-mx1', host: '10.0.0.51', status: 'online' }],
+    };
+
+    render(() => <ThresholdsTable {...(proxmoxProps as any)} />);
+
+    const pbsSection = screen.getByTestId('section-PBS Servers');
+    expect(pbsSection).toHaveAttribute(
+      'data-empty-message',
+      'No PBS servers match the current filters.',
+    );
+    expect(pbsSection).toHaveAttribute('data-has-clear-filters', 'true');
+
+    const pmgSection = screen.getByTestId('section-Mail Gateway Thresholds');
+    expect(pmgSection).toHaveAttribute(
+      'data-empty-message',
+      'No mail gateways match the current filters.',
+    );
+    expect(pmgSection).toHaveAttribute('data-has-clear-filters', 'true');
+
+    const guestsSection = screen.getByTestId('section-VMs & Containers');
+    expect(guestsSection).toHaveAttribute('data-resource-count', '0');
+    expect(guestsSection).toHaveAttribute(
+      'data-empty-message',
+      'No VMs or containers match the current filters.',
+    );
+
+    expect(screen.getByTestId('thresholds-filter-empty-state')).toHaveTextContent(
+      'No Proxmox alert targets match the current filters.',
+    );
+  });
+});
+
+describe('AlertResourceMetricEditor range entry', () => {
+  afterEach(() => cleanup());
+
+  it('never saves a typed prefix when the threshold typed is out of range', () => {
+    const [memory, setMemory] = createSignal<number | undefined>(80);
+    const [temperature, setTemperature] = createSignal<number | undefined>(80);
+    const onMemory = vi.fn((value: number | undefined) => setMemory(value));
+    render(() => (
+      <div>
+        <AlertResourceMetricEditor
+          metric="memory"
+          column="Memory %"
+          scope="override"
+          layout="table"
+          value={memory()}
+          inheritedDefault={85}
+          resourceName="c9800"
+          onChange={onMemory}
+        />
+        <AlertResourceMetricEditor
+          metric="temperature"
+          column="Temp °C"
+          scope="default"
+          layout="card"
+          value={temperature()}
+          onChange={setTemperature}
+        />
+      </div>
+    ));
+
+    // Typing 150 into a 1-100 field passes through 1 and 15. The 15 must not
+    // be what is saved while the field reads 150; the field shows the cap.
+    const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
+    for (const typed of ['1', '15', '150']) {
+      memoryInput.value = typed;
+      fireEvent.input(memoryInput);
+    }
+    expect(memory()).toBe(100);
+    expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
+
+    // Already at the cap, a longer entry still reads as the cap.
+    memoryInput.value = '1000';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.value).toBe('100');
+
+    // Below the minimum nothing is saved; the field is invalid until it
+    // loses focus, then shows the threshold it keeps.
+    memoryInput.value = '0';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.blur(memoryInput);
+    expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
+
+    // A global default gets the same treatment: 200 °C never saves 20.
+    const temperatureInput = screen.getByLabelText('Temp °C default') as HTMLInputElement;
+    for (const typed of ['2', '20', '200']) {
+      temperatureInput.value = typed;
+      fireEvent.input(temperatureInput);
+    }
+    expect(temperature()).toBe(150);
+    expect(temperatureInput.value).toBe('150');
   });
 });

@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -353,6 +354,7 @@ func TestApplyDockerReportOrderPersistenceFailureDoesNotMutateState(t *testing.T
 }
 
 func TestNewMonitorFailsClosedOnUnreadableDockerReportOrderJournal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "docker_report_order.json"), []byte("{invalid"), 0o600); err != nil {
 		t.Fatalf("write invalid report-order journal: %v", err)
@@ -976,6 +978,7 @@ func TestApplyDockerReportMovesStableMetadataOnRenameWithoutLeakingToReusedName(
 }
 
 func TestDockerContainerStableMetadataMovesFailClosedOnAmbiguousNames(t *testing.T) {
+	t.Parallel()
 	moves := dockerContainerStableMetadataMoves(
 		"docker-host",
 		[]models.DockerContainer{
@@ -1347,6 +1350,85 @@ func TestApplyDockerMetadataToUnifiedResourcesStableGuestMetadataBlocksLegacyFal
 	got := monitor.applyPersistedMetadataToUnifiedResources(resources)
 	if got[0].CustomURL != "" {
 		t.Fatalf("CustomURL = %q, want stable empty guest metadata to block legacy fallback", got[0].CustomURL)
+	}
+}
+
+// The keys are spelled out rather than built with the helpers under test, so a
+// change to any key's format, or to the order the stores are consulted in,
+// fails here: each step removes the record that won and expects the next one.
+func TestApplyDockerMetadataToUnifiedResourcesConsultsEveryKeyInPrecedenceOrder(t *testing.T) {
+	monitor := newTestMonitor(t)
+	legacyResourceID := unifiedresources.SourceSpecificID(
+		unifiedresources.ResourceTypeAppContainer,
+		unifiedresources.SourceDocker,
+		"docker-host-1/container/container-new",
+	)
+	type record struct {
+		docker bool
+		key    string
+	}
+	order := []record{
+		{key: "app-container:docker-host-1:name:app"},
+		{key: "resource:app-container:app"},
+		{key: legacyResourceID},
+		{key: "app-container:docker-host-1:container-new"},
+		{docker: true, key: "docker-host-1:container:container-new"},
+		{docker: true, key: "docker-host-1:container-name:app"},
+	}
+	for i, rec := range order {
+		url := fmt.Sprintf("https://step-%d.internal", i)
+		var err error
+		if rec.docker {
+			err = monitor.dockerMetadataStore.Set(rec.key, &config.DockerMetadata{CustomURL: url})
+		} else {
+			err = monitor.guestMetadataStore.Set(rec.key, &config.GuestMetadata{CustomURL: url})
+		}
+		if err != nil {
+			t.Fatalf("seed %q: %v", rec.key, err)
+		}
+	}
+	// An empty key is never a candidate, so a record stored under one must
+	// not decorate a container whose IDs are blank.
+	if err := monitor.guestMetadataStore.Set("", &config.GuestMetadata{CustomURL: "https://empty-key.internal"}); err != nil {
+		t.Fatalf("seed empty guest key: %v", err)
+	}
+
+	resource := unifiedresources.Resource{
+		ID:   " resource:app-container:app ",
+		Type: unifiedresources.ResourceTypeAppContainer,
+		Name: "/app",
+		Docker: &unifiedresources.DockerData{
+			HostSourceID: " docker-host-1 ",
+			ContainerID:  " container-new ",
+		},
+	}
+	for i, rec := range order {
+		got := monitor.applyPersistedMetadataToUnifiedResources([]unifiedresources.Resource{resource})
+		if want := fmt.Sprintf("https://step-%d.internal", i); got[0].CustomURL != want {
+			t.Fatalf("step %d (%q): CustomURL = %q, want %q", i, rec.key, got[0].CustomURL, want)
+		}
+		var err error
+		if rec.docker {
+			err = monitor.dockerMetadataStore.Delete(rec.key)
+		} else {
+			err = monitor.guestMetadataStore.Delete(rec.key)
+		}
+		if err != nil {
+			t.Fatalf("delete %q: %v", rec.key, err)
+		}
+	}
+	got := monitor.applyPersistedMetadataToUnifiedResources([]unifiedresources.Resource{resource})
+	if got[0].CustomURL != "" {
+		t.Fatalf("CustomURL = %q after every record was removed, want none", got[0].CustomURL)
+	}
+
+	blank := unifiedresources.Resource{
+		Type:   unifiedresources.ResourceTypeAppContainer,
+		Docker: &unifiedresources.DockerData{HostSourceID: "docker-host-1"},
+	}
+	got = monitor.applyPersistedMetadataToUnifiedResources([]unifiedresources.Resource{blank})
+	if got[0].CustomURL != "" {
+		t.Fatalf("CustomURL = %q for a container with blank IDs, want the empty-key record ignored", got[0].CustomURL)
 	}
 }
 
@@ -2384,6 +2466,7 @@ func (c *blockingDockerChecker) callCount() int {
 // fresh request IDs, so a slow host self-amplified until it ran out of
 // resources.
 func TestCheckContainersForDocker_InFlightProbeNotReissued(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &blockingDockerChecker{
@@ -2443,6 +2526,7 @@ func TestCheckContainersForDocker_InFlightProbeNotReissued(t *testing.T) {
 // while the agent kept executing it. An abandoned dispatch must also not
 // count as a probe failure against the guest.
 func TestCheckContainersForDocker_ExpiredContextDoesNotDispatch(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	checkedAt := time.Now().Add(-time.Hour)
 	state.UpdateContainers([]models.Container{
@@ -2478,6 +2562,7 @@ func TestCheckContainersForDocker_ExpiredContextDoesNotDispatch(t *testing.T) {
 // while the in-flight window holds, and it must not feed the failure backoff
 // or the node circuit breaker — abandonment says nothing about the guest.
 func TestCheckContainersForDocker_AbandonedProbeHoldsClaimWithoutFailure(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -2528,6 +2613,7 @@ func TestCheckContainersForDocker_AbandonedProbeHoldsClaimWithoutFailure(t *test
 // guest that has no per-guest failure history. Other nodes are unaffected,
 // and a success on the node closes the breaker.
 func TestCheckContainersForDocker_NodeCircuitBreaker(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -2620,6 +2706,7 @@ func (c *blockingInventoryCollector) callCount() int {
 // as the socket probe: no dispatch under a dead context, and no re-dispatch
 // while a previous inventory command for the guest is still executing.
 func TestCollectProxmoxGuestDockerInventory_InFlightAndExpiredContext(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	collector := &blockingInventoryCollector{

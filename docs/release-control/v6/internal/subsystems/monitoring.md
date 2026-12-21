@@ -127,6 +127,49 @@ authentication without publishing a client or altering prior state.
 `TestPMGStartupRecoveryKeepsTrustAndFirstPollBoundary`, and
 `TestPMGStartupCancellationHonoursContext` verify these boundaries.
 
+### Unfinished periodic connection-alert checks remain visible
+
+`pulse_monitor_connection_alert_check_age_seconds` measures the oldest
+active periodic connection-alert pass from its entry through its return,
+including snapshot lookup and alert application. A pending tick is not an
+accepted check, and cancellation does not hide a pass that still owns alert
+work. The collector reads only its own progress tracker; it does not acquire
+monitor or alert-store locks. The gauge is process-wide and unlabelled; zero
+does not establish that any connection or threshold rule was evaluated.
+Pair it with `pulse_monitor_connection_alert_observations_total` to tell
+whether an enabled platform connection's observed state made it through the
+periodic alert check. The counter increases after the check returns, not when
+a tick wakes the worker or the lister reads rows. Pending, paused, disabled
+connections, blank IDs, and unsupported types do not count. The only
+`instance_type` labels are `pve`, `pbs`, `pmg`, `vmware`, and `truenas`;
+there are no connection or workspace labels. A returned check can suppress
+an alert under policy. Neither metric proves a threshold rule ran, that a
+given connection recovered, or that a notification was delivered. Check
+cadence, ordering, and alert policy are unchanged.
+`TestMonitorConnectionAlertChecksKeepObservationOrder` and
+`TestMonitorConnectionAlertChecksDrainWithoutStartingPendingWork` exercise
+scrapes during a blocked pass, independent provider progress, actual returned
+observations by provider, skipped rows, and cleanup.
+
+### Unfinished notification delivery-health checks remain visible
+
+`pulse_monitor_notification_delivery_health_check_age_seconds` measures the
+oldest unfinished evaluation from entry, including waiting to read monitor
+state before deciding whether it is due, waiting for the serialized projection,
+reading the queue and applying the alert. Both periodic evaluations and
+explicit queue-health reconciliations use the same tracker. A pending tick
+or queue message send is not an evaluation. An evaluation that skips the
+queue read stops being measured as soon as it returns. The gauge is
+process-wide and unlabelled, and its collector does not wait on the monitor
+or projection lock, notification queue or alert store. Zero does not prove
+recent evaluation or successful delivery. Alert behavior and cadence are unchanged.
+`TestNotificationDeliveryHealthCheckAgeAcrossMonitors` verifies
+visibility before lock admission and through overlapping checks;
+`TestNotificationDeliveryHealthCheckAgeClearsOnThrottle` verifies cleanup
+when an evaluation returns without reading the queue;
+`TestMonitorPollsWhileDeliveryHealthWaits` covers the periodic path during
+live PVE collection and monitor shutdown.
+
 ### Poll staleness grows even when results stop
 
 The existing connection and node `pulse_monitor_*poll_staleness_seconds`
@@ -141,13 +184,70 @@ absent before a successful completion, and a future success timestamp yields
 age zero until time catches up. Metric names, labels, result counters,
 scheduler decisions and access are unchanged. This is
 not proof that a connection is down, nor do the metrics remove historical
-series for paused or removed connections. The collector copies only the
-existing timestamps and first-failure markers and releases the metrics lock
-before emitting series. It does not take a provider or monitor lock.
+series for paused or removed connections. The collector reads the last
+recorded timestamp or first-failure marker for each key without waiting on
+the result writer lock. It copies observations before emitting and does not
+take a provider or monitor lock. Separate sources can record results at
+different points during a scrape; the age and timestamp for one series
+always use the same recorded value. No series is dropped because a writer
+is holding the result lock.
 `TestPollStalenessGaugesAgeWithoutNewResults` checks the exported connection
 and node gauges against quiet, failure and recovery scrapes.
 `TestPollFreshnessScrapeKeepsLatestCompletion` checks both freshness views
 and result counters through out-of-order observation and subsequent recovery.
+`TestPollFreshnessScrapeSurvivesBusyResultStore` exercises the HTTP exporter
+during brief and sustained result-lock holds, checks the independent poll
+counters and dispatch clock, and distinguishes a growing overdue age, a
+recorded first failure, a missing result and a newly recorded success.
+
+TrueNAS records successful scheduled results in Prometheus only after the
+matching provider's inventory batch reaches the cache. While a sibling read,
+recovery ingestion or cache publication is still pending, an unpublished read
+does not advance the success counter or freshness. If the provider was replaced
+before publication, the old read is not counted even if the replacement has
+inventory. The accepted result retains its original read completion time and
+read duration; publication does not make an old sample younger. Failure
+recording, connection status and inventory publication are unchanged.
+`TestTrueNASPollMetricsWaitForInventoryPublication` holds a sibling read,
+scrapes before and after publication, and verifies provider replacement.
+
+### Returned poll deadlines and cancellations are distinct on scrapes
+
+The existing connection and node poll error counters classify an error chain
+containing `context.DeadlineExceeded` as `timeout`, or otherwise a chain
+containing `context.Canceled` as `canceled`, ahead of the outer monitoring
+error type. This uses error identity, not error text. No result is fabricated
+for unfinished work, and poll result counts, freshness, breaker/backoff and
+alerting policy are unchanged. `TestPBSPollContextErrorsOnPrometheusScrape`
+exercises the real PBS poll recorder and handler; ordinary connection failures
+remain separate. `TestNodePollContextErrorsPreserveCause` checks wrapped and
+joined errors in node counters.
+
+### PBS poll reachability is not complete collection
+
+On the existing Prometheus listener, an otherwise successful PBS poll that
+records a node metrics read error, failed datastore list or status read,
+failed namespace read, or failed enabled job-health read counts once as
+`pulse_monitor_poll_total{instance_type="pbs",result="partial"}`. It
+still refreshes connection freshness and keeps the normal scheduler cadence,
+closed breaker and zero consecutive failures. Scheduler Health also records
+an outstanding `partial` error; it names each failed reading once without
+copying provider messages. Connections shows that reachable poll as degraded,
+not unauthorized or offline. Persistent degradation can follow the existing
+connection warning policy; the legacy PBS offline check still treats the
+connection as online. The next clean poll clears the outstanding read error.
+Backup scan admission is unchanged. A valid fallback connection or empty
+datastore list does not imply a read failure. The optional node-name
+and datastore deduplication lookups, permission-soft node metrics, namespace
+compatibility fallback and intentional job history cap do not contribute to
+this counter. A whole-poll error takes precedence. This counter does not
+measure the separate background snapshot scan or whether a backup job passed.
+`TestPBSPollMetricsDistinguishPartialCollection` uses the real PBS poll and
+Prometheus handler, Scheduler Health and connection poll evidence to verify
+failure, partial contact and recovery, including one count when multiple reads
+fail and successful empty/compatibility and reported job failure cases.
+`TestPBSOptionalReadFailureKeepsNormalSchedule` proves repetition does not
+back off or dead-letter the poll.
 
 ### Overdue claimed polls are visible while the work is still pending
 
@@ -173,6 +273,14 @@ cancellation during real loopback password and token requests, and
 `TestPVEClusterDiscoveryRetryStopsAtPollDeadline` and
 `TestPVEClusterDiscoveryKeepsRetryAndAttemptBudgets` check the timer boundaries.
 
+Optional legacy SSH temperature collection uses the remaining Proxmox poll
+budget, capped at ten seconds. An expired poll does not start SSH collection,
+and cancellation reaches an SSH attempt already in progress. Agent readings
+and the carry-forward policy (including the original reading timestamp) are
+unchanged. `TestPVEOptionalTemperatureUsesPollBudget` checks the admitted
+SSH context, skipped and in-flight canceled attempts, and live and carried
+readings.
+
 Removing a due poll from the heap claims its provider type and connection
 within that monitor. Only one worker can own that key, including while waiting
 for a process slot. Periodic replanning cannot queue another attempt for a
@@ -187,10 +295,25 @@ replacement or cancels the successor on removal, without starting an
 overlapping read. Other keys, including the same name on another provider,
 remain independently eligible.
 
+Cancellation before a claimed poll reaches provider admission returns the
+original eligible slot to its queue. Periodic, explicit, and backoff intent
+are preserved unless a concurrent edit or removal supersedes the claim.
+Cancellation after admission does not replay the read.
+`TestCanceledUnstartedPollRetainsQueueIntent` checks both waiting for a
+process slot and cancellation before provider setup, including replacement,
+removal, and collection by a live worker.
+`TestSchedulerQueueScrapeWhileWorkerWaits` and
+`TestSchedulerQueuedPollOverdueFollowsActiveQueues` verify that returned work
+in a stopped queue stays out of the process-wide live gauges.
+
 Refreshing the saved availability catalog reconciles its local queue entries,
 including checks deleted before their first observation. A returning worker
 does not reschedule a retired check, and a planner that read the old catalog
-cannot queue it again after refresh. Other providers' work is independent.
+cannot queue it again after refresh. Reconciliation looks up only queued and
+claimed Availability checks, not every provider's entries under the shared
+queue lock. The normal heap updates and same-name provider separation remain
+unchanged. `TestTaskQueueAvailabilityRefreshKeepsClaimAndProviderBoundaries`
+covers claimed replacements, deletion, stale plans and queued or running peers.
 An unreadable catalog leaves the last local schedule intact; it is not an
 empty roster. `TestDeleteAvailabilityTargetRetiresScheduledPoll` checks the
 saved API delete and Scheduler Health read. `TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors`
@@ -335,8 +458,10 @@ an independent peer can still wake the other worker.
 
 The existing total depth, depth by provider type, and number due now or within
 12 seconds are read from active scheduler queues during a scrape. Planning and
-worker completion no longer scan the queue to write these gauges. A queue
-counts once while it has any live worker registration. A cancelled scheduler
+worker completion no longer scan the queue to write these gauges. The
+tenant runtime (or integration harness) registers its queue independently
+of the workers. The queue counts once while the scheduler owns it, even
+when no worker remains to take a claim. A cancelled scheduler
 stops contributing its queued backlog even when a worker has not returned.
 Its claimed work remains visible separately until it actually returns.
 A known provider type with no queued work reads zero. Claimed polls
@@ -364,12 +489,30 @@ with no live queue), the series is zero, not a health verdict.
 with growing age, maximum across two live queues, the claim and retry
 boundary, and teardown without a new poll result.
 
+`pulse_scheduler_due_poll_dispatch_idle_seconds` exports the longest
+watchdog dispatch age across running schedulers, before the stall budget is
+applied. The clock starts with due backlog, not the oldest scheduled
+timestamp, and advances from the latest dequeue or claim return while work
+remains due. A scheduler with no due work or that has stopped does not
+contribute. Immediately eligible work without a timestamp can contribute.
+The gauge adds one unlabelled series and reads the same dispatch bookkeeping
+as the watchdog, without a new queue scan. It does not change watchdog
+decisions or prove provider results.
+`TestSchedulerDispatchIdleScrapeSeparatesBacklogFromNoProgress` covers future
+and backdated work, dequeue and return, an independent scheduler, shutdown
+and an untimestamped task on the real Prometheus handler.
+`TestSchedulerQueueScrapeSurvivesWorkerExit` also checks that the dispatch
+age grows after the last worker exits.
+
 `TestSchedulerQueueScrapeWhileWorkerWaits` reads the existing Prometheus
 handler without any completed scheduled poll: a PBS poll enters the exact
 12-second window and then becomes overdue while another claim holds the only
 dispatcher. `TestSchedulerQueueScrapeCountsEachActiveQueueOnce` checks two
-schedulers, partial and final worker teardown, and per-type zeroes. These
-gauges do not measure provider success, applied reports or alert evaluation.
+schedulers, overlapping registrations, runtime teardown, and per-type zeroes.
+`TestSchedulerQueueScrapeSurvivesWorkerExit` checks that an overdue queue
+with zero claims keeps aging after its last worker exits, and that
+cancelling the scheduler removes the queued work from the scrape.
+These gauges do not measure provider success, applied reports or alert evaluation.
 `TestSchedulerQueueScrapeRetiresCanceledSchedulerWithBlockedWorker` checks
 that cancellation retires the stopped scheduler's queued depth and age
 without clearing the overdue claim or hiding a live peer.
@@ -387,6 +530,34 @@ zero does not establish poll freshness, agent progress or alert evaluation.
 The watchdog's canonical loop heartbeat and the queue and claim gauges are
 unchanged.
 
+The periodic Availability roster read has one independent slot per monitor
+queue. Reading its saved catalog does not occupy either ordinary cycle slot.
+A tick that finds that read still in flight skips the Availability plan without
+starting a waiter; already queued checks keep their schedules. The active read
+still contributes to planning age, even while Proxmox cycles and their stats
+advance. Both plans use the live queue depth, and adaptive target positions
+are counted within the ordinary plan, not offset by fixed Availability rows.
+The saved cadence and refresh revision fence still apply: a late read cannot
+re-queue a check superseded by an edit. No parallel Availability probe or
+provider execution slot is added.
+Local Availability planning, dispatch and breaker membership queries read the
+saved catalog without triggering a storage migration. A held catalog read must
+not exclusively lock out saved PVE/PBS configuration readers. Writes can still
+serialize reads, and this does not move breaker cleanup off the monitor tick.
+`TestSavedAvailabilityRosterCannotStarveNewProxmoxPolls` holds a real saved
+catalog read and checks PVE and PBS scheduler progress in fixed and adaptive
+modes, including a provider target that becomes ready after the hold.
+`TestLocalAvailabilityPollReadsAllowSavedNodeRead` checks that a saved PVE/PBS
+read returns while the catalog is held on each of the three read paths.
+`TestCanceledAvailabilityPlanDropsLateRoster` checks that a canceled detached
+read cannot fill the queue or adaptive cache and that the slot can be used
+again once the read returns.
+`TestAvailabilityPlanningAgeWhilePanicRecoveryHoldsSlot` verifies that a
+blocked synchronous panic diagnostic still counts toward planning age while
+it holds the independent Availability slot. Ordinary cycles can continue,
+and the marker clears when recovery returns so the next Availability plan
+can enter the slot.
+
 `TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld` keeps both planning
 slots occupied before enqueue, verifies that the gauge ages even with an
 empty queue, and checks that a newer successful plan does not clear the
@@ -401,11 +572,20 @@ are unchanged. `TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging`
 checks queue admission and slot release, and that excess ticks return
 without queuing work while both planners are held.
 
-A periodic poll cycle uses its monitor's cancellation context. Once it
-observes cancellation, it abandons the roster without starting another provider
-read or an instance cadence lookup. If an admitted read returns after
-cancellation, the partial inventory reaches neither the adaptive cache nor the
-queue, and the abandoned cycle does not record statistics or reconcile alerts.
+If an ordinary cycle panics, it retains its cycle slot and both progress
+markers until the synchronous recovery diagnostic returns. Further ticks
+cannot accumulate behind a blocked diagnostic once both slots are occupied.
+The watchdog's normal dual-cycle budget applies; one stalled slot is not
+enough for a failure signal. `TestPollCyclePanicRecoveryRemainsVisibleAndBounded`
+checks Prometheus phase counts and real watchdog signals with one and two
+blocked recovery writes, skipped ticks at capacity, and return to service.
+
+A periodic poll cycle and its independent Availability plan use the monitor's
+cancellation context. Once either observes cancellation, it abandons its roster
+without starting another provider read or an instance cadence lookup. If an
+admitted read returns after cancellation, that partial inventory reaches neither
+the adaptive cache nor the queue, and an abandoned ordinary cycle does not
+record statistics or reconcile alerts.
 A cycle also checks cancellation before each enqueue and before starting its
 post-plan updates. These are admission checks, not a promise to interrupt a
 callback or update already in progress.
@@ -438,6 +618,34 @@ cycle slots and scrapes through the Prometheus handler. Age grows with no
 unfinished planner, survives cancellation while the slots are still held and
 returns to zero when they unwind. An excess tick cannot consume a third slot.
 
+The process-wide `pulse_scheduler_poll_phase_active` and
+`pulse_scheduler_poll_phase_age_seconds` gauges publish the active count and
+oldest elapsed time for `planning`, `post_plan` and the separate
+`availability_planning` phase. An admitted ordinary cycle moves between its two
+phases atomically for scrapes; a skipped tick records no work. A detached
+Availability plan counts only in its own phase. Canceled, still-running work
+keeps its phase until return or unwind. The existing unlabeled planning gauge
+remains the maximum of ordinary and Availability planning, and the post-plan
+gauge keeps its original meaning. Phase samples use the existing bookkeeping
+lock with no monitor, queue or provider lock, identify no tenant or target
+and do not change watchdog or poll decisions.
+`TestSchedulerScrapeSeparatesOrdinaryCycleSlotsFromAvailabilityPlanning`
+checks the real exporter with both ordinary slots held in different phases and
+an older detached Availability read, covering an excess tick, cancellation,
+and each phase clearing without hiding the still-busy phase.
+
+`pulse_scheduler_availability_roster_reads_total` counts the built-in
+Availability planner's returned catalog reads once by fixed `result`:
+`error` for a failed load, `empty` for a successful load with no enabled
+local targets, and `targets` otherwise. It aggregates across monitors
+without labels for workspaces, checks, or errors. Skipped planning ticks,
+cleanup reads, and worker lookups are not counted. This is evidence about
+the read, not proof of queue admission, check success, or recovery. It does
+not change how failed loads, configured check assignments, or retired
+plans are handled. `TestSchedulerScrapeDistinguishesAvailabilityRosterFailureFromEmpty`
+exercises the built-in detached planner, real persistence with a failed
+read, and the Prometheus handler through failure, empty roster and recovery.
+
 Periodic cycles still prune alerts for removed Docker hosts and publish
 acknowledgements and recent resolutions. They do not log a Debug line on
 every unchanged acknowledgement or nonempty recent-resolution snapshot.
@@ -446,6 +654,38 @@ still logs the cleanup. `TestPeriodicPollProjectsAlertsWithoutSnapshotDebugWrite
 holds each redundant line's sink and checks that cycle slots, provider reads,
 and alert snapshots still advance. `TestPeriodicPollKeepsDockerPruneEvidence`
 checks the prune, the retained resolution, and the explicit-sync diagnostics.
+
+### Prometheus separates background PBS history scan occupancy from foreground polling
+
+`pulse_monitor_pbs_backup_scan_active` counts admitted background PBS backup
+history scans that have not released their ownership;
+`pulse_monitor_pbs_backup_scan_age_seconds` measures the oldest such scan from
+admission. Both start at zero and aggregate across the process without
+connection, datastore, namespace or workspace labels. A rejected admission or
+foreground-only poll does not create a scan marker. Runtime cancellation or
+client replacement can fence off old results without ending the worker: the
+old marker remains until its own cleanup and cannot clear a replacement.
+The scrape reads progress bookkeeping without taking monitor, provider or
+publication locks. These are occupancy signals, not evidence of successful
+inventory, and do not change watchdog, scheduling, or publication decisions.
+`TestPBSBackupScanProgressOnPrometheusScrape` drives foreground PBS polls with
+the history read held, then verifies age growth, overlap after replacement,
+and the old and new workers clearing independently via the real exporter.
+
+### Prometheus exposes agent report application that has not returned
+
+`pulse_monitor_agent_report_apply_age_seconds` measures the oldest active
+Host, Docker/Podman or Kubernetes report apply across the server process.
+It starts at the existing apply tracker boundary, before applying the report,
+and clears that apply on success, rejection or unwind. Finishing another
+report cannot hide an older active apply. The scrape reads timing bookkeeping
+only and does not take a monitor, agent lifecycle or provider lock. No tenant
+or agent labels are added. A zero indicates no measured apply time, not
+fresh readings or recovery; receipt, registration, and alert evaluation are
+separate. The signal does not change the external watchdog's decision rule.
+`TestAgentReportApplyAgeOnPrometheusScrape` checks the real Prometheus
+handler, age growth despite a held lifecycle lock, overlap across monitors,
+fallback to the remaining apply and clearing on return.
 
 ### Notification delivery health does not hold the monitoring tick
 
@@ -726,8 +966,9 @@ unreadable job reports none, and a failed read lists no jobs. The carried
 failure clears on an observed success or warning, or when a complete read
 drops or disables the job. Jobs are keyed by family plus id, since PBS ids are
 unique only within a family. Only a failed job-list read (the `<family>:partial`
-entry) makes a family unreadable; task-history trouble does not keep a
-removed job's failure. Recovery is judged from the run's own status, so a
+entry) makes configured jobs in a family unreadable; task-history trouble
+does not keep a removed configured job's failure. Failures observed only in
+task history have their own read boundary below. Recovery is judged from the run's own status, so a
 successful run first seen after its next schedule passed still clears the
 carry. A poll that fails before reading jobs keeps the instance's last job
 results in state, so the carry survives a PBS outage. Carried failures also
@@ -764,8 +1005,7 @@ datastore incident keep the original run time, including after a Pulse restart.
 An unread poll does not refresh the in-memory observation time or mint one for
 a reopened retained record. A valid empty list still reconciles removal and a
 measured successful run still clears the failed posture. Existing endpoint
-selection, HTTP error classification, task-history and garbage-collection
-reads are unchanged.
+selection, HTTP error classification and garbage-collection reads are unchanged.
 
 `TestClient_GetJobHealthEvidence_RequiresIdentifiableJobInventory` covers the
 admin and fallback paths, explicit identity and independent-job controls.
@@ -775,6 +1015,25 @@ and genuine empty lists.
 poll into saved failure records, canonical datastore incidents and active
 alerts, with unread, restart, successful-run and removal phases. The same canonical
 resource frames are the input for desktop and narrow Backup Servers proof.
+
+### Explicit PBS task-history reads preserve observed job failures
+
+Each page from `/nodes/localhost/tasks` must pass the whole-response PBS
+inventory check and identify every returned run by UPID. An unread page is
+reported as partial history for its query, not an empty page, and supplies
+no new outcomes for that query. An unread history query can retain the last
+failed run observed only in history for its family (and datastore where
+the query is scoped), including across a monitor restart. It cannot retain
+a removed configured job by itself. When multiple completed history runs
+of the same job are present, a later success or warning prevents an older
+failure from being carried or persisted. An authoritative empty history
+can still retire an observed-only failure. Endpoint fallback and the
+existing history lookback and page caps are unchanged.
+
+`TestPBSUnreadTaskHistoryDoesNotClearObservedFailure` checks the real PBS
+poll, sibling verify results, persisted records and canonical datastore
+incidents from failed through unread, restart, recovery and empty reads.
+The PBS client tests also exercise full-body admission and run identity.
 
 ### PBS job run status comes from the admin endpoints (2 November 2026)
 
@@ -825,6 +1084,20 @@ The Docker/registry package suites remain controls. Synthetic transport and
 browser fixtures establish the source path, not original installed recovery,
 notification receipt, a release, or resolution of every #2048 symptom.
 
+
+### Docker update lookups are budgeted per collection cycle (13 December 2026)
+
+Registry update lookups in one Docker agent collection cycle share a 2-minute
+start budget with a 60-second cap per lookup. Lookups past the budget leave the
+container's update status unknown for that report, which keeps pending and
+active update incidents as for other unknown statuses. They run on the next
+cycle. Cache generations, backoff TTLs and digest comparison above are
+unchanged; a capped lookup is cached as a registry error under the existing
+15-minute backoff. A cycle that runs out of time mid-inventory no longer
+reports the containers, networks or volumes it reached as the full inventory.
+The agent fails that cycle and ingestion keeps the previous snapshot.
+`registry_check_budget_test.go` pins the deferral, convergence and
+incomplete-cycle paths.
 
 ### Accepted storage listings survive a later child-budget timeout
 
@@ -978,6 +1251,15 @@ short-interval scheduling cannot stack scans while an earlier client has not
 returned, even after cancellation. Completion, not launch, starts the next
 ordinary interval. The owner captures the runtime before dispatch and copies
 node origins/statuses; a later core cycle cannot mutate its read inputs.
+
+Shortening the live backup polling interval or re-enabling backup polling
+clears the PVE and PBS cadence timestamps without releasing active owners.
+Completion advances the ordinary interval only while the admission timestamp
+still exists. An older scan therefore cannot undo the save: the first
+ordinary eligible provider poll after that scan finishes may start one catch-up
+scan. A longer interval does not request a catch-up.
+`TestBackupPollCompletionRespectsSavedCadence` covers both providers with an
+active scan during the save, a tick before it finishes, and ticks afterwards.
 
 Client replacement (including fallback), runtime replacement and connection
 retirement cancel/invalidate that owner. Each local acceptance boundary checks
@@ -1493,6 +1775,35 @@ flat and nested usage/total shapes retain their existing precedence.
 through system merge, provider and canonical resource JSON, including idle,
 nonzero, unavailable and recovery. The fixture is not installed-appliance or
 reporter recovery evidence. REST/CORE collection and CPU history are unchanged.
+
+### TrueNAS SCALE 27 CPU count, disk and thermal telemetry — issue #6434
+
+Use the positive logical `system.info.cores` count for the TrueNAS resource's
+`agent.cpuCount` when present; keep the existing `physical_cores` fallback
+when the logical count is unavailable. This does not change which source
+provides CPU inventory on a resource also monitored by a Pulse agent.
+
+`reporting.realtime` may return a flat `disks` aggregate. A valid byte
+rate, including zero, is authoritative for its direction; otherwise sum
+the compatible per-device rates for that direction. Operations counts and
+busy time never become byte rates. Missing directions remain unavailable
+and the flat payload does not provide per-device rates.
+
+`reporting.get_data` rows without a step can carry an explicit `time`
+column in the legend. Require the full row, a valid timestamp and at least
+one measurement. The time column is never a measurement. Live temperatures
+from this format must be within the requested five-minute window, not in
+the future. Retain each reported sensor without backfilling missing samples
+from a mean. Timestamped History can retain older rows; existing CORE
+step-based freshness and device-frame requirements remain in place.
+
+`TestSCALE27RealtimeAggregateDiskRates` and
+`TestSCALE27TimeColumnKeepsFreshThermalsAndOlderHistory` cover the wire
+variants and freshness controls. `TestSystemInfoCPUCountPrefersLogicalCores`
+covers selection and fallback. `TestTrueNASSCALE27TelemetryDrawerRoundTrip`
+feeds the reporter's shapes through a synthetic JSON-RPC appliance into
+canonical resources (including the logical CPU count) and the stored History
+HTTP route. Polling cadence and History fetch policy are unchanged.
 
 ### Failed guest snapshot reads do not establish removal
 
@@ -2205,6 +2516,33 @@ evidence, Linux recovery and cache/source compatibility. These are synthetic
 source controls, not native QEMU-only Windows recovery, thaw, cross-process or
 restart containment, reporter resolution or release acceptance.
 
+### An uncertain meminfo read with no prior sample backs off
+
+When the optional `/proc/meminfo` read is dispatched and the guard then pauses
+the guest's agent channel (`agent-timeout`, `agent-completion-unverified`,
+`agent-response-incomplete` or `agent-redirect`), and that instance/node/VM has
+no earlier successful sample, the read is not sent again for five minutes
+(`vmAgentMemUncertainCompletionTTL`). Before this, a guest whose meminfo never
+completes, such as a non-Linux guest with no OS reply or a broken agent,
+repeated the one-minute shared pause on every eligible poll. That kept its
+filesystem and metadata reads deferred and sent a command that could meet a
+backup freeze (#2439) each time. The backoff is not a memory observation:
+independent status/balloon/linked-agent memory is selected as for any other
+failed read, and the guard's own pause and reason are unchanged for the poll
+that caused it. Admission refusals that sent nothing (busy, cooldown, locks,
+replication, local transport) and cancelled or invalidated reads do not start
+or renew it. A guest with a retained successful sample keeps that sample, its
+original timestamp and the ordinary retry after the pause, so deferral
+retention is unchanged. The five minutes are shorter than routine ten-minute
+cleanup, which therefore never shortens them.
+
+`TestGuestMeminfoUncertainCompletionBacksOffWithoutPriorSample` drives a
+synthetic unrecognised HTTP 500 through the real direct and cluster clients:
+one dispatched read, a cache answer without a command inside the backoff
+despite known non-Windows metadata, no renewal by an admission refusal after
+it, and an unchanged prior sample. These are synthetic controls, not a captured
+qemu-ga reply, native BSD guest, thaw or backup proof.
+
 `TestGuestWindowsRestartPollingContract` starts empty monitors through both real
 clients and both collectors, ages actual OS receipts for the expiry control,
 and runs two distinct fresh test processes against the same loopback endpoint.
@@ -2326,6 +2664,15 @@ the one value the connections ledger reads to present such a poll as a
 degraded, still-reachable connection (see the API contract's partial-read
 clause) rather than an outage; `TestRecordTaskOutcomeReadErrorSchedulesAsSuccess`
 pins that the recorded category is that exported value.
+
+Prometheus counts each returned PMG poll with a downstream read error once as
+`pulse_monitor_poll_total{instance_type="pmg",result="partial"}`, not
+`success`. Whole-poll errors take precedence and alone contribute to
+`pulse_monitor_poll_errors_total` for the instance. Partial results still advance
+the existing connection freshness series: a reachable gateway is not evidence
+that every reading was collected. This changes no scheduling, alert evaluation,
+or published inventory. `TestPMGPollMetricsDistinguishPartialCollection` verifies
+the exposed counters and connection freshness through a real metrics scrape.
 
 The PMG client rejects omitted/null object payloads for version, mail, queue
 and quarantine instead of materialising them as zero structs. Explicit
@@ -2475,6 +2822,11 @@ matching labels. A label without any parked entries reads zero for up to
 five minutes after its last positive scrape and is then omitted, so retired
 connection labels do not accumulate for the lifetime of the process.
 Only positive scrapes extend that window, using the time collection began.
+A scrape never waits for an active dead-letter queue's mutex. If any active
+queue cannot be read, the scrape omits the dead-letter depth family without
+updating its retained labels: other queues could share the missing labels, so
+neither partial sums nor retained zeros are trustworthy. Other collectors can
+still report. This does not change Scheduler Health, polling or retry behavior.
 A delayed Health or worker refresh cannot restore retired entries or hide a
 still-active peer. Successful polling needs no metrics scan of the dead-letter
 queue.
@@ -2490,6 +2842,10 @@ scrapes through actual tenant reload, removal and shutdown, keeping a failed
 old queue alive and reusing labels across tenants and replacements.
 `TestSchedulerDeadLettersExcludeCancelledRuntimeBeforeDetach` covers
 cancellation before the registration is removed.
+`TestSchedulerDeadLetterScrapeSurvivesBusyQueue` checks that the Prometheus
+handler answers with the dispatch-idle gauge while one dead-letter queue is
+locked, omits incomplete depths, and returns to exact shared totals and
+recovery zeros when the queue is readable.
 `TestPMGPartialRecoveryRetiresTerminalDeadLetter` exercises the partial-read
 distinction through the provider collector and the scrape.
 
@@ -3397,6 +3753,19 @@ never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
 
+### Retired md arrays on a reporting host — issue #7015
+
+Host ingestion carries the agent's `raidInventoryComplete` onto the per-report
+`models.Host` (never persisted or served) beside the vendor-filtered RAID list.
+Alert evaluation treats an array missing from that list as retired only when
+the inventory is complete: once three consecutive complete inventories omit an
+array, its RAID alerts resolve, acknowledged or not. An incomplete or legacy
+report is not recovery evidence; it keeps every RAID alert and restarts the
+count, and an array that is listed again restarts its own count. Telemetry
+expiry keeps its existing whole-host RAID clear.
+`internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
+incomplete/legacy path, partial retirement and re-raising on return.
+
 ### Single-pass live broadcast projection — issue #2199
 
 A frontend broadcast lists the continuity-aware read store once, coalesces host
@@ -3735,6 +4104,20 @@ clears obsolete failures; snapshot and connection-summary copies cannot mutate
 shared state. This is an additive diagnostic field on the existing read surface,
 not a separate resource, route, telemetry store or alert policy.
 
+When the reporting catalogue listed disk graphs but the live host `diskRead` or
+`diskWrite` total is absent, `observed.telemetry` also says why, without
+relaxing the total: `diskTotalGap` is `member_without_reading` (a failed, empty,
+null-only or stale member in an absent direction) or `readings_not_simultaneous`
+(every member read, but never at one instant). For the first reason,
+`diskTotalMissingDevices` lists at most 16 sorted catalogue device names, and
+`diskTotalMissingCount` counts every blocking member. Unscoped graphs, or
+identifiers longer than 64 characters or outside `[A-Za-z0-9._:-]`, are
+counted but never named. All three fields are omitted when both totals exist or
+no disk graph was listed, and copies deep-copy the device list.
+`TestCOREHostDiskTotalGapDiagnostic` and `TestCOREHostDiskTotalGapThroughSnapshot`
+in `internal/truenas/core_disk_total_gap_test.go` pin the reasons, bounds,
+unchanged totals, the per-graph failure journey and the sanitized JSON shape.
+
 `TestRESTReportingObservationPresence`,
 `TestRESTSnapshotRetainsSanitizedTelemetryFailure`, `TestRealtimeObservationPresence`
 and `TestSystemTelemetryFailureCategoriesAreBounded` in
@@ -3866,7 +4249,13 @@ step supplies time, not a second rate division; `overlap` is not extra traffic.
 
 Legacy REST reads `/reporting/graphs` once per live/History collection and sends
 its disk/interface identifiers (only disk identifiers for a disk-only History
-supplement), omitting identifiers on global CPU, memory,
+supplement). On CORE/FreeNAS, a GPT child (such as `ada4p1`) is not a separate
+reporting member when its parent (`ada4`) is listed in the same disk catalogue:
+empty children cannot blank the whole-disk total and populated children are
+not counted again. A listed parent remains required even if its reply is
+absent; a device without a matching parent entry is not dropped. This does
+not change SCALE or the unscoped compatibility path. Requests omit identifiers
+on global CPU, memory,
 ARC and CPU-temperature graphs. Only missing/method-unsupported catalogue
 endpoints retain the older unscoped compatibility request. All other catalogue
 failures remain failures; no authentication, TLS, rate-limit, transport, decode
@@ -3882,6 +4271,9 @@ assuming a missing member was idle. Other graphs remain independently usable.
 producer with stored CPU/network, aligned and missing disk members, a rejected
 unrelated graph and an empty disk catalogue; it also checks the scoped request
 counts and retained readings.
+`TestCOREReportingPartitionsDoNotCountAlongsideWholeDisk` exercises the live
+snapshot and disk-only History with empty and measured GPT children, a missing
+whole-disk reply, children with no listed parent, and legacy SCALE.
 
 Native CPU temperature maps into the existing canonical host temperature and
 `temperature` History key, using the same package-versus-core outlier safeguard
@@ -5525,6 +5917,26 @@ cleanup so readers cannot retain orphaned runtime or alert projections.
 
 ## Shared Boundaries
 
+In opted-in provider evaluations, host, Docker and Kubernetes monitoring
+record a local observation after a token-owned report enters live state.
+Use server receipt time even for skewed agent clocks. Repeated monitoring
+requires a new accepted report in the same workspace at least seven days
+later. A monitoring restart and a persisted inventory are insufficient.
+
+A positive VMID and ordered native endpoints establish `guestTimingRecorded`.
+A scheduled child needs a complete log and unique guest start and terminal
+markers with explicit local clock lines. Interpret them in the node's zone,
+inside its parent task (at most 48 hours). A successful duration must agree.
+A failed section needs its own failure time. Never qualify a reconstruction.
+Read a node's zone at most once per poll within a shared two-second allowance.
+If unavailable, retain only the clock pairs with the accepted cache entry.
+Retry without refetching an immutable log. Keep the original verdict.
+
+Live queue gauges are registered by the scheduler runtime, not by its
+workers. Worker exit cannot hide still-eligible queued work; cancellation
+retires that scheduler's backlog without clearing still-running claims.
+Neither lifecycle changes the labels or the definition of queued work.
+
 The existing Prometheus breaker gauges use one recorded state, failure
 count and retry deadline per connection label set. The retry gauge
 subtracts the scrape time from that deadline, clamping expired or unset
@@ -5648,6 +6060,29 @@ service-history reads plus denial/recovery without fabricated samples.
    `TestResourceStaleThresholdsForConfigFollowAdaptiveBounds` and
    `TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle` in
    `internal/monitoring/adaptive_resource_freshness_test.go`.
+   For the sequential TrueNAS and VMware platform pollers, `pulse_monitor_poll_inflight`
+   counts nonempty executing passes as `instance_type="truenas"` or
+   `instance_type="vmware"` from admission through result publication. This
+   includes TrueNAS recovery ingestion and its org-level cache rebuild. Empty
+   or pre-canceled passes do not count; cancellation does not subtract running
+   work until it returns. The labels contain no connection identities and do
+   not change watchdog, scheduling, or freshness decisions. The platform
+   cancellation tests in `platform_poller_lifecycle_truthfulness_test.go` scrape
+   while provider work is held and after return;
+   `TestVMwarePollInflightIncludesInventoryPublication` also checks after the
+   provider has returned but before its inventory is published.
+
+   `pulse_monitor_vmware_poll_results_total` separates published vSphere
+   inventories from deadline failures and other failures using the fixed
+   `result` values `published`, `timeout`, and `error`. All three start at
+   zero. This process-wide counter has no connection, organization, endpoint,
+   or error-text labels and does not assert that a connection is configured.
+   A published inventory may lack optional reads and does not prove that
+   every connection is fresh. Lifecycle cancellation and results discarded
+   after provider replacement do not count. Manual connection tests do not
+   count as scheduled polls. The scrape tests check these boundaries, including
+   no publication count while inventory is held and recovery after a timeout.
+
    Periodic out-of-scheduler platform pollers (TrueNAS, VMware) share their
    lifecycle and config-resolution scaffold through
    `internal/monitoring/platform_poller_shared.go`: `startPollerLoop` owns
@@ -6159,6 +6594,21 @@ service-history reads plus denial/recovery without fabricated samples.
 
 ## Completion Obligations
 
+Evaluate package notifications against the complete published registry
+generation under the monitor's mock-mode fence. Use existing package
+reports only. No command capability, installation approval, new probe or
+package list refresh is part of this evaluation. Guest machines never
+inherit the node's package count.
+
+When an active task queue is busy, a scrape does not wait for its heap lock.
+It omits heap-derived depth, due-soon and queued-overdue gauges for that
+scrape rather than exporting partial totals or zero. The dispatch-idle clock
+does not need the heap lock and remains available, as do separate claim and
+dead-letter evidence when those collectors can read their own inputs.
+`TestSchedulerQueueScrapeSurvivesBusyTaskQueue` holds a live queue across
+an HTTP scrape and checks omission, independent signals, and complete counts
+after the lock is released.
+
 CORE 13 live-memory supplements must prove the native DDP/TLS/authentication
 boundary and same-frame Free/ARC/total together in
 `internal/truenas/core_realtime_memory_test.go`. Partial native data must retain
@@ -6172,6 +6622,14 @@ checks started, found-server, progress, update and completion callbacks for
 named and default organizations. The custom event envelope stays unchanged.
 
 `internal/monitoring/monitor_host_agents_test.go` and `pkg/agents/host/proxmox_lxc_test.go` must prove JSON wire-report ingestion through `ApplyHostReport`, partial/complete-empty recovery, contradictory IDs, unchanged node/agent/name/TTL protection, and no invalid-list-to-healthy-empty conversion. Omitted telemetry is never zero. Source proofs are distinct from native PVE and released availability.
+
+When the TrueNAS or VMware poller has no cached active roster, an error opening
+the tenant's configuration or reading its roster is unsettled inventory, not
+an empty roster. Connection impact previews and support consumers must withhold
+counts in that case. A successful read with no enabled connections is settled.
+This does not keep an unverifiable provider or its cached records active.
+`TestPlatformInventoryReadinessDistinguishesUnreadableRoster` covers unreadable
+and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 1. Update this contract when monitoring truth ownership changes
 2. Tighten guardrails when `GetState()`-centric paths are removed
@@ -6335,6 +6793,35 @@ named and default organizations. The custom event envelope stays unchanged.
 
 
 ## Current State
+
+Admit list evidence and bounded failure reasons only from compatible, opted-in reports on an eligible server. Guest retention uses the same build policy as persistent identity. Preview eligibility does not enable kernel inventory or advisory classification.
+
+On development builds, admit a known APT inspection reason only with an explicitly enabled, supported, dated APT failure from a development agent. A failed inspection supplies no usable count and cannot resolve a package notification. A later successful report replaces the failure.
+
+On development builds a supported, successful APT report with explicit permission can supply a refresh marker no later than the check. A missing marker, failed check or inconsistent count provides no freshness evidence. A recent marker does not establish that every repository refreshed. Apply the same development, consent, check time and count validation to the optional metadata issue. Discard unknown codes and conflicting issue and timestamp pairs. Keep the simulation available as historical evidence without claiming a failed repository refresh.
+
+Accept installed kernel evidence only from a development agent reporting both local permissions on a valid APT snapshot. Keep package versions separate from the running release. Reject a partial result if the candidate set changes, a file list is missing, a query warns or a limit is reached. An inconclusive inventory leaves update counts, freshness, restart status and the action inventory hash unchanged.
+
+Agent reports distinguish an explicit APT opt-out from an older agent omitting the permission field. An observed upgrade or previous automatic report can establish the transition. Fresh installs and subsequent revocation do not count as upgrade transitions. An opt-out discards any package payload.
+
+`pulse_scheduler_claimed_poll_count` reports outstanding scheduler claims
+in the `waiting_for_slot` and `running` stages, split by `budget="within"`
+(including the exact deadline) and `budget="overdue"`. The same active
+claims and clock sample produce these counts and the existing maximum
+overdue age, with an explicit zero for each empty combination. A waiting
+claim gets a fresh running deadline on admission and cannot appear in both
+stages in one scrape. Removed or canceled running work counts until it
+returns; queued work does not count. The companion
+`pulse_scheduler_claimed_poll_count_by_type` splits the same counts into
+fixed `instance_type` buckets (`pve`, `pbs`, `pmg`, `availability`, `unknown`),
+also emitting zero for empty combinations. Its counts sum to the unchanged
+stage and budget totals. There are no identity labels, new locks, poll
+decisions or watchdog decisions. `TestSchedulerScrapeShowsClaimOccupancy`
+exercises the Prometheus handler with mixed provider claims, two dispatchers
+sharing a limited worker pool, a blocked waiter, retirement and return, and a
+future queued poll. `TestSchedulerScrapeBoundsClaimProviderLabels` exercises
+a local worker and verifies that a noncanonical type goes into `unknown`
+without exposing a connection name or introducing a label value.
 
 Mock nodes are now shaped like real ones in the two facts Pulse uses to tell
 which agent runs on which node (`internal/mock/generator.go`). Each mock node
@@ -6890,6 +7377,30 @@ the read cadence, the failure and closed-budget paths and both LXC sources.
 The mock estate plugs its guests into `vmbr0` untagged and VLANs 20, 30 and
 40, with a second device on `vmbr1`; `internal/mock/generator_test.go` checks
 the spread.
+
+### Docker image identity after a tag moves
+
+When the daemon lists the previous local image ID, collection retains the
+configured image reference from inspect for display and repository matching.
+The local image ID still identifies the image to inspect for its digests.
+`TestCollectContainerKeepsUpdateStatusWhenImageInspectFails` covers this case.
+
+### Docker VPN group reports in development
+
+The `dockerNetworkUpdate` build switch gates collection and receipt. A
+development server also requires the original development agent version.
+The provider carries a bounded, ordered snapshot of direct network users.
+Copy it on ingestion and snapshot cloning. Never reconstruct membership
+from visible rows or accept Compose ownership for this path.
+`TestDockerNetworkUpdateReport` covers mixed builds and copy isolation.
+
+### Docker client start refusals
+
+For the development network update workflow, carry only the agent's
+bounded `vpnStart` value on exited Docker clients sharing a container
+network. A generic exit is insufficient. Never forward the raw runtime
+error. Refresh guarded inactive clients because the list status can stay
+unchanged when a later start is refused.
 
 ### Docker container network mode is runtime-authored evidence (18 November 2026)
 
@@ -7885,6 +8396,12 @@ generic fixture synthesis, but that authored layer must stay graph-native and
 runtime-stable so infrastructure, workloads, storage, and recovery all present
 the same human-readable platform story instead of a lab of random names,
 legacy `mock-cluster` labels, or surface-specific mock overrides.
+Only builds eligible for Software updates author package reports on the
+linked demo agents. The first four Proxmox nodes demonstrate pending packages
+and a restart, current zero, stale lists with zero, and checks off with no
+report. Both full refreshes and supplemental metric cohorts advance the
+simulated half-hour check without turning stale lists into current evidence.
+These fixtures never invoke an agent or alter a collection setting.
 The authored Proxmox recovery story must also be evidence-backed rather than
 painted onto random backup dates. Each curated VM and system-container profile
 declares a protection story, and `applyDemoBackupScenario` replaces generic
@@ -9841,8 +10358,88 @@ watchdog. A separate worker emits one success signal per minute, while a
 proves that the polling scheduler itself is still progressing. A stale marker
 causes the worker to send the provider's `/fail` signal and raise a critical
 system alert; the worker's own timer can never count as monitoring progress.
-The marker measures the canonical loop, not completion of dequeued polls,
-agent intake, or per-provider success. Ordinary idle time and provider backoff
+Each HTTP attempt samples progress and evaluates freshness after the read,
+including after a transient transport failure or retry backoff. An expired
+sample cannot renew a healthy heartbeat, and fresh progress can recover the
+same cycle. Last ping attempt describes the most recent request, while Last
+success advances only on an accepted healthy signal. Retry budgets and
+consecutive delivery failures are still counted by cycle.
+`TestDeadManSignalUsesFreshProgressForEachAttempt` checks delayed reads, retry
+transitions in both directions, and status and checkpoint readback.
+The marker measures the canonical loop, not per-provider success. Poll
+completion is checked separately: `TaskQueue` records when each
+claim leaves the heap and when each target last returned an admitted claim,
+under a lock the watchdog read takes without the queue mutex. A claim out
+longer than the poll task timeout plus `deadManPollStallGrace` is wedged. When
+some claim is wedged and no target still in the queue has returned an admitted
+claim since the most recently wedged claim left the heap,
+`deadManMonitoringProgress` reports the last poll progress instead of the loop
+marker, so the worker sends `/fail` and raises the same stall alert. Returns
+are compared with that claim, not with a fixed window, so one hung target does
+not flap the watchdog while another target polled less often than the
+threshold sits idle between returns. A newer claim still inside its budget
+neither causes nor clears a stall, an empty queue is never stalled, a
+dispatcher handing back a claim it never admitted is not a return, and a
+removed target's earlier returns stop counting immediately. A retired claim
+still occupies its slot until it returns, but its eventual return does not
+count as progress for a replacement under the same scheduler key. A claim deferred
+before execution by a circuit breaker's retry deadline keeps its protected
+retry slot without counting as a return; a subsequent admitted poll coming
+back still counts.
+`TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
+`TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
+`TestWatchdogDoesNotCountRetiredClaimAsPollProgress` exercises removal and
+replacement with a wedged sibling through the remote signal, status and local
+stall alert. `TestWatchdogDoesNotCountBreakerDeferralAsPollProgress` exercises the worker
+deferral and retry through the external signal and local stall alert.
+The claim rule cannot see due work before a worker takes it. The watchdog also
+checks how long there has continuously been due work in the queue, even if
+workers still own claims. A wedged claim and an older return from a different
+worker do not show that anybody is taking the due work now. Undispatched work
+reports a stall only after the poll timeout plus grace has elapsed since the
+later of the due interval's start and the most recent dequeue or hand-back.
+An empty or future-only queue ends the due interval.
+Adding or retiming a head with a backdated deadline does not backdate a new
+interval or erase an ongoing one. The earliest deadline is published to the
+existing watchdog progress lock; checking it never takes the queue mutex or
+scans the heap. `TestWatchdogDetectsDuePollWithNoWorkerClaim` holds fixed-worker
+panic recovery logging after the claim unwinds, then checks that a backdated
+insertion does not clear the failure signal, status or stall alert before the
+worker returns to healthy polling. `TestPollDispatchStallBoundaries` covers
+new overdue work, reordered and retimed work, idle intervals and active claims
+inside and outside their budget. `TestWatchdogDetectsUndispatchedPollBehindWedgedClaim`
+holds an older claim beside that worker and pins the same heartbeat, failure
+signal, standing alert and recovery while the older claim remains outstanding.
+The watchdog also checks both ordinary poll cycle slots, including planning
+before claims exist and post-plan alert-state projection. If both cycles are
+still in flight after the poll timeout plus grace, the newer cycle's start
+marks when all ordinary capacity became occupied. One old cycle, a recent
+sibling, or a detached Availability plan is not enough to trigger this rule.
+The ages are local to the scheduler and independent of Prometheus and the
+queue's work lock. When one slot returns, this rule stops reporting a stall;
+the loop, claim and agent checks still apply.
+`TestWatchdogReportsBothOrdinaryPollCyclesStalled` holds both provider roster
+reads before any work reaches the queue, exercises the remote heartbeat and
+`/fail`, checks the standing alert, and verifies that planning resumes.
+Agent intake is checked the same way, because host, Docker and Kubernetes
+reports are applied on request goroutines rather than through the poll
+scheduler, and an agent-only install has an empty queue.
+`ApplyHostReportWithStatus`, `ApplyDockerReport` and `ApplyKubernetesReport`
+record each apply's start and, on an error-free return, its completion in
+`agentReportApplyProgress`, under a lock never held during the apply. An apply
+running for `agentReportApplyStallAfter` (three minutes) is wedged. An apply
+completion at or after the newest wedged start suppresses the stall only if
+that completion is less than three minutes old. This is where the rules differ:
+unlike a scheduled poll,
+report intake has no next scheduled run to wait for, so one older completion
+must not hide an apply that is still stuck. When there is an intake stall,
+`deadManMonitoringProgress` reports the earliest of the loop marker, the
+ordinary cycle, unclaimed dispatch, claimed poll and intake stall times. A rejected report is not progress, an
+apply that panics still leaves the in-flight set, and no apply in flight is
+never a stall. `TestAgentReportApplyProgressStall`,
+`TestDeadManMonitoringProgressReportsWedgedAgentReports` and
+`TestApplyHostReportTracksBlockedApplyForWatchdog` pin these boundaries.
+Ordinary idle time and provider backoff
 do not stop the loop's marker. HTTP liveness remains independent.
 The external sender never waits for the alert manager to raise, refresh, or
 clear a local watchdog alert. A single, bounded projection worker reconciles
@@ -9858,8 +10455,13 @@ the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
 
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
-through fsync, atomic replacement, and directory sync. It stores endpoint
-fingerprint and timing only, never the ping URL. On startup, a gap of at least
+through fsync, atomic replacement, and directory sync. Checkpoint writes do
+not gate external signals. One writer with a single pending wake reads the
+latest state per write; a slow volume can delay restart evidence, not a
+heartbeat or `/fail`. On shutdown the worker drains accepted checkpoints
+before closing alert projection, and the clean-stop write uses the same
+serialization lock. The file stores endpoint fingerprint and timing only,
+never the ping URL. On startup, a gap of at least
 two minutes for the same configured endpoint is reported in the first healthy
 POST and recorded through the alerts-owned system lifecycle, distinguishing a
 clean stop from an unexpected one. Stop and configuration changes cancel an
@@ -9874,6 +10476,9 @@ signals and the recovery report. It verifies the durable restart gap, local
 history and final alert state after release. Configuration tests verify that a
 saved removal cancels an active request under the same lock pressure, and
 that a superseded snapshot cannot start a request or queue a new stall.
+`TestDeadManSignalsWhileCheckpointIsBlocked` exercises startup, a stall
+and recovery while checkpoint writes cannot proceed, then reads back the
+latest healthy and clean-stop times.
 `TestDeadManStandingAlertAdmission` waits for the stall raise to leave the
 queue while holding the real alert-manager lock. Recovery and saved removal
 each prevent obsolete history, firing and delivery callbacks, and a webhook
@@ -10064,18 +10669,34 @@ or repair persisted links, and is not reporter or installed-release validation.
 ### Reload handshake cancellation
 
 `ReloadableMonitor.Reload` rejects calls before `Start` and returns the server
-parent context error if shutdown cancels either request submission or the wait
-for completion. The reply remains buffered so completion of an already accepted
-reload does not block a watcher whose caller has left. Ordinary reload success
-and configuration errors still propagate unchanged. This does not cancel an
-in-flight `doReload`, bound its teardown time, or change monitor replacement and
+parent context error if shutdown cancels request submission or waiting for
+completion, even while an earlier reload holds the runtime lock. Callers join
+one pending reload under a short admission lock independent of the old
+runtime's drain. A dequeued request whose context is already canceled at
+runtime admission does not retire or replace the current monitor. The reply
+remains buffered so completion of an admitted reload does not block a watcher
+whose caller has left. An admitted drain still finishes and retains the old
+owner on incomplete cleanup. After a successful drain, shutdown prevents the
+reload from reading replacement settings or reopening tenant admission if
+cancellation is already known. The reload rechecks cancellation under the
+configuration lock before admitting publication, in case shutdown began
+while it was preparing the replacement. Once publication is admitted, it
+finishes with its existing consent barriers and replacement ordering. This
+does not change teardown time limits, ordinary success and config errors, or
 router refresh ordering. `Stop` alone is not parent-context cancellation.
 
 `internal/monitoring/reload_test.go` exercises cancellation before submission,
 without a request consumer, and after acceptance, plus late completion and
-success/error propagation using channel-only fixtures without starting monitors
-or storage. This is shutdown handshake proof, not installed notification receipt
-or full server reload acceptance.
+success/error propagation. `TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains`
+holds the previous runtime's tenant lifetime so the first reload cannot finish;
+the waiting caller receives cancellation before the drain is released, and
+the drained reload does not publish a new config or runtime.
+`TestReloadRechecksShutdownBeforePublishingConfiguration` cancels a reload
+during replacement preparation after the drain and verifies the same fence.
+`TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission` checks that a
+dequeued but unadmitted request makes no runtime change on shutdown. These
+are shutdown and handover tests, not installed notification receipt or full
+server reload acceptance.
 
 ### Stale escalation callback snapshots are not delivery authority
 
@@ -10567,6 +11188,22 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Proxmox guest retention in development builds (18 December 2026)
+
+A complete cluster guest list can leave an online node empty after a move
+or deletion. Use the provider's node status to distinguish that case from
+an unavailable node still shown as online during grace. With per-node
+fallback, a successful VM or LXC list covers only that kind on that node.
+If both node and guest evidence are absent, keep the previous observations.
+
+Reconcile both kinds before publishing. A current occupant of a VMID,
+including a template, rules out retaining an earlier occupant anywhere
+in that connection. A matching guest UID within a kind also supersedes
+its earlier location after renumbering. Carry the prior source observation
+without refreshing its time, running enrichment again or adding history.
+`TestGuestRetention` covers both polling paths. Release builds keep the
+existing retention rules. Agent permissions and reporting are unchanged.
+
 ### Complete guest enumeration before publication (14 October 2026)
 
 PVE `cluster/resources`, node `qemu` and node `lxc` enumeration consume and
@@ -11041,3 +11678,26 @@ and `refreshUnifiedResourceReadWithin` carries `maxAge=0` through
 the fence marks the registry stale so the first live read replaces it.
 Verified by `TestBuildRegistryWithProvenanceTracksTransitionsAndCache` and
 `TestMonitorUnifiedResourceSnapshotProvenanceDuringAndAfterDisable`.
+
+### External watchdog delivery refuses cloud metadata destinations (14 December 2026)
+
+`deadManDialContext` in `internal/monitoring/deadman.go` refuses cloud metadata
+hostnames before resolution and holds every resolved address to
+`notifications.IsDeadManForbiddenIP` before dialing: cloud metadata, credential
+and platform service addresses, and same-host addresses including those
+embedded in NAT64, 6to4, Teredo and ISATAP addresses. Separately hosted
+private-network watchdogs remain supported, and the dialer still connects only
+to the checked addresses. Verified by
+`TestDeadManDialRejectsCloudMetadataDestinations` in
+`internal/monitoring/deadman_test.go`.
+
+### Synchronized backup collection status accessors (20 December 2026)
+
+`Monitor.PVEBackupCollectionStatus` and `Monitor.PBSBackupCollectionStatus` in
+`internal/monitoring/monitor_accessors.go` expose a read-only snapshot of the
+effective global backup polling state (honouring `runtimePollingOverride`) and
+configured PVE/PBS connections whose backup collection is skipped
+(`MonitorBackups == false` or PBS `MonitorDatastores == false`). They read
+`runtimePollingMu` first as a leaf lock, then acquire `config.Mu` before `m.mu`,
+matching the repository's lock ordering with no nested re-acquisition. Verified
+by `TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`.

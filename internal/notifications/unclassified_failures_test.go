@@ -24,6 +24,7 @@ import (
 )
 
 func TestUnclassifiedTLSAlertRetainsTLSVerdict(t *testing.T) {
+	t.Parallel()
 	listener, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		return nil, errors.New("synthetic handshake refusal")
 	}})
@@ -51,6 +52,7 @@ func TestUnclassifiedTLSAlertRetainsTLSVerdict(t *testing.T) {
 }
 
 func TestUnclassifiedWireErrorsUseStructuralEvidence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -74,6 +76,7 @@ func TestUnclassifiedWireErrorsUseStructuralEvidence(t *testing.T) {
 }
 
 func TestUnclassifiedClosedHTTPConnection(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"webhook", "apprise"} {
 		t.Run(kind, func(t *testing.T) {
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +103,7 @@ func TestUnclassifiedClosedHTTPConnection(t *testing.T) {
 }
 
 func TestUnclassifiedClosedSMTPConnection(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"greeting", "authentication"} {
 		t.Run(stage, func(t *testing.T) {
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -152,6 +156,7 @@ func TestUnclassifiedClosedSMTPConnection(t *testing.T) {
 }
 
 func TestUnclassifiedSMTPAuthDisconnectRecoversWithTransportRetry(t *testing.T) {
+	t.Parallel()
 	config, receiver := smtpAuthenticationReceiver(t, "plain", "LOGIN", []string{"User Name", "Password"}, 235)
 	upstreamAddress := net.JoinHostPort(config.SMTPHost, strconv.Itoa(config.SMTPPort))
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -235,6 +240,7 @@ func TestUnclassifiedPayloadTemplateFailuresAreConfiguration(t *testing.T) {
 }
 
 func TestUnclassifiedEnhancedNtfyUsesCanonicalTemplateVerdict(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"send", "test"} {
 		t.Run(action, func(t *testing.T) {
 			manager := &NotificationManager{}
@@ -255,6 +261,7 @@ func TestUnclassifiedEnhancedNtfyUsesCanonicalTemplateVerdict(t *testing.T) {
 }
 
 func TestUnclassifiedQueuedTemplateStopsWithoutSending(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(204) }))
 	defer server.Close()
@@ -291,6 +298,7 @@ func TestUnclassifiedQueuedTemplateStopsWithoutSending(t *testing.T) {
 }
 
 func TestUnclassifiedRetainedConfigurationStopsWithoutRetry(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"email", "webhook", "apprise", "unsupported"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()

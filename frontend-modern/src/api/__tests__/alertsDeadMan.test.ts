@@ -35,6 +35,22 @@ describe('AlertsAPI external watchdog', () => {
     await expect(AlertsAPI.getDeadManStatus()).resolves.toMatchObject({ state: 'healthy' });
     expect(mockedApiFetchJSON).toHaveBeenLastCalledWith('/api/alerts/deadman/status');
 
+    mockedApiFetchJSON.mockResolvedValueOnce({
+      configured: true,
+      state: 'healthy',
+      heartbeatIntervalSeconds: 60,
+      recommendedGraceSeconds: 180,
+      consecutiveFailures: 0,
+    });
+    await expect(
+      AlertsAPI.getDeadManStatus({ expectedOrgID: 'org-a', retry: false, cache: 'no-store' }),
+    ).resolves.toMatchObject({ state: 'healthy' });
+    expect(mockedApiFetchJSON).toHaveBeenLastCalledWith('/api/alerts/deadman/status', {
+      expectedOrgID: 'org-a',
+      retry: false,
+      cache: 'no-store',
+    });
+
     mockedApiFetchJSON.mockResolvedValueOnce({ success: true, configured: true });
     await expect(
       AlertsAPI.updateDeadManConfig('https://watchdog.example.com/ping/replacement-token'),

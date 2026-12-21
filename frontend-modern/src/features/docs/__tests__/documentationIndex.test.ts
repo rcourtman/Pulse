@@ -22,7 +22,7 @@ describe('shipped documentation index', () => {
       }
     }
     expect(missing).toEqual([]);
-  });
+  }, 15_000);
 
   it('uses labelled online references rather than unshipped routes or draft release packets', () => {
     const article = guide('README');

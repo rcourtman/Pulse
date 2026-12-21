@@ -7,7 +7,7 @@ import type { Alert } from '@/types/api';
 import type { ResourceAvailabilityMeta } from '@/types/resource';
 import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
 
-export interface DrawerMetricAlert {
+interface DrawerMetricAlert {
   severity: 'warning' | 'critical';
   threshold?: number;
 }
@@ -54,7 +54,7 @@ const DRAWER_CHART_ALERT_TYPES: ReadonlyArray<{ type: string; metric: string; sc
   { type: 'networkout', metric: 'netout', scale: 1024 * 1024 },
 ];
 
-export interface DrawerChartAlert {
+interface DrawerChartAlert {
   severity: DrawerMetricAlert['severity'];
   /** The trigger in the chart's own unit; absent when the alert carries none. */
   value?: number;
@@ -116,7 +116,8 @@ const ALERT_STATED_ROW_LABELS: Record<string, string> = {
   'docker-container-state': 'Observed state',
   'docker-container-exit': 'Observed state',
   'docker-container-restart-loop': 'Restarts',
-  'docker-container-update': 'Image update',
+  // An update alert reports availability. The Image update row also carries
+  // the review control or the steps for a manual update, so keep it in front.
   'docker-host-offline': 'Observed state',
   'host-offline': 'Observed state',
   offline: 'Observed state',

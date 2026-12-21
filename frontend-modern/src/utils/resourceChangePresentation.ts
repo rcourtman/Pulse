@@ -2,7 +2,7 @@ import type { ResourceChange } from '@/types/resource';
 import type { ResourceChangeKind, ResourceFacetSourceAdapter } from '@/types/resource';
 import { humanizeToken } from '@/utils/textPresentation';
 
-export interface ResourceChangeLabelPresentation {
+interface ResourceChangeLabelPresentation {
   label: string;
   plural: string;
   className: string;
@@ -226,6 +226,11 @@ const ALERT_CLOSED_WITHOUT_RECOVERY_PRESENTATIONS: Record<string, ResourceChange
     moved_to_agent: {
       label: 'Alert moved',
       plural: 'Alerts moved',
+      className: ALERT_CLOSED_WITHOUT_RECOVERY_CLASS,
+    },
+    container_runtime_muted: {
+      label: 'Alert muted',
+      plural: 'Alerts muted',
       className: ALERT_CLOSED_WITHOUT_RECOVERY_CLASS,
     },
   };

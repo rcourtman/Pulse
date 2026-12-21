@@ -92,6 +92,32 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(manifest=manifest), self.assertRaises(ValueError):
                 packaging.layers(io.BytesIO(archive([('manifest.json', json.dumps(manifest).encode(), 'file')])))
 
+    def test_pair_reuses_only_equal_blob_bytes_without_skipping_manifest_checks(self):
+        shared = gzip.compress(archive([('app/pulse', b'shared', 'file')]), mtime=0)
+        before = archive([('opt/pulse/bin/agent', b'old', 'file')])
+        after = archive([('opt/pulse/bin/agent', b'new', 'file')])
+
+        def image(layers, names):
+            manifest = json.dumps([{'Layers': names}]).encode()
+            files = [(name, blob, 'file') for name, blob in layers]
+            return io.BytesIO(archive(files + [('manifest.json', manifest, 'file')]))
+
+        base = [('same/path', before), ('different/base', shared)]
+        candidate = [('different/candidate', shared), ('same/path', after)]
+        expected = packaging.layers(image(candidate, [n for n, _ in candidate]))
+        measured = {}
+        with patch.object(packaging.zlib, 'compressobj', wraps=packaging.zlib.compressobj) as compress:
+            packaging.layers(image(base, [n for n, _ in base]), measured)
+            actual = packaging.layers(image(candidate, [n for n, _ in candidate]), measured)
+            with self.assertRaisesRegex(ValueError, 'blob is missing'):
+                packaging.layers(image([], ['different/base']), measured)
+            duplicate = packaging.layers(image([('one', shared), ('two', shared)], ['one', 'two']),
+                                         measured)
+        self.assertEqual(compress.call_count, 3)
+        self.assertEqual(actual, expected)
+        with self.assertRaisesRegex(ValueError, 'more than one layer'):
+            packaging.no_payload_copyups(duplicate)
+
     def test_every_compatibility_dimension_is_checked(self):
         baseline = packaging.inventory(io.BytesIO(archive([('app/pulse', b'server', 'file')])))
         for key, value in [('sha256', 'different'), ('mode', 0o644), ('uid', 0),
@@ -174,6 +200,10 @@ class DockerfileTests(unittest.TestCase):
             elif current and line.strip() and not line.startswith('#'):
                 cls.stages[current].append(line)
 
+    def test_backend_embeds_the_frontend_release_list(self):
+        for source in ("frontend-modern/src/utils/registry.go", "frontend-modern/src/utils/featureReleases.json"):
+            self.assertIn(f"COPY {source} ./{source.rsplit('/', 1)[0]}/", self.dockerfile)
+
     def test_final_server_copies_assign_metadata_before_any_runtime_layer(self):
         for stage in ['pulse-runtime-base', 'prebuilt-runtime-base', 'e2e_runtime']:
             commands = self.stages[stage]
@@ -248,6 +278,26 @@ class DockerfileTests(unittest.TestCase):
         self.assertEqual(result.returncode, 19, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 1)
         self.assertIn('<linux/arm64/0><build>', result.stdout)
+
+    def test_backend_builder_prewarms_go_cache_before_waiting_on_frontend_dist(self):
+        commands = self.stages['backend-builder']
+        prewarm_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('RUN ') and 'go list -e' in cmd and 'go build' in cmd
+        )
+        frontend_copy_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('COPY --from=frontend-builder ')
+        )
+        self.assertLess(prewarm_idx, frontend_copy_idx)
+        prewarm = commands[prewarm_idx]
+        self.assertIn('--mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build', prewarm)
+        self.assertIn('CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}"', prewarm)
+        self.assertIn('-tags "${GO_BUILD_TAGS}"', prewarm)
+        self.assertIn('-buildvcs=false', prewarm)
+        self.assertIn('-trimpath', prewarm)
+        self.assertIn('./cmd/pulse ./pkg/server ./internal/api', prewarm)
+        self.assertIn('(not .Error) (not .DepsErrors) (ne .Name "main")', prewarm)
 
     def test_all_source_payload_copies_have_final_ownership_not_recursive_copyup(self):
         commands = self.stages['runtime']

@@ -22,14 +22,14 @@ import type { DiagnosticsPanelProps } from './useDiagnosticsPanelState';
 import type { SettingsTab } from './settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from './settingsPanelRegistryLoaders';
 
-export interface SettingsPanelRegistryEntry {
+interface SettingsPanelRegistryEntry {
   component: Component<any>;
   getProps?: () => object;
 }
 
-export type SettingsDispatchableTab = SettingsTab;
+type SettingsDispatchableTab = SettingsTab;
 
-export type SettingsPanelRegistry = Record<SettingsDispatchableTab, SettingsPanelRegistryEntry>;
+type SettingsPanelRegistry = Record<SettingsDispatchableTab, SettingsPanelRegistryEntry>;
 
 export interface SettingsPanelRegistryContext {
   getInfrastructurePanelProps: () => Parameters<typeof InfrastructureWorkspaceType>[0];

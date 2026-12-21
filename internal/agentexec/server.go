@@ -32,7 +32,6 @@ var upgrader = websocket.Upgrader{
 }
 
 var (
-	jsonMarshal      = json.Marshal
 	writeTextMessage = func(conn *websocket.Conn, data []byte) error {
 		// Session writes are made under the session's writeMu. Bound each one so
 		// an agent that stops reading its socket cannot keep that lock, and every
@@ -86,6 +85,7 @@ var hostStorageCleanupFingerprintPattern = regexp.MustCompile(`^sha256:[a-f0-9]{
 type Server struct {
 	mu                                 sync.RWMutex
 	agents                             map[string]*agentConn                           // organizationID + agentID -> connection
+	proxmoxProxyAgents                 map[string]*agentConn                           // organizationID + agentID -> read-only Proxmox/PBS proxy connection (never eligible for commands)
 	pendingActionRunners               map[string]*agentConn                           // organizationID + agentID -> exact prepared runner transport
 	actionRunnerPromotionFences        map[string]*ActionRunnerSessionPromotion        // organizationID + agentID -> activation transaction fencing dispatch/results
 	pendingReqs                        map[string]chan CommandResultPayload            // scoped request key -> response channel
@@ -96,11 +96,14 @@ type Server struct {
 	pendingDockerContainerUpdates      map[string]chan DockerContainerUpdateResultPayload
 	pendingDockerContainerObservations map[string]chan DockerContainerObservationResultPayload
 	pendingActionPreflights            map[string]chan ActionPreflightResultPayload
+	pendingProxmoxAPIProxies           map[string]chan ProxmoxAPIProxyResultPayload
 	pendingHostOperations              map[string]pendingHostOperation // scoped request key -> exact typed APT operation/query identity
 	pendingOperationQueries            map[string]pendingOperationQuery
 	deploySubs                         map[string]chan DeployProgressPayload // deploySubKey(agentID, jobID) -> progress subscriber
 	admitToken                         AgentRegistrationValidator
 	validateSession                    AgentSessionValidator
+	admitProxmoxProxyToken             AgentRegistrationValidator
+	validateProxmoxProxySession        AgentSessionValidator
 	commandPolicy                      *CommandPolicy
 	ipConnCounts                       map[string]int
 	maxConnsPerIP                      int
@@ -243,6 +246,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 
 	return &Server{
 		agents:                             make(map[string]*agentConn),
+		proxmoxProxyAgents:                 make(map[string]*agentConn),
 		pendingActionRunners:               make(map[string]*agentConn),
 		actionRunnerPromotionFences:        make(map[string]*ActionRunnerSessionPromotion),
 		actionRunnerAdmissionTombstones:    make(map[string]time.Time),
@@ -253,6 +257,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		pendingDockerContainerLifecycles:   make(map[string]chan DockerContainerLifecycleResultPayload),
 		pendingDockerContainerUpdates:      make(map[string]chan DockerContainerUpdateResultPayload),
 		pendingDockerContainerObservations: make(map[string]chan DockerContainerObservationResultPayload),
+		pendingProxmoxAPIProxies:           make(map[string]chan ProxmoxAPIProxyResultPayload),
 		pendingActionPreflights:            make(map[string]chan ActionPreflightResultPayload),
 		pendingHostOperations:              make(map[string]pendingHostOperation),
 		pendingOperationQueries:            make(map[string]pendingOperationQuery),
@@ -1402,8 +1407,12 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		// this verbatim, and the dominant causes (token not recognised, or not
 		// bound to this agent) are both fixed by re-enrolling, while a token
 		// that exists but lacks the scope is named explicitly. Avoids the silent
-		// retry loop that previously gave operators nothing to act on.
-		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution: generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host. The existing token cannot be upgraded in place."})
+		// retry loop that previously gave operators nothing to act on. A
+		// reinstall can leave the superseded install token bound to the same
+		// agent, which refuses every later registration; re-enrolling again
+		// only mints another token, so the message also names that recourse
+		// (#1891). The server log carries the bound token's ID and name.
+		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution: generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host. The existing token cannot be upgraded in place. If this host was already reinstalled that way and is still refused, an older token is still bound to this agent: the Pulse server log names it; revoke it in Settings > Security > API Access and this agent is admitted on its next reconnect."})
 		if err != nil {
 			log.Warn().Err(err).Str("agent_id", reg.AgentID).Msg("Failed to encode rejection message")
 			conn.Close()
@@ -1804,6 +1813,23 @@ func (s *Server) readLoop(ac *agentConn) {
 			}
 			s.mu.RUnlock()
 
+		case MsgTypeProxmoxAPIProxyResult:
+			result, decodeErr := DecodeProxmoxAPIProxyResultPayload(msg.Payload)
+			if decodeErr != nil {
+				log.Warn().Err(decodeErr).Str("agent_id", ac.agent.AgentID).Msg("Dropping invalid proxmox API proxy result")
+				continue
+			}
+			s.mu.RLock()
+			ch, ok := s.pendingProxmoxAPIProxies[pendingRequestKey(connectionAuthorityKey(ac), result.RequestID)]
+			if s.activeConnectionLocked(ac) && ok {
+				select {
+				case ch <- result:
+				default:
+					log.Warn().Str("agent_id", ac.agent.AgentID).Str("request_id", result.RequestID).Msg("Proxmox API proxy result channel full, dropping")
+				}
+			}
+			s.mu.RUnlock()
+
 		case MsgTypeHostStorageCleanupResult:
 			result, decodeErr := DecodeHostStorageCleanupResultPayload(msg.Payload)
 			if decodeErr != nil {
@@ -2083,14 +2109,18 @@ func (s *Server) Shutdown() {
 		close(s.shutdown)
 
 		s.mu.Lock()
-		agents := make([]*agentConn, 0, len(s.agents)+len(s.pendingActionRunners))
+		agents := make([]*agentConn, 0, len(s.agents)+len(s.proxmoxProxyAgents)+len(s.pendingActionRunners))
 		for _, ac := range s.agents {
+			agents = append(agents, ac)
+		}
+		for _, ac := range s.proxmoxProxyAgents {
 			agents = append(agents, ac)
 		}
 		for _, ac := range s.pendingActionRunners {
 			agents = append(agents, ac)
 		}
 		s.agents = make(map[string]*agentConn)
+		s.proxmoxProxyAgents = make(map[string]*agentConn)
 		s.pendingActionRunners = make(map[string]*agentConn)
 		s.mu.Unlock()
 

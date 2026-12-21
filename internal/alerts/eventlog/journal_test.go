@@ -35,6 +35,7 @@ func journalEventCount(t *testing.T, s *Store) int {
 }
 
 func TestJournalRecoversRealBackgroundWriteFault(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -82,6 +83,7 @@ func TestJournalRecoversRealBackgroundWriteFault(t *testing.T) {
 }
 
 func TestJournalAdmissionDoesNotWaitForSQLiteOrDropAtOldBufferLimit(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +129,7 @@ func TestJournalAdmissionDoesNotWaitForSQLiteOrDropAtOldBufferLimit(t *testing.T
 }
 
 func TestJournalSynchronousFailuresSettleExactFactsWithoutPoison(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	writerQueryOnly(t, s, true)
 	if err := s.AppendDurable(Event{Type: TypeAcknowledged, AlertID: "sync"}); err == nil {
@@ -149,6 +152,7 @@ func TestJournalSynchronousFailuresSettleExactFactsWithoutPoison(t *testing.T) {
 }
 
 func TestJournalFailedCloseRetainsPendingAcrossReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -173,6 +177,7 @@ func TestJournalFailedCloseRetainsPendingAcrossReopen(t *testing.T) {
 }
 
 func TestJournalCapacityGapSurvivesSuccessAndReopenUntilAcknowledged(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -226,6 +231,7 @@ func TestJournalCapacityGapSurvivesSuccessAndReopenUntilAcknowledged(t *testing.
 }
 
 func TestJournalCompactionFailureCannotDuplicateCommittedFacts(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -270,6 +276,7 @@ func TestJournalCompactionFailureCannotDuplicateCommittedFacts(t *testing.T) {
 }
 
 func TestJournalOwnsCallerMemory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	writerQueryOnly(t, s, true)
 	event := Event{Type: TypeFired, AlertID: "owned", Details: map[string]string{"key": "original"}, Snapshot: []byte(`{"id":"owned"}`)}
@@ -287,6 +294,7 @@ func TestJournalOwnsCallerMemory(t *testing.T) {
 }
 
 func TestJournalRejectsSecondOwnerAndPostCloseAdmission(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -316,6 +324,7 @@ func TestJournalRejectsSecondOwnerAndPostCloseAdmission(t *testing.T) {
 }
 
 func TestJournalCrashHelper(t *testing.T) {
+	t.Parallel()
 	mode := os.Getenv("PULSE_EVENT_JOURNAL_CRASH_MODE")
 	if mode == "" {
 		return
@@ -342,6 +351,7 @@ func TestJournalCrashHelper(t *testing.T) {
 }
 
 func TestJournalCrashBoundariesRecoverOnceAndReportUnknownTail(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"journalled", "committed"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
@@ -413,6 +423,7 @@ func TestJournalCrashBoundariesRecoverOnceAndReportUnknownTail(t *testing.T) {
 }
 
 func TestJournalCorruptionRetainsValidPrefixAndQuarantinesTail(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -453,6 +464,7 @@ func TestJournalCorruptionRetainsValidPrefixAndQuarantinesTail(t *testing.T) {
 }
 
 func TestJournalAndGapPersistenceFailureLeavesOnlyProvenUnknownEvidence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -495,6 +507,7 @@ func TestJournalAndGapPersistenceFailureLeavesOnlyProvenUnknownEvidence(t *testi
 }
 
 func TestJournalChecksumFaultReportsUnknownMissingFacts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -525,6 +538,7 @@ func TestJournalChecksumFaultReportsUnknownMissingFacts(t *testing.T) {
 }
 
 func TestJournalDiagnosticsCannotConsumeLifecycleReserve(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -561,6 +575,7 @@ func TestJournalDiagnosticsCannotConsumeLifecycleReserve(t *testing.T) {
 }
 
 func TestJournalRepeatedDamageRetainsPrefixAndBoundedEvidence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -619,6 +634,7 @@ func TestJournalRepeatedDamageRetainsPrefixAndBoundedEvidence(t *testing.T) {
 }
 
 func TestJournalCrashLeftTemporaryFilesAreReclaimed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -640,6 +656,7 @@ func TestJournalCrashLeftTemporaryFilesAreReclaimed(t *testing.T) {
 }
 
 func TestJournalAcknowledgementPersistenceFailurePreservesArtifact(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -685,6 +702,7 @@ func TestJournalAcknowledgementPersistenceFailurePreservesArtifact(t *testing.T)
 }
 
 func TestJournalCloseDrainsAdmittedOperationsAndReportsClosingRefusals(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -739,6 +757,7 @@ func TestJournalCloseDrainsAdmittedOperationsAndReportsClosingRefusals(t *testin
 }
 
 func TestJournalImportAdmissionRefusalDoesNotInventMissingFacts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	event := Event{Type: TypeHistoryImported, AlertID: "caller-retains-source", Snapshot: []byte("invalid json")}
 	if err := s.ImportEvents([]Event{event}); err == nil {
@@ -756,6 +775,7 @@ func TestJournalImportAdmissionRefusalDoesNotInventMissingFacts(t *testing.T) {
 }
 
 func TestJournalDatabaseBootstrapFailureKeepsIndependentAdmission(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -800,6 +820,7 @@ func TestJournalDatabaseBootstrapFailureKeepsIndependentAdmission(t *testing.T) 
 }
 
 func TestJournalWriteFailureRecoversWithoutRestart(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -840,6 +861,7 @@ func TestJournalWriteFailureRecoversWithoutRestart(t *testing.T) {
 }
 
 func TestJournalImportRetryReusesPendingObligation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -875,6 +897,7 @@ func TestJournalImportRetryReusesPendingObligation(t *testing.T) {
 }
 
 func TestJournalUnreadableCursorRetainsPhysicalFramesBeyondAdmissionCap(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -931,6 +954,7 @@ func TestJournalUnreadableCursorRetainsPhysicalFramesBeyondAdmissionCap(t *testi
 }
 
 func TestJournalStartupDoesNotRequirePendingPayloadCompaction(t *testing.T) {
+	t.Parallel()
 	const child = "PULSE_TEST_JOURNAL_LOW_FILE_LIMIT"
 	if dir := os.Getenv(child); dir != "" {
 		s, err := Open(dir)
@@ -973,6 +997,7 @@ func TestJournalStartupDoesNotRequirePendingPayloadCompaction(t *testing.T) {
 }
 
 func TestJournalOrphanCleanupFailureRetainsOwnerAndRetries(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -1018,6 +1043,7 @@ func TestJournalOrphanCleanupFailureRetainsOwnerAndRetries(t *testing.T) {
 }
 
 func TestJournalOpenSessionMetadataFailureKeepsRetryingOwner(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("POSIX non-root directory permission fault")
 	}
@@ -1061,6 +1087,7 @@ func TestJournalOpenSessionMetadataFailureKeepsRetryingOwner(t *testing.T) {
 }
 
 func TestJournalReadOnlyUpgradeKeepsLegacyRowsReadable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -1098,6 +1125,7 @@ func TestJournalReadOnlyUpgradeKeepsLegacyRowsReadable(t *testing.T) {
 }
 
 func TestJournalDelayedControlCannotReactivateResolvedOccurrence(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1119,6 +1147,7 @@ func TestJournalDelayedControlCannotReactivateResolvedOccurrence(t *testing.T) {
 }
 
 func TestJournalNullLifecycleSnapshotIsRefusedWithoutPoison(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1142,6 +1171,7 @@ func TestJournalNullLifecycleSnapshotIsRefusedWithoutPoison(t *testing.T) {
 }
 
 func TestJournalActivationDoesNotProveCompleteActiveBaseline(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {
@@ -1173,6 +1203,7 @@ func TestJournalActivationDoesNotProveCompleteActiveBaseline(t *testing.T) {
 }
 
 func TestJournalLegacyActiveAuthorityMigratesBeforeReplay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(dir)
 	if err != nil {

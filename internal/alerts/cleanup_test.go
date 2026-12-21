@@ -6,6 +6,7 @@ import (
 )
 
 func TestCleanupStaleMaps(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 

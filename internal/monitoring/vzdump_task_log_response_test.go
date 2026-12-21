@@ -23,6 +23,7 @@ import (
 // Actual HTTP reader -> ordinary polling -> live/cache/durable guest results.
 // No guest-agent endpoint, task operation or external provider is involved.
 func TestVzdumpTaskLogMalformedReadRetainsAcceptedEvidence(t *testing.T) {
+	t.Parallel()
 	for _, seeded := range []bool{false, true} {
 		for _, malformed := range []string{"null", "trailing", "unfinished", "gap", "reordered", "null-text", "conflicting-error"} {
 			t.Run(fmt.Sprintf("seeded=%t/%s", seeded, malformed), func(t *testing.T) {
@@ -199,6 +200,7 @@ func TestVzdumpTaskLogMalformedReadRetainsAcceptedEvidence(t *testing.T) {
 }
 
 func TestVzdumpTaskLogExplicitEmptyDoesNotResurrectGuests(t *testing.T) {
+	t.Parallel()
 	job, lines := vzdumpGuestResultFixture()
 	var phase atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

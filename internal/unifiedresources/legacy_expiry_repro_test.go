@@ -11,6 +11,7 @@ import (
 // stored JSON bytes, so without open-time canonicalization the expiry sweep
 // matches zero rows and the record is stranded in the open Actions inbox.
 func TestExpireActionAuditsClearsLegacyPendingApproval(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {

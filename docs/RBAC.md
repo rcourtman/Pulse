@@ -145,7 +145,10 @@ The helper sends one request with five-second connection and twenty-second
 total limits. It prints only HTTP status and saves each response in a new
 owner-only file. Inspect errors and results privately. Share only a relevant
 redacted excerpt, not full responses, header files or tokens.
-HTTP 401/402/403, redirects and transport errors are not an empty role or user list.
+HTTP 401/402/403, HTTP 503 (`rbac_store_unavailable`), redirects and transport errors are not an empty role or user list.
+When the RBAC store cannot be read or a legacy RBAC migration was rejected, `/api/admin/roles*` and `/api/admin/users*` fail closed with HTTP `503` (`rbac_store_unavailable`) rather than serving an incomplete list or accepting edits over unmigrated data. Check the server logs before retrying.
+
+Role IDs must match `^[a-zA-Z0-9_-]{1,64}$` (`400 invalid_role_id`), and `POST /api/admin/roles` rejects an ID in the URL path (`400 invalid_request`). Role create/update and user-role assignment request bodies are capped at 64 KiB (`400 invalid_json`). Usernames in `/api/admin/users/{username}*` must match `^[a-zA-Z0-9._@+:-]{1,256}$` and be URL-encoded as one path segment. Only `/api/admin/users/{username}` (`GET`, `DELETE`), `/api/admin/users/{username}/roles` (`GET`, `PUT`, `POST`), and `/api/admin/users/{username}/permissions` (`GET`) are admitted (unknown suffixes return `404` and unsupported methods return `405` with an `Allow` header).
 
 **Run one operation at a time.** Keep admin recovery access. Role deletion can
 remove grants or lift deny rules. Check assignments in **Users** first.
@@ -252,7 +255,7 @@ pulse_api PUT /api/admin/users/jane/roles <<'JSON'
 JSON
 ```
 
-Note: Users cannot modify their own role assignments (self-escalation prevention).
+Note: Users cannot modify their own role assignments (self-escalation prevention: `PUT` or `POST /api/admin/users/{username}/roles` against your own identity is refused case-insensitively with HTTP `403` `self_modification_denied` and logged as `user_roles_self_modify_denied`). Read-only `GET /api/admin/users/{username}` and `GET /api/admin/users/{username}/permissions` remain allowed on your own identity.
 
 ### License Seat Limits
 
@@ -293,8 +296,37 @@ pulse_api DELETE /api/admin/users/jane
 ```
 
 This removes the Pulse identity and all role assignments and revokes its active
-sessions. You cannot remove your own current identity. Removal does not disable
-the upstream IdP account; a later authorized SSO login recreates the record.
+sessions. Pulse revokes the user's active sessions **before** deleting the RBAC
+assignment so a storage failure cannot leave an authenticated session alive
+after the RBAC identity is gone. If deletion fails after session revocation,
+Pulse logs `user_deprovision_failed` and returns HTTP `503`
+(`rbac_store_unavailable`). You cannot remove your own current identity (refused
+case-insensitively with HTTP `403` `self_deprovision_denied` and logged as
+`user_deprovision_self_denied`). Removal does not disable the upstream IdP account.
+A later authorized SSO login recreates the record.
+
+### RBAC Integrity and Break-Glass Admin Recovery
+
+Both `/api/admin/rbac/integrity` and `/api/admin/rbac/reset-admin` require
+licensed `rbac`, `admin` permission on `users`, instance-administrator
+authority, and an instance-wide (`*`) token when called with an API token. Both
+reach the RBAC provider directly so they remain available even when a rejected
+legacy migration causes `/api/admin/roles*` and `/api/admin/users*` to fail
+closed with HTTP `503` (`rbac_store_unavailable`).
+
+- **`GET /api/admin/rbac/integrity`** checks RBAC data integrity for the
+  authenticated context organization (or an explicit `org_id` query parameter
+  matching that context organization). Supplying `org_id` more than once returns
+  HTTP `400` (`invalid_query`), a malformed ID returns HTTP `400`
+  (`invalid_org_id`), and requesting a different organization returns HTTP `403`
+  (`access_denied`).
+- **`POST /api/admin/rbac/reset-admin`** performs a break-glass administrator
+  role reset from a JSON body capped at 4 KiB containing `username`, a
+  single-use `recovery_token` validated in constant time (HTTP `403`
+  `invalid_token` when invalid or expired), and an optional `org_id` matching
+  the authenticated context organization (HTTP `403` `access_denied` otherwise).
+  If the request ends before token validation begins, Pulse returns HTTP `408`
+  (`request_cancelled`) without consuming the one-use recovery token.
 
 ---
 
@@ -320,6 +352,7 @@ How it works:
 - Logins that assign at least one role are logged to the [audit log](AUDIT_LOGGING.md) as `sso_oidc_role_assignment` events for OIDC providers and `saml_role_assignment` events for SAML providers. A login that clears a user's roles does not write either event.
 - If a configured group mapping references a deleted or missing role, Pulse replaces the user's saved roles with only the mapped roles that exist, and refuses sign-in (`session_failed`) if saved roles cannot be replaced.
 - Removing all group role mappings from a provider clears roles that an earlier mapping saved on the user's next login, while keeping roles assigned manually by an administrator.
+- OIDC provider requests (discovery, code exchange, token refresh, and JWKS key refresh, on both default and custom CA bundle clients) enforce a 15-second HTTP timeout so a stalled `jwks_uri` fetch fails cleanly and lets the next login fetch fresh keys rather than blocking sign-ins and role sync until restart. Those requests use Pulse's restricted SSO outbound transport, which allows private LAN identity providers while blocking loopback, link-local, multicast, unspecified, and all cloud metadata/credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog` with or without a trailing dot) by default. On self-hosted servers where a same-host IdP is reachable only via loopback or a link-local gateway, `PULSE_SSO_TRUSTED_ORIGINS` can opt in exact `https://` origins for SSO fetches while keeping TLS verification, same-origin redirects, and the cloud-metadata block enforced (hosted Pulse Cloud ignores it).
 
 See [OIDC documentation](OIDC.md#group-to-role-mapping) for full configuration details.
 
@@ -337,6 +370,18 @@ In Enterprise/internal multi-organization deployments, each organization has its
 | **Viewer** | Read-only access to all org data. |
 
 These organization roles are separate from the RBAC custom roles described above. Organization roles control access within a specific internal organization, while RBAC roles control access to Pulse features globally.
+
+Organization owners and admins manage organization-scoped infrastructure, alert rules, notification destinations (in a signed-in session), organization-scoped Advanced Reporting (`/api/admin/reports/*`: `settings:read` with `read` on `nodes` for catalog, generation, exports, and listing schedules, and `settings:write` with `admin` on `nodes` for schedule changes, with the `advanced_reporting` entitlement required beyond `/api/admin/reports/catalog`), and, when the runtime carries the `white_label` entitlement, application and report branding via `PUT /api/runtime/branding` without gaining instance-admin access to `/api/system/settings/update`, host LAN discovery (`/api/discover`, reflected by `settingsCapabilities.discoveryRead` on `/api/security/status`), audit log and audit webhook administration (`/api/audit*`, `/api/admin/webhooks/audit`), or instance-wide RBAC administration (`/api/admin/roles*`, `/api/admin/users*`, `/api/admin/rbac/integrity`, `/api/admin/rbac/reset-admin`). Pending action approval queues (`/api/ai/approvals`, `/api/actions/pending`) require the `approve` capability on `actions` (reflected by `settingsCapabilities.actionApprove`).
+
+Across Alerts, Maintenance, Machines, Docker, Actions, Patrol, and resource Manage tabs, the UI mirrors these session and token boundaries so read-only/demo viewers, non-admin sessions, and scoped API tokens do not see doomed mutation buttons or dead configuration links:
+
+- **Alerts & Maintenance:** Per-alert triage and verification writes (acknowledge, snooze, clear, incident notes, per-resource monitoring-policy changes, and Maintenance Verification writes) require a writable session with `monitoring:write`. Alert-policy mutations (**Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and clearing **Alerts → History**) follow `settingsCapabilities.alertPolicyWrite` (`requireAlertPolicyManager` + `monitoring:write`), admitting instance administrators, organization owners/admins, browser/proxy users with an explicit RBAC `write` grant on `alerts` (such as the built-in `operator` role), and API tokens with `monitoring:write` (with configuration tabs also requiring `settings:read` for scoped API tokens). The **Notifications** tab and delivery-activity links require `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority (`RequireOrgManager`), so non-admin RBAC alert operators save threshold and schedule edits without accessing `/api/notifications/*`. Sessions that can view **Thresholds** or **Schedule** without alert-policy write capability see an inline notice distinguishing a read-only session from missing `monitoring:write` while keeping saved thresholds, **Alert Delay (s)** disclosures, overrides, notes, and schedules readable with mutation controls disabled or hidden. Inside **Notifications**, editing webhooks, email, or Apprise destinations and running tests or rehearsals require `settings:write` (`RequireOrgManager` + `settings:write`), editing **External watchdog** requires alert-policy write (`monitoring:write`), and editing **Mobile push** requires a writable instance-administrator session with `settings:write`. Sessions with `settings:read` but without the needed write scope keep truthful inspection of saved destinations, delivery health/logs, and rehearsal results with an inline scope notice. Notification queue retry/dismiss controls require an instance-administrator session or instance-wide API token with `settings:write`. Read-only sessions keep truthful health banners and direct **Timeline** inspection. Sessions that cannot read notification health skip that check rather than showing a false unavailable warning.
+- **App shell & global notices:** Pulse loads the organization list (`GET /api/orgs`) only for sessions with `settings:read`. A scoped API token without it keeps an organization it already selected, or stays unbound so the server resolves an organization-bound token to its own organization, and the organization switcher is hidden. Global notices stay visible to every viewer, but their Settings links follow the same boundaries: **Open license settings** on the commercial migration notice requires `settings:read` and instance system-settings access (`systemSettingsRead`), **Enable Security** on the security warning requires `settings:read`, **View History** after a server update requires `settings:read` and `systemSettingsRead`, and the Pulse Mobile settings link under Alerts push destinations requires `settings:read` and `relayRead`. All four links are hidden in read-only sessions.
+- **Server updates & appearance:** The global server update banner is shown only on self-hosted sessions that can read instance system settings (`systemSettingsRead`), so non-admin users, organization-only managers, and hosted Pulse Cloud sessions do not inherit a cached update banner from `localStorage`. In-app update apply controls require a writable instance-administrator session (or API token) with `settings:write`. Theme and full-width layout toggles persist to `/api/system/settings/update` only for writable instance-administrator sessions with `settings:write`. Non-admin, read-only, and scoped sessions without `settings:write` still toggle theme and full-width layout locally in `localStorage` without triggering `403` errors.
+- **Machines & Docker:** Removing a machine in **Machines** requires a writable org-admin session or an API token with `settings:write` (`RequireOrgAdmin` + `settings:write`). Docker host update checks and **Docker live logs** require a writable org-admin session or an API token with `docker:manage` (`RequireOrgAdmin` + `docker:manage`). Docker **port check** suggestions require a writable org-admin session (with availability settings access) or an API token with both `settings:read` and `settings:write`, and skip background suggestion polls when unavailable.
+- **Actions & Docker container controls:** Viewing **Actions** (`/actions`) and **Docker → Applications → Service deployments** history requires administrator privileges or a role or token with action-approval access (`settingsCapabilities.actionApprove`). Sessions without it skip action-list and deployment-history requests and see an access-restricted notice instead of `403` errors. Checking Patrol's Watch-only status on **Actions** also requires instance-administrator `settings:write` authority. In read-only or demo sessions, per-container **Update** buttons are hidden (keeping update status badges visible), and container start/stop/restart controls are hidden in the resource detail drawer and shown as `—` in the Docker table.
+- **Patrol & shared platform health notices:** Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`), reading `/api/settings/ai` and showing **Settings** links (including **Check Patrol model**) require `settings:read` and `settingsCapabilities.pulseIntelligenceRead` (with links hidden in read-only sessions), Patrol configuration and autonomy changes require an editable instance-administrator session with `settings:read` and `settings:write`, starting a run requires an editable session with `settingsCapabilities.patrolRun`, triaging findings requires an editable session with `ai:execute` (replacing **Finding options** with a direct **Copy summary** button when withheld), writing finding or dismissal notes, starting or re-running investigations (**Investigate**, **Re-investigate**), and managing objectives require an editable session with `ai:execute` and `settingsCapabilities.actionApprove` (keeping existing notes readable and proposed-action review buttons labeled **View action** when the session can inspect but not act), and creating (**Create rule from this**) or removing manual suppression rules or opening `/settings/infrastructure` links from Patrol (including the commands-off diagnosis notice) or shared platform health notices (outdated agent and outdated sensor setup) requires an editable session with `settingsCapabilities.infrastructureRead` (plus `ai:execute` for suppression rules) while keeping the diagnosis and health notices visible to every viewer. See [Operational Trust](OPERATIONAL_TRUST.md) for the complete endpoint matrix.
+- **Resource Manage tab:** In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove` in addition to monitoring-metadata write access to change **Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides** while any of those remediation fields is non-default (API tokens keep `monitoring:write` or `*`). Non-admin sessions without action-review access keep truthful readback of those fields and can still update monitoring mode, priority, notes, and maintenance windows cleanly.
 
 Provider-hosted MSP uses a different boundary: each client workspace is its own isolated Pulse runtime. RBAC inside that runtime controls access for that client, and the provider control plane handles account-level staff access and handoff.
 

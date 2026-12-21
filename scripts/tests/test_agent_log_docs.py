@@ -5,6 +5,7 @@ No real journal, service, credential, agent or runtime is accessed. These
 controls establish recipe bounds and failure handling, not native recovery.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import subprocess
@@ -71,18 +72,22 @@ class AgentLogDocsTest(unittest.TestCase):
                 self.assertIn("Agent log read unavailable (exit 2)", result.stderr)
                 self.assertNotIn(PRIVATE_ERROR.strip(), result.stderr)
 
-    def test_hung_reader_is_stopped_by_the_documented_deadline(self):
-        result, _ = self.exercise(stdout=LOG, stderr=PRIVATE_ERROR, hang="term")
-        self.assertEqual(result.returncode, 137, result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Agent log read unavailable (exit 137)", result.stderr)
-        self.assertNotIn(PRIVATE_ERROR.strip(), result.stderr)
-
-    def test_reader_ignoring_term_is_killed_at_the_hard_deadline(self):
-        result, _ = self.exercise(stdout=LOG, hang="ignore-term")
-        self.assertEqual(result.returncode, 137, result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Agent log read unavailable (exit 137)", result.stderr)
+    def test_each_hung_reader_is_stopped_by_the_documented_deadline(self):
+        # Both run the literal copied command with the real eight-second
+        # timeout. Private directories, process groups and survival checks
+        # are owned by exercise_log_recipe, separately for each control.
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            controls = {
+                mode: executor.submit(self.exercise, stdout=LOG, stderr=PRIVATE_ERROR, hang=mode)
+                for mode in ("term", "ignore-term")
+            }
+            for mode, control in controls.items():
+                with self.subTest(reader=mode):
+                    result, _ = control.result()
+                    self.assertEqual(result.returncode, 137, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Agent log read unavailable (exit 137)", result.stderr)
+                    self.assertNotIn(PRIVATE_ERROR.strip(), result.stderr)
 
     def test_missing_timeout_does_not_start_the_reader(self):
         result, argv = self.exercise(missing_timeout=True)
@@ -123,6 +128,22 @@ class AgentLogDocsTest(unittest.TestCase):
         swarm = " ".join(section("Docker Swarm Not Detected").split())
         self.assertIn("An empty search does not establish", swarm)
         self.assertIn("not enable debug logging, restart the agent or change its runtime", swarm)
+
+    def test_remote_control_blocked_documents_superseded_token_reinstall_recovery(self):
+        remote = " ".join(section("Commands enabled but remote control blocked").split())
+        for expected in (
+            "already reinstalled with commands enabled",
+            "agent token not authorized for command execution",
+            "Reinstalling again only mints another token",
+            "Agent exec token refused",
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "Settings → Security → API Access",
+            "revoke the superseded token",
+            "admitted on its next reconnect",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, remote)
 
 
 if __name__ == "__main__":

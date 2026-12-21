@@ -79,14 +79,21 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ceph_section = norm(
             faq.split("### Does Pulse monitor Ceph?\n", 1)[1].split("\n### ", 1)[0]
         )
+        stale_banner = (
+            "Health, monitors, OSDs, pools and capacity are last known, not current."
+        )
         for phrase in (
             "**Proxmox → Ceph**",
+            "**Monitors** shows how many reported daemons are running",
+            "a topology count when that is all Pulse received, or **Not reported**",
+            "These counts do not establish quorum membership.",
             "isolate unrecognised-health clusters with the **Unknown** status filter",
             "**Some Ceph cluster readings are stale.**",
-            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
-            "hiding when active filters narrow to current-only clusters or live readings recover",
-            "**Stale data** beneath the cluster name on both desktop and phones",
-            "switches stale **Healthy** or **Unknown** rows to amber **Stale**",
+            f"`{stale_banner}`",
+            "They hide when active filters narrow to current-only clusters or live readings recover",
+            "marks failed polls **Poll failed** (or `Poll failed · <age>` when the last reading age is known)",
+            "quiet clusters **Stale data** (`Stale · <age>`) beneath the cluster name on both desktop and phones",
+            "switches affected **Healthy** or **Unknown** rows and drawer headers to amber **Poll failed** or **Stale**",
             "out of **Healthy** into **Warning**",
             "keeping worse **Warning** and **Critical** verdicts visible",
             "[No data showing?](#no-data-showing)",
@@ -100,15 +107,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Proxmox Ceph clusters** (`/proxmox/ceph`)",
             "**Some Ceph cluster readings are stale.**",
-            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
+            f"`{stale_banner}`",
             "hiding when filters narrow to current-only clusters or live readings recover",
-            "**Stale data** beneath the cluster name on desktop and phones",
-            "moving stale **Healthy** or **Unknown** clusters out of **Healthy** into **Warning** with an amber **Stale** indicator",
+            "Affected rows show **Poll failed** (`Poll failed · <age>`) for failed polls and **Stale data** (`Stale · <age>`) for quiet clusters beneath the cluster name on desktop and phones",
+            "moving affected **Healthy** or **Unknown** clusters out of **Healthy** into **Warning** with an amber **Poll failed** or **Stale** indicator (repeated in the open drawer header)",
             "keeping worse **Warning** and **Critical** verdicts ahead of staleness",
-            "`Proxmox collection error`",
-            "`Proxmox has not updated this cluster recently`",
+            "`Ceph collection error`",
+            "`No recent Ceph report`",
             "**Readings** under **Worth checking** (`Shown figures are last reported values.`)",
-            "withholds stale snapshot values as live chart readings until fresh Proxmox updates arrive",
+            "**Last collector** identifies **Proxmox VE** or **Host agent** when known",
+            "withholds stale snapshot values as live chart readings until fresh Ceph readings arrive",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -117,27 +125,32 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
         )
         for marker in (
-            "badge: 'Stale data'",
-            "'Proxmox collection error'",
-            "'Proxmox has not updated this cluster recently'",
+            "`Poll failed · ${age}`",
+            "'Poll failed'",
+            "`Stale · ${age}`",
+            "'Stale data'",
+            "`Ceph collection error: ${error}${ageSuffix}`",
+            "'No recent Ceph report'",
+            "resource.ceph?.poolHealth?.source",
+            "Last collector: ${collector}",
             "makeDetailRow('Readings', `${staleNotice.detail}. Shown figures are last reported values.`",
         ):
             self.assertIn(marker, model)
 
         table = doc_text("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx")
+        self.assertIn(stale_banner, norm(table))
         for marker in (
             "type CephStatusFilter = 'all' | CephHealth;",
             "value: 'unknown',\n    label: 'Unknown',",
-            "const hasStaleDisplayedClusters = createMemo(() =>",
-            "filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),",
+            "items={displayedCephFreshness().stale}",
+            "sourceLabel: 'Ceph'",
             'data-testid="proxmox-ceph-stale-notice"',
             "Some Ceph cluster readings are stale.",
-            "Affected health, quorum, OSD,",
-            "pool, and capacity figures reflect the last successful Proxmox poll, not current",
-            "conditions.",
             "if (reported === 'critical') return 'critical';",
             "return getCephClusterStaleNotice(resource) ? 'warning' : reported;",
             "label: 'Stale'",
+            "label: 'Poll failed'",
+            "staleNotice.kind === 'collection-error' ? POLL_FAILED_INDICATOR : STALE_INDICATOR",
             "if (staleNotice && (reported === 'healthy' || reported === 'unknown')) {",
             'data-proxmox-ceph-stale="cluster"',
             "healthMessageCell(cluster, staleNotice())",
@@ -157,7 +170,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**vSphere datastores**",
             "**Last reported inaccessible**",
-            "**Stale data** beside the name",
+            "**Stale data** beside the name, or **Collection error** when their vCenter connection reports a collection error",
             "`vCenter has not updated this datastore recently.`",
             "Missing or unreadable capacity displays as a dash (`—`), not `0%`",
         ):
@@ -169,7 +182,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         history = doc_text(
             "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
         )
-        self.assertIn("Stale data", table)
+        stale_helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
+        # The row label comes from the shared vSphere helper, which names
+        # collection failures and keeps "Stale data" for aged-out readings.
+        self.assertIn("getVsphereRowStaleLabel(issue()?.staleCollectionFailed)", table)
+        self.assertIn("VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error'", stale_helpers)
+        self.assertIn("collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'", stale_helpers)
         self.assertIn("PlatformTableMetricFallback", table)
         self.assertIn("'Last reported inaccessible'", model)
         self.assertIn(
@@ -185,6 +203,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**vSphere ESXi hosts and networks**",
             "**Stale data** beneath stale names",
+            "Network rows from a vCenter connection that reports a collection error show **Collection error** with the last reading age instead of **Stale data**",
+            "vSphere Activity rows from a vCenter connection with a collection error read **Collection error** instead",
             "**Last reported offline**",
             "**Worth checking** (**Readings**)",
             "`vCenter has not updated this host recently.`",
@@ -200,7 +220,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         shared_notice = doc_text("frontend-modern/src/utils/truenasDatasetState.ts")
         self.assertIn("getVmwareStaleNotice(host)", hosts_table)
-        self.assertIn("Stale data", networks_table)
+        stale_helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
+        self.assertIn("getVsphereRowStaleLabel(issue()?.staleCollectionFailed)", networks_table)
+        self.assertIn("collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'", stale_helpers)
         self.assertIn("'Last reported offline'", model)
         self.assertIn("wrapRow('Readings', staleNotice.detail, { tone: 'warning' })", drawer_model)
         self.assertIn("badge: 'Stale data'", shared_notice)
@@ -237,10 +259,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         k8s_model = doc_text("frontend-modern/src/features/kubernetes/kubernetesPageModel.ts")
         k8s_detail = doc_text("frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx")
         k8s_surface = doc_text("frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx")
+        freshness = doc_text("frontend-modern/src/features/platformPage/resourceStaleness.ts")
         for marker in (
             "export const KUBERNETES_STALE_READINGS_LABEL = 'Stale data';",
             "'Showing the last Kubernetes report — no fresh update received recently.'",
             "Last error: ${sourceError}",
+        ):
+            self.assertIn(marker, freshness)
+        for marker in (
             "if (hasStaleKubernetesReadings(resource) || hasImpairedKubernetesSource(resource)) {",
             "return 'degraded';",
         ):
@@ -311,6 +337,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Health Signals** on **VMware → Overview** and **VMware → Health**",
             "**Health Alerts** on **TrueNAS → Overview**",
             "**Active Alerts** on **Docker → Overview** and **Kubernetes → Overview**",
+            "VMware **Health Signals** and TrueNAS **Health Alerts** rows from a source reporting an explicit `error`, `failed`, or `unauthorized` collection failure likewise read **Collection error** with the live last-reading age when known rather than borrowing an unrelated impaired source's staleness age",
+            "Kubernetes **Active Alerts** rows from a Kubernetes source reporting an explicit collection failure or degraded status read **Collection error** or **Collection degraded** with the live last-reading age derived strictly from the Kubernetes source's own `lastSeen` timestamp when valid rather than borrowing unrelated host-agent or resource-wide staleness ages",
             "`This alert reflects the last report received and may no longer be current.`",
             "`Activity records reflect the last report received and newer vCenter tasks or events may be missing.`",
             "search matches stale labels and collection errors on vSphere, TrueNAS and Docker alert/activity tables",
@@ -322,12 +350,21 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`)",
             "**Critical**, **Warning**, and **Info** severity indicators",
-            "show an amber **Stale data** cue beneath the affected resource name",
+            "show an amber **Stale data** cue beneath the affected resource name when polling is quiet",
+            "or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`",
             "match stale labels and collection-error text in search",
             "`This alert reflects the last report received and may no longer be current.`",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
+
+        unified = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "In **TrueNAS → Overview** **Health Alerts**, rows whose TrueNAS source reports an explicit collection failure (`error`, `failed`, or `unauthorized`) show **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) instead of **Stale data**, while keeping both `collection error` and `stale data` searchable.",
+            "In **vSphere → Overview** and **vSphere → Health** **Health Signals**, rows whose vCenter source reports an explicit collection failure (`error`, `failed`, or `unauthorized`) likewise show **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) instead of **Stale data**, while keeping both `collection error` and `stale data` searchable.",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
 
         alerts_table = doc_text("frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx")
         staleness = doc_text("frontend-modern/src/features/platformPage/resourceStaleness.ts")
@@ -340,7 +377,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "current.",
         ):
             self.assertIn(marker, alerts_table)
-        self.assertIn("export const getPlatformResourceStaleNotice =", staleness)
+        for marker in (
+            "export const getPlatformResourceStaleNotice =",
+            "PROVIDER_COLLECTION_ERROR_LABEL",
+            "if (platform === 'kubernetes')",
+            "KUBERNETES_COLLECTION_ERROR_LABEL",
+            "KUBERNETES_COLLECTION_DEGRADED_LABEL",
+            "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+        ):
+            with self.subTest(staleness_marker=marker):
+                self.assertIn(marker, staleness)
         for marker in (
             'data-vsphere-activity-stale="true"',
             'data-testid="vsphere-activity-stale-readings-notice"',
@@ -439,6 +485,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**TrueNAS → Protection** (`/truenas/protection`)",
             "**Stale data** (**Stale** on phones for stale **Healthy** rows)",
+            "or **Collection error** when the TrueNAS source reports a failed collection",
             "excludes stale **Healthy** and **Running** events from those filters",
             "dynamic amber **Stale** filter chip",
             "**Status** and **Last reported**",
@@ -459,6 +506,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`Readings from <system> may be out of date.`",
             "`Showing the last reported protection event. Newer snapshots, replication runs, or failures may be missing.`",
             "**Status** (`Stale data`) and **Last reported**",
+            "A failed collection (`error`, `failed`, or `unauthorized`) shows **Collection error** in place of **Stale data**, on phones too.",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -483,8 +531,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for marker in (
             "const TRUENAS_PROTECTION_STALE_OPTION",
             "label: 'Stale'",
-            'compact="Stale" full="Stale data"',
-            "detailRow('Status', staleNotice.badge, { tone: 'warning' })",
+            "compact={staleCompactLabel()}",
+            "return stale ? getTrueNASStaleCompactLabel(stale) : '';",
+            "full={staleBadgeLabel()}",
+            "detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' })",
             "detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) })",
             "pulse={!staleNotice() && statusBucket() === 'running'}",
             "Readings from {notice().systemName} may be out of date.",
@@ -551,6 +601,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
     def test_agent_help_documents_runner_free_apt_inspection_and_windows_staging_flush(self):
         unified = norm(doc_text("docs/UNIFIED_AGENT.md"))
         for phrase in (
+            "After upgrading the agent, checks are off until you opt in on that machine.",
+            "`PULSE_ENABLE_APT_UPDATE_CHECKS=true`",
+            "To revoke permission, change the value to `false` and restart again.",
+            "removes package results from queued reports before retrying delivery",
+            "Remote profiles and command access cannot grant this permission.",
             "Read-only Linux APT pending-update inspection runs directly in the collector without requiring an action runner or package-remediation authority.",
             "`apt-get -s -o Debug::NoLocking=1 upgrade`",
             "clean environment (`LC_ALL=C`) with a 20-second deadline and process-group cancellation",
@@ -563,6 +618,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         security = norm(doc_text("docs/AGENT_SECURITY.md"))
         for phrase in (
             "Package commands stay with the runner.",
+            "The APT check requires a local opt-in on each machine",
+            "The server cannot turn it on.",
             "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain. Package installation and upgrade mutations remain runner-only and are refused on the collector command client.",
         ):
             with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
@@ -576,9 +633,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'exec.CommandContext(ctx, path, "-s", "-o", "Debug::NoLocking=1", "upgrade")',
             '"LC_ALL=C"',
             "configureCommandProcessGroup(cmd)",
-            "package inspection output exceeded its limit",
+            "if stdout.truncated || stderr.truncated {",
+            "result.err = errors.Join(result.err, errPackageInspectionOutputLimit)",
         ):
             self.assertIn(marker, pkg_linux)
+        self.assertIn(
+            'errPackageInspectionOutputLimit = errors.New("package inspection output exceeded its limit")',
+            pkg_common,
+        )
         self.assertIn(
             'only the fixed APT report simulation is allowed',
             pkg_common,
@@ -712,9 +774,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         for marker in (
             "export function extractPhysicalDiskFreshness(resource: Resource)",
-            "return `Retained last-known disk readings.${age}${error}`.trim();",
-            "disk.freshness === 'stale' ? 'stale stale data' : ''",
-            "label: 'Stale'",
+            "export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';",
+            "return `${failed}Retained last-known disk readings.${age}${error}`.trim();",
+            "'stale stale data poll failed collection failed'",
+            "label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',",
             "if (verdict.kind === 'attention' || disk.freshness === 'stale') return 'warning';",
             "return disk.freshness === 'stale' ? 100 : 0;",
         ):
@@ -734,7 +797,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn('data-life-reading={isStale() ? \'last-known\' : \'current\'}', disk_list)
         for marker in (
             'data-testid="disk-drawer-stale-notice"',
-            '<span class="font-medium">Stale data.</span>',
+            "{isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'}",
             "Health, temperature, and",
             "SMART readings reflect the last report received and may no longer be current.",
         ):
@@ -757,14 +820,22 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Proxmox → Backups** (`/proxmox/backups`)",
             "optional stale host agent on a Proxmox host does not mark backup telemetry stale",
-            "`Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`",
-            "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data`",
-            "**Backup jobs** adds `· Stale data` in its header while keeping **Last 24h** pills and 14-day bars intact",
+            "**Some Proxmox backup readings are stale.** `Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "live-ticking detail line (`Last backup reading: ...`) naming up to three quiet PVE nodes or PBS servers, longest silence first",
+            "disambiguating namesake sources with `(<instance>)` or `(PBS)` / `(PVE)`",
+            "`more source` / `more sources`",
+            "without re-announcing the status region",
+            "Failed collections date their last backup reading only from the provider's own `lastSeen` timestamp, never from a linked host agent, and show `(no reading time reported)` when no provider timestamp is present.",
+            "keeps `(reported stale age: <age>)` visible (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
+            "stays visible while **Backup servers** remain mounted during inventory failures or loading",
+            "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data` (or `· Poll failed` when any affected source reports an explicit collection failure)",
+            "**Backup jobs** adds `· Stale data` (or `· Poll failed` for collection failures) in its header while keeping **Last 24h** pills and 14-day bars intact",
+            "`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact phone layouts",
             "`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts",
             "Unaffected fresh siblings stay untouched",
-            "`Readings are stale.` (`protection status and restore points show the last values received.`)",
-            "`Source telemetry is stale.` (`newer backups or prunes may not appear yet.`)",
-            "Search in both **Coverage** and **By date** matches stale labels, stale details, and recorded source error text",
+            "`Poll failed.` for explicit collection failures or `Readings are stale.` for quiet staleness (`protection status and restore points show the last values received.`)",
+            "`Poll failed.` for explicit collection failures or `Source telemetry is stale.` for quiet staleness (`newer backups or prunes may not appear yet.`)",
+            "Search in both **Coverage** and **By date** matches `poll failed` and `collection error` for failed-poll rows, `stale` / `stale data` across non-fresh rows, stale details, and recorded source error text",
             "[Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
@@ -780,7 +851,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Page-wide Proxmox Backups cues:**",
             "shares its PBS poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`)",
-            "`· Stale data` header cues on **Backup health** and **Backup jobs**",
+            "`· Poll failed` (for collection failures) or `· Stale data` header cues on **Backup health** and **Backup jobs**",
             "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
         ):
             with self.subTest(doc="PBS.md", phrase=phrase):
@@ -791,11 +862,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0]
         )
         for phrase in (
+            "When the displayed Ceph observation carries its own timestamp, the warning banner, row, and drawer all date **Last Ceph reading** from that observation rather than a separate Proxmox source timestamp.",
             "**Proxmox Backups** (`/proxmox/backups`)",
-            "`Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`",
-            "**Backup health** downgrades a green protected dot to amber with a `· Stale data` header cue",
-            "**Backup jobs** adds `· Stale data` while preserving **Last 24h** pills and 14-day bars",
-            "`Readings are stale.` in **Coverage** and `Source telemetry is stale.` in **By date**",
+            "**Some Proxmox backup collections failed.**: `Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.`",
+            "**Some Proxmox backup readings are stale.**: `Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "Failed collections take their age only from the provider's own reading timestamp (never from a linked host agent, showing `(no reading time reported)` when absent).",
+            "keep `(reported stale age: <age>)` visible alongside a newer provider reading until the provider clock catches up",
+            "**Backup health** downgrades a green protected dot to amber with a `· Poll failed` (for collection failures) or `· Stale data` header cue",
+            "**Backup jobs** adds `· Poll failed` or `· Stale data` while preserving **Last 24h** pills and 14-day bars",
+            "`Poll failed · <age>` or `Poll failed`, including on phones, for explicit collection failures",
+            "`Poll failed.` for collection failures, or `Readings are stale.` in **Coverage** and `Source telemetry is stale.` in **By date** for quiet sources",
             "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
             "[Stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)",
         ):
@@ -826,23 +902,49 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         for marker in (
             "Backup telemetry is stale for ${list}. Protection status, job counts, and restore points show the last values received before polling stopped.",
-            "badge: age ? `Stale · ${age}` : 'Stale data'",
-            "compactBadge: 'Stale'",
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "`Stale · ${age}`",
+            ": 'Stale data'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
             "'protection status and restore points show the last values received.'",
             "'newer backups or prunes may not appear yet.'",
             "export const isPBSServerPollStale =",
             "export const hasStaleTextMatch =",
+            "poll failed collection error collection failed stale stale data",
         ):
             self.assertIn(marker, staleness)
+        self.assertIn("data-failed-backup-sources", backups_table)
+        self.assertIn("Some Proxmox backup collections failed.", backups_table)
         self.assertIn("data-stale-backup-sources", backups_table)
+        self.assertIn("Some Proxmox backup readings are stale.", backups_table)
+        self.assertIn("const resolveCollectionFailureAge =", staleness)
+        stale_summary = doc_text(
+            "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        )
+        self.assertIn("(reported stale age: ", stale_summary)
+        ceph_model = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+        )
+        self.assertIn("export const getCephReadingTime =", ceph_model)
+        self.assertIn("resource.ceph?.poolHealth?.observedAt", ceph_model)
+        self.assertIn("sourceLabel: 'backup'", backups_table)
+        self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
+        self.assertIn('aria-live="off"', backups_table)
+        self.assertIn("export const toStaleBackupSourceItems =", staleness)
         self.assertIn("hasStaleTextMatch(coverageRowStaleNotice(row), term)", backups_table)
         self.assertIn("hasStaleTextMatch(artifactStaleNotice(artifact), term)", backups_table)
         self.assertIn("props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone", strip)
-        self.assertIn('<BackupStaleHeaderCue notice={props.staleNotice} attr="verdict" />', strip)
-        self.assertIn('<BackupStaleHeaderCue notice={props.staleNotice} attr="jobs" />', jobs_card)
-        self.assertIn('lead="Readings are stale."', coverage)
-        self.assertIn('lead="Source telemetry is stale."', recoverable)
-        self.assertIn("· Stale data", shared)
+        self.assertIn('attr="verdict"', strip)
+        self.assertIn("kind={props.staleKind}", strip)
+        self.assertIn('attr="jobs"', jobs_card)
+        self.assertIn("kind={props.staleKind}", jobs_card)
+        self.assertIn("'Poll failed.'", coverage)
+        self.assertIn("'Readings are stale.'", coverage)
+        self.assertIn("'Poll failed.'", recoverable)
+        self.assertIn("'Source telemetry is stale.'", recoverable)
+        self.assertIn("'· Poll failed'", shared)
+        self.assertIn("'· Stale data'", shared)
 
     def test_help_documents_workload_stale_telemetry_across_rows_filters_and_drawers(self):
         faq = doc_text("docs/FAQ.md")
@@ -866,13 +968,15 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq_section)
 
-        # Keep preview-only standaloneVms out of stable FAQ guidance.
-        self.assertNotIn("/standalone/vms", faq)
-        self.assertNotIn("Machines VMs", faq)
+        # standaloneVms was promoted to Stage 5 released (#5665), so FAQ.md
+        # documents /standalone/vms alongside Machines.
+        self.assertIn("/standalone/vms", faq)
 
         for phrase in (
             "**Machines** (`/standalone/machines`) keep last-known metrics visible when a Pulse Agent stops reporting",
-            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "when `agent.stale` is true, `lastSeen` is older than 5 minutes, the agent source records an error or an impaired status, or backend `health.verdict` is `stale` for the agent itself",
+            "A host whose agent is still reporting is not marked **Stale** when only another source on it, such as an availability check or Docker, stalls.",
+            "**Temp** column shows a stale host's reading as last known without threshold colour",
             "moving the host out of **Healthy** into **Degraded** with an amber **Stale** status indicator",
             "keeping explicit **Offline** and awaiting-first-report states distinct",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
@@ -930,6 +1034,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "if (primarySource && CONNECTED_WORKLOAD_SOURCE_STATUS.test(primaryStatus)) {",
             "Showing the last values received.",
             "telemetryStale: resolveWorkloadTelemetryStale(resource, platformType)",
+            "export const resolveWorkloadStalePresentation = (",
+            "const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';",
+            "const badge = age ? `${badgePrefix} · ${age}` : stale.label;",
+            "`Last value received ${age} ago.`",
+            "'Last value received before polling stopped.'",
         ):
             self.assertIn(marker, use_workloads)
         for marker in (
@@ -955,7 +1065,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             self.assertIn(marker, node_header)
         for marker in (
             "data-workload-stale-cue",
-            "{stale().age ? `Stale · ${stale().age}` : stale().label}",
+            "resolveWorkloadStalePresentation(props.stale, now())",
+            "{presentation().badge}",
         ):
             self.assertIn(marker, guest_row)
         for marker in (
@@ -963,8 +1074,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'data-testid="guest-telemetry-stale-notice"',
             '<p class="font-medium">Readings are stale</p>',
             "props.guest.disksFromAgent && current.disk !== undefined ? { disk: current.disk } : {}",
-            "`Last value received ${stale.age} ago.`",
-            "'Last value received before polling stopped.'",
+            "resolveWorkloadStalePresentation(stale, now())",
+            "const staleMessage = stale.deferredMetricMessage;",
         ):
             self.assertIn(marker, guest_drawer)
         self.assertIn(
@@ -1093,6 +1204,135 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             alerting_outage,
         )
 
+        bootstrap = doc_text(
+            "frontend-modern/src/components/AppBootstrapStatus.tsx"
+        )
+        for marker in (
+            "export const APP_BOOTSTRAP_SLOW_DELAY_MS = 10_000;",
+            "export const APP_BOOTSTRAP_HEALTH_RECHECK_MS = 30_000;",
+            "export const APP_BOOTSTRAP_HEALTH_TIMEOUT_MS = 8_000;",
+            "const SLOW_START_TROUBLESHOOTING_URL = `${SHIPPED_DOCS_ROOT}/TROUBLESHOOTING.md`;",
+            "apiFetch('/api/health', { cache: 'no-store', signal })",
+            "The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.",
+            "Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.",
+            "Open troubleshooting guide",
+        ):
+            with self.subTest(source="AppBootstrapStatus.tsx", marker=marker):
+                self.assertIn(marker, bootstrap)
+
+        for phrase in (
+            "if the **Connecting to Pulse** screen stays open for more than 10 seconds, the browser checks `GET /api/health` (`cache: 'no-store'`, 8-second timeout, rechecked every 30 seconds while still waiting)",
+            "When `websocketStateStalled: true`, the screen says `The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.`",
+            "When `/api/health` returns an error status or does not answer, it says `Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.`",
+            "**Open troubleshooting guide** links the static `/docs/TROUBLESHOOTING.md` file",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
+        for phrase in (
+            "If the **Connecting to Pulse** screen waits longer than 10 seconds, it checks `GET /api/health` directly: `The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.` means `websocketStateStalled: true` rather than a proxy-header fault",
+            "`Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.` points to an upstream or proxy reachability error",
+        ):
+            with self.subTest(doc="REVERSE_PROXY.md", phrase=phrase):
+                self.assertIn(phrase, proxy)
+
+        for phrase in (
+            "If the **Connecting to Pulse** screen waits longer than 10 seconds before the workspace opens, it checks `GET /api/health` itself and distinguishes a stalled state build (`The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.`) from an unanswered health check (`Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.`)",
+            "with **Open troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file",
+        ):
+            with self.subTest(doc="UPGRADE_v6.md", phrase=phrase):
+                self.assertIn(phrase, upgrade_post)
+
+        for rel in ("API.md", "REVERSE_PROXY.md", "UPGRADE_v6.md"):
+            with self.subTest(mirror=rel):
+                self.assertEqual(
+                    doc_text(f"docs/{rel}"),
+                    doc_text(f"frontend-modern/public/docs/{rel}"),
+                )
+
+    def test_help_describes_in_page_live_updates_notice_from_its_source(self):
+        notice = doc_text("frontend-modern/src/components/ConnectionStatusNotice.tsx")
+        stalled = (
+            "Live updates have stalled. The Pulse server is responding, but "
+            "preparing new dashboard data has been stuck for at least 30 seconds."
+        )
+        stream_lost = (
+            "Live updates are disconnected. The Pulse server answers its health "
+            "check, but this page is not receiving new data."
+        )
+        unreachable = (
+            "Pulse is not answering. The server may be stopped, restarting or "
+            "unreachable from this browser."
+        )
+        for marker in (
+            "export const CONNECTION_NOTICE_GRACE_MS = 30_000;",
+            "#health-is-green-but-the-dashboard-is-stalled",
+            "case 'state-stalled':\n      return 'stalled';",
+            "case 'backend-healthy':\n    case 'sync-reconnecting':\n      return 'stream-lost';",
+            "case 'reconnecting':\n    case 'disconnected':\n      return 'unreachable';",
+            "`Readings on this page are from the last refresh at ${lastUpdate}.`",
+            "actionLabel={current() === 'unreachable' ? undefined : 'What to check'}",
+            '<div role="status"',
+        ):
+            with self.subTest(source="ConnectionStatusNotice.tsx", marker=marker):
+                self.assertIn(marker, notice)
+        # The component tests exercise grace and the transitions between warning states.
+        # This Help check binds operator-visible wording, not the component timer logic.
+        notice_text = norm(notice)
+        for message in (stalled, stream_lost, unreachable):
+            with self.subTest(source="ConnectionStatusNotice.tsx", message=message):
+                self.assertIn(message, notice_text)
+
+        api_health = norm(
+            doc_text("docs/API.md")
+            .split("### System Health\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            f"A server-reported stall shows at once: `{stalled}`",
+            "A new interruption otherwise gets 30 seconds to recover before a warning appears.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
+            f"**Backend healthy** or **Sync reconnecting** shows `{stream_lost}`",
+            f"**Reconnecting...** or **Disconnected** shows `{unreachable}`",
+            "Each adds the time of the last refresh.",
+            "The first two link **What to check** to the stalled-dashboard section of Troubleshooting.",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
+        alerting_outage = norm(
+            doc_text("docs/ALERTING.md").split("## Detect an outage of Pulse itself\n", 1)[1]
+        )
+        for phrase in (
+            "An open dashboard also says in the page, under the header, when it stops receiving live updates, including in kiosk mode where the header is hidden.",
+            "A server-reported stall shows at once.",
+            "a new interruption gets 30 seconds to recover, so an ordinary reconnect does not flash a warning.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
+            "it cannot alert you when nobody is looking, which is what the external watchdog is for.",
+        ):
+            with self.subTest(doc="ALERTING.md", phrase=phrase):
+                self.assertIn(phrase, alerting_outage)
+
+        proxy = norm(
+            doc_text("docs/REVERSE_PROXY.md").split("### Other Issues\n", 1)[1]
+        )
+        for phrase in (
+            "Once the dashboard is open, a notice under the header shows a server-reported stall at once.",
+            "Other new interruptions get 30 seconds to recover before the warning appears.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
+            f"`{stream_lost}` means the server answers but this page's live connection has not recovered.",
+            "`Live updates have stalled.` is a server-side state stall that proxy changes do not fix.",
+        ):
+            with self.subTest(doc="REVERSE_PROXY.md", phrase=phrase):
+                self.assertIn(phrase, proxy)
+
+        for rel in ("ALERTING.md", "API.md", "REVERSE_PROXY.md"):
+            with self.subTest(mirror=rel):
+                self.assertEqual(
+                    doc_text(f"docs/{rel}"),
+                    doc_text(f"frontend-modern/public/docs/{rel}"),
+                )
+
     def test_help_docs_bind_overview_and_storage_stale_reading_banners(self):
         faq = norm(
             doc_text("docs/FAQ.md")
@@ -1100,10 +1340,19 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
+            "**Some Proxmox VE collections failed.**",
+            "affected node and guest readings may be missing or out of date",
             "**Some Proxmox VE readings are stale.**",
-            "`Affected node and guest information from Proxmox shows the last successful poll, not current conditions.`",
+            "affected readings are historical, not current",
+            "(`Last Proxmox VE reading: ...`)",
+            "naming up to three stale nodes longest silence first with each node's own Proxmox VE reading age",
+            "`and N more node(s)`",
+            "`(no reading time reported)`",
+            "distinguishing same-named nodes by connection or cluster",
+            "`Affected: N guest(s).` when only guests are stale",
             "even if a separate linked agent is current",
-            "without hiding node or guest details or flagging pending or agent-only staleness",
+            "Both warnings can appear together without hiding node or guest details.",
+            "Pending discovery without an error and agent-only staleness do not trigger either warning.",
             "**Some TrueNAS readings are stale**",
             "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
             "without treating a stale linked agent as stale TrueNAS collection",
@@ -1113,8 +1362,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "without labelling a pending or unrelated source stale, and clears automatically when live reporting recovers",
             "**Some physical disk readings are stale.**",
             "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
+            "**Some physical disk collections failed.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
             "**Some storage pool readings are stale.**",
             "`Capacity, usage, and health for affected pools show the last successful poll, not current conditions.`",
+            "**Some storage pool collections failed.**",
+            "`Capacity, usage, and health for affected pools show the last successful poll because Pulse could not refresh storage data.`",
             "hides when filters narrow to current-only disks or live readings recover",
             "hides when filters narrow to current-only pools or live readings recover",
         ):
@@ -1129,7 +1382,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Some TrueNAS readings are stale**",
             "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
-            "without treating a stale linked agent as stale TrueNAS collection",
+            "**TrueNAS collection failed**",
+            "Both warnings can appear together for different readings.",
+            "[compare the last attempt and successful refresh](#stale-truenas-data)",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas_doc)
@@ -1142,29 +1397,52 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "across **Overview**, **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and **Events** (including when opening a bookmarked tab directly)",
             "**Some Kubernetes readings are stale**",
             "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
-            "without labelling a pending or unrelated (agent-only) source stale",
-            "clears automatically when live reporting recovers",
+            "**Some Kubernetes collection sources are degraded**",
+            "If both problems are present, the banner shows both warnings",
+            "clears when its affected sources recover",
+            "A pending or unrelated (agent-only) source does not trigger the banner.",
         ):
             with self.subTest(doc="KUBERNETES.md", phrase=phrase):
                 self.assertIn(phrase, k8s_doc)
 
-        pve_surface = doc_text(
-            "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        pve_surface = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx")
         )
         for marker in (
-            "resource.sourceStatus?.proxmox?.status === 'stale'",
+            'data-testid="pve-overview-collection-notice"',
+            "Some Proxmox VE collections failed.",
+            "Affected node and guest readings from Proxmox may be missing or out of date.",
+            'data-testid="pve-overview-stale-notice"',
             "Some Proxmox VE readings are stale.",
-            "Affected node and guest information",
-            "from Proxmox shows the last successful poll, not current conditions.",
+            "Treat affected node and guest readings from Proxmox as historical, not current.",
+            'data-testid="pve-overview-stale-detail"',
         ):
             with self.subTest(source="ProxmoxPageSurface.tsx", marker=marker):
                 self.assertIn(marker, pve_surface)
+
+        pve_stale_summary = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+        )
+        for marker in (
+            "const PROXMOX_VE_STALE_NODES_NAMED = 3;",
+            "return `Last Proxmox VE reading: ${list}.`;",
+            "return `${node.name} (no reading time reported)`;",
+            "pluralize(remaining, 'more node', 'more nodes')",
+            "return `Affected: ${pluralize(guestCount, 'guest', 'guests')}.`;",
+            "describeProxmoxVeReadingGroup(summary.nodes, summary.guestCount, now)",
+            "export const describeFailedProxmoxVeReadings =",
+        ):
+            with self.subTest(source="proxmoxVeStaleSummary.ts", marker=marker):
+                self.assertIn(marker, pve_stale_summary)
 
         truenas_surface = doc_text(
             "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
         )
         for marker in (
-            "getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale'",
+            "getTrueNASStaleNotice(resource)",
+            "status === 'pending' && !getResourceStaleness(resource)",
+            "TrueNAS collection failed",
+            'href="/docs/TRUENAS#stale-truenas-data"',
             "Some TrueNAS readings are stale",
             "An online Pulse agent does not confirm that TrueNAS is still updating.",
             "Health alerts may be missing or still reflect an earlier poll.",
@@ -1172,29 +1450,40 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="TrueNASPageSurface.tsx", marker=marker):
                 self.assertIn(marker, truenas_surface)
 
-        k8s_surface = doc_text(
-            "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        k8s_surface = norm(
+            doc_text("frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx")
         )
         for marker in (
             "function KubernetesStaleReadingsBanner",
             "activeTab() !== 'overview'",
             "<KubernetesStaleReadingsBanner model={model} />",
-            "props.model().resources.some(hasStaleKubernetesReadings)",
+            "getKubernetesSourceFreshnessKind(resource)",
+            "const group = kind === 'stale' ? stale : collection",
+            "<Show when={warnings().stale}>",
+            "<Show when={warnings().collection}>",
             "Some Kubernetes readings are stale",
-            "Readiness and alerts may reflect an older report. Check that the Pulse agent is still",
-            "reporting Kubernetes data.",
+            "Some Kubernetes collection sources are degraded",
+            "Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.",
         ):
             with self.subTest(source="KubernetesPageSurface.tsx", marker=marker):
                 self.assertIn(marker, k8s_surface)
 
         storage_surface = doc_text("frontend-modern/src/components/Storage/Storage.tsx")
         for marker in (
+            'data-testid="storage-stale-notice"',
+            'data-testid="storage-collection-notice"',
             "Some storage pool readings are stale.",
             "Capacity, usage, and",
             "health for affected pools show the last successful poll, not current conditions.",
+            "Some storage pool collections failed.",
+            "health for affected pools show the last successful poll because Pulse could not",
+            "refresh storage data.",
             "Some physical disk readings are stale.",
             "SMART health, temperature,",
             "and wear for affected disks show the last successful poll, not current conditions.",
+            "Some physical disk collections failed.",
+            "and wear for affected disks show the last successful poll because Pulse could not",
+            "refresh disk data.",
         ):
             with self.subTest(source="Storage.tsx", marker=marker):
                 self.assertIn(marker, storage_surface)
@@ -1226,27 +1515,29 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
 
-        vmware_surface = doc_text(
-            "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+        vmware_surface = norm(
+            doc_text("frontend-modern/src/features/vmware/VmwarePageSurface.tsx")
         )
         for marker in (
-            "(activeTab() === 'overview' || activeTab() === 'health')",
-            "getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale'",
             "Some vSphere health readings are stale",
-            "New alarms may be missing, and older alarms may still be listed. Check collection",
-            "status for your vCenter connections in Settings.",
+            "New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.",
         ):
             with self.subTest(source="VmwarePageSurface.tsx", marker=marker):
                 self.assertIn(marker, vmware_surface)
 
-    def test_unified_agent_documents_windows_tmp_probe_access_denied_recovery(self):
+    def test_unified_agent_documents_windows_probe_access_denied_recovery(self):
         agent_doc = norm(
             doc_text("docs/UNIFIED_AGENT.md")
             .split("### Agent Not Updating\n", 1)[1]
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "`downloaded executable --version failed` with `Access is denied` on a `pulse-agent-*.tmp` path",
+            "`downloaded executable --version failed` with `Access is denied`",
+            "before the updater replaced the service executable",
+            "Older agents can report a `pulse-agent-*.tmp` path.",
+            "Agents that stage a `pulse-agent-*.exe` file retry some launch failures briefly",
+            "persistent denial still stops the update",
+            "The message does not identify the process or policy responsible.",
             "Keep endpoint protection and TLS verification enabled.",
             "**Settings → Infrastructure → Agent Doctor**",
             "`install.ps1` to prepare a `.exe` binary before replacing the service",
@@ -1255,9 +1546,6 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
                 self.assertIn(phrase, agent_doc)
-
-        update_go = doc_text("internal/agentupdate/update.go")
-        self.assertIn('createTempFn(targetDir, agentName+"-*.tmp")', update_go)
 
         identity_go = doc_text("internal/agentupdate/identity.go")
         self.assertIn('downloaded executable %s failed: %w', identity_go)
@@ -1273,7 +1561,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         for phrase in (
-            "retained datastore job results are labelled **Last report** in the desktop **Jobs** column and narrow **State** column",
+            "Retained datastore job results are labelled **Last report** in the desktop **Jobs** and narrow **State** columns",
             "**Service connection health in the detail drawer:**",
             "shows green **Healthy** only for an explicit `healthy` or `online` state",
             "An `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**)",
@@ -1313,10 +1601,17 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "indicator().variant !== 'success' &&",
             "indicator().label !== STALE_READINGS",
             "{indicator().label}",
-            "{STALE_READINGS}",
+            'data-proxmox-pmg-stale="gateway"',
+            "{notice().badge}",
         ):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
                 self.assertIn(marker, pmg_table)
+
+        pmg_notice = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        )
+        self.assertIn("badge: age ? `Readings stale · ${age}` : 'Readings stale',", pmg_notice)
+        self.assertIn("badge: 'Poll failed',", pmg_notice)
 
         service_health = doc_text(
             "frontend-modern/src/utils/serviceHealthPresentation.ts"
@@ -1403,7 +1698,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Proxmox Replication** (`/proxmox/replication`)",
             "**Some replication job readings are stale.**",
             "`Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.`",
+            "**Some replication job collections failed.**",
             "hiding automatically when active filters narrow to current-only jobs or live polling recovers",
+            "explicit collection error (`error`, `failed`, or `unauthorized`), those rows display **Poll failed · `<age>`** or **Poll failed** (**Poll failed** on phones) instead, expanded drawers lead with **Poll failed.** instead of **Stale data.**, and search matches both `poll failed` and `stale`",
             "[Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness)",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
@@ -1414,12 +1711,23 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             "const hasStaleDisplayedJobs = createMemo(() =>",
-            "filtered().some((job) => Boolean(staleNoticeFor(job))),",
+            # Only source evidence drives this filter-aware Proxmox warning.
+            # A failed inventory refresh is a separate table-wide warning.
+            "filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),",
+            '<Show when={showingRetainedJobs()}>',
+            'data-testid="proxmox-replication-retained-notice"',
+            "Could not refresh replication jobs.",
+            'actionAriaLabel="Refresh replication jobs"',
             'data-testid="proxmox-replication-stale-notice"',
             "Some replication job readings are stale.",
             "Affected status, sync",
             "times, duration, and failure counts reflect the last successful Proxmox poll, not",
             "current conditions.",
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+            "notice().kind === 'collection-error' ? 'Poll failed.' : 'Stale data.'",
+            "staleNotice.kind === 'collection-error' ? ' stale data' : ''",
         ):
             with self.subTest(source="ProxmoxReplicationTable.tsx", marker=marker):
                 self.assertIn(marker, table)
@@ -1459,25 +1767,28 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("### Disabling TrueNAS integration", 1)[0]
         )
         for phrase in (
-            "**TrueNAS → Storage** (`/truenas/storage`) shows a filter-aware warning banner above the table whenever any displayed pool, dataset, or physical disk has stale TrueNAS readings",
+            "**TrueNAS → Storage** (`/truenas/storage`) separates explicit collection failures from silent staleness with two independent, filter-aware warning banners above the table",
             "**Some TrueNAS storage readings are stale.**",
             "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
-            "hiding automatically when active status, storage type, or search filters narrow to current-only items or when live readings recover",
+            "**Some TrueNAS storage collections failed.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS connections in Settings.`",
+            "hiding independently when active status, storage type, or search filters narrow to current-only items or when live readings recover",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
 
-        table = doc_text(
-            "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        table = norm(
+            doc_text("frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx")
         )
         for marker in (
-            "const hasStaleDisplayedRows = createMemo(() =>",
+            "const hasImpairedDisplayedRows = createMemo(() =>",
             "sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),",
+            "partitionTrueNASWarningSystems(entries)",
+            'data-testid="truenas-storage-collection-notice"',
+            "Some TrueNAS storage collections failed.",
             'data-testid="truenas-storage-stale-notice"',
             "Some TrueNAS storage readings are stale.",
-            "Affected pool, dataset, and",
-            "disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,",
-            "not current conditions.",
+            "Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.",
         ):
             with self.subTest(source="TrueNASStorageTopologyTable.tsx", marker=marker):
                 self.assertIn(marker, table)
@@ -1512,6 +1823,42 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
                 self.assertIn(marker, table)
 
+    def test_faq_mail_gateway_documents_failed_connections_and_banner(self):
+        faq = doc_text("docs/FAQ.md")
+        no_data = norm(faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0])
+        table = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx")
+        )
+        drawer = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        )
+        collection_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures may be missing "
+            "or out of date. Check the affected Mail Gateway connections in Settings."
+        )
+        self.assertIn("Some Mail Gateway collections failed.", table)
+        self.assertIn(collection_body, table)
+        self.assertIn(". This poll did not return readings. ", table)
+        self.assertIn("badge: 'Poll failed',", drawer)
+        self.assertIn("'PMG API connection failed'", drawer)
+
+        for phrase in (
+            "**Some Mail Gateway collections failed.**",
+            f"`{collection_body}`",
+            "the row shows **Poll failed** instead of **Readings stale**",
+            "the banner says **no reading time reported**",
+            "the expanded drawer shows **Poll failed. This poll did not return readings.**",
+            "`PMG API connection failed`",
+            "search matches `poll failed` alongside `readings stale` and `stale data`",
+            "**Readings stale. Showing the last poll.**",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, no_data)
+        self.assertNotIn(
+            "quarantine, and queue figures reflect the last values received before polling failed.",
+            no_data,
+        )
+
     def test_unified_resources_documents_platform_stale_reading_banners(self):
         unified = doc_text("docs/UNIFIED_RESOURCES.md")
         section = norm(
@@ -1521,6 +1868,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         banners = (
             (
+                "Some Proxmox VE collections failed.",
+                "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+            ),
+            (
                 "Some Proxmox VE readings are stale.",
                 "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
             ),
@@ -1529,7 +1880,15 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
                 "frontend-modern/src/components/Storage/Storage.tsx",
             ),
             (
+                "Some storage pool collections failed.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
                 "Some physical disk readings are stale.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
+                "Some physical disk collections failed.",
                 "frontend-modern/src/components/Storage/Storage.tsx",
             ),
             (
@@ -1599,6 +1958,288 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="internal/unifiedresources/metrics.go", marker=marker):
                 self.assertIn(marker, metrics_src)
 
+    def test_help_documents_unreported_kubernetes_resource_quota_values(self):
+        k8s_doc = doc_text("docs/KUBERNETES.md")
+        quota_section = norm(
+            k8s_doc.split("### Unreported ResourceQuota usage and limits\n", 1)[1].split(
+                "\n### ", 1
+            )[0]
+        )
+        for phrase in (
+            "**Kubernetes → Configuration** (`/kubernetes/configuration`)",
+            "**ResourceQuota** rows in the **Policy** table",
+            "separate missing observations from an observed `0` or an absent limit",
+            "`Limits not reported`",
+            "`<resource> unknown/<limit>`",
+            "`<resource> <usage>/—`",
+            "`No quota values`",
+            "**Quota (used of hard limit)**",
+            "`Usage not reported · limit <limit>`",
+            "`<usage> used · limit not reported`",
+            "`Usage not reported · limit not reported`",
+        ):
+            with self.subTest(doc="KUBERNETES.md", phrase=phrase):
+                self.assertIn(phrase, quota_section)
+
+        policy_table = doc_text(
+            "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx"
+        )
+        for marker in (
+            "usage || 'unknown'",
+            "limit || '—'",
+            "'Limits not reported'",
+            "label: 'Quota (used of hard limit)'",
+            "'Usage not reported'",
+            "'limit not reported'",
+        ):
+            with self.subTest(
+                source="frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx",
+                marker=marker,
+            ):
+                self.assertIn(marker, policy_table)
+
+    def test_unified_agent_documents_capped_nvme_smart_counters(self):
+        doc = norm(doc_text("docs/UNIFIED_AGENT.md"))
+        for phrase in (
+            "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+            "keeps the drive's health, temperature, wear, and remaining SMART readings instead of dropping the record",
+            "**At or above reporting limit**",
+            "`Media errors detected (count at or above reporting limit)`",
+        ):
+            with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        smartctl = doc_text("internal/hostagent/smartctl.go")
+        for marker in (
+            "func normalizeNVMeSMARTCounter(raw json.RawMessage) *int64",
+            'PowerOnHours    json.RawMessage `json:"power_on_hours"`',
+            'UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`',
+            'MediaErrors     json.RawMessage `json:"media_errors"`',
+            'PowerCycles     json.RawMessage `json:"power_cycles"`',
+        ):
+            with self.subTest(source="internal/hostagent/smartctl.go", marker=marker):
+                self.assertIn(marker, smartctl)
+
+        risk = doc_text("internal/storagehealth/risk.go")
+        self.assertIn(
+            'Media errors detected (count at or above reporting limit)',
+            risk,
+        )
+
+        presentation = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts"
+        )
+        self.assertIn(
+            "const NVME_COUNTER_LIMIT_LABEL = 'At or above reporting limit';",
+            presentation,
+        )
+
+    def test_faq_and_temperature_monitoring_document_capped_nvme_smart_counters(self):
+        for rel_path, expected_phrases in (
+            (
+                "docs/FAQ.md",
+                (
+                    "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+                    "keeps the drive's health, temperature, wear, and remaining SMART readings instead of dropping the record",
+                    "**At or above reporting limit**",
+                    "`Media errors detected (count at or above reporting limit)`",
+                    "[S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health)",
+                ),
+            ),
+            (
+                "docs/TEMPERATURE_MONITORING.md",
+                (
+                    "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+                    "keeps the drive's SMART temperature, health, wear, and remaining readings instead of dropping the record",
+                    "**At or above reporting limit**",
+                    "`Media errors detected (count at or above reporting limit)`",
+                    "[S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health)",
+                ),
+            ),
+        ):
+            doc = norm(doc_text(rel_path))
+            for phrase in expected_phrases:
+                with self.subTest(doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, doc)
+
+    def test_kubernetes_guide_documents_live_ticking_stale_ages(self):
+        k8s_doc = doc_text("docs/KUBERNETES.md")
+        k8s_section = norm(k8s_doc.split("### Stale Kubernetes readings\n", 1)[1])
+        for phrase in (
+            "append the silence age (`Stale data · <age>`, `Collection error · <age>`, or `Collection degraded · <age>`) and tick live in lockstep with the top banner",
+            "Each cue shows the live age of the last Kubernetes report when Pulse knows it.",
+            "whose silence age ticks live while the drawer stays open",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, k8s_section)
+
+        detail = doc_text("frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx")
+        for marker in (
+            "const LiveKubernetesStaleDataCue",
+            "export const useLiveKubernetesFreshness =",
+            "const LiveKubernetesStaleReadingsNoticeBody",
+            "<Show when={notice()?.age}>{(age) => <> · {age()}</>}</Show>",
+        ):
+            with self.subTest(detail_marker=marker):
+                self.assertIn(marker, detail)
+
+        alerts_table = doc_text(
+            "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
+        )
+        for marker in (
+            "const resolveStaleNotice = (incident: T) => {",
+            "<Show when={stale().age}>{(age) => <> · {age()}</>}</Show>",
+        ):
+            with self.subTest(alerts_marker=marker):
+                self.assertIn(marker, alerts_table)
+
+    def test_faq_and_unified_resources_separate_ceph_and_replication_collection_failures(self):
+        ceph_failed = (
+            "Health, monitors, OSDs, pools and capacity are last known. "
+            "Check the VE connection in Settings or the host agent."
+        )
+        replication_failed = (
+            "Affected status, sync times, duration, and failure counts reflect the last "
+            "values received before polling failed. Check the affected Proxmox VE "
+            "connections in Settings."
+        )
+        ceph_table = norm(doc_text("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"))
+        replication_table = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx")
+        )
+        model = doc_text("frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts")
+        self.assertIn("Some Ceph cluster collections failed.", ceph_table)
+        self.assertIn(ceph_failed, ceph_table)
+        self.assertIn("Some replication job collections failed.", replication_table)
+        self.assertIn(replication_failed, replication_table)
+        for marker in (
+            "`Ceph collection failed${ageSuffix}`",
+            "`Ceph authentication failed${ageSuffix}`",
+        ):
+            self.assertIn(marker, model)
+
+        faq = doc_text("docs/FAQ.md")
+        ceph_section = norm(faq.split("### Does Pulse monitor Ceph?\n", 1)[1].split("\n### ", 1)[0])
+        no_data = norm(faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0])
+        for phrase in ("**Some Ceph cluster collections failed.**", f"`{ceph_failed}`", "Both banners can show at once"):
+            with self.subTest(section="Does Pulse monitor Ceph?", phrase=phrase):
+                self.assertIn(phrase, ceph_section)
+        for phrase in (
+            "**Some Ceph cluster collections failed.**",
+            "so a quiet cluster cannot hide a failed one",
+            "`Ceph collection failed`",
+            "`Ceph authentication failed`",
+            "**Some replication job collections failed.**",
+            f"`{replication_failed}`",
+        ):
+            with self.subTest(section="No data showing?", phrase=phrase):
+                self.assertIn(phrase, no_data)
+        self.assertNotIn(
+            "When Proxmox polling goes quiet or hits a collection error, **Proxmox → Ceph** shows a filter-aware warning banner above the table (**Some Ceph cluster readings are stale.**",
+            ceph_section,
+        )
+
+        unified = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Some Ceph cluster collections failed.** and **Some replication job collections failed.** banners",
+            "so a stale source cannot hide a failed one",
+            "labelled with that connection (`(<instance>)`)",
+            "**Proxmox → Mail Gateway** likewise shows a separate **Some Mail Gateway collections failed.** banner",
+            "pointing to the affected Mail Gateway connections in Settings",
+            "labels gateways that share a name with their PMG host (`<name> (<PMG host>)`)",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
+
+    def test_temperature_monitoring_guide_documents_stale_and_poll_failed_disk_temperatures(self):
+        doc = norm(doc_text("docs/TEMPERATURE_MONITORING.md"))
+        for phrase in (
+            "retains the last-known reading rather than blanking it or raising a live **Running Hot** verdict",
+            "the affected disk row shows **Poll failed** (`Poll failed · <age>` when the last reading age is known) instead of **Stale** or **Stale data** while keeping **Replace Now** or **Needs Attention** visible",
+            "leads with **Poll failed. Retained last-known disk readings.** alongside any reported poll error (or **Stale data. Retained last-known disk readings.** for quiet staleness)",
+            "The drawer labels the retained value **Last known temperature** and defers temperature and SMART history charts as last-known values until live reporting recovers.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        disk_presentation = doc_text(
+            "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        )
+        disk_drawer = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts"
+        )
+        disk_detail = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts"
+        )
+        self.assertIn("Retained last-known disk readings.", disk_presentation)
+        self.assertIn("label: 'Running Hot'", disk_presentation)
+        self.assertIn("temperature.current ? 'Temperature' : 'Last known temperature'", disk_drawer)
+        self.assertIn("label: 'Last known temperature'", disk_detail)
+
+    def test_unified_resources_documents_whole_map_two_minute_reading_expiry(self):
+        doc = " ".join(doc_text("docs/UNIFIED_RESOURCES.md").split())
+        for phrase in (
+            "If the entire map goes two minutes without a new sample, healthy dots change to **not reporting** across both layouts, the inspector, and saved images while keeping warnings, critical findings, and off states visible, and restore reported health automatically when fresh readings arrive.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        map_model = doc_text(
+            "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+        )
+        self.assertIn("export const MAP_LIVE_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;", map_model)
+
+    def test_api_docs_document_stalled_websocket_state_build_logging(self):
+        hub = doc_text("internal/websocket/hub.go")
+        for marker in (
+            "stateBuildStallThreshold  = 30 * time.Second",
+            "stateBuildStallCheckInterval = 5 * time.Second",
+            "stateBuildStallStackInterval = time.Hour",
+            "stateBuildStallStackLimit = 256 << 10",
+            'Str("action", "state_build_stalled")',
+            'Msg("WebSocket state build stalled")',
+            'Bool("stacks_omitted", true)',
+            'Str("action", "state_build_stall_cleared")',
+            'Msg("WebSocket state build stall cleared")',
+            '"\\n[truncated]"',
+        ):
+            with self.subTest(source="hub.go", marker=marker):
+                self.assertIn(marker, hub)
+
+        api_health = " ".join(
+            doc_text("docs/API.md")
+            .split("### System Health\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            "watches the shared slot every 5 seconds",
+            '`action: "state_build_stalled"`',
+            "`WebSocket state build stalled`",
+            "grouped `debug=1` goroutine profile in `goroutines` (without argument values), capped at 256 KiB with a `[truncated]` marker",
+            "`stacks_omitted: true`",
+            '`action: "state_build_stall_cleared"`',
+            "`WebSocket state build stall cleared`",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
+        troubleshooting_stalled = norm(
+            doc_text("docs/TROUBLESHOOTING.md")
+            .split("### Health is green but the dashboard is stalled\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Checking server logs?**",
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            '`action: "state_build_stalled"`',
+            '`action: "state_build_stall_cleared"`',
+            "[System Health](API.md#system-health)",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, troubleshooting_stalled)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
@@ -1610,6 +2251,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "PBS.md",
             "RECOVERY.md",
             "REVERSE_PROXY.md",
+            "TEMPERATURE_MONITORING.md",
+            "TROUBLESHOOTING.md",
             "TRUENAS.md",
             "UNIFIED_AGENT.md",
             "UNIFIED_RESOURCES.md",

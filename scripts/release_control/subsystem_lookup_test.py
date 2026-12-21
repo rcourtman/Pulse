@@ -4724,7 +4724,6 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
-                "internal/dockeragent/swarm_coverage_test.go",
                 "internal/dockeragent/swarm_test.go",
             ],
         )
@@ -4798,7 +4797,6 @@ class SubsystemLookupTest(unittest.TestCase):
                 "internal/unifiedresources/registry_merge_policy_test.go",
                 "internal/unifiedresources/registry_test.go",
                 "internal/unifiedresources/resolve_test.go",
-                "internal/unifiedresources/resolved_host_set_test.go",
                 "internal/unifiedresources/resource_operator_state_policy_test.go",
                 "internal/unifiedresources/snapshot_source_filter_test.go",
                 "internal/unifiedresources/store_history_index_test.go",
@@ -4832,7 +4830,6 @@ class SubsystemLookupTest(unittest.TestCase):
                 "internal/unifiedresources/registry_merge_policy_test.go",
                 "internal/unifiedresources/registry_test.go",
                 "internal/unifiedresources/resolve_test.go",
-                "internal/unifiedresources/resolved_host_set_test.go",
                 "internal/unifiedresources/resource_operator_state_policy_test.go",
                 "internal/unifiedresources/snapshot_source_filter_test.go",
                 "internal/unifiedresources/store_history_index_test.go",

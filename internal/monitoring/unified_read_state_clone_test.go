@@ -50,6 +50,7 @@ func newReadStateCloneTestMonitor(t testing.TB, vms int) (*Monitor, *unifiedreso
 }
 
 func TestGetUnifiedReadStateOrSnapshotReturnsLiveStore(t *testing.T) {
+	t.Parallel()
 	m, adapter, _ := newReadStateCloneTestMonitor(t, 4)
 
 	readState := m.GetUnifiedReadStateOrSnapshot()

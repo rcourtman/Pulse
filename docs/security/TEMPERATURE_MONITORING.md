@@ -6,7 +6,7 @@ Pulse supports two temperature collection paths: the unified agent (recommended)
 
 The unified agent (`pulse-agent --enable-proxmox`) runs on each Proxmox host and reports temperature metrics directly to Pulse. No SSH keys are stored on the Pulse server, and server-to-agent authentication stays scoped to the agent token.
 
-On a Proxmox VE cluster host, however, `--enable-proxmox` also discovers online sibling nodes via `pvesh get /cluster/status` and runs `sensors -j` on those peers over Proxmox's inter-node root SSH key (`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`) with `StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null` (8-second per-peer timeout, 15-second total budget). Set `--disable-cluster-peer-sensors` or `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent when you want strictly host-local sensor collection with no inter-node SSH.
+On a Proxmox VE cluster host, however, `--enable-proxmox` also discovers online sibling nodes via `pvesh get /cluster/status` and runs `sensors -j` on those peers over Proxmox's inter-node root SSH keys (each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists is offered) with `StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null` (8-second per-peer timeout, 15-second total budget). Set `--disable-cluster-peer-sensors` or `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent when you want strictly host-local sensor collection with no inter-node SSH.
 
 Security properties:
 - No SSH keys stored on the Pulse server and no inbound SSH from the Pulse server to monitored hosts

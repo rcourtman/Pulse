@@ -1,4 +1,4 @@
-import { Component, For, Show, Suspense, createMemo, lazy } from 'solid-js';
+import { Component, For, Show, Suspense, createMemo } from 'solid-js';
 import type { HistoryTimeRange } from '@/api/charts';
 import {
   compactDetailRows,
@@ -12,6 +12,7 @@ import {
   TechnicalDetailsDisclosure,
   TechnicalDetailsSection,
 } from '@/components/shared/TechnicalDetailsDisclosure';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { DrawerExceptionList } from '@/components/Workloads/DrawerExceptionList';
 import { getDrawerChartAlerts } from '@/components/Workloads/drawerOverviewModel';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
@@ -44,14 +45,8 @@ import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { formatTemperature } from '@/utils/temperature';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useStoragePoolDetailModel } from './useStoragePoolDetailModel';
-
-// Loaded once a pool drawer opens, so the Storage table chunk does not carry it.
-const GuestDrawerHistory = lazy(() =>
-  import('@/components/Workloads/GuestDrawerHistory').then(({ GuestDrawerHistory }) => ({
-    default: GuestDrawerHistory,
-  })),
-);
 
 interface StoragePoolDetailProps {
   record: StorageRecord;
@@ -61,6 +56,7 @@ interface StoragePoolDetailProps {
   alerts?: Alert[];
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
 }
@@ -80,6 +76,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       record: () => props.record,
       physicalDisks: () => props.physicalDisks,
       getDiskAlertResourceIds: props.getDiskAlertResourceIds,
+      nowMs: now,
     });
 
   const diskThresholds = (disk: StoragePoolDetailLinkedDisk) =>
@@ -92,6 +89,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       linkedDisks: linkedDisks(),
       getDiskHeat: (disk) =>
         getLinkedDiskTemperatureSeverity(disk.temperature, diskThresholds(disk)),
+      nowMs: props.record.freshness === 'stale' ? now() : undefined,
     }),
   );
 
@@ -174,26 +172,33 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
     getDrawerChartAlerts(props.alerts, STORAGE_POOL_DRAWER_CHARTED_METRICS),
   );
 
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject: cleanText(alert.resourceName) || props.record.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
+
   return (
-    <div class="space-y-3" data-testid="storage-pool-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject: cleanText(alert.resourceName) || props.record.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
+    <div class="space-y-2.5" data-testid="storage-pool-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={props.record.name} />
+
+      <DrawerExceptionList
+        testId="storage-pool-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
       />
 
-      <DrawerExceptionList testId="storage-pool-drawer-exceptions" rows={exceptionRows()} />
-
       <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
-        <GuestDrawerHistory
+        <LazyGuestDrawerHistory
           target={historyTarget()}
           range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
           onRangeChange={props.onHistoryRangeChange}
+          windowControl={props.historyWindow}
           enabled={props.historyEnabled ?? true}
           groups={STORAGE_POOL_DRAWER_HISTORY_GROUPS}
           currentMetrics={getStoragePoolDrawerCurrentMetrics(props.record)}

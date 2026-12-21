@@ -30,6 +30,8 @@
     "vitest.projects.ts",
     "vitest.setup.helpers.ts",
     "vitest.setup.ts",
+    "vitest.setup.shared-reset.ts",
+    "vitest.setup.solid-shared.ts",
     "vitest.setup.jestdom.ts"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]

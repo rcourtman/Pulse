@@ -7,6 +7,7 @@ import (
 )
 
 func TestAlertThresholdAdapter_Defaults(t *testing.T) {
+	t.Parallel()
 	a := NewAlertThresholdAdapter(nil)
 	if a.GetNodeCPUThreshold() != 80 {
 		t.Fatalf("GetNodeCPUThreshold default = %v", a.GetNodeCPUThreshold())
@@ -26,6 +27,7 @@ func TestAlertThresholdAdapter_Defaults(t *testing.T) {
 }
 
 func TestAlertThresholdAdapter_UsesAlertManagerConfig(t *testing.T) {
+	t.Parallel()
 	mgr := alerts.NewManager()
 	cfg := mgr.GetConfig()
 	cfg.NodeDefaults.CPU = &alerts.HysteresisThreshold{Trigger: 70, Clear: 65}
@@ -54,6 +56,7 @@ func TestAlertThresholdAdapter_UsesAlertManagerConfig(t *testing.T) {
 }
 
 func TestAlertThresholdAdapter_Fallbacks(t *testing.T) {
+	t.Parallel()
 	mgr := alerts.NewManager()
 	cfg := mgr.GetConfig()
 
@@ -84,6 +87,7 @@ func TestAlertThresholdAdapter_Fallbacks(t *testing.T) {
 }
 
 func TestAlertThresholdAdapter_DiskTemperatureFollowsAlertPolicy(t *testing.T) {
+	t.Parallel()
 	if trigger, clear := NewAlertThresholdAdapter(nil).GetDiskTemperatureThreshold(alerts.DiskTemperatureHost{}, "nvme"); trigger != 70 || clear != 65 {
 		t.Fatalf("no manager: nvme = %v/%v, want the factory 70/65", trigger, clear)
 	}
@@ -111,6 +115,7 @@ func TestAlertThresholdAdapter_DiskTemperatureFollowsAlertPolicy(t *testing.T) {
 // A TrueNAS disk reaches Patrol through its own alert tiers: its override,
 // then the TrueNAS-wide value, then the per-type policy.
 func TestAlertThresholdAdapter_TrueNASDiskTemperatureFollowsItsAlertTiers(t *testing.T) {
+	t.Parallel()
 	if trigger, clear := NewAlertThresholdAdapter(nil).GetTrueNASDiskTemperatureThreshold("disk-any", "nvme"); trigger != 70 || clear != 65 {
 		t.Fatalf("no manager: nvme = %v/%v, want the factory 70/65", trigger, clear)
 	}
@@ -144,6 +149,7 @@ func TestAlertThresholdAdapter_TrueNASDiskTemperatureFollowsItsAlertTiers(t *tes
 // A host's Disk Temp override reaches Patrol for that host's disks only, and a
 // host whose alerts are switched off has no disk heat policy at all.
 func TestAlertThresholdAdapter_DiskTemperatureHonoursHostOverrides(t *testing.T) {
+	t.Parallel()
 	mgr := alerts.NewManager()
 	cfg := mgr.GetConfig()
 	cfg.Overrides = map[string]alerts.ThresholdConfig{

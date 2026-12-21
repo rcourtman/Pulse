@@ -10,7 +10,7 @@ export type DockerImageUpdateTone = 'danger' | 'warning' | 'success' | 'muted';
 
 const trimmed = (value: unknown): string => asTrimmedString(value) ?? '';
 
-export type DockerImageOperationalPresentation = {
+type DockerImageOperationalPresentation = {
   consumerCount: number;
   consumerSummary: string;
   updateLabel: string;

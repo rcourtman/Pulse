@@ -27,6 +27,7 @@ func unhealthyHost(probe *models.DockerContainerHealthProbe) models.DockerHost {
 // the agent reports the reason, the alert says it. The start of the message is
 // unchanged, because Patrol and notification rules match on it.
 func TestDockerContainerHealthAlertSaysWhyTheCheckFails(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	host := unhealthyHost(&models.DockerContainerHealthProbe{Reason: agentsdocker.HealthProbeReasonConnectionRefused, ExitCode: 1, FailingStreak: 3})
 	m.CheckDockerHost(host)
@@ -55,6 +56,7 @@ func TestDockerContainerHealthAlertSaysWhyTheCheckFails(t *testing.T) {
 
 // An agent too old to report the reason leaves the alert exactly as it was.
 func TestDockerContainerHealthAlertWithoutAReasonIsUnchanged(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	host := unhealthyHost(nil)
 	m.CheckDockerHost(host)

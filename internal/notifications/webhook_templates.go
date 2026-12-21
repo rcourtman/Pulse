@@ -40,8 +40,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 						{"name": "Resource", "value": "{{.ResourceName | jsonString}}", "inline": true},
 						{"name": "Node", "value": "{{.Node | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}", "inline": true},
-						{"name": "Value", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}", "inline": true},
-						{"name": "Threshold", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}", "inline": true},
+						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}", "inline": true},
+						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}", "inline": true},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true}
 					],
 					"timestamp": "{{.Timestamp | jsonString}}",
@@ -82,7 +82,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"chat_id": "{{.ChatID | jsonString}}",
-				"text": "<b>Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | title | html | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
+				"text": "<b>Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | title | html | jsonString}}\n• Value: {{.ValueFormatted | html | jsonString}}\n• Threshold: {{.ThresholdFormatted | html | jsonString}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
 				"parse_mode": "HTML",
 				"disable_web_page_preview": true
 			}`,
@@ -92,7 +92,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"parse_mode": "HTML",
 				"disable_web_page_preview": true
 			}`,
-			Instructions: "1. Create a bot with @BotFather on Telegram\n2. Get your bot token\n3. Get your chat ID by messaging the bot and visiting: https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates\n4. URL format: https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>\n5. IMPORTANT: You MUST include ?chat_id=YOUR_CHAT_ID in the URL",
+			Instructions: "1. Create a bot with @BotFather on Telegram\n2. Get your bot token\n3. Get your chat ID by messaging the bot and visiting: https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates\n4. URL format: https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>\n5. IMPORTANT: You MUST include ?chat_id=YOUR_CHAT_ID in the URL\n6. For a public channel or supergroup you can use its username instead, for example ?chat_id=@my_alerts_channel. Add the bot to the channel as an administrator so it can post.",
 		},
 		{
 			Service:            "slack",
@@ -135,8 +135,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | title | jsonString}}"},
-							{"type": "mrkdwn", "text": "*Value:*\n{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}"},
-							{"type": "mrkdwn", "text": "*Threshold:*\n{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}"},
+							{"type": "mrkdwn", "text": "*Value:*\n{{.ValueFormatted | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Threshold:*\n{{.ThresholdFormatted | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"}
 						]
 					},
@@ -145,7 +145,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"elements": [
 							{
 								"type": "mrkdwn",
-								"text": "View in <{{.AlertURL | jsonString}}|Pulse> | Alert Identifier: {{.ID | jsonString}}"
+								"text": "{{if .AlertURL}}View in <{{.AlertURL | jsonString}}|Pulse> | {{end}}Alert Identifier: {{.ID | jsonString}}"
 							}
 						]
 					}
@@ -222,8 +222,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 						{"name": "Resource", "value": "{{.ResourceName | jsonString}}"},
 						{"name": "Node", "value": "{{.Node | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}"},
-						{"name": "Value", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}"},
-						{"name": "Threshold", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}"},
+						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"},
+						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}"},
 						{"name": "Instance", "value": "{{.Instance | jsonString}}"}
 					],
@@ -278,25 +278,25 @@ func GetWebhookTemplates() []WebhookTemplate {
 					"summary": "{{.Message | jsonString}}",
 					"timestamp": "{{.Timestamp | jsonString}}",
 					"severity": "{{if eq .Level "critical"}}critical{{else if eq .Level "warning"}}warning{{else}}info{{end}}",
-					"source": "{{.Node | jsonString}}",
+					"source": "{{if .Node}}{{.Node | jsonString}}{{else if .ResourceName}}{{.ResourceName | jsonString}}{{else}}pulse-monitoring{{end}}",
 					"component": "{{.ResourceName | jsonString}}",
 					"group": "{{.Type | jsonString}}",
 					"class": "{{.Type | jsonString}}",
 					"custom_details": {
 						"alert_identifier": "{{.ID | jsonString}}",
 						"resource_type": "{{.Type | jsonString}}",
-						"current_value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}",
-						"threshold": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}",
+						"current_value": "{{.ValueFormatted | jsonString}}",
+						"threshold": "{{.ThresholdFormatted | jsonString}}",
 						"duration": "{{.Duration | jsonString}}",
 						"instance": "{{.Instance | jsonString}}"
 					}
 				},
-				"client": "Pulse Monitoring",
-				"client_url": "{{.AlertURL | jsonString}}",
+				{{if .AlertURL}}"client_url": "{{.AlertURL | jsonString}}",
 				"links": [{
 					"href": "{{.AlertURL | jsonString}}",
 					"text": "View in Pulse"
-				}]
+				}],{{end}}
+				"client": "Pulse Monitoring"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"routing_key": "{{.CustomFields.routing_key | jsonString}}",
@@ -343,8 +343,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 									{"title": "Resource", "value": "{{.ResourceName | jsonString}}"},
 									{"title": "Node", "value": "{{.Node | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | title | jsonString}}"},
-									{"title": "Current Value", "value": "{{printf "%.1f" .Value}}%"},
-									{"title": "Threshold", "value": "{{printf "%.0f" .Threshold}}%"},
+									{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"},
+									{"title": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
 									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
 									{"title": "Alert Identifier", "value": "{{.ID | jsonString}}"}
 								]
@@ -409,22 +409,25 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}\n• Node: {{.Node | jsonString}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{.ValueFormatted | jsonString}}\n• Threshold: {{.ThresholdFormatted | jsonString}}\n• Duration: {{.Duration | jsonString}}",
 				"priority": {{if .CustomFields.priority}}{{.CustomFields.priority}}{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
 				"sound": "{{if .CustomFields.sound}}{{.CustomFields.sound | jsonString}}{{else}}{{if eq .Level "critical"}}siren{{else if eq .Level "warning"}}tugboat{{else}}pushover{{end}}{{end}}",
-				"device": "{{if .CustomFields.device}}{{.CustomFields.device | jsonString}}{{else}}{{.ResourceName | jsonString}}{{end}}",
+				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
+				{{if .CustomFields.retry}}"retry": "{{.CustomFields.retry | jsonString}}",{{end}}
+				{{if .CustomFields.expire}}"expire": "{{.CustomFields.expire | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "Resolved: {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}\n• Node: {{.Node | jsonString}}\n• Type: {{.Type | title | jsonString}}\n• Duration: {{.Duration | jsonString}}\n• Resolved At: {{.ResolvedAt | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Duration: {{.Duration | jsonString}}\n• Resolved At: {{.ResolvedAt | jsonString}}",
 				"priority": -1,
 				"sound": "pushover",
+				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
-			Instructions: "1. Create an application at https://pushover.net/apps\n2. Copy your Application Token\n3. Get your User Key from your Pushover dashboard\n4. URL: https://api.pushover.net/1/messages.json\n5. Add custom fields:\n   • token: YOUR_APP_TOKEN (required)\n   • user: YOUR_USER_KEY (required)\n   • sound: notification sound (optional, e.g., spacealarm, siren, tugboat)\n   • priority: -2 to 2 (optional, overrides level-based default)\n   • device: specific device name (optional, overrides ResourceName)",
+			Instructions: "1. Create an application at https://pushover.net/apps\n2. Copy your Application Token\n3. Get your User Key from your Pushover dashboard\n4. URL: https://api.pushover.net/1/messages.json\n5. Add custom fields:\n   • token: YOUR_APP_TOKEN (required)\n   • user: YOUR_USER_KEY (required)\n   • sound: notification sound (optional, e.g., spacealarm, siren, tugboat)\n   • priority: -2 to 2 (optional, overrides level-based default)\n   • device: specific device name (optional, defaults to all devices)\n   • retry: seconds between emergency retries for priority 2 (optional, default 60, min 30)\n   • expire: seconds before emergency retries stop for priority 2 (optional, default 3600, max 10800)",
 		},
 		{
 			Service:     "gotify",
@@ -435,7 +438,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:      "POST",
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n- **Threshold:** {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}\n\n[View in Pulse]({{.AlertURL | jsonString}})",
+				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}\n\n[View in Pulse]({{.AlertURL | jsonString}})",
 				"title": "{{.ResourceName | jsonString}} - {{.Type | title | jsonString}} {{.Level | upper | jsonString}} Alert",
 				"priority": {{if eq .Level "critical"}}10{{else if eq .Level "warning"}}5{{else}}2{{end}},
 				"extras": {
@@ -495,8 +498,8 @@ Alert Details:
 - Resource: {{.ResourceName}}
 - Node: {{.Node}}
 - Type: {{.Type | title}}
-- Current: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}
-- Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}
+- Current: {{.ValueFormatted}}
+- Threshold: {{.ThresholdFormatted}}
 - Duration: {{.Duration}}
 - Alert Identifier: {{.ID}}
 
@@ -516,7 +519,7 @@ View in Pulse: {{.AlertURL}}`,
 			PayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}} |\n| Threshold | {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |\n\n[View in Pulse]({{.AlertURL | jsonString}})"
+				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |\n\n[View in Pulse]({{.AlertURL | jsonString}})"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"username": "Pulse Monitoring",
@@ -524,6 +527,95 @@ View in Pulse: {{.AlertURL}}`,
 				"text": "{{if .Mention}}{{.Mention | jsonString}}\n\n{{end}}{{if .NotRecovered}}:arrow_right:{{else}}:white_check_mark:{{end}} **RESOLVED**\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Resolved At | {{.ResolvedAt | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |"
 			}`,
 			Instructions: "1. In Mattermost, go to Integrations > Incoming Webhooks\n2. Create a new webhook and select the channel\n3. Copy the webhook URL and paste it here\n\nNote: This template uses Markdown formatting which is fully supported by Mattermost.",
+		},
+		{
+			Service:     "halopsa",
+			Label:       "HaloPSA",
+			Name:        "HaloPSA Ticket Webhook",
+			Description: "Create and update HaloPSA service tickets with client and resource context",
+			URLPattern:  "https://{your-tenant}.halopsa.com/api/tickets",
+			Method:      "POST",
+			Headers:     map[string]string{"Content-Type": "application/json"},
+			PayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}})\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"priority_id": {{if eq .Level "critical"}}1{{else if eq .Level "warning"}}2{{else}}3{{end}},
+				"event": "{{.Event | jsonString}}",
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",
+				"pulse_level": "{{.Level | jsonString}}",
+				"pulse_resource": "{{.ResourceName | jsonString}}",
+				"pulse_node": "{{.Node | jsonString}}",{{if .TenantID}}
+				"client_id": "{{.TenantID | jsonString}}",
+				"client_name": "{{.TenantName | jsonString}}",{{end}}
+				"timestamp": "{{.Timestamp | jsonString}}",
+				"source": "pulse-monitoring"
+			}`,
+			ResolvedPayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"event": "resolved",
+				"resolved": true,
+				"not_recovered": {{.NotRecovered}},
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",
+				"pulse_resource": "{{.ResourceName | jsonString}}",
+				"pulse_node": "{{.Node | jsonString}}",{{if .TenantID}}
+				"client_id": "{{.TenantID | jsonString}}",
+				"client_name": "{{.TenantName | jsonString}}",{{end}}
+				"resolved_at": "{{.ResolvedAt | jsonString}}",
+				"timestamp": "{{.Timestamp | jsonString}}",
+				"source": "pulse-monitoring"
+			}`,
+			Instructions: "1. In HaloPSA, create an Incoming Webhook or API application with ticket permissions\n2. Paste your HaloPSA webhook or /api/tickets URL above\n3. Add an Authorization custom header (Bearer YOUR_TOKEN) or your runbook secret header\n4. Pulse tags each payload with client_id and client_name when sent from a client workspace so HaloPSA rules can map tickets to the right customer",
+		},
+		{
+			Service:     "connectwise",
+			Label:       "ConnectWise PSA",
+			Name:        "ConnectWise Manage Ticket Webhook",
+			Description: "Create and update ConnectWise PSA service tickets with client and resource context",
+			URLPattern:  "https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets",
+			Method:      "POST",
+			Headers:     map[string]string{"Content-Type": "application/json"},
+			PayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}})\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"severity": "{{if eq .Level "critical"}}High{{else if eq .Level "warning"}}Medium{{else}}Low{{end}}",
+				"impact": "{{if eq .Level "critical"}}High{{else}}Medium{{end}}",
+				"priority": {
+					"name": "{{if eq .Level "critical"}}Priority 1 - Emergency Response{{else if eq .Level "warning"}}Priority 2 - Quick Response{{else}}Priority 3 - Normal Response{{end}}"
+				},
+				"source": {
+					"name": "Pulse Monitoring"
+				},{{if .TenantName}}
+				"company": {
+					"name": "{{.TenantName | jsonString}}"
+				},{{end}}
+				"event": "{{.Event | jsonString}}",
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",{{if .TenantID}}
+				"tenant_id": "{{.TenantID | jsonString}}",{{end}}
+				"timestamp": "{{.Timestamp | jsonString}}"
+			}`,
+			ResolvedPayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"event": "resolved",
+				"resolved": true,
+				"not_recovered": {{.NotRecovered}},
+				"source": {
+					"name": "Pulse Monitoring"
+				},{{if .TenantName}}
+				"company": {
+					"name": "{{.TenantName | jsonString}}"
+				},{{end}}
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",{{if .TenantID}}
+				"tenant_id": "{{.TenantID | jsonString}}",{{end}}
+				"resolved_at": "{{.ResolvedAt | jsonString}}",
+				"timestamp": "{{.Timestamp | jsonString}}"
+			}`,
+			Instructions: "1. In ConnectWise PSA, create an API Member and generate Public and Private API keys, or configure an alert intake webhook URL\n2. Add custom headers for Authorization (Basic base64(company+publicKey:privateKey)) and clientId (your ConnectWise Client ID)\n3. Paste your service tickets or intake URL above\n4. Pulse populates company.name and tenant_id automatically from client workspaces so tickets route to the right client board",
 		},
 		{
 			Service:     "generic",

@@ -11,6 +11,7 @@ import (
 )
 
 func TestMetadataStores_LoadRejectsOversizedFiles(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name     string
 		fileName string
@@ -66,6 +67,7 @@ func TestMetadataStores_LoadRejectsOversizedFiles(t *testing.T) {
 }
 
 func TestMetadataStores_LoadRejectsNonRegularFiles(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name     string
 		fileName string
@@ -117,6 +119,7 @@ func TestMetadataStores_LoadRejectsNonRegularFiles(t *testing.T) {
 // A store that saved more than its own Load accepts would start empty after
 // the next restart and replace the file at its next write.
 func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
+	t.Parallel()
 	// One record that leaves about 1 KiB below maxBytes once saved.
 	nearly := func(maxBytes int64) []string {
 		return []string{string(bytes.Repeat([]byte("x"), int(maxBytes)-1024))}
@@ -124,6 +127,7 @@ func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
 	big := []string{string(bytes.Repeat([]byte("x"), 4096))}
 
 	t.Run("guest", func(t *testing.T) {
+		t.Parallel()
 		dir := t.TempDir()
 		store := NewGuestMetadataStore(dir, nil)
 		require.NoError(t, store.ReplaceAll(map[string]*GuestMetadata{"kept": {Notes: nearly(maxGuestMetadataFileSizeBytes)}}))
@@ -151,6 +155,7 @@ func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
 	})
 
 	t.Run("docker", func(t *testing.T) {
+		t.Parallel()
 		dir := t.TempDir()
 		store := NewDockerMetadataStore(dir, nil)
 		require.NoError(t, store.ReplaceAll(map[string]*DockerMetadata{"kept": {Notes: nearly(maxDockerMetadataFileSizeBytes)}}))
@@ -174,6 +179,7 @@ func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
 	})
 
 	t.Run("host", func(t *testing.T) {
+		t.Parallel()
 		dir := t.TempDir()
 		store := NewHostMetadataStore(dir, nil)
 		off := false
@@ -211,6 +217,7 @@ func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
 	})
 
 	t.Run("host continuity journal", func(t *testing.T) {
+		t.Parallel()
 		dir := t.TempDir()
 		store := NewHostContinuityStore(dir, nil)
 		require.NoError(t, store.Upsert(HostContinuityEntry{HostID: "kept", Hostname: "kept.example"}))
@@ -228,6 +235,7 @@ func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
 	})
 
 	t.Run("docker report order journal", func(t *testing.T) {
+		t.Parallel()
 		dir := t.TempDir()
 		store := NewDockerReportOrderStore(dir, nil)
 		require.NoError(t, store.Upsert(DockerReportOrderEntry{HostID: "kept", StreamID: "stream-1", Sequence: 1}))

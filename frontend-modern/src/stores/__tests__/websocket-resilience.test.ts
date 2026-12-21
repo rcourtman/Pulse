@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEffect, createRoot } from 'solid-js';
 import type { Alert } from '@/types/api';
+import { resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 // Mirrors MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES in the store under test.
 const MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES = 32 * 1024 * 1024;
@@ -451,6 +452,33 @@ describe('websocket store resilience', () => {
       expect(currentInstance!.close).not.toHaveBeenCalledWith(4000, 'Heartbeat timeout');
       expect(currentInstance!.close).not.toHaveBeenCalled();
     } finally {
+      dispose();
+    }
+  });
+
+  it('syncs the shared server clock offset from live websocket pong timestamps', async () => {
+    const serverNowMs = Date.parse('2026-12-14T18:49:12.000Z');
+    vi.setSystemTime(serverNowMs + 3_600_000);
+    const { getServerClockOffsetMs, getServerNow, resetServerClockOffset } =
+      await import('@/utils/relativeTimeClock');
+    resetServerClockOffset();
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1); // run onopen tick
+      expect(currentInstance).not.toBeNull();
+
+      // Advance one heartbeat so the store sends a ping, then reply with a live Unix-seconds pong.
+      vi.advanceTimersByTime(30_000);
+      const currentServerSec = Math.floor((serverNowMs + 30_001) / 1000);
+      vi.advanceTimersByTime(40);
+      currentInstance!.onmessage?.({
+        data: JSON.stringify({ type: 'pong', data: { timestamp: currentServerSec } }),
+      } as MessageEvent);
+
+      expect(getServerClockOffsetMs()).toBeLessThan(-3_590_000);
+      expect(Math.abs(getServerNow() - (serverNowMs + 30_041))).toBeLessThanOrEqual(600);
+    } finally {
+      resetServerClockOffset();
       dispose();
     }
   });
@@ -1171,4 +1199,75 @@ describe('websocket store resilience', () => {
       dispose();
     }
   });
+
+  it.each([
+    {
+      label: '+1h fast browser clock',
+      serverNowIso: '2026-05-14T07:00:00.000Z',
+      preSessionIso: '2026-05-14T06:59:30.000Z',
+      nodeId: 'pve-fast-skew',
+    },
+    {
+      label: '-1h slow browser clock',
+      serverNowIso: '2026-05-14T09:00:00.000Z',
+      preSessionIso: '2026-05-14T08:59:30.000Z',
+      nodeId: 'pve-slow-skew',
+    },
+  ])(
+    'preserves live auto-registration notifications and suppresses pre-session ones under $label',
+    async ({ serverNowIso, preSessionIso, nodeId }) => {
+      const { dispose } = await createStoreHarness();
+      try {
+        vi.advanceTimersByTime(1);
+        expect(currentInstance).not.toBeNull();
+
+        // Calibrate server clock through a live WebSocket pong sample.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'pong',
+            data: { timestamp: Date.parse(serverNowIso) },
+          }),
+        } as MessageEvent);
+
+        // Pre-session server event (30s before WS opened on server wall time) stays suppressed.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'node_auto_registered',
+            timestamp: preSessionIso,
+            data: {
+              type: 'pve',
+              source: 'script',
+              host: `https://${nodeId}:8006`,
+              name: nodeId,
+              nodeId,
+            },
+          }),
+        } as MessageEvent);
+        expect(notificationMocks.success).not.toHaveBeenCalled();
+
+        // Live server event at server wall time displays immediately despite +/-1h browser skew.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'node_auto_registered',
+            timestamp: serverNowIso,
+            data: {
+              type: 'pve',
+              source: 'script',
+              host: `https://${nodeId}:8006`,
+              name: nodeId,
+              nodeId,
+            },
+          }),
+        } as MessageEvent);
+        expect(notificationMocks.success).toHaveBeenCalledTimes(1);
+        expect(notificationMocks.success).toHaveBeenCalledWith(
+          `Proxmox VE node "${nodeId}" was successfully auto-registered and is now being monitored!`,
+          8000,
+        );
+      } finally {
+        resetServerClockOffset();
+        dispose();
+      }
+    },
+  );
 });

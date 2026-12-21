@@ -34,6 +34,7 @@ type Tier = licensing.Tier
 
 const (
 	TierFree       = licensing.TierFree
+	TierCompanion  = licensing.TierCompanion
 	TierRelay      = licensing.TierRelay
 	TierPro        = licensing.TierPro
 	TierProPlus    = licensing.TierProPlus
@@ -43,6 +44,8 @@ const (
 	TierCloud      = licensing.TierCloud
 	TierMSP        = licensing.TierMSP
 	TierEnterprise = licensing.TierEnterprise
+
+	PlanKeyCompanionTrial = licensing.PlanKeyCompanionTrial
 )
 
 // TierFeatures maps each tier to its included features.

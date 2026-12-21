@@ -11,6 +11,7 @@ import (
 )
 
 func TestPercentFromCPUUsageKeepsOverflowEncodable(t *testing.T) {
+	t.Parallel()
 	for _, usage := range []float64{-1e308, -math.MaxFloat64, math.Inf(-1), math.Inf(1), math.NaN()} {
 		got := percentFromCPUUsage(usage)
 		if math.IsNaN(got) || math.IsInf(got, 0) {
@@ -29,6 +30,7 @@ func TestPercentFromCPUUsageKeepsOverflowEncodable(t *testing.T) {
 }
 
 func TestMetricsFromDockerContainerDistinguishesAbsentAndIdleIO(t *testing.T) {
+	t.Parallel()
 	for _, value := range []float64{0, 123, -1, math.NaN(), math.Inf(1)} {
 		ct := models.DockerContainer{BlockIO: &models.DockerContainerBlockIO{ReadRateBytesPerSecond: &value, WriteRateBytesPerSecond: &value}}
 		got := metricsFromDockerContainer(ct)
@@ -50,6 +52,7 @@ func TestMetricsFromDockerContainerDistinguishesAbsentAndIdleIO(t *testing.T) {
 }
 
 func TestMetricsFromDockerHostIncludesIORates(t *testing.T) {
+	t.Parallel()
 	host := models.DockerHost{
 		CPUUsage:      12.5,
 		NetInRate:     2048,
@@ -76,6 +79,7 @@ func TestMetricsFromDockerHostIncludesIORates(t *testing.T) {
 }
 
 func TestProxmoxGuestMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
+	t.Parallel()
 	validZero := metricsFromVM(models.VM{
 		Status: "running",
 		IORateValidity: models.IORateValidity{
@@ -101,6 +105,7 @@ func TestProxmoxGuestMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 }
 
 func TestUnavailableMemoryDoesNotProjectOrOverwriteTrustedCrossSourceMetric(t *testing.T) {
+	t.Parallel()
 	unavailable := models.UnavailableMemory(8 * 1024 * 1024 * 1024)
 
 	for name, metrics := range map[string]*ResourceMetrics{
@@ -187,6 +192,7 @@ func TestUnavailableMemoryDoesNotProjectOrOverwriteTrustedCrossSourceMetric(t *t
 }
 
 func TestMetricsFromHostKeepsReportedPercentValues(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		CPUUsage: 1,
 		Memory:   models.Memory{Total: 1000, Used: 5, Usage: 0.5},
@@ -206,6 +212,7 @@ func TestMetricsFromHostKeepsReportedPercentValues(t *testing.T) {
 }
 
 func TestMetricsFromDockerHostKeepsReportedPercentValues(t *testing.T) {
+	t.Parallel()
 	host := models.DockerHost{
 		CPUUsage: 1,
 		Memory:   models.Memory{Total: 1000, Used: 5, Usage: 0.5},
@@ -225,6 +232,7 @@ func TestMetricsFromDockerHostKeepsReportedPercentValues(t *testing.T) {
 }
 
 func TestMetricsFromDockerContainerKeepsCapacityPercentValues(t *testing.T) {
+	t.Parallel()
 	container := models.DockerContainer{
 		CPUPercent:    2,
 		MemoryUsage:   5,
@@ -242,6 +250,7 @@ func TestMetricsFromDockerContainerKeepsCapacityPercentValues(t *testing.T) {
 }
 
 func TestMetricsFromProxmoxGuestsNormalizesCPUOnceIndependentOfCoreCount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		cores int
@@ -273,6 +282,7 @@ func TestMetricsFromProxmoxGuestsNormalizesCPUOnceIndependentOfCoreCount(t *test
 }
 
 func TestProxmoxCapacityMetricsKeepPercentagePoints(t *testing.T) {
+	t.Parallel()
 	const total int64 = 10_000
 	observation := models.MemoryObservation{
 		State: "current", Source: "guest-agent-meminfo", ObservedAt: time.Unix(1780000000, 0).UTC(),
@@ -332,6 +342,7 @@ func TestProxmoxCapacityMetricsKeepPercentagePoints(t *testing.T) {
 }
 
 func TestProxmoxStorageCapacityStillFallsBackToReportedBytes(t *testing.T) {
+	t.Parallel()
 	// Legacy snapshots can have a byte pair without a populated usage field.
 	// Its derived sub-1% reading must not go through the CPU normalization.
 	pve := metricsFromStorage(models.Storage{Used: 49, Total: 10_000})
@@ -344,6 +355,7 @@ func TestProxmoxStorageCapacityStillFallsBackToReportedBytes(t *testing.T) {
 }
 
 func TestMetricsFromKubernetesClusterAggregatesLinkedHostReportedPercents(t *testing.T) {
+	t.Parallel()
 	cluster := models.KubernetesCluster{ID: "cluster-1", Name: "cluster-1"}
 	hosts := []*models.Host{
 		{
@@ -454,6 +466,7 @@ func TestMetricsFromKubernetesCluster_DoesNotSynthesizeUnsupportedUsageMetrics(t
 }
 
 func TestMetricsFromKubernetesNode_UsesLinkedHostMetrics(t *testing.T) {
+	t.Parallel()
 	cluster := models.KubernetesCluster{ID: "cluster-1", Name: "cluster-1"}
 	node := models.KubernetesNode{UID: "node-1", Name: "worker-1"}
 	host := &models.Host{
@@ -483,6 +496,7 @@ func TestMetricsFromKubernetesNode_UsesLinkedHostMetrics(t *testing.T) {
 }
 
 func TestMetricsFromKubernetesCluster_AggregatesLinkedHostMetrics(t *testing.T) {
+	t.Parallel()
 	cluster := models.KubernetesCluster{ID: "cluster-1", Name: "cluster-1"}
 	hosts := []*models.Host{
 		{
@@ -523,6 +537,7 @@ func TestMetricsFromKubernetesCluster_AggregatesLinkedHostMetrics(t *testing.T) 
 }
 
 func TestMetricsFromDockerContainerIncludesContainerIORates(t *testing.T) {
+	t.Parallel()
 	readRate := 321.0
 	writeRate := 654.0
 	container := models.DockerContainer{
@@ -566,6 +581,7 @@ func TestMetricsFromDockerContainerIncludesContainerIORates(t *testing.T) {
 }
 
 func TestMetricsFromDockerContainerUsesHostCapacityNormalizedCPU(t *testing.T) {
+	t.Parallel()
 	container := models.DockerContainer{
 		ID:         "ctr-cpu-1",
 		Name:       "api",
@@ -611,6 +627,7 @@ func TestMetricsFromDockerContainerMockFallbackSynthesizesIO(t *testing.T) {
 }
 
 func TestCanonicalDiskUsagePreservesUnavailableAndObservedZero(t *testing.T) {
+	t.Parallel()
 	for _, usage := range []float64{-1, math.NaN(), math.Inf(1), 101, 0, 25} {
 		disk := models.Disk{Total: 1024, Usage: usage}
 		for name, metrics := range map[string]*ResourceMetrics{
@@ -637,6 +654,7 @@ func TestCanonicalDiskUsagePreservesUnavailableAndObservedZero(t *testing.T) {
 }
 
 func TestGuestMemoryMetricObservationFollowsSelectedSource(t *testing.T) {
+	t.Parallel()
 	at := time.Now().Add(-time.Minute)
 	retained := models.Memory{Total: 100, Used: 25, Free: 75, Usage: 25,
 		Observation: models.MemoryObservation{State: "last-known", Source: "guest-agent-meminfo", ObservedAt: at}}
@@ -668,6 +686,7 @@ func TestGuestMemoryMetricObservationFollowsSelectedSource(t *testing.T) {
 }
 
 func TestGuestMemoryEvidenceQualification(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
 	at := now.Add(-time.Minute)
 	for _, source := range []string{"available-field", "derived-free-buffers-cached", "guest-agent-meminfo", "guest-agent-meminfo-derived", "agent"} {
@@ -714,6 +733,7 @@ func TestGuestMemoryEvidenceQualification(t *testing.T) {
 // Proxmox's listing mem is page-cache-excluded cgroup usage for an LXC
 // (PVE::CGroup::get_memory_stat) but the host's view of guest RAM for QEMU.
 func TestGuestMemoryClusterResourcesIsTypeAware(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
 	at := now.Add(-time.Minute)
 	current := models.MemoryObservation{State: "current", Source: "cluster-resources", ObservedAt: at}
@@ -755,6 +775,7 @@ func TestGuestMemoryClusterResourcesIsTypeAware(t *testing.T) {
 }
 
 func TestHostDiskUsagePercentMatchesCanonicalPresence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		disks   []models.Disk

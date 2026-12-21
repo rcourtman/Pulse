@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "b2d1f868a22989aeb09feb297ea7c1561cd0d646",
+  "verified_at": "2026-12-16T16:08:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/CommercialMigrationBanner.tsx",
+    "frontend-modern/src/components/SecurityWarning.tsx",
+    "frontend-modern/src/components/UpdateProgressModal.tsx",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx",
+    "frontend-modern/src/useAppRuntimeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/CommercialMigrationBanner.tsx": "8bf45130aecda9b81668a241222817c9f29d3f34980cfc512fb45a18c1532679",
+    "frontend-modern/src/components/SecurityWarning.tsx": "4d2132b547ee33343c418fca57dd1ee244875c7dd2fd02ec578e2ebe305449e2",
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "de1f94f5dcd96d00cb39d1231a672d9522aa0c77ad506d212face7b73d0c9ae7",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx": "c85361713ce473713cdca3742f07fa6e81147696394753b5a1335f4fa1223fb4",
+    "frontend-modern/src/useAppRuntimeState.ts": "60c4b36114d2728712edf9a1457e23e78159cb7cb45f30e3f0dd3b6f14c867a4"
+  },
+  "routes": [
+    "/proxmox",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "/proxmox with multi-tenant monitoring:read API token bound to acme-prod and NO stored org at 1440x900 light and 390x844 dark (fixture enforces 403 on explicit X-Pulse-Org-ID: default): skips GET /api/orgs, sends no X-Pulse-Org-ID header, leaves localStorage and pulse_org_id cookie unset, 0 failed API calls, 0 org-header violations, hides OrgSwitcher and eliminates Organization list unavailable / Retry organization list overlap, 0px horizontal overflow",
+    "/proxmox with multi-tenant monitoring:read API token bound to acme-prod and stored pulse_org_id=acme-prod at 1440x900 light and 390x844 dark: skips GET /api/orgs, preserves acme-prod across localStorage, cookie, and X-Pulse-Org-ID headers (never sends default), 0 failed API calls, 0 org-header violations, unobstructed desktop and mobile headers, 0px horizontal overflow",
+    "/proxmox with non-admin viewer session and failed v5 commercial migration at 1440x900 light and 390x844 dark: preserves truthful migration warning banner and dismiss control while withholding dead Open license settings button, 0px horizontal overflow",
+    "/proxmox with read-only presentation session and active SecurityWarning at 1440x900 light and 390x844 dark: preserves Security score 4/5 banner, Show Details, Learn More, and Dismiss while withholding dead Enable Security settings link, 0px horizontal overflow",
+    "/proxmox and /alerts/notifications with full instance admin session at 1440x900 light: positive controls confirm multi-tenant OrgSwitcher (2 orgs, GET /api/orgs 200), Enable Security link, Open license settings button, and Open Pulse Mobile settings link with enabled severity select remain intact (/alerts/notifications capture byte-for-byte identical at 121,854 bytes)"
+  ],
+  "interactions": [
+    "Compared unmodified base b2d1f868a2 against final production build across 10 desktop/mobile and light/dark scenarios in offline Chromium via pulse-worker-browser with TenantMiddleware org-binding enforcement",
+    "Verified 0 page errors, 0 failed API calls, 0 org-header violations, and 0px horizontal overflow across all 10 after-change scenarios",
+    "Inspected all 20 paired before/after PNG captures pixel-by-pixel via native image reader"
+  ]
+}

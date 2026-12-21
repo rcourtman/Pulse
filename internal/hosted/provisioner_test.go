@@ -51,11 +51,6 @@ func (m *mockAuthManager) UpdateUserRoles(userID string, roles []string) error {
 	return m.updateErr
 }
 
-type mockOrgPersistence struct {
-	base    *config.MultiTenantPersistence
-	saveErr error
-}
-
 func TestProvisionTenantSuccess(t *testing.T) {
 	baseDir := t.TempDir()
 	persistence := config.NewMultiTenantPersistence(baseDir)

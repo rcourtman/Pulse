@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
@@ -346,6 +347,7 @@ func applyDemoScenarioGraph(graph *FixtureGraph, cfg MockConfig, now time.Time) 
 	ensureMockDockerInLXCFixture(&graph.State, cfg)
 	applyDemoKubernetesScenario(&graph.State, now)
 	applyDemoHostScenario(&graph.State, now)
+	applyDemoPackageReports(graph.State.Hosts, now)
 	applyDemoStorageScenario(&graph.State, now)
 	applyDemoBackupScenario(&graph.State, vmProfiles, containerProfiles, now)
 	// In-flight backups attach to the guests' final curated backup stories,
@@ -636,6 +638,15 @@ func applyDemoDockerScenario(state *models.StateSnapshot, now time.Time) {
 			host.Hostname = "field-office-edge-01"
 			host.DisplayName = "Field Office Edge 01"
 			host.Status = "offline"
+			// A disconnected host stopped reporting some time ago. It was
+			// generated as an online host seen within the last minute, and
+			// nothing refreshes an offline host, so without this its Docker
+			// source crossed the two-minute staleness threshold a minute or
+			// two after start and every container on it changed from stopped
+			// to not reporting under whoever was looking.
+			if !now.IsZero() {
+				host.LastSeen = now.Add(-10 * time.Minute)
+			}
 			host.Containers = applyDemoOfflineDockerContainers(host.Containers, now)
 			ensureMockDockerNativeInventory(host, i, now)
 			continue
@@ -1222,6 +1233,49 @@ func applyDemoKubernetesNativeInventory(cluster *models.KubernetesCluster, now t
 	}
 }
 
+// Only the authored node agents in the synthetic graph carry these examples.
+// A clock bucket keeps reports stable between simulated half-hourly checks.
+func applyDemoPackageReports(hosts []models.Host, now time.Time) {
+	if !featurerelease.SoftwareUpdates() || now.IsZero() {
+		return
+	}
+	checked := now.Truncate(30 * time.Minute)
+	for i := range hosts {
+		h := &hosts[i]
+		if h.Status != "online" || h.LinkedNodeID == "" || h.ID != mockLinkedHostIDForNode(h.LinkedNodeID) {
+			continue
+		}
+		report := models.HostPackageUpdateStatus{
+			Manager: "apt", Supported: true, CheckedAt: checked, ObservedAt: checked,
+			APTRefreshMarkerAt: checked.Add(-time.Hour),
+		}
+		switch h.Hostname {
+		case "pve1":
+			report.RebootRequired = true
+			report.Packages = []models.HostPackageUpdate{
+				{Name: "curl", InstalledVersion: "7.88.1-10+deb12u8", AvailableVersion: "7.88.1-10+deb12u9"},
+				{Name: "libcurl4", InstalledVersion: "7.88.1-10+deb12u8", AvailableVersion: "7.88.1-10+deb12u9"},
+			}
+		case "pve2":
+			// A successful check with no pending packages.
+		case "pve3":
+			report.APTRefreshMarkerAt = checked.Add(-72 * time.Hour)
+		case "pve4":
+			// The existing cache observation establishes APT support even
+			// when the machine has never authorised a package check.
+			h.StorageCleanup = &models.HostStorageCleanupStatus{Supported: true, Provider: "apt-package-cache"}
+			h.APTCheckState = "disabled"
+			h.PackageUpdates = nil
+			continue
+		default:
+			continue
+		}
+		report.PendingCount = len(report.Packages)
+		h.APTCheckState = "enabled"
+		h.PackageUpdates = &report
+	}
+}
+
 func applyDemoHostScenario(state *models.StateSnapshot, now time.Time) {
 	if state == nil {
 		return
@@ -1616,17 +1670,18 @@ func demoProtectionArtifacts(
 	addTask := func(status string, completedAt time.Time, errorMessage string) models.BackupTask {
 		startedAt := completedAt.Add(-12 * time.Minute)
 		return models.BackupTask{
-			ID:         fmt.Sprintf("demo-task-%s-%d-%s", guest.PBSKind, guest.VMID, strings.ToLower(status)),
-			Node:       guest.Node,
-			Instance:   guest.Instance,
-			Type:       guest.Type,
-			VMID:       guest.VMID,
-			Status:     status,
-			StartTime:  startedAt,
-			EndTime:    completedAt,
-			ObservedAt: completedAt,
-			Size:       backupSize,
-			Error:      errorMessage,
+			GuestTimingRecorded: true,
+			ID:                  fmt.Sprintf("demo-task-%s-%d-%s", guest.PBSKind, guest.VMID, strings.ToLower(status)),
+			Node:                guest.Node,
+			Instance:            guest.Instance,
+			Type:                guest.Type,
+			VMID:                guest.VMID,
+			Status:              status,
+			StartTime:           startedAt,
+			EndTime:             completedAt,
+			ObservedAt:          completedAt,
+			Size:                backupSize,
+			Error:               errorMessage,
 		}
 	}
 	addSnapshot := func(index int, age time.Duration) models.GuestSnapshot {

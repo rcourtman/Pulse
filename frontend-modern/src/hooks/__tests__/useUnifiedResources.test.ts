@@ -5,7 +5,6 @@ import { buildProxmoxPageModel } from '@/features/proxmox/proxmoxPageModel';
 import { getDockerContainerLifecycleDisabledReason } from '@/features/docker/dockerContainerLifecycleActions';
 import type { State } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import useUnifiedResourcesSource from '../useUnifiedResources.ts?raw';
 import { RESOURCE_METADATA_CHANGED_EVENT } from '@/utils/resourceMetadataEvents';
 
 type UseUnifiedResourcesModule = typeof import('@/hooks/useUnifiedResources');
@@ -151,7 +150,7 @@ describe('useUnifiedResources', () => {
   let useUnifiedResources: UseUnifiedResourcesModule['useUnifiedResources'];
   let useStorageRecoveryResources: UseUnifiedResourcesModule['useStorageRecoveryResources'];
   let resetUnifiedResourcesCacheForTests: UseUnifiedResourcesModule['__resetUnifiedResourcesCacheForTests'];
-  let resolveIncrementalResourcePatchIndices: UseUnifiedResourcesModule['resolveIncrementalResourcePatchIndices'];
+  let resolveAppliedResourcePatchIndices: UseUnifiedResourcesModule['resolveAppliedResourcePatchIndices'];
   let eventBus: (typeof import('@/stores/events'))['eventBus'];
 
   it('keeps API-selected memory annotation through the canonical normalizer', async () => {
@@ -263,7 +262,7 @@ describe('useUnifiedResources', () => {
       useUnifiedResources,
       useStorageRecoveryResources,
       __resetUnifiedResourcesCacheForTests: resetUnifiedResourcesCacheForTests,
-      resolveIncrementalResourcePatchIndices,
+      resolveAppliedResourcePatchIndices,
     } = await import('@/hooks/useUnifiedResources'));
     ({ eventBus } = await import('@/stores/events'));
     resetUnifiedResourcesCacheForTests();
@@ -287,35 +286,94 @@ describe('useUnifiedResources', () => {
       index === 900 ? { ...resource, cpu: { current: 73 } } : resource,
     );
 
-    expect(
-      resolveIncrementalResourcePatchIndices(current, next, new Set(['resource-900'])),
-    ).toEqual([900]);
+    expect(resolveAppliedResourcePatchIndices(current, next)).toEqual([900]);
 
     // Each server row is one display row, so a changed agent patches only
     // itself rather than the whole agent subset.
-    expect(
-      resolveIncrementalResourcePatchIndices(
-        current,
-        next,
-        new Set(['resource-7', 'resource-900']),
-      ),
-    ).toEqual([7, 900]);
+    const nextWithAgent = next.map((resource, index) =>
+      index === 7 ? { ...resource, cpu: { current: 12 } } : resource,
+    );
+    expect(resolveAppliedResourcePatchIndices(current, nextWithAgent)).toEqual([7, 900]);
+    // Rows a store already holds need nothing.
+    expect(resolveAppliedResourcePatchIndices(next, next.slice())).toEqual([]);
   });
 
   it('falls back to a full keyed reconcile when realtime membership or order changes', () => {
     const first = createWsResource({ id: 'first' });
     const second = createWsResource({ id: 'second' });
 
-    expect(
-      resolveIncrementalResourcePatchIndices(
-        [first, second],
-        [second, first],
-        new Set(['first', 'second']),
-      ),
-    ).toBeNull();
-    expect(
-      resolveIncrementalResourcePatchIndices([first], [first, second], new Set(['second'])),
-    ).toBeNull();
+    expect(resolveAppliedResourcePatchIndices([first, second], [second, first])).toBeNull();
+    expect(resolveAppliedResourcePatchIndices([first], [first, second])).toBeNull();
+  });
+
+  it('patches only the changed rows in every instance that shares a cache key', async () => {
+    const vm = createWsResource({ id: 'vm-1', name: 'vm-1', type: 'vm', cpu: { current: 15 } });
+    const other = createWsResource({ id: 'vm-2', name: 'vm-2', type: 'vm', cpu: { current: 15 } });
+    setWsState('resources', [vm, other]);
+    setWsResourceChange({ version: 1, changedIds: null });
+
+    let dispose = () => {};
+    const instances: ReturnType<UseUnifiedResourcesModule['useUnifiedResources']>[] = [];
+    createRoot((d) => {
+      dispose = d;
+      // The Alerts page mounts the all-resources hook twice.
+      for (let index = 0; index < 2; index += 1) {
+        instances.push(
+          useUnifiedResources({
+            query: '',
+            cacheKey: 'all-resources',
+            initialHydration: 'prefer-ws',
+          }),
+        );
+      }
+    });
+    try {
+      for (const instance of instances) {
+        await waitForResourceCount(() => instance.resources().length, 2);
+      }
+      for (let tick = 0; tick < 2; tick += 1) {
+        batch(() => {
+          setWsState('resources', 0, 'cpu', 'current', 70 + tick);
+          setWsResourceChange({ version: 2 + tick, changedIds: new Set(['vm-1']) });
+          setWsState('lastUpdate', 1738843201000 + tick);
+        });
+        for (const instance of instances) {
+          await waitForValue(() => instance.resources()[0]?.cpu?.current, 70 + tick);
+          // The instance that runs second finds the shared cache already at
+          // this tick. It still has only one row to bring its own store to.
+          expect(instance.resourceSnapshotChange().changedIds).toEqual(new Set(['vm-1']));
+        }
+      }
+    } finally {
+      dispose();
+    }
+  });
+
+  it('reuses a fresh scoped projection and applies the next real update', async () => {
+    setWsState('resources', [createWsResource({ id: 'vm-1', type: 'vm', cpu: { current: 15 } })]);
+    setWsResourceChange({ version: 1, changedIds: null });
+    const mount = (query: string, cacheKey: string) =>
+      createRoot((dispose) => ({
+        dispose,
+        view: useUnifiedResources({ query, cacheKey, initialHydration: 'prefer-ws' }),
+      }));
+    const all = mount('', 'all-resources');
+    await waitForResourceCount(() => all.view.resources().length);
+    const scoped = mount('type=vm', 'scoped-guest');
+    try {
+      expect(scoped.view.resources()[0]?.id).toBe('vm-1');
+      expect(scoped.view.resourceSnapshotChange().changedIds).toEqual(new Set());
+      batch(() => {
+        setWsState('resources', 0, 'cpu', 'current', 88);
+        setWsResourceChange({ version: 2, changedIds: new Set(['vm-1']) });
+        setWsState('lastUpdate', 1738843201000);
+      });
+      await waitForValue(() => scoped.view.resources()[0]?.cpu?.current, 88);
+      expect(scoped.view.resourceSnapshotChange().changedIds).toEqual(new Set(['vm-1']));
+    } finally {
+      scoped.dispose();
+      all.dispose();
+    }
   });
 
   it('applies sequential changed-ID revisions through the incremental route store path', async () => {
@@ -3784,8 +3842,22 @@ describe('useUnifiedResources', () => {
     for (const cleanup of disposals) cleanup();
   });
 
-  it('uses the shared org scope helper for cache and fetch state', () => {
-    expect(useUnifiedResourcesSource).toContain('normalizeOrgScope(getOrgID())');
-    expect(useUnifiedResourcesSource).not.toContain("const DEFAULT_ORG_SCOPE = 'default'");
+  it('uses the shared org scope helper for cache and fetch state', async () => {
+    apiFetchMock.mockResolvedValue(resourceResponse([v2Resource]));
+    eventBus.emit('org_switched', 'default');
+    let dispose!: () => void;
+    let hook!: ReturnType<typeof useUnifiedResources>;
+    createRoot((d) => {
+      dispose = d;
+      hook = useUnifiedResources({ query: 'type=node', cacheKey: 'nodes-scope-norm' });
+    });
+    await waitForResourceCount(() => hook.resources().length);
+    const callsAfterDefault = apiFetchMock.mock.calls.length;
+
+    eventBus.emit('org_switched', '   ');
+    await flushAsync();
+    expect(hook.resources()).toHaveLength(1);
+    expect(apiFetchMock.mock.calls.length).toBe(callsAfterDefault);
+    dispose();
   });
 });

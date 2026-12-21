@@ -438,10 +438,6 @@ func (c *PulseClient) Autonomy(ctx context.Context) (PatrolAutonomy, error) {
 	return autonomy, err
 }
 
-func (c *PulseClient) SetPatrolModel(ctx context.Context, model string) error {
-	return c.request(ctx, http.MethodPut, "/api/settings/ai/update", map[string]any{"patrol_model": strings.TrimSpace(model)}, nil)
-}
-
 func (c *PulseClient) OverridePatrolModel(ctx context.Context, model string) (func(context.Context) error, error) {
 	model = strings.TrimSpace(model)
 	if model == "" {
@@ -660,10 +656,6 @@ func (c *PulseClient) Resources(ctx context.Context) ([]Resource, error) {
 			return resources, nil
 		}
 	}
-}
-
-func (c *PulseClient) WaitForResources(ctx context.Context, names map[string]string, timeout, poll time.Duration) (map[string]Resource, error) {
-	return c.WaitForResourcesMatching(ctx, names, timeout, poll, nil)
 }
 
 func (c *PulseClient) WaitForResourcesMatching(ctx context.Context, names map[string]string, timeout, poll time.Duration, validate func(map[string]Resource) error) (map[string]Resource, error) {

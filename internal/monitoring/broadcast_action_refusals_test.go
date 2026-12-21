@@ -30,6 +30,7 @@ func refusedBroadcastContainer(id, detail string) unifiedresources.Resource {
 }
 
 func TestBroadcastRowsReferenceOneRefusalEntryAcrossHosts(t *testing.T) {
+	t.Parallel()
 	healthy := refusedBroadcastContainer("container-healthy", "")
 	healthy.ActionReadiness = nil
 
@@ -76,6 +77,7 @@ func TestBroadcastRowsReferenceOneRefusalEntryAcrossHosts(t *testing.T) {
 }
 
 func TestBroadcastWithNoRefusalsHasNoCatalog(t *testing.T) {
+	t.Parallel()
 	healthy := refusedBroadcastContainer("container-healthy", "")
 	healthy.ActionReadiness = nil
 	_, catalogs := convertPresentationResourcesForBroadcast([]unifiedresources.Resource{healthy})
@@ -85,6 +87,7 @@ func TestBroadcastWithNoRefusalsHasNoCatalog(t *testing.T) {
 }
 
 func TestBroadcastStateRunsTheRefusalProjectionOnItsOwnRows(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestResources([]unifiedresources.Resource{{

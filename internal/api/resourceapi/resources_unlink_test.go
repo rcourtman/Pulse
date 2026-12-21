@@ -33,6 +33,8 @@ func (p *monitorAdapterSeedProvider) UnifiedResourceSnapshot() ([]unified.Resour
 // unlinked". A later link joins the pair again: each decision replaces the
 // previous one for that pair.
 func TestResourceUnlinkSplitsManuallyLinkedPair(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 	store, err := h.getStore("default")

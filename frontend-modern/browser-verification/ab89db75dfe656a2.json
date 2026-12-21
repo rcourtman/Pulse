@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "67126a42231fa37e239986ec05afcb8830ddb11a",
+  "verified_at": "2026-12-16T10:08:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedSensorSetupNotice.tsx",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "24af5159595070ce69f7a49c21cc7b944c470391783f4cc512853ab5128c3cea",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "3297592643f1558055c49b293e1c53f4b9c5b97ba62ce4e3ae5b089812cc7fd3",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx": "ff1d1c0bc52fe33bd4b9f6ee25a88d86e90004657d74d97a93cb385aa414f24c",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedSensorSetupNotice.tsx": "d87e2d9aeca67479f72c4775715dd732d9cc894f2869b955a020f540a975765d",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "231f630a6be3bc163b733bd9c8e5a43047c3279c4f960e02692d489fdcf08072"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 67126a4223 vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 forbidden requests, 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 7 pixel-reviewed before/after capture pairs (14 PNGs)",
+    "/proxmox non-admin viewer (1440x900 light and 390x844 dark phone): all three shared health notices (AptUpgradeNotice, PlatformOutdatedAgentNotice, PlatformOutdatedSensorSetupNotice) remain visible while dead /settings/infrastructure* links drop from 3 to 0",
+    "/proxmox ResourceDetailDrawer Manage tab Operator overrides for non-admin viewer with persisted remediation lock (1440x900 light and 390x844 dark phone): Lifecycle and Never auto-remediate stay visible with current values and disabled, calm remediation-access note explains why changes and full clear require action-review access, Clear all overrides and empty footer divider are hidden, and Operator note edits round-trip persisted remediation policy via PUT 200",
+    "/proxmox ResourceDetailDrawer Manage tab Operator overrides for non-admin viewer with note-only overrides (1440x900 light): Lifecycle and Never auto-remediate stay disabled while Clear all overrides remains enabled and completes DELETE 204 cleanly",
+    "/proxmox instance admin control (1440x900 light): all 3 /settings/infrastructure* links remain intact and Operator overrides keeps Lifecycle, Never auto-remediate, and Clear all overrides fully enabled without the remediation read-only notice"
+  ],
+  "interactions": [
+    "Loaded /proxmox at 1440x900 light and 390x844 dark phone for non-admin viewer (infrastructureRead=false, actionApprove=false) and verified all 3 health notices stay visible with 0 /settings/infrastructure* links",
+    "Opened db-primary ResourceDetailDrawer -> Manage tab -> Operator overrides for non-admin viewer with persisted remediation lock, verified disabled remediation controls and hidden Clear all overrides, edited Operator note, clicked Save overrides, and confirmed PUT 200 preserving neverAutoRemediate=true, lifecycleState=active, and autoRemediationPolicy",
+    "Opened worker-cache ResourceDetailDrawer -> Manage tab -> Operator overrides for non-admin viewer with note-only overrides, clicked Clear all overrides -> Clear overrides, and confirmed DELETE 204",
+    "Opened db-primary ResourceDetailDrawer -> Manage tab -> Operator overrides for instance admin control, switched Lifecycle to retired, clicked Save overrides, and confirmed PUT 200 alongside all 3 preserved /settings/infrastructure* notice links"
+  ]
+}

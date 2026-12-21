@@ -37,6 +37,7 @@ func TestDetermineSelfUpdateArch_Coverage(t *testing.T) {
 }
 
 func TestResolveSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target")
 	if err := os.WriteFile(target, []byte("data"), 0600); err != nil {
@@ -65,6 +66,7 @@ func TestResolveSymlink(t *testing.T) {
 }
 
 func TestVerifyELFMagic(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid")
 	if err := os.WriteFile(valid, []byte{0x7f, 'E', 'L', 'F', 0x01}, 0600); err != nil {

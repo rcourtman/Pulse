@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "ea8281c1cd7b8e1cba5c709645b11dfb75bf6078",
+  "verified_at": "2026-12-07T08:47:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksAction.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksDialog.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "38ea422746ee0751661a4e87b43b2ad65bce3bfd49dc734dd79f28c978bb5594",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "34c3fbf7e69b9cda21102b76dfccee982fac16484f255025c7ded89720bcdb0c",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksAction.tsx": "8318f240b75f501bc22b466bf794c0fa28bd2d248b1008420ff10ba7b7ca63b2",
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksDialog.tsx": "b885e082ac6eed187e9a3f924662021c7aa5759e9570ae32e5004b471649081d",
+    "frontend-modern/src/components/Workloads/WorkloadsSurface.tsx": "6d66d4ad15136a5ecf301a9b3065753e16c9aaf5044141e344da90e25410b598",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "70265538422eb49b56091f2daffe3e3a248e837d96ef651b25a03e5aa6525a9f",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "24dde97577ae5f53801cd9d595c8bfa32ed858c5ac3640e9baab9ac8809315c4"
+  },
+  "routes": [
+    "/proxmox",
+    "/proxmox?q=zzznomatch",
+    "/vmware?cluster=cluster-templates&status=running"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (ea8281c1cd) and after production builds verified in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (48 PNGs captured and visually inspected via native image viewing; 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/proxmox: Workloads table fresh backup shield and mobile compact backup shields upgraded from failing 600/400 shades to WCAG AA 700/300 tokens (green-700/300, yellow-700/300, blue-700/300)",
+    "/proxmox Backup status dialog: Backup running now notice and Backup safety guidance link upgraded from blue-600/400 to WCAG AA blue-700/300 across desktop and mobile light/dark themes",
+    "/proxmox Edit links trigger and dialog: unsaved indicator upgraded from amber-600/400 (3.19:1) to WCAG AA amber-700/300 (5.02:1); inline URL validation errors upgraded to red-700/300",
+    "/proxmox?q=zzznomatch: standard zero-match filtered empty state adds inline Reset filters button that clears search and restores all 4 guests",
+    "/proxmox?q=zzznomatch with unreachable pve-remote source: compact filtered-empty card above Guest inventory status warning adds inline Reset filters button that restores all 4 guests",
+    "/vmware?cluster=cluster-templates&status=running: filtered empty state adds inline Reset filters button that clears both cluster and status filters and restores all 3 vSphere VMs; WorkloadsSurface also treats cluster-only filters as active"
+  ],
+  "interactions": [
+    "Clicked db-running backup status badge on /proxmox across all 4 viewport/theme combinations to verify upgraded blue-700/300 text and Backup safety guidance link in the Backup status dialog",
+    "Opened Edit links dialog on /proxmox across all 4 viewport/theme combinations, entered an invalid URL, closed with Escape to retain the unsaved draft, and verified upgraded amber-700/300 (unsaved) badge on the Edit links button",
+    "Loaded /proxmox?q=zzznomatch across all 4 viewport/theme combinations, clicked inline Reset filters, and verified all 5 tbody rows (group header + 4 guests) restored",
+    "Loaded /proxmox?q=zzznomatch with unreachable pve-remote inventory source across all 4 viewport/theme combinations, clicked inline Reset filters in the compact filtered-empty card, and verified all 5 tbody rows restored",
+    "Loaded /vmware?cluster=cluster-templates&status=running across all 4 viewport/theme combinations, clicked inline Reset filters, and verified all 4 tbody rows (host header + 3 vSphere VMs) restored"
+  ]
+}

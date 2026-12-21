@@ -140,6 +140,7 @@ func queueTestFinding(id string, severity FindingSeverity) *Finding {
 // dropped until a later Patrol run reported it again. It must be investigated
 // as soon as the slot frees, with no run in between.
 func TestInvestigationQueue_FindingTurnedAwayIsInvestigatedWhenTheSlotFrees(t *testing.T) {
+	t.Parallel()
 	orch := newOneSlotOrchestrator()
 	ps := newInvestigationQueuePatrol(t, orch)
 
@@ -167,6 +168,7 @@ func TestInvestigationQueue_FindingTurnedAwayIsInvestigatedWhenTheSlotFrees(t *t
 // Waiting does not get around the investigation gate: a finding that is
 // resolved while it waits is not investigated.
 func TestInvestigationQueue_ResolvedWhileWaitingIsNotInvestigated(t *testing.T) {
+	t.Parallel()
 	orch := newOneSlotOrchestrator()
 	ps := newInvestigationQueuePatrol(t, orch)
 
@@ -188,6 +190,7 @@ func TestInvestigationQueue_ResolvedWhileWaitingIsNotInvestigated(t *testing.T) 
 // orchestrator admits one and refuses the other, which never ran. It waits for
 // the slot like any finding turned away.
 func TestInvestigationQueue_FindingThatLostTheSlotRaceIsRetried(t *testing.T) {
+	t.Parallel()
 	orch := newOneSlotOrchestrator()
 	ps := newInvestigationQueuePatrol(t, orch)
 
@@ -209,6 +212,7 @@ func TestInvestigationQueue_FindingThatLostTheSlotRaceIsRetried(t *testing.T) {
 // The end of a Patrol run is the backstop when a slot frees without one of
 // Patrol's own investigations ending.
 func TestInvestigationQueue_RunEndStartsWaitingFindings(t *testing.T) {
+	t.Parallel()
 	orch := newOneSlotOrchestrator()
 	ps := newInvestigationQueuePatrol(t, orch)
 
@@ -229,6 +233,7 @@ func TestInvestigationQueue_RunEndStartsWaitingFindings(t *testing.T) {
 }
 
 func TestInvestigationQueue_WaitingListIsBounded(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 	for i := 0; i < maxDeferredInvestigations+5; i++ {
@@ -252,6 +257,7 @@ func TestInvestigationQueue_WaitingListIsBounded(t *testing.T) {
 }
 
 func TestInvestigationQueue_NextIsCriticalThenLongestWaiting(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	base := time.Now()
 	for _, f := range []*Finding{

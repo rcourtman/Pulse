@@ -17,6 +17,7 @@ import {
   PATROL_PROVIDER_AUTH_CAUSE,
   PATROL_PROVIDER_CONNECTION_CAUSE,
 } from '@/utils/patrolRuntimeActions';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 
 export const PATROL_AUTONOMY_POLICY_PRESENTATION: Record<
@@ -87,13 +88,13 @@ export const PATROL_WORKSPACE_QUEUE_TITLE = 'Open work';
 
 export const PATROL_WORKSPACE_RUN_RECORD_TITLE = 'Check details';
 
-export interface PatrolAttentionEvidencePresentation {
+interface PatrolAttentionEvidencePresentation {
   detailLabel: string;
   rowLabel?: string;
   tone: MetadataBadgeTone;
 }
 
-export interface PatrolAttentionProtectionPresentation {
+interface PatrolAttentionProtectionPresentation {
   detailLabel: string;
   rowLabel?: string;
   tone: MetadataBadgeTone;
@@ -188,14 +189,14 @@ interface PatrolQueueCountInput {
   workTypeComposition?: PatrolWorkTypeComposition;
 }
 
-export interface PatrolWorkspaceWorkGroupSummary {
+interface PatrolWorkspaceWorkGroupSummary {
   detail: string;
   id: 'approvals' | 'failed-actions' | 'failed-check' | 'recurring' | 'stale-protection';
   label: string;
   tone: MetadataBadgeTone;
 }
 
-export interface MonitorContextPatrolPostureSummary {
+interface MonitorContextPatrolPostureSummary {
   detail: string;
   id: 'coverage' | 'open-work' | 'schedule';
   label: string;
@@ -301,7 +302,7 @@ export function isPatrolCoverageStale(input: {
         Partial<Pick<PatrolStatus, 'interval_ms' | 'last_patrol_at' | 'next_patrol_at'>>)
     | null;
 }): boolean {
-  const nowMs = input.nowMs ?? Date.now();
+  const nowMs = input.nowMs ?? getServerNow();
   if (input.patrolStatus?.running) return false;
   if (isScheduledPatrolOverdue(input.patrolStatus, nowMs)) return true;
 
@@ -538,7 +539,7 @@ function shouldSuppressMonitorContextPatrolPosture(
     statusErrorCount > 0 ||
     hasFailedPatrolCheck(latestRun) ||
     !isActivePatrolRuntime(patrolStatus) ||
-    isScheduledPatrolOverdue(patrolStatus, input.nowMs ?? Date.now())
+    isScheduledPatrolOverdue(patrolStatus, input.nowMs ?? getServerNow())
   );
 }
 
@@ -601,13 +602,13 @@ export function getMonitorContextPatrolProtectionPosture(
 
 const PATROL_PRO_HANDOFF_ACTIONABLE_SEVERITIES = new Set(['critical', 'warning']);
 
-export interface PatrolProInvestigationHandoff {
+interface PatrolProInvestigationHandoff {
   detail: string;
   actionLabel?: string;
   destination?: UpgradeDestination;
 }
 
-export interface PatrolProInvestigationHandoffInput {
+interface PatrolProInvestigationHandoffInput {
   autoFixLocked: boolean;
   commercialSurfacesHidden: boolean;
   upgradePromptsHidden: boolean;
@@ -636,12 +637,12 @@ export function getPatrolProInvestigationHandoff(
   return handoff;
 }
 
-export interface PatrolWatchOnlyInvestigationNudge {
+interface PatrolWatchOnlyInvestigationNudge {
   detail: string;
   actionLabel: string;
 }
 
-export interface PatrolWatchOnlyInvestigationNudgeInput {
+interface PatrolWatchOnlyInvestigationNudgeInput {
   autoFixLocked: boolean;
   autonomyLevel?: PatrolAutonomyLevel;
   severity?: string;
@@ -671,29 +672,42 @@ export function getPatrolWatchOnlyInvestigationNudge(
 }
 
 export type PatrolCheckReadinessState =
-  'off' | 'setup_required' | 'pending_first_check' | 'checking' | 'failed' | 'stale' | 'ready';
+  | 'off'
+  | 'setup_required'
+  | 'pending_first_check'
+  | 'checking'
+  | 'failed'
+  | 'stale'
+  | 'uncovered'
+  | { observation: string }
+  | 'ready';
 
-export interface PatrolCheckReadinessInput {
+interface PatrolCheckReadinessInput {
   patrolEnabled: boolean;
   setupRequired: boolean;
   checking?: boolean;
   latestRun?:
     | (Pick<PatrolRunRecord, 'error_count' | 'status'> &
-        Partial<Pick<PatrolRunRecord, 'completed_at'>>)
+        Partial<Pick<PatrolRunRecord, 'completed_at' | 'resources_checked' | 'findings_summary'>>)
     | null;
   patrolStatus?:
     | (Pick<PatrolStatus, 'running'> &
         Partial<
           Pick<
             PatrolStatus,
-            'error_count' | 'interval_ms' | 'last_patrol_at' | 'next_patrol_at' | 'runtime_state'
+            | 'error_count'
+            | 'interval_ms'
+            | 'last_patrol_at'
+            | 'next_patrol_at'
+            | 'resources_checked'
+            | 'runtime_state'
           >
         >)
     | null;
   nowMs?: number;
 }
 
-export interface PatrolInboxEmptyStatePresentation {
+interface PatrolInboxEmptyStatePresentation {
   trustworthyCalm: boolean;
   heading: string;
   detail: string;
@@ -720,7 +734,7 @@ export function resolvePatrolCheckReadinessState(
   ) {
     return 'stale';
   }
-  const nowMs = input.nowMs ?? Date.now();
+  const nowMs = input.nowMs ?? getServerNow();
   const lastCheckAt = input.latestRun?.completed_at || input.patrolStatus?.last_patrol_at;
   if (!lastCheckAt) {
     return 'pending_first_check';
@@ -729,12 +743,24 @@ export function resolvePatrolCheckReadinessState(
   if (!Number.isFinite(lastCheckMs) || lastCheckMs > nowMs) {
     return 'pending_first_check';
   }
-  return 'ready';
+  const checked = input.latestRun
+    ? input.latestRun.resources_checked
+    : input.patrolStatus?.resources_checked;
+  if (input.latestRun?.status === 'observations') {
+    return {
+      observation:
+        input.latestRun.findings_summary || 'The last check observed high filesystem usage.',
+    };
+  }
+  return normalizeCount(checked) > 0 ? 'ready' : 'uncovered';
 }
 
 export function getPatrolInboxEmptyStatePresentation(
   state: PatrolCheckReadinessState,
 ): PatrolInboxEmptyStatePresentation {
+  if (typeof state === 'object') {
+    return { trustworthyCalm: false, heading: 'High filesystem usage', detail: state.observation };
+  }
   switch (state) {
     case 'setup_required':
       return {
@@ -754,6 +780,13 @@ export function getPatrolInboxEmptyStatePresentation(
         trustworthyCalm: false,
         heading: 'No items in your Inbox',
         detail: 'No open alert items right now. Patrol has not completed its first check yet.',
+      };
+    case 'uncovered':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail:
+          'The last Patrol check recorded no resource coverage. Check your monitored resources.',
       };
     case 'checking':
       return {

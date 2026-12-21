@@ -46,7 +46,7 @@ const isRedundantObservedState = (row: DetailRow, statedMessages: readonly strin
   row.label === 'Observed state' &&
   GENERIC_ATTENTION_OBSERVED_STATES.has(sentenceKey(row.value));
 
-export interface ResourceDrawerOverviewInventory {
+interface ResourceDrawerOverviewInventory {
   /** Warning, danger and actionable rows for "Worth checking". */
   lifted: DetailRow[];
   /** Content cards shown in full on the Overview. */

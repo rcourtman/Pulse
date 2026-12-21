@@ -55,7 +55,7 @@ export const compactDetailSections = (sections: Array<DetailSection | null>): De
     Boolean(section && (section.rows.length > 0 || section.footerContent)),
   );
 
-export type DetailBytesFormatOptions = {
+type DetailBytesFormatOptions = {
   allowZero?: boolean;
   precision?: 'auto' | 'compact';
   trimWhole?: boolean;

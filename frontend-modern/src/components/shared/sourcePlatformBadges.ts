@@ -3,7 +3,7 @@ import { getSourcePlatformLabel, getSourcePlatformPresentation } from '@/utils/s
 const BASE_BADGE =
   'inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-medium whitespace-nowrap';
 
-export interface SourcePlatformBadge {
+interface SourcePlatformBadge {
   label: string;
   title: string;
   classes: string;

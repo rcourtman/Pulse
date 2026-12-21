@@ -92,7 +92,13 @@ describe('webhook persistence acknowledgement', () => {
     expect(screen.getByLabelText('Name')).toHaveValue('New destination');
     expect(screen.getByLabelText('Name')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-    for (const name of ['Cancel', 'Edit', 'Delete', 'Disable All', 'Enabled']) {
+    for (const name of [
+      'Cancel',
+      'Edit Existing destination',
+      'Delete Existing destination',
+      'Disable All',
+      'Enabled: Existing destination',
+    ]) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(owner.webhooks()).toEqual([savedWebhook]);
@@ -147,7 +153,7 @@ describe('webhook persistence acknowledgement', () => {
     const pending = deferred<Webhook>();
     vi.mocked(NotificationsAPI.updateWebhook).mockReturnValueOnce(pending.promise);
     const owner = mount([savedWebhook]);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Existing destination' }));
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Edited destination' } });
     const draft = screen.getByLabelText('Name');
     fireEvent.click(screen.getByRole('button', { name: 'Update Webhook' }));

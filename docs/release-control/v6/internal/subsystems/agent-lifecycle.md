@@ -17,6 +17,31 @@
 
 ## Purpose
 
+### Cloud Companion trial endpoints leave agent lifecycle unchanged (16 December 2026)
+
+`internal/api/licensing_handlers.go`, `internal/api/router_routes_licensing.go`, and `internal/api/demo_mode_commercial.go` add admin-only `/api/license/trials/companion/request` and `/api/license/trials/companion/confirm` endpoints without modifying agent registration, command execution, or token scopes. Covered by `internal/api/license_handlers_test.go` and `internal/api/route_inventory_test.go`.
+
+### Docker registry lookups cannot truncate the reported inventory (13 December 2026)
+
+A Docker agent collection cycle spends at most `dockerRegistryCheckCycleBudget`
+(2 minutes) starting registry update lookups, each capped at
+`dockerRegistryCheckTimeout` (60 seconds), inside the unchanged 5-minute cycle
+ceiling. A lookup not started within the budget is deferred: the container is
+still reported, its update status is unknown (nil) for that report, and the
+next cycle continues from the error/success cache. A cycle whose context ends
+before containers, images, volumes and networks are all collected fails with
+`errCollectCycleIncomplete` instead of sending the partial list as a complete
+report, so the server keeps the last complete inventory and the host ages
+toward stale rather than losing containers. That error is not a lost-daemon
+signal and does not trigger runtime reconnect. A manual update check reports
+deferred lookups as `N deferred to the next report`, separately from skipped
+images. Typed-helper inventory, report shape, registry authentication and
+proxy selection are unchanged. `registry_check_budget_test.go` covers a
+never-answering registry, cache hits under budget, a cycle ending mid-walk and
+after the walk, and the manual summary; the Docker agent package suite remains
+the control. Synthetic transports establish the source path, not a field
+reproduction of #6553.
+
 ### Cloud Companion routes leave agent lifecycle unchanged (1 December 2026)
 
 `internal/api/companion_handlers.go` and `internal/api/router_routes_ai_relay.go` add admin-only `/api/settings/companion*` routes gated by `featureRelayKey` without modifying agent registration, command execution, or token scopes. Covered by `internal/api/companion_handlers_test.go` and `internal/api/route_inventory_test.go`.
@@ -874,8 +899,8 @@ persisted-task and API/tool parity regressions cover this separation.
 
 ### Native CI tooling refresh (14 October 2026)
 
-The native agent matrix uses the exact setup-node v7.1.0 and upload-artifact
-v7.0.2 pins in the [deployment tooling contract](deployment-installability.md#node-setup-and-artifact-action-refresh-14-october-2026).
+The native agent matrix uses the exact setup-node v7.2.0, setup-go v7.1.0 and
+upload-artifact v7.0.2 pins in the [deployment tooling contract](deployment-installability.md#node-setup-and-artifact-action-refresh-14-october-2026).
 The Node 24 application toolchain, locked frontend cache, real asset build before
 all-platform runtime tests, generated Windows command execution and retained
 Linux removal receipt are unchanged. `TestNativeAgentWorkflowBuildsRealFrontendBeforeRuntime`,
@@ -1831,6 +1856,18 @@ retain CPU topology without requiring an installed collector.
 
 Unraid collection preserves optional nonnegative `mdNumDisks` as `numDisks` through the host report. Explicit zero survives JSON encoding; absent, negative, or malformed source counts remain unknown. This telemetry does not change enrollment or command authority; older agents retain unknown-count behaviour.
 
+### md RAID inventory completeness — issue #7015
+
+The host report's `raid` list is best-effort, so an absent or empty list cannot
+say whether the host has no md arrays or the agent could not read them. A
+current Linux agent sets `raidInventoryComplete` only when `/proc/mdstat` was
+read; `raid` then lists every array the kernel exposed, possibly none. A failed
+read, a non-Linux host and an older agent all omit the flag (false), meaning
+the inventory is unknown rather than empty. The flag changes no enrollment,
+command authority or collection cadence.
+`TestAgent_collectRAIDArrays_GuardsAndErrors` pins complete, empty-complete,
+failed and non-Linux collection.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege
@@ -2664,6 +2701,20 @@ schema v26 fields.
 
 ## Shared Boundaries
 
+Provider evaluation receipts follow successful token binding and storage.
+Issuing an agent token, registering its command channel, rejecting an old
+report or acknowledging a mock report must never mark a client connected.
+Agents do not send an onboarding flag or supply the clock for this metric.
+
+Assigned checks count toward `windowReadings` at server receipt time.
+The device clock and an extended validity period cannot add readings.
+
+The shared BackupTask field `guestTimingRecorded` is provider evidence.
+A direct guest task or an unambiguous pair of guest timestamps from a
+complete scheduled PVE log can set it. Never use the agent's zone to
+interpret a provider clock. An assigned probe's own clock cannot extend
+the comparison. Check coverage uses the server's accepted timeline.
+
 The connected-infrastructure view retains real agent identities across a server
 restart using the canonical read view, without advancing their last sighting.
 A native TrueNAS connection's shared host metrics shape is not a registration
@@ -2808,6 +2859,79 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+The agent checks the live daemon for containers that use the target's network
+before a direct update and again after the pull. A new client blocks the
+stop with `docker_network_shared`. Both checks use the reference matching rules in
+`pkg/agents/docker/network.go`. A single-container approval never grants
+permission to recreate other containers. Only development builds can report,
+approve or execute a version 3 update. The agent, server and frontend share
+the `dockerNetworkUpdate` stage. Release builds and stamped agents drop the
+group and reject the command.
+
+`internal/dockeragent/network_group_plan.go` checks Unraid Docker Manager
+ownership, a healthy Gluetun provider with its own probe and up to 15 direct
+clients referencing its full ID. Match the daemon's Linux `bridge` mode
+literally. The SDK helper on Windows accepts NAT in its place.
+Include stopped clients. Refuse hidden, nested, Compose or unsupported
+members. Bind each restart policy and startup runtime to the review.
+Without a host runtime only clients with policy `no` qualify. This does
+not prevent a separate host autostart command. Treat unguarded autostart
+as unsupported. The provider itself may use `unless-stopped`. Never change
+a client's persistent restart policy to make a group eligible. Rebuild
+from the daemon after pulls.
+
+For the development trial on Linux, build `./cmd/pulse-gluetun-runtime`
+without the release tag. On a disposable Docker host with `/usr/bin/runc`
+and a local Docker socket, install the binary as root at
+`/usr/local/sbin/pulse-gluetun-runtime`. Register it as an additional
+Docker runtime named `pulse-gluetun-v1` with that path and no arguments.
+Keep the default runtime unchanged. The administrator must protect the
+binary and daemon configuration. The agent checks Docker's registration,
+not a cryptographic attestation of the host.
+
+Leave the provider named `gluetun` on its usual bridge. Set
+`--runtime=pulse-gluetun-v1` in every client's Docker Manager template
+and recreate those clients with their existing policies. Opt-in is a
+separate host operation. Pulse never edits templates or installs runtimes
+as part of an image approval. Missing registration, a different path,
+mixed enrollment or a changed review blocks the coordinated update.
+
+Docker creates a pending OCI process before the application starts.
+The runtime obtains its actual network namespace from runc state. It
+waits up to 45 seconds for the local engine to report a healthy Gluetun
+with a matching process namespace before handing start to runc. This
+works independently of Pulse. An unavailable Docker API during daemon
+restore can consume the entire deadline. The normal Unraid autostart
+pass can retry, otherwise the operator must retry after health recovers.
+The runtime never schedules a start. This is a startup check only.
+Continued traffic isolation depends on Gluetun's firewall. A host reboot,
+template change or plugin that drops the runtime needs separate proof
+before any promotion. Keep this configuration in the lab.
+
+When the named runtime refuses startup, the Docker agent can report
+a VPN wait, a recovery or an unavailable guard. Check the exact container
+network reference, runtime registration and provider health again during
+typed Start preflight and before dispatch. The runtime still checks the
+actual namespace at process start. The local refusal flag stays out of the
+version 1 receipt. Each retry requires a new review of one stopped client.
+Never infer consent from provider recovery or retry an image transaction.
+
+The digest binds the review to the membership, local configuration hashes,
+running states, images, update targets and selected client upgrades.
+`network_group.go` stops clients first, retains the originals, creates the
+provider and checks VPN health before each client start. Use only the new
+provider ID. A provider restart invalidates the attachment checks. Restore
+the original names and verify the old VPN before starting original clients.
+The receipt covers every member. A provider observation cannot independently
+verify the group. A probe is not a traffic isolation test.
+
+Run `TestIntegrationNetworkGroup` on a disposable Unix
+Docker engine with BusyBox 1.35 and 1.36 and `PULSE_RUN_DOCKER_INTEGRATION=1`.
+It uses the command server, unified agent WebSocket and durable receipt
+lookup for success, rollback and failed recovery. It substitutes a registry
+and VPN probe. Before Preview, test tunnel loss,
+engine and agent interruption and Unraid template recreation with a real VPN.
+
 The typed update preflight must accept the planned image only when the daemon's
 resolved image proves either the expected local content ID or the expected
 registry `RepoDigest`. A tag that resolves to neither digest fails before the
@@ -2823,13 +2947,22 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`image_pull_failed`, `image_unchanged`, `container_stop_failed`,
+`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
 lost. The module reads the container back first: only a container still
 running under its original name counts as unchanged. Otherwise it restores the
 original name, starts the container again, and reports that as a rollback
 with whether it succeeded.
+
+The agent requires an image ID after pulling and rechecks the original by
+its full container ID before stopping it. A rename, restart, changed running
+state or failed inspection ends the attempt. The agent builds the replacement
+from the current configuration and checks its image ID before start. A mismatch
+or unreadable replacement triggers rollback. Restoring the name uses the
+original ID. Delayed cleanup only removes that ID without force after checking
+the backup name, start time, stopped state and replacement health.
 
 Automatic Patrol action admission wired through `internal/api/` is API/action-
 lifecycle authority, not agent enrollment or command authority. Agent command
@@ -3626,7 +3759,18 @@ so Pulse must re-plan against the widened or changed set. A reboot-required
 marker is reported as state, never acted upon by this capability. Generic
 agent command execution, Patrol prose, lifecycle UI, and external agents must
 not reconstruct or bypass this typed operation.
-Collector package reporting is independent of action-runner enrollment. Its
+Collector package reporting is independent of action-runner enrollment.
+The host module receives `EnableAPTUpdateChecks` only from the local
+`--enable-apt-update-checks` flag or `PULSE_ENABLE_APT_UPDATE_CHECKS=true`.
+Fresh installs and upgrades default to off. The collector creates no package
+reporter without permission, including for one-shot reports. A restart with
+permission revoked strips package observations on restoration of primary and
+observer queues while keeping unrelated metrics. No report means unknown.
+The first report starts inspection and later reports reuse a 30-minute
+in-process cache. Separate storage cache inspection keeps its own authority.
+`TestAPTUpdateChecksLocalConsent`, `TestAPTUpdateChecksReachMonitoringOnlyHost`,
+`TestAPTConsentAcrossUpgradeAndRevocation` and
+`TestAPTConsentAppliesToPersistedReports` cover those boundaries. The
 report-only inspector runs the fixed local `apt-get -s -o Debug::NoLocking=1
 upgrade` simulation at the collector's existing uid, using the root-controlled
 `/usr/bin/apt-get`, the runner's fixed PATH and C locale, working directory `/`,
@@ -4936,6 +5080,7 @@ those checks without them. Administrator sessions keep the complete read.
    protocol adapter term and must not reappear as a lifecycle command ownership
    or approved-fix execution dependency.
    The same shared-helper rule now covers SSO outbound discovery and metadata fetches plus credential-file loads in `internal/api/sso_outbound.go`, `internal/api/saml_service.go`, and `internal/api/oidc_service.go`: lifecycle-adjacent setup or auth work may depend on that shared trust boundary, but it must not fork a second HTTP client, redirect policy, file-read rule, or SSO entitlement interpretation inside lifecycle-local flows. SAML and multi-provider SSO availability remains API/security-owned Community-tier behavior, not an agent lifecycle setup gate.
+   The `PULSE_SSO_TRUSTED_ORIGINS` loopback/link-local opt-in in that file applies only to SSO identity-provider fetches: lifecycle setup, install, enrollment and update flows must not read that variable or pass `LocalAddressOrigins` to their own outbound clients, so a trusted SSO origin never widens where lifecycle work can connect.
    The same shared-helper rule also covers organization membership and
    cross-organization sharing transport in `internal/api/org_handlers.go` plus
    adjacent route wiring. Lifecycle surfaces may coexist on the same settings
@@ -5329,6 +5474,24 @@ Singleton aliases and unknown fields remain compatible. Explicit clear/restore
 and tenant-scoped access/entitlement remain unchanged. The executable controls
 in `internal/api/audit_handlers_test.go` preserve selected destinations after
 rejection; they establish neither receiver delivery nor installed recovery.
+Audit webhook URL validation in `internal/api/activity_audit_handlers.go` also
+refuses cloud metadata hostnames and addresses and judges IPv4 destinations
+embedded in IPv6 transition addresses, and `/api/alerts/` now attaches the
+tenant outbound policy so External watchdog saves by organization
+administrators are checked (14 December 2026). Neither change alters agent
+operations or storage and backup recovery.
+A tenant administrator's configuration import in
+`internal/api/configapi/config_import_tenant_limits.go` now also refuses an
+archived External watchdog ping URL that the tenant outbound policy excludes
+(15 December 2026). The refusal precedes staging, so no section of that backup
+is restored and the saved watchdog is unchanged; instance-authority and
+self-hosted private-network restores, and every other recovery path, are
+unchanged.
+`/api/monitoring/scheduler/health` in
+`internal/api/router_routes_monitoring.go` now also requires
+`monitoring:read` for API tokens (15 December 2026); browser sessions are
+unchanged. The route reads scheduler state only, so neither agent
+operations nor storage and backup recovery change.
 
 ## Forbidden Paths
 
@@ -5762,9 +5925,17 @@ Agent` secondary handoff against the live setup wizard instead of relying
     coverage must include standalone and Compose-shaped host, shared-service,
     shared-container, bridge, and custom-network plans, generated and explicit
     hostnames, labels, dependencies, mounts, volumes, secondary-network
-    rollback, progress errors, and durable reconnect replay. The opt-in live
-    Docker Compose proof must exercise those network modes against a real
-    daemon; a fake-only sanitizer test is not sufficient lifecycle evidence.
+    rollback, progress errors, and durable reconnect replay. Native Linux x64
+    verification runs `TestIntegrationContainerUpdateComposeNetworkLifecycle`
+    against Docker and a loopback registry. It requires a passing result for
+    a real image change, stopped state, preserved volume contents, a late
+    network client, a missing manifest, an unchanged image, stale review
+    and rollback after failed health. A registered Compose service must
+    move to its approved digest, change its HTTP response, retain the
+    previous source and leave its neighbour and data volume in place.
+    Local runs opt in with `PULSE_RUN_DOCKER_INTEGRATION=1` on a disposable
+    Docker engine with Compose. The Windows installer checks keep this daemon
+    requirement confined to Linux x64.
 21. Keep Proxmox runtime health and bootstrap authority separate. Agent-token
     startup and periodic registration checks must call `/api/auto-register`
     directly; `/api/setup-script-url` remains `settings:write`. Ordinary agent
@@ -5826,6 +5997,16 @@ Agent` secondary handoff against the live setup wizard instead of relying
     `internal/hostagent/smartctl_discovery_test.go`.
 
 ## Current State
+
+The collector combines local APT permission, Linux support and the Software updates stage before adding freshness or failure details to its existing simulation. A packaged agent also checks its executable stamp against the running version. Buffered reports require both original and current eligibility. Kernel inventory stays development-only with its own opt-in.
+
+An opted-in development collector classifies failures of the existing APT simulation using its bounded result. A temporary file error needs the exact APT diagnostic and exit status 100. Deadlines and truncated output use the runner’s own signals. No extra probe, file write, retry or installation authority is requested. The collector sends only a fixed reason alongside the existing failure. On restart, both primary and observer queues recheck consent and the build before replay.
+
+Only an unstamped Linux development collector with local APT permission inspects refresh markers and checks for a nonempty package index after a successful simulation. It uses file metadata under `/var/lib/apt`, issues no extra commands and reports no file names or repository details. An action runner or a release agent never enables the observation. A completed scan with no usable list is distinct from a missing refresh time, a verification error or reaching the 4096-entry limit. The collector sends only a fixed reason when it cannot establish the marker. It never reads package list contents for this check.
+
+Installed kernel inventory is a separate Linux development permission. Set `PULSE_ENABLE_KERNEL_INVENTORY=true` or `--enable-kernel-inventory` locally alongside APT opt-in and restart the collector. Explicit denial wins. Set the inventory variable to `false` and restart to revoke only this permission. With both permissions, each successful uncached APT simulation allows one set of fixed `/usr/bin/dpkg-query` status and file list queries at the collector's current privileges, at most once per 30-minute cache period. The inventory has a 10-second limit within the shared inspection budget and checks at most 32 versioned candidates. No action runner or remote setting can grant consent.
+
+APT checks default to off on agent upgrade. This is a normal monitoring choice. Settings > Infrastructure explains the transition and both local choices without a global warning. Opening help never changes agent permissions. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
 
 - Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
 
@@ -8101,6 +8282,10 @@ scope editor beside the datastore and backup monitoring toggles. It must
 round-trip the stored `excludeDatastores` list, accept comma-separated exact or
 wildcard patterns, and submit the canonical collection without changing agent
 identity, credentials, registration, or connection lifecycle.
+The PBS Backup snapshots toggle edits the saved `monitorBackups` flag and is
+submitted with the other PBS collection flags. Its help states that snapshots
+are only collected while Datastores is on, matching the poller. It does not
+change Datastores, the global backup polling setting, or the connection.
 That presentation layer remains presentation-only for those API-managed
 Proxmox, PBS, and PMG connections. Lifecycle guidance in that settings surface
 may explain monitored-system grouping, but monitored-system volume caps are
@@ -9479,10 +9664,16 @@ that waits for the persistent data volume before launching the stored wrapper,
 and `internal/agentupdate/update.go` keeps the persisted QNAP binary copy in
 sync on self-update so reboot does not roll the runtime back to an older
 binary.
+TrueNAS follows the same rule. When its state directory is noexec the service
+runs a runtime copy (for example `/root/bin/pulse-agent`), and the
+`bootstrap-pulse-agent.sh` boot task copies `<state-dir>/pulse-agent` over it.
+Self-update therefore syncs that stored binary only when the state directory
+holds both a regular boot task and a regular stored binary. Ordinary Linux state
+directories without that boot task are never written.
 The persistent replacement must also remain executable. If the verified runtime
 and persistent path identify the same file (including directory or executable
 symlink aliases), the updater must not copy over its already-installed binary.
-Separate QNAP/Unraid copies use an exclusively created temporary in the
+Separate QNAP/Unraid/TrueNAS copies use an exclusively created temporary in the
 destination directory, closed and explicitly made `0755` before atomic rename.
 They must not reuse or follow a pre-existing fixed `.tmp` path. Read, creation,
 write, close, chmod or rename failure leaves the previous persistent binary
@@ -9494,8 +9685,11 @@ main replacement/backup recovery remain unchanged.
 
 `TestNASAuthenticatedUpdateKeepsExecutableCopies` exercises the real trusted
 HTTPS/checksum/test-signature/self-test path with inert changed executables in
-unified, aliased and split QNAP layouts, split Unraid and an ordinary Linux
-control. Actual child execution checks both runtime and boot copies, preserved
+unified, aliased and split QNAP layouts, split Unraid, split and unified
+TrueNAS, and an ordinary Linux control whose stored copy must stay unchanged.
+`TestTrueNASPersistentPathRequiresBootTaskAndStoredBinary` refuses an empty
+state directory, a missing or non-regular boot task, and a missing or
+non-regular stored binary. Actual child execution checks both runtime and boot copies, preserved
 saved state and temporary cleanup. `TestPersistentBinaryCopyFailuresRetainExecutable`
 requires every persistence fault phase to retain an executable old copy and
 clean its own temporary; unowned legacy temporaries and other hardlinks survive.
@@ -10283,6 +10477,8 @@ workload liveness or containment in installed software.
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+After the monitoring loop stops, organization deletion waits for service
+shutdown before removing the files used by those services.
 
 ### Server upgrades nudge agent self-update within one report cycle
 
@@ -11577,6 +11773,13 @@ removal and report identity are unchanged. The rendered rows are pinned in
 `InfrastructureWorkspace.test.tsx` ("shows a partial read as a degraded
 source..." and "keeps an outage error banner critical").
 
+### Temporary guest observations cannot own an agent
+
+While the development identity check is active, a previously identified
+Proxmox guest missing its UID must keep its agent separate. Reusing a
+number or a name does not establish ownership of a heartbeat, package
+report or command capability.
+
 ### Host snapshots report a linked agent's own heartbeat
 
 `internal/monitoring/monitor.go` changed only so a host produced from the read
@@ -12383,3 +12586,15 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 ### System settings auto-update boundary unchanged for agents (30 November 2026)
 
 The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.
+
+### Notification email config read projection unchanged for agents (20 December 2026)
+
+Adding the read-only boolean `hasPassword` field to `GET /api/notifications/email` (`internal/api/alerting/notifications.go`) affects only alert notification settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Notification test failureClass error projection unchanged for agents (20 December 2026)
+
+Adding `failureClass` to `400` error responses on `POST /api/notifications/test` and `POST /api/notifications/webhooks/test` (`internal/api/alerting/notifications.go`) affects only alert destination test diagnostics and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Backup inventory collection metadata unchanged for agents (20 December 2026)
+
+Adding optional read-only `meta.collection` (`pollingEnabled`, `disabledConnections`) to `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs` (`internal/api/pbs_backups.go`) projects only Proxmox VE and PBS backup polling settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

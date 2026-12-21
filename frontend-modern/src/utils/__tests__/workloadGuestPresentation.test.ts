@@ -98,17 +98,17 @@ describe('workloadGuestPresentation', () => {
 
   it('returns canonical guest backup status presentation', () => {
     expect(getWorkloadsGuestBackupStatusPresentation('fresh')).toEqual({
-      color: 'text-green-600 dark:text-green-400',
+      color: 'text-green-700 dark:text-green-300',
       bgColor: 'bg-green-100 dark:bg-green-900/25',
       icon: 'check',
     });
     expect(getWorkloadsGuestBackupStatusPresentation('never')).toEqual({
-      color: 'text-yellow-600 dark:text-yellow-400',
+      color: 'text-yellow-700 dark:text-yellow-300',
       bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
       icon: 'warning',
     });
     expect(getWorkloadsGuestBackupStatusPresentation('overdue')).toEqual({
-      color: 'text-yellow-600 dark:text-yellow-400',
+      color: 'text-yellow-700 dark:text-yellow-300',
       bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
       icon: 'warning',
     });
@@ -121,7 +121,7 @@ describe('workloadGuestPresentation', () => {
 
   it('keeps an unknown backup age cautionary and distinct from no backup', () => {
     expect(getWorkloadsGuestBackupStatusPresentation('unknown')).toEqual({
-      color: 'text-yellow-600 dark:text-yellow-400',
+      color: 'text-yellow-700 dark:text-yellow-300',
       bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
       icon: 'warning',
     });
@@ -140,20 +140,20 @@ describe('workloadGuestPresentation', () => {
     expect(
       getWorkloadsGuestProtectionPresentation({
         ageLabel: '3d ago',
-        ageClass: 'text-yellow-600',
+        ageClass: 'text-yellow-700',
       }),
     ).toEqual({ label: '3d ago', tone: 'warning' });
     expect(
       getWorkloadsGuestProtectionPresentation({
         ageLabel: 'Today',
-        ageClass: 'text-green-600',
+        ageClass: 'text-green-700',
       }),
     ).toEqual({ label: 'Today', tone: 'success' });
   });
 
   it('presents a running backup as its own state, keeping the completed age', () => {
     expect(getWorkloadsGuestBackupStatusPresentation('running')).toEqual({
-      color: 'text-blue-600 dark:text-blue-400',
+      color: 'text-blue-700 dark:text-blue-300',
       bgColor: 'bg-blue-100 dark:bg-blue-900/25',
       icon: 'running',
     });
@@ -264,5 +264,29 @@ describe('workloadGuestPresentation', () => {
     );
     expect(getWorkloadsGuestBackupAgeRule('never', defaults)).toBeNull();
     expect(getWorkloadsGuestBackupAgeRule('unknown', defaults)).toBeNull();
+  });
+  it("names the guest's own override when it set the backup age limit (#5915)", () => {
+    const weekly = {
+      freshHours: 192,
+      staleHours: 216,
+      freshHoursFromOverride: true,
+      staleHoursFromOverride: true,
+    };
+    expect(getWorkloadsGuestBackupAgeRule('fresh', weekly)).toBe(
+      "Fresh: no more than 8 days old (this guest's Fresh Hours override).",
+    );
+    expect(getWorkloadsGuestBackupAgeRule('overdue', weekly)).toBe(
+      "Shown amber: more than 8 days old (this guest's Fresh Hours override). Also past this guest's Stale Hours override (9 days).",
+    );
+    // Only the limit the override set is attributed to it.
+    expect(
+      getWorkloadsGuestBackupAgeRule('overdue', {
+        freshHours: 168,
+        staleHours: 168,
+        freshHoursFromOverride: true,
+      }),
+    ).toBe(
+      "Shown amber: more than 7 days old (this guest's Fresh Hours override). Also past Stale Hours (7 days).",
+    );
   });
 });

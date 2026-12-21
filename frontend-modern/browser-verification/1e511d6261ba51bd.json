@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "65a1a6fe89813170fc37331f7c6889f75b1d16c3",
+  "verified_at": "2026-12-03T17:45:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "1f8e8b75ac7cda2e064e3ad955bea1466cf837829924b137185afeba8c1a0108"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1908,
+      "height": 1137
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server from this change's checkout, proxied to a live Pulse backend monitoring a real homelab estate: a three-node Proxmox cluster, two standalone machines, and six Docker hosts that Pulse found by probing Proxmox containers. Five of those guests hold one container of the guest's own app.",
+    "By host at 1908x1137, Detailed: each of the five guests is one tile where it was a box holding the guest and its container, and the tile sits under its role heading again. A guest with a second, different container keeps its box with that container. The map is the same size as before (2647x1415 units).",
+    "By host at 1908x1137, Compact: the map is 896 units high where it was 928.",
+    "By role at 1908x1137: 75 tiles where there were 80. Media, Home automation, Apps and Other each lose the echo tile. Hardware still lists 5 machines.",
+    "The exposed list still has 8 entries. Two of them are now guest tiles that carry their container's published ports.",
+    "At 1440x900: By host fits at 0.464 Detailed and 0.673 Compact, By role at 0.651 and 0.899, no horizontal overflow, no '+N more' overflow.",
+    "By host at 390x844, Compact: one column 374px wide, the node that held two guest boxes shows ten single tiles, no horizontal overflow.",
+    "No console errors from the map in any state."
+  ],
+  "interactions": [
+    "Hovered a merged guest tile in By role: its detail line reads 'Runs in Docker as' with the container's name, after its address, uptime and last backup.",
+    "Clicked a merged guest tile: it opens the guest on the Proxmox page.",
+    "Opened the exposed list from the header pill and read every entry, then closed it with Escape.",
+    "Switched By host and By role, Detailed and Compact, at 1908x1137 and 1440x900 and read the fitted size from the SVG viewBox each time.",
+    "Captured before and after images of the same estate from the page's own SVG at 1908x1137 in By host Detailed, By host Compact and By role, and inspected them at full resolution.",
+    "Not exercised in a browser: a container stopped while its guest runs, two containers of one app, and the name-only match (no such case on this estate, unit tests cover all three), a search with a merged pair in view, Save image, Firefox and Safari."
+  ]
+}

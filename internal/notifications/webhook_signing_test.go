@@ -14,6 +14,7 @@ import (
 )
 
 func TestSignWebhookPayloadDeterministic(t *testing.T) {
+	t.Parallel()
 	sig := signWebhookPayload("secret", "1700000000", []byte(`{"a":1}`))
 
 	mac := hmac.New(sha256.New, []byte("secret"))
@@ -22,6 +23,7 @@ func TestSignWebhookPayloadDeterministic(t *testing.T) {
 }
 
 func TestWebhookEventID(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "alert-1:alert", webhookEventID("alert-1", "alert"))
 	assert.Equal(t, "alert-1:resolved", webhookEventID("alert-1", "resolved"))
 	assert.Equal(t, "alert-1:alert", webhookEventID("alert-1", ""))
@@ -29,6 +31,7 @@ func TestWebhookEventID(t *testing.T) {
 }
 
 func TestWebhookDeliveryCarriesSignatureAndEventID(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -62,6 +65,7 @@ func TestWebhookDeliveryCarriesSignatureAndEventID(t *testing.T) {
 }
 
 func TestWebhookDeliveryWithoutSecretOmitsSignature(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -88,6 +92,7 @@ func TestWebhookDeliveryWithoutSecretOmitsSignature(t *testing.T) {
 
 // Custom header maps must not be able to shadow the integrity headers.
 func TestWebhookSigningHeadersWinOverCustomHeaders(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 

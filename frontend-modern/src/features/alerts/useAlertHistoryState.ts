@@ -18,10 +18,8 @@ import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { logger } from '@/utils/logger';
 import { ALERT_HISTORY_QUERY_PARAMS } from '@/routing/resourceLinks';
-import {
-  getAlertAdministrationClearHistoryError,
-  getAlertAdministrationClearHistoryConfirmation,
-} from '@/utils/alertAdministrationPresentation';
+import { getAlertAdministrationClearHistoryError } from '@/utils/alertAdministrationPresentation';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 import {
   applyAlertHistoryWindow,
@@ -43,7 +41,7 @@ import {
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 import { useAlertResourceIncidentsState } from './useAlertResourceIncidentsState';
 
-export interface UseAlertHistoryStateProps {
+interface UseAlertHistoryStateProps {
   activeAlerts: Accessor<Record<string, Alert>>;
   getResource: (resourceId: string) => Resource | undefined;
   allResources: () => Resource[];
@@ -124,6 +122,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const [alertHistory, setAlertHistory] = createSignal<Alert[]>([]);
   const [loadedHistoryRange, setLoadedHistoryRange] = createSignal<AlertHistoryRange | null>(null);
   const [loading, setLoading] = createSignal(true);
+  const [clearingHistory, setClearingHistory] = createSignal(false);
   const [historyLoadError, setHistoryLoadError] = createSignal(false);
   const [selectedBarIndex, setSelectedBarIndex] = createSignal<number | null>(null);
   const resourceIncidentsState = useAlertResourceIncidentsState();
@@ -185,11 +184,18 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   let historyContextVersion = 0;
   let disposed = false;
   let requestedRange: AlertHistoryRange | null = null;
+  let fetchedWithClockOffsetMs: number | null = null;
+  const serverClockOffsetMs = useServerClockOffsetMs();
+  const readServerNow = () => {
+    serverClockOffsetMs();
+    return getServerNow();
+  };
   const fetchHistory = async (range: AlertHistoryRange) => {
     if (disposed) return;
     const requestId = ++fetchRequestId;
     if (requestedRange !== range) setHistoryLoadError(false);
     requestedRange = range;
+    fetchedWithClockOffsetMs = untrack(serverClockOffsetMs);
     setLoading(true);
 
     try {
@@ -274,8 +280,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       historyContextVersion++;
       setAlertHistory([]);
       setLoadedHistoryRange(null);
+      setClearingHistory(false);
       setHistoryLoadError(false);
       requestedRange = null;
+      fetchedWithClockOffsetMs = null;
       setSelectedBarIndex(null);
       resourceIncidentsState.resetResourceIncidentsState();
       resetState();
@@ -299,6 +307,17 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     void fetchHistory(range);
   });
 
+  // If the first history request ran before the browser synced its wall-clock
+  // offset from HTTP Date / WebSocket pong, re-fetch bounded ranges once so
+  // fast/slow browser clocks do not truncate the server query window.
+  createEffect(() => {
+    const offsetMs = serverClockOffsetMs();
+    const range = untrack(timeFilter);
+    if (range === 'all' || untrack(historyLoadError)) return;
+    if (fetchedWithClockOffsetMs === null || fetchedWithClockOffsetMs === offsetMs) return;
+    void fetchHistory(range);
+  });
+
   const allHistoryData = createMemo<HistoryItem[]>(() => {
     return buildAlertHistoryItems({
       activeAlerts: props.activeAlerts() || {},
@@ -307,6 +326,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       alertHistory: loadedHistoryRange() === timeFilter() ? alertHistory() : [],
       getResource: props.getResource,
       allResources: props.allResources(),
+      now: readServerNow(),
     });
   });
 
@@ -398,7 +418,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     filterAlertHistoryItems(focusScopedItems(), value, searchTerm()).length;
 
   const alertTrends = createMemo(() => {
-    return buildAlertTrends(severityAndSearchFilteredItems(), timeFilter());
+    return buildAlertTrends(severityAndSearchFilteredItems(), timeFilter(), readServerNow());
   });
 
   const alertData = createMemo(() => {
@@ -409,11 +429,12 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       timeFilter: focusedAlertId() ? 'all' : timeFilter(),
       selectedBarIndex: selectedBarIndex(),
       trends: alertTrends(),
+      now: readServerNow(),
     });
   });
 
   const groupedAlerts = createMemo(() => {
-    return groupAlertHistoryItems(alertData());
+    return groupAlertHistoryItems(alertData(), readServerNow());
   });
 
   const bucketDurationLabel = createMemo(() =>
@@ -421,22 +442,22 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   );
 
   const rangeSummary = createMemo(() => {
-    return buildAlertRangeSummary(alertTrends(), userLocale);
+    return buildAlertRangeSummary(alertTrends(), userLocale, readServerNow());
   });
 
-  const axisTicks = createMemo(() => buildAlertAxisTicks(alertTrends(), userLocale));
+  const axisTicks = createMemo(() =>
+    buildAlertAxisTicks(alertTrends(), userLocale, readServerNow()),
+  );
 
   const selectedBucketDetails = createMemo(() =>
     buildSelectedBucketDetails(selectedBarIndex(), alertTrends(), userLocale),
   );
 
   const clearAlertHistory = async () => {
-    if (disposed) return;
-    if (!confirm(getAlertAdministrationClearHistoryConfirmation())) {
-      return;
-    }
+    if (disposed || clearingHistory()) return;
 
     const contextVersion = historyContextVersion;
+    setClearingHistory(true);
     try {
       await AlertsAPI.clearHistory();
       if (disposed || contextVersion !== historyContextVersion) return;
@@ -450,6 +471,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       if (disposed || contextVersion !== historyContextVersion) return;
       logger.error(getAlertAdministrationClearHistoryError(), error);
       notificationStore.error(getAlertAdministrationClearHistoryError());
+    } finally {
+      if (!disposed && contextVersion === historyContextVersion) {
+        setClearingHistory(false);
+      }
     }
   };
 
@@ -517,6 +542,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     formatBucketRange: (startMs: number, endMs: number) =>
       formatAlertBucketRange(startMs, endMs, userLocale),
     getIncidentRowKey,
+    clearingHistory,
     clearAlertHistory,
   };
 }

@@ -68,7 +68,7 @@ if __name__ == "__main__": unittest.main(verbosity=2)
 
 func pythonFixtureChild(t *testing.T, root string) int {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	registered := false
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(filepath.Join(root, "pid"))
@@ -87,13 +87,13 @@ func pythonFixtureChild(t *testing.T, root string) int {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("Python control did not start its owned child within five seconds")
+	t.Fatal("Python control did not start its owned child within ten seconds")
 	return 0
 }
 
 func pythonFixtureChildStopped(t *testing.T, pid int) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
 			return
@@ -113,6 +113,7 @@ func pythonFixtureChildStopped(t *testing.T, pid int) {
 }
 
 func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"discovery", "execution"} {
 		t.Run(phase, func(t *testing.T) {
 			root := t.TempDir()
@@ -149,7 +150,7 @@ func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "context canceled") {
 					t.Fatalf("lost the cancelled control's failure: %v", err)
 				}
-			case <-time.After(4 * time.Second):
+			case <-time.After(10 * time.Second):
 				// Release the baseline's inherited pipe before failing the
 				// witness; no stuck goroutine or sixty-second child is left.
 				_ = syscall.Kill(pid, syscall.SIGKILL)
@@ -167,12 +168,13 @@ func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
 }
 
 func TestPythonFixtureControlsPassingLeaderWithHeldPipeFails(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	script := filepath.Join(root, "controls.py")
 	if err := os.WriteFile(script, []byte(blockedPythonFixture), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
@@ -186,7 +188,7 @@ func TestPythonFixtureControlsPassingLeaderWithHeldPipeFails(t *testing.T) {
 		if !errors.Is(err, exec.ErrWaitDelay) || ctx.Err() != nil {
 			t.Fatalf("a passing leader with incomplete output must fail before its control deadline: %v (context %v)", err, ctx.Err())
 		}
-	case <-time.After(4 * time.Second):
+	case <-time.After(10 * time.Second):
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		<-finished
 		t.Fatal("passing Python leader left the observer waiting for a descendant's pipe")

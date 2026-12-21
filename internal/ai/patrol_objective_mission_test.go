@@ -22,6 +22,7 @@ func objectivePlanningScopeForTest() *PatrolScope {
 }
 
 func TestPatrolObjectivePlanningScopeHasOneMissionAndLeastAuthority(t *testing.T) {
+	t.Parallel()
 	scope := objectivePlanningScopeForTest()
 	if !isPatrolObjectivePlanningScope(scope) {
 		t.Fatal("objective_changed scope was not classified as objective planning")
@@ -62,6 +63,7 @@ func TestPatrolObjectivePlanningScopeHasOneMissionAndLeastAuthority(t *testing.T
 }
 
 func TestScopedPatrolUsesCoreResolvedResourceTypeForLeastManifest(t *testing.T) {
+	t.Parallel()
 	scope := &PatrolScope{
 		Reason:                TriggerReasonManual,
 		ResourceIDs:           []string{"container-1"},
@@ -91,6 +93,7 @@ func TestScopedPatrolUsesCoreResolvedResourceTypeForLeastManifest(t *testing.T) 
 }
 
 func TestPatrolObjectivePlanningSeedExcludesGlobalFindingLifecycle(t *testing.T) {
+	t.Parallel()
 	patrol := NewPatrolService(nil, nil)
 	patrol.findings.Add(&Finding{
 		ID:           "runtime-provider-billing",

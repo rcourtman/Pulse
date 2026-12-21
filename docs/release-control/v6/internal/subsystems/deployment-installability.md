@@ -1049,7 +1049,11 @@ stub builds, workflow success, releases and installed recovery remain distinct.
 
 The secret-free Core E2E workflow builds its existing `e2e_runtime` server and
 mock GitHub images once after tier validation. It also pulls the unchanged,
-committed Alpine seed pin once. The stable browser shards and non-mock agent
+committed Alpine seed pin once. Only the producer step uses a fresh Docker
+client directory outside the checkout and artifact. Both builds and the seed
+pull use public images without inheriting the hosted runner's Docker Hub login.
+An existing directory fails the step before Docker runs.
+The stable browser shards and non-mock agent
 registration job load the same short-retention, current-run artifact by its
 producer's immutable artifact ID; they do not select another run, image cache,
 registry, credential or rebuild fallback. Local compose keeps its pinned seed
@@ -2894,6 +2898,12 @@ post-update packet. Existing exact-candidate release gates remain unchanged.
 
 ## Shared Boundaries
 
+The self-hosted evaluation installer asks once before installing packages.
+Only an affirmative response or an explicit unattended opt-in seeds
+`CP_MSP_ONBOARDING_TELEMETRY=true`. Existing environments keep their choice.
+Only provider client containers may receive a recording deadline. They never
+receive the platform's deduplication receipt.
+
 Installer-managed helper upgrades restart the verified executable after effective isolated-unit and fixed socket-identity validation. Daemon reload or enabling an already-active socket alone does not replace an old process. Failure to restart aborts the installer and uses the existing safe-profile recovery transaction; collector-only updates still cannot replace the helper or unit.
 
 `frontend-modern/src/utils/localStorage.ts` is a shared browser-preference key
@@ -3922,6 +3932,8 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    critical risks and required safety actions in Breaking changes or Known
    issues, and keep customer release notes concise and user-focused rather than
    mirroring an exhaustive PR inventory.
+   A release visual can link to /software-updates only when the build makes
+   the page available. This does not trigger a separate upgrade prompt.
    Screenshot URLs must be exact-version public release PNG sidecars, never
    arbitrary remote images or raw PR attachment URLs. Before/now comparisons
    load through the authenticated exact-version release-asset endpoint, which
@@ -3998,7 +4010,11 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    audit, including its bottom-position assertion. Its SPA route assertions
    observe the requested URL rather than wait for the document's load event.
    Organization audits use the worker's authenticated cookie context to create
-   and activate their API fixtures before entering the workspace. The initial
+   and activate their API fixtures before entering the workspace. A single
+   authenticated detail read scoped to the new organization verifies its ID
+   and allows up to 60 seconds for the first tenant monitor startup within
+   the existing journey deadline. The browser still selects the organization
+   and checks the result under its usual assertion deadline. The initial
    load observes the complete organization list without an intervening reload.
    The audit owns created organization IDs before preparation starts, so a
    preparation failure still reaches the same explicit cleanup boundary.
@@ -4288,6 +4304,25 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    broker manifest sha256, and refusing GitHub-shaped download URLs outright.
    Public release metadata is consulted separately, without private credentials,
    only to identify a newer published release still awaiting Pro delivery.
+   The broker's download and sidecar URLs are signed: the query string is a
+   short-lived credential. `internal/updates` must name a failed download in
+   errors, update status, update history and log lines by scheme, host and
+   path only (`displayURL` and `withDisplayURL` in
+   `internal/updates/display_url.go`), because that text is shown in the
+   browser and stored. The request itself keeps the full signed URL. Found
+   2026-12-07, when a rejected broker link put the whole signed URL in the
+   "Update Failed" dialog on a stable 6.10.0 install.
+   The broker's `docker.image` is already digest-pinned (`image@sha256:...`),
+   with the same digest again in `docker.image_digest`; the download page
+   prints it as the compose `image:` line. `proDockerUpdateCommands` in
+   `internal/updates/pro_update.go` must accept that form, carry the bare
+   image and the digest separately, and refuse an image pinned to any other
+   digest. Until 2026-12-07 it read the field as a bare image, built
+   `image@digest@digest`, matched neither compose command and dropped the
+   commands, so a Docker install was told the download service could not be
+   reached and a Pro container was told the license server had sent no update
+   commands. Test fixtures must use the broker's real form. Proof:
+   `TestProDockerUpdateCommandsImageForms`.
    The broker is dual-channel (pulse-pro side, 2026-07-22): the stable
    manifest slot answers every request by default, and a separate rc slot
    answers `channel=rc`. The Pro updater must send `channel=rc` on the broker
@@ -4333,6 +4368,16 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    `prerelease_only` with the pinned version and is offered neither the
    in-place switch nor the Docker command block, so a stable install is never
    moved onto a preview Pro build; rc-channel installs are still offered it.
+   The switch picks its broker channel with `resolveProRuntimeSwitchChannel`,
+   not the update channel setting alone: a running preview build reads the rc
+   slot even while the setting is the default stable, because a switch changes
+   the runtime and not the version, and the stable slot is older than any
+   preview build. Check and apply must resolve the channel through that one
+   function, and an explicitly requested channel still wins. Until 2026-12-07
+   a 6.11.0-beta.4 community container on default settings was answered
+   `older_release` and told to wait for the next Pulse Pro release while the
+   Pro build of 6.11.0-beta.4 sat in the rc slot. Proof:
+   `TestProRuntimeSwitchPreviewBuildReadsPreviewChannel`.
    `frontend-modern/src/api/updates.ts` exposes `checkProRuntimeSwitch` and
    `applyProRuntimeSwitch` against those endpoints, and
    `frontend-modern/src/components/Settings/updatesSettingsModel.ts` exports
@@ -4887,6 +4932,42 @@ installed removal, credential revocation, publication or whole-issue recovery.
    `ES2022` lib declaration stay in step.
 
 ## Current State
+
+Packaged feature availability comes from the embedded `frontend-modern/src/utils/featureReleases.json` and the stamped binary identity. Docker and native servers use `scripts/release_ldflags.sh`. Only a numbered alpha or beta qualifies for Preview. RC and stable share feature visibility. The update channel is unchanged. No stage changes here.
+
+The native and container builds use the same Go registry beside the JSON list. Secure runtime qualification binds both files and the release policy package without scanning frontend build output or dependencies.
+
+The offline APT replay pins `github.com/knqyf263/go-deb-version` for
+Debian version ordering without invoking dpkg. Build the replay only
+outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./cmd/pulse-agent`
+that neither the matcher nor its version library enters a shipped binary.
+The experiment adds no installer dependency, network access or service.
+
+The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+
+### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
+
+On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`
+(`3334b8a8-c8e0-4399-9cc9-07076bfd57b5`, GlobalSign GCC R45 CodeSigning CA 2020,
+subject `CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US`,
+valid `2026-12-08` through `2027-12-03`, SHA-1 thumbprint
+`A89857A8A1A3FB5EBD7367BA47AC96A16D931718`) in the HSM, transitioning `Pulse`
+and `release-signing` to `VALID`. On 2026-12-09 the release owner updated
+`SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT` on `rcourtman/Pulse`, aligned the
+SignPath `release-signing` allowed branches (`main` and ruleset-protected
+`release-dispatch/*`) with GitHub's `release` environment, and restored
+mandatory Windows Authenticode signing for stable releases from `v6.11.0`
+onward (`WINDOWS_AUTHENTICODE_AVAILABLE = True` in
+`scripts/release_control/resolve_release_promotion.py` and restored stable
+`require_windows_signing` in `.github/workflows/release-dry-run.yml`).
+
+This supersedes the 2026-08-25 standing unavailable policy (recorded in
+`docs/release-control/v6/internal/records/windows-authenticode-restored-owner-approval-2026-12-09.md`).
+Prereleases (`alpha`, `beta`, and `rc`) continue to ship without Authenticode
+while preserving exact-SHA immutable manifests, SHA-256 checksums, and detached
+signatures. Every production SignPath request remains gated on manual approval
+in the SignPath UI by an authorized approver and exact `signtool` / signer
+subject verification before candidate assembly.
 
 - Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
 
@@ -5469,6 +5550,25 @@ rollback boundary unchanged.
 `frontend-modern/src/security/__tests__/dependencySecurity.test.ts` raises the
 Vitest floor to 4.1.12 and the reviewed `dompurify` floor to 3.4.17, so a later
 downgrade is rejected.
+
+### Reviewed DOMPurify 3.5.0 advisory floor (4 Dec 2026)
+
+`frontend-modern/package.json` moves `dompurify` to `^3.5.0` and
+`frontend-modern/package-lock.json` locks 3.5.0 with its unchanged optional
+`@types/trusted-types` edge. `GHSA-qm7q-q8h9-jg8q` and `GHSA-hrxw-jjj6-2g2j`,
+published on 4 December 2026, affect the locked 3.4.17 and are cleared by
+3.5.0, which fixes further `SAFE_FOR_TEMPLATES` reparse bypasses and
+`IN_PLACE` fail-closed gaps; upstream publishes no further 3.4.x release.
+DOMPurify ships in the frontend bundle. Its 3.5.0 behaviour changes affect DOM
+node and `IN_PLACE` input, custom elements inside SVG or MathML, and
+`sanitize()` calls made from hooks. Pulse sanitizes rendered Markdown and chat
+HTML as strings, without `IN_PLACE`, DOM input or custom-element handling, and
+its one `afterSanitizeAttributes` hook only sets link `target` and `rel`, so
+those changes do not apply. The installer, artifact, signing, promotion and rollback boundary is
+unchanged. The Dependabot proposal for the same version (#5877) cannot carry
+this contract update and is superseded by this change.
+`frontend-modern/src/security/__tests__/dependencySecurity.test.ts` raises the
+reviewed `dompurify` floor to 3.5.0, so a later downgrade is rejected.
 
 ### Reviewed @types/node 26.6.2 refresh
 
@@ -6532,6 +6632,18 @@ checkout and candidate manifest, and expose no standalone dispatch that could
 silently rebuild different bytes for an existing release tag. Before draft-tag
 creation it may validate an anticipated tag only through that exact SHA; if the
 tag already exists, its peeled commit must match the anticipated SHA.
+Each publisher and verifier job first switches to a new, empty Docker client
+directory under the runner temp directory, before QEMU, Buildx, registry login,
+build or attestation. The public QEMU and Buildx images are then pulled without
+inheriting a hosted runner's Docker Hub login, and the project logins write only
+to that directory. An existing directory fails the step; a registry refusal
+stays terminal with no retry or mirror. `actions/attest` reads only the home
+Docker client configuration, so after both project logins the publisher copies
+that directory's `config.json` to `$HOME/.docker/config.json` before any
+attestation and always removes the copy at the end of the job; otherwise the
+attestation push presents the runner's rejected login (run 49943263055).
+`TestPublishDockerIsolatesRunnerRegistryLogins`
+in `scripts/installtests/build_release_assets_test.go` holds the ordering.
 That same supply-chain boundary also owns the checked-in build roots
 themselves. `Dockerfile` must pin its Node, Go, and Alpine bases by immutable
 manifest-list digest so multi-arch release builds do not silently drift onto a
@@ -6563,8 +6675,8 @@ governed release toolchain and immutable Go builder digest together, not to
 suppress the scanner or produce release artifacts with an older patched-over
 runtime.
 The hosted control-plane source builder and integration mock builder are both
-on the reviewed `golang:1.26.11-alpine` digest
-`sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`.
+on the reviewed `golang:1.26.12-alpine` digest
+`sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`.
 `TestProviderMSPGoBuilderMatchesIntegrationMock` pins their exact agreement;
 it does not pull the image, prove its registry contents, or qualify a deployed
 control plane. The release publisher's prebuilt control-plane target is a
@@ -6620,10 +6732,12 @@ generated row-level inventory that does prove completeness, needs a declarative 
 record in the preparation snapshot: a marker in the body alone could be deleted to restore
 legacy acceptance, and a frozen in-flight release keeps its own renderer.
 
-As of 2026-11-11, the governed release floor is Go `1.26.11`. It supersedes
-`1.26.10`, whose `net/http` HTTP/1 server can crash on a `MaxBytesReader`
-header race (GO-2026-6859, CVE-2026-97054). `govulncheck` reports that
-advisory as reachable through Pulse's HTTP servers and clients. The 2026-10-21
+As of 2026-12-15, the governed release floor is Go `1.26.12`. It supersedes
+`1.26.11` for five reachable standard-library advisories reported by
+`govulncheck` (`GO-2026-7037`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`,
+and `GO-2026-7052` in `net/http`, `mime/multipart`, and HTTP/2 header/trailer
+handling). The 2026-11-11 floor of `1.26.11` remains the minimum for the
+`net/http` `MaxBytesReader` header race (`GO-2026-6859`, CVE-2026-97054). The 2026-10-21
 floor of `1.26.10` remains the minimum for the `crypto/x509` distrust of the
 compromised eMudhra intermediate CAs (CVE-2026-111943, Go issue 82345).
 Pulse's certificate-verifying outbound TLS clients, such as licence, update,
@@ -6634,8 +6748,8 @@ of `1.26.9` remains the minimum for the 2026-10-08 `net/http`, `crypto/tls`,
 `html/template`, `os`, and `net/textproto` advisories, and the
 `golang.org/x/net` floor is `v0.60.0` for the same advisories. Source-built
 container stages pin the Docker Official Images manifest list for
-`golang:1.26.11-alpine`,
-`sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`;
+`golang:1.26.12-alpine`,
+`sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`;
 the checked-in toolchain files and release-script guards must reject an older
 compiler so local, exact-candidate, provider control-plane, and container builds
 cannot silently reintroduce the vulnerable runtime.
@@ -6776,7 +6890,13 @@ allocating staging space, select the managed temp root with the largest free
 headroom for ephemeral download/extraction work (while keeping persistent
 rollback backup selection anchored on the runtime data directory when it meets
 the required space), fall back to an alternate temp root for archive extraction
-when the download root fills up, reclaim the downloaded archive immediately
+when the download root fills up, rank every disk-backed candidate with room
+ahead of any memory-backed one (`tmpfs` or `ramfs`, read from the probed
+filesystem type) whatever free space the memory-backed root reports, and use a
+memory-backed root only with a logged warning when no disk-backed root fits,
+because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
+staging there exhausted a 1 GiB container during extraction (#5422;
+`internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
 transfers with partial-file cleanup, clear history references when an old
 snapshot ages out of retention, and reject extraction/backup work early with a
@@ -8664,6 +8784,28 @@ on community and Pro binaries. The rollback tests in
 `internal/api/updates_test.go`, and the route inventory pin for
 `/api/updates/rollback` are the proof surface for this path.
 
+### Update history reports attempts left by a stopped process as interrupted
+
+`ApplyUpdate` and `RollbackToBackup` are the only writers of `in_progress`
+update-history entries, and each settles its entry before it returns and before
+the post-update restart. `internal/updates/history.go` loads the history once per
+Pulse process, before that process can start an attempt of its own. Any entry
+still `in_progress` at load time was therefore left by an earlier process that
+stopped mid-attempt: an out-of-memory kill during extraction, a forced container
+restart, or a host reboot (#5422). The loaded cache must report such an entry as
+`failed` with error code `interrupted` and a message saying that Pulse stopped
+before the update (or rollback) finished, so no result was recorded. An error
+the entry already carries is kept. Update History must not show a stale
+`In progress` row beside the later attempt that finished. Loading only reads: the
+journal is not rewritten at startup, and the next history rewrite persists the
+settled status. The interrupted message names no update stage, so update
+telemetry counts the attempt as a failure of category `unknown` rather than
+attributing it to a step it cannot prove. Running two Pulse servers against
+one data directory is unsupported and outside this rule. The proof surface is
+`internal/updates/history_interrupted_test.go` and
+`TestHandleListUpdateHistoryReportsAttemptStoppedByRestartAsInterrupted` in
+`internal/api/updates_test.go`.
+
 ### Observer destination installation continuity
 
 Unix and Windows installers accept `--observers-file` and preserve the absolute
@@ -8863,7 +9005,10 @@ so a routine pin change cannot silently remove this release-automation trust
 boundary. `scripts/check_workflow_trust.py`,
 `scripts/tests/test_workflow_trust.py`, and
 `scripts/installtests/build_release_assets_test.go` pin the policy and the
-release-workflow integration.
+release-workflow integration. The prohibition has no exception: the
+closed-PR capacity cleanup runs on `pull_request` closed events, acts only for
+unmerged same-repository PRs, loads its helper from the default branch, and
+never cancels its own run or a merged PR's post-merge verdict runs.
 
 ### Stable promotion ships the soaked candidate, not the branch tip
 
@@ -9016,7 +9161,9 @@ libraries in a grouped dependency proposal.
 ### Node setup and artifact action refresh (14 October 2026)
 
 Workflow consumers pin `actions/setup-node` to
-`949feb2413d6458794dcd2491c4babbbce0c15c1` (v7.1.0), `actions/upload-artifact`
+`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (v7.2.0, refreshed 18 December 2026
+from v7.1.0 together with `actions/setup-go`
+`d8cbb8045d7f43706b9177cceb36c1f91a6644d5` (v7.1.0, from v7.0.0)), `actions/upload-artifact`
 to `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2), and
 `actions/download-artifact` to `9000827ccba6bdab643e8b6fd33ac0654aef8333`
 (v8.0.2). The download action remains an exact reviewed trust baseline, not
@@ -9082,7 +9229,7 @@ a valid pinned SSH signature and the extracted request expression with absent
 and synthetic email. It does not establish installed onboarding, server acceptance
 or legal identity. See the qualification evidence below.
 
-### Governed Node 24, Go 1.26.11 and Alpine 3.24 digest parity
+### Governed Node 24, Go 1.26.12 and Alpine 3.24 digest parity
 
 The canonical Pulse release Dockerfile and provider-MSP control-plane Dockerfile
 pin the same immutable amd64 Node 24 Alpine frontend-builder image. The
@@ -9094,12 +9241,14 @@ also require that exact digest while retaining their release metadata and
 license-build assertions. The selected Node 24 digest is
 `8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85`.
 The server, provider-MSP and integration mock Go builders share the
-Go 1.26.11 Alpine digest
-`ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`.
+Go 1.26.12 Alpine digest
+`d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`.
 The development container retains the same compiler patch on its distinct
 Debian-based image, digest
-`7af425da11f4fc1a9308eb704369e3f6d1c44e35bac0f874a59ade3f20fdc07e`.
-`TestGoContainerBuildersUseGovernedToolchain` binds all four full image
+`5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f`, and the
+OSS scanner retains the same compiler patch on `golang:1.26.12-bookworm`, digest
+`3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff`.
+`TestGoContainerBuildersUseGovernedToolchain` binds all five full image
 references and the `go.mod` toolchain, rejecting a partial refresh, changed
 compiler patch or duplicate stage. The release metadata and hosted runtime
 proofs also bind the server and control-plane Go stages to that exact digest.
@@ -9333,12 +9482,73 @@ This is review isolation, not a version pin, ignored dependency or acceptance
 of any storage update. Major updates stay individual; `go-security` still
 covers every module, with no new ignore entries or advisory suppression.
 
+`github.com/crewjam/saml` minor/patch proposals likewise sit alone in `go-saml`
+and are excluded from `go-minor-patch`. Dependabot PR #6974 bundled crewjam/saml
+v0.5.2 -> v0.6.3 with 17 unrelated module updates. In its exact-head CI run
+49915729722, v0.6.3 refused the fixture IdP's signed LogoutResponse, did not
+call the artifact-resolution endpoint within the tests' 10-second bound and
+rejected a Response whose unconfirmed assertion precedes the bound one, so all
+four `internal/api` shards failed their SSO contract tests and held every other
+update with them. The cause inside v0.6.3 is not yet diagnosed. The library
+decides which SAML login and logout messages Pulse accepts, so its minor line
+moves only with a reviewed `internal/api` migration and its own proof. This is
+review isolation, not a pin or ignore: v0.5.2 (GO-2026-6909) stays until that
+migration lands, and `go-security` still proposes any advisory fix for it.
+
+`k8s.io/*` minor/patch proposals (`k8s.io/api`, `k8s.io/apimachinery`,
+`k8s.io/client-go`) likewise sit together in `go-kubernetes` and are excluded
+from `go-minor-patch`. Dependabot PR #7182 (head `a66e176fd5`) bundled
+`k8s.io/*` v0.37.2 -> v0.38.0 with 14 Go 1.26.12-compatible module updates;
+because Kubernetes v0.38.0 requires `go 1.27.0`, Dependabot rewrote `go.mod`
+from `go 1.26.0` / `toolchain go1.26.12` to `go 1.27.0`, failing governed
+toolchain checks (`TestGoContainerBuildersUseGovernedToolchain`,
+`TestReleaseScriptsRequireGovernedToolchain`, script smoke tests) and Go 1.27
+stdlib JSON tests (`TestBroadcastDirectJSONEncodersMatchStdlib`,
+`TestClient_GetNodeStatus_PreservesTypeError`) and stalling the other 14
+updates. Keeping `k8s.io/*` in `go-kubernetes` lets those coupled modules move
+with a governed Go toolchain upgrade when `GO_BUILD_INPUTS` advances, while
+leaving `go-minor-patch` free to land Go 1.26.12-compatible updates. This is
+review isolation, not a pin or ignore: `go-security` still covers `k8s.io/*`.
+
 `scripts/tests/test_dependabot_config.py`, run by `scripts/tests/run.sh`, checks
 the disjoint groups against the SQLite/libc and Prometheus combination seen in
-PR #3178, the remaining modernc runtime family and other Go patches. It also
-checks unchanged security coverage and individual major updates. This static
-configuration proof does not establish that GitHub has regenerated an existing
-proposal or that any dependency graph has passed runtime qualification.
+PR #3178, the crewjam/saml split from PR #6974 (with go-oidc and goxmldsig still
+in `go-minor-patch`), the `k8s.io/*` split from PR #7182 (with `moby/moby/client`
+still in `go-minor-patch`), the remaining modernc runtime family and other Go
+patches. It also checks unchanged security coverage and individual major
+updates. This static configuration proof does not establish that GitHub has
+regenerated an existing proposal or that any dependency graph has passed runtime
+qualification.
+
+### Frontend Solid dependency proposal isolation
+
+Dependabot's `/frontend-modern` minor/patch version proposals keep `solid-js`
+and `vite-plugin-solid` together in `npm-ui-solid` and exclude them from
+`npm-ui-minor-patch`, with `/frontend-modern`'s `open-pull-requests-limit` set
+to `2` so the two version-update groups do not block each other. Dependabot PR
+#7026 (head `e934cdc361`) bundled `solid-js` 1.9.17 -> 1.9.21 and
+`vite-plugin-solid` 2.11.14 -> 2.11.17 with 16 unrelated UI updates
+(`dompurify`, `marked`, `tailwindcss`, `eslint`, `@typescript-eslint/*`,
+`prettier`, `vite-plugin-sri-gen`, and others). Because `solid-js` 1.9.18+
+raises its declared `seroval` range from `~1.6.8` to `~1.6.11`, PR #7026 failed
+the pinned `seroval` 1.7.3 serialization contract (`scripts/check-frontend-serialization.mjs`
+and `dependencySecurity.test.ts`) across `Frontend build and audit`,
+`Frontend unit tests`, `Script smoke tests`, `Backend tests (rest-0)`, and all
+six `Unified Agent Native Verification` jobs; the coupled `solid-js` /
+`vite-plugin-solid` update also triggered 63 unit test failures across nine
+Vitest files (`You appear to have multiple instances of Solid`), stalling all
+16 unrelated UI updates.
+
+Keeping `solid-js` and `vite-plugin-solid` in `npm-ui-solid` lets the coupled
+Solid runtime/compiler pair move only with a reviewed serialization and Vitest
+compatibility migration, while leaving `npm-ui-minor-patch` free to land
+unrelated UI updates. This is review isolation, not a version pin or ignore:
+`npm-ui-security` still covers every package in `/frontend-modern`, and
+`solid-js` major-version ignore policy is unchanged. `scripts/tests/test_dependabot_config.py`
+verifies the disjoint `npm-ui-solid` and `npm-ui-minor-patch` routing, the
+unchanged `npm-ui-security` coverage, and the bounded `open-pull-requests-limit`.
+This static configuration proof does not establish that GitHub has regenerated
+PR #7026 or that any regenerated dependency graph has passed runtime CI.
 
 ### Governed dependency floors for the go-minor-patch group
 

@@ -13,6 +13,7 @@ import (
 )
 
 func TestMapPVENodeNetworkInterfacesKeepsConfiguredBridgesAndAddresses(t *testing.T) {
+	t.Parallel()
 	got := mapPVENodeNetworkInterfaces([]proxmox.NodeNetworkInterface{
 		{Iface: "vmbr0", Type: "bridge", CIDR: "192.0.2.10/24", Address: "192.0.2.10", Address6: "2001:db8::10/64", Active: 1},
 		{Iface: " eno1 ", Type: "eth", Active: 1},
@@ -223,6 +224,7 @@ func TestReconcilePVENodeInventoryRequiresRepeatedAuthoritativeRemoval(t *testin
 }
 
 func TestMergeRefreshedClusterEndpoints_InheritsMissingFields(t *testing.T) {
+	t.Parallel()
 	reachable := true
 	checked := time.Now().Add(-time.Minute)
 	existing := []config.ClusterEndpoint{
@@ -259,6 +261,7 @@ func TestMergeRefreshedClusterEndpoints_InheritsMissingFields(t *testing.T) {
 }
 
 func TestMergeRefreshedClusterEndpoints_ReachabilityFollowsEffectiveTarget(t *testing.T) {
+	t.Parallel()
 	reachable := true
 	checked := time.Now().Add(-time.Minute)
 	existing := []config.ClusterEndpoint{
@@ -306,6 +309,7 @@ func TestMergeRefreshedClusterEndpoints_ReachabilityFollowsEffectiveTarget(t *te
 }
 
 func TestMergeRefreshedClusterEndpoints_RenameAndReIPKeepImmutableIdentity(t *testing.T) {
+	t.Parallel()
 	existing := []config.ClusterEndpoint{{
 		NodeID:       "node/pve-old",
 		NodeIdentity: "cluster-pve-old",
@@ -340,6 +344,7 @@ func TestMergeRefreshedClusterEndpoints_RenameAndReIPKeepImmutableIdentity(t *te
 }
 
 func TestBuildClusterEndpoints_PreservesConfiguredAuthority(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{config: &config.Config{}}
 	instance := config.PVEInstance{
 		Name:      "remote-cluster",
@@ -390,6 +395,7 @@ func TestBuildClusterEndpoints_PreservesConfiguredAuthority(t *testing.T) {
 }
 
 func TestClusterEndpointIdentityChanged(t *testing.T) {
+	t.Parallel()
 	base := []config.ClusterEndpoint{
 		{NodeID: "node/a", NodeName: "a", Host: "https://a:8006", IP: "10.0.0.1"},
 		{NodeID: "node/b", NodeName: "b", Host: "https://b:8006", IP: "10.0.0.2"},
@@ -483,6 +489,7 @@ func TestPVEEndpointFingerprintFollowsPollingTrust(t *testing.T) {
 }
 
 func TestBuildClusterEndpointsRetainsDuplicatePinConflicts(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{config: &config.Config{}}
 	const member = "https://member.example.invalid:8006"
 	for _, build := range []struct {
@@ -533,6 +540,7 @@ func TestBuildClusterEndpointsRetainsDuplicatePinConflicts(t *testing.T) {
 // use the address Proxmox reports for it, not leave the frontend to guess one
 // from interfaces every member shares.
 func TestResolveNodeConnectionInfoUnpinnedStrictMemberLinksToClusterIP(t *testing.T) {
+	t.Parallel()
 	instance := &config.PVEInstance{
 		Name:        "nexus",
 		Host:        "https://192.168.13.5:8006",
@@ -560,6 +568,7 @@ func TestResolveNodeConnectionInfoUnpinnedStrictMemberLinksToClusterIP(t *testin
 }
 
 func TestResolveNodeConnectionInfoKeepsOperatorLinks(t *testing.T) {
+	t.Parallel()
 	instance := &config.PVEInstance{
 		Name:      "nexus",
 		Host:      "https://192.168.13.5:8006",
@@ -581,6 +590,7 @@ func TestResolveNodeConnectionInfoKeepsOperatorLinks(t *testing.T) {
 }
 
 func TestClusterMemberBrowserURL(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		endpoint config.ClusterEndpoint
@@ -604,6 +614,7 @@ func TestClusterMemberBrowserURL(t *testing.T) {
 }
 
 func TestPVEEndpointTrustOverridesScoped(t *testing.T) {
+	t.Parallel()
 	instance := config.PVEInstance{Host: "https://primary.test:8006", Fingerprint: "new-primary", VerifySSL: true, ClusterEndpoints: []config.ClusterEndpoint{
 		{Host: "https://primary.test:8006", Fingerprint: "old-primary"},
 		{Host: "https://PRIMARY.test:8006/./", Fingerprint: "contradictory-primary"},

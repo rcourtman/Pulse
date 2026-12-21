@@ -12,6 +12,7 @@ import (
 // A slow constructor or dependency callback for one organization must not
 // monopolize admission to tenants that are already monitoring their estate.
 func TestTenantInitializationDoesNotBlockLiveReads(t *testing.T) {
+	t.Parallel()
 	mtp, p := newTestTenantPersistence(t)
 	for _, id := range []string{"live", "starting"} {
 		if err := mtp.SaveOrganization(&models.Organization{ID: id, DisplayName: id}); err != nil {

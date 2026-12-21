@@ -23,6 +23,7 @@ type mockPatrolProvider struct {
 }
 
 func TestRunPatrol_EarlyRuntimeFailureDoesNotAcquireHalfOpenProbe(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
 	ps := NewPatrolService(svc, nil)
@@ -69,6 +70,7 @@ type mockPatrolStateProvider struct {
 func (m mockPatrolStateProvider) ReadSnapshot() models.StateSnapshot { return m.state }
 
 func TestPatrolService_ReviewAlertBatch(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	provider := &mockPatrolProvider{response: "ALERT 1: RESOLVE: cpu back to normal\nALERT 2: KEEP: still high"}
 	aiSvc := &Service{
@@ -133,6 +135,7 @@ func TestPatrolService_ReviewAlertBatch(t *testing.T) {
 }
 
 func TestPatrolService_ReviewAlertBatch_SingleAlertBareResolveFallback(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	provider := &mockPatrolProvider{response: "RESOLVE: looks good"}
 	aiSvc := &Service{
@@ -160,6 +163,7 @@ func TestPatrolService_ReviewAlertBatch_SingleAlertBareResolveFallback(t *testin
 }
 
 func TestPatrolService_ReviewAlertBatch_UnparseableKeepsAll(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	provider := &mockPatrolProvider{response: "Everything appears to be operating within normal parameters."}
 	aiSvc := &Service{
@@ -182,6 +186,7 @@ func TestPatrolService_ReviewAlertBatch_UnparseableKeepsAll(t *testing.T) {
 }
 
 func TestPatrolService_ReviewAlertBatch_ChunksLargeBacklogs(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	provider := &mockPatrolProvider{response: "ALERT 1: KEEP: still investigating"}
 	aiSvc := &Service{
@@ -205,6 +210,7 @@ func TestPatrolService_ReviewAlertBatch_ChunksLargeBacklogs(t *testing.T) {
 }
 
 func TestApplyAlertReviewResponse_FirstLinePerAlertWins(t *testing.T) {
+	t.Parallel()
 	verdicts := []patrolAlertReviewVerdict{{alert: AlertInfo{ID: "a1"}}}
 	matched := applyAlertReviewResponse(verdicts, "ALERT 1: RESOLVE: fixed\nALERT 1: KEEP: on second thought\nALERT 9: RESOLVE: out of range")
 	if !matched {
@@ -216,6 +222,7 @@ func TestApplyAlertReviewResponse_FirstLinePerAlertWins(t *testing.T) {
 }
 
 func TestPatrolService_GetResourceCurrentState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{{ID: "s1", Name: "store1", Usage: 75.5, Status: "ok"}},
@@ -232,6 +239,7 @@ func TestPatrolService_GetResourceCurrentState(t *testing.T) {
 }
 
 func TestPatrolService_TriggerPatrolForAlert(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.adHocTrigger = make(chan *alerts.Alert, 1)
 
@@ -258,6 +266,7 @@ func TestPatrolService_TriggerPatrolForAlert(t *testing.T) {
 }
 
 func TestPatrolService_TriggerPatrolForAlert_RespectsAlertTriggerConfig(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   false,
@@ -274,6 +283,7 @@ func TestPatrolService_TriggerPatrolForAlert_RespectsAlertTriggerConfig(t *testi
 }
 
 func TestPatrolService_TriggerPatrolForAlert_RespectsRuntimeBlock(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   true,
@@ -299,6 +309,7 @@ func TestPatrolService_TriggerPatrolForAlert_RespectsRuntimeBlock(t *testing.T) 
 }
 
 func TestPatrolService_RunTargetedPatrol_Disabled(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.config.Enabled = false
 
@@ -307,6 +318,7 @@ func TestPatrolService_RunTargetedPatrol_Disabled(t *testing.T) {
 }
 
 func TestPatrolService_RunScopedPatrol_EarlyPaths(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, mockPatrolStateProvider{state: models.StateSnapshot{}})
 	ps.config.Enabled = false
 	ps.runScopedPatrol(context.Background(), PatrolScope{ResourceIDs: []string{"node1"}})

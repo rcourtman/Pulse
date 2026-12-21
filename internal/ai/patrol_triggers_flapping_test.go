@@ -3,6 +3,7 @@ package ai
 import "testing"
 
 func TestFlappingPostmortemPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := FlappingPostmortemPatrolScope("alert-vm-100-cpu", "vm-100", "vm", "cpu")
 
 	if scope.Reason != TriggerReasonAlertFlapping {
@@ -29,6 +30,7 @@ func TestFlappingPostmortemPatrolScope(t *testing.T) {
 }
 
 func TestFlappingPostmortemPatrolScope_EmptyAlertType(t *testing.T) {
+	t.Parallel()
 	scope := FlappingPostmortemPatrolScope("alert-id", "vm-100", "vm", "")
 	if scope.Context != "Flapping detected" {
 		t.Errorf("expected context 'Flapping detected', got %q", scope.Context)
@@ -36,6 +38,7 @@ func TestFlappingPostmortemPatrolScope_EmptyAlertType(t *testing.T) {
 }
 
 func TestTriggerPatrol_FlappingGatedByAlertTriggersEnabled(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   false,
@@ -49,6 +52,7 @@ func TestTriggerPatrol_FlappingGatedByAlertTriggersEnabled(t *testing.T) {
 }
 
 func TestTriggerPatrol_FlappingAcceptedWhenAlertTriggersEnabled(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   true,
@@ -62,6 +66,7 @@ func TestTriggerPatrol_FlappingAcceptedWhenAlertTriggersEnabled(t *testing.T) {
 }
 
 func TestIsEventDrivenTrigger_IncludesFlapping(t *testing.T) {
+	t.Parallel()
 	if !isEventDrivenTrigger(TriggerReasonAlertFlapping) {
 		t.Fatal("expected TriggerReasonAlertFlapping to be treated as event-driven")
 	}

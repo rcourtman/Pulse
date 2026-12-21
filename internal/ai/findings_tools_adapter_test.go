@@ -3,6 +3,7 @@ package ai
 import "testing"
 
 func TestFindingsToolAdapter(t *testing.T) {
+	t.Parallel()
 	if NewFindingsToolAdapter(nil) != nil {
 		t.Fatal("expected nil adapter for nil store")
 	}

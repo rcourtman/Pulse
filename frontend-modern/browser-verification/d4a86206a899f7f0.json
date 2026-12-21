@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "40613e30a05dcf87e79fa1550c278052b725e432",
+  "verified_at": "2026-12-12T18:35:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/tabs/DestinationsTab.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/tabs/DestinationsTab.tsx": "44c181d3f3dddde6d14ba6039c66f185e83b282dcdd36372c72a353c6bd303e4",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "b4d98c2f69a60b1df6c96fa7c265b39480f93fd354bdfe220d93e65e407e8fbb"
+  },
+  "routes": [
+    "/alerts/overview (production dist bundle verifying DestinationsTabContent is not eagerly fetched)",
+    "/alerts/notifications (production dist bundle lazy chunk load + paired before/after DestinationsTab views)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "pulse-worker-browser, Playwright 1.56.1, Chromium 141.0.7390.37. Production dist/ check on 1440x900 light: /alerts/overview loaded /assets/Alerts-DAjGeUzz.js (200) without fetching DestinationsTabContent; navigating to /alerts/notifications dynamically fetched /assets/DestinationsTabContent-DHrVxLgR.js (200, SRI intact) and rendered 4 Not retried tags and 1 consolidated note with zero page errors and zero horizontal overflow.",
+    "Paired before (exact b9a3606169 DestinationsTab.tsx, AlertDeliveryHealthCard.tsx, alertDestinationsPresentation.ts) vs after (40613e30a0) captures of DestinationsTab with degraded 8-cause delivery health fixture (18 failed, 52 retries stopped, 412 sent; rejected 31, authentication 14, connectivity 9, tls 5, server_error 4, configuration 3, rate_limited 2, unknown 2) plus delivery log and Ops Webhook section at 1440x900 light and 390x844 light and dark (html.dark) with touch/mobile emulation.",
+    "Before: 0 Not retried tags, 4 occurrences of 'same answer' in breakdown, breakdown height 461 px at 1440 and 887 px at 390. After: 4 Not retried tags beside counts for rejected/authentication/tls/configuration, 1 consolidated note below the list, breakdown height 444 px at 1440 and 873 px at 390, Recent delivery activity and Ops Webhook section rendered identically, zero horizontal overflow and zero page errors across all 7 views."
+  ],
+  "interactions": [
+    "Loaded /alerts/overview then /alerts/notifications against the production dist/ bundle and verified network asset requests, SRI integrity, DOM tags/note, and desktop screenshot.",
+    "Loaded /alerts/notifications before and after at 1440x900 light and 390x844 light and dark, verified DOM counts, geometry, delivery log and webhook sections, captured 13 PNGs (production view + 6 before/after viewport and breakdown pairs), and visually inspected all 13 images."
+  ]
+}

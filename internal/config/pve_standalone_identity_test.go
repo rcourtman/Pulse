@@ -6,6 +6,7 @@ import (
 )
 
 func TestConsolidatePVEStandaloneRequiresEndpointProof(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, standaloneHost, clusterHost, endpointHost, ip, override, standaloneFP, endpointFP, clusterFP string
 		merge                                                                                              bool
@@ -57,6 +58,7 @@ func boolInt(value bool) int {
 }
 
 func TestConsolidatePVEStandaloneKeepsAmbiguousEndpointOwners(t *testing.T) {
+	t.Parallel()
 	input := []PVEInstance{
 		{Name: "Home", IsCluster: true, ClusterName: "Home", ClusterEndpoints: []ClusterEndpoint{{NodeName: "pmx1", Host: "https://pmx1:8006", Fingerprint: "aaaa"}}},
 		{Name: "Other", IsCluster: true, ClusterName: "Other", ClusterEndpoints: []ClusterEndpoint{{NodeName: "pmx1", Host: "https://pmx1:8006", Fingerprint: "aaaa"}}},

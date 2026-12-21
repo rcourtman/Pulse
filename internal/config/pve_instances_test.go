@@ -3,6 +3,7 @@ package config
 import "testing"
 
 func TestConsolidatePVEInstancesMergesDuplicateClusters(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{Name: "c1", ClusterName: "cluster-A", IsCluster: true, ClusterEndpoints: []ClusterEndpoint{{NodeName: "n1", Host: "https://10.0.0.1:8006"}}},
 		{Name: "c2", ClusterName: "cluster-A", IsCluster: true, ClusterEndpoints: []ClusterEndpoint{{NodeName: "n1", Host: "https://10.0.0.1:8006"}, {NodeName: "n2", Host: "https://10.0.0.2:8006"}}},
@@ -21,6 +22,7 @@ func TestConsolidatePVEInstancesMergesDuplicateClusters(t *testing.T) {
 }
 
 func TestConsolidatePVEInstancesKeepsDistinctClustersWithSameName(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "site-a",
@@ -49,6 +51,7 @@ func TestConsolidatePVEInstancesKeepsDistinctClustersWithSameName(t *testing.T) 
 }
 
 func TestConsolidatePVEInstancesRemovesStandaloneCoveredByClusterEndpoint(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "homelab",
@@ -97,6 +100,7 @@ func TestConsolidatePVEInstancesRemovesStandaloneCoveredByClusterEndpoint(t *tes
 }
 
 func TestConsolidatePVEInstancesPromotesCanonicalTokenMetadataFromStandalone(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "homelab",
@@ -133,6 +137,7 @@ func TestConsolidatePVEInstancesPromotesCanonicalTokenMetadataFromStandalone(t *
 }
 
 func TestConsolidatePVEInstancesKeepsStandaloneWithoutExplicitOverlap(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "homelab",
@@ -157,6 +162,7 @@ func TestConsolidatePVEInstancesKeepsStandaloneWithoutExplicitOverlap(t *testing
 }
 
 func TestConsolidatePVEInstancesMergesDuplicateClusterAuthIntoPrimary(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "c1",
@@ -205,6 +211,7 @@ func TestConsolidatePVEInstancesMergesDuplicateClusterAuthIntoPrimary(t *testing
 }
 
 func TestConsolidatePVEInstancesKeepsSameNameClustersWithCollidingPrivateIPs(t *testing.T) {
+	t.Parallel()
 	// Two customer sites reuse the same corosync cluster name and the same
 	// RFC1918 addressing, so discovered member IPs collide. The TOFU-captured
 	// TLS fingerprints are the evidence that these are different machines.
@@ -238,6 +245,7 @@ func TestConsolidatePVEInstancesKeepsSameNameClustersWithCollidingPrivateIPs(t *
 }
 
 func TestConsolidatePVEInstancesRequiresMutualClusterEndpointEvidence(t *testing.T) {
+	t.Parallel()
 	// Cluster name and member addresses are whatever a connection's own
 	// endpoint reports. A view that merely names another cluster and lists one
 	// of its addresses must not be folded into it: the fold would send the
@@ -298,6 +306,7 @@ func TestConsolidatePVEInstancesRequiresMutualClusterEndpointEvidence(t *testing
 }
 
 func TestPVEClusterInstancesShareIdentityRejectsSameNameWithContradictingFingerprints(t *testing.T) {
+	t.Parallel()
 	siteA := PVEInstance{
 		Name:        "enacon",
 		ClusterName: "production",
@@ -321,6 +330,7 @@ func TestPVEClusterInstancesShareIdentityRejectsSameNameWithContradictingFingerp
 }
 
 func TestProxmoxFingerprintsMatchNeedsBothKnown(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		a, b string
 		want bool
@@ -342,6 +352,7 @@ func TestProxmoxFingerprintsMatchNeedsBothKnown(t *testing.T) {
 }
 
 func TestConsolidatePVEInstancesKeepsStandaloneWithDifferentSecretForSameTokenID(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:        "pve-a",
@@ -368,6 +379,7 @@ func TestConsolidatePVEInstancesKeepsStandaloneWithDifferentSecretForSameTokenID
 }
 
 func TestConsolidatePVEInstancesKeepsStandaloneWithContradictingFingerprint(t *testing.T) {
+	t.Parallel()
 	// A standalone whose address collides with a cluster endpoint at another
 	// site must not fold into that cluster when its TLS fingerprint disagrees.
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
@@ -401,6 +413,7 @@ func TestConsolidatePVEInstancesKeepsStandaloneWithContradictingFingerprint(t *t
 // captured pin still moves onto the cluster endpoint, so verification is not
 // silently downgraded.
 func TestConsolidatePVEInstancesPreservesDisabledVerifySSLOnStandaloneMerge(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:              "homelab",
@@ -440,6 +453,7 @@ func TestConsolidatePVEInstancesPreservesDisabledVerifySSLOnStandaloneMerge(t *t
 // TestConsolidatePVEInstancesPreservesDisabledVerifySSLOnDuplicateClusterMerge
 // is the duplicate-cluster twin of the #2140 regression above.
 func TestConsolidatePVEInstancesPreservesDisabledVerifySSLOnDuplicateClusterMerge(t *testing.T) {
+	t.Parallel()
 	instances, changed := ConsolidatePVEInstances([]PVEInstance{
 		{
 			Name:              "c1",

@@ -11,14 +11,35 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { getServerNow } from '@/utils/relativeTimeClock';
+import {
+  ensureStaleNoticeSentence,
+  getKubernetesSourceError,
+  getKubernetesSourceFreshnessNotice as getBaseKubernetesSourceFreshnessNotice,
+  hasStaleKubernetesReadings,
+  KUBERNETES_STALE_READINGS_LABEL,
+  type KubernetesSourceFreshnessNotice,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
+import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
+
+export {
+  getKubernetesSourceFreshnessKind,
+  hasStaleKubernetesReadings,
+  KUBERNETES_COLLECTION_DEGRADED_LABEL,
+  KUBERNETES_COLLECTION_ERROR_LABEL,
+  KUBERNETES_STALE_READINGS_LABEL,
+} from '@/features/platformPage/resourceStaleness';
 
 export type KubernetesPageTabId =
   'overview' | 'nodes' | 'workloads' | 'services' | 'storage' | 'configuration' | 'events';
 
-export type KubernetesTabSpec = {
+type KubernetesTabSpec = {
   id: KubernetesPageTabId;
   label: string;
   path: string;
@@ -163,35 +184,46 @@ export const kubernetesScopeDisplayLabel = (resource: Resource, singleCluster: b
     ? asTrimmedString(resource.kubernetes?.namespace) || 'Cluster'
     : kubernetesScopeLabel(resource);
 
-export const KUBERNETES_STALE_READINGS_LABEL = 'Stale data';
-
-export const hasStaleKubernetesReadings = (resource: Resource): boolean =>
-  normalizeKubernetesToken(getResourceSourceStatus(resource, 'kubernetes')?.status) === 'stale';
-
 const hasImpairedKubernetesSource = (resource: Resource): boolean =>
   hasImpairedResourceSource(resource, 'kubernetes');
 
-const getKubernetesSourceError = (resource: Resource): string =>
-  asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error);
+export const getKubernetesSourceFreshnessNotice = (
+  resource: Resource,
+  nowMs = getServerNow(),
+): KubernetesSourceFreshnessNotice | null => {
+  const notice = getBaseKubernetesSourceFreshnessNotice(resource, nowMs);
+  if (!notice || notice.kind === 'stale') return notice;
 
-export const describeKubernetesStaleReadings = (resource: Resource): string => {
-  if (!hasStaleKubernetesReadings(resource)) return '';
-  const sourceError = getKubernetesSourceError(resource);
-  const base = 'Showing the last Kubernetes report — no fresh update received recently.';
-  return sourceError ? `${base} Last error: ${sourceError}` : base;
+  // Collection errors and degraded collection can coexist with staleness on a
+  // linked host agent or health check; date them only from the Kubernetes
+  // source's own lastSeen timestamp.
+  const lastReadingMs = getSourceLastReadingMs(resource, 'kubernetes');
+  const age = resolveStaleSourceAge(lastReadingMs, null, nowMs);
+  return {
+    ...notice,
+    detail: age
+      ? `${ensureStaleNoticeSentence(notice.detail)} Last Kubernetes report: ${age} ago.`
+      : notice.detail,
+    ...(age ? { age } : {}),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+  };
 };
+
+export const describeKubernetesStaleReadings = (resource: Resource): string =>
+  getKubernetesSourceFreshnessNotice(resource)?.detail ?? '';
 
 // Keep real failure/attention verdicts ahead of staleness so an operator still
 // sees NotReady, CrashLoopBackOff, or an under-replicated rollout, while
 // preventing retained healthy snapshots from reading green when Kubernetes
-// stops updating.
+// stops updating or collection fails.
 const applyKubernetesSourceFreshness = (
   resource: Resource,
   base: StatusIndicator,
 ): StatusIndicator => {
   if (base.variant === 'danger' || base.variant === 'warning') return base;
-  if (hasStaleKubernetesReadings(resource)) {
-    return { variant: 'warning', label: KUBERNETES_STALE_READINGS_LABEL };
+  const freshness = getKubernetesSourceFreshnessNotice(resource);
+  if (freshness) {
+    return { variant: 'warning', label: freshness.label };
   }
   if (hasImpairedKubernetesSource(resource)) {
     return { variant: 'warning', label: 'Degraded' };
@@ -247,8 +279,9 @@ export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   if (status === 'offline' || status === 'stopped' || status === 'failed') {
     return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
   }
-  if (hasStaleKubernetesReadings(resource)) {
-    return { variant: 'warning', label: KUBERNETES_STALE_READINGS_LABEL };
+  const freshness = getKubernetesSourceFreshnessNotice(resource);
+  if (freshness) {
+    return { variant: 'warning', label: freshness.label };
   }
   if (hasImpairedKubernetesSource(resource)) {
     return { variant: 'warning', label: 'Degraded' };
@@ -628,6 +661,8 @@ export function kubernetesResourceSearchHaystack(resource: Resource): string {
     ...(resource.tags ?? []),
     hasStaleKubernetesReadings(resource) ? KUBERNETES_STALE_READINGS_LABEL : undefined,
     hasStaleKubernetesReadings(resource) ? getKubernetesSourceError(resource) : undefined,
+    getKubernetesSourceFreshnessNotice(resource)?.label,
+    getKubernetesSourceFreshnessNotice(resource)?.error,
   ]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     .join(' ')
@@ -919,7 +954,7 @@ export type KubernetesPageModel = {
   incidents: KubernetesIncidentRow[];
 };
 
-export type KubernetesOverviewPosture = {
+type KubernetesOverviewPosture = {
   nodeAttention: number;
   podAttention: number;
   deploymentAttention: number;
@@ -1018,22 +1053,26 @@ export function buildKubernetesOverviewPosture(
 
 export type KubernetesClusterChildCount = {
   total: number;
-  // Rows whose status indicator is danger or warning. Healthy-for-display is
-  // total - attention, so muted states (Unknown, Scaled to 0) never read as
-  // degraded.
+  healthy: number;
   attention: number;
 };
 
-export type KubernetesClusterChildCounts = {
+type KubernetesClusterChildCounts = {
   nodes: KubernetesClusterChildCount;
   pods: KubernetesClusterChildCount;
   deployments: KubernetesClusterChildCount;
 };
 
+const emptyKubernetesChildCount = (): KubernetesClusterChildCount => ({
+  total: 0,
+  healthy: 0,
+  attention: 0,
+});
+
 export const emptyKubernetesClusterChildCounts = (): KubernetesClusterChildCounts => ({
-  nodes: { total: 0, attention: 0 },
-  pods: { total: 0, attention: 0 },
-  deployments: { total: 0, attention: 0 },
+  nodes: emptyKubernetesChildCount(),
+  pods: emptyKubernetesChildCount(),
+  deployments: emptyKubernetesChildCount(),
 });
 
 const tallyKubernetesChild = (
@@ -1041,7 +1080,9 @@ const tallyKubernetesChild = (
   indicator: StatusIndicator,
 ): void => {
   count.total += 1;
-  if (indicator.variant === 'danger' || indicator.variant === 'warning') {
+  if (indicator.variant === 'success') {
+    count.healthy += 1;
+  } else if (indicator.variant === 'danger' || indicator.variant === 'warning') {
     count.attention += 1;
   }
 };
@@ -1069,8 +1110,8 @@ const matchClusterFor = (
 
 // Walks the resource snapshot once and rolls per-cluster Nodes / Pods /
 // Deployments into a Map keyed by cluster row id, carrying both the total
-// and how many rows need attention so the Overview can render the v5-style
-// healthy/total fractions. The Overview clusters table calls this instead
+// and how many rows are healthy or need attention. The remaining rows
+// have unconfirmed health. The Overview calls this instead
 // of computing counts inline, so the same rollup is testable and reusable
 // by other consumers (incident rollups, future Overview "active issues"
 // cards).

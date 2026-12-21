@@ -22,13 +22,13 @@ type RawVMwareConnectionPoll = Partial<VMwareConnectionPollStatus>;
 type RawVMwareConnectionObservedIssue = Partial<VMwareConnectionObservedIssue>;
 type RawVMwareConnectionObservedSummary = Partial<VMwareConnectionObservedSummary>;
 
-export interface VMwareConnectionPollError {
+interface VMwareConnectionPollError {
   at?: string;
   message?: string;
   category?: string;
 }
 
-export interface VMwareConnectionPollStatus {
+interface VMwareConnectionPollStatus {
   intervalSeconds?: number;
   lastAttemptAt?: string;
   lastSuccessAt?: string;
@@ -36,7 +36,7 @@ export interface VMwareConnectionPollStatus {
   lastError?: VMwareConnectionPollError;
 }
 
-export interface VMwareConnectionObservedSummary {
+interface VMwareConnectionObservedSummary {
   collectedAt?: string;
   hosts: number;
   vms: number;
@@ -48,7 +48,7 @@ export interface VMwareConnectionObservedSummary {
   issues?: VMwareConnectionObservedIssue[];
 }
 
-export interface VMwareConnectionObservedIssue {
+interface VMwareConnectionObservedIssue {
   stage?: string;
   category?: string;
   message?: string;
@@ -96,7 +96,7 @@ export interface VMwareConnectionTestResult {
   issues: VMwareConnectionTestIssue[];
 }
 
-export interface VMwareConnectionTestIssue {
+interface VMwareConnectionTestIssue {
   stage?: string;
   entityType?: string;
   entityId?: string;

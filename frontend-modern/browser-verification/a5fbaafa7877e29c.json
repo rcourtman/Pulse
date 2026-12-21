@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "3a928d045b8852b9632a35a08eefbfd1509d7bf6",
+  "verified_at": "2026-12-12T13:25:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "1057608c5b93bf2f07e86e3b85e16974a64f84c0ff962e52cc8d241e55d01e16"
+  },
+  "routes": [
+    "/alerts/notifications (delivery health card, full detail)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "pulse-worker-browser, Playwright 1.56.1, Chromium 141.0.7390.37, light theme, Vite dev server rendering the real AlertDeliveryHealthCard in full mode with a degraded health fixture: 6 failed, 3 retries stopped, 40 sent, 7-day failure causes rejected 4, connectivity 2, authentication 1, rate limited 1, TLS 1, unclassified 1; /api/* stubbed. Before = base alertDestinationsPresentation.ts swapped in by a load plugin; after = this content.",
+    "Before: per-cause hints were the short generic lines (rejected: 'Check the destination endpoint and payload requirements.'). After: each hint matches docs/ALERTING.md 'What each failure cause means': rejected names HTTP 400/404, a refused mail recipient, URL path, recipient and custom payload template; connectivity says to test from the Pulse server or container; TLS covers an https:// URL reaching plain HTTP; rate limited warns retries make it worse; unclassified warns a lost email acceptance may still have arrived; authentication, configuration, rejected and TLS say Pulse does not retry them on its own.",
+    "Longer hints wrap beside the label and count badge at 1200 and under them at 390; no horizontal overflow and no page errors at either width."
+  ],
+  "interactions": [
+    "Loaded the card at each width, read the failure-cause breakdown text, captured full-page screenshots of before and after at 1200x844 and 390x844 and inspected all four."
+  ]
+}

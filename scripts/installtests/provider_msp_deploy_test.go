@@ -17,7 +17,7 @@ func TestProviderMSPGoBuilderMatchesIntegrationMock(t *testing.T) {
 	// These builders use the same Go patch level and immutable image. The
 	// mock's build must not exercise a different compiler from the hosted
 	// control plane merely because Dependabot advanced one Dockerfile.
-	const expected = "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest
+	const expected = "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest
 	pattern := regexp.MustCompile(`(?m)^FROM (?:--platform=\$BUILDPLATFORM )?(golang:[^[:space:]]+) AS builder$`)
 	for _, path := range [][]string{
 		{"deploy", "provider-msp", "Dockerfile.control-plane"},
@@ -143,6 +143,7 @@ func TestProviderMSPDeployEnvExampleMatchesBootstrapPath(t *testing.T) {
 	text := string(envBytes)
 	assertContainsAll(t, text,
 		"CP_ENV=production",
+		"CP_MSP_ONBOARDING_TELEMETRY=false",
 		"PULSE_PROVIDER_MSP_DATA_DIR=/data",
 		"PULSE_PROVIDER_MSP_DOCKER_NETWORK=pulse-provider-msp",
 		"PULSE_PROVIDER_MSP_DOCKER_SUBNET=172.30.0.0/24",
@@ -385,12 +386,12 @@ func TestProviderMSPControlPlaneDockerfileBuildsReleaseLicenseBinary(t *testing.
 		t.Fatalf("read control-plane Dockerfile: %v", err)
 	}
 	text := string(dockerfileBytes)
+	assertDigestPinnedDockerStage(t, text, `FROM --platform=linux/amd64 node:24-alpine@sha256:`, ` AS frontend-builder`)
 	assertContainsAll(t, text,
 		"# syntax=docker/dockerfile:1.7",
-		"FROM --platform=linux/amd64 node:24-alpine@sha256:"+node24Amd64FrontendDigest+" AS frontend-builder",
 		"npm ci",
 		"npm run build",
-		"FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:"+go12611AlpineBuilderDigest+" AS builder",
+		"FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:"+go12612AlpineBuilderDigest+" AS builder",
 		"FROM alpine:3.24@sha256:",
 		"ARG PULSE_LICENSE_PUBLIC_KEY_SHA256",
 		"ARG TARGETOS",
@@ -417,7 +418,7 @@ func TestProviderMSPControlPlaneDockerfileBuildsReleaseLicenseBinary(t *testing.
 		"CGO_ENABLED=0 go build -o /pulse-control-plane ./cmd/pulse-control-plane",
 	)
 	assertDigestPinnedDockerStage(t, text, `FROM --platform=linux/amd64 node:24-alpine@sha256:`, ` AS frontend-builder`)
-	assertDigestPinnedDockerStage(t, text, `FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:`, ` AS builder`)
+	assertDigestPinnedDockerStage(t, text, `FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:`, ` AS builder`)
 	assertDigestPinnedDockerStage(t, text, `FROM alpine:3.24@sha256:`, ` AS control-plane-runtime-foundation`)
 }
 
@@ -620,7 +621,7 @@ func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
 		"(cd /opt/pulse-provider-msp && sudo docker compose stop control-plane)",
 		"sudo docker start $(sudo docker ps -aq --filter 'name=^pulse-t-[A-Z0-9]+$')",
 		"run the dry run again from\nthe extracted bundle directory",
-		"Scale, at 40 client workspaces, is the largest plan",
+		"Scale, at 40 client workspaces, is the largest plan across both\nprovider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
 		"sudo docker compose run --rm control-plane provider-msp bootstrap",
 		`sudo -E bash ./setup.sh`,
 	)
@@ -836,6 +837,8 @@ func TestProviderMSPSetupAsksForFirstRunValuesUpFront(t *testing.T) {
 		`PULSE_PROVIDER_MSP_ACME_EMAIL="${PULSE_PROVIDER_MSP_ACME_EMAIL:-}"`,
 		`PULSE_PROVIDER_MSP_CF_DNS_API_TOKEN="${PULSE_PROVIDER_MSP_CF_DNS_API_TOKEN:-}"`,
 		`read -r -s -p "Cloudflare API token`,
+		`Share these milestones with Pulse? [y/N]`,
+		`set_env_value CP_MSP_ONBOARDING_TELEMETRY true "${env_path}"`,
 		`read -r -p "Domain, e.g. pulse.example.com (Enter for a trial address): "`,
 		`[[ -f "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env" ]] && return 0`,
 		`die "${key} is not valid; check it and run setup.sh again"`,

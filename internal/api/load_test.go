@@ -477,13 +477,6 @@ func TestLatencyBudgetEnforcedOnlyOnHostedRunner(t *testing.T) {
 	})
 }
 
-func effectiveLoadMinCount(localMinCount, githubActionsMinCount int64) int64 {
-	if githubActionsMinCount > 0 && latencyBudgetEnforced() {
-		return githubActionsMinCount
-	}
-	return localMinCount
-}
-
 // failOrSkipLoadOverrun reports a perf-budget overrun (latency or throughput)
 // from a load test. On GitHub Actions runners the environment is controlled,
 // so an overrun fails. On a local dev machine, host CPU contention from

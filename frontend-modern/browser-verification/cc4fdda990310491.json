@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "6ffc8fc375c0428d5ccffa6bec854137d7fca193",
+  "verified_at": "2026-12-03T16:35:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "52a2d80f3efe763c78c59f0ee534227366857ab1e3e23de0b219d0a253e10eb9",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "cdc4b8e1fac30352ccce9a40c7a89ead5a3d43ed7e62553a19ec4360d0cd9fa1",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "28b47e793402a9384e25fc65c62001685eac8083d9c1b32753943f5c02888d8a"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1908,
+      "height": 1137
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server from this change's checkout, proxied to a live Pulse backend monitoring a real homelab estate: a three-node Proxmox cluster, two standalone machines, and six Docker hosts that Pulse found by probing Proxmox containers.",
+    "By host at 1908x1137: five host cards where there were eleven. Each of the six probed Docker hosts is gone as a card, and its containers sit in one box with the Proxmox guest they run in, the guest tile first. Each node's header still counts guests only.",
+    "By host at 1908x1137, Compact: fit scale 0.963, the guest box carries the guest's name as its title. Detailed: fit scale 0.622, the guest tile heads the box with no separate title, no '+N more' overflow, and the page still opens Detailed.",
+    "By role at 1908x1137: Hardware lists 5 machines where it listed 11. No Docker host tile remains for a folded host. Fit scale 0.857.",
+    "By host at 390x844: one column at full size, 374px wide, a guest and its containers in one box under the node, no horizontal overflow, the page scrolls to the legend.",
+    "Zero console errors in every state."
+  ],
+  "interactions": [
+    "Switched Compact to Detailed at 1908x1137 and read the fitted scale from the SVG viewBox each time.",
+    "Switched By host to By role and back. In By role, hovered a guest that runs Docker: the guest, its containers and its node stay lit and the rest dim.",
+    "Scrolled the 390x844 By host page from the toolbar through the cluster to a guest box, then to the legend.",
+    "Captured before and after images of the same estate from the page's own SVG at 1908x1137 in both densities and inspected them at full resolution.",
+    "Not exercised in a browser: a Docker host inside a VM (no such host on this estate is identified by a probed guest, unit tests cover the no-match case), Save image (the export shares layoutHostDiagram and is covered by unit tests), Firefox and Safari."
+  ]
+}

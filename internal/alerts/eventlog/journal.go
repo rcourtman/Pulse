@@ -140,12 +140,13 @@ func (s *Store) AcknowledgeGaps(revision uint64, reason string) error {
 		return fmt.Errorf("a reason of 1 to 1024 bytes is required")
 	}
 	s.journalMu.Lock()
-	defer s.journalMu.Unlock()
 	j := s.journal
 	if s.closed || j.events != 0 || j.err != nil || j.broken {
+		s.journalMu.Unlock()
 		return fmt.Errorf("history obligations or storage errors remain unsettled")
 	}
 	if j.state.GapRevision != revision {
+		s.journalMu.Unlock()
 		return fmt.Errorf("history gap revision changed")
 	}
 
@@ -159,16 +160,24 @@ func (s *Store) AcknowledgeGaps(revision uint64, reason string) error {
 	j.state.GapRevision++
 	if err := j.saveState(); err != nil {
 		j.state = old
+		s.journalMu.Unlock()
 		return err
 	}
 	// Disposition is durable before forensic evidence is removed. A cleanup
 	// refusal retains the bounded artifact and the successful acknowledgement.
+	var removeErr, syncErr error
 	if j.dir != "" {
 		if err := os.Remove(filepath.Join(j.dir, journalDamageName)); err != nil && !os.IsNotExist(err) {
-			log.Warn().Err(err).Msg("acknowledged damaged journal cleanup deferred")
+			removeErr = err
 		} else if err := syncJournalDirectory(j.dir); err != nil {
-			log.Warn().Err(err).Msg("acknowledged damaged journal cleanup sync deferred")
+			syncErr = err
 		}
+	}
+	s.journalMu.Unlock()
+	if removeErr != nil {
+		log.Warn().Err(removeErr).Msg("acknowledged damaged journal cleanup deferred")
+	} else if syncErr != nil {
+		log.Warn().Err(syncErr).Msg("acknowledged damaged journal cleanup sync deferred")
 	}
 	return nil
 }
@@ -775,18 +784,19 @@ func (s *Store) gapError() error {
 
 func (s *Store) closeJournal() {
 	s.journalMu.Lock()
-	defer s.journalMu.Unlock()
 	j := s.journal
 	if j.file != nil {
 		_ = j.file.Close()
 	}
 	j.sealed = true
 	j.state.Open = false
-	if err := j.saveState(); err != nil {
-		log.Error().Err(err).Msg("event history journal clean-close marker failed")
-	}
+	saveErr := j.saveState()
 	if j.unlock != nil {
 		j.unlock()
+	}
+	s.journalMu.Unlock()
+	if saveErr != nil {
+		log.Error().Err(saveErr).Msg("event history journal clean-close marker failed")
 	}
 }
 

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "79c0d1f3e2767d60daf982941314c2f7b1cfbd53",
+  "verified_at": "2026-12-06T13:04:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelineEventCard.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertIncidentSynthesisSummary.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx": "ce30a2ff4d9321f648bb1c7fc9798cff26a48568a1a8fd3dd1f95dcd49faa199",
+    "frontend-modern/src/components/Alerts/IncidentTimelineEventCard.tsx": "20ba98a976acafe21e98dce6c1f271b71ed0890b5ac114fa6640dffa1f1a23a8",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "321cff588a941af8fae9aef3a435b8f57487821c655ed640b5b5007621a31969",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "0d9e7fa5fc4b29b9aa3ff14fb88f69600e8b648854eefe2b634815e5f4b5c0ad",
+    "frontend-modern/src/features/alerts/AlertIncidentSynthesisSummary.tsx": "285a98f198c72e4d8db796202bb688c5de1b5bbfd1a4f663d5efeafb64a4f6da",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "46271e450fdf1e4c926ef6a9642cee40cd64ce191bf17e0cf3a02b85f0e89797",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "8969936074476755e35e793e4529acf71c3ec27113f8d6ef68e90b1ce90cf3d9",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "30f9de0894f9670751f0168225ce565f31a36fc97d118fb2396c0e351c3001f1",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts": "914c91c5029bff399089482192ad195ca2c939fc23baeea436768eb9dfc378e6",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts": "b2f5defa8a71177e697714e6bf7afa0f70250d03b4feb371c0473260f16bf45f",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "f508e4bae77e0a02e03efc2b536d6ded24d52e05e108f0e84a5539bbf44cd87a"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Alert overview expanded incident timeline (light and dark, desktop and touch mobile)",
+    "Alert overview Snooze dialog with alert subject and local target times (light and dark, desktop and touch mobile)",
+    "Alert history Resource incidents panel and mobile drawer with 8 events, readable alert type/severity, inline last-breach text, and Show all events control (light and dark, desktop and touch mobile)",
+    "Alert history Administrative Actions inline Clear All History confirmation (light and dark, desktop and touch mobile)"
+  ],
+  "interactions": [
+    "Expanded More -> Timeline on acknowledged alert and clicked Refresh timeline to reload live events without unmounting loaded timeline",
+    "Opened Snooze dialog and verified alert subject, aligned local expiry timestamps, and Cancel dismissal",
+    "Opened Resource incidents on desktop table row and mobile drawer, expanded Events (8) with aria-controls, and clicked Show all 8 events to reveal earliest events",
+    "Clicked Clear All History with zero browser confirm dialogs, cancelled inline confirmation with zero DELETE requests, then re-opened and confirmed to send one DELETE /api/alerts/history"
+  ]
+}

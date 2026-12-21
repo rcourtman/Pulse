@@ -78,6 +78,9 @@ export interface ResourceTableProps {
   editingNote: () => string;
   setEditingNote: (value: string) => void;
   onBulkEdit?: (resourceIds: string[]) => void;
+  onClearFilters?: () => void;
+  /** When true, preserves threshold visibility while disabling all mutation controls. */
+  readOnly?: boolean;
 }
 
 export type OfflineState = 'off' | 'warning' | 'critical';
@@ -123,13 +126,14 @@ export function ResourceTable(props: ResourceTableProps) {
       return props.factoryDefaults;
     },
   });
+  const canBulkEdit = () => !props.readOnly && Boolean(props.onBulkEdit);
   const totalColumnCount = createMemo(
     () =>
       props.columns.length +
       2 +
       (props.showAlertsColumn === false ? 0 : 1) +
       (props.showOfflineAlertsColumn ? 1 : 0) +
-      (props.onBulkEdit ? 1 : 0),
+      (canBulkEdit() ? 1 : 0),
   );
   const useCardLayout = createMemo(() => {
     if (isMobile()) return true;
@@ -148,6 +152,13 @@ export function ResourceTable(props: ResourceTableProps) {
             hasCustomGlobalDefaults={hasCustomGlobalDefaults}
             activeMetricInput={activeMetricInput}
             setActiveMetricInput={setActiveMetricInput}
+            showDelayRow={showDelayRow}
+            setShowDelayRow={setShowDelayRow}
+            selectedIds={selectedIds}
+            toggleSelection={toggleSelection}
+            toggleAll={toggleAll}
+            allSelected={allSelected}
+            someSelected={someSelected}
           />
         }
       >
@@ -168,15 +179,19 @@ export function ResourceTable(props: ResourceTableProps) {
         />
       </Show>
 
-      <Show when={selectedIds().size > 0 && props.onBulkEdit}>
-        <div class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface border border-border shadow-2xl rounded-full px-5 py-3 flex items-center gap-6 z-100 animate-in slide-in-from-bottom-5">
-          <span class="text-sm font-medium text-base-content">
+      <Show when={selectedIds().size > 0 && canBulkEdit()}>
+        <div
+          role="region"
+          aria-label="Bulk edit selection"
+          class="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] bg-surface border border-border shadow-2xl rounded-full px-4 sm:px-5 py-2 sm:py-3 flex items-center gap-3 sm:gap-6 z-100 animate-in slide-in-from-bottom-5"
+        >
+          <span aria-live="polite" class="whitespace-nowrap text-sm font-medium text-base-content">
             {selectedIds().size} <span class="text-muted">selected</span>
           </span>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              class="bg-blue-600 hover:bg-blue-500 text-white rounded-full px-5 py-1.5 text-sm font-medium transition-colors shadow-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+              class="inline-flex min-h-11 items-center justify-center whitespace-nowrap bg-blue-600 hover:bg-blue-500 text-white rounded-full px-4 sm:min-h-0 sm:px-5 py-1.5 text-sm font-medium transition-colors shadow-xs focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-hidden"
               onClick={() => {
                 if (props.onBulkEdit) {
                   props.onBulkEdit(Array.from(selectedIds()));
@@ -187,7 +202,7 @@ export function ResourceTable(props: ResourceTableProps) {
               {getAlertBulkEditOpenLabel()}
             </button>
             <ActionIconButton
-              class="rounded-full focus-visible:ring-offset-0"
+              class="min-h-11 min-w-11 rounded-full focus-visible:ring-offset-0 sm:min-h-0 sm:min-w-0"
               onClick={clearSelectedIds}
               label={ALERT_BULK_EDIT_CLEAR_LABEL}
               size="sm"

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "855aa1f0d766e52de7c3c70234ca46ae8d57d939",
+  "verified_at": "2026-12-04T00:27:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "003722391eac2c79ff8d56f45d250b604a6695826965a7eedec728a7bbdc3fd1",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "9f9a08a4eac0f644f4915d5af43aae49e5c089b26d6c983d669a135e62047f0f"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light, before (base 855aa1f0d7) and after: fresh ZFS pool tank on pve1 with linked disks /dev/sda and /dev/sdb whose agent source is stale (last seen 25 min ago, heartbeat timed out) and /dev/sdc fresh; before shows no Worth checking block, after shows a single warning Disk data row naming 2 of 3 disks with the shared stale reason",
+    "Mobile 390x900 dark, before and after: same fixture; the Worth checking Disk data row wraps inside the drawer with zero horizontal overflow",
+    "Linked-disk row hover titles: stale disks append \"Stale data: Retained last-known disk readings. Last successful refresh 25 mins ago. agent heartbeat timed out\", fresh /dev/sdc unchanged",
+    "Zero console errors and zero page errors in all four runs"
+  ],
+  "interactions": [
+    "Navigated to /proxmox/storage and clicked the tank pool row to expand the storage-pool-drawer at both viewports",
+    "Scrolled the drawer Physical Disks section into view and read every linked-disk title attribute"
+  ]
+}

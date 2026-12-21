@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -40,16 +39,8 @@ func syncTestResourceStore(t *testing.T, monitor *monitoring.Monitor, state *mod
 	setUnexportedField(t, monitor, "resourceStore", monitoring.ResourceStoreInterface(adapter))
 }
 
-func mapKeys[V any](values map[string]V) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 func TestNormalizeMetricsHistoryResourceType_ContainerCanonicalTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		input        string
@@ -109,6 +100,7 @@ func TestNormalizeMetricsHistoryResourceType_ContainerCanonicalTypes(t *testing.
 }
 
 func TestNormalizeMetricsHistoryResourceType_RejectsLegacyContainerAlias(t *testing.T) {
+	t.Parallel()
 	_, _, _, err := normalizeMetricsHistoryResourceType("container")
 	if err == nil {
 		t.Fatal("expected error for legacy container alias")
@@ -119,6 +111,7 @@ func TestNormalizeMetricsHistoryResourceType_RejectsLegacyContainerAlias(t *test
 }
 
 func TestNormalizeMetricsHistoryResourceType_DockerHostCanonicalType(t *testing.T) {
+	t.Parallel()
 	responseType, runtimeType, storeTypes, err := normalizeMetricsHistoryResourceType("docker-host")
 	if err != nil {
 		t.Fatalf("normalizeMetricsHistoryResourceType(docker-host) error = %v", err)
@@ -135,6 +128,7 @@ func TestNormalizeMetricsHistoryResourceType_DockerHostCanonicalType(t *testing.
 }
 
 func TestNormalizeMetricsHistoryResourceType_AgentQueriesNodeHistoryAsFallback(t *testing.T) {
+	t.Parallel()
 	responseType, runtimeType, storeTypes, err := normalizeMetricsHistoryResourceType("agent")
 	if err != nil {
 		t.Fatalf("normalizeMetricsHistoryResourceType(agent) error = %v", err)
@@ -151,6 +145,7 @@ func TestNormalizeMetricsHistoryResourceType_AgentQueriesNodeHistoryAsFallback(t
 }
 
 func TestNormalizeMetricsHistoryResourceType_RejectsLegacyAliases(t *testing.T) {
+	t.Parallel()
 	legacyTypes := []string{"host", "guest", "docker", "dockerhost", "dockercontainer", "system_container"}
 	for _, legacyType := range legacyTypes {
 		_, _, _, err := normalizeMetricsHistoryResourceType(legacyType)
@@ -164,6 +159,7 @@ func TestNormalizeMetricsHistoryResourceType_RejectsLegacyAliases(t *testing.T) 
 }
 
 func TestHandleSchedulerHealth_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/scheduler/health", nil)
 	rec := httptest.NewRecorder()
@@ -176,6 +172,7 @@ func TestHandleSchedulerHealth_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleSchedulerHealth_NoMonitor(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/scheduler/health", nil)
 	rec := httptest.NewRecorder()
@@ -188,6 +185,7 @@ func TestHandleSchedulerHealth_NoMonitor(t *testing.T) {
 }
 
 func TestHandleSchedulerHealth_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	router := &Router{monitor: &monitoring.Monitor{}}
 	req := httptest.NewRequest(http.MethodGet, "/api/scheduler/health", nil)
 	rec := httptest.NewRecorder()
@@ -206,6 +204,7 @@ func TestHandleSchedulerHealth_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestHandleSchedulerHealth_ReturnsQueuedOverdueAge(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		monitor := &monitoring.Monitor{}
 		queue := monitoring.NewTaskQueue()
@@ -238,6 +237,7 @@ func TestHandleSchedulerHealth_ReturnsQueuedOverdueAge(t *testing.T) {
 }
 
 func TestHandleHealth_NoMonitor(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	rec := httptest.NewRecorder()
@@ -263,6 +263,7 @@ func TestHandleHealth_NoMonitor(t *testing.T) {
 }
 
 func TestHandleHealth_WithMonitor(t *testing.T) {
+	t.Parallel()
 	monitor, _, _ := newTestMonitor(t)
 	router := &Router{monitor: monitor}
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
@@ -294,6 +295,7 @@ func TestHandleHealth_WithMonitor(t *testing.T) {
 }
 
 func TestHealthResponse_UsesCanonicalEmptyDependencies(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyHealthResponse())
 	if err != nil {
 		t.Fatalf("marshal empty health response: %v", err)
@@ -304,6 +306,7 @@ func TestHealthResponse_UsesCanonicalEmptyDependencies(t *testing.T) {
 }
 
 func TestHandleChangePassword_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/change-password", nil)
 	rec := httptest.NewRecorder()
@@ -316,6 +319,7 @@ func TestHandleChangePassword_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleLogout_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/logout", nil)
 	rec := httptest.NewRecorder()
@@ -328,6 +332,7 @@ func TestHandleLogout_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleLogout_Post(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
 	rec := httptest.NewRecorder()
@@ -350,6 +355,7 @@ func TestHandleLogout_Post(t *testing.T) {
 }
 
 func TestHandleAgentVersion_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/agent/version", nil)
 	rec := httptest.NewRecorder()
@@ -362,6 +368,7 @@ func TestHandleAgentVersion_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleAgentVersion_Get(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/agent/version", nil)
 	rec := httptest.NewRecorder()
@@ -381,6 +388,7 @@ func TestHandleAgentVersion_Get(t *testing.T) {
 }
 
 func TestHandleStorage_MissingID(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/storage/", nil)
 	rec := httptest.NewRecorder()
@@ -393,6 +401,7 @@ func TestHandleStorage_MissingID(t *testing.T) {
 }
 
 func TestHandleStorage_NotFound(t *testing.T) {
+	t.Parallel()
 	monitor, _, _ := newTestMonitor(t)
 	router := &Router{monitor: monitor}
 
@@ -407,6 +416,7 @@ func TestHandleStorage_NotFound(t *testing.T) {
 }
 
 func TestHandleStorage_Success(t *testing.T) {
+	t.Parallel()
 	monitor, state, _ := newTestMonitor(t)
 	state.Storage = []models.Storage{{ID: "store-1", Name: "Store One"}}
 	router := &Router{monitor: monitor}
@@ -472,6 +482,7 @@ func TestEstablishOIDCSession(t *testing.T) {
 }
 
 func TestLearnBaselines_WithData(t *testing.T) {
+	t.Parallel()
 	monitor, state, history := newTestMonitor(t)
 	state.Nodes = []models.Node{{ID: "node-1", Name: "node"}}
 	state.VMs = []models.VM{{ID: "vm-1", Name: "vm", Status: "running"}}

@@ -101,6 +101,7 @@ func newMonitorForDiagnostics(t *testing.T, cfg *config.Config) *monitoring.Moni
 }
 
 func TestComputeDiagnosticsClassifiesMissingNodeSecrets(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -194,6 +195,7 @@ func TestHandleDiagnostics_CacheHit(t *testing.T) {
 }
 
 func TestAIChatDiagnosticUsesNativeAssistantRuntimeField(t *testing.T) {
+	t.Parallel()
 	payload := DiagnosticsInfo{
 		AIChat: &AIChatDiagnostic{
 			Enabled:                   true,
@@ -267,6 +269,7 @@ func TestHandleDiagnostics_CacheIsScopedByOrg(t *testing.T) {
 // fingerprint — was connecting fine. The PBS section already passed the
 // fingerprint; this test pins the PVE branch to do the same.
 func TestComputeDiagnostics_PVE_HonoursStoredFingerprint(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes":
@@ -324,6 +327,7 @@ func TestComputeDiagnostics_PVE_HonoursStoredFingerprint(t *testing.T) {
 // must resolve the pin for the address it dials the way polling does, so a
 // machine polling refuses never receives the stored credential from diagnostics.
 func TestComputeDiagnostics_PVE_HonoursClusterEndpointTrust(t *testing.T) {
+	t.Parallel()
 	otherPin := strings.Repeat("0", 64)
 	tests := []struct {
 		name          string
@@ -395,6 +399,7 @@ func TestComputeDiagnostics_PVE_HonoursClusterEndpointTrust(t *testing.T) {
 // Real loopback TLS probes exercise the production PVE/PBS diagnostics, not
 // just the guidance helper. No native guest, backup or trust setting is changed.
 func TestComputeDiagnosticsTLSRefusalAndVerifiedRecovery(t *testing.T) {
+	t.Parallel()
 	for _, initialPin := range []string{"", strings.Repeat("0", 64)} {
 		name := "untrusted-chain"
 		if initialPin != "" {
@@ -477,6 +482,7 @@ func TestComputeDiagnosticsTLSRefusalAndVerifiedRecovery(t *testing.T) {
 }
 
 func TestComputeDiagnosticsTLSHandshakeDeadline(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"pve", "pbs"} {
 		t.Run(provider, func(t *testing.T) {
 			var handshakes, httpReads atomic.Int32
@@ -515,6 +521,7 @@ func TestComputeDiagnosticsTLSHandshakeDeadline(t *testing.T) {
 }
 
 func TestDiagnosticsInfo_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyDiagnosticsInfo())
 	if err != nil {
 		t.Fatalf("marshal empty diagnostics info: %v", err)
@@ -536,6 +543,7 @@ func TestDiagnosticsInfo_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestComputeDiagnostics_Basic(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	monitor := newMonitorForDiagnostics(t, cfg)
 
@@ -576,6 +584,7 @@ func TestComputeDiagnostics_Basic(t *testing.T) {
 }
 
 func TestBuildAPITokenDiagnostic_WithDockerUsage(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	lastUsed := now.Add(-time.Hour)
 	cfg := &config.Config{
@@ -638,6 +647,7 @@ func TestBuildAPITokenDiagnostic_WithDockerUsage(t *testing.T) {
 }
 
 func TestBuildDockerAgentDiagnostic(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	monitor := newMonitorForDiagnostics(t, cfg)
 
@@ -706,6 +716,7 @@ func TestBuildDockerAgentDiagnostic(t *testing.T) {
 }
 
 func TestBuildDockerAgentDiagnosticEmptyUsesDockerPodmanCopy(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	monitor := newMonitorForDiagnostics(t, cfg)
 
@@ -729,6 +740,7 @@ func TestBuildDockerAgentDiagnosticEmptyUsesDockerPodmanCopy(t *testing.T) {
 }
 
 func TestBuildAlertsDiagnostic_LegacySettings(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	monitor := newMonitorForDiagnostics(t, cfg)
 
@@ -754,6 +766,7 @@ func TestBuildAlertsDiagnostic_LegacySettings(t *testing.T) {
 // the runtime resource ID. Surface override keys + thresholds in the
 // diagnostics export so we don't have to ask users to cat the alerts config.
 func TestBuildAlertsDiagnostic_OverridesEmittedForTriage(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	monitor := newMonitorForDiagnostics(t, cfg)
 
@@ -815,6 +828,7 @@ func keysOfOverrideDiag(m map[string]AlertsOverrideDiagnostic) []string {
 }
 
 func TestBuildDiscoveryDiagnostic_ConfigOnly(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DiscoveryEnabled: true,
 		DiscoverySubnet:  "",
@@ -839,6 +853,7 @@ func TestBuildDiscoveryDiagnostic_ConfigOnly(t *testing.T) {
 }
 
 func TestBuildAIChatDiagnostic_WithService(t *testing.T) {
+	t.Parallel()
 	aiCfg := &config.AIConfig{
 		Enabled:   true,
 		ChatModel: "ollama:llama3",
@@ -868,6 +883,7 @@ func TestBuildAIChatDiagnostic_WithService(t *testing.T) {
 }
 
 func TestCheckVMDiskMonitoring_Success(t *testing.T) {
+	t.Parallel()
 	responses := map[string]proxmoxTestResponse{
 		"/api2/json/nodes":                              {body: `{"data":[{"node":"pve1","status":"online"}]}`},
 		"/api2/json/nodes/pve1/qemu":                    {body: `{"data":[{"vmid":100,"name":"vm-100","node":"pve1","status":"running","template":0}]}`},
@@ -892,6 +908,7 @@ func TestCheckVMDiskMonitoring_Success(t *testing.T) {
 }
 
 func TestCheckVMDiskMonitoring_NoNodes(t *testing.T) {
+	t.Parallel()
 	responses := map[string]proxmoxTestResponse{
 		"/api2/json/nodes": {body: `{"data":[]}`},
 	}
@@ -909,6 +926,7 @@ func TestCheckVMDiskMonitoring_NoNodes(t *testing.T) {
 // A running inventory row is not a substitute for a complete status read.
 // In particular, rejecting a response must not start a guest-agent diagnostic.
 func TestCheckVMDiskMonitoring_RejectsIncompleteStatus(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"data":{"agent":1}}`,
 		`{"data":null}`,
@@ -944,6 +962,7 @@ func TestCheckVMDiskMonitoring_RejectsIncompleteStatus(t *testing.T) {
 }
 
 func TestCheckPhysicalDisks_Found(t *testing.T) {
+	t.Parallel()
 	responses := map[string]proxmoxTestResponse{
 		"/api2/json/nodes":                 {body: `{"data":[{"node":"pve1","status":"online"}]}`},
 		"/api2/json/nodes/pve1/disks/list": {body: `{"data":[{"devpath":"/dev/sda","model":"Test","serial":"ABC","type":"sata","health":"PASSED"}]}`},
@@ -964,6 +983,7 @@ func TestCheckPhysicalDisks_Found(t *testing.T) {
 }
 
 func TestCheckPhysicalDisks_PermissionDenied(t *testing.T) {
+	t.Parallel()
 	responses := map[string]proxmoxTestResponse{
 		"/api2/json/nodes":                 {body: `{"data":[{"node":"pve1","status":"online"}]}`},
 		"/api2/json/nodes/pve1/disks/list": {status: http.StatusForbidden, body: `{"errors":"forbidden"}`},
@@ -994,6 +1014,7 @@ func TestCheckPhysicalDisks_PermissionDenied(t *testing.T) {
 }
 
 func TestCheckVMDiskMonitoring_BackupAdmission(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		config         proxmoxTestResponse
@@ -1110,6 +1131,7 @@ func newDiagnosticsAPIRejectionFixture(t *testing.T, pveStatus, pbsStatus int) (
 }
 
 func TestComputeDiagnosticsAPIRejectionsPreserveCredentials(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{401, 403, 502} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			router, pveReads, pbsReads, recovered := newDiagnosticsAPIRejectionFixture(t, status, status)

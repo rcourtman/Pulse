@@ -162,8 +162,8 @@ describe('PatrolIntelligenceHeader', () => {
       kind: 'runtime_locked',
       locked: true,
       title: 'Pulse Pro runtime required',
-      actionLabel: 'Open Pro downloads',
-      destination: { href: 'https://pulserelay.pro/download.html', external: true },
+      actionLabel: 'Switch to Pulse Pro',
+      destination: { href: '/settings/pulse-intelligence/billing/plan', external: false },
     });
   });
 

@@ -8,6 +8,7 @@ import (
 )
 
 func TestProxmoxGuestUIDFirstBindPreservesPre93CanonicalID(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 
@@ -60,6 +61,7 @@ func TestProxmoxGuestUIDFirstBindPreservesPre93CanonicalID(t *testing.T) {
 }
 
 func TestProxmoxGuestVMIDReuseMintsDistinctCanonicalIDAndSurvivesMigration(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 
@@ -147,6 +149,7 @@ func TestProxmoxGuestVMIDReuseMintsDistinctCanonicalIDAndSurvivesMigration(t *te
 }
 
 func TestProxmoxNodesWithDistinctClusterIDsNeverAutoMerge(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 

@@ -4,7 +4,7 @@ import { KNOWN_SOURCE_PLATFORM_KEYS, type KnownSourcePlatform } from '@/utils/so
 
 export const KNOWN_STORAGE_BACKUP_PLATFORMS = KNOWN_SOURCE_PLATFORM_KEYS;
 
-export type KnownStorageBackupPlatform = KnownSourcePlatform;
+type KnownStorageBackupPlatform = KnownSourcePlatform;
 export type StorageBackupPlatform = KnownStorageBackupPlatform | (string & {});
 
 export type PlatformFamily = 'onprem' | 'container' | 'virtualization' | 'cloud' | 'generic';
@@ -45,7 +45,7 @@ export interface SourceDescriptor {
   adapterId: string;
 }
 
-export interface StorageLocation {
+interface StorageLocation {
   label: string;
   scope: 'node' | 'cluster' | 'namespace' | 'host' | 'region' | 'global' | 'unknown';
 }
@@ -61,6 +61,8 @@ export interface StorageMetricsTarget {
   resourceType: string;
   resourceId: string;
 }
+
+export type StorageFreshnessWarningKind = 'stale' | 'collection';
 
 export interface StorageRecord {
   id: string;
@@ -92,7 +94,14 @@ export interface StorageRecord {
   source: SourceDescriptor;
   observedAt: number;
   freshness?: 'fresh' | 'stale' | 'unknown';
+  freshnessWarning?: StorageFreshnessWarningKind;
   freshnessError?: string;
+  // Last delivery timestamp (ms) for the stale source itself, or null when
+  // unset/masked by another live source. Kept separate from observedAt so
+  // non-stale callers continue to receive a numeric fallback timestamp.
+  freshnessObservedAt?: number | null;
+  // Backend-formatted staleness age (e.g. "14m") when no source timestamp exists.
+  freshnessReportedAge?: string;
   // Alert resource ids of rows folded into this one (a Ceph pool collapsed
   // into the PVE storage that mounts it), so their alerts still explain and
   // rank the surviving row.

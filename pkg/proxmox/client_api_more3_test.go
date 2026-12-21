@@ -348,6 +348,7 @@ func TestClientVMFSInfoObjectFilesystemResult(t *testing.T) {
 }
 
 func TestClientContainerInterfacesError(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes/node1/lxc/101/interfaces":

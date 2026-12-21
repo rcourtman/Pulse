@@ -38,6 +38,8 @@ export type StoragePoolDetailLinkedDisk = {
   temperature: number;
   /** Set only when the temperature is a retained, not current, reading. */
   temperatureLastKnownTitle?: string;
+  /** Set only when the disk's source has stopped refreshing: why its facts are last known. */
+  staleDetail?: string;
   hasIssue: boolean;
   spunDown: boolean;
   errorCount: number;
@@ -49,12 +51,12 @@ export type StoragePoolDetailTopologyRow = {
   value: string;
 };
 
-export type StoragePoolDetailChartTarget = {
+type StoragePoolDetailChartTarget = {
   resourceType: HistoryChartResourceType;
   resourceId: string | null;
 };
 
-export type StoragePoolDetailZfsDevice = {
+type StoragePoolDetailZfsDevice = {
   name: string;
   type: string;
   state: string;
@@ -88,7 +90,7 @@ export const STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS: readonly {
 }));
 
 export function getZfsScanTextClass(): string {
-  return 'text-yellow-600 dark:text-yellow-400 italic';
+  return 'text-amber-700 dark:text-amber-300 italic';
 }
 
 export function getZfsErrorSummary(
@@ -100,7 +102,7 @@ export function getZfsErrorSummary(
 }
 
 export function getZfsErrorTextClass(): string {
-  return 'font-medium text-red-600 dark:text-red-400';
+  return 'font-medium text-red-700 dark:text-red-300';
 }
 
 export function resolveStoragePoolDetailChartTarget(
@@ -239,20 +241,13 @@ export function buildStoragePoolDetailTopologyRows(
   return rows;
 }
 
-export function getZfsDeviceErrorSummary(
+function getZfsDeviceErrorSummary(
   readErrors: number,
   writeErrors: number,
   checksumErrors: number,
 ): string {
   if (readErrors <= 0 && writeErrors <= 0 && checksumErrors <= 0) return '';
   return `${readErrors}R/${writeErrors}W/${checksumErrors}C errors`;
-}
-
-export function getZfsDeviceStateTextClass(state: string): string {
-  const normalized = (state || '').trim().toUpperCase();
-  if (!normalized || normalized === 'ONLINE') return 'text-muted';
-  if (normalized === 'DEGRADED') return 'font-medium text-amber-700 dark:text-amber-300';
-  return 'font-medium text-red-700 dark:text-red-300';
 }
 
 export function buildStoragePoolDetailZfsSummary(
@@ -319,15 +314,20 @@ const readDiskTemperature = (disk: Resource): number => {
   return typeof physicalDisk.temperature === 'number' ? physicalDisk.temperature : 0;
 };
 
-const readDiskTemperatureLastKnownTitle = (disk: Resource): string | undefined => {
+const readDiskTemperatureLastKnownTitle = (disk: Resource, nowMs?: number): string | undefined => {
   const freshness = extractPhysicalDiskFreshness(disk);
   return getPhysicalDiskTemperaturePresentation({
     temperature: readDiskTemperature(disk),
     collection: readPhysicalDisk(disk).collection,
     freshness: freshness.freshness,
     freshnessReason:
-      freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness) : undefined,
+      freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined,
   })?.title;
+};
+
+const readDiskStaleDetail = (disk: Resource, nowMs?: number): string | undefined => {
+  const freshness = extractPhysicalDiskFreshness(disk);
+  return freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined;
 };
 
 const readDiskType = (disk: Resource): string => {
@@ -419,6 +419,7 @@ export function getStoragePoolLinkedDisks(
   record: StorageRecord,
   physicalDisks: Resource[],
   getAlertResourceIds?: PhysicalDiskAlertResourceIdResolver,
+  nowMs?: number,
 ): StoragePoolDetailLinkedDisk[] {
   const pool = getStorageRecordZfsPool(record);
   const unraidStorageGroup = getUnraidStorageGroup(record).toLowerCase();
@@ -451,7 +452,8 @@ export function getStoragePoolLinkedDisks(
       diskType: readDiskType(disk),
       alertResourceIds: getAlertResourceIds?.(disk) ?? [],
       temperature: readDiskTemperature(disk),
-      temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk),
+      temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk, nowMs),
+      staleDetail: readDiskStaleDetail(disk, nowMs),
       hasIssue: readDiskHasIssue(disk),
       spunDown: readDiskSpunDown(disk),
       errorCount: readDiskErrorCount(disk),

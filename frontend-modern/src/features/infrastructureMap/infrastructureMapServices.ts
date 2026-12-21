@@ -21,6 +21,7 @@ import {
   type MapMount,
   type MapPool,
   type MapTrafficTier,
+  type MapWorkloadRuntime,
 } from './infrastructureMapModel';
 import {
   OTHER_SEGMENT_ID,
@@ -55,8 +56,14 @@ export interface DiagramTile {
   name: string;
   caption: string;
   typeLabel: string;
+  runtimeKind?: MapWorkloadRuntime;
+  platformBadge?: string;
   status: string;
   health: MapHealth;
+  attentionReasons?: string[];
+  attentionPill?: string;
+  hasActiveAlert?: boolean;
+  hasCollectionError?: boolean;
   /** A logo key for an app the catalogue knows. */
   icon?: string;
   /** An outline glyph, for hardware, storage and the Internet. */
@@ -75,6 +82,10 @@ export interface DiagramTile {
   composeProject?: string;
   hostId?: string;
   hostName?: string;
+  /** Cluster name (when the host or workload belongs to a cluster) for search parity across views. */
+  clusterName?: string;
+  /** Parent guest resource ID when a Docker container runs inside a coalesced VM/LXC guest. */
+  parentGuestId?: string;
   cpuCores?: number;
   memoryTotalBytes?: number;
   versionLabel?: string;
@@ -131,7 +142,7 @@ export interface DiagramTile {
 }
 
 /** A stated connection between two drawn tiles. No line is drawn for it. */
-export interface DiagramLink {
+interface DiagramLink {
   fromId: string;
   toId: string;
   /** Short factual relationship label shown on hover connection arcs when <= 6 arcs are drawn. */
@@ -169,6 +180,8 @@ export interface DiagramHostStack {
   key: string;
   label: string;
   tiles: DiagramTile[];
+  /** Set when the box is a guest and what runs inside it. The guest's tile is first. */
+  guestId?: string;
 }
 
 export interface DiagramHostFrame {
@@ -210,7 +223,10 @@ export interface ServiceDiagram {
   /** Default gateways no monitored thing answers on, known only by address. */
   gateways: DiagramTile[];
   access?: DiagramGroup;
+  /** Connections between tiles visible in the capped role groups. */
   links: DiagramLink[];
+  /** Full set for host frames when role grouping has hidden an endpoint. */
+  hostLinks?: DiagramLink[];
   networks: DiagramNetwork[];
   groups: DiagramGroup[];
   hostFrames: DiagramHostFrame[];
@@ -238,7 +254,7 @@ export interface ServiceDiagramFilter {
   networkId?: string;
 }
 
-export interface ServiceDiagramOptions {
+interface ServiceDiagramOptions {
   /** The most tiles one group draws before the rest fold into one. */
   maxTilesPerGroup?: number;
   /** Optional filter applied across the full inventory before per-group capping. */
@@ -247,7 +263,7 @@ export interface ServiceDiagramOptions {
 
 export const DIAGRAM_MAX_TILES_PER_GROUP = 24;
 /** The most gateway tiles drawn. An estate has one or two. */
-export const DIAGRAM_MAX_GATEWAYS = 3;
+const DIAGRAM_MAX_GATEWAYS = 3;
 
 const SERVICE_SECTION = /^(vms|lxcs|containers|ns:.*)$/;
 const ROLE_ORDER: readonly MapAppRole[] = [
@@ -288,10 +304,15 @@ const nameList = (names: string[]): string => {
 const hostsOf = (model: InfrastructureMapModel): MapHost[] =>
   model.blocks.flatMap((block) => (block.kind === 'group' ? block.group.hosts : [block.host]));
 
-export const formatMapLinkSpeed = (speedMbps: number): string =>
-  speedMbps >= 1000 ? `${Number((speedMbps / 1000).toFixed(1))}G` : `${Math.round(speedMbps)}M`;
+export const formatMapLinkSpeed = (speedMbps: number): string => {
+  if (!Number.isFinite(speedMbps) || speedMbps <= 0) return '';
+  return speedMbps >= 1000
+    ? `${Number((speedMbps / 1000).toFixed(1))}G`
+    : `${Math.round(speedMbps)}M`;
+};
 
 export const formatMapLatency = (latencyMs: number): string => {
+  if (!Number.isFinite(latencyMs) || latencyMs < 0) return '';
   if (latencyMs < 1) return '<1 ms';
   if (latencyMs < 10) return `${Math.round(latencyMs * 10) / 10} ms`;
   return `${Math.round(latencyMs)} ms`;
@@ -405,11 +426,12 @@ const annotateNetworkMetrics = (
           stats.hasHostNet = true;
           stats.hostNetSum += hostTotal;
         }
-        if (host.linkSpeedMbps !== undefined && host.linkSpeedMbps > stats.maxLinkSpeed) {
-          stats.maxLinkSpeed = host.linkSpeedMbps;
-        }
-        if (host.linkDownCount !== undefined && host.linkDownCount > 0) {
-          stats.linkDownCount += host.linkDownCount;
+      }
+      for (const link of host.networkLinks ?? []) {
+        for (const id of plannedIds(link.segmentIds)) {
+          const stats = statsFor(id);
+          stats.maxLinkSpeed = Math.max(stats.maxLinkSpeed, link.speedMbps ?? 0);
+          if (link.down) stats.linkDownCount += 1;
         }
       }
     }
@@ -457,6 +479,7 @@ interface NetworkPlan {
   where: (
     address: string | undefined,
     segmentIds: readonly string[] | undefined,
+    onBridge?: boolean,
   ) => string | undefined;
 }
 
@@ -484,8 +507,8 @@ const planNetworks = (model: InfrastructureMapModel): NetworkPlan => {
       .filter((segment) => segment.kind === 'bridge' || segment.kind === 'portgroup')
       .map((segment) => [segment.id, segment.label]),
   );
-  const where: NetworkPlan['where'] = (address, segmentIds) => {
-    const on = (segmentIds ?? []).flatMap((id) => names.get(id) ?? []);
+  const where: NetworkPlan['where'] = (address, segmentIds, onBridge = true) => {
+    const on = onBridge ? (segmentIds ?? []).flatMap((id) => names.get(id) ?? []) : [];
     return (
       [address, on.length > 0 ? `on ${on.join(' and ')}` : ''].filter(Boolean).join(' ') ||
       undefined
@@ -599,14 +622,20 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     name: item.name,
     caption: ingressHosts ? mapRouteLabel(ingressHosts) : (item.app?.role ?? host.name),
     typeLabel: item.app ? `${item.app.label} · ${item.typeLabel}` : item.typeLabel,
+    ...(item.runtimeKind ? { runtimeKind: item.runtimeKind } : {}),
     status: item.status,
     health: item.health,
+    ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+    ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
+    ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+    ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     ...(item.app?.icon ? { icon: item.app.icon } : {}),
     ...plannedTileNetworks(item.segmentIds, plan),
     ...(ingressHosts ? { hasConnectionCaption: true } : {}),
     categoryLabel: MAP_CATEGORY_LABEL[item.category ?? 'other'],
     ...(item.vmid !== undefined ? { vmid: item.vmid } : {}),
     ...(item.composeProject ? { composeProject: item.composeProject } : {}),
+    ...(item.parentGuestId ? { parentGuestId: item.parentGuestId } : {}),
     ...(host.isResource ? { hostId: host.id, hostName: host.name } : {}),
     cpu: item.cpu,
     memory: item.memory,
@@ -617,7 +646,7 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     isWorkload: true,
     ...(item.accelerators?.length ? { accelerators: item.accelerators } : {}),
     ...(item.dockerNetworks?.length ? { dockerNetworks: item.dockerNetworks } : {}),
-    address: plan.where(item.address, item.segmentIds),
+    address: plan.where(item.address, item.segmentIds, Boolean(item.onBridge)),
     detail: item.detail,
     ...(ingressHosts ? { links: [`Ingress: ${ingressHosts.join(', ')}`] } : {}),
     navigable: true,
@@ -645,14 +674,29 @@ const gearTile = (
     typeLabel: item.typeLabel,
     status: item.status,
     health: item.health,
+    ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+    ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
+    ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+    ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     platform: GEAR_GLYPH[kind],
     ...plannedTileNetworks(item.segmentIds, plan),
-    address: plan.where(item.address, item.segmentIds),
+    address: plan.where(item.address, item.segmentIds, Boolean(item.onBridge)),
     ...tileNetworkTelemetry(item),
     ...(item.probeSummary ? { probeSummary: item.probeSummary } : {}),
     ...(item.certWarning ? { certWarning: item.certWarning } : {}),
     navigable: true,
   };
+};
+
+const serviceItemsOf = (host: MapHost): MapItem[] =>
+  host.sections.filter((section) => SERVICE_SECTION.test(section.key)).flatMap((s) => s.items);
+
+// Whether a container is the app its guest was made to run. The catalogue
+// decides where it knows both. Where it knows neither, the same name does.
+const isGuestsOwnApp = (guest: MapItem, container: MapItem): boolean => {
+  if (guest.app || container.app) return guest.app?.id === container.app?.id;
+  if (container.matchesGuestName) return true;
+  return guest.name.trim().toLowerCase() === container.name.trim().toLowerCase();
 };
 
 const foldTile = (key: string, name: string, caption: string): DiagramTile => ({
@@ -702,11 +746,15 @@ export const matchesDiagramTileQuery = (
     tile.name,
     tile.caption,
     tile.typeLabel,
+    tile.platformBadge,
+    tile.runtimeKind === 'docker' ? 'docker' : undefined,
     tile.status,
     tile.health,
+    ...(tile.attentionReasons ?? []),
     tile.vmid !== undefined ? String(tile.vmid) : undefined,
     tile.composeProject,
     tile.hostName,
+    tile.clusterName,
     tile.versionLabel,
     tile.gpuSummary,
     ...(tile.accelerators ?? []),
@@ -735,6 +783,15 @@ export const collectDiagramGroups = (diagram: ServiceDiagram): DiagramGroup[] =>
     (group): group is DiagramGroup => group !== undefined,
   );
 
+/** Find a host frame by its `host:<id>` group key. */
+export const findDiagramHostFrame = (
+  diagram: ServiceDiagram,
+  groupKey: string,
+): DiagramHostFrame | undefined => {
+  if (!groupKey.startsWith('host:')) return undefined;
+  return diagram.hostFrames.find((candidate) => `host:${candidate.id}` === groupKey);
+};
+
 /** Find a group by key, including shared storage, checks, and `host:<id>` host frames. */
 export const findDiagramGroup = (
   diagram: ServiceDiagram,
@@ -744,18 +801,16 @@ export const findDiagramGroup = (
   if (direct) return direct;
   if (diagram.sharedStorage?.key === groupKey) return diagram.sharedStorage;
   if (diagram.checks?.key === groupKey) return diagram.checks;
-  if (groupKey.startsWith('host:')) {
-    const frame = diagram.hostFrames.find((candidate) => `host:${candidate.id}` === groupKey);
-    if (frame) {
-      return {
-        key: `host:${frame.id}`,
-        label: frame.host.name,
-        count: frame.allTiles.length,
-        tiles: [...frame.stacks.flatMap((stack) => stack.tiles), ...frame.looseTiles],
-        allTiles: frame.allTiles,
-        attentionCount: frame.attentionCount,
-      };
-    }
+  const frame = findDiagramHostFrame(diagram, groupKey);
+  if (frame) {
+    return {
+      key: `host:${frame.id}`,
+      label: frame.host.name,
+      count: frame.allTiles.length,
+      tiles: [...frame.stacks.flatMap((stack) => stack.tiles), ...frame.looseTiles],
+      allTiles: frame.allTiles,
+      attentionCount: frame.attentionCount,
+    };
   }
   return undefined;
 };
@@ -774,13 +829,36 @@ export const collectNetworkTiles = (
   networkId: string,
 ): Array<{ tile: DiagramTile; groupLabel: string }> => {
   const seen = new Set<string>();
+  const matchedHostIds = new Set<string>();
   const out: Array<{ tile: DiagramTile; groupLabel: string }> = [];
-  for (const group of collectDiagramGroups(diagram)) {
+  for (const frame of diagram.hostFrames) {
+    if (frame.host.segmentIds?.includes(networkId) || frame.host.segmentId === networkId) {
+      matchedHostIds.add(frame.id);
+    }
+  }
+  const groups = collectDiagramGroups(diagram);
+  for (const group of groups) {
     for (const tile of group.allTiles) {
       if (seen.has(tile.id)) continue;
       if (tile.segmentIds?.includes(networkId) || tile.segmentId === networkId) {
         seen.add(tile.id);
         out.push({ tile, groupLabel: group.label });
+        if (group.key === 'hardware') matchedHostIds.add(tile.id);
+      }
+    }
+  }
+  // Include host-networked workloads (e.g. Docker containers and Kubernetes pods)
+  // that carry no segmentIds of their own when their host is on this network,
+  // matching the map's network filter behavior.
+  if (matchedHostIds.size > 0) {
+    for (const group of groups) {
+      for (const tile of group.allTiles) {
+        if (seen.has(tile.id) || !tile.isWorkload) continue;
+        if (tile.segmentIds?.length || tile.segmentId) continue;
+        if (tile.hostId && matchedHostIds.has(tile.hostId)) {
+          seen.add(tile.id);
+          out.push({ tile, groupLabel: group.label });
+        }
       }
     }
   }
@@ -915,6 +993,16 @@ const poolTiles = (
         )?.zfsState ?? members.find((member) => member.zfsState)?.zfsState;
       const rebuildInProgress = members.some((member) => member.rebuildInProgress === true);
       const zfsErrorTotal = members.reduce((sum, member) => sum + (member.zfsErrorCount ?? 0), 0);
+      const attentionReasons: string[] = [];
+      const seenReasons = new Set<string>();
+      for (const member of members) {
+        for (const reason of member.attentionReasons ?? []) {
+          const key = reason.trim().toLowerCase();
+          if (!key || seenReasons.has(key) || attentionReasons.length >= 3) continue;
+          seenReasons.add(key);
+          attentionReasons.push(reason.trim());
+        }
+      }
       return {
         tile: {
           id: pool.id,
@@ -925,6 +1013,10 @@ const poolTiles = (
             .join(' · '),
           status: usedPercent === undefined ? '' : `${Math.round(usedPercent)}% used`,
           health,
+          ...(members.some((member) => member.hasCollectionError)
+            ? { hasCollectionError: true }
+            : {}),
+          ...(attentionReasons.length > 0 ? { attentionReasons } : {}),
           platform,
           ...(usedPercent !== undefined ? { usedPercent } : {}),
           ...(totalBytes !== undefined ? { totalBytes } : {}),
@@ -968,6 +1060,8 @@ const localPoolTile = (
     typeLabel: ['Storage', pool.sizeLabel].filter(Boolean).join(' · '),
     status: pool.usedPercent === undefined ? '' : `${Math.round(pool.usedPercent)}% used`,
     health: pool.health,
+    ...(pool.hasCollectionError ? { hasCollectionError: true } : {}),
+    ...(pool.attentionReasons?.length ? { attentionReasons: pool.attentionReasons } : {}),
     platform: 'storage',
     hostId: host.id,
     hostName: host.name,
@@ -1112,13 +1206,17 @@ export function buildServiceDiagram(
     ];
     if (ids.length > 0) tileNetworkIds.set(tileId, ids);
   };
-  const matchesFilter = (tile: DiagramTile, groupLabel: string): boolean => {
+  const matchesFilter = (
+    tile: DiagramTile,
+    groupLabel: string,
+    inheritHostNetwork = false,
+  ): boolean => {
     if (attentionOnly && !isDiagramTileAttention(tile.health)) return false;
     if (activeTrafficOnly && !isDiagramTileActive(tile)) {
       return false;
     }
     const netIds = tileNetworkIds.get(tile.id) ?? (tile.segmentId ? [tile.segmentId] : []);
-    if (networkId && !netIds.includes(networkId)) {
+    if (networkId && !netIds.includes(networkId) && !(inheritHostNetwork && netIds.length === 0)) {
       return false;
     }
     if (!query) return true;
@@ -1152,17 +1250,47 @@ export function buildServiceDiagram(
       }
     }
   }
+  // A guest made to run one app, with that app as a container inside it, is
+  // one thing to the reader. The container gets no tile beside the guest: the
+  // guest's tile stands for both and carries what only the container knew. A
+  // container in a different state from its guest keeps its own tile, so the
+  // difference is seen, and a filter draws what it matched as it is.
+  const standsFor = new Map<string, string>();
+  const absorbed = new Map<string, MapItem>();
+  if (!hasFilter) {
+    const guestHome = new Map<string, { item: MapItem; hostId: string }>();
+    for (const host of hostsOf(model)) {
+      if (!host.isResource) continue;
+      for (const item of serviceItemsOf(host)) guestHome.set(item.id, { item, hostId: host.id });
+    }
+    for (const inner of hostsOf(model)) {
+      const home = inner.insideGuestId ? guestHome.get(inner.insideGuestId) : undefined;
+      if (!inner.isResource || !home || home.hostId === inner.id) continue;
+      if (absorbed.has(home.item.id)) continue;
+      const own = serviceItemsOf(inner).filter((item) => isGuestsOwnApp(home.item, item));
+      if (own.length !== 1) continue;
+      const [container] = own;
+      if (container.health !== 'ok' && container.health !== home.item.health) continue;
+      standsFor.set(container.id, home.item.id);
+      absorbed.set(home.item.id, container);
+    }
+  }
+  const shownAs = (id: string): string => standsFor.get(id) ?? id;
+
   for (const host of hostsOf(model)) {
+    const hostClusterName = hostClusterById.get(host.id)?.name;
     let services = 0;
     const runs: Array<{ id: string; category: MapCategoryId }> = [];
     const workloadsForHost: Array<{ tile: DiagramTile; category: MapCategoryId }> = [];
     for (const section of host.sections) {
       if (!SERVICE_SECTION.test(section.key)) continue;
       for (const item of section.items) {
+        if (standsFor.has(item.id)) continue;
         services += 1;
         const category = item.category ?? 'other';
         runs.push({ id: item.id, category });
         const tile = serviceTile(item, host, plan);
+        if (hostClusterName) tile.clusterName = hostClusterName;
         allTilesById.set(tile.id, tile);
         if (item.ingressHosts?.length) ingressHostsById.set(tile.id, item.ingressHosts);
         workloadsForHost.push({ tile, category });
@@ -1214,6 +1342,10 @@ export function buildServiceDiagram(
             typeLabel: item.typeLabel,
             status: item.status,
             health: item.health,
+            ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+            ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
+            ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+            ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
             platform: 'checks',
             ...plannedTileNetworks(item.segmentIds, plan),
             address: plan.where(item.address, item.segmentIds),
@@ -1246,8 +1378,13 @@ export function buildServiceDiagram(
       name: host.name,
       caption: services > 0 ? plural(services, 'service', 'services') : host.typeLabel,
       typeLabel: host.typeLabel,
+      ...(host.platformBadge ? { platformBadge: host.platformBadge } : {}),
       status: host.status,
       health: host.health,
+      ...(host.hasActiveAlert ? { hasActiveAlert: true } : {}),
+      ...(host.hasCollectionError ? { hasCollectionError: true } : {}),
+      ...(host.attentionReasons?.length ? { attentionReasons: host.attentionReasons } : {}),
+      ...(host.attentionPill ? { attentionPill: host.attentionPill } : {}),
       platform: host.platform,
       ...plannedTileNetworks(host.ownSegmentIds, plan),
       ...(host.cpuCores !== undefined ? { cpuCores: host.cpuCores } : {}),
@@ -1267,12 +1404,62 @@ export function buildServiceDiagram(
       cpu: host.cpu,
       memory: host.memory,
       ...tileNetworkTelemetry(host),
-      address: plan.where(host.address, host.ownSegmentIds),
+      address: plan.where(host.address, host.ownSegmentIds, Boolean(host.onBridge)),
       navigable: true,
     };
     hostTilesById.set(host.id, tile);
     allTilesById.set(tile.id, tile);
-    (host.platform === 'backup' ? backupServers : hardware).push(tile);
+    const backupHostRendersFrame =
+      host.platform === 'backup' &&
+      ((hostWorkloads.get(host.id) ?? []).some(
+        ({ category }) => category !== 'access' && category !== 'backup',
+      ) ||
+        host.pools.some((pool) => !pool.backup));
+    (host.platform === 'backup' && !backupHostRendersFrame ? backupServers : hardware).push(tile);
+  }
+
+  // A Docker host Pulse found by probing a Proxmox guest is that guest, so the
+  // machine is on the map once. By host, its containers are drawn with the
+  // guest on the host the guest runs on, and it gets no frame of its own. By
+  // role, it gets no hardware tile, and the guest's tile speaks for it.
+  const guestOwnerHostId = new Map<string, string>();
+  for (const [ownerId, entries] of hostWorkloads) {
+    for (const { tile } of entries) guestOwnerHostId.set(tile.id, ownerId);
+  }
+  const insideGuests = new Map<string, Array<{ guestId: string; inner: MapHost }>>();
+  const guestOfDockerHost = new Map<string, string>();
+  for (const inner of hostResources) {
+    const guestId = inner.insideGuestId;
+    const ownerId = guestId ? guestOwnerHostId.get(guestId) : undefined;
+    if (!guestId || !ownerId || ownerId === inner.id || !hostTilesById.has(ownerId)) continue;
+    guestOfDockerHost.set(inner.id, guestId);
+    const list = insideGuests.get(ownerId) ?? [];
+    list.push({ guestId, inner });
+    insideGuests.set(ownerId, list);
+  }
+
+  // The guest's tile says what only its container knew: that it is Docker,
+  // the ports it publishes, the names it is routed by, and its updates.
+  for (const [guestId, container] of absorbed) {
+    const tile = allTilesById.get(guestId);
+    if (!tile) continue;
+    allTilesById.set(container.id, tile);
+    tile.links = [...(tile.links ?? []), `Runs in Docker as ${container.name}`];
+    if (!tile.detail && container.detail) tile.detail = container.detail;
+    if (container.ingressHosts?.length && !ingressHostsById.has(guestId)) {
+      ingressHostsById.set(guestId, container.ingressHosts);
+      tile.caption = mapRouteLabel(container.ingressHosts);
+      tile.hasConnectionCaption = true;
+      tile.links.push(`Ingress: ${container.ingressHosts.join(', ')}`);
+    }
+    const updates = (tile.pendingUpdates ?? 0) + (container.pendingUpdates ?? 0);
+    if (updates > 0) tile.pendingUpdates = updates;
+    if (!tile.dockerNetworks?.length && container.dockerNetworks?.length) {
+      tile.dockerNetworks = container.dockerNetworks;
+    }
+    if (!tile.accelerators?.length && container.accelerators?.length) {
+      tile.accelerators = container.accelerators;
+    }
   }
 
   // A container that carries other containers' networks is there for them,
@@ -1367,7 +1554,9 @@ export function buildServiceDiagram(
   ];
   const backupTiles = filterTiles(backupTilesAll, 'Backups');
 
-  const hardwareSorted = [...hardware].sort((a, b) => collator.compare(a.name, b.name));
+  const hardwareSorted = hardware
+    .filter((tile) => !guestOfDockerHost.has(tile.id))
+    .sort((a, b) => collator.compare(a.name, b.name));
   const hardwareTiles = filterTiles(hardwareSorted, 'Hardware');
 
   const access = group('access');
@@ -1386,6 +1575,11 @@ export function buildServiceDiagram(
   for (const entry of boxes) {
     if (!entry) continue;
     for (const tile of entry.tiles) if (tile.navigable) drawn.set(tile.id, tile);
+  }
+  // What is said about a container its guest stands for is said about the guest.
+  for (const [containerId, guestId] of standsFor) {
+    const tile = drawn.get(guestId);
+    if (tile) drawn.set(containerId, tile);
   }
   const say = (tile: DiagramTile, sentence: string) => {
     tile.links = [...(tile.links ?? []), sentence];
@@ -1408,8 +1602,10 @@ export function buildServiceDiagram(
   };
   const links: DiagramLink[] = [];
   const linkByPair = new Map<string, DiagramLink>();
-  const tie = (fromId: string, toId: string, label?: string) => {
-    if (fromId === toId || !drawn.has(fromId) || !drawn.has(toId)) return;
+  const tie = (from: string, to: string, label?: string) => {
+    const fromId = shownAs(from);
+    const toId = shownAs(to);
+    if (fromId === toId) return;
     const trimmed = label?.trim() || undefined;
     const key = fromId < toId ? `${fromId}>${toId}` : `${toId}>${fromId}`;
     const existing = linkByPair.get(key);
@@ -1428,7 +1624,11 @@ export function buildServiceDiagram(
   // says what kind of things it runs, most first, counted in the boxes they
   // are drawn in.
   for (const [hostId, runs] of runsOn) {
-    const tile = drawn.get(hostId);
+    // A role group can fold either end while both are visible in By host.
+    // Record ownership first. Only the role summary needs the hardware tile.
+    const ownerId = guestOfDockerHost.get(hostId) ?? hostId;
+    for (const { id } of runs) tie(ownerId, id, 'runs on');
+    const tile = drawn.get(ownerId);
     if (!tile) continue;
     const kinds = new Map<MapCategoryId, number>();
     for (const { id, category } of runs) {
@@ -1445,7 +1645,6 @@ export function buildServiceDiagram(
         .map(([category, count]) => `${MAP_CATEGORY_LABEL[category]} ${count.toLocaleString()}`)
         .join(' · '),
     );
-    for (const { id } of runs) tie(hostId, id, 'runs on');
   }
   const drawnPools = (list: PoolTile[]) => list.filter(({ tile }) => drawn.has(tile.id));
   for (const { tile, hostIds } of drawnPools(storagePools)) {
@@ -1490,6 +1689,22 @@ export function buildServiceDiagram(
       if (!guest || placedOn.has(`${id}>${pool.id}`)) continue;
       placedOn.add(`${id}>${pool.id}`);
       uses(guest, pool, `Data on ${pool.name}`, 'storage');
+    }
+  }
+  // Backup targets (e.g. PBS datastores) name the guests they hold backups of,
+  // linked as backups rather than live storage data.
+  for (const { tile: pool, pools: members } of drawnPools(backupPools)) {
+    const consumers = new Set(members.flatMap((member) => member.consumerIds ?? []));
+    const backedUpNames: string[] = [];
+    for (const id of consumers) {
+      const guest = drawn.get(id);
+      if (!guest) continue;
+      say(guest, `Backed up to ${pool.name}`);
+      tie(guest.id, pool.id, 'backups');
+      backedUpNames.push(guest.name);
+    }
+    if (backedUpNames.length > 0) {
+      say(pool, `Holds backups of ${nameList(backedUpNames)}`);
     }
   }
   // Each mount is matched on its own: two folders from two pools are two
@@ -1751,6 +1966,16 @@ export function buildServiceDiagram(
     }
   }
   const countedTrafficIds = new Set<string>();
+  // Avoid double-counting non-absorbed containers inside a probed Proxmox LXC
+  // Docker host when the enclosing Proxmox LXC is already counted under its node.
+  for (const [innerDockerHostId, guestId] of guestOfDockerHost) {
+    const guestTile = allNavigable.get(guestId);
+    if (guestTile && guestTile.netTotalBytes !== undefined && guestTile.netTotalBytes > 0) {
+      for (const { id: innerChildId } of runsOn.get(innerDockerHostId) ?? []) {
+        countedTrafficIds.add(innerChildId);
+      }
+    }
+  }
   let estateTrafficSum = 0;
   for (const hostId of hostIds) {
     const hostTile = allNavigable.get(hostId);
@@ -1783,7 +2008,8 @@ export function buildServiceDiagram(
   const routeInfoByTarget = new Map<string, { hosts: Set<string>; proxyNames: Set<string> }>();
   for (const link of model.connections.links) {
     if (link.kind !== 'route') continue;
-    const entry = routeInfoByTarget.get(link.toId) ?? {
+    const targetId = shownAs(link.toId);
+    const entry = routeInfoByTarget.get(targetId) ?? {
       hosts: new Set<string>(),
       proxyNames: new Set<string>(),
     };
@@ -1793,7 +2019,7 @@ export function buildServiceDiagram(
     }
     const proxyTile = allTilesById.get(link.fromId);
     if (proxyTile?.name) entry.proxyNames.add(proxyTile.name);
-    routeInfoByTarget.set(link.toId, entry);
+    routeInfoByTarget.set(targetId, entry);
   }
   for (const targetId of routeInfoByTarget.keys()) {
     const tile = allTilesById.get(targetId);
@@ -1808,28 +2034,57 @@ export function buildServiceDiagram(
   const hostFrames: DiagramHostFrame[] = [];
   for (const host of hostResources) {
     const hostTile = hostTilesById.get(host.id);
-    if (!hostTile) continue;
+    if (!hostTile || guestOfDockerHost.has(host.id)) continue;
     const clusterMeta = hostClusterById.get(host.id);
     const clusterName = clusterMeta?.name;
+    if (clusterName) hostTile.clusterName = clusterName;
     const rawWorkloads = (hostWorkloads.get(host.id) ?? []).filter(
-      ({ category }) => category !== 'access',
+      ({ category }) => category !== 'access' && category !== 'backup',
     );
+    // Tile id to the guest it is drawn with: the guest itself and what runs in it.
+    const guestOf = new Map<string, string>();
+    for (const { tile } of rawWorkloads) {
+      if (tile.parentGuestId) {
+        guestOf.set(tile.parentGuestId, tile.parentGuestId);
+        guestOf.set(tile.id, tile.parentGuestId);
+      }
+    }
+    for (const { guestId, inner } of insideGuests.get(host.id) ?? []) {
+      guestOf.set(guestId, guestId);
+      for (const entry of hostWorkloads.get(inner.id) ?? []) {
+        if (entry.category === 'access' || entry.category === 'backup') continue;
+        rawWorkloads.push(entry);
+        guestOf.set(entry.tile.id, guestId);
+      }
+    }
     const rawPools = host.pools
       .filter((pool) => !pool.backup)
       .map((pool) => localPoolTile(pool, host, drawn, allTilesById));
+    // Backup servers (e.g. PBS) with no workloads or local non-backup pools already
+    // render in the Backups band; skip drawing a redundant empty Layer 3 frame.
+    if (host.platform === 'backup' && rawWorkloads.length === 0 && rawPools.length === 0) {
+      continue;
+    }
 
     let visibleWorkloads: DiagramTile[];
     let visiblePools: DiagramTile[];
     if (hasFilter) {
       const hostContext = clusterName ? `${clusterName} Hardware` : 'Hardware';
       const hostMatches = matchesFilter(hostTile, hostContext);
+      const hostNetIds =
+        tileNetworkIds.get(hostTile.id) ?? (hostTile.segmentId ? [hostTile.segmentId] : []);
+      const hostMatchesNetwork = Boolean(networkId && hostNetIds.includes(networkId));
       visibleWorkloads = rawWorkloads
         .filter(({ tile, category }) =>
-          matchesFilter(tile, `${host.name} ${clusterName ?? ''} ${MAP_CATEGORY_LABEL[category]}`),
+          matchesFilter(
+            tile,
+            `${host.name} ${clusterName ?? ''} ${MAP_CATEGORY_LABEL[category]}`,
+            hostMatchesNetwork,
+          ),
         )
         .map(({ tile }) => tile);
       visiblePools = rawPools.filter((poolTile) =>
-        matchesFilter(poolTile, `${host.name} ${clusterName ?? ''} Storage`),
+        matchesFilter(poolTile, `${host.name} ${clusterName ?? ''} Storage`, hostMatchesNetwork),
       );
       if (!hostMatches && visibleWorkloads.length === 0 && visiblePools.length === 0) continue;
     } else {
@@ -1838,12 +2093,24 @@ export function buildServiceDiagram(
     }
 
     const frameAllTiles = [...visibleWorkloads].sort(compareDiagramTilesByAttention);
-    const displayed = frameAllTiles.slice(0, max);
+    // What runs inside a guest does not use up the host's room for guests.
+    const insideCount = frameAllTiles.filter(
+      (tile) => (guestOf.get(tile.id) ?? tile.id) !== tile.id,
+    ).length;
+    const displayed = frameAllTiles.slice(0, max + insideCount);
     const overflowCount = Math.max(0, frameAllTiles.length - displayed.length);
 
+    const byGuest = new Map<string, DiagramTile[]>();
+    for (const tile of displayed) {
+      const guestId = guestOf.get(tile.id);
+      if (!guestId) continue;
+      const list = byGuest.get(guestId) ?? [];
+      list.push(tile);
+      byGuest.set(guestId, list);
+    }
     const byProject = new Map<string, DiagramTile[]>();
     for (const tile of displayed) {
-      if (!tile.composeProject) continue;
+      if (!tile.composeProject || guestOf.has(tile.id)) continue;
       const list = byProject.get(tile.composeProject) ?? [];
       list.push(tile);
       byProject.set(tile.composeProject, list);
@@ -1857,6 +2124,22 @@ export function buildServiceDiagram(
         key: `${host.id}:stack:${project}`,
         label: project,
         tiles: [...members].sort(compareDiagramTilesByAttention),
+      });
+    }
+    for (const [guestId, members] of byGuest) {
+      const guestTile = members.find((member) => member.id === guestId);
+      // A guest drawn without its containers, or a container whose guest a
+      // filter hides, stays a plain tile.
+      if (!guestTile || members.length < 2) continue;
+      for (const member of members) stackedIds.add(member.id);
+      stacks.push({
+        key: `${host.id}:guest:${guestId}`,
+        label: guestTile.name,
+        guestId,
+        tiles: [
+          guestTile,
+          ...members.filter((member) => member.id !== guestId).sort(compareDiagramTilesByAttention),
+        ],
       });
     }
     stacks.sort((a, b) => collator.compare(a.label, b.label));
@@ -1890,7 +2173,9 @@ export function buildServiceDiagram(
       pools: visiblePools,
       allTiles: frameAllTiles,
       attentionCount: frameAllTiles.filter((tile) => isDiagramTileAttention(tile.health)).length,
-      totalCount: frameAllTiles.length,
+      // What runs inside a guest is not another guest of the host.
+      totalCount: frameAllTiles.filter((tile) => (guestOf.get(tile.id) ?? tile.id) === tile.id)
+        .length,
       overflowCount,
       ...(trafficTier !== undefined ? { trafficTier } : {}),
       ...(hostTile.linkSpeedMbps !== undefined ? { linkSpeedMbps: hostTile.linkSpeedMbps } : {}),
@@ -1989,6 +2274,7 @@ export function buildServiceDiagram(
       collator.compare(a.tile.name, b.tile.name),
   );
 
+  const roleLinks = links.filter(({ fromId, toId }) => drawn.has(fromId) && drawn.has(toId));
   const hasLinkSpeeds =
     hostFrames.some((frame) => frame.linkSpeedMbps !== undefined && frame.linkSpeedMbps > 0) ||
     (hardwareBox?.tiles ?? []).some(
@@ -2004,7 +2290,8 @@ export function buildServiceDiagram(
       : {}),
     gateways: visibleGateways,
     ...(access ? { access } : {}),
-    links,
+    links: roleLinks,
+    ...(roleLinks.length < links.length ? { hostLinks: links } : {}),
     networks: plan.networks,
     groups,
     hostFrames,

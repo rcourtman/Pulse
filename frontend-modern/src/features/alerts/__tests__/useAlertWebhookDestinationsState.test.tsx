@@ -23,6 +23,7 @@ vi.mock('@/stores/notifications', () => ({
   notificationStore: {
     error: vi.fn(),
     success: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -178,4 +179,82 @@ describe('useAlertWebhookDestinationsState', () => {
       ).toBe(1);
     },
   );
+
+  it('retains classified inline webhook test results, handles edits honestly, and clears on save or delete', async () => {
+    const saved: Webhook = {
+      id: 'hook-1',
+      name: 'Ops',
+      url: 'https://hooks.example.test/ops',
+      method: 'POST',
+      headers: {},
+      enabled: true,
+    };
+    const [webhooks, setWebhooks] = createSignal([saved]);
+    const { result, cleanup } = renderHook(() =>
+      useAlertWebhookDestinationsState({ webhooks, setWebhooks, autoLoad: false }),
+    );
+
+    const authError = Object.assign(new Error('Authentication failed: invalid webhook token'), {
+      detail: 'HTTP 401 Unauthorized',
+      failureClass: 'authentication',
+    });
+    vi.mocked(NotificationsAPI.testNotification).mockRejectedValueOnce(authError);
+    await result.testWebhook('hook-1');
+
+    expect(result.webhookTestResults()['hook-1']).toEqual({
+      status: 'error',
+      message: 'Authentication failed: invalid webhook token',
+      detail: 'HTTP 401 Unauthorized',
+      failureClass: 'authentication',
+    });
+
+    // Server-provided retryable class wins over message text (e.g., HTTP 423 -> server_error).
+    const lockedError = Object.assign(new Error('Webhook returned HTTP 423: Locked'), {
+      failureClass: 'server_error',
+    });
+    vi.mocked(NotificationsAPI.testWebhook).mockRejectedValueOnce(lockedError);
+    await result.testWebhook('hook-1', {
+      name: saved.name,
+      url: saved.url,
+      method: saved.method,
+      headers: saved.headers,
+      enabled: saved.enabled,
+    });
+    expect(result.webhookTestResults()['hook-1']).toEqual({
+      status: 'error',
+      message: 'Webhook returned HTTP 423: Locked',
+      detail: undefined,
+      failureClass: 'server_error',
+    });
+
+    result.markWebhookTestResultEdited('hook-1');
+    expect(result.webhookTestResults()['hook-1']?.staleAfterEdit).toBe(true);
+
+    vi.mocked(NotificationsAPI.testWebhook).mockResolvedValueOnce({
+      success: true,
+      deliveryPaused: true,
+    });
+    await result.testWebhook('hook-1', {
+      name: saved.name,
+      url: saved.url,
+      method: saved.method,
+      headers: saved.headers,
+      enabled: saved.enabled,
+    });
+    expect(result.webhookTestResults()['hook-1']?.status).toBe('paused');
+
+    // Editing after a passing/paused test clears it instead of keeping an unverified pass.
+    result.markWebhookTestResultEdited('hook-1');
+    expect(result.webhookTestResults()['hook-1']).toBeUndefined();
+
+    // Updating or deleting clears any retained result for that webhook.
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({ status: 'success' });
+    await result.testWebhook('hook-1');
+    expect(result.webhookTestResults()['hook-1']?.status).toBe('success');
+    vi.mocked(NotificationsAPI.updateWebhook).mockResolvedValueOnce(saved);
+    await result.updateWebhook(saved);
+    expect(result.webhookTestResults()['hook-1']).toBeUndefined();
+
+    cleanup();
+  });
 });

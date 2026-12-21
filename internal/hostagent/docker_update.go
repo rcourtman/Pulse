@@ -3,12 +3,17 @@ package hostagent
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
+	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 // DockerContainerUpdater bridges the typed container update operation to the
@@ -20,6 +25,40 @@ import (
 type DockerContainerUpdater interface {
 	TypedContainerUpdatePreflight(ctx context.Context, runtime, containerID, expectedImageDigest string) error
 	TypedContainerUpdate(ctx context.Context, runtime, containerID, expectedImageDigest string, progress func(string)) (agentexec.DockerContainerUpdateOutcome, error)
+}
+
+type NetworkGroupUpdater interface {
+	TypedNetworkUpdatePreflight(context.Context, agentexec.DockerContainerUpdatePayload) error
+	TypedNetworkUpdate(context.Context, agentexec.DockerContainerUpdatePayload, string) (agentexec.DockerContainerUpdateOutcome, error)
+}
+
+// One development agent may have multiple server sessions on the same engine.
+// Group operations exclude both normal updates and lifecycle commands.
+var networkUpdateLock sync.RWMutex
+
+func (c *CommandClient) reserveDockerMutation(group bool) func() {
+	if !featurerelease.DockerNetworkUpdate() {
+		return func() {}
+	}
+	var release func()
+	if group {
+		if !networkUpdateLock.TryLock() {
+			return nil
+		}
+		release = networkUpdateLock.Unlock
+	} else {
+		if !networkUpdateLock.TryRLock() {
+			return nil
+		}
+		release = networkUpdateLock.RUnlock
+	}
+	if c.stateDir != "" {
+		if _, err := os.Lstat(filepath.Join(c.stateDir, docker.NetworkJournal)); !os.IsNotExist(err) {
+			release()
+			return nil
+		}
+	}
+	return release
 }
 
 type ComposeServiceUpdater interface {
@@ -95,7 +134,22 @@ func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload ag
 	}
 	var outcome agentexec.DockerContainerUpdateOutcome
 	var err error
-	if payload.Compose != nil {
+	release := c.reserveDockerMutation(payload.Network != nil)
+	if release == nil {
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
+		result.Error = "Docker maintenance is active or interrupted. Check docker-network-update.json in the agent state directory before continuing."
+		return result
+	}
+	defer release()
+	if payload.Network != nil {
+		updater, ok := c.dockerUpdater.(NetworkGroupUpdater)
+		if !ok {
+			result.ReasonCode = agentexec.ActionRefusalCapabilityUnavailable
+			result.Error = "network update support unavailable"
+			return result
+		}
+		outcome, err = updater.TypedNetworkUpdate(ctx, payload, c.stateDir)
+	} else if payload.Compose != nil {
 		updater, ok := c.dockerUpdater.(ComposeServiceUpdater)
 		if !ok {
 			result.ReasonCode = agentexec.ActionRefusalCapabilityUnavailable
@@ -113,6 +167,10 @@ func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload ag
 		return result
 	}
 
+	if outcome.Success || outcome.RolledBack {
+		result.Network = payload.Network
+	}
+	result.NetworkResults = outcome.NetworkResults
 	result.ContainerName = outcome.ContainerName
 	result.OldImageDigest = outcome.OldImageDigest
 	result.NewImageDigest = outcome.NewImageDigest

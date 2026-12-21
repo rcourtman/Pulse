@@ -1,5 +1,14 @@
-import { Show, createSignal, type Component, type JSX } from 'solid-js';
-import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
+import {
+  Show,
+  Suspense,
+  createEffect,
+  createSignal,
+  onCleanup,
+  type Component,
+  type JSX,
+} from 'solid-js';
+
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
 import { ResourceDetailDrawerSupportDisclosure } from '@/components/Infrastructure/ResourceDetailDrawerSupportDisclosure';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -9,7 +18,7 @@ import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity'
 
 type ResourceLike = Pick<Resource, 'id'>;
 
-export type PlatformResourceDetailRowInteractionOptions = {
+type PlatformResourceDetailRowInteractionOptions = {
   expanded: boolean;
   onToggle: () => void;
   class?: string;
@@ -24,7 +33,7 @@ export type PlatformResourceDetailState = {
   close: (resource?: ResourceLike) => void;
 };
 
-export const PLATFORM_RESOURCE_DETAIL_ROW_CLASS = 'cursor-pointer';
+const PLATFORM_RESOURCE_DETAIL_ROW_CLASS = 'cursor-pointer';
 
 export const getPlatformResourceDetailRowClass = (expanded: boolean): string =>
   `${PLATFORM_RESOURCE_DETAIL_ROW_CLASS}${expanded ? ' bg-surface-hover' : ''}`;
@@ -112,6 +121,43 @@ export function createPlatformResourceLabelResolver(resources: () => readonly Re
   };
 }
 
+export function useEscapeToClosePlatformResourceDetail(
+  drawer: Pick<PlatformResourceDetailState, 'expandedResourceId' | 'close'>,
+  options?: { disabled?: () => boolean },
+): void {
+  createEffect(() => {
+    if (typeof document === 'undefined' || !drawer.expandedResourceId()) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        options?.disabled?.() ||
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('[role="dialog"], [aria-modal="true"]')) {
+        return;
+      }
+      if (
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]') &&
+        !target.closest('[data-inline-detail-row]')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      drawer.close();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
+  });
+}
+
 type CollapseResourceOptions = {
   title: string;
   summary?: string;
@@ -166,18 +212,20 @@ export const PlatformResourceDetailTableRow: Component<{
   // A collapsed inspector sits under the row's own heading, which closes the
   // row; its "Hide" control is the inspector's own close.
   const drawer = (closesRow: boolean) => (
-    <ResourceDetailDrawer
-      resource={props.resource}
-      parentHost={props.parentHost}
-      statusIndicator={props.statusIndicator}
-      presentation="table-row"
-      resolveResourceLabel={props.resolveResourceLabel}
-      initialShowAccessContext={props.initialShowAccessContext}
-      initialShowHostDetails={props.initialShowHostDetails}
-      headerActions={props.headerActions}
-      onResourceActionSettled={props.onResourceActionSettled}
-      onClose={closesRow ? props.onClose : undefined}
-    />
+    <Suspense>
+      <LazyResourceDetailDrawer
+        resource={props.resource}
+        parentHost={props.parentHost}
+        statusIndicator={props.statusIndicator}
+        presentation="table-row"
+        resolveResourceLabel={props.resolveResourceLabel}
+        initialShowAccessContext={props.initialShowAccessContext}
+        initialShowHostDetails={props.initialShowHostDetails}
+        headerActions={props.headerActions}
+        onResourceActionSettled={props.onResourceActionSettled}
+        onClose={closesRow ? props.onClose : undefined}
+      />
+    </Suspense>
   );
   return (
     <Show when={props.open}>

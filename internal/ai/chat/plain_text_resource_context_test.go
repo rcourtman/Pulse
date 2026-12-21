@@ -14,6 +14,7 @@ import (
 )
 
 func TestResolvePlainTextAssistantResourceReference_ReadOnlyCommand(t *testing.T) {
+	t.Parallel()
 	provider := plainTextResourceTestProvider(plainTextResourceTestAgent("delly"))
 
 	match, ok := resolvePlainTextAssistantResourceReference(
@@ -32,6 +33,7 @@ func TestResolvePlainTextAssistantResourceReference_ReadOnlyCommand(t *testing.T
 }
 
 func TestResolvePlainTextAssistantResourceReference_ProxmoxNodeName(t *testing.T) {
+	t.Parallel()
 	provider := plainTextResourceTestProvider(unifiedresources.Resource{
 		ID:     "agent:pve-node-1",
 		Type:   unifiedresources.ResourceTypeAgent,
@@ -56,6 +58,7 @@ func TestResolvePlainTextAssistantResourceReference_ProxmoxNodeName(t *testing.T
 }
 
 func TestResolvePlainTextAssistantResourceReference_CoalescesNodeAndAgentForSameHost(t *testing.T) {
+	t.Parallel()
 	proxmoxNode := unifiedresources.Resource{
 		ID:     "agent:pve-node-1",
 		Type:   unifiedresources.ResourceTypeAgent,
@@ -85,6 +88,7 @@ func TestResolvePlainTextAssistantResourceReference_CoalescesNodeAndAgentForSame
 }
 
 func TestResolvePlainTextAssistantResourceReference_HostQualifierPrefersAgent(t *testing.T) {
+	t.Parallel()
 	provider := plainTextResourceTestProvider(
 		plainTextResourceTestAgent("delly"),
 		unifiedresources.Resource{
@@ -119,6 +123,7 @@ func TestResolvePlainTextAssistantResourceReference_HostQualifierPrefersAgent(t 
 }
 
 func TestResolvePlainTextAssistantResourceReference_AmbiguousReferencesFailClosed(t *testing.T) {
+	t.Parallel()
 	provider := plainTextResourceTestProvider(
 		plainTextResourceTestAgent("delly"),
 		plainTextResourceTestAgent("mini"),
@@ -134,6 +139,7 @@ func TestResolvePlainTextAssistantResourceReference_AmbiguousReferencesFailClose
 }
 
 func TestServiceExecuteStream_AttachesPlainTextResourceReferenceAsCurrentResource(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -217,6 +223,7 @@ func TestServiceExecuteStream_AttachesPlainTextResourceReferenceAsCurrentResourc
 }
 
 func TestAttachPlainTextAssistantResourceContext_FallsBackToReadStateProvider(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -260,6 +267,7 @@ func TestAttachPlainTextAssistantResourceContext_FallsBackToReadStateProvider(t 
 }
 
 func TestServiceSetReadStateEnablesPlainTextResourceReferenceFallback(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {

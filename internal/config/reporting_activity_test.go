@@ -12,6 +12,7 @@ import (
 )
 
 func TestReportingActivityMonthlyReuseSurvivesRestartAndDeduplicates(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	first := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
@@ -54,6 +55,7 @@ func TestReportingActivityMonthlyReuseSurvivesRestartAndDeduplicates(t *testing.
 }
 
 func TestReportingActivityCountsOutOfOrderUTCCompletionsAndConcurrentEvents(t *testing.T) {
+	t.Parallel()
 	p := config.NewConfigPersistence(t.TempDir())
 	now := time.Date(2026, 10, 17, 0, 0, 1, 0, time.UTC)
 	var wg sync.WaitGroup
@@ -82,6 +84,7 @@ func TestReportingActivityCountsOutOfOrderUTCCompletionsAndConcurrentEvents(t *t
 }
 
 func TestReportingActivityAvailabilityClosedFieldsAndOutcomes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Now().UTC()
@@ -131,6 +134,7 @@ func TestReportingActivityAvailabilityClosedFieldsAndOutcomes(t *testing.T) {
 }
 
 func TestReportingActivityIncompleteStoresRemainUnmeasured(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"null", "{}", `{"version":1,"observed_since":"2026-10-17"}`, `{"version":1,"observed_since":"2026-10-17","daily":null,"periods":{}}`} {
 		p := config.NewConfigPersistence(t.TempDir())
 		if err := os.WriteFile(filepath.Join(p.GetConfigDir(), "reporting_activity.json"), []byte(raw), 0600); err != nil {

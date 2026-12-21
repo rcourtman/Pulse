@@ -1,7 +1,7 @@
 import { apiFetchJSON } from '@/utils/apiClient';
 import type { PatrolCostProjection, PatrolModelGuidanceResponse } from '@/types/ai';
 
-export interface PatrolCostPreviewQuery {
+interface PatrolCostPreviewQuery {
   /** provider:model route to price; omit for the configured Patrol model. */
   model?: string;
   /** Schedule to price in minutes; 0 means manual only; omit for the configured one. */

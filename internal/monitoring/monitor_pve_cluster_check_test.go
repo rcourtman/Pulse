@@ -17,6 +17,7 @@ import (
 )
 
 func TestPVEClusterCheckAdmissionIsAtomicAndPerInstance(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		m := &Monitor{lastClusterCheck: make(map[string]time.Time)}
 		// Concurrent attempts for one connection share one check, while a
@@ -54,6 +55,7 @@ func (f pveDiscoveryStatusFunc) GetClusterStatus(ctx context.Context) ([]proxmox
 }
 
 func TestPVEClusterDiscoveryRetryStopsAtPollDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
@@ -100,6 +102,7 @@ func TestPVEClusterDiscoveryKeepsRetryAndAttemptBudgets(t *testing.T) {
 }
 
 func TestPVEClusterDiscoveryReleasesCancelledProviderRequest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		path string

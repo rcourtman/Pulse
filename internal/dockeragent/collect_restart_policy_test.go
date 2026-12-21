@@ -15,6 +15,7 @@ import (
 // is the same as "no" and is reported as "no"; only a missing host config
 // leaves the field empty.
 func TestCollectContainerReportsRestartPolicy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		host *containertypes.HostConfig

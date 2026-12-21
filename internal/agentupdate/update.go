@@ -823,6 +823,29 @@ func qnapPersistentPath(stateDir, agentName string) string {
 	return path.Join(stateDir, name)
 }
 
+// The TrueNAS installer writes these names independently of the agent name.
+const (
+	truenasBootstrapScriptName = "bootstrap-pulse-agent.sh"
+	truenasStoredBinaryName    = "pulse-agent"
+)
+
+// truenasPersistentPath returns the stored binary that the TrueNAS boot task
+// restores, or "" when this state directory has no such boot task.
+func truenasPersistentPath(stateDir string) string {
+	stateDir = strings.TrimSpace(stateDir)
+	if stateDir == "" {
+		return ""
+	}
+	if info, err := os.Stat(filepath.Join(stateDir, truenasBootstrapScriptName)); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	persistPath := filepath.Join(stateDir, truenasStoredBinaryName)
+	if info, err := os.Stat(persistPath); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return persistPath
+}
+
 func normalizeAgentName(agentName string) (string, error) {
 	name := strings.TrimSpace(agentName)
 	if name == "" {
@@ -987,7 +1010,13 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// Create temporary file in the same directory as the target binary
 	// to ensure atomic rename works (os.Rename fails across filesystems)
 	targetDir := filepath.Dir(realExecPath)
-	tmpFile, err := createTempFn(targetDir, agentName+"-*.tmp")
+	stagingPattern := agentName + "-*.tmp"
+	if runtimeGOOS == goOSWindows {
+		// Match the Windows installer: the staged binary is launched for
+		// identity and self-tests, after verification and before replacement.
+		stagingPattern = agentName + "-*.exe"
+	}
+	tmpFile, err := createTempFn(targetDir, stagingPattern)
 	if err != nil {
 		return fmt.Errorf("failed to create temp file: %w", err)
 	}
@@ -1143,6 +1172,12 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 				u.syncPersistentBinaryCopy(realExecPath, persistPath, "qnap")
 			}
 		}
+	}
+
+	// TrueNAS runs a runtime copy (for example /root/bin) when its state
+	// directory is noexec, and the boot task copies the stored binary over it.
+	if persistPath := truenasPersistentPath(u.cfg.StateDir); persistPath != "" {
+		u.syncPersistentBinaryCopy(realExecPath, persistPath, "truenas")
 	}
 
 	// Restart the process using platform-specific implementation

@@ -61,9 +61,23 @@ Triage narrows the surface first, and the seed context is then built from what
 triage returned rather than from everything Pulse knows. This keeps the
 model's starting context focused on what looks interesting.
 
-Quiet infrastructure still goes through the configured model. Patrol does not
-skip the model when nothing looks wrong, because "nothing is wrong" is itself
-a judgement worth making explicitly.
+Quiet infrastructure with positive resource coverage still goes through the
+configured model. Patrol does not skip the model when nothing looks wrong on a
+populated estate, because "nothing is wrong" is itself a judgement worth making
+explicitly. When a full check covers zero resources (`ResourcesChecked == 0`),
+however, Patrol skips provider analysis and records an incomplete error run
+(`errorCode: "no_resources"`, `"No resources checked"`) rather than claiming a
+healthy verdict. On history load, `correctEmptyPatrolVerdict` corrects earlier
+persisted zero-resource `healthy` runs to `error`, and `PatrolService.GetStatus`
+requires zero run errors and positive `resourcesChecked` after the first run
+before reporting `Healthy` or the calm Inbox state.
+
+For host capacity checks, `patrolHostFilesystemReadings` in
+`internal/ai/patrol_host_filesystems.go` evaluates current agent mount readings
+against their configured fill thresholds (`GetHostFilesystemPolicy`) and carries
+high-pressure mounts through the model briefing, run history, and Patrol Inbox
+even when the check files no finding. That keeps a single high filesystem
+reading visible while the alert engine waits for its next sample.
 
 The turn budget for the agentic loop is a fixed execution limit, independent of
 heuristic flags or inventory size: `patrolDetectionMaxTurns` in
@@ -75,6 +89,17 @@ heuristic flags or inventory size: `patrolDetectionMaxTurns` in
 The model runs an agentic loop with tool access. Findings and assessments are
 recorded through tool calls during the loop rather than parsed out of prose
 afterwards, so a finding exists because the model deliberately filed it.
+
+Patrol detection and investigation scope exposed tool schemas to active estate
+capabilities through `PulseToolExecutor.IntegrationPresence()` in
+`internal/ai/tools/executor.go`, combining configured integrations
+(`ConfiguredIntegrations` for Proxmox VE, PBS, PMG, TrueNAS, Proxmox guest
+Docker discovery, and connection-health records) with observed runtime
+inventory. Startup or unpopulated estates fail open until runtime inventory
+arrives, configured-but-disconnected integrations retain their tools, Proxmox
+estates keep `pulse_storage` for pools, snapshots, backups, and replication,
+explicit `PatrolAnalyzeDocker` and `PatrolAnalyzeStorage` flags stay
+authoritative, and filtered manifests keep deterministic tool order.
 
 The original conversation owns diagnosis and finding decisions. Patrol does not
 launch a separate follow-up model session to infer missing verdicts from old
@@ -164,7 +189,13 @@ cases.
 
 Patrol also recovers investigations that were left running and retries ones
 that timed out. See `recoverStuckInvestigations` and
-`retryTimedOutInvestigations` in `internal/ai/patrol_findings.go`.
+`retryTimedOutInvestigations` in `internal/ai/patrol_findings.go`. When an
+investigation hands work back as `needs_attention` or `cannot_fix`,
+`investigationMeasurementHandoff` in
+`internal/config/patrol_investigation_telemetry.go` keeps the specific recorded
+`HandoffReason` first and falls back to expired-action, `CommandsDisabled`, or
+`GuestActionsUnavailable` capability metadata only when no specific reason was
+recorded.
 
 **Concurrency and deferred queue:** `GetPatrolInvestigationConcurrency()` in
 `internal/config/ai.go` admits up to `3` parallel investigations on metered API

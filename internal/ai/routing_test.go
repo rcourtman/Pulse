@@ -13,6 +13,7 @@ import (
 )
 
 func TestExtractVMIDFromTargetID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		targetID string
@@ -55,6 +56,7 @@ func TestExtractVMIDFromTargetID(t *testing.T) {
 }
 
 func TestRoutingError(t *testing.T) {
+	t.Parallel()
 	t.Run("with suggestion", func(t *testing.T) {
 		err := &RoutingError{
 			TargetNode:      "minipc",
@@ -82,6 +84,7 @@ func TestRoutingError(t *testing.T) {
 }
 
 func TestRouteToAgent_NoAgents(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	req := ExecuteRequest{
@@ -105,6 +108,7 @@ func TestRouteToAgent_NoAgents(t *testing.T) {
 }
 
 func TestRouteToAgent_ExactMatch(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -173,6 +177,7 @@ func TestRouteToAgent_ExactMatch(t *testing.T) {
 }
 
 func TestRouteToAgent_NoSubstringMatching(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	// Agent "mini" should NOT match node "minipc"
@@ -202,6 +207,7 @@ func TestRouteToAgent_NoSubstringMatching(t *testing.T) {
 }
 
 func TestRouteToAgent_CaseInsensitive(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -224,6 +230,7 @@ func TestRouteToAgent_CaseInsensitive(t *testing.T) {
 }
 
 func TestRouteToAgent_HyphenatedNodeNames(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -247,6 +254,7 @@ func TestRouteToAgent_HyphenatedNodeNames(t *testing.T) {
 }
 
 func TestRouteToAgent_ActionableErrorMessages(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -285,6 +293,7 @@ func TestRouteToAgent_ActionableErrorMessages(t *testing.T) {
 }
 
 func TestRoutingError_ForAI(t *testing.T) {
+	t.Parallel()
 	t.Run("clarification", func(t *testing.T) {
 		err := &RoutingError{
 			Reason:              "Cannot determine which host should execute this command",
@@ -316,6 +325,7 @@ func TestRoutingError_ForAI(t *testing.T) {
 }
 
 func TestRouteToAgent_VMIDRoutingWithInstance(t *testing.T) {
+	t.Parallel()
 	// VMID 106 briefly appears on two nodes of the same instance (cluster-b),
 	// the transient dual report Proxmox emits mid live-migration. VMIDs are
 	// unique within a cluster, so the registry's node-independent guest
@@ -359,6 +369,7 @@ func TestRouteToAgent_VMIDRoutingWithInstance(t *testing.T) {
 }
 
 func TestRouteToAgent_VMIDCollision(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "node/node-a", Name: "node-a", Instance: "cluster-a", Status: "online"},
@@ -398,6 +409,7 @@ func TestRouteToAgent_VMIDCollision(t *testing.T) {
 }
 
 func TestRouteToAgent_VMIDNotFoundFallsBackToContext(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	s := &Service{readState: registry}
 
@@ -422,6 +434,7 @@ func TestRouteToAgent_VMIDNotFoundFallsBackToContext(t *testing.T) {
 }
 
 func TestRouteToAgent_UnifiedProviderContexts(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	mockURP := &mockUnifiedResourceProvider{
 		findContainerHostFunc: func(containerNameOrID string) string {
@@ -465,6 +478,7 @@ func TestRouteToAgent_UnifiedProviderContexts(t *testing.T) {
 }
 
 func TestRouteToAgent_TargetIDLookup(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "node/node-vm", Name: "node-vm", Instance: "cluster-a", Status: "online"},
@@ -499,6 +513,7 @@ func TestRouteToAgent_TargetIDLookup(t *testing.T) {
 }
 
 func TestRouteToAgent_VMIDLookupSingleMatch(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "node/node-1", Name: "node-1", Instance: "default", Status: "online"},
@@ -531,6 +546,7 @@ func TestRouteToAgent_VMIDLookupSingleMatch(t *testing.T) {
 }
 
 func TestRouteToAgent_ClusterPeer(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	err := persistence.SaveNodesConfig([]config.PVEInstance{
@@ -570,6 +586,7 @@ func TestRouteToAgent_ClusterPeer(t *testing.T) {
 }
 
 func TestRouteToAgent_SingleAgentFallbackForHost(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	agents := []agentexec.ConnectedAgent{
 		{AgentID: "agent-1", Hostname: "only"},
@@ -591,6 +608,7 @@ func TestRouteToAgent_SingleAgentFallbackForHost(t *testing.T) {
 }
 
 func TestRouteToAgent_AsksForClarification(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	agents := []agentexec.ConnectedAgent{
 		{AgentID: "agent-1", Hostname: "pve-node"},
@@ -618,6 +636,7 @@ func TestRouteToAgent_AsksForClarification(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_NoPersistence(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	if got := s.findClusterPeerAgent("node-a", nil); got != "" {
 		t.Errorf("expected empty result, got %q", got)
@@ -625,6 +644,7 @@ func TestFindClusterPeerAgent_NoPersistence(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_LoadError(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	nodesPath := filepath.Join(tmp, "nodes.enc")
@@ -639,6 +659,7 @@ func TestFindClusterPeerAgent_LoadError(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_NotCluster(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	err := persistence.SaveNodesConfig([]config.PVEInstance{
@@ -655,6 +676,7 @@ func TestFindClusterPeerAgent_NotCluster(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_NoAgentMatch(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	err := persistence.SaveNodesConfig([]config.PVEInstance{
@@ -682,6 +704,7 @@ func TestFindClusterPeerAgent_NoAgentMatch(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_EndpointMatch(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	err := persistence.SaveNodesConfig([]config.PVEInstance{
@@ -712,6 +735,7 @@ func TestFindClusterPeerAgent_EndpointMatch(t *testing.T) {
 // holds its own session (#2681). The legacy route used to take whichever agent the
 // map held last.
 func TestRouteToAgent_SameNamedMachines(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	records := []unifiedresources.Resource{}
 	for _, instance := range []string{"home", "hetzner"} {
@@ -797,6 +821,7 @@ func TestRouteToAgent_SameNamedMachines(t *testing.T) {
 }
 
 func TestFindClusterPeerAgent_NeverTakesANamesakeForAMember(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	if err := persistence.SaveNodesConfig([]config.PVEInstance{{
 		Name: "cluster-master", IsCluster: true, ClusterName: "cluster-a",

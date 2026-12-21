@@ -73,6 +73,7 @@ func pendingCollectionFixture(hosts int, mode string) *Manager {
 }
 
 func TestHostPendingResourceCollectionIsolation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"pending", "firing", "mixed"} {
 		t.Run(mode, func(t *testing.T) {
 			m := pendingCollectionFixture(12, mode)
@@ -208,6 +209,7 @@ func legacyDiskTemperatureResources(m *Manager, prefix string) map[string]struct
 }
 
 func TestHostPendingResourceCollectionMatchesLegacySets(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"pending", "firing", "mixed"} {
 		m := pendingCollectionFixture(12, mode)
 		m.activeAlerts["nil-entry"] = nil

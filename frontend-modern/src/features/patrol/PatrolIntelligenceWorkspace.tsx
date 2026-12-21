@@ -49,7 +49,14 @@ import {
   type PatrolIntelligenceState,
 } from './usePatrolIntelligenceState';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
+import {
+  presentationPolicyHidesCommercialSurfaces,
+  presentationPolicyIsReadOnly,
+} from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanManagePatrolSettings,
+  sessionCanOpenPatrolSettingsLinks,
+} from './patrolSessionAccess';
 
 // Only an install that cannot run Patrol needs the setup panel and the AI
 // settings, provider and cost code it brings, so it loads on demand and stays
@@ -62,6 +69,8 @@ export function PatrolIntelligenceWorkspace(props: {
   findingResourceName?: string;
 }) {
   const state = props.state;
+  const canManagePatrol = createMemo(() => sessionCanManagePatrolSettings());
+  const canOpenSettings = createMemo(() => sessionCanOpenPatrolSettingsLinks());
   // The selected run stays as picked when run history is re-read, so its start
   // age reads the shared clock instead of freezing at selection.
   const now = useRelativeTimeNow();
@@ -184,6 +193,7 @@ export function PatrolIntelligenceWorkspace(props: {
   const workGroupSummaries = createMemo(() =>
     getPatrolWorkspaceWorkGroups({
       latestRun: latestCompletedRun(),
+      nowMs: now(),
       patrolStatus: state.patrolStatus(),
       // ApprovalBanner already shows this exact scoped list, count and review
       // destination. Do not repeat it as a second card above the actual findings.
@@ -194,6 +204,7 @@ export function PatrolIntelligenceWorkspace(props: {
   const coverageStale = createMemo(() =>
     isPatrolCoverageStale({
       latestRun: latestCompletedRun(),
+      nowMs: now(),
       patrolStatus: state.patrolStatus(),
     }),
   );
@@ -220,7 +231,7 @@ export function PatrolIntelligenceWorkspace(props: {
                 class="gap-1.5"
                 onClick={() => (isHistoryOpen() ? closeHistory() : openHistory())}
               >
-                <HistoryIcon class="h-4 w-4" />
+                <HistoryIcon class="h-4 w-4" aria-hidden="true" />
                 {isHistoryOpen() ? PATROL_WORKSPACE_QUEUE_TITLE : 'History'}
               </Button>
             </div>
@@ -283,7 +294,7 @@ export function PatrolIntelligenceWorkspace(props: {
                     </p>
                   )}
                 </Show>
-                <Show when={selectedRunSummary()?.action}>
+                <Show when={canOpenSettings() ? selectedRunSummary()?.action : undefined}>
                   {(action) => (
                     <ButtonLink
                       href={action().href}
@@ -300,7 +311,7 @@ export function PatrolIntelligenceWorkspace(props: {
               <button
                 type="button"
                 onClick={() => state.setSelectedRun(null)}
-                class="w-fit shrink-0 text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                class="inline-flex min-h-11 w-fit shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
               >
                 Show open work
               </button>
@@ -339,12 +350,14 @@ export function PatrolIntelligenceWorkspace(props: {
                 })
               }
               patrolModeNudge={(finding) =>
-                getPatrolWatchOnlyInvestigationNudge({
-                  autoFixLocked: state.autoFixLocked(),
-                  autonomyLevel: state.autonomyLevel(),
-                  severity: finding.severity,
-                  status: finding.status,
-                })
+                canManagePatrol()
+                  ? getPatrolWatchOnlyInvestigationNudge({
+                      autoFixLocked: state.autoFixLocked(),
+                      autonomyLevel: state.autonomyLevel(),
+                      severity: finding.severity,
+                      status: finding.status,
+                    })
+                  : undefined
               }
               onPatrolModeNudgeAction={() => void state.handleAutonomyChange('approval')}
               patrolModeNudgeBusy={state.isUpdatingAutonomy()}
@@ -364,21 +377,34 @@ export function PatrolIntelligenceWorkspace(props: {
                   <p class="mt-2 text-sm leading-6 text-base-content">{setupReason()}</p>
                 </Show>
                 <Show
-                  when={setupPanelActive() || isPatrolConnectCause(setupCause())}
+                  when={
+                    canManagePatrol() && (setupPanelActive() || isPatrolConnectCause(setupCause()))
+                  }
                   fallback={
                     <>
                       <Show when={setupHint()}>
                         <p class="mt-1 text-xs leading-5 text-muted">{setupHint()}</p>
                       </Show>
-                      <ButtonLink
-                        href={setupAction().href}
-                        variant="primary"
-                        size="sm"
-                        class="mt-4 gap-1.5"
+                      <Show
+                        when={canOpenSettings()}
+                        fallback={
+                          <p class="mt-2 text-xs leading-5 text-muted">
+                            {presentationPolicyIsReadOnly()
+                              ? 'Patrol setup cannot be changed in a read-only session.'
+                              : 'An administrator can connect a model and finish Patrol setup in Settings.'}
+                          </p>
+                        }
                       >
-                        <SettingsIcon class="h-4 w-4" aria-hidden="true" />
-                        {setupAction().label}
-                      </ButtonLink>
+                        <ButtonLink
+                          href={setupAction().href}
+                          variant="primary"
+                          size="sm"
+                          class="mt-4 gap-1.5"
+                        >
+                          <SettingsIcon class="h-4 w-4" aria-hidden="true" />
+                          {setupAction().label}
+                        </ButtonLink>
+                      </Show>
                     </>
                   }
                 >

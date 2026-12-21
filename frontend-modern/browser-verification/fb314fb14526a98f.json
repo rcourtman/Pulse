@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "66357e1562e0f8429e6cbfeed35506bdaf72c931",
+  "verified_at": "2026-12-05T22:31:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/workloads.ts",
+    "frontend-modern/src/utils/format.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "8783e8cbf98b9cb34e3701b7e5869f22045cc78004270cdcdb6046a543ac87ce",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "84a03a52c4200bc0de3840881316012df454c102ca826273e4c899a9e5e91c03",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "00beb39cb062315b590bed2ee23936f040e90ddddf57bc3d1868b2958eb07c19",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "4404232cc23c1a66fd9b28dbba8839982ff239ab296c439df0be8df332519975",
+    "frontend-modern/src/hooks/useWorkloads.ts": "8f312d01ded0d90e2152ada47a49566f37ecaeb892601a579e8dff365d72d58d",
+    "frontend-modern/src/types/workloads.ts": "040c4909327e68f12dace05e869d6a0c4916d939685fc191e9a6f496b7ae1fba",
+    "frontend-modern/src/utils/format.ts": "3c632f9e8bb55f97a849bac8e204a3c8060e87d8d4850159c2d118c9e149c966"
+  },
+  "routes": [
+    "/proxmox",
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base 66357e1562 (before) vs candidate build (after) at fixed clock 2026-12-05T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (16 captures, 0px horizontal overflow, 0 page/console errors).",
+    "/proxmox Workloads table and open GuestDrawer with stale db-primary (sourceStatus.proxmox.lastSeen 25m ago without telemetry_stale detail), stale web-edge (12m ago with telemetry_stale detail), stale lab-zero (Go zero time 0001-01-01T00:00:00Z), and healthy app-live: before rendered db-primary as 'Stale data' with no silence age and deferred metric text 'Last value received before polling stopped.', and left web-edge frozen at 'Stale · 12m' on +60s clock advance; after renders db-primary as 'Stale · 25m' -> 'Stale · 26m', open GuestDrawer notice and all six deferred metric lines as '25m ago' -> '26m ago', web-edge as 'Stale · 12m' -> 'Stale · 13m', and lab-zero cleanly as 'Stale data' with no zero-time artifact.",
+    "/proxmox/backups Backup servers table and expanded offsite-store datastore drawer with stale pbs-offsite (42m ago with telemetry_stale detail and HTTP 503 error), stale pbs-edge (19m ago without telemetry_stale detail), errored pbs-zero (Go zero time 0001-01-01T00:00:00Z), and healthy pbs-live: before left pbs-offsite and its expanded drawer frozen at 42m while the top stale banner ticked to 43 mins ago, and showed pbs-edge as 'PBS data stale' with no age; after ticks pbs-offsite ('PBS data stale · 42m' -> '43m'), offsite-store drawer PBS data row ('Stale (42m).' -> 'Stale (43m).'), and pbs-edge ('PBS data stale · 19m' -> '20m') in exact lockstep with the banner while keeping pbs-zero cleanly at 'PBS data stale'.",
+    "Pixel inspection of all 16 before/after screenshots via native image reads confirmed crisp light/dark contrast, zero horizontal overflow, clean wrapping on 390px mobile, and preserved row/drawer/column fidelity with zero glance loss."
+  ],
+  "interactions": [
+    "Loaded /proxmox and /proxmox/backups in light and dark themes at 1440x900 and 390x900 for both unmodified base and candidate production builds.",
+    "Clicked db-primary to open GuestDrawer on /proxmox and clicked offsite-store to expand the PBS datastore drawer on /proxmox/backups, then fast-forwarded the Playwright clock by 60 seconds and verified live age updates across row badges, tooltips, drawer notices, deferred metrics, and PBS server headers."
+  ]
+}

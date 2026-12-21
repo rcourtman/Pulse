@@ -1631,7 +1631,7 @@ func (m *Manager) requestWithRetry(ctx context.Context, client *http.Client, met
 		updateHTTPAttempts = 1
 	}
 
-	targetURL := target.String()
+	targetURL := displayURL(target.String())
 	for attempt := 1; attempt <= updateHTTPAttempts; attempt++ {
 		req, err := securityutil.NewValidatedRequestWithContext(ctx, method, target, nil)
 		if err != nil {
@@ -1644,11 +1644,11 @@ func (m *Manager) requestWithRetry(ctx context.Context, client *http.Client, met
 		resp, err := client.Do(req)
 		if err != nil {
 			if !isRetryableUpdateRequestError(err) || attempt == updateHTTPAttempts {
-				return nil, err
+				return nil, withDisplayURL(err)
 			}
 			delay := retryDelayForAttempt(attempt)
 			log.Warn().
-				Err(err).
+				Err(withDisplayURL(err)).
 				Int("attempt", attempt).
 				Int("maxAttempts", updateHTTPAttempts).
 				Dur("retryIn", delay).
@@ -1705,9 +1705,12 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 // downloadFile downloads a file from URL to dest, retrying transient transport,
 // HTTP status, and mid-stream body transfer failures.
 func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64, error) {
+	// Errors and log lines name the artifact by host and path only: a Pulse
+	// Pro download URL carries its signature in the query string.
+	shownURL := displayURL(rawURL)
 	downloadURL, err := securityutil.NormalizeAbsoluteHTTPURL(rawURL)
 	if err != nil {
-		return 0, fmt.Errorf("download %q: %w", rawURL, err)
+		return 0, fmt.Errorf("download %q: %w", shownURL, withDisplayURL(err))
 	}
 
 	maxAttempts := updateHTTPAttempts
@@ -1716,12 +1719,11 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 	}
 
 	client := &http.Client{Timeout: 5 * time.Minute}
-	targetURL := downloadURL.String()
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		req, err := securityutil.NewValidatedRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 		if err != nil {
-			return 0, fmt.Errorf("download %q: %w", rawURL, err)
+			return 0, fmt.Errorf("download %q: %w", shownURL, withDisplayURL(err))
 		}
 
 		resp, err := client.Do(req)
@@ -1729,18 +1731,18 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 			if isRetryableDownloadError(ctx, err) && attempt < maxAttempts {
 				delay := retryDelayForAttempt(attempt)
 				log.Warn().
-					Err(err).
+					Err(withDisplayURL(err)).
 					Int("attempt", attempt).
 					Int("maxAttempts", maxAttempts).
 					Dur("retryIn", delay).
-					Str("url", targetURL).
+					Str("url", shownURL).
 					Msg("Transient update download request error; retrying")
 				if sleepErr := sleepWithContext(ctx, delay); sleepErr != nil {
-					return 0, fmt.Errorf("download %q: %w", rawURL, sleepErr)
+					return 0, fmt.Errorf("download %q: %w", shownURL, sleepErr)
 				}
 				continue
 			}
-			return 0, fmt.Errorf("download %q: %w", rawURL, err)
+			return 0, fmt.Errorf("download %q: %w", shownURL, withDisplayURL(err))
 		}
 
 		if isRetryableUpdateStatusCode(resp.StatusCode) && attempt < maxAttempts {
@@ -1752,17 +1754,17 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 				Int("attempt", attempt).
 				Int("maxAttempts", maxAttempts).
 				Dur("retryIn", delay).
-				Str("url", targetURL).
+				Str("url", shownURL).
 				Msg("Transient update download HTTP status; retrying")
 			if sleepErr := sleepWithContext(ctx, delay); sleepErr != nil {
-				return 0, fmt.Errorf("download %q: %w", rawURL, sleepErr)
+				return 0, fmt.Errorf("download %q: %w", shownURL, sleepErr)
 			}
 			continue
 		}
 
 		if resp.StatusCode != http.StatusOK {
 			_ = resp.Body.Close()
-			return 0, fmt.Errorf("download %q: status %d", rawURL, resp.StatusCode)
+			return 0, fmt.Errorf("download %q: status %d", shownURL, resp.StatusCode)
 		}
 		if resp.ContentLength > maxUpdateDownloadBytes {
 			_ = resp.Body.Close()
@@ -1778,7 +1780,7 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 		written, copyErr := io.Copy(out, io.LimitReader(resp.Body, maxUpdateDownloadBytes+1))
 		closeErr := out.Close()
 		if bodyCloseErr := resp.Body.Close(); bodyCloseErr != nil {
-			log.Warn().Err(bodyCloseErr).Str("url", targetURL).Msg("Failed to close download response body")
+			log.Warn().Err(bodyCloseErr).Str("url", shownURL).Msg("Failed to close download response body")
 		}
 
 		if written > maxUpdateDownloadBytes {
@@ -1796,7 +1798,7 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 					Int("attempt", attempt).
 					Int("maxAttempts", maxAttempts).
 					Dur("retryIn", delay).
-					Str("url", targetURL).
+					Str("url", shownURL).
 					Msg("Transient update download stream error; retrying")
 				if sleepErr := sleepWithContext(ctx, delay); sleepErr != nil {
 					return 0, fmt.Errorf("copy download response to %q: %w", dest, sleepErr)
@@ -1816,7 +1818,7 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 					Int("attempt", attempt).
 					Int("maxAttempts", maxAttempts).
 					Dur("retryIn", delay).
-					Str("url", targetURL).
+					Str("url", shownURL).
 					Msg("Truncated update download stream; retrying")
 				if sleepErr := sleepWithContext(ctx, delay); sleepErr != nil {
 					return 0, fmt.Errorf("copy download response to %q: %w", dest, sleepErr)
@@ -1834,7 +1836,7 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 		return written, nil
 	}
 
-	return 0, fmt.Errorf("download %q: failed after retries", rawURL)
+	return 0, fmt.Errorf("download %q: failed after retries", shownURL)
 }
 
 // verifyChecksum downloads and verifies the SHA256 checksum of a file
@@ -2792,12 +2794,32 @@ func resolveDiskUsagePath(path string) string {
 }
 
 func updatePathFreeBytes(ctx context.Context, path string) (int64, error) {
+	freeBytes, _, err := updatePathStorage(ctx, path)
+	return freeBytes, err
+}
+
+// updatePathStorage reports the free bytes at path and whether the filesystem
+// holding it keeps its contents in memory (tmpfs or ramfs).
+func updatePathStorage(ctx context.Context, path string) (int64, bool, error) {
 	usagePath := resolveDiskUsagePath(path)
 	usage, err := updateDiskUsage(ctx, usagePath)
 	if err != nil {
-		return 0, fmt.Errorf("inspect disk usage for %q: %w", usagePath, err)
+		return 0, false, fmt.Errorf("inspect disk usage for %q: %w", usagePath, err)
 	}
-	return int64(usage.Free), nil
+	return int64(usage.Free), isMemoryBackedFilesystem(usage.Fstype), nil
+}
+
+// isMemoryBackedFilesystem reports whether a filesystem type stores file data
+// in RAM. A Proxmox LXC's tmpfs /tmp reports the host's memory as free space,
+// so staging a release there competes with the running server for the
+// container's own memory (#5422).
+func isMemoryBackedFilesystem(fstype string) bool {
+	switch strings.ToLower(strings.TrimSpace(fstype)) {
+	case "tmpfs", "ramfs":
+		return true
+	default:
+		return false
+	}
 }
 
 func ensureUpdatePathHasFreeSpace(ctx context.Context, path string, requiredBytes int64, activity string) error {
@@ -2835,10 +2857,17 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 		Err  error
 	}
 
+	type fittingCandidate struct {
+		Path string
+		Free int64
+	}
+
 	seen := make(map[string]struct{}, len(candidates))
 	failures := make([]insufficientSpaceCandidate, 0, len(candidates))
-	bestPath := ""
-	var bestFree int64 = -1
+	// Disk-backed roots always win over memory-backed ones, whatever free
+	// space a tmpfs or ramfs reports. A memory-backed root is used only when
+	// no disk-backed candidate has room.
+	var diskFit, memoryFit *fittingCandidate
 
 	for _, candidate := range candidates {
 		cleaned := strings.TrimSpace(filepath.Clean(candidate))
@@ -2857,26 +2886,36 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 			}
 		}
 
-		freeBytes, err := updatePathFreeBytes(ctx, cleaned)
+		freeBytes, memoryBacked, err := updatePathStorage(ctx, cleaned)
 		if err != nil {
 			failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Err: err})
 			continue
 		}
 		if freeBytes >= requiredBytes {
-			if !preferMostFree {
+			if !memoryBacked && !preferMostFree {
 				return cleaned, nil
 			}
-			if bestPath == "" || freeBytes > bestFree {
-				bestPath = cleaned
-				bestFree = freeBytes
+			best := &diskFit
+			if memoryBacked {
+				best = &memoryFit
+			}
+			if *best == nil || (preferMostFree && freeBytes > (*best).Free) {
+				*best = &fittingCandidate{Path: cleaned, Free: freeBytes}
 			}
 			continue
 		}
 		failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Free: freeBytes})
 	}
 
-	if bestPath != "" {
-		return bestPath, nil
+	if diskFit != nil {
+		return diskFit.Path, nil
+	}
+	if memoryFit != nil {
+		log.Warn().
+			Str("path", memoryFit.Path).
+			Int64("requiredBytes", requiredBytes).
+			Msg("No disk-backed update directory has enough free space; using memory-backed storage, which uses system RAM")
+		return memoryFit.Path, nil
 	}
 
 	parts := make([]string, 0, len(failures))

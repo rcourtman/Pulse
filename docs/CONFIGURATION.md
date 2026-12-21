@@ -231,6 +231,7 @@ locks. See [OIDC configuration sources](OIDC.md#configuration-sources) and
 | `OIDC_ALLOWED_EMAILS` | Allowed emails (space or comma-separated) |
 | `OIDC_GROUP_ROLE_MAPPINGS` | Comma-separated group=role mappings (built-in roles on every plan; custom-role administration requires Pro RBAC) |
 | `OIDC_CA_BUNDLE` | Custom CA bundle path |
+| `PULSE_SSO_TRUSTED_ORIGINS` | Self-hosted opt-in list of exact `https://` SSO origins allowed over loopback or link-local addresses (for example, a same-host IdP behind rootless Podman's `169.254.1.1` gateway). Applies only to SSO IdP fetches, is ignored in hosted mode (`PULSE_HOSTED_MODE`), and never overrides the unconditional cloud metadata and credential endpoint refusal. See [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches) |
 
 </details>
 
@@ -540,18 +541,27 @@ monitoring defect.
 
 ### Update Settings (system.json)
 
-These are stored in `system.json` and managed via the UI.
+These are stored in `system.json` and managed via the UI (**Settings → System → Updates**).
 
 | Key | Description | Default |
 | ----- | ------------- | --------- |
 | `updateChannel` | Update channel (`stable` or `rc`) | `stable` |
-| `autoUpdateEnabled` | Allow unattended automatic updates from the systemd update timer (`stable` channel only) | `false` |
+| `autoUpdateEnabled` | Allow unattended automatic updates (systemd update timer or Pulse Pro in-app updater). On `rc`, `autoUpdatePreviewConsent` is also required, and Pro in-app scheduling also requires `autoUpdateProConsent` | `false` |
+| `autoUpdatePreviewConsent` | Explicit opt-in required alongside `autoUpdateEnabled` before unattended updates run on the `rc` Preview channel | `false` |
+| `autoUpdateProConsent` | Explicit opt-in required alongside `autoUpdateEnabled` before Pulse Pro's in-app automatic updater runs | `false` |
 
-> **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present; the update schedule lives in the systemd timer.
+| Environment Variable | Description | Default |
+| ----- | ------------- | --------- |
+| `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to veto unattended server auto-updates regardless of saved `system.json` settings (`env_disabled` / `env_locked`) | `false` |
+
+> **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present. Systemd-timer installs keep their schedule in the systemd timer, while Pulse Pro's in-app updater runs in its local maintenance window.
 >
 > `stable` is the default and recommended production channel. `rc` is an
-> opt-in preview channel. In v6, unattended systemd auto-updates remain
-> `stable`-only even when `updateChannel` is set to `rc`.
+> opt-in preview channel: unattended updates on `rc` require both
+> `autoUpdateEnabled` and explicit `autoUpdatePreviewConsent` (plus an updated
+> systemd helper carrying `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` on
+> timer-managed installs). See [Automatic Updates](AUTO_UPDATE.md) for the full
+> capability and consent rules.
 
 ### Auto-Import (Bootstrap)
 
@@ -629,7 +639,8 @@ These are primarily for development or test harnesses and should not be used in 
 | `PULSE_UPDATE_STAGE_DELAY_MS` | Adds artificial delays between update stages (testing only) | *(unset)* |
 | `PULSE_ALLOW_DOCKER_UPDATES` | Expose update UI/actions in Docker (debug only) | `false` |
 | `PULSE_DEV_ALLOW_CONTAINER_SSH` | Allow SSH-based temperature collection from containers (dev/test only) | `false` |
-| `PULSE_AI_ALLOW_LOOPBACK` | Allow AI tool HTTP fetches to loopback addresses | `false` |
+| `PULSE_AI_ALLOW_LOOPBACK` | Allow AI `fetch_url` HTTP fetches to loopback addresses. Cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
+| `PULSE_AI_ALLOW_PRIVATE_IPS` | Allow AI `fetch_url` HTTP fetches to private RFC1918 and special-use internal IP ranges. Cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
 | `PULSE_LICENSE_PUBLIC_KEY` | Override embedded license public key (base64, dev only) | *(unset)* |
 | `PULSE_LICENSE_DEV_MODE` | Skip license verification (development only) | `false` |
 
@@ -782,12 +793,18 @@ bypass the other, or the separate notification schedules and holds.
 | --- | --- |
 | **All alerts** | Informational, warning and critical alerts; other policies still apply. |
 | **Warnings and critical alerts** | Warning and critical alerts, not informational alerts. |
+| **Warning alerts only** | Warning alerts, not critical or informational alerts. |
 | **Critical alerts only** | Critical alerts, not warning or informational alerts. |
 
-These are minimums, not exclusive channels. A critical alert can match both a
-**Warnings and critical alerts** destination and a **Critical alerts only**
-destination. There is no warning-only severity setting; tag filters select
-resources, not a severity exclusion. Each destination is evaluated independently,
+**All alerts**, **Warnings and critical alerts** and **Critical alerts only**
+are minimums, so a critical alert matches both a **Warnings and critical
+alerts** destination and a **Critical alerts only** destination. To keep two
+channels apart, for example one webhook for urgent incidents and one for
+alerts to review later, set the urgent one to **Critical alerts only** and the
+other to **Warning alerts only**. A warning that later escalates to critical
+then goes to the critical destination only. Its recovery still reaches the
+warning-only destination that received the original warning. Tag filters
+select resources, not a severity exclusion. Each destination is evaluated independently,
 so one alert can go to more than one destination. Grouped alerts are filtered
 member by member: a critical member does not make the group's warning members
 eligible for a critical-only destination.

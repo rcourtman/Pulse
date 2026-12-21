@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "9635463581df44e15ec2e4721e4a44c4275f2cf6",
+  "verified_at": "2026-12-15T22:13:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "7146015681d422b85d0d18cee5e3d1c5b79818f98a2241c353ff5e43bc2250a6"
+  },
+  "routes": [
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light on /standalone Manage tab showing scheduled one-time maintenance with descendant scope (and its descendants) and inline Clear all overrides confirmation",
+    "Desktop 1440x900 light on /standalone Manage tab after HTTP 500 operator-state load failure showing warning InlineNotice (Operator overrides unavailable), hidden edit form, and Retry overrides recovery",
+    "Phone 390x844 dark read-only (monitoring:read) on /standalone Manage tab showing expired one-time maintenance notice with descendants and reason plus Automated remediation daily-hours window (01:00-05:00 UTC)",
+    "Phone 390x844 dark editable on /standalone Manage tab showing capitalized recurring weekdays (Sun), plain descendant copy, and pre-filled valid Start/End inputs after switching Recurring to One time"
+  ],
+  "interactions": [
+    "Clicked Clear all overrides on app-host-01, verified inline confirmation appeared with zero DELETE requests sent, and cancelled cleanly",
+    "Clicked Retry overrides on app-host-02 after clearing the synthetic 500 error and verified the saved muted/locked/note state loaded cleanly",
+    "Clicked Edit window then One time on app-host-04 recurring maintenance window and verified Start/End populated from server clock with Save window enabled and zero horizontal overflow"
+  ]
+}

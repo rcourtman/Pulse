@@ -330,6 +330,7 @@ func TestPatrolService_RunDemoPatrolCycle_ResolvesRuntimeFailureFinding(t *testi
 }
 
 func TestPatrolService_RunDemoPatrolCycle_NoStore(t *testing.T) {
+	t.Parallel()
 	service := &PatrolService{}
 	service.runDemoPatrolCycle(TriggerReasonStartup)
 }
@@ -348,6 +349,7 @@ func TestPatrolService_RunDemoPatrolCycle_EmptyStateSkipsRecording(t *testing.T)
 }
 
 func TestDemoFindingsExcludedFromPersistence(t *testing.T) {
+	t.Parallel()
 	findings := map[string]*Finding{
 		"demo-storage-capacity-pve1-local-zfs": {ID: "demo-storage-capacity-pve1-local-zfs"},
 		"abc123def456":                         {ID: "abc123def456"},
@@ -469,6 +471,7 @@ func TestPatrolCoverageIgnoresPersistedDemoRunsOutsideDemoMode(t *testing.T) {
 }
 
 func TestGenerateDemoAIResponse(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		prompt   string
@@ -500,6 +503,7 @@ func TestGenerateDemoAIResponse(t *testing.T) {
 }
 
 func TestGenerateDemoAIStream(t *testing.T) {
+	t.Parallel()
 	var content strings.Builder
 	done := false
 

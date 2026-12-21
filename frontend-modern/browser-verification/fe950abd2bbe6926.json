@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "beab7ff21c2883c8582f6ff25ccfd6a2f9f60218",
+  "verified_at": "2026-12-03T00:28:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "4c57bd45ddee4f92864cb8549fd759670cb559bada1bbeef293384ce557c452e",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "dc41b077e9f36feabc0aa61d936ed224b58c0ba95416a72131a3e3af608c18e1"
+  },
+  "routes": [
+    "/proxmox/ceph",
+    "/docs/FAQ#does-pulse-monitor-ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 320,
+      "height": 800,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified before/after: mixed topology-only, reduced daemon count with native Critical, and stale source without a monitor count; the existing compact phone table and stale banner remain.",
+    "Verified before/after: stale West Archive drawer open; then live source redraw clears staleness and reports 3/3 running while the native warning and open drawer remain.",
+    "Verified before/after: served FAQ anchor explains what monitor counts can establish. All 16 paired captures inspected in the native image tool."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching Vite builds in the assigned offline browser with synthetic REST resource responses; no live Ceph connection.",
+    "Expanded and collapsed the cluster with Enter and verified focus return. Searched for North Storage and cleared the search.",
+    "Triggered the existing metadata refresh with the drawer open, observed the scoped Ceph REST read, and measured monitor cell fit and no document overflow."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

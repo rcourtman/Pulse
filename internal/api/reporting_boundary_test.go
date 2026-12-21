@@ -17,6 +17,7 @@ import (
 // An exact shared-pipeline exemption must not admit neighbouring implementation
 // files or let the exempt helper import private licensing code.
 func TestReportingSubjectBoundaryExemptionIsExact(t *testing.T) {
+	t.Parallel()
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

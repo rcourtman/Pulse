@@ -142,6 +142,7 @@ func assertPortableBootstrapPrivate(t *testing.T, root, token string, out []byte
 }
 
 func TestPrivateBootstrapPortableToolFailures(t *testing.T) {
+	t.Parallel()
 	for _, caller := range portableBootstrapCallers() {
 		for _, tc := range []struct {
 			name, mode, fault, message string
@@ -189,6 +190,7 @@ func TestPrivateBootstrapPortableToolFailures(t *testing.T) {
 }
 
 func TestPrivateBootstrapRealBusyBoxInput(t *testing.T) {
+	t.Parallel()
 	for _, caller := range portableBootstrapCallers() {
 		for _, tc := range []struct {
 			name, input, signalName string
@@ -244,6 +246,7 @@ func TestPrivateBootstrapRealBusyBoxInput(t *testing.T) {
 }
 
 func TestPrivateBootstrapSignalWaitsForBlockedReader(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("blocked-reader observation uses Linux process state")
 	}
@@ -289,6 +292,7 @@ sys.exit("reader unexpectedly received input")
 }
 
 func TestPrivateBootstrapStandalonePreferredAndBusyBoxHistory(t *testing.T) {
+	t.Parallel()
 	for _, caller := range portableBootstrapCallers() {
 		for _, mode := range []string{"prefer-standalone", "busybox"} {
 			for _, uid := range []string{"0", "1000"} {
@@ -320,6 +324,7 @@ func TestPrivateBootstrapStandalonePreferredAndBusyBoxHistory(t *testing.T) {
 }
 
 func TestPrivateBootstrapSinglePrivilegedBody(t *testing.T) {
+	t.Parallel()
 	for _, caller := range portableBootstrapCallers() {
 		t.Run(caller.name, func(t *testing.T) {
 			command := caller.build("private-not-in-command")
@@ -337,6 +342,7 @@ func TestPrivateBootstrapSinglePrivilegedBody(t *testing.T) {
 // The browser uses these actual builder fields, never a handwritten command.
 // All credentials/endpoints here are inert synthetic values, not issued tokens.
 func TestPrivateBootstrapConsumerPayload(t *testing.T) {
+	t.Parallel()
 	const base = "http://127.0.0.1:5237"
 	payload := make(map[string]any)
 	for _, kind := range []string{"pve", "pbs"} {

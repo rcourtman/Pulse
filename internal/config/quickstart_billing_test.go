@@ -32,6 +32,7 @@ func setupTestBillingDir(t *testing.T) (string, []byte) {
 }
 
 func TestQuickstartFieldsInHMAC(t *testing.T) {
+	t.Parallel()
 	_, hmacKey := setupTestBillingDir(t)
 
 	// Two states: identical except quickstart credits
@@ -59,6 +60,7 @@ func TestQuickstartFieldsInHMAC(t *testing.T) {
 }
 
 func TestQuickstartFieldsPreservedByHMAC(t *testing.T) {
+	t.Parallel()
 	_, hmacKey := setupTestBillingDir(t)
 
 	now := int64(1709000000)
@@ -88,6 +90,7 @@ func TestQuickstartFieldsPreservedByHMAC(t *testing.T) {
 }
 
 func TestV6PreQuickstartMigration(t *testing.T) {
+	t.Parallel()
 	_, hmacKey := setupTestBillingDir(t)
 
 	// Simulate a state signed with v6-pre-quickstart format (no quickstart fields)
@@ -119,6 +122,7 @@ func TestV6PreQuickstartMigration(t *testing.T) {
 }
 
 func TestNormalizationPreservesQuickstartFields(t *testing.T) {
+	t.Parallel()
 	now := int64(1709000000)
 	original := &pkglicensing.BillingState{
 		Capabilities:               []string{},
@@ -153,6 +157,7 @@ func TestNormalizationPreservesQuickstartFields(t *testing.T) {
 }
 
 func TestQuickstartCreditsSaveAndLoad(t *testing.T) {
+	t.Parallel()
 	dir, _ := setupTestBillingDir(t)
 	store := NewFileBillingStore(dir)
 

@@ -75,6 +75,7 @@ func newStorageUsageCheck(t *testing.T, content string) storageUsageCheck {
 // now told where it can see what fills the storage, and an unanswered check
 // opens the alert's finding, whose investigation reads the list.
 func TestSustainedStorageCheckIsToldWhereItSeesWhatFillsIt(t *testing.T) {
+	t.Parallel()
 	check := newStorageUsageCheck(t, "backup,images,iso,rootdir,snippets,vztmpl")
 	for _, want := range []string{
 		`Pulse lists the backups kept on "local": pulse_storage with type "backups" shows each guest's backups there`,
@@ -98,6 +99,7 @@ func TestSustainedStorageCheckIsToldWhereItSeesWhatFillsIt(t *testing.T) {
 // A storage that holds no backups (guest disks only) has no list that says
 // what fills it, so the check keeps the alert-only exit and its judgment.
 func TestSustainedStorageCheckWithoutBackupsKeepsItsJudgment(t *testing.T) {
+	t.Parallel()
 	check := newStorageUsageCheck(t, "images,rootdir")
 	if strings.Contains(check.seed, "Pulse lists the backups") || strings.Contains(check.decision, "Pulse lists the backups") {
 		t.Errorf("a storage without backups was told it has a backup list:\nseed: %s\ndecision: %s", check.seed, check.decision)

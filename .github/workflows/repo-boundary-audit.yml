@@ -38,15 +38,29 @@ jobs:
       # The path-filtered Public docs workflow cannot be a required check
       # on every PR. Carry its static public-content check in the required
       # audit without a separate runner or dependency installation.
+      # Validate against the checked-out merge commit's own first parent.
+      # The event's base.sha can predate that merge when the base branch
+      # moves as the PR opens, and a rerun replays the same stale payload.
       - name: Validate public documentation before merge
         if: github.event_name == 'pull_request'
         shell: bash
         env:
-          PUBLIC_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [[ ! "$PUBLIC_DOCS_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
-             [[ "$(git rev-parse --verify 'HEAD^1^{commit}')" != "$PUBLIC_DOCS_BASE_SHA" ]]; then
+          merge_base="$(git rev-parse --verify --quiet 'HEAD^1^{commit}' || true)"
+          merge_head="$(git rev-parse --verify --quiet 'HEAD^2^{commit}' || true)"
+          if [[ ! "$PULL_REQUEST_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$merge_head" != "$PULL_REQUEST_HEAD_SHA" ]]; then
             echo "::error::Cannot validate public documentation against the exact PR merge base"
             exit 1
           fi
-          python3 scripts/check_public_docs.py --require-exact-base
+          PUBLIC_DOCS_BASE_SHA="$merge_base" python3 scripts/check_public_docs.py --require-exact-base
+
+      # Automatically discover and run every pure static Help witness suite
+      # (stdlib pathlib/re/unittest only) so existing and newly added static
+      # witnesses stay enforced on PRs even when Public docs does not report.
+      - name: Verify static Help witnesses
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: python3 scripts/ci_docs_only.py --run-static-witnesses

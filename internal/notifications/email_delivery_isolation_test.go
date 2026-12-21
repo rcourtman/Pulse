@@ -119,6 +119,7 @@ func isolatedSMTPReceiver(t *testing.T, username, password string) (EmailConfig,
 }
 
 func TestEmailDeliveryAuthenticatesProviderDefaultUsername(t *testing.T) {
+	t.Parallel()
 	const password = "synthetic-provider-key"
 	for _, tc := range []struct{ provider, username string }{
 		{"SendGrid", "apikey"}, {"Postmark", password},
@@ -147,6 +148,7 @@ func TestEmailDeliveryAuthenticatesProviderDefaultUsername(t *testing.T) {
 }
 
 func TestEmailDeliveryKeepsIndependentEnvelopeSnapshots(t *testing.T) {
+	t.Parallel()
 	cfg, receipts := isolatedSMTPReceiver(t, "", "")
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
 	t.Cleanup(manager.Stop)
@@ -168,6 +170,7 @@ func TestEmailDeliveryKeepsIndependentEnvelopeSnapshots(t *testing.T) {
 }
 
 func TestEmailDeliverySnapshotsShareRateLimit(t *testing.T) {
+	t.Parallel()
 	cfg, receipts := isolatedSMTPReceiver(t, "", "")
 	cfg.RateLimit = 1
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
@@ -185,6 +188,7 @@ func TestEmailDeliverySnapshotsShareRateLimit(t *testing.T) {
 }
 
 func TestEmailDeliveryConcurrentEnvelopes(t *testing.T) {
+	t.Parallel()
 	cfg, receipts := isolatedSMTPReceiver(t, "", "")
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
 	t.Cleanup(manager.Stop)
@@ -220,6 +224,7 @@ func TestEmailDeliveryConcurrentEnvelopes(t *testing.T) {
 }
 
 func TestQueuedEmailProviderAuthenticationVerdictSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []bool{true, false} {
 		t.Run(fmt.Sprintf("valid=%t", valid), func(t *testing.T) {
 			cfg, receipts := isolatedSMTPReceiver(t, "apikey", "synthetic-provider-key")

@@ -1,7 +1,9 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,6 +27,7 @@ func openTestDB(t *testing.T) *sql.DB {
 }
 
 func TestWrap(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "testdb")
 	if idb.DB != raw {
@@ -36,6 +39,7 @@ func TestWrap(t *testing.T) {
 }
 
 func TestExecAndQuery(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "exec_query_db")
 
@@ -86,6 +90,7 @@ func TestExecAndQuery(t *testing.T) {
 }
 
 func TestTransactionInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "tx_instr_db")
 
@@ -121,6 +126,7 @@ func TestTransactionInstrumentation(t *testing.T) {
 }
 
 func TestPreparedStatementInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "stmt_instr_db")
 
@@ -162,6 +168,7 @@ func TestPreparedStatementInstrumentation(t *testing.T) {
 }
 
 func TestSlowQueryDetection(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("CI") != "" {
 		t.Skip("Skipping timing-sensitive test in CI")
 	}
@@ -191,6 +198,7 @@ func TestSlowQueryDetection(t *testing.T) {
 }
 
 func TestQueryTruncation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "trunc_db")
 
@@ -211,6 +219,7 @@ func TestQueryTruncation(t *testing.T) {
 }
 
 func TestRollback(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "rb_db")
 
@@ -244,6 +253,7 @@ func TestRollback(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "close_db")
 
@@ -259,6 +269,7 @@ func TestClose(t *testing.T) {
 }
 
 func TestDBPrepare(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "prep_db")
 
@@ -288,6 +299,7 @@ func TestDBPrepare(t *testing.T) {
 }
 
 func TestSlowQueryThresholdConstant(t *testing.T) {
+	t.Parallel()
 	if SlowQueryThreshold != 100*time.Millisecond {
 		t.Fatalf("SlowQueryThreshold should be 100ms, got %v", SlowQueryThreshold)
 	}
@@ -330,6 +342,7 @@ func slowQueryCount(t *testing.T, database, operation string) float64 {
 }
 
 func TestTransactionBoundPreparedStatementInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	raw.SetMaxOpenConns(1)
 	idb := Wrap(raw, "bound_stmt_db")
@@ -366,5 +379,53 @@ func TestTransactionBoundPreparedStatementInstrumentation(t *testing.T) {
 	}
 	if err := stmt.QueryRow().Scan(&count); err != nil || count != 0 {
 		t.Fatalf("database statement must survive bound close and rollback: %d, %v", count, err)
+	}
+}
+
+func TestTransactionContextMethods(t *testing.T) {
+	t.Parallel()
+	raw := openTestDB(t)
+	idb := Wrap(raw, "tx_ctx_db")
+	if _, err := idb.Exec("CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT)"); err != nil {
+		t.Fatalf("CREATE: %v", err)
+	}
+
+	ctx := context.Background()
+	tx, err := idb.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx: %v", err)
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO t (val) VALUES (?)")
+	if err != nil {
+		t.Fatalf("PrepareContext: %v", err)
+	}
+	if _, err := stmt.ExecContext(ctx, "ok"); err != nil {
+		t.Fatalf("ExecContext: %v", err)
+	}
+	if err := stmt.Close(); err != nil {
+		t.Fatalf("stmt.Close: %v", err)
+	}
+
+	before := histogramSampleCount(t, "tx_ctx_db", "tx_query_row")
+	var val string
+	if err := tx.QueryRowContext(ctx, "SELECT val FROM t WHERE id = ?", 1).Scan(&val); err != nil {
+		t.Fatalf("QueryRowContext: %v", err)
+	}
+	if val != "ok" {
+		t.Fatalf("val = %q, want %q", val, "ok")
+	}
+	if histogramSampleCount(t, "tx_ctx_db", "tx_query_row")-before != 1 {
+		t.Fatal("expected tx_query_row histogram sample")
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := idb.BeginTx(canceled, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled BeginTx err = %v, want context.Canceled", err)
 	}
 }

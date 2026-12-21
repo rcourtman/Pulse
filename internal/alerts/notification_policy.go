@@ -134,13 +134,6 @@ func (m *Manager) checkFlappingLocked(trackingKey string) (suppress bool, justTr
 	if len(validHistory) >= m.config.FlappingThreshold {
 		// Mark as flapping
 		if !m.flappingActive[trackingKey] {
-			log.Warn().
-				Str("trackingKey", trackingKey).
-				Int("stateChanges", len(validHistory)).
-				Int("threshold", m.config.FlappingThreshold).
-				Int("windowSeconds", m.config.FlappingWindowSeconds).
-				Msg("Flapping detected - suppressing alert")
-
 			m.flappingActive[trackingKey] = true
 
 			// Set cooldown period
@@ -239,31 +232,31 @@ func (m *Manager) revalidateBackupNotificationNoLock(alert *Alert) bool {
 	return true
 }
 
-// dispatchAlert decides what one alert dispatch reaches. The per-alert rules
-// come first and hold the alert back from everyone. Past them, firing
+// dispatchAlertLocked decides what one alert dispatch reaches. The per-alert
+// rules come first and hold the alert back from everyone. Past them, firing
 // subscribers always hear the alert, and delivery callbacks hear it only when
 // alert delivery is turned on. The return value reports delivery alone.
-func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
+// The caller holds m.mu and emits diagnostics after releasing it.
+func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *notificationPolicyDiagnostics) bool {
 	callbacks := m.getAlertCallbacks()
 	firingCallbacks := m.getAlertFiringCallbacks()
 	if (len(callbacks) == 0 && len(firingCallbacks) == 0) || alert == nil {
 		return false
 	}
 	if m.awaitsBackupRevalidationNoLock(alert) {
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			alertDeliveryReasonBackupRevalidation,
-			"Restored backup alert is awaiting a successful backup evaluation.", nil)
+			"Restored backup alert is awaiting a successful backup evaluation.", nil, diagnostics)
 		return false
 	}
 
 	// Don't dispatch notifications for acknowledged alerts
 	if alert.Acknowledged {
-		log.Debug().
+		diagnostics.add("Alert notification suppressed - already acknowledged", log.Debug().
 			Str("alertID", alert.ID).
-			Str("ackUser", alert.AckUser).
-			Msg("Alert notification suppressed - already acknowledged")
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
-			AlertDeliveryReasonAcknowledged, "Notification suppressed: alert is acknowledged.", nil)
+			Str("ackUser", alert.AckUser))
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
+			AlertDeliveryReasonAcknowledged, "Notification suppressed: alert is acknowledged.", nil, diagnostics)
 		return false
 	}
 	if until, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
@@ -271,16 +264,16 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 		if until != nil {
 			details = map[string]string{"until": until.Format(time.RFC3339Nano)}
 		}
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonSnoozed, "Notification suppressed: alert is snoozed.",
-			details)
+			details, diagnostics)
 		return false
 	}
 	if isSupportedInfrastructureSymptom(alert) {
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonCorrelatedPrimary,
 			"Notification suppressed: a supported primary infrastructure alert owns delivery for this incident group.",
-			map[string]string{"primaryAlertId": alert.Correlation.PrimaryAlertID})
+			map[string]string{"primaryAlertId": alert.Correlation.PrimaryAlertID}, diagnostics)
 		return false
 	}
 	// Resource monitoring policy is a terminal suppression, unlike quiet hours.
@@ -288,14 +281,14 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	// replay or reach a callback before reconciliation clears it.
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, m.policyNow().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "", reason,
-			"Notification suppressed by resource monitoring policy.", nil)
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "", reason,
+			"Notification suppressed by resource monitoring policy.", nil, diagnostics)
 		return false
 	}
 	if isMonitorOnlyAlert(alert) {
 		clearQuietHoursNotificationReplay(alert)
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
-			AlertDeliveryReasonMonitorOnly, "Notification suppressed: alert is monitor-only.", nil)
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
+			AlertDeliveryReasonMonitorOnly, "Notification suppressed: alert is monitor-only.", nil, diagnostics)
 		return false
 	}
 
@@ -306,13 +299,18 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	// first transition into the flapping state for the current cooldown
 	// window, fire the flapping-detected callback so a postmortem patrol
 	// can be triggered. The callback runs in its own goroutine because
-	// the caller of dispatchAlert holds m.mu and the callback is allowed
+	// the caller of dispatchAlertLocked holds m.mu and the callback is allowed
 	// to take its own locks or re-enter the alerts package.
 	suppress, justTransitioned := m.checkFlappingForDispatchLocked(trackingKey, alert)
 	if justTransitioned {
-		m.recordAlertEvent(eventlog.TypeFlappingDetected, alert, "",
+		diagnostics.add("Flapping detected - suppressing alert", log.Warn().
+			Str("trackingKey", trackingKey).
+			Int("stateChanges", len(m.flappingHistory[trackingKey])).
+			Int("threshold", m.config.FlappingThreshold).
+			Int("windowSeconds", m.config.FlappingWindowSeconds))
+		m.recordAlertEventWithDiagnostics(eventlog.TypeFlappingDetected, alert, "",
 			AlertDeliveryReasonFlapping, "Alert entered flapping suppression.",
-			map[string]string{"trackingKey": trackingKey})
+			map[string]string{"trackingKey": trackingKey}, diagnostics)
 		cb := m.callbacks.flappingDetectedCallback()
 		if cb != nil {
 			alertCopy := cloneAlertForOutput(alert)
@@ -331,13 +329,12 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 		}
 	}
 	if suppress {
-		log.Debug().
+		diagnostics.add("Alert suppressed due to flapping", log.Debug().
 			Str("alertID", alert.ID).
-			Str("trackingKey", trackingKey).
-			Msg("Alert suppressed due to flapping")
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
+			Str("trackingKey", trackingKey))
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonFlapping, "Notification suppressed: alert is flapping.",
-			map[string]string{"trackingKey": trackingKey})
+			map[string]string{"trackingKey": trackingKey}, diagnostics)
 		return false
 	}
 
@@ -349,34 +346,32 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	// Check activation state - only dispatch notifications if active. The
 	// alert still fired, so firing subscribers hear it either way.
 	if m.config.ActivationState != ActivationActive {
-		log.Debug().
+		diagnostics.add("Alert notification suppressed - not activated", log.Debug().
 			Str("alertID", alert.ID).
-			Str("activationState", string(m.config.ActivationState)).
-			Msg("Alert notification suppressed - not activated")
-		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
+			Str("activationState", string(m.config.ActivationState)))
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonNotificationsInactive, "Notification suppressed: alert delivery is not turned on.",
-			map[string]string{"activationState": string(m.config.ActivationState)})
+			map[string]string{"activationState": string(m.config.ActivationState)}, diagnostics)
 		m.dispatchAlertFiring(alert, firingCallbacks, async)
 		return false
 	}
 
-	if suppressed, reason := m.shouldSuppressNotification(alert); suppressed {
-		replayAt := m.quietHoursReplayAt()
+	if suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, diagnostics); suppressed {
+		replayAt := m.quietHoursReplayAtWithDiagnostics(diagnostics)
 		markQuietHoursNotificationReplay(alert, reason, replayAt)
-		log.Debug().
+		diagnostics.add("Alert notification deferred during quiet hours", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
 			Str("quietHoursRule", reason).
-			Time("replayAt", replayAt).
-			Msg("Alert notification deferred during quiet hours")
+			Time("replayAt", replayAt))
 		deferredReason := AlertDeliveryReasonQuietHours
 		if reason != "" {
 			deferredReason += ":" + reason
 		}
-		m.recordAlertEvent(eventlog.TypeNotificationDeferred, alert, "",
+		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDeferred, alert, "",
 			deferredReason, "Notification deferred by quiet hours; the queue replays it when they end.",
-			map[string]string{"replayAt": replayAt.UTC().Format(time.RFC3339)})
+			map[string]string{"replayAt": replayAt.UTC().Format(time.RFC3339)}, diagnostics)
 	} else {
 		clearQuietHoursNotificationReplay(alert)
 	}
@@ -396,8 +391,8 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	notifiedAt := time.Now()
 	m.recordAlertNotifiedNoLock(alert, notifiedAt)
 	m.saveActiveAlertsAsync("alert-dispatch")
-	m.recordAlertEvent(eventlog.TypeNotificationDispatched, alert, "",
-		AlertDeliveryReasonReady, "Notification dispatched to the delivery pipeline.", nil)
+	m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDispatched, alert, "",
+		AlertDeliveryReasonReady, "Notification dispatched to the delivery pipeline.", nil, diagnostics)
 
 	alertCopy := cloneAlertForOutput(alert)
 	m.runAdmittedCallback(async, func() {
@@ -508,7 +503,7 @@ type quietHoursClock struct {
 	days     [7]bool
 }
 
-func (m *Manager) quietHoursClock() (quietHoursClock, bool) {
+func (m *Manager) quietHoursClock(diagnostics *notificationPolicyDiagnostics) (quietHoursClock, bool) {
 	quiet := m.config.Schedule.QuietHours
 	if !quiet.Enabled {
 		return quietHoursClock{}, false
@@ -518,7 +513,7 @@ func (m *Manager) quietHoursClock() (quietHoursClock, bool) {
 		var err error
 		loc, err = time.LoadLocation(quiet.Timezone)
 		if err != nil {
-			log.Warn().Err(err).Str("timezone", quiet.Timezone).Msg("failed to load timezone, using local time")
+			diagnostics.add("failed to load timezone, using local time", log.Warn().Err(err).Str("timezone", quiet.Timezone))
 			loc = time.Local
 		}
 		// Do not populate the cache here: public suppression helpers can call
@@ -526,12 +521,12 @@ func (m *Manager) quietHoursClock() (quietHoursClock, bool) {
 	}
 	start, err := time.Parse("15:04", quiet.Start)
 	if err != nil {
-		log.Warn().Err(err).Str("start", quiet.Start).Msg("failed to parse quiet hours start time")
+		diagnostics.add("failed to parse quiet hours start time", log.Warn().Err(err).Str("start", quiet.Start))
 		return quietHoursClock{}, false
 	}
 	end, err := time.Parse("15:04", quiet.End)
 	if err != nil {
-		log.Warn().Err(err).Str("end", quiet.End).Msg("failed to parse quiet hours end time")
+		diagnostics.add("failed to parse quiet hours end time", log.Warn().Err(err).Str("end", quiet.End))
 		return quietHoursClock{}, false
 	}
 	clock := quietHoursClock{location: loc, start: start.Hour()*60 + start.Minute(), end: end.Hour()*60 + end.Minute()}
@@ -556,7 +551,11 @@ func (clock quietHoursClock) contains(at time.Time) bool {
 // isInQuietHours checks the selected local calendar day and includes the whole
 // configured end minute, including both copies of it during a clock rollback.
 func (m *Manager) isInQuietHours() bool {
-	clock, valid := m.quietHoursClock()
+	return m.isInQuietHoursWithDiagnostics(nil)
+}
+
+func (m *Manager) isInQuietHoursWithDiagnostics(diagnostics *notificationPolicyDiagnostics) bool {
+	clock, valid := m.quietHoursClock(diagnostics)
 	return valid && clock.contains(m.policyNow())
 }
 
@@ -594,9 +593,13 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 }
 
 func (m *Manager) shouldSuppressNotification(alert *Alert) (bool, string) {
+	return m.shouldSuppressNotificationWithDiagnostics(alert, nil)
+}
+
+func (m *Manager) shouldSuppressNotificationWithDiagnostics(alert *Alert, diagnostics *notificationPolicyDiagnostics) (bool, string) {
 	// Only quiet-hours matches are replayable. Operator policy is checked by
 	// each caller before this helper, because it must drop rather than defer.
-	if !m.isInQuietHours() {
+	if !m.isInQuietHoursWithDiagnostics(diagnostics) {
 		return false, ""
 	}
 	return quietHoursSuppressionForAlert(alert, m.config.Schedule.QuietHours.Suppress)
@@ -631,12 +634,16 @@ func quietHoursSuppressionForAlert(alert *Alert, suppress QuietHoursSuppression)
 }
 
 func (m *Manager) quietHoursReplayAt() time.Time {
+	return m.quietHoursReplayAtWithDiagnostics(nil)
+}
+
+func (m *Manager) quietHoursReplayAtWithDiagnostics(diagnostics *notificationPolicyDiagnostics) time.Time {
 	now := m.policyNow()
-	clock, valid := m.quietHoursClock()
+	clock, valid := m.quietHoursClock(diagnostics)
 	if !valid {
 		return now.Add(time.Minute).UTC()
 	}
-	return clock.replayAt(now)
+	return clock.replayAtWithDiagnostics(now, diagnostics)
 }
 
 // QuietHoursNotificationPolicy returns an immutable snapshot of the current
@@ -645,10 +652,12 @@ func (m *Manager) quietHoursReplayAt() time.Time {
 // while cancellation is waiting for those locks. It does not mutate alert
 // lifecycle, acknowledgement, metadata or destination selection.
 func (m *Manager) QuietHoursNotificationPolicy() func(*Alert, time.Time) *time.Time {
+	var diagnostics notificationPolicyDiagnostics
 	m.mu.RLock()
-	clock, valid := m.quietHoursClock()
+	clock, valid := m.quietHoursClock(&diagnostics)
 	suppress := m.config.Schedule.QuietHours.Suppress
 	m.mu.RUnlock()
+	diagnostics.emit()
 	return func(alert *Alert, now time.Time) *time.Time {
 		if !valid || !clock.contains(now) {
 			return nil
@@ -662,6 +671,10 @@ func (m *Manager) QuietHoursNotificationPolicy() func(*Alert, time.Time) *time.T
 }
 
 func (clock quietHoursClock) replayAt(now time.Time) time.Time {
+	return clock.replayAtWithDiagnostics(now, nil)
+}
+
+func (clock quietHoursClock) replayAtWithDiagnostics(now time.Time, diagnostics *notificationPolicyDiagnostics) time.Time {
 	if !clock.contains(now) {
 		return now.Add(time.Minute).UTC()
 	}
@@ -694,7 +707,7 @@ func (clock quietHoursClock) replayAt(now time.Time) time.Time {
 		}
 		candidate = candidate.Add(time.Minute)
 	}
-	log.Warn().Msg("could not find quiet-hours window end within three days")
+	diagnostics.add("could not find quiet-hours window end within three days", log.Warn())
 	return now.Add(time.Minute).UTC()
 }
 
@@ -737,13 +750,36 @@ type notificationPolicyDiagnostic struct {
 	message string
 }
 
-func (m *Manager) finishNotificationPolicyRead(diagnostic *notificationPolicyDiagnostic) {
+// Capture scalar fields while dispatch owns alert state, but leave the hooks
+// and synchronous writer to the caller after unlock. No entries are retained
+// for disabled log levels.
+type notificationPolicyDiagnostics []notificationPolicyDiagnostic
+
+func (d *notificationPolicyDiagnostics) add(message string, event *zerolog.Event) {
+	if event == nil {
+		return
+	}
+	if d == nil {
+		event.Msg(message)
+		return
+	}
+	*d = append(*d, notificationPolicyDiagnostic{event: event, message: message})
+}
+
+func (d *notificationPolicyDiagnostics) emit() {
+	if d == nil {
+		return
+	}
+	for _, diagnostic := range *d {
+		diagnostic.event.Msg(diagnostic.message)
+	}
+}
+
+func (m *Manager) finishNotificationPolicyRead(diagnostics *notificationPolicyDiagnostics) {
 	// The fields describe the decision just made. Only publish after unlocking:
 	// a slow log writer must not hold up another alert's evaluation.
 	m.mu.RUnlock()
-	if diagnostic.event != nil {
-		diagnostic.event.Msg(diagnostic.message)
-	}
+	diagnostics.emit()
 }
 
 // ShouldSuppressNotification checks whether a notification must be dropped at
@@ -756,8 +792,8 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	}
 
 	m.mu.RLock()
-	var diagnostic notificationPolicyDiagnostic
-	defer m.finishNotificationPolicyRead(&diagnostic)
+	var diagnostics notificationPolicyDiagnostics
+	defer m.finishNotificationPolicyRead(&diagnostics)
 	if m.awaitsBackupRevalidationNoLock(alert) {
 		return true
 	}
@@ -772,11 +808,10 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
-		diagnostic.message = "Notification suppressed by resource monitoring policy"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Notification suppressed by resource monitoring policy", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
-			Str("operatorPolicy", reason)
+			Str("operatorPolicy", reason))
 		return true
 	}
 	if isMonitorOnlyAlert(alert) {
@@ -784,17 +819,16 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 		return true
 	}
 
-	suppressed, reason := m.shouldSuppressNotification(alert)
+	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics)
 	if suppressed {
-		replayAt := m.quietHoursReplayAt()
+		replayAt := m.quietHoursReplayAtWithDiagnostics(&diagnostics)
 		markQuietHoursNotificationReplay(alert, reason, replayAt)
-		diagnostic.message = "Notification deferred during quiet hours"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Notification deferred during quiet hours", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
 			Str("quietHoursRule", reason).
-			Time("replayAt", replayAt)
+			Time("replayAt", replayAt))
 		return false
 	}
 	clearQuietHoursNotificationReplay(alert)
@@ -812,29 +846,26 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	}
 
 	m.mu.RLock()
-	var diagnostic notificationPolicyDiagnostic
-	defer m.finishNotificationPolicyRead(&diagnostic)
+	var diagnostics notificationPolicyDiagnostics
+	defer m.finishNotificationPolicyRead(&diagnostics)
 
 	if alert.Acknowledged {
-		diagnostic.message = "Recovery notification suppressed for acknowledged alert"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Recovery notification suppressed for acknowledged alert", log.Debug().
 			Str("alertID", alert.ID).
-			Str("type", alert.Type)
+			Str("type", alert.Type))
 		return true
 	}
 	if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
 		clearQuietHoursNotificationReplay(alert)
-		diagnostic.message = "Recovery notification suppressed for snoozed alert"
-		diagnostic.event = log.Debug().Str("alertID", alert.ID)
+		diagnostics.add("Recovery notification suppressed for snoozed alert", log.Debug().Str("alertID", alert.ID))
 		return true
 	}
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
-		diagnostic.message = "Recovery notification suppressed by resource monitoring policy"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Recovery notification suppressed by resource monitoring policy", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
-			Str("operatorPolicy", reason)
+			Str("operatorPolicy", reason))
 		return true
 	}
 	if isMonitorOnlyAlert(alert) {
@@ -844,30 +875,27 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 
 	quietHoursReplay := hasQuietHoursNotificationReplay(alert)
 	if alert.LastNotified == nil && !quietHoursReplay {
-		diagnostic.message = "Recovery notification suppressed because firing notification was never sent"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Recovery notification suppressed because firing notification was never sent", log.Debug().
 			Str("alertID", alert.ID).
-			Str("type", alert.Type)
+			Str("type", alert.Type))
 		return true
 	}
 
-	suppressed, reason := m.shouldSuppressNotification(alert)
+	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics)
 	if suppressed {
 		if quietHoursReplay {
-			diagnostic.message = "Recovery notification allowed into quiet-hours replay queue"
-			diagnostic.event = log.Debug().
+			diagnostics.add("Recovery notification allowed into quiet-hours replay queue", log.Debug().
 				Str("alertID", alert.ID).
 				Str("type", alert.Type).
 				Str("level", string(alert.Level)).
-				Str("quietHoursRule", reason)
+				Str("quietHoursRule", reason))
 			return false
 		}
-		diagnostic.message = "Recovery notification suppressed during quiet hours"
-		diagnostic.event = log.Debug().
+		diagnostics.add("Recovery notification suppressed during quiet hours", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
-			Str("quietHoursRule", reason)
+			Str("quietHoursRule", reason))
 	}
 	return suppressed
 }
@@ -913,15 +941,19 @@ func (m *Manager) DiagnoseAlertDelivery(alertIdentifier string) (AlertDeliveryDi
 		return diagnosis, false
 	}
 
+	var diagnostics notificationPolicyDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
 
 	alert, exists := m.getActiveAlertNoLock(diagnosis.AlertIdentifier)
 	if !exists || alert == nil {
 		return diagnosis, false
 	}
 
-	resolved := m.diagnoseActiveAlertLocked(alert)
+	resolved := m.diagnoseActiveAlertWithDiagnosticsLocked(alert, &diagnostics)
 	resolved.AlertIdentifier = diagnosis.AlertIdentifier
 	return resolved, true
 }
@@ -935,15 +967,19 @@ func (m *Manager) DiagnoseActiveAlertDeliveries() []AlertDeliveryDiagnosis {
 		return nil
 	}
 
+	var diagnostics notificationPolicyDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
 
 	diagnoses := make([]AlertDeliveryDiagnosis, 0, len(m.activeAlerts))
 	for _, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
 		}
-		diagnosis := m.diagnoseActiveAlertLocked(alert)
+		diagnosis := m.diagnoseActiveAlertWithDiagnosticsLocked(alert, &diagnostics)
 		diagnosis.AlertIdentifier = alert.ID
 		diagnoses = append(diagnoses, diagnosis)
 	}
@@ -956,6 +992,10 @@ func (m *Manager) DiagnoseActiveAlertDeliveries() []AlertDeliveryDiagnosis {
 // diagnoseActiveAlertLocked computes the delivery diagnosis for one active
 // alert. Caller MUST hold m.mu.
 func (m *Manager) diagnoseActiveAlertLocked(alert *Alert) AlertDeliveryDiagnosis {
+	return m.diagnoseActiveAlertWithDiagnosticsLocked(alert, nil)
+}
+
+func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnostics *notificationPolicyDiagnostics) AlertDeliveryDiagnosis {
 	var diagnosis AlertDeliveryDiagnosis
 	now := m.policyNow()
 	trackingKey := canonicalTrackingKeyForAlert(alert)
@@ -1026,11 +1066,11 @@ func (m *Manager) diagnoseActiveAlertLocked(alert *Alert) AlertDeliveryDiagnosis
 			diagnosis.NextEligibleAt = next
 		}
 	case func() bool {
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, diagnostics)
 		if !suppressed {
 			return false
 		}
-		replayAt := m.quietHoursReplayAt()
+		replayAt := m.quietHoursReplayAtWithDiagnostics(diagnostics)
 		diagnosis.QuietHoursReplayAt = &replayAt
 		if reason != "" {
 			diagnosis.Reason = AlertDeliveryReasonQuietHours + ":" + reason
@@ -1121,7 +1161,7 @@ func (m *Manager) nextCooldownEligibleAtLocked(alert *Alert) *time.Time {
 	return &next
 }
 
-func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert, reason string) bool {
+func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert, reason string, diagnostics *notificationPolicyDiagnostics) bool {
 	if trackingKey == "" && alert != nil {
 		trackingKey = canonicalTrackingKeyForAlert(alert)
 	}
@@ -1132,12 +1172,11 @@ func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert,
 		return true
 	}
 
-	log.Debug().
+	diagnostics.add("Alert notification suppressed due to rate limit", log.Debug().
 		Str("alertID", alertIDForLog(alert)).
 		Str("trackingKey", trackingKey).
 		Str("reason", reason).
-		Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-		Msg("Alert notification suppressed due to rate limit")
+		Int("maxPerHour", m.config.Schedule.MaxAlertsHour))
 	return false
 }
 

@@ -1,4 +1,4 @@
-export interface ParsedStorageSearchQuery {
+interface ParsedStorageSearchQuery {
   freeTerms: string[];
   nodeTerms: string[];
 }

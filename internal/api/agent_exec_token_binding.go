@@ -44,11 +44,6 @@ func restoreAgentExecMetadata(metadata map[string]string, snapshot map[string]ag
 	}
 }
 
-func (r *Router) validateAgentExecToken(token string, agentID string, hostname string) bool {
-	_, ok := r.admitAgentExecToken(token, agentID, hostname)
-	return ok
-}
-
 // agentExecHostnamesMatch compares a bound hostname against the hostname an
 // agent reports. Short-name vs fully-qualified variants of the same host must
 // compare equal here the same way they do everywhere else in the system
@@ -234,12 +229,30 @@ func (r *Router) admitAgentExecTokenAlreadyLocked(token string, requestedID stri
 	// command-agent identity.
 	if (decision.admit || decision.firstBind || decision.legacyMigrate || decision.backfillID) &&
 		r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID) {
-		log.Warn().
+		// Name the other tokens bound to this identity. After a reinstall the
+		// superseded install token keeps its binding, so the agent is refused
+		// with advice to reinstall, which mints yet another token; revoking
+		// the token named here is what clears the conflict (#1891). IDs and
+		// names only, never credential material.
+		holders := r.agentExecDurableIdentityHolders(organizationID, record, requestedID)
+		holderIDs := make([]string, 0, len(holders))
+		holderNames := make([]string, 0, len(holders))
+		for _, holder := range holders {
+			holderIDs = append(holderIDs, holder.ID)
+			holderNames = append(holderNames, holder.Name)
+		}
+		event := log.Warn().
 			Str("token_id", tokenID).
 			Str("organization_id", organizationID).
 			Str("requested_id", requestedID).
-			Str("requested_hostname", requestedHost).
-			Msg("Agent exec token refused: the registering agent identity belongs to another token or ambiguous token ID")
+			Str("requested_hostname", requestedHost)
+		if len(holders) > 0 {
+			event.Strs("bound_by_token_ids", holderIDs).
+				Strs("bound_by_token_names", holderNames).
+				Msg("Agent exec token refused: another unexpired agent token is still bound to this agent identity; if this host was reinstalled, revoke the superseded token (Settings > Security > API Access) instead of reinstalling again")
+		} else {
+			event.Msg("Agent exec token refused: the registering agent identity belongs to another token or ambiguous token ID")
+		}
 		return agentexec.AgentAdmission{}, false
 	}
 
@@ -505,6 +518,15 @@ func (r *Router) agentExecIdentityHeldByAnotherToken(organizationID string, reco
 		}
 	}
 
+	return len(r.agentExecDurableIdentityHolders(organizationID, record, agentID)) > 0
+}
+
+// agentExecDurableIdentityHolders returns the other unexpired tokens of this
+// organization whose durable binding names agentID: the holders the ownership
+// check falls back to. A pending (unactivated) action-runner credential is not
+// one. The caller holds config.Mu.
+func (r *Router) agentExecDurableIdentityHolders(organizationID string, record *config.APITokenRecord, agentID string) []*config.APITokenRecord {
+	var holders []*config.APITokenRecord
 	for index := range r.config.APITokens {
 		other := &r.config.APITokens[index]
 		if other == record || other.IsExpired() ||
@@ -523,10 +545,10 @@ func (r *Router) agentExecIdentityHeldByAnotherToken(organizationID string, reco
 			otherOrganizationID = strings.TrimSpace(orgs[0])
 		}
 		if otherOrganizationID == organizationID {
-			return true
+			holders = append(holders, other)
 		}
 	}
-	return false
+	return holders
 }
 
 // recordReportedAgentIdentity is the reporting-side identity binding. After an
@@ -842,14 +864,123 @@ func canBindAgentInstallExecToken(record *config.APITokenRecord, agentID string,
 	return agentbinding.CanBindInstallToken(record, agentID, hostname)
 }
 
-// canBindAutoRegisteredAgentInstallExecToken reports whether an install token
-// whose bound_hostname was populated by the Proxmox auto-register bootstrap may
-// take the clean first-use exec bind. The registration path writes
-// bound_hostname without bound_agent_id or a binding version, so the record
-// looks identical to a pre-v6.1.1 deploy token; without this the first command
-// enrollment of a freshly installed Proxmox host is admitted by the
-// legacy-migration branch, which exists to repair old records and is not the
-// contract this flow should depend on. Hostname equivalence is still required.
-func canBindAutoRegisteredAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
-	return agentbinding.CanBindAutoRegisteredInstallToken(record, agentID, hostname)
+// admitProxmoxProxyToken authenticates a strictly read-only Proxmox/PBS API
+// proxy WebSocket session on /api/agent/proxmox-proxy/ws. Unlike /api/agent/ws,
+// monitoring-collector tokens carrying agent:report (without agent:exec) are
+// permitted because this channel can only serve read-only GET /api2/json/...
+// queries and is never eligible for command execution or mutations.
+func (r *Router) admitProxmoxProxyToken(token string, agentID string, hostname string) (agentexec.AgentAdmission, bool) {
+	if r == nil || r.config == nil {
+		return agentexec.AgentAdmission{}, false
+	}
+	requestedID := strings.TrimSpace(agentID)
+	requestedHost := strings.TrimSpace(hostname)
+	if requestedID == "" {
+		return agentexec.AgentAdmission{}, false
+	}
+
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	if r.persistence != nil {
+		_ = r.persistence.WithAPITokenWriteLock(func() error {
+			return r.persistence.SyncPendingRootImportTokensAlreadyLocked(r.config)
+		})
+	}
+
+	record, ok := r.config.ValidateAPIToken(token)
+	if !ok || record == nil || record.IsExpired() {
+		return agentexec.AgentAdmission{}, false
+	}
+	if !record.HasScope(config.ScopeAgentReport) {
+		log.Warn().Str("token_id", record.ID).Msg("Proxmox proxy token missing required scope: agent:report")
+		return agentexec.AgentAdmission{}, false
+	}
+	orgs := record.GetBoundOrgs()
+	if len(orgs) > 1 {
+		log.Warn().Str("token_id", record.ID).Msg("Proxmox proxy token rejected: multi-organization token cannot bind a single proxy session")
+		return agentexec.AgentAdmission{}, false
+	}
+	organizationID := "default"
+	if len(orgs) == 1 && strings.TrimSpace(orgs[0]) != "" {
+		organizationID = strings.TrimSpace(orgs[0])
+	}
+
+	// Enforce existing token bindings so a token bound to host A can never
+	// impersonate host B on the read-only proxy channel.
+	boundID := strings.TrimSpace(record.Metadata["bound_agent_id"])
+	if boundID != "" && boundID != requestedID {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("bound_agent_id", boundID).
+			Str("requested_agent_id", requestedID).
+			Msg("Proxmox proxy token rejected: bound_agent_id mismatch")
+		return agentexec.AgentAdmission{}, false
+	}
+	boundHost := strings.TrimSpace(record.Metadata["bound_hostname"])
+	if boundHost != "" && requestedHost != "" && !agentExecHostnamesMatch(boundHost, requestedHost) {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("bound_hostname", boundHost).
+			Str("requested_hostname", requestedHost).
+			Msg("Proxmox proxy token rejected: bound_hostname mismatch")
+		return agentexec.AgentAdmission{}, false
+	}
+	if r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID) {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("organization_id", organizationID).
+			Str("requested_agent_id", requestedID).
+			Msg("Proxmox proxy token rejected: agent identity held by another token")
+		return agentexec.AgentAdmission{}, false
+	}
+
+	return agentexec.AgentAdmission{
+		OrganizationID: organizationID,
+		TokenID:        record.ID,
+		TokenHash:      record.Hash,
+		AgentID:        requestedID,
+		Hostname:       requestedHost,
+		RuntimeRole:    strings.TrimSpace(record.Metadata[agenttokens.RuntimeRoleMetadataKey]),
+	}, true
+}
+
+func (r *Router) validateProxmoxProxySession(admission agentexec.AgentAdmission) bool {
+	if r == nil || r.config == nil {
+		return false
+	}
+	tokenID := strings.TrimSpace(admission.TokenID)
+	tokenHash := strings.TrimSpace(admission.TokenHash)
+	requestedID := strings.TrimSpace(admission.AgentID)
+	if tokenID == "" || tokenHash == "" || requestedID == "" {
+		return false
+	}
+
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+
+	for i := range r.config.APITokens {
+		record := &r.config.APITokens[i]
+		if record.ID != tokenID || record.Hash != tokenHash {
+			continue
+		}
+		if record.IsExpired() || !record.HasScope(config.ScopeAgentReport) {
+			return false
+		}
+		orgs := record.GetBoundOrgs()
+		if len(orgs) > 1 {
+			return false
+		}
+		organizationID := "default"
+		if len(orgs) == 1 && strings.TrimSpace(orgs[0]) != "" {
+			organizationID = strings.TrimSpace(orgs[0])
+		}
+		if organizationID != strings.TrimSpace(admission.OrganizationID) {
+			return false
+		}
+		if boundID := strings.TrimSpace(record.Metadata["bound_agent_id"]); boundID != "" && boundID != requestedID {
+			return false
+		}
+		return true
+	}
+	return false
 }

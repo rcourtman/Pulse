@@ -137,17 +137,14 @@ func (l *License) IsLifetime() bool {
 	return l.Claims.ExpiresAt == 0 || l.Claims.Tier == TierLifetime
 }
 
-// DaysRemaining returns the number of days until expiration.
+// DaysRemaining returns the number of days until expiration, counting a
+// partial day as a day: a license with any time left never reports 0.
 // Returns -1 for lifetime licenses.
 func (l *License) DaysRemaining() int {
 	if l.IsLifetime() {
 		return -1
 	}
-	remaining := time.Until(time.Unix(l.Claims.ExpiresAt, 0))
-	if remaining < 0 {
-		return 0
-	}
-	return int(remaining.Hours() / 24)
+	return remainingDaysCeil(l.Claims.ExpiresAt, time.Now().Unix())
 }
 
 // ExpiresAt returns the expiration time, or nil for lifetime.
@@ -170,11 +167,9 @@ func (l *License) LicensePeriodDaysRemaining() int {
 	if expiresAt == 0 {
 		expiresAt = l.Claims.ExpiresAt
 	}
-	remaining := time.Until(time.Unix(expiresAt, 0))
-	if remaining < 0 {
-		return 0
-	}
-	return int(remaining.Hours() / 24)
+	// A partial day counts as a day, as it does for a trial. Rounding down
+	// showed "0 days remaining" for a license that was valid until tomorrow.
+	return remainingDaysCeil(expiresAt, time.Now().Unix())
 }
 
 // LicensePeriodExpiresAt returns the user-facing license period end. Short
@@ -220,18 +215,22 @@ const (
 
 // LicenseStatus is the JSON response for license status API.
 type LicenseStatus struct {
-	Valid           bool                          `json:"valid"`
-	Tier            Tier                          `json:"tier"`
-	PlanVersion     string                        `json:"plan_version,omitempty"`
-	Email           string                        `json:"email,omitempty"`
-	ExpiresAt       *string                       `json:"expires_at,omitempty"`
-	IsLifetime      bool                          `json:"is_lifetime"`
-	DaysRemaining   int                           `json:"days_remaining"`
-	Features        []string                      `json:"features"`
-	MaxGuests       int                           `json:"max_guests,omitempty"`
-	MaxUsers        int                           `json:"max_users,omitempty"`
-	InGracePeriod   bool                          `json:"in_grace_period,omitempty"`
-	GracePeriodEnd  *string                       `json:"grace_period_end,omitempty"`
+	Valid          bool     `json:"valid"`
+	Tier           Tier     `json:"tier"`
+	PlanVersion    string   `json:"plan_version,omitempty"`
+	Email          string   `json:"email,omitempty"`
+	ExpiresAt      *string  `json:"expires_at,omitempty"`
+	IsLifetime     bool     `json:"is_lifetime"`
+	DaysRemaining  int      `json:"days_remaining"`
+	Features       []string `json:"features"`
+	MaxGuests      int      `json:"max_guests,omitempty"`
+	MaxUsers       int      `json:"max_users,omitempty"`
+	InGracePeriod  bool     `json:"in_grace_period,omitempty"`
+	GracePeriodEnd *string  `json:"grace_period_end,omitempty"`
+	// PaymentFailed is true when the grace period was declared by the licence
+	// server because a subscription payment failed, as opposed to the local
+	// grace that follows an expired key or grant.
+	PaymentFailed   bool                          `json:"payment_failed,omitempty"`
 	Synchronization *LicenseSynchronizationStatus `json:"synchronization,omitempty"`
 }
 

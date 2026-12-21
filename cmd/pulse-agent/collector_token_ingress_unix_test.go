@@ -38,7 +38,7 @@ func TestCollectorTokenReaderInstallerIngress(t *testing.T) {
 	}
 	var functions strings.Builder
 	for _, name := range []string{"portable_path_uid", "portable_path_mode", "trusted_lifecycle_regular_file",
-		"trusted_private_lifecycle_regular_file", "read_collector_token_file_safely"} {
+		"trusted_private_lifecycle_regular_file", "run_collector_lifecycle_read", "read_collector_token_file_safely"} {
 		function := regexp.MustCompile(`(?ms)^` + name + `\(\) \{\n.*?^\}`).Find(source)
 		if len(function) == 0 {
 			t.Fatalf("missing production function %s", name)

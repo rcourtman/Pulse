@@ -238,17 +238,21 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 				}
 			}
 		}
-
-		// Check thresholds for alerts
-		m.alertManager.CheckNode(modelNodes[i])
 	}
 
-	// Update state again with corrected disk metrics
+	// Update state with corrected disk metrics and publish missing nodes to the
+	// unified resource registry before evaluating node alerts so startup polls
+	// inherit persisted operator maintenance policy.
 	m.state.UpdateNodesForInstance(instanceName, modelNodes)
-
-	// Clean up alerts for nodes that no longer exist
-	// Get all nodes from the global state (includes all instances)
-	m.alertManager.CleanupAlertsForNodes(m.state.GetNodeNames())
+	if m.alertManager != nil {
+		m.ensurePVENodesPublishedForAlerts(modelNodes)
+		for i := range modelNodes {
+			m.alertManager.CheckNode(modelNodes[i])
+		}
+		// Clean up alerts for nodes that no longer exist
+		// Get all nodes from the global state (includes all instances)
+		m.alertManager.CleanupAlertsForNodes(m.state.GetNodeNames())
+	}
 
 	return modelNodes
 }

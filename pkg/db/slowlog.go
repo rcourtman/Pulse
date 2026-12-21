@@ -236,9 +236,26 @@ func (t *InstrumentedTx) QueryRow(query string, args ...any) *sql.Row {
 	return row
 }
 
+// QueryRowContext executes a query within the transaction that returns at most one row.
+func (t *InstrumentedTx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	start := time.Now()
+	row := t.Tx.QueryRowContext(ctx, query, args...)
+	observe(t.name, "tx_query_row", query, start)
+	return row
+}
+
 // Prepare creates an instrumented prepared statement within the transaction.
 func (t *InstrumentedTx) Prepare(query string) (*InstrumentedStmt, error) {
 	stmt, err := t.Tx.Prepare(query)
+	if err != nil {
+		return nil, err
+	}
+	return &InstrumentedStmt{Stmt: stmt, name: t.name, query: query}, nil
+}
+
+// PrepareContext creates an instrumented prepared statement within the transaction.
+func (t *InstrumentedTx) PrepareContext(ctx context.Context, query string) (*InstrumentedStmt, error) {
+	stmt, err := t.Tx.PrepareContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}

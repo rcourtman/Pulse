@@ -19,6 +19,7 @@ import (
 // not accept one they did not see: strings.TrimSpace also removes U+00A0 and
 // U+0085, which net/http leaves in a header value.
 func TestExplicitAPITokenFromRequestQueryTokenNeedsExactUpgrade(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		upgrade string
 		want    bool

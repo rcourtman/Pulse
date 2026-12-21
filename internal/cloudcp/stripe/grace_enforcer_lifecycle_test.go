@@ -166,6 +166,83 @@ func TestGraceEnforcerUsesGraceStartedAtInsteadOfUpdatedAt(t *testing.T) {
 	}
 }
 
+func TestGraceEnforcerRevokesAllMSPWorkspacesAfterExpiry(t *testing.T) {
+	reg := newTestRegistry(t)
+	tenantsDir := t.TempDir()
+	provisioner := newTestProvisioner(t, reg, tenantsDir, nil, true)
+
+	accountID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatalf("GenerateAccountID: %v", err)
+	}
+	if err := reg.CreateAccount(&registry.Account{
+		ID:          accountID,
+		Kind:        registry.AccountKindMSP,
+		DisplayName: "Expired Grace MSP",
+	}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	customerID := "cus_msp_grace_expired"
+	subscriptionID := "sub_msp_grace_expired"
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{
+		AccountID:            accountID,
+		StripeCustomerID:     customerID,
+		StripeSubscriptionID: subscriptionID,
+		PlanVersion:          "msp_solo",
+		SubscriptionState:    "past_due",
+		GraceStartedAt:       ptrInt64(time.Now().UTC().Add(-15 * 24 * time.Hour).Unix()),
+		UpdatedAt:            time.Now().UTC().Add(-15 * 24 * time.Hour).Unix(),
+	}); err != nil {
+		t.Fatalf("CreateStripeAccount: %v", err)
+	}
+
+	// First workspace has StripeCustomerID; second simulates /portal-created
+	// client workspace with empty StripeCustomerID.
+	for _, tc := range []struct {
+		id  string
+		cus string
+	}{
+		{"t-msp-grace-1", customerID},
+		{"t-msp-grace-2", ""},
+	} {
+		if err := os.MkdirAll(filepath.Join(tenantsDir, tc.id), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", tc.id, err)
+		}
+		if err := reg.Create(&registry.Tenant{
+			ID:               tc.id,
+			AccountID:        accountID,
+			DisplayName:      tc.id,
+			State:            registry.TenantStateActive,
+			StripeCustomerID: tc.cus,
+			PlanVersion:      "msp_solo",
+		}); err != nil {
+			t.Fatalf("create %s: %v", tc.id, err)
+		}
+	}
+
+	enforcer := NewGraceEnforcer(reg, provisioner)
+	enforcer.enforce(context.Background())
+
+	for _, id := range []string{"t-msp-grace-1", "t-msp-grace-2"} {
+		tenant, err := reg.Get(id)
+		if err != nil || tenant == nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		if tenant.State != registry.TenantStateCanceled {
+			t.Fatalf("%s state = %q, want %q", id, tenant.State, registry.TenantStateCanceled)
+		}
+	}
+
+	sa, err := reg.GetStripeAccountByCustomerID(customerID)
+	if err != nil || sa == nil {
+		t.Fatalf("GetStripeAccountByCustomerID: %v (%v)", sa, err)
+	}
+	if sa.SubscriptionState != "canceled" {
+		t.Fatalf("sa.SubscriptionState = %q, want canceled", sa.SubscriptionState)
+	}
+}
+
 func ptrInt64(v int64) *int64 {
 	return &v
 }

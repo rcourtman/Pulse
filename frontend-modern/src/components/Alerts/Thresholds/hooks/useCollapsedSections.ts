@@ -77,7 +77,7 @@ const saveToStorage = (state: CollapsedSectionsState): void => {
   }
 };
 
-export interface UseCollapsedSectionsResult {
+interface UseCollapsedSectionsResult {
   /**
    * Check if a section is collapsed
    */

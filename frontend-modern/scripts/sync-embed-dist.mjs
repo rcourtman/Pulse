@@ -1,4 +1,16 @@
-import { cp, lstat, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import {
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -84,6 +96,30 @@ export async function validateBuildOutput(stagingDir) {
   if (integrityErrors.length) throw incomplete(integrityErrors.join('; '));
 }
 
+const PRECOMPRESS_EXTS = new Set(['.js', '.css', '.md', '.svg', '.json', '.txt', '.map']);
+const PRECOMPRESS_MIN_BYTES = 512;
+
+async function precompressEmbedDir(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const ent of entries) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      await precompressEmbedDir(full);
+      continue;
+    }
+    if (!ent.isFile()) continue;
+    const ext = path.extname(ent.name).toLowerCase();
+    if (!PRECOMPRESS_EXTS.has(ext)) continue;
+    const raw = await readFile(full);
+    if (raw.byteLength < PRECOMPRESS_MIN_BYTES) continue;
+    const gz = gzipSync(raw, { level: 9 });
+    if (gz.byteLength < raw.byteLength) {
+      await writeFile(`${full}.gz`, gz);
+      await unlink(full);
+    }
+  }
+}
+
 async function publishDirAtomically() {
   const targetParent = path.dirname(targetDir);
   const targetName = path.basename(targetDir);
@@ -101,6 +137,9 @@ async function publishDirAtomically() {
     // Validate the owned copy, not the mutable dist directory checked before
     // waiting for the lock. Do not move the usable target until it passes.
     await validateBuildOutput(stagingDir);
+    // Store pre-compressed .gz assets inside the Go embed tree so the binary
+    // drops ~5+ MB and serves static chunks/docs without per-request gzip CPU.
+    await precompressEmbedDir(stagingDir);
     try {
       await rename(targetDir, backupDir);
       replacedExistingTarget = true;
@@ -113,8 +152,7 @@ async function publishDirAtomically() {
     await rename(stagingDir, targetDir);
   } catch (error) {
     const failures = [error];
-    const message = (failure) =>
-      failure instanceof Error ? failure.message : String(failure);
+    const message = (failure) => (failure instanceof Error ? failure.message : String(failure));
     const details = [message(error)];
     // Restore usable output before fallible scratch cleanup. A cleanup error
     // must not strand the only good build under its backup name.
@@ -132,12 +170,13 @@ async function publishDirAtomically() {
       await rm(stagingDir, { force: true, recursive: true });
     } catch (cleanupError) {
       failures.push(cleanupError);
-      details.push(
-        `staging cleanup failed at ${stagingDir}: ${message(cleanupError)}`,
-      );
+      details.push(`staging cleanup failed at ${stagingDir}: ${message(cleanupError)}`);
     }
     if (failures.length > 1) {
-      throw new AggregateError(failures, `Frontend embed publication failed: ${details.join('; ')}`);
+      throw new AggregateError(
+        failures,
+        `Frontend embed publication failed: ${details.join('; ')}`,
+      );
     }
     throw error;
   }

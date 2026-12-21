@@ -10,7 +10,9 @@ import {
   ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TITLE,
+  formatAlertQuietHoursDays,
   getAlertConfigToggleStatusLabel,
+  getQuietHoursSameTimeWarning,
 } from '@/utils/alertConfigPresentation';
 import {
   getAlertQuietDayButtonClass,
@@ -51,12 +53,16 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
   };
   const timezoneOptions = () => getAlertScheduleTimezoneOptions(props.quietHours.timezone);
   const validationError = () => getQuietHoursValidationError(props.quietHours);
+  const sameTimeWarning = () =>
+    validationError() ? null : getQuietHoursSameTimeWarning(props.quietHours);
+  const selectedDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
   const startInvalid = () =>
     props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.start);
   const endInvalid = () => props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.end);
 
   return (
     <SettingsPanel
+      id="quiet-hours"
       titleId={fieldIds.title}
       title={ALERT_CONFIG_QUIET_HOURS_TITLE}
       description={ALERT_CONFIG_QUIET_HOURS_DESCRIPTION}
@@ -73,7 +79,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
           }
         />
       }
-      class="space-y-4"
+      class="space-y-4 scroll-mt-24"
       noPadding={!props.quietHours.enabled}
     >
       <Show when={props.quietHours.enabled}>
@@ -131,6 +137,17 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
             )}
           </Show>
 
+          <Show when={sameTimeWarning()}>
+            {(warning) => (
+              <p
+                role="status"
+                class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                {warning()}
+              </p>
+            )}
+          </Show>
+
           <div>
             <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}>
               Quiet days
@@ -151,10 +168,9 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 )}
               </For>
             </div>
-            <p class="mt-2 text-xs text-muted">
-              <Show when={props.weekdaysOnly}>Weekdays only</Show>
-              <Show when={props.weekendsOnly}>Weekends only</Show>
-            </p>
+            <Show when={selectedDaysSummary()}>
+              {(daysSummary) => <p class="mt-2 text-xs text-muted">Active days: {daysSummary()}</p>}
+            </Show>
           </div>
 
           <div class="space-y-3 border-t border-border pt-4">

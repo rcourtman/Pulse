@@ -1,6 +1,7 @@
 // Type-safe formatting utilities
 import type { Disk } from '@/types/api';
 import { parseBackupTimestampMs } from './backupTimestamp';
+import { getServerNow } from './relativeTimeClock';
 
 type DiskInput = {
   device?: string;
@@ -42,11 +43,11 @@ function shouldDisplayDisk(disk: DiskInput): boolean {
  *   - Values >= 100: 0 decimals (e.g., "256 GB")
  */
 export function formatBytes(bytes: number, decimals: number | 'auto' = 'auto'): string {
-  if (!bytes || bytes < 0) return '0 B';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.min(Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))), sizes.length - 1);
   const value = bytes / Math.pow(k, i);
 
   // Determine precision
@@ -144,7 +145,7 @@ export function formatUptime(seconds: number, condensed = false): string {
 }
 
 export function formatAbsoluteTime(timestamp: number | undefined): string {
-  if (!timestamp) return '';
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return '';
   const date = new Date(timestamp);
 
   const months = [
@@ -195,7 +196,14 @@ export function formatRelativeTime(
 ): string {
   if (!timestamp) return options?.emptyText ?? '';
 
-  const diffMs = (options?.now ?? Date.now()) - relativeTimeInputMs(timestamp);
+  const inputMs = relativeTimeInputMs(timestamp);
+  // Reject unparseable inputs, Unix epoch 0 ("1970-01-01T00:00:00Z"), and
+  // Go's unset time.Time zero value ("0001-01-01T00:00:00Z", negative ms).
+  if (!Number.isFinite(inputMs) || inputMs <= 0) {
+    return options?.emptyText ?? '';
+  }
+
+  const diffMs = (options?.now ?? getServerNow()) - inputMs;
   return formatTimeDiff(diffMs, options?.compact);
 }
 
@@ -211,7 +219,7 @@ export function formatRelativeTime(
  * @param options.compact - Use short format: "in 5m" instead of "in 5 mins"
  * @param options.emptyText - Text for falsy or unparseable input (default: '')
  * @param options.dueText - Text once the time has arrived or passed (default: 'now')
- * @param options.now - The time to count down from (default: Date.now()). A
+ * @param options.now - The time to count down from (default: server-anchored now). A
  *   countdown that must keep moving passes the shared relative-time clock.
  */
 export function formatTimeUntil(
@@ -220,7 +228,7 @@ export function formatTimeUntil(
 ): string {
   if (!timestamp) return options?.emptyText ?? '';
 
-  const remainingMs = relativeTimeInputMs(timestamp) - (options?.now ?? Date.now());
+  const remainingMs = relativeTimeInputMs(timestamp) - (options?.now ?? getServerNow());
   if (!Number.isFinite(remainingMs)) return options?.emptyText ?? '';
   if (remainingMs <= 0) return options?.dueText ?? 'now';
   if (remainingMs < 60_000) return 'in under a minute';
@@ -315,6 +323,10 @@ const DEFAULT_STALE_HOURS = 72;
 export interface BackupThresholds {
   freshHours?: number;
   staleHours?: number;
+  /** The guest's own backup override set Fresh Hours, not the global default. */
+  freshHoursFromOverride?: boolean;
+  /** The guest's own backup override set Stale Hours, not the global default. */
+  staleHoursFromOverride?: boolean;
 }
 
 /** The fresh and stale limits a backup is judged by, defaults filled in. */
@@ -338,7 +350,7 @@ export function resolveBackupThresholds(thresholds?: BackupThresholds): {
 export function getBackupInfo(
   lastBackup: string | number | null | undefined,
   thresholds?: BackupThresholds,
-  now: number | Date = Date.now(),
+  now: number | Date = getServerNow(),
 ): BackupInfo {
   // These sentinels mean the current inventory reports no completion time,
   // not that no backup exists or that this guest has never been backed up.
@@ -522,7 +534,7 @@ function sumLabelGlyphAdvances(text: string, advances: readonly number[]): numbe
   return width;
 }
 
-export interface EstimateTextWidthOptions {
+interface EstimateTextWidthOptions {
   /** Text that follows at normal weight, such as ` (265 GB/440 GB)`. */
   detail?: string;
   /** Label font size in px when it is not the bar label's 10px. */
@@ -589,6 +601,7 @@ export type NormalizedDisk = Disk & {
   used: number;
   free: number;
   usage: number;
+  filesystem?: string;
 };
 
 /**
@@ -613,6 +626,7 @@ export function normalizeDiskArray(disks?: DiskInput[]): NormalizedDisk[] | unde
       usage,
       mountpoint: d.mountpoint,
       type: d.filesystem ?? d.type,
+      ...(d.filesystem ? { filesystem: d.filesystem } : {}),
       device: d.device,
     };
   });

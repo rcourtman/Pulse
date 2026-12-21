@@ -32,7 +32,7 @@ func TestContract_HostedIdentityUsesStablePrincipals(t *testing.T) {
 		"agent_install_command_shared.go":            readIdentityContractFile(t, "agent_install_command_shared.go"),
 		"agenttokens/install.go":                     readIdentityContractFile(t, "agenttokens/install.go"),
 		"deploy_handlers.go":                         readIdentityContractFile(t, "deploy_handlers.go"),
-		"router.go":                                  readIdentityContractFile(t, "router.go"),
+		"router_diagnostics.go":                      readIdentityContractFile(t, "router_diagnostics.go"),
 		"security_setup_fix.go":                      readIdentityContractFile(t, "security_setup_fix.go"),
 		"public_signup_handlers.go":                  readIdentityContractFile(t, "public_signup_handlers.go"),
 		"../cloudcp/account/tenant_handlers_test.go": readIdentityContractFile(t, "../cloudcp/account/tenant_handlers_test.go"),
@@ -105,7 +105,7 @@ func TestContract_HostedIdentityUsesStablePrincipals(t *testing.T) {
 			"setAPITokenOwnerUserID(runtimeRecord, apiTokenOwnerUserID(*bootstrapToken))",
 			"apiTokenOwnerUserIDForRequest(h.config, r)",
 		},
-		"router.go": {
+		"router_diagnostics.go": {
 			"setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))",
 		},
 		"security_setup_fix.go": {

@@ -136,6 +136,7 @@ func (m *Monitor) syncUnifiedResourceAlertsToState(resources []unifiedresources.
 		}
 		scope.run(func() { m.alertManager.CheckUnifiedResourceWithCapacityTrend(input, capacityTrends[input.ID]) })
 	}
+	scope.run(func() { m.alertManager.SyncPackageUpdateAlerts(resources) })
 	scope.run(func() { m.alertManager.SyncUnifiedResourceIncidents(resources) })
 	m.syncAlertsToState()
 }
@@ -180,7 +181,9 @@ func (m *Monitor) migrateAlertIdentities(resources []unifiedresources.Resource) 
 
 // pruneStaleDockerAlerts removes docker alerts that reference hosts no longer present in state.
 func (m *Monitor) pruneStaleDockerAlerts() bool {
-	if m.alertManager == nil {
+	// Do not build an inventory view or scan Docker hosts just to decide
+	// that non-Docker alerts don't need orphan cleanup.
+	if !m.alertManager.HasDockerAlertCleanupCandidates() {
 		return false
 	}
 

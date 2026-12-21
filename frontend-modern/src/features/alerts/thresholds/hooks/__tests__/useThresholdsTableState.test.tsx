@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@solidjs/testing-library';
 
@@ -7,7 +8,10 @@ import { useThresholdsTableState } from '../useThresholdsTableState';
 let mockPathname = '/alerts/thresholds/systems';
 let mockHash = '';
 let mockSearch = '';
-const setCollapsedSpy = vi.fn();
+const [mockCollapsedSections, setMockCollapsedSections] = createSignal<Record<string, boolean>>({});
+const setCollapsedSpy = vi.fn((sectionId: string, collapsed: boolean) => {
+  setMockCollapsedSections((prev) => ({ ...prev, [sectionId]: collapsed }));
+});
 const navigateSpy = vi.fn();
 
 vi.mock('@solidjs/router', () => ({
@@ -23,7 +27,7 @@ vi.mock('@/components/Alerts/Thresholds/hooks/useCollapsedSections', () => ({
   useCollapsedSections: () => ({
     collapseAll: vi.fn(),
     expandAll: vi.fn(),
-    isCollapsed: () => false,
+    isCollapsed: (sectionId: string) => mockCollapsedSections()[sectionId] ?? false,
     setCollapsed: setCollapsedSpy,
     toggleSection: vi.fn(),
   }),
@@ -188,7 +192,8 @@ beforeEach(() => {
   mockPathname = '/alerts/thresholds/systems';
   mockHash = '';
   mockSearch = '';
-  setCollapsedSpy.mockReset();
+  setMockCollapsedSections({});
+  setCollapsedSpy.mockClear();
   navigateSpy.mockReset();
   localStorage.clear();
 });
@@ -304,5 +309,117 @@ describe('useThresholdsTableState', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/alerts/thresholds/docker?q=nginx', {
       replace: true,
     });
+  });
+
+  it('keeps PMG and Docker Containers sections reachable and expandable at 0 resources when a pre-existing invalid pair exists', () => {
+    mockPathname = '/alerts/thresholds/proxmox';
+    mockHash = '#pmg';
+    let capturedPmg: ReturnType<typeof useThresholdsTableState> | undefined;
+
+    const pmgProps = {
+      ...buildProps(),
+      pmgInstances: [],
+      pmgThresholds: () => ({
+        queueTotalWarning: 1500,
+        queueTotalCritical: 1000,
+      }),
+    } as ThresholdsTableProps;
+
+    const PmgHarness = () => {
+      capturedPmg = useThresholdsTableState(pmgProps);
+      return null;
+    };
+
+    render(() => <PmgHarness />);
+    expect(capturedPmg!.hasSection('pmg')).toBe(true);
+    expect(setCollapsedSpy).toHaveBeenCalledWith('pmg', false);
+
+    cleanup();
+    setCollapsedSpy.mockClear();
+
+    mockPathname = '/alerts/thresholds/docker';
+    mockHash = '#dockerContainers';
+    let capturedDocker: ReturnType<typeof useThresholdsTableState> | undefined;
+
+    const dockerProps = {
+      ...buildProps(),
+      dockerHosts: [],
+      containerRuntimes: [],
+      dockerDefaults: {
+        ...buildProps().dockerDefaults,
+        memoryWarnPct: 95,
+        memoryCriticalPct: 80,
+      },
+    } as ThresholdsTableProps;
+
+    const DockerHarness = () => {
+      capturedDocker = useThresholdsTableState(dockerProps);
+      return null;
+    };
+
+    render(() => <DockerHarness />);
+    expect(capturedDocker!.hasSection('dockerContainers')).toBe(true);
+    expect(setCollapsedSpy).toHaveBeenCalledWith('dockerContainers', false);
+
+    const section = { scrollIntoView: vi.fn() } as unknown as HTMLDivElement;
+    capturedDocker!.registerSection('dockerContainers')(section);
+    expect(section.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('waits until a collapsed #pmg section expands and skips stale detached elements before scrolling', () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const cancelRafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    try {
+      mockPathname = '/alerts/thresholds/proxmox';
+      mockHash = '#pmg';
+      setMockCollapsedSections({ pmg: true });
+
+      let captured: ReturnType<typeof useThresholdsTableState> | undefined;
+      const Harness = () => {
+        captured = useThresholdsTableState(buildProps());
+        return null;
+      };
+
+      render(() => <Harness />);
+
+      // Expanding a collapsed section must happen first; a stale detached node from
+      // an unmounted tab must not be scrolled or consume the hash scroll state.
+      expect(setCollapsedSpy).toHaveBeenCalledWith('pmg', false);
+      const detached = {
+        isConnected: false,
+        scrollIntoView: vi.fn(),
+      } as unknown as HTMLDivElement;
+      captured!.registerSection('pmg')(detached);
+      expect(detached.scrollIntoView).not.toHaveBeenCalled();
+      expect(rafQueue).toHaveLength(0);
+
+      // Once the newly mounted, connected section element registers, scroll runs
+      // after animation-frame layout settles following section expansion.
+      const connected = {
+        isConnected: true,
+        scrollIntoView: vi.fn(),
+      } as unknown as HTMLDivElement;
+      captured!.registerSection('pmg')(connected);
+      expect(connected.scrollIntoView).not.toHaveBeenCalled();
+      expect(rafQueue).toHaveLength(1);
+
+      // Flush outer and inner animation frames so expanded grid layout settles.
+      rafQueue.shift()!(16);
+      expect(connected.scrollIntoView).not.toHaveBeenCalled();
+      expect(rafQueue).toHaveLength(1);
+      rafQueue.shift()!(32);
+
+      expect(connected.scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(connected.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      expect(detached.scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
   });
 });

@@ -21,6 +21,8 @@ LIGHTWEIGHT = {"ref": f"refs/tags/{TAG}", "object": {"type": "commit", "sha": SH
 ANNOTATED = {"ref": f"refs/tags/{TAG}", "object": {"type": "tag", "sha": TAG_SHA}}
 PEELED = {"tag": TAG, "sha": TAG_SHA, "object": {"type": "commit", "sha": SHA}}
 CANONICAL_MAIN = "github.repository == 'rcourtman/Pulse' && github.ref == 'refs/heads/main'"
+ESTATE_JOBS = (("compare", "memory"), ("compare-agents", "memory-agents"),
+               ("compare-agent-modules", "memory-agent-modules"), ("compare-proxmox", "memory-proxmox"))
 
 
 class MemoryWatchSources(unittest.TestCase):
@@ -105,11 +107,130 @@ class MemoryWatchSources(unittest.TestCase):
                          "${{ always() && " + CANONICAL_MAIN + " && github.event_name == 'schedule' }}")
         self.assertEqual(reporter["permissions"], {"contents": "read", "issues": "write"})
 
+    def test_all_estate_uploads_keep_raw_worker_wait_evidence(self):
+        for job_name, resource in ESTATE_JOBS:
+            with self.subTest(job=job_name):
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertEqual(upload["if"], "${{ !cancelled() }}")
+                paths = upload["with"]["path"].splitlines()
+                self.assertIn(f"${{{{ runner.temp }}}}/{resource}/worker-waits.json", paths)
+                for side in ("baseline", "candidate"):
+                    self.assertIn(f"${{{{ runner.temp }}}}/{resource}/run-{side}-wait.json", paths)
+
+    def test_all_estates_retain_binary_compilers_even_without_a_measurement_summary(self):
+        for job_name, resource in ESTATE_JOBS:
+            with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "candidate").symlink_to(ROOT, target_is_directory=True)
+                fixture = root / "go"
+                fixture.write_text(
+                    '#!/bin/bash\nset -eu\n'
+                    '[[ "$GOTOOLCHAIN" == local && "$1" == version && $# == 2 && -f "$2" ]]\n'
+                    'case "$2" in\n'
+                    '  */pulse-baseline) printf "%s: go1.26.11\\n" "$2";;\n'
+                    '  */pulse-candidate) printf "%s: go1.26.12\\n" "$2";;\n'
+                    '  *) exit 80;;\n'
+                    'esac\n'
+                )
+                fixture.chmod(0o700)
+                publish, = [step for step in self.jobs[job_name]["steps"]
+                            if step["name"] == "Publish the comparison"]
+                self.assertEqual(publish["if"], "${{ !cancelled() }}")
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertIn(f"${{{{ runner.temp }}}}/{resource}/build-toolchains.md",
+                              upload["with"]["path"].splitlines())
+
+                work = root / resource
+                work.mkdir()
+                (work / "pulse-baseline").touch()
+                summary = root / "job-summary"
+                env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GOTOOLCHAIN": "auto",
+                       "RUNNER_TEMP": tmp, "GITHUB_STEP_SUMMARY": str(summary)}
+                for observed in ("unavailable", "go1.26.12"):
+                    if observed != "unavailable":
+                        (work / "pulse-candidate").touch()
+                    summary.write_text("")
+                    result = subprocess.run(["bash", "-e", "-c", publish["run"]], cwd=root,
+                                            env=env, text=True, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    artifact = (work / "build-toolchains.md").read_text()
+                    self.assertIn("- baseline: go1.26.11\n", artifact)
+                    self.assertIn(f"- candidate: {observed}\n", artifact)
+                    self.assertIn("did not finish", summary.read_text())
+                    self.assertTrue(summary.read_text().endswith(artifact))
+
+    def test_report_does_not_treat_non_binary_or_unexpected_output_as_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pulse-baseline").touch()
+            (root / "pulse-candidate").touch()
+            fixture = root / "go"
+            fixture.write_text(
+                '#!/bin/bash\n'
+                'case "$2" in\n'
+                '  */pulse-baseline) printf "%s: not a Go executable\\n" "$2";;\n'
+                '  */pulse-candidate) printf "%s: go1.26.12\\nnot-a-version\\n" "$2";;\n'
+                'esac\n'
+            )
+            fixture.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts/memory/report_build_toolchains.sh"), tmp],
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}"},
+                text=True, capture_output=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("- baseline: unavailable\n- candidate: unavailable\n", result.stdout)
+            self.assertNotIn("go1.26.12", result.stdout)
+
+    def test_parent_retains_waits_when_worker_and_summary_end_before_reporting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, candidate, output, tools = (root / name for name in ("baseline", "candidate", "out", "bin"))
+            for directory in (baseline, candidate, tools):
+                directory.mkdir()
+            for name, body in {
+                "git": f'''case "$*" in
+                    *" rev-parse --verify HEAD") case "$2" in
+                        */baseline) echo {SHA} ;; */candidate) echo {TAG_SHA} ;; *) exit 80 ;; esac ;;
+                    *" diff --quiet HEAD --") ;;
+                    *) exit 80 ;;
+                esac''',
+                "go": '''[[ "$1" == build && "$2" == -o ]] || exit 81
+                    printf '#!/bin/bash\nexec sleep 60\n' > "$3"
+                    chmod +x "$3"''',
+                "mkdir": '''[[ "$*" != */data-candidate ]] || exit 17
+                    exec /usr/bin/mkdir "$@"''',
+                "curl": "exit 1",
+                "python3": '''[[ "$1" == */summarize_release_memory.py ]] || exit 82
+                    [[ "$4" == 1 && "$5" == 0 && "$6" == 17 ]] || exit 83
+                    [[ -s "$2/worker-waits.json" ]] || exit 84
+                    exit 23''',
+            }.items():
+                shim = tools / name
+                shim.write_text("#!/bin/bash\n" + body + "\n")
+                shim.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts/memory/compare_release_memory.sh"),
+                 str(baseline), str(candidate), str(output), TAG, SHA, TAG_SHA],
+                env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
+                     "PULSE_FOOTPRINT_ESTATE": "mock", "PULSE_MEMORY_DURATION": "2", "PULSE_MEMORY_INTERVAL": "1"},
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+            self.assertFalse((output / "result.json").exists())
+            self.assertEqual((output / "run-candidate-wait.json").read_bytes(), b"")
+            self.assertEqual(json.loads((output / "worker-waits.json").read_text()), {
+                "baseline_worker_wait_status": 0,
+                "candidate_worker_wait_status": 17,
+                "sources": {"baseline": {"tag": TAG, "sha": SHA}, "candidate": {"sha": TAG_SHA}},
+            })
+
     def test_all_estates_use_the_same_pair_and_require_its_identity(self):
         stable_sha = "${{ needs.resolve-stable.outputs.sha }}"
         stable_tag = "${{ needs.resolve-stable.outputs.tag }}"
-        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
-                                   ("compare-proxmox", "memory-proxmox")):
+        for job_name, resource in ESTATE_JOBS:
             with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
                 job = self.jobs[job_name]
                 self.assertEqual(job["needs"], "resolve-stable")
@@ -157,7 +278,7 @@ class MemoryWatchSources(unittest.TestCase):
             step for step in self.jobs["compare"]["steps"]
             if step.get("name") == "Checkout verified stable baseline"
         ]
-        for job_name in ("compare-agents", "compare-proxmox"):
+        for job_name in ("compare-agents", "compare-agent-modules", "compare-proxmox"):
             other, = [
                 step for step in self.jobs[job_name]["steps"]
                 if step.get("name") == "Checkout verified stable baseline"
@@ -222,6 +343,26 @@ class MemoryWatchSources(unittest.TestCase):
                 result, calls = run_baseline_checkout(tag, expected_sha, precreate_baseline=precreate)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(calls, [])
+
+    def test_only_the_module_job_builds_stable_source_with_mains_modules(self):
+        for job_name, _ in ESTATE_JOBS:
+            with self.subTest(job=job_name):
+                step, = [step for step in self.jobs[job_name]["steps"] if step["name"].startswith("Measure both builds")]
+                build = step["env"].get("PULSE_MEMORY_CANDIDATE_BUILD")
+                if job_name != "compare-agent-modules":
+                    self.assertIsNone(build)
+                    continue
+                self.assertEqual(build, "modules")
+                agents, = [step for step in self.jobs["compare-agents"]["steps"]
+                           if step["name"].startswith("Measure both builds")]
+                # Same estate, duration and non-gating report as compare-agents.
+                self.assertEqual({key: value for key, value in step["env"].items()
+                                  if key != "PULSE_MEMORY_CANDIDATE_BUILD"}, agents["env"])
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertIn("${{ runner.temp }}/memory-agent-modules/candidate-build",
+                              upload["with"]["path"].splitlines())
+        self.assertNotIn("compare-agent-modules", self.jobs["report-scheduled-result"]["needs"])
 
     def test_resolution_failure_remains_a_scheduled_watch_failure(self):
         reporter = self.jobs["report-scheduled-result"]

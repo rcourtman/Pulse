@@ -206,6 +206,7 @@ func boolInt(b bool) int {
 }
 
 func TestClusterFirstUseSessionRefusalKeepsTrust(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []int32{401, 403, 200} {
 		t.Run(fmt.Sprint(failure), func(t *testing.T) {
 			f := newFirstUseSessionFixture(t, false, false)
@@ -232,6 +233,7 @@ func TestClusterFirstUseSessionRefusalKeepsTrust(t *testing.T) {
 }
 
 func TestClusterPasswordEstablishedPinsAreNotFirstUse(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"startup", "recovery", "selection"} {
 		for _, role := range []string{"primary", "member"} {
 			t.Run(phase+"/"+role, func(t *testing.T) {
@@ -272,6 +274,7 @@ func TestClusterPasswordEstablishedPinsAreNotFirstUse(t *testing.T) {
 }
 
 func TestClusterFirstUsePasswordCaptureCancellation(t *testing.T) {
+	t.Parallel()
 	f := newFirstUseSessionFixture(t, false, false)
 	f.gateAt.Store(2)
 	cfg := firstUseSessionConfig("https://primary.session.invalid", clusterTrustPin(clusterTrustCertificate(t)), false)
@@ -299,6 +302,7 @@ func TestClusterFirstUsePasswordCaptureCancellation(t *testing.T) {
 }
 
 func TestClusterFirstUseConcurrentSelectionSharesConstruction(t *testing.T) {
+	t.Parallel()
 	f := newFirstUseSessionFixture(t, false, false)
 	f.gateAt.Store(2)
 	cfg := firstUseSessionConfig("https://primary.session.invalid", clusterTrustPin(clusterTrustCertificate(t)), false)

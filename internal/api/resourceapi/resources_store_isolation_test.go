@@ -8,6 +8,8 @@ import (
 )
 
 func TestResourceHandlers_GetStore_DotAndUnderscoreOrgIDsRemainIsolated(t *testing.T) {
+	t.Parallel()
+
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
 
 	dotStore, err := h.getStore("org.a")

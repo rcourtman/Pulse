@@ -22,3 +22,12 @@ export const TERMS_DOC_URL = getShippedDocUrl('TERMS.md');
 export const API_TOKEN_SCOPES_DOC_URL = CONFIGURATION_DOC_URL;
 export const AGENT_SUBSTRATE_DOC_URL = getShippedDocUrl('AGENT_SUBSTRATE.md');
 export const MAP_DOC_URL = getShippedDocUrl('MAP.md');
+
+// Help for the in-app update extraction stall seen on memory-constrained LXCs
+// and small hosts (#5422). The update confirmation and progress windows both
+// link it.
+export const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;
+
+// Help for a container update refused because the host's command connection
+// is down while commands are enabled (#1891). The locked Update pill links it.
+export const DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL = `${getShippedDocUrl('DOCKER.md')}#command-agent-is-not-connected`;

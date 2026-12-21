@@ -14,6 +14,7 @@ import { isKioskMode, setKioskMode } from '@/utils/url';
 import type { PlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { clearRuntimeBranding, updateRuntimeBrandingFromResponse } from '@/stores/systemSettings';
+import * as featureReleases from '@/utils/featureReleases';
 
 HTMLElement.prototype.scrollIntoView = vi.fn();
 window.scrollTo = vi.fn();
@@ -604,6 +605,25 @@ describe('AppLayout navigation icons', () => {
     );
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
   });
+
+  it('hides the empty left header slot below sm so the brand lockup stays flush-left on mobile', () => {
+    const spy = vi.spyOn(featureReleases, 'isFeatureAvailable').mockReturnValue(false);
+    try {
+      setViewportWidth(390);
+      renderLayout();
+      const leftSlot = screen.getByTestId('header-left-slot');
+      expect(leftSlot).toHaveClass('hidden', 'sm:flex');
+      expect(leftSlot).not.toHaveClass('flex');
+    } finally {
+      spy.mockRestore();
+    }
+
+    cleanup();
+    renderLayout();
+    const populatedLeftSlot = screen.getByTestId('header-left-slot');
+    expect(populatedLeftSlot).toHaveClass('flex');
+    expect(populatedLeftSlot).not.toHaveClass('hidden');
+  });
 });
 
 describe('AppLayout Issue1650 kiosk scope containment', () => {
@@ -678,6 +698,27 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
 
     expect(isKioskMode()).toBe(false);
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy();
+  });
+
+  it('keeps a stalled-updates notice on screen in kiosk mode, outside the hiding header', () => {
+    setKioskMode(true);
+    const { container } = renderLayout(
+      [],
+      '/docker/overview',
+      DOCKER_ONLY_VISIBILITY,
+      KIOSK_TOKEN_SCOPES,
+      () => ({
+        kind: 'state-stalled',
+        label: 'Updates stalled',
+        detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+        tone: 'warning',
+      }),
+    );
+
+    const notice = screen.getByTestId('connection-status-notice');
+    expect(notice).toHaveTextContent('Live updates have stalled.');
+    expect(header(container).contains(notice)).toBe(false);
+    expect(container.querySelector('main')?.contains(notice)).toBe(false);
   });
 
   it('redirects a scope-limited session away from settings even when kiosk is off', async () => {

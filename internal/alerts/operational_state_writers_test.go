@@ -10,6 +10,7 @@ import (
 )
 
 func TestOperationalStateWritersPreserveFindingTruthAcrossSuppressionAndCollectionFailure(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	alertID := "docker-container-health:container/web"
 	now := time.Now().UTC()
@@ -133,6 +134,7 @@ func TestOperationalStateWritersPreserveFindingTruthAcrossSuppressionAndCollecti
 }
 
 func TestMarkOperationalResolvingRequiresFreshRecoveryEvidence(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	now := time.Now().UTC()
 	alert := &Alert{
@@ -186,6 +188,7 @@ func TestMarkOperationalResolvingRequiresFreshRecoveryEvidence(t *testing.T) {
 }
 
 func TestOperationalSuppressionSurvivesManagerRestart(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	manager := NewManagerWithDataDir(dataDir)
 	now := time.Now().UTC()
@@ -239,6 +242,7 @@ func TestOperationalSuppressionSurvivesManagerRestart(t *testing.T) {
 }
 
 func TestSuppressOperationalAlertBoundsReason(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	now := time.Now().UTC()
 	alert := &Alert{
@@ -280,6 +284,7 @@ func TestSuppressOperationalAlertBoundsReason(t *testing.T) {
 }
 
 func TestOperationalLifecycleRetriesDoNotDuplicateTransitionsAndRetainNewEvidence(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	now := time.Now().UTC()
 	alert := &Alert{

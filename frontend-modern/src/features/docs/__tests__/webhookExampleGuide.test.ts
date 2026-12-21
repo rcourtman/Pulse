@@ -2,14 +2,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const guide = readFileSync(path.join(root, 'docs/WEBHOOKS.md'), 'utf8');
 
 function render(): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(guide, 'WEBHOOKS');
+  const article = renderSharedGuideArticle('WEBHOOKS', guide);
   return article;
 }
 

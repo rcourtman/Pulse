@@ -103,6 +103,44 @@ inspection. When reporting a display disagreement, keep the panel, time,
 range, labels and relevant values with consistent private aliases; do not
 share raw responses, credentials or a full network export.
 
+### Stale readings and first-report deferral
+
+When a drawer History panel falls back to the latest snapshot instead of stored
+points, Pulse withholds live **current** fallback values whenever the owning
+source is stale or has not reported yet, showing any retained value as a
+qualified **last known** reading with the source's stale notice:
+
+- **vCenter hosts and datastores**: when vCenter has not updated a host or
+  datastore recently, host CPU, memory, network I/O and disk I/O (or datastore
+  capacity usage) are withheld from **current** fallback and shown as **last
+  known** with the vCenter stale notice.
+- **TrueNAS systems, pools, datasets and physical disks**: when TrueNAS polling
+  is stale, TrueNAS system metrics, pool or dataset capacity usage, and
+  physical-disk SMART temperature and disk I/O are withheld from **current**
+  fallback and shown as **last known** with the TrueNAS stale notice. On a
+  TrueNAS system that also has a live connected Pulse Agent and is not itself
+  marked stale, live agent host metrics continue to appear.
+- **Standalone machines and standalone agent VMs**: when a standalone machine or
+  standalone agent VM is stale, CPU, memory, disk, network I/O and disk I/O
+  (plus temperature and GPU metrics on standalone machines) are withheld from
+  **current** fallback and shown as **last known** with the agent stale notice.
+  Clock-only staleness alone does not withhold standalone machine metrics.
+- **Non-current physical-disk SMART temperatures**: when a disk's SMART
+  temperature is not current, Pulse withholds it from **current** fallback and
+  shows the retained temperature as **last known** with its retention notice.
+- **Agents awaiting their first report**: before a newly connected agent sends
+  its first report, Pulse withholds live fallback values so placeholder zeros do
+  not appear as **current**.
+- **Server-anchored staleness clocks**: drawer stale-reading checks and relative
+  ages across vCenter, TrueNAS, standalone machines, and unified resources
+  anchor to live Pulse server wall time (derived from same-origin non-cached
+  HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot
+  `lastUpdate`, with a 2.5 s engage / 1.5 s release deadband) rather than raw
+  workstation browser time. A skewed browser clock (such as a one-hour DST or
+  timezone mismatch) therefore does not falsely withhold live **current**
+  fallback readings or mark fresh sources stale. Published releases through
+  v6.10.0 do not yet include this server-clock anchoring.
+
 ### Zoom and custom time windows
 
 On desktop, click and drag horizontally across a drawer chart to highlight a
@@ -265,6 +303,17 @@ Pulse exposes the persistent metrics store via:
 
 These endpoints require authentication with the `monitoring:read` scope.
 
+### Store Health Stats (`/api/metrics-store/stats`)
+
+`GET /api/metrics-store/stats` reports live ingestion health from lock-free store counters alongside database size (`dbSize`) and tier row counts (`rawCount`, `minuteCount`, `hourlyCount`, `dailyCount`):
+
+- `countsAvailable`: whether the tier row-count query completed within its 5-second timeout on the dedicated read-only stats connection. When SQLite is busy and `countsAvailable` is `false`, live ingestion-health fields still return without blocking.
+- `totalWrites`, `bufferSize`, `writeQueueDepth`, `writeQueueCapacity`, and `droppedBatches`: current queue occupancy and cumulative write-batch counters since startup.
+- `writeStalled`, `writeStallDurationSeconds`, and `activeWritePhase`: whether metrics persistence is currently stalled, how long the stall has lasted, and the active write phase (`metrics_batch`, `availability_batch`, or `availability_delete`, or empty when idle).
+- `consecutiveWriteErrors`, `lastWriteError`, `lastFlush`, `lastRollup`, and `lastRetention`: current write-error streak and the last completed flush, rollup, and retention timestamps.
+
+In **Diagnostics**, the metrics store summary maps these counters to `healthy`, `stalled`, `degraded`, `buffering`, `empty`, or `unavailable`. Current write health stays separate from historical `droppedBatches`: a store that has recovered cleanly reports `healthy` with a note stating how many batches were dropped earlier since startup rather than remaining falsely degraded.
+
 ### History Query Parameters
 
 `GET /api/metrics-store/history` supports:
@@ -324,6 +373,20 @@ every historical interval is present.
 > `docker` are not current `resourceType` query values. Use the chart's current
 > type rather than a display label or internal storage name.
 
+## Persistence Health and Stall Detection
+
+Pulse bounds background SQLite writes and watches ingestion health independently of chart reads so a wedged storage volume or database failure cannot silently hide missing history:
+
+- **Bounded write transactions**: background `metrics_batch`, `availability_batch`, and `availability_delete` writes use a 45-second per-transaction context deadline (above SQLite's 30-second busy timeout) so ordinary lock contention still retries cleanly while a stalled statement or commit is interrupted rather than holding SQLite's WAL write lock indefinitely. During server shutdown, in-flight writes are bounded by the 5-second shutdown timeout (4 seconds when no explicit shutdown deadline is set) and maintenance queries cancel immediately.
+- **Primary-key ordered flush batches**: before inserting a coalesced `metrics_batch`, Pulse sorts the batch by the metrics table's primary key (`resource_type`, `resource_id`, `tier`, `timestamp`, `metric_type`) so each SQLite page is finished before moving on rather than spilling and rewriting dirty WAL pages mid-transaction under the 2000 KiB page cache. This reduces WAL write amplification on busy estates without raising SQLite's resident page cache.
+- **No-op alert checkpoint and fsync skipping**: periodic 1-minute active-alert checkpoints roll back read-only with zero SQLite WAL writes or revision churn when active alerts have not changed, and skip repeated alerts-directory `fsync` calls on unchanged recovery-mirror checkpoints while still retrying any failed post-rename sync. In JSON fallback mode, periodic 5-minute `alert-history.json` saves also skip full-file rewrites when the existing `0600` regular file already matches and no backup file remains, keeping idle disk writes low on SSDs and SD cards.
+- **Incremental auto-vacuum and space reclamation**: brand-new `metrics.db` files are pre-initialized with `auto_vacuum=INCREMENTAL` and `journal_mode=WAL` before the pool opens, avoiding a full startup `VACUUM` on first boot. Existing stores created under SQLite's legacy `NONE` mode still run a one-time background `VACUUM` migration on startup (bounded to 30 minutes) so their header switches to `INCREMENTAL`. After retention pruning frees pages, Pulse reclaims up to 50,000 freelist pages per maintenance cycle via `PRAGMA incremental_vacuum` followed by `PRAGMA wal_checkpoint(TRUNCATE)`, skipping both when `freelist_count` is `0`. Do not run manual `VACUUM` or `DROP INDEX` commands against an active `metrics.db`.
+- **3-minute stall detection**: if an active ingestion write or an unbroken streak of write errors persists for 3 minutes (`DefaultIngestionStallAfter`), Pulse marks metrics ingestion stalled. One-time startup maintenance suppresses stall reporting for at most 35 minutes so a hung migration cannot mask an indefinite stall.
+- **In-app `metrics-persistence` warning alert**: every 30 seconds, Pulse checks lock-free ingestion health independently of whether an external watchdog is configured. While stalled, it raises the `metrics-persistence` system alert (displayed as **Metrics Persistence** in **Alerts → Overview**, **History**, and **Delivery Log**, with a direct **Check metrics storage health** link to this section on its active **Alerts → Overview** card: **Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs.**, including dropped-batch and queue counts when batches have been dropped). The alert clears automatically once `writeStalled` is false and `consecutiveWriteErrors` returns to `0`.
+- **External watchdog `/fail`**: metrics-store ingestion stalls feed the external dead-man watchdog alongside poll-loop and agent-intake stalls, sending `/fail` until persistence recovers. See [Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert).
+- **Bounded stall watcher snapshot**: an independent 30-second stall watcher logs one bounded goroutine stack snapshot (up to 32 KiB) per stall episode to the Pulse logs so operators can inspect where persistence stopped without manual profiling.
+- **SQLite panic fail-fast**: production SQLite stores open through Pulse's shared fatal-panic driver boundary (`pkg/db.OpenSQLite`). If a panic escapes the SQLite driver, Pulse writes diagnostics to `stderr` and exits nonzero (with a 2-second safety guard if `stderr` is blocked) instead of unwinding into a self-deadlock on SQLite's WAL write lock while appearing alive.
+
 ## Troubleshooting
 
 - **Missing or stale history**: retain the affected panel, metric, range,
@@ -340,8 +403,10 @@ every historical interval is present.
   older pre-v6.9.0 server returns **HTTP 402**, that is an old range limit, not
   evidence that storage is empty. Try a shorter range without buying another
   licence or resetting data.
-- **Storage warning**: inspect a bounded existing startup/runtime error and
-  the deployment's persistent mount and service-account access privately.
+- **Storage warning or `metrics-persistence` alert**: inspect `GET /api/metrics-store/stats`
+  (`writeStalled`, `activeWritePhase`, `consecutiveWriteErrors`, `lastWriteError`,
+  and `droppedBatches`), a bounded existing startup/runtime error and the
+  deployment's persistent mount and service-account access privately.
   Follow the [safe troubleshooting guide](TROUBLESHOOTING.md#excessive-cpu-writes-or-database-growth)
   for high writes or space pressure. Do not delete history, edit a database,
   shorten retention, move data to tmpfs or re-enrol a host as a diagnostic fix.

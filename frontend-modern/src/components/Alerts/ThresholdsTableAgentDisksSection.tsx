@@ -25,11 +25,17 @@ export function ThresholdsTableAgentDisksSection(props: ThresholdsTableSectionPr
         onToggle={() => state.toggleSection('agentDisks')}
         icon={<HardDrive class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllAgents()}
-        emptyMessage={state.AGENT_DISKS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.AGENT_DISKS_FILTER_EMPTY_STATE
+            : state.AGENT_DISKS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('agentDisks')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.agentDisksGroupedByAgent()}
             groupHeaderMeta={state.agentGroupHeaderMeta()}
@@ -47,16 +53,7 @@ export function ThresholdsTableAgentDisksSection(props: ThresholdsTableSectionPr
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, [
-                'CPU %',
-                'Memory %',
-                'Disk R MB/s',
-                'Disk W MB/s',
-                'Net In MB/s',
-                'Net Out MB/s',
-              ])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, AGENT_DISK_THRESHOLD_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={{ disk: tableProps.agentDefaults.disk }}

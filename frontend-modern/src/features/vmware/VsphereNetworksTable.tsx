@@ -1,5 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { Button } from '@/components/shared/Button';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -36,6 +36,13 @@ import {
   getVmwareRowIndicator,
   type VmwareNetworkStatusFilter,
 } from './vmwarePageModel';
+import {
+  VsphereStaleBanner,
+  createLiveStaleValue,
+  createVsphereStaleTableState,
+  formatVsphereStaleLabel,
+  getVsphereRowStaleLabel,
+} from './vsphereStaleHelpers';
 
 const VSPHERE_NETWORK_STATUS_OPTIONS: PlatformTableFilterOption<VmwareNetworkStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -82,7 +89,9 @@ const vmSummary = (resource: Resource): { label: string; title: string } =>
   summarizePlatformTableValues(resource.vmware?.networkVmNames);
 
 const vmCount = (resource: Resource): number =>
-  resource.vmware?.networkVmNames?.length ?? resource.vmware?.networkVmIds?.length ?? 0;
+  // vCenter's VM references identify attachments. The collector deduplicates
+  // display names, so distinct VMs with the same name can share one label.
+  resource.vmware?.networkVmIds?.length || (resource.vmware?.networkVmNames?.length ?? 0);
 
 // Columns a user can sort by. Hosts and Connected VMs summarize several names
 // at once, so they carry no single scalar to order on.
@@ -136,9 +145,7 @@ export const VsphereNetworksTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereNetworkSortValue),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
-    tableState.filtered().some((network) => getVmwareStaleNotice(network) !== null),
-  );
+  const staleState = createVsphereStaleTableState(tableState.filtered, getVmwareStaleNotice);
 
   return (
     <Show
@@ -152,13 +159,22 @@ export const VsphereNetworksTable: Component<{
       }
     >
       <div class="space-y-3">
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="vsphere-networks-stale-banner">
-            <strong>Some vSphere network readings are stale.</strong> Affected host attachments, VM
-            counts, and health reflect the last successful vCenter poll. Newer changes may be
-            missing.
-          </InlineNotice>
-        </Show>
+        <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-networks-collection-banner"
+          detailTestId="vsphere-networks-collection-banner-detail"
+          title="Some vSphere network collections failed."
+          body="Affected host attachments, VM counts, and health reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
+          when={staleState.hasStale()}
+          summary={staleState.summary()}
+          testId="vsphere-networks-stale-banner"
+          detailTestId="vsphere-networks-stale-banner-detail"
+          title="Some vSphere network readings are stale."
+          body="Affected host attachments, VM counts, and health reflect the last successful vCenter poll. Newer changes may be missing."
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -174,6 +190,8 @@ export const VsphereNetworksTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="networks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -184,6 +202,11 @@ export const VsphereNetworksTable: Component<{
               icon={props.emptyIcon}
               title="No networks match current filters"
               description="Adjust the search or status filter to see more vSphere networks."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
@@ -259,7 +282,12 @@ export const VsphereNetworksTable: Component<{
                   {(network) => {
                     const hosts = createMemo(() => hostSummary(network));
                     const vms = createMemo(() => vmSummary(network));
-                    const issue = createMemo(() => getVmwareNetworkIssue(network));
+                    const issue = createLiveStaleValue(
+                      () => getVmwareNetworkIssue(network),
+                      (base) => Boolean(base?.staleLastReadingMs),
+                      (nowMs) => getVmwareNetworkIssue(network, nowMs),
+                      staleState.readNow,
+                    );
                     const indicator = () => getVmwareRowIndicator(network, issue());
                     const name = () => networkName(network);
                     const datacenter = () => asTrimmedString(network.vmware?.datacenterName) || '—';
@@ -300,8 +328,14 @@ export const VsphereNetworksTable: Component<{
                                   {name()}
                                 </span>
                                 <Show when={issue()?.stale}>
-                                  <span class="block text-[10px] font-medium text-amber-800 dark:text-amber-300">
-                                    Stale data
+                                  <span
+                                    class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                    title={issue()?.staleDetail}
+                                  >
+                                    {formatVsphereStaleLabel(
+                                      getVsphereRowStaleLabel(issue()?.staleCollectionFailed),
+                                      issue()?.staleAge,
+                                    )}
                                   </span>
                                 </Show>
                               </div>

@@ -317,11 +317,58 @@ func (h *UpdateHistory) loadCache() (err error) {
 		entries = entries[len(entries)-h.maxCache:]
 	}
 
+	interrupted := settleInterruptedEntries(entries)
 	h.cache = entries
 
 	log.Info().Int("count", len(h.cache)).Msg("Loaded update history cache")
+	if interrupted > 0 {
+		log.Warn().
+			Int("count", interrupted).
+			Msg("Update history recorded attempts that stopped before finishing; reporting them as failed")
+	}
 
 	return nil
+}
+
+// Interrupted attempts. ApplyUpdate and RollbackToBackup record a terminal
+// status before they return and before the post-update restart, and this
+// history is loaded once per Pulse process, before that process can start an
+// attempt of its own. An entry still in_progress at load time was therefore
+// left by an earlier process that stopped mid-attempt: an out-of-memory kill
+// during extraction, a forced container restart or a host reboot (#5422).
+// Reporting it as in progress would claim an updater is still running when
+// none is, beside the later attempt that actually finished.
+const (
+	interruptedEntryErrorCode       = "interrupted"
+	interruptedUpdateErrorMessage   = "Pulse stopped before this update finished, so no result was recorded. Check the version Pulse is running now and start the update again if it is still needed."
+	interruptedRollbackErrorMessage = "Pulse stopped before this rollback finished, so no result was recorded. Check the version Pulse is running now before trying the rollback again."
+)
+
+// settleInterruptedEntries reports in_progress entries loaded from a previous
+// process as failed with an interrupted reason, in place. The stored journal
+// line is left as written; it is rewritten from the cache only when a later
+// entry changes. Entries with any other status are untouched.
+func settleInterruptedEntries(entries []UpdateHistoryEntry) int {
+	settled := 0
+	for i := range entries {
+		entry := &entries[i]
+		if entry.Status != StatusInProgress {
+			continue
+		}
+		entry.Status = StatusFailed
+		if entry.Error == nil {
+			message := interruptedUpdateErrorMessage
+			if entry.Action == "rollback" {
+				message = interruptedRollbackErrorMessage
+			}
+			entry.Error = &UpdateError{
+				Message: message,
+				Code:    interruptedEntryErrorCode,
+			}
+		}
+		settled++
+	}
+	return settled
 }
 
 // appendToFile appends an entry to the JSONL file

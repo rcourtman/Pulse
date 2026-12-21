@@ -21,6 +21,7 @@ import (
 // collector may lend that archive to a current workload. Keep conflicting raw
 // evidence visible rather than guessing which independent field is correct.
 func TestPVEArchiveSubjectRequiresAgreement(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, path, format string }{
 		{"other-vm", "vzdump-qemu-102-2026_10_29.vma.zst", "vma.zst"},
 		{"other-lxc", "vzdump-lxc-102-2026_10_29.tar.zst", "tar.zst"},
@@ -57,6 +58,7 @@ func TestPVEArchiveSubjectRequiresAgreement(t *testing.T) {
 }
 
 func TestPVEArchiveSubjectCannotConfirmAnotherPBSGuest(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		t.Run(kind, func(t *testing.T) {
 			at := time.Now().UTC().Truncate(time.Second)

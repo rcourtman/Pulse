@@ -17,7 +17,7 @@ import { AlertHistoryFrequencyCard } from '../AlertHistoryFrequencyCard';
 import { AlertHistoryTableSection } from '../AlertHistoryTableSection';
 import { useAlertHistoryState } from '../useAlertHistoryState';
 
-export interface HistoryTabProps {
+interface HistoryTabProps {
   getResource: (resourceId: string) => Resource | undefined;
   allResources: () => Resource[];
 }

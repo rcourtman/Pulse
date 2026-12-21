@@ -1007,6 +1007,15 @@ retarget is weaker provenance than an immutable model revision; the
 publication calls out that limitation and should use pinned identifiers where
 the provider exposes them.
 
+For local inference routes, `patrol-qualify` records local model provenance
+(model fingerprint, quantization level, configured context window, inference
+engine, hardware class, and cold/warm latency measurements) from Pulse readiness
+snapshots with fallback inspection for Ollama and local OpenAI-compatible
+servers (`llama.cpp`, `vLLM`, `LM Studio`), avoiding external `models.dev`
+lookups when listing models from local OpenAI-compatible endpoints. Pass
+`-hardware-class`, `-cold-start-latency-ms`, and `-warm-latency-ms` to record
+hardware and measured timing metadata in the generated Markdown reports.
+
 ## Automation split
 
 - Pull requests: schema/catalog validation, unit tests, strict parsing,

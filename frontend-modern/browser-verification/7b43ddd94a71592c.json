@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "ef9278997792fe2c43235e80246cf135a5daed87",
+  "verified_at": "2026-12-05T07:19:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "1e51a3b6ae4935411a44a4cbde1a3ebfcfe22f3d6eebc94befeef83d968a4051",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "a9d4ff735093cfe9df9b945f05a8d1bcba989a03db99e2e91f38b2847ec63aa8",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "db5952375bc6aad8f92beb14ebc7576e12c481b3ff189334eb0ef7fa9639e068"
+  },
+  "routes": [
+    "/proxmox/ceph",
+    "/proxmox/replication",
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Ceph tab (/proxmox/ceph) with four stale clusters (ceph-eu 4h with online linked agent, ceph-us 2h error, ceph-ap 45m, ceph-dr Go zero-time + 22m reportedAge) beside fresh ceph-live: orders longest silence first, ignores linked agent lastSeen, caps at 3 ('Last Proxmox reading: ceph-eu 4 hours ago, ceph-us 2 hours ago, ceph-ap 45 mins ago and 1 more cluster.'), and +61m live clock fast-forward updates to '5 hours ago, 3 hours ago, 1 hour ago'",
+    "Replication tab (/proxmox/replication) with six jobs across five PVE nodes (two jobs sharing stale pve-eu-01 5h with online linked agent, pve-us-01 2h error, pve-ap-01 40m, pve-dr-01 Go zero-time + 25m reportedAge, fresh pve-live): deduplicates per node, orders longest silence first, caps at 3 ('Last Proxmox reading: pve-eu-01 5 hours ago, pve-us-01 2 hours ago, pve-ap-01 40 mins ago and 1 more node.'), and +61m live clock fast-forward updates to '6 hours ago, 3 hours ago, 1 hour ago'",
+    "Mail Gateway tab (/proxmox/mail) with four stale PMG instances (mail-gateway-eu 3h with online linked agent, mail-gateway-us 50m error, mail-gateway-ap 20m, mail-gateway-dr Go zero-time + 16m reportedAge) beside fresh mail-gateway-live: orders longest silence first, ignores linked agent lastSeen, caps at 3 ('Last Mail Gateway reading: mail-gateway-eu 3 hours ago, mail-gateway-us 50 mins ago, mail-gateway-ap 20 mins ago and 1 more gateway.'), and +61m live clock fast-forward updates to '4 hours ago, 1 hour ago, 1 hour ago'",
+    "paired unmodified base (ef92789977) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900 (24 captures visually inspected); detail lines inside role=status notices carry aria-live=off; 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /proxmox/ceph, /proxmox/replication, and /proxmox/mail on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verified banner text, aria-live=off, and 0px horizontal overflow, and fast-forwarded the fake clock by 61 minutes on each route to confirm live relative-time updates"
+  ]
+}

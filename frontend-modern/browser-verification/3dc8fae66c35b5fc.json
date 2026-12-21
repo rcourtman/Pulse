@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "321b76f16c6eb85fdb0bb0bb69ac63e3619da5bd",
+  "verified_at": "2026-12-04T22:42:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "0862d0fa190a5b21b564d04158f05afec67631241880456008dbd37d58ef5644",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "644383fbebf29bd083941686caebf200d4bae4cd8746d3358430de4b19cf94c6"
+  },
+  "routes": [
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "one stale system beside a fresh one: notice reads 'Last TrueNAS reading: nas01 2 hours ago.'; fresh nas02 not named",
+    "four stale systems of five: three named longest silence first (9 hours, 2 hours, 25 mins) and '1 more system'; the error system with no delivery time sorts last",
+    "only a stale disk alert stale, no stale system: notice reads 'Affected: 1 alert.'",
+    "light and dark theme for each state; base build captured for the same states shows the notice without the detail line",
+    "detail line is inside the role=status notice with aria-live=off; no horizontal overflow at 390px; no page errors"
+  ],
+  "interactions": [
+    "loaded the Overview tab for each fixture scenario at desktop and narrow widths in light and dark color schemes; read the notice text and detail attributes"
+  ]
+}

@@ -21,7 +21,13 @@ func (nq *NotificationQueue) enqueueResolvedGroup(notif *QueuedNotification, win
 		return nq.Enqueue(notif)
 	}
 	nq.mu.Lock()
-	defer nq.mu.Unlock()
+	var logEnqueued func()
+	defer func() {
+		nq.mu.Unlock()
+		if logEnqueued != nil {
+			logEnqueued()
+		}
+	}()
 	if err := nq.bindQueuedRecoveryEpochLocked(notif); err != nil {
 		return err
 	}
@@ -51,7 +57,9 @@ func (nq *NotificationQueue) enqueueResolvedGroup(notif *QueuedNotification, win
 			notif.NextRetryAt = &deadline
 		}
 		notif.Method = method
-		return nq.enqueueLocked(notif)
+		var enqueueErr error
+		logEnqueued, enqueueErr = nq.enqueueLocked(notif)
+		return enqueueErr
 	}
 	var batch []*alerts.Alert
 	if err := json.Unmarshal(raw, &batch); err != nil {

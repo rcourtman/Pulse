@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "2c96eb34a4258ac888c5cb6ac935d9db4ebc9367",
+  "verified_at": "2026-12-10T12:38:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "3c697ad0170bbe1f1b65e229b0ff0bbad06e7d168d79ff7fef333a5dde8c8e4a",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "20ac95ece476361fff8073b6ba70bee2e21b3123cd262dbbb2211d898f4b9b6a"
+  },
+  "routes": [
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Proxmox -> Mail Gateway (/proxmox/mail) with namesake gateways mx on mx.east.example (PMG source status unauthorized, no error text, last report 3h ago) and mx on mx.west.example (stale, 45m ago) plus healthy mx-live: baseline collapses both under one stale banner as 'Last Mail Gateway reading: mx 3 hours ago and mx 45 mins ago.'; candidate renders Some Mail Gateway collections failed. ('mx (mx.east.example) 3 hours ago.') above Some Mail Gateway readings are stale. ('mx (mx.west.example) 45 mins ago.') while preserving the Readings stale row badges, Degraded 2 / Healthy 1 status counts and retained mail, quarantine and queue figures.",
+    "Model directly inspected all 4 paired before/after PNG captures across desktop light (1440x900) and phone dark (390x844): 0px horizontal overflow, both amber banners wrap cleanly with readable contrast, and all three rows stay above the fold."
+  ],
+  "interactions": [
+    "Rendered the actual /proxmox/mail route in paired before (base 2c96eb34a4) and after (candidate content) disposable Vite trees consuming synthetic read-only REST (/api/resources) and WebSocket initialState snapshots, fixed clock 2026-12-10T12:00:00Z.",
+    "Exercised keyboard Enter (desktop) and touch tap via the mobile Filters drawer (phone) on Healthy, 1 (hides both banners) and All, 3 (restores both), then searched 'authentication failed' (candidate keeps only the collections-failed banner naming 'mx 3 hours ago.'; baseline matches no gateway) and cleared the search, with 0 console errors, 0 page errors, 0 API writes and 0 off-origin requests."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

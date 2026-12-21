@@ -1,6 +1,7 @@
 package api
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -19,8 +21,8 @@ func TestEmbeddedFrontendAssetsStayInSync(t *testing.T) {
 		t.Skip("frontend-modern/dist is not present")
 	}
 
-	rootFiles := hashFrontendFiles(t, rootDist)
-	embedFiles := hashFrontendFiles(t, embedDist)
+	rootFiles := hashFrontendFiles(t, rootDist, false)
+	embedFiles := hashFrontendFiles(t, embedDist, true)
 
 	if len(rootFiles) != len(embedFiles) {
 		t.Fatalf("frontend embed drift: root has %d files, embed has %d files", len(rootFiles), len(embedFiles))
@@ -61,7 +63,7 @@ func TestEmbeddedFrontendAssetsStayInSync(t *testing.T) {
 	}
 }
 
-func hashFrontendFiles(t *testing.T, root string) map[string]string {
+func hashFrontendFiles(t *testing.T, root string, allowGzip bool) map[string]string {
 	t.Helper()
 
 	files := make(map[string]string)
@@ -84,12 +86,24 @@ func hashFrontendFiles(t *testing.T, root string) map[string]string {
 		}
 		defer f.Close()
 
+		key := filepath.ToSlash(rel)
+		var reader io.Reader = f
+		if allowGzip && strings.HasSuffix(key, ".gz") {
+			gr, gzErr := gzip.NewReader(f)
+			if gzErr != nil {
+				return gzErr
+			}
+			defer gr.Close()
+			reader = gr
+			key = strings.TrimSuffix(key, ".gz")
+		}
+
 		h := sha256.New()
-		if _, err := io.Copy(h, f); err != nil {
+		if _, err := io.Copy(h, reader); err != nil {
 			return err
 		}
 
-		files[filepath.ToSlash(rel)] = hex.EncodeToString(h.Sum(nil))
+		files[key] = hex.EncodeToString(h.Sum(nil))
 		return nil
 	})
 	if err != nil {

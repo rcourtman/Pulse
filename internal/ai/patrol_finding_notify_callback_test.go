@@ -5,6 +5,7 @@ import "testing"
 // The finding notification callback must fire exactly once per finding
 // lifetime, on the genuinely-new path, and only for warning+ severities.
 func TestRecordFinding_FindingNotifyCallback(t *testing.T) {
+	t.Parallel()
 	newFinding := func(id string, severity FindingSeverity) *Finding {
 		return &Finding{
 			ID:           id,

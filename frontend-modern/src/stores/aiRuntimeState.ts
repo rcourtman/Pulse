@@ -39,7 +39,7 @@ export function syncAIRuntimeSettings(next: AISettings | null) {
   setAIRuntimeSettingsLoading(false);
 }
 
-export function syncAIRuntimeModels(next: ModelInfo[], error = '') {
+function syncAIRuntimeModels(next: ModelInfo[], error = '') {
   setAIRuntimeModels(next);
   setAIRuntimeModelsError(error);
   setAIRuntimeModelsLoaded(true);

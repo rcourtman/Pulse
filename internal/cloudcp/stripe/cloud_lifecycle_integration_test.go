@@ -560,16 +560,8 @@ func TestCloudLifecycle_PriceIDResolution(t *testing.T) {
 				Customer: "cus_price_" + tc.name,
 				Status:   "active",
 			}
-			sub.Items.Data = []struct {
-				Price struct {
-					ID       string            `json:"id"`
-					Metadata map[string]string `json:"metadata"`
-				} `json:"price"`
-			}{
-				{Price: struct {
-					ID       string            `json:"id"`
-					Metadata map[string]string `json:"metadata"`
-				}{ID: tc.priceID}},
+			sub.Items.Data = []SubscriptionItem{
+				{Price: SubscriptionPrice{ID: tc.priceID}},
 			}
 			if err := provisioner.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
 				t.Fatalf("HandleSubscriptionUpdated: %v", err)
@@ -638,16 +630,8 @@ func TestCloudLifecycle_SubscriptionUpdateCanonicalizesStoredFallbackPlan(t *tes
 		Customer: session.Customer,
 		Status:   "active",
 	}
-	sub.Items.Data = []struct {
-		Price struct {
-			ID       string            `json:"id"`
-			Metadata map[string]string `json:"metadata"`
-		} `json:"price"`
-	}{
-		{Price: struct {
-			ID       string            `json:"id"`
-			Metadata map[string]string `json:"metadata"`
-		}{ID: "price_1T5kflBrHBocJIGHUqPv1dzV"}},
+	sub.Items.Data = []SubscriptionItem{
+		{Price: SubscriptionPrice{ID: "price_1T5kflBrHBocJIGHUqPv1dzV"}},
 	}
 	if err := provisioner.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
 		t.Fatalf("HandleSubscriptionUpdated: %v", err)
@@ -874,5 +858,45 @@ func TestPausedSubscriptionCannotBeManuallyResumed(t *testing.T) {
 				t.Fatalf("same-state withdrawal was resumed: %v", err)
 			}
 		})
+	}
+}
+
+func TestHandleCheckoutPropagatesDisplayNameToTenantAndOrg(t *testing.T) {
+	reg := newStripeTestRegistry(t)
+	tenantsDir := t.TempDir()
+	provisioner := newTestProvisioner(t, reg, tenantsDir, nil, true)
+
+	session := CheckoutSession{
+		Customer:      "cus_display_name_001",
+		Subscription:  "sub_display_name_001",
+		CustomerEmail: "owner@msp-example.test",
+		Metadata: map[string]string{
+			"account_kind":                 string(registry.AccountKindMSP),
+			"account_display_name":         "Northwind MSP",
+			"display_name":                 "Northwind MSP",
+			"plan_version":                 "msp_solo",
+			CheckoutBillingModeMetadataKey: CheckoutBillingModeTrial,
+		},
+	}
+
+	if err := provisioner.HandleCheckout(context.Background(), session); err != nil {
+		t.Fatalf("HandleCheckout: %v", err)
+	}
+
+	tenant, err := reg.GetByStripeCustomerID(session.Customer)
+	if err != nil || tenant == nil {
+		t.Fatalf("GetByStripeCustomerID: tenant=%v err=%v", tenant, err)
+	}
+	if tenant.DisplayName != "Northwind MSP" {
+		t.Fatalf("tenant.DisplayName = %q, want %q", tenant.DisplayName, "Northwind MSP")
+	}
+
+	mtp := config.NewMultiTenantPersistence(provisioner.tenantDataDir(tenant.ID))
+	org, err := mtp.LoadOrganizationStrict(tenant.ID)
+	if err != nil {
+		t.Fatalf("LoadOrganizationStrict(%s): %v", tenant.ID, err)
+	}
+	if org.DisplayName != "Northwind MSP" {
+		t.Fatalf("org.DisplayName = %q, want %q", org.DisplayName, "Northwind MSP")
 	}
 }

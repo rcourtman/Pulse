@@ -10,11 +10,17 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+} from '@/features/platformPage/staleSourceSummary';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import { buildKubernetesPath, KUBERNETES_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { updateStore } from '@/stores/updates';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformErrorState,
@@ -47,7 +53,7 @@ import {
   getKubernetesNodesNeedingAttention,
   filterKubernetesResources,
   getKubernetesPageTabSpecs,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessKind,
   isKubernetesWorkloadAttention,
   matchesKubernetesConfigCategory,
   matchesKubernetesServiceCategory,
@@ -267,24 +273,99 @@ export function KubernetesPageSurface() {
   );
 }
 
-function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageModel> }) {
-  const hasStaleReadings = createMemo(() =>
-    props.model().resources.some(hasStaleKubernetesReadings),
+const resolveKubernetesClusterName = (cluster: Resource): string =>
+  asTrimmedString(cluster.kubernetes?.clusterName) || asTrimmedString(cluster.name) || cluster.id;
+
+type KubernetesReadingGroup = { clusters: Resource[]; otherCount: number };
+
+// Keep the last report's age and source name visible without hovering a row.
+// The age uses the shared clock and isn't separately announced on each tick.
+const KubernetesStaleReadingDetail = (props: { group: KubernetesReadingGroup; testId: string }) => {
+  const now = useRelativeTimeNow();
+  const clusters = createMemo(() =>
+    summarizeStaleSourceItems(
+      props.group.clusters.map((cluster) => ({
+        ...cluster,
+        name: resolveKubernetesClusterName(cluster),
+      })),
+      'kubernetes',
+      () => true,
+    ),
   );
+  const detail = () =>
+    describeStaleSourceItems(clusters(), now(), {
+      sourceLabel: 'Kubernetes',
+      moreNoun: ['more cluster', 'more clusters'],
+      affectedCount: props.group.otherCount,
+      affectedNoun: ['resource', 'resources'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
+function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageModel> }) {
+  const warnings = createMemo(() => {
+    const stale: KubernetesReadingGroup = { clusters: [], otherCount: 0 };
+    const collection: KubernetesReadingGroup = { clusters: [], otherCount: 0 };
+    for (const resource of props.model().resources) {
+      const kind = getKubernetesSourceFreshnessKind(resource);
+      if (!kind) continue;
+      const group = kind === 'stale' ? stale : collection;
+      if (resource.type === 'k8s-cluster') group.clusters.push(resource);
+      else group.otherCount++;
+    }
+    return {
+      stale: stale.clusters.length || stale.otherCount ? stale : null,
+      collection: collection.clusters.length || collection.otherCount ? collection : null,
+    };
+  });
 
   return (
-    <Show when={hasStaleReadings()}>
+    <Show when={warnings().stale || warnings().collection}>
       <div
         role="status"
+        data-testid="kubernetes-stale-readings-banner"
         class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
       >
         <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div>
-          <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
-          <p class="text-xs leading-5">
-            Readiness and alerts may reflect an older report. Check that the Pulse agent is still
-            reporting Kubernetes data.
-          </p>
+        <div class="min-w-0 space-y-2">
+          <Show when={warnings().stale}>
+            {(group) => (
+              <div>
+                <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
+                <p class="text-xs leading-5">
+                  Readiness and alerts may reflect an older report. Check that the Pulse agent is
+                  still reporting Kubernetes data.
+                </p>
+                <KubernetesStaleReadingDetail
+                  group={group()}
+                  testId="kubernetes-stale-readings-detail"
+                />
+              </div>
+            )}
+          </Show>
+          <Show when={warnings().collection}>
+            {(group) => (
+              <div>
+                <p class="text-sm font-semibold">Some Kubernetes collection sources are degraded</p>
+                <p class="text-xs leading-5">
+                  Readiness and alerts may reflect an older report because Pulse could not refresh
+                  Kubernetes data. Check the Pulse agent and cluster API connection.
+                </p>
+                <KubernetesStaleReadingDetail
+                  group={group()}
+                  testId="kubernetes-degraded-readings-detail"
+                />
+              </div>
+            )}
+          </Show>
         </div>
       </div>
     </Show>
@@ -1018,6 +1099,7 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
         <div data-kubernetes-nodes-needing-attention>
           <KubernetesNodesTable
             resources={nodesNeedingAttention()}
+            showAttentionReason
             title="Nodes needing attention"
             sortStorageKey="kubernetesNodesNeedingAttention"
             emptyIcon={k8sIcon()}

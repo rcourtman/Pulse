@@ -218,12 +218,20 @@ func TestRootInstallerRegistrationDeadlineShimRefusesChangedArguments(t *testing
 				case "extra-header":
 					args = append(args, "-H", "X-Unexpected: synthetic")
 				}
-				script := "curl"
+				// Test the argument gate itself, not whether the kernel can
+				// execute a freshly written script during parallel fixture
+				// setup. The real-transfer tests exercise PATH resolution.
+				script := `exec /bin/bash "$FIXTURE_ROOT/tools/curl"`
 				for _, arg := range args {
 					script += " '" + strings.ReplaceAll(arg, "'", "'\"'\"'") + "'"
 				}
-				if exit := runRootCurlFixture(t, script, env); exit != 91 && exit != 92 {
-					t.Errorf("changed original arguments escaped admission: exit=%d", exit)
+				wantExit := 92 // Same argument count, different value.
+				switch fault {
+				case "missing-max-time", "duplicate-max-time", "missing-config-isolation", "extra-header":
+					wantExit = 91
+				}
+				if exit := runRootCurlFixture(t, script, env); exit != wantExit {
+					t.Errorf("argument gate did not report the expected rejection: exit=%d want=%d", exit, wantExit)
 				}
 				if _, err := os.Stat(filepath.Join(root, "deadline-admitted")); !os.IsNotExist(err) {
 					t.Errorf("changed arguments reached real curl: %v", err)

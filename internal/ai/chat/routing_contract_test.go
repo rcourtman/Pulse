@@ -21,6 +21,7 @@ import (
 //
 // This is the core contract for Invariant 7: routing validation.
 func TestContract_MentionTriggersRoutingMismatchBlock(t *testing.T) {
+	t.Parallel()
 	// Simulate: User message contains "@homepage-docker"
 	// Prefetch resolves it to system-container:pve-node:141 and marks explicit access
 	// Tool call attempts to write with target_host="pve-node"
@@ -135,6 +136,7 @@ func TestContract_MentionTriggersRoutingMismatchBlock(t *testing.T) {
 // This is important to prevent false positives: if user wants to run
 // "apt update on pve-node" and hasn't mentioned any LXCs, allow it.
 func TestContract_HostOpAllowedWhenNoRecentChildAccess(t *testing.T) {
+	t.Parallel()
 	// Simulate: User says "run apt update on pve-node" without @mentions
 	// No explicit access marking happens
 	// Tool call targets pve-node
@@ -191,6 +193,7 @@ func TestContract_HostOpAllowedWhenNoRecentChildAccess(t *testing.T) {
 // Note: This policy may be relaxed in the future with an escape hatch
 // (e.g., explicit node: prefix or similar).
 func TestContract_HostTargetingBlockedEvenWithHostMention(t *testing.T) {
+	t.Parallel()
 	// Simulate: User mentions both @homepage-docker and @pve-node
 	// We mark homepage-docker as explicitly accessed
 	// Tool call targets pve-node
@@ -237,6 +240,7 @@ func TestContract_HostTargetingBlockedEvenWithHostMention(t *testing.T) {
 // TestContract_ExplicitAccessExpiry verifies that explicit access marks expire
 // after RecentAccessWindow, allowing host operations again.
 func TestContract_ExplicitAccessExpiry(t *testing.T) {
+	t.Parallel()
 	// Use a very short TTL for testing
 	ctx := NewResolvedContextWithConfig("test-session", 1*time.Hour, 1000)
 
@@ -262,6 +266,7 @@ func TestContract_ExplicitAccessExpiry(t *testing.T) {
 // TestContract_ExplicitAccessCleanup verifies that explicit access entries
 // are pruned during normal eviction sweeps to prevent memory creep.
 func TestContract_ExplicitAccessCleanup(t *testing.T) {
+	t.Parallel()
 	// Create context with normal TTL
 	ctx := NewResolvedContextWithConfig("test-session", 1*time.Hour, 1000)
 

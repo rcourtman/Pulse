@@ -9,6 +9,7 @@ import (
 )
 
 func TestHelperUpdatePreviousVersionRequiresActivatedBinary(t *testing.T) {
+	t.Parallel()
 	activeSHA := strings.Repeat("a", 64)
 	rollbackSHA := strings.Repeat("b", 64)
 	pending := &agentupdate.PendingPrivilegedUpdate{

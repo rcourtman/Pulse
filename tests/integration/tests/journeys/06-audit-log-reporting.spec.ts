@@ -1,3 +1,4 @@
+import type { APIResponse, Page } from '@playwright/test';
 import { test, expect, ensureJourneyReady } from './journeyAuth';
 import {
   apiRequest,
@@ -7,7 +8,7 @@ import {
 
 /**
  * Journey: Audit Log → Webhook Delivery → Log Viewer
- *         Reporting → Scheduled Report → Export Download
+ *         Reporting → Export Download
  *
  * Covers two complementary enterprise features:
  *
@@ -19,16 +20,13 @@ import {
  *   5. Audit UI page renders the log viewer
  *
  * B) Reporting:
- *   1. Single-resource report generation (PDF/CSV download)
- *   2. Multi-resource fleet report generation
+ *   1. Single-resource CSV download in the dev mock runtime
+ *   2. Two-resource fleet CSV download in the same runtime
  *   3. Reporting UI page renders
  *
- * This satisfies L12 score-6 criteria: "Audit log → webhook delivery →
- * log viewer. Reporting → scheduled report → export download."
- *
- * License gate: Both features require Pro tier (`audit_logging`,
- * `advanced_reporting`). When not licensed, the journey validates
- * the 402 paywall response format.
+ * The mock runtime grants paid features for development. The backend's
+ * TestReportDownloadsRequireEntitlements covers Community denial and Pro
+ * downloads with those implicit grants disabled.
  */
 
 /** Whether mock mode was enabled before the journey (for cleanup). */
@@ -37,8 +35,44 @@ let mockModeWasEnabled: boolean | null = null;
 /** Tracks whether audit logging is licensed. */
 let auditLicensed = true;
 
-/** Tracks whether advanced reporting is licensed. */
-let reportingLicensed = true;
+type ReportSubject = { resourceType: 'vm'; resourceId: string };
+
+async function mockReportSubjects(page: Page, count: number): Promise<ReportSubject[]> {
+  if (!(await getMockMode(page)).enabled) {
+    await setMockMode(page, true);
+  }
+
+  let ids: string[] = [];
+  await expect.poll(async () => {
+    const state = await apiRequest(page, '/api/state', { timeout: 5_000 });
+    if (!state.ok()) return 0;
+
+    const { resources } = (await state.json()) as {
+      resources?: { type?: string; id?: string }[];
+    };
+    if (!Array.isArray(resources)) return 0;
+    ids = [...new Set(resources
+      .filter((resource) => resource.type === 'vm' && typeof resource.id === 'string')
+      .map((resource) => resource.id!)
+      .filter((id) => id.trim() !== ''))];
+    return ids.length;
+  }, {
+    message: `Mock /api/state must publish at least ${count} distinct VM report subjects`,
+    timeout: 10_000,
+  }).toBeGreaterThanOrEqual(count);
+
+  return ids.slice(0, count).map((resourceId) => ({ resourceType: 'vm', resourceId }));
+}
+
+async function expectReportCSV(response: APIResponse, filenamePrefix: string): Promise<string> {
+  expect(response.status(), 'Dev mock runtime should generate a report, not skip on 402').toBe(200);
+  expect(response.headers()['content-type']).toMatch(/^text\/csv(?:;|$)/i);
+  const disposition = response.headers()['content-disposition'];
+  expect(disposition).toMatch(/^attachment;/i);
+  expect(disposition).toContain(`filename="${filenamePrefix}-`);
+  expect(disposition).toMatch(/\.csv"$/);
+  return response.text();
+}
 
 test.describe.serial(
   'Journey: Audit Log + Webhook + Reporting',
@@ -276,154 +310,31 @@ test.describe.serial(
     test('single-resource report generation', async ({ page }, testInfo) => {
       test.skip(testInfo.project.name.startsWith('mobile-'), 'Desktop reporting journey');
 
-      test.setTimeout(60_000);
-
       await ensureJourneyReady(page);
+      const [subject] = await mockReportSubjects(page, 1);
+      const res = await apiRequest(page, '/api/admin/reports/generate', {
+        method: 'POST',
+        data: { ...subject, format: 'csv' },
+      });
 
-      // Guarantee mock mode is on before polling — an earlier journey (e.g. 04)
-      // or a backend restart can leave it off, which would spin the poll for
-      // the full 30s and then skip. Enabling it up front makes resources
-      // appear promptly and keeps the poll tight.
-      if (!(await getMockMode(page)).enabled) {
-        await setMockMode(page, true);
-      }
-
-      // Poll for resources — mock mode may still be populating after the
-      // toggle. Wait up to 30s for at least one node/VM.
-      let resourceType = '';
-      let resourceId = '';
-      let stateApiReachable = false;
-      const deadline = Date.now() + 30_000;
-      while (!resourceId && Date.now() < deadline) {
-        const stateRes = await apiRequest(page, '/api/state');
-        if (stateRes.ok()) {
-          stateApiReachable = true;
-          const state = (await stateRes.json()) as Record<string, unknown>;
-
-          const nodes = state.nodes as any[] | undefined;
-          if (Array.isArray(nodes) && nodes.length > 0) {
-            resourceType = 'node';
-            resourceId = nodes[0].id || nodes[0].name || '';
-          }
-
-          if (!resourceId) {
-            const vms = state.guests as any[] | undefined;
-            if (Array.isArray(vms) && vms.length > 0) {
-              resourceType = 'vm';
-              resourceId = vms[0].id || '';
-            }
-          }
-        }
-        if (!resourceId) {
-          await page.waitForTimeout(2_000);
-        }
-      }
-
-      expect(stateApiReachable, '/api/state must be reachable').toBeTruthy();
-      test.skip(!resourceId, 'No resources available for reporting');
-
-      const reportUrl = `/api/admin/reports/generate?resourceType=${resourceType}&resourceId=${encodeURIComponent(resourceId)}&format=csv`;
-      const res = await apiRequest(page, reportUrl);
-
-      if (res.status() === 402) {
-        reportingLicensed = false;
-        const body = await res.json();
-        expect(body).toHaveProperty('feature');
-        expect(body.feature).toBe('advanced_reporting');
-        expect(body).toHaveProperty('upgrade_url');
-        return;
-      }
-
-      expect(
-        res.ok(),
-        `Report generation failed: ${res.status()} ${await res.text()}`,
-      ).toBeTruthy();
-
-      const contentType = res.headers()['content-type'] || '';
-      expect(
-        contentType.includes('csv') || contentType.includes('text'),
-        `Expected CSV content-type, got: ${contentType}`,
-      ).toBeTruthy();
-
-      const contentDisposition = res.headers()['content-disposition'] || '';
-      expect(
-        contentDisposition.includes('attachment'),
-        'Report should be a file attachment',
-      ).toBeTruthy();
+      const csv = await expectReportCSV(res, 'report');
+      expect(csv).toMatch(/^# Pulse Metrics Report\r?$/m);
+      expect(csv).toContain(`# Resource ID:,${subject.resourceId}`);
     });
 
     test('multi-resource fleet report generation', async ({ page }, testInfo) => {
       test.skip(testInfo.project.name.startsWith('mobile-'), 'Desktop reporting journey');
-      test.skip(!reportingLicensed, 'Advanced reporting not licensed');
-
-      test.setTimeout(60_000);
 
       await ensureJourneyReady(page);
-
-      // Guarantee mock mode is on before polling (see single-resource test).
-      if (!(await getMockMode(page)).enabled) {
-        await setMockMode(page, true);
-      }
-
-      // Poll for resources — mock mode may still be populating after the
-      // toggle. Wait up to 30s for at least one node to appear.
-      let resources: { resourceType: string; resourceId: string }[] = [];
-      let stateApiReachable = false;
-      const deadline = Date.now() + 30_000;
-      while (resources.length === 0 && Date.now() < deadline) {
-        const stateRes = await apiRequest(page, '/api/state');
-        if (stateRes.ok()) {
-          stateApiReachable = true;
-          const state = (await stateRes.json()) as Record<string, unknown>;
-          const nodes = state.nodes as any[] | undefined;
-          if (Array.isArray(nodes)) {
-            for (const n of nodes.slice(0, 2)) {
-              if (n.id || n.name) {
-                resources.push({
-                  resourceType: 'node',
-                  resourceId: n.id || n.name,
-                });
-              }
-            }
-          }
-        }
-        if (resources.length === 0) {
-          await page.waitForTimeout(2_000);
-        }
-      }
-
-      expect(stateApiReachable, '/api/state must be reachable').toBeTruthy();
-      test.skip(resources.length === 0, 'No resources for fleet report');
-
+      const resources = await mockReportSubjects(page, 2);
       const res = await apiRequest(page, '/api/admin/reports/generate-multi', {
         method: 'POST',
-        data: {
-          resources,
-          format: 'csv',
-          title: 'E2E Fleet Report',
-        },
-        headers: { 'Content-Type': 'application/json' },
+        data: { resources, format: 'csv', title: 'E2E Fleet Report' },
       });
 
-      if (res.status() === 402) {
-        reportingLicensed = false;
-        const body = await res.json();
-        expect(body).toHaveProperty('feature');
-        expect(body.feature).toBe('advanced_reporting');
-        expect(body).toHaveProperty('upgrade_url');
-        return;
-      }
-
-      expect(
-        res.ok(),
-        `Fleet report failed: ${res.status()} ${await res.text()}`,
-      ).toBeTruthy();
-
-      const contentDisposition = res.headers()['content-disposition'] || '';
-      expect(
-        contentDisposition.includes('attachment'),
-        'Fleet report should be a file attachment',
-      ).toBeTruthy();
+      const csv = await expectReportCSV(res, 'fleet-report');
+      expect(csv).toMatch(/^# Pulse Multi-Resource Metrics Report\r?$/m);
+      expect(csv).toMatch(/^# Resources:,2\r?$/m);
     });
 
     test('reporting page renders in UI', async ({ page }, testInfo) => {

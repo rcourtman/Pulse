@@ -180,7 +180,7 @@ export const InlineDetailPanel: Component<{
   detailAttributes?: Record<string, string>;
 }> = (props) => (
   <section
-    class={props.class ?? 'space-y-3'}
+    class={props.class ?? 'space-y-2'}
     {...(props.detailAttributes ?? {})}
     aria-labelledby={`${props.testId}-heading-${props.detailFor}`}
     data-testid={props.testId}
@@ -191,7 +191,7 @@ export const InlineDetailPanel: Component<{
       onCollapse={props.onClose}
       actions={props.actions}
     >
-      <div class="min-w-0 space-y-1">
+      <div class="min-w-0 space-y-0.5">
         <DrawerSubjectHeading
           headingId={`${props.testId}-heading-${props.detailFor}`}
           title={props.title}

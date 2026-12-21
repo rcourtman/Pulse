@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +36,27 @@ func (t *closeTrackingTransport) RoundTrip(*http.Request) (*http.Response, error
 
 func (t *closeTrackingTransport) CloseIdleConnections() {
 	t.closeCalls++
+}
+
+func TestSystemInfoCPUCountPrefersLogicalCores(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		info systemInfoResponse
+		want int
+	}{
+		{"both counts", systemInfoResponse{Cores: 28, PhysicalCores: 14}, 28},
+		{"logical only", systemInfoResponse{Cores: 8}, 8},
+		{"physical fallback", systemInfoResponse{PhysicalCores: 16}, 16},
+		{"invalid logical count", systemInfoResponse{Cores: -1, PhysicalCores: 16}, 16},
+		{"unavailable", systemInfoResponse{Cores: -1}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := systemInfoFromResponse(tc.info).CPUCount; got != tc.want {
+				t.Fatalf("CPUCount = %d, want %d", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestClientGetters(t *testing.T) {
@@ -2709,7 +2731,7 @@ func TestRealtimeObservationPresence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			telemetry := parseSystemTelemetry(tc.fields, 2, time.Now().UTC())
-			if telemetry.Telemetry == nil || *telemetry.Telemetry != tc.want {
+			if telemetry.Telemetry == nil || !reflect.DeepEqual(*telemetry.Telemetry, tc.want) {
 				t.Fatalf("presence=%+v, want %+v", telemetry.Telemetry, tc.want)
 			}
 			system := systemInfoFromResponse(systemInfoResponse{Physmem: 16})
@@ -2836,5 +2858,30 @@ func TestFetchSnapshotReturnsContextErrorWhenDeadlineExpiresDuringOptionalReads(
 	}
 	if appCalls != 0 {
 		t.Fatalf("FetchSnapshot() continued optional reads after deadline expiry: appCalls=%d", appCalls)
+	}
+}
+
+func TestSCALE27RealtimeAggregateDiskRates(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload     string
+		read, write       float64
+		hasRead, hasWrite bool
+	}{
+		{"scale27", `{"disks":{"read_ops":1.0001912,"read_bytes":8194,"write_ops":209,"write_bytes":1601824,"busy":1.0143112916666668}}`, 8194, 1601824, true, true},
+		{"mixed-zero-not-double-counted", `{"disks":{"read_bytes":0,"sda":{"read_bytes":12,"write_bytes":90},"sdb":{"read_bytes":13,"write_bytes":10}}}`, 0, 100, true, true},
+		{"legacy-device-map", `{"disls":{"sda":{"bytes_read":2,"bytes_written":4},"sdb":{"read_bytes_rate":3,"write_bytes_rate":5}}}`, 5, 9, true, true},
+		{"one-measured-direction", `{"disks":{"read_bytes":null,"write_bytes":0}}`, 0, 0, false, true},
+		{"ops-are-not-byte-rates", `{"disks":{"read_bytes":-1,"write_bytes":"Inf","read_ops":5,"write_ops":5,"sda":{"read_bytes":null,"write_bytes":false}}}`, 0, 0, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var fields map[string]any
+			if err := json.Unmarshal([]byte(tc.payload), &fields); err != nil {
+				t.Fatal(err)
+			}
+			got := parseSystemTelemetry(fields, 2, time.Now())
+			if got.DiskReadRate != tc.read || got.DiskWriteRate != tc.write || got.Telemetry.DiskRead != tc.hasRead || got.Telemetry.DiskWrite != tc.hasWrite {
+				t.Errorf("disk read/write = (%v, %v)/(%v, %v); want (%v, %v)/(%v, %v)", got.DiskReadRate, got.Telemetry.DiskRead, got.DiskWriteRate, got.Telemetry.DiskWrite, tc.read, tc.hasRead, tc.write, tc.hasWrite)
+			}
+		})
 	}
 }

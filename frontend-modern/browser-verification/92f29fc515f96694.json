@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "base_sha": "bb69c26184d067ff9964c207d0618f9bf56b9386",
+  "verified_at": "2026-12-11T00:51:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapConnections.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/format.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "7f571517e8dc7ab99a40dc6375d794efaab1fc85f43925ec687bd67522d8cd05",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "9fc3d8c251eea65dcc41d8726ff912f8862d46c33606eadc2b2783f3b59a2b6b",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "9f68fd0a34c3081da20bf20e13d6925833fe19548e454925c3cf2cd86bf438fa",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapConnections.ts": "b4fcad0f16da81c7ff33350ec3528a1dd7066aafa6a0e024b6ddb6f83429e6a2",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "edff37fd22cc2f3fb5de38f9bb75187ee1772380eb795410e5adedc8c3daa3f9",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "b7f049d8be9a4e2bf4857119e93f13abd0be8d973534f396e86ead8d1a89f4f8",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "69ef59c21628447365047a7ffb822cdb4219df8def4aac8b7123be8acdf9a687",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts": "b1e3e928c7193b8fc0db8dff8c3a2a0386d683d501d91442bdfe457ff909a83f",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "f1151808ac880cb6d0fe74991ec16d880115870ea6a0768b31e8eb8106eaa61e",
+    "frontend-modern/src/types/resource.ts": "a58345f152adb89dd9a2e07c5a163869c57132a1138e61462ed5aceae06d5145",
+    "frontend-modern/src/utils/format.ts": "bb01d3ce56bf867f84be019aa37bef0b951122530c274e848919b98d2cf0599e"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "desktop-dark-compact",
+    "desktop-dark-detailed",
+    "desktop-dark-by-role",
+    "desktop-dark-hide-names",
+    "desktop-light-tower-drawer",
+    "mobile-dark-drawer-dialog"
+  ],
+  "interactions": [
+    "Verified Tailscale 100.88.14.2 and tailscale0 ignored alongside LAN IP without creating a bogus CGNAT segment",
+    "Verified Proxmox template VM omitted and traefik/whoami stays on host instead of WAYS IN",
+    "Verified keyboard Enter on [data-map-inspect] network pill opens Network drawer with host-networked containers",
+    "Verified Hide names clears open drawer search, removes hrefs, obfuscates data-map-tile tokens, and preserves spotlight arcs on redraw",
+    "Verified mobile overlay drawer exposes role=dialog and aria-modal=true at 390x844"
+  ],
+  "tool": "playwright-chromium",
+  "notes": "Verified in headless Chromium against fresh Vite production build on pulse-dev with zero console/page errors and visual inspection of desktop dark, desktop light, Hide names, By role, and mobile screenshots."
+}

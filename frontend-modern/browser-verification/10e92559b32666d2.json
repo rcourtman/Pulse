@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "8cdac604e3d763fc9c89c908717ee3363dc4f387",
+  "verified_at": "2026-12-21T10:18:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "5a1ec49a0d8f8548e406ff26c9cb4e3cfad21907003d13c3d40a6b4ee3d521ca",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "3db270c3a54ef0aae0f9907e2487d2df624d3b5feebd250e7c9481421634425d",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "03bfe24fd8b6940539b3f6869bb7ad0f271d4ccd980a97b52398028a14400931",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "a6db1966e4a318620dc0aeca4fde81dfec16d8d069892af088b5064f13b7d0d0",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx": "693f35bebf38cfd9ff04aafb18313b4332d696ddd05fc3940ffad7e9bae49410"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired Chromium captures (pulse-worker-browser) on production builds of base 8cdac604e3d763fc9c89c908717ee3363dc4f387 (before) and this candidate (after) with identical deterministic fixtures, timestamps, themes, and viewports",
+    "Proxmox node drawer (/proxmox/overview -> expand pve-ryzen -> expand Details) at 1280x800 light, 1280x800 dark, and 390x844 light: Hardware sensors renders all 8 chip groups (k10temp-pci-00c3, mt7921_phy0, nct6798-isa-0290, nvme-pci-0100, nvme-pci-0200, r8169_0_300:00, spd5118-i2c-0-50, spd5118-i2c-0-51) with exact chip identifiers, adapter captions, disambiguated duplicate channel labels Aux (temp2) and Aux (temp10), fan RPM, and muted Invalid status without altering top-level Sensors or Details sections",
+    "Standalone machine drawer (/standalone/machines -> expand ryzen-box -> expand Details -> Show details -> Thermals) at 1280x800 light and 390x844 light: Thermals preserves GPU 0, CPU Package Power, DRAM Power, and Disk nvme0n1 while replacing colliding flat legacy sensor keys with a responsive @container/native-sensors chip grid showing all 8 chips cleanly",
+    "Zero console errors, zero page errors, zero unexpected failed requests, and 0px horizontal overflow across all five desktop and 390px mobile scenarios; direct pixel review completed via read_file on every before/after pair"
+  ],
+  "interactions": [
+    "Opened Proxmox node pve-ryzen drawer via row expand toggle and expanded Details at 1280x800 (light and dark) and 390x844 (light)",
+    "Opened standalone machine ryzen-box drawer, expanded Details, toggled Machine Show details, and verified Thermals card at 1280x800 and 390x844 (light)"
+  ]
+}

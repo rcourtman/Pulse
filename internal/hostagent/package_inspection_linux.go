@@ -49,7 +49,7 @@ func runPackageInspectionCommand(ctx context.Context) packageUpdateCommandResult
 	// Partial output is not an inventory. Never hash/count a truncated or
 	// canceled simulation as a successful zero or a smaller pending count.
 	if stdout.truncated || stderr.truncated {
-		result.err = errors.Join(result.err, errors.New("package inspection output exceeded its limit"))
+		result.err = errors.Join(result.err, errPackageInspectionOutputLimit)
 	}
 	if ctx.Err() != nil {
 		result.err = errors.Join(result.err, ctx.Err())

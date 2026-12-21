@@ -21,6 +21,7 @@ import (
 // registry and frontend projection. No native QGA/SSH, backup or database is
 // used. The emitted synthetic resources also feed the retained pixel proof.
 func TestPVESessionRenewalProducesTrustedNodeReadback(t *testing.T) {
+	t.Parallel()
 	const count = 8
 	var authCalls, rejectedStatus, acceptedStatus, agentCalls atomic.Int32
 	allOldReads := make(chan struct{})

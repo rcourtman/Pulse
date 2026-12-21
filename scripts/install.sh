@@ -97,6 +97,9 @@ LOG_FILE="/var/log/${AGENT_NAME}.log"
 # TrueNAS SCALE configuration (immutable root filesystem)
 TRUENAS=false
 TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"
+# SCALE runtime used when the state directory is mounted noexec (25.10 mounts
+# /data, /tmp, /run, /home and /mnt noexec; /root stays executable).
+TRUENAS_RUNTIME_FALLBACK_DIR="/root/bin"
 TRUENAS_STATE_DIR="$TRUENAS_DEFAULT_STATE_DIR"
 TRUENAS_LOG_DIR="$TRUENAS_STATE_DIR/logs"
 TRUENAS_LOG_FILE=""    # Set during TrueNAS detection
@@ -687,11 +690,30 @@ warn_agent_token_rejected() {
     log_warn "Re-run the full agent install command from the Pulse UI to mint a fresh token. The agent will keep reporting 401/403 until the credential is replaced."
 }
 
+# Agents released before the installer lifecycle commands (every v5 agent and
+# v6 before v6.4.3) parse argv with Go's flag package, which stops at the
+# unknown command word and starts a full foreground agent instead. That agent
+# never exits by itself and logs to stdout, so an upgrade hung and then read
+# its log lines as the token (#5901). Every agent that dispatches a lifecycle
+# command embeds the command's name, so recognise support from the
+# executable's bytes without running it.
+collector_binary_supports_lifecycle_command() {
+    local binary="$1"
+    local command_name="$2"
+
+    [[ -n "$command_name" && -f "$binary" && -r "$binary" ]] || return 1
+    LC_ALL=C grep -qF -- "$command_name" "$binary" 2>/dev/null
+}
+
 # Resolve the newly downloaded/installed pulse-agent command surface used for
 # authenticated installer lifecycle operations. Safe-profile preflight runs
 # after download but before replacement, so it must prefer the new binary over
-# an older installed agent that does not yet expose these commands.
+# an older installed agent that does not yet expose these commands. An
+# installed agent is used only when it embeds the requested command.
 collector_lifecycle_binary() {
+    local command_name="${1:-}"
+    local installed_binary="${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}"
+
     if [[ -n "${COLLECTOR_LIFECYCLE_BINARY_PATH:-}" && -x "$COLLECTOR_LIFECYCLE_BINARY_PATH" ]]; then
         printf '%s\n' "$COLLECTOR_LIFECYCLE_BINARY_PATH"
         return 0
@@ -700,11 +722,32 @@ collector_lifecycle_binary() {
         printf '%s\n' "$TMP_BIN"
         return 0
     fi
-    if [[ -x "${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}" ]]; then
-        printf '%s\n' "${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}"
+    if [[ -x "$installed_binary" ]] &&
+       collector_binary_supports_lifecycle_command "$installed_binary" "$command_name"; then
+        printf '%s\n' "$installed_binary"
         return 0
     fi
     return 1
+}
+
+# Lifecycle reads answer from local files and return at once. Bound them so a
+# binary that cannot serve the command cannot hang the install, keep them off
+# the installer's stdin (curl | bash), and accept only one bounded line so
+# stray output is never used as a credential or identity. A host whose
+# timeout(1) is missing or uses another syntax runs the read unbounded.
+run_collector_lifecycle_read() {
+    local lifecycle_binary="$1"
+    local answer=""
+    shift
+
+    [[ -n "$lifecycle_binary" && $# -ge 1 ]] || return 1
+    if command -v timeout >/dev/null 2>&1 && timeout -k 1 5 true >/dev/null 2>&1; then
+        answer=$(timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+    else
+        answer=$("$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+    fi
+    [[ -n "$answer" && ${#answer} -le 4096 && "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || return 1
+    printf '%s\n' "$answer"
 }
 
 resolve_safe_profile_hostname() {
@@ -762,7 +805,7 @@ run_collector_lifecycle_command() {
     local lifecycle_rc=1
     local -a lifecycle_args
 
-    lifecycle_binary=$(collector_lifecycle_binary) || return 1
+    lifecycle_binary=$(collector_lifecycle_binary "$command_name") || return 1
     trusted_lifecycle_regular_file "$lifecycle_binary" 755 || return 1
     prepare_collector_lifecycle_token_file || return 1
     lifecycle_args=("$command_name" --url "$PULSE_URL" --token-file "$COLLECTOR_LIFECYCLE_TOKEN_FILE")
@@ -1247,13 +1290,13 @@ revoke_action_runner_credential() {
     else
         [[ "$runner_agent_id_file" == /* && "$runner_agent_id_file" != *'/../'* &&
            -f "$runner_agent_id_file" && ! -L "$runner_agent_id_file" ]] || return 1
-		lifecycle_binary=$(collector_lifecycle_binary) || return 1
+		lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id) || return 1
 		identity_args=(collector-read-agent-id --agent-id-file "$runner_agent_id_file")
 		collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
 		if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
 			identity_args+=(--token-owner-uid "$collector_uid")
 		fi
-		runner_agent_id=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null || true)
+		runner_agent_id=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}" || true)
     fi
     (( ${#runner_agent_id} >= 1 && ${#runner_agent_id} <= 128 &&
        ${#runner_hostname} >= 1 && ${#runner_hostname} <= 253 )) || return 1
@@ -2373,13 +2416,13 @@ resolve_action_runner_agent_id() {
         agent_id=$(read_action_runner_env_value "PULSE_AGENT_RUNNER_AGENT_ID" 2>/dev/null || true)
     fi
     if [[ -z "$agent_id" ]]; then
-        lifecycle_binary=$(collector_lifecycle_binary) || return 1
+        lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id) || return 1
         identity_args=(collector-read-agent-id --agent-id-file "${STATE_DIR%/}/agent-id")
         collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             identity_args+=(--token-owner-uid "$collector_uid")
         fi
-        persisted_agent_id=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null || true)
+        persisted_agent_id=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}" || true)
         agent_id="$persisted_agent_id"
     fi
     [[ ${#agent_id} -ge 1 && ${#agent_id} -le 128 && "$agent_id" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]*$ ]] || return 1
@@ -6401,14 +6444,14 @@ read_collector_token_file_safely() {
     fi
 
     [[ -e "$token_path" || -L "$token_path" || -p "$token_path" ]] || return 1
-    lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+    lifecycle_binary=$(collector_lifecycle_binary collector-read-token 2>/dev/null || true)
     if [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
         token_args=(collector-read-token --token-file "$token_path")
         collector_uid=$(id -u "${LEAST_PRIVILEGE_USER:-pulse-agent}" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             token_args+=(--token-owner-uid "$collector_uid")
         fi
-        if token_value=$("$lifecycle_binary" "${token_args[@]}" 2>/dev/null); then
+        if token_value=$(run_collector_lifecycle_read "$lifecycle_binary" "${token_args[@]}"); then
             printf '%s\n' "$token_value"
             return 0
         fi
@@ -6439,14 +6482,15 @@ read_agent_id_file_safely() {
     local -a identity_args
 
     [[ -e "$aid_path" || -L "$aid_path" || -p "$aid_path" ]] || return 1
-    lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+    lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id 2>/dev/null || true)
     if [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
         identity_args=(collector-read-agent-id --agent-id-file "$aid_path")
         collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             identity_args+=(--token-owner-uid "$collector_uid")
         fi
-        if identity=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null); then
+        if identity=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}") &&
+           [[ ${#identity} -le 128 && "$identity" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]*$ ]]; then
             printf '%s\n' "$identity"
             return 0
         fi
@@ -6559,7 +6603,7 @@ save_connection_info() {
         # the server-provided SSH signature.
         installer_tmp=$(mktemp "${lifecycle_dir%/}/.install-source.XXXXXX")
         TMP_FILES+=("$installer_tmp")
-        lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+        lifecycle_binary=$(collector_lifecycle_binary collector-download-installer 2>/dev/null || true)
         if has_pinned_installer_signature_key &&
            [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
             local -a download_args=(collector-download-installer --url "$PULSE_URL" --output "$installer_tmp")
@@ -7282,6 +7326,8 @@ validate_staged_agent_url() {
         local hint
         if [[ "$location" == "download" ]]; then
             hint="This check uses the temporary download directory (TMPDIR, default /tmp), not the installer script directory."
+        elif [[ "$location" == "runtime" ]]; then
+            hint="The installation directory does not allow execution, so this check uses the TrueNAS runtime directory ${TRUENAS_RUNTIME_FALLBACK_DIR}."
         else
             hint="This check uses the agent installation directory."
         fi
@@ -7328,6 +7374,39 @@ prepare_truenas_scale_url_validator() {
         fail "The staged TrueNAS agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
     fi
     VERSION_PROBE_BINARY="$STAGED_AGENT_BIN"
+    # Some SCALE releases (reported on 25.10.8) mount the state directory
+    # noexec too. The service below then runs the agent from the fixed runtime
+    # fallback directory, so check the URL from a private verified copy there.
+    # This is decided from the mount before the check runs, never as a retry
+    # after the validator has refused the URL.
+    if [[ ! -x "$STAGED_AGENT_BIN" ]]; then
+        prepare_truenas_scale_runtime_url_validator
+    fi
+}
+
+# Copy the verified staged agent into the TrueNAS runtime fallback directory
+# for the URL check only. The copy is removed on exit; the service step later
+# publishes its own runtime copy from persistent storage. If the directory is
+# not private to this user, keep the installation-directory probe so the
+# existing "cannot run" failure is reported unchanged.
+prepare_truenas_scale_runtime_url_validator() {
+    local runtime_dir="$TRUENAS_RUNTIME_FALLBACK_DIR" validator
+    if ! truenas_scale_staging_directory_is_private "${runtime_dir%/*}" ||
+       [[ -L "$runtime_dir" ]] ||
+       ! mkdir -p "$runtime_dir" ||
+       ! truenas_scale_staging_directory_is_private "$runtime_dir"; then
+        return 0
+    fi
+    validator=$(mktemp "${runtime_dir}/.${BINARY_NAME}.validate.XXXXXX") || return 0
+    TMP_FILES+=("$validator")
+    if ! cp "$STAGED_AGENT_BIN" "$validator" || ! chmod 0700 "$validator"; then
+        rm -f "$validator" 2>/dev/null || true
+        return 0
+    fi
+    if [[ "$(installer_file_sha256 "$validator")" != "$EXPECTED_SHA" ]]; then
+        fail "The TrueNAS runtime copy of the agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
+    fi
+    VERSION_PROBE_BINARY="$validator"
 }
 
 truenas_scale_staging_directory_is_private() {
@@ -8028,8 +8107,10 @@ VERSION_PROBE_BINARY="$TMP_BIN"
 prepare_truenas_scale_url_validator
 if [[ "$VERSION_PROBE_BINARY" == "$TMP_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" download
-else
+elif [[ "$VERSION_PROBE_BINARY" == "$STAGED_AGENT_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" install
+else
+    validate_staged_agent_url "$VERSION_PROBE_BINARY" runtime
 fi
 if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
     # The irreversible server-side reduction must run only through the staged
@@ -8589,8 +8670,8 @@ if [[ "$TRUENAS" == true ]]; then
     else
         # /data has noexec, need to copy to an executable location
         # Try locations in order of preference
-        for RUNTIME_DIR in "/usr/local/bin" "/root/bin" "/var/tmp"; do
-            if [[ "$RUNTIME_DIR" == "/root/bin" ]]; then
+        for RUNTIME_DIR in "/usr/local/bin" "$TRUENAS_RUNTIME_FALLBACK_DIR" "/var/tmp"; do
+            if [[ "$RUNTIME_DIR" == "$TRUENAS_RUNTIME_FALLBACK_DIR" ]]; then
                 mkdir -p "$RUNTIME_DIR" 2>/dev/null || continue
             fi
 

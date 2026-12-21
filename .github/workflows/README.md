@@ -113,7 +113,11 @@ variables or checked-in values rather than the secret context.
 ## Release Continuity
 
 The `security-scan.yml` backstop checks the latest stable release lock and
-activation identity every six hours. Its weekly run and an immediate read-back
+activation identity every six hours. Once a day it also runs only its
+dependency advisory scans (`govulncheck` for every Go module and the npm audits
+for every workspace) against main, so a newly published advisory, including a
+Go standard-library fix that needs a toolchain move, fails a scheduled run the
+day it appears instead of first failing a release build. Its weekly run and an immediate read-back
 after every stable release convergence perform the full verification from the
 public surfaces customers use. They bind the immutable
 GitHub release and activation marker to one source commit, authenticate every
@@ -148,7 +152,8 @@ metadata, so a valid-looking JSON response cannot silently replace or truncate
 the packet that the release advertises.
 
 `stable-install-continuity.yml` complements those byte-identity checks with a
-weekly reinstall of the advertised stable release from its public assets. It
+weekly reinstall of the advertised stable release from its public assets, with a
+second Saturday slot in case Wednesday's run is missed or precedes publication. It
 admits only the immutable stable identity accepted by the same continuity
 validator, calls the release install-and-boot smoke under a read-only token,
 and verifies the live service health and exact version. The privileged systemd
@@ -191,7 +196,7 @@ one that passed. It uploads nothing and gates nothing.
 `memory-regression.yml` compares Pulse's memory with the latest stable release,
 daily at 04:41 UTC and on manual dispatch, both on `rcourtman/Pulse` `main`
 only. It requires an immutable published stable release and pins its tag's
-commit once before the estate jobs start. All three comparisons check out the
+commit once before the estate jobs start. All four comparisons check out the
 workflow event's exact candidate commit, configure Go without caching, and
 fetch the pinned stable release tag from `rcourtman/Pulse` into `baseline`
 after verifying that the fetched tag resolves to the pinned commit. Their
@@ -211,8 +216,18 @@ measurement incomplete, not a pass or a memory regression. Even a complete
 sample window does not count if a Pulse process exits before the watch can
 request its stop, returns a wait status other than 0 or 143 after that request,
 or its load driver fails. The incomplete summary and `result.json` retain the
-affected side, sample coverage and observed wait statuses. These statuses do
-not identify the cause of a stop or establish a cgroup OOM kill. The optional
+affected side, sample coverage and observed wait statuses. If the last RSS
+sample for a side includes a usable process high-water mark, they also retain
+that reading and its elapsed time. Partial peaks have no delta and are not a
+comparison or a cgroup measurement. Wait statuses do
+not identify the cause of a stop or establish a cgroup OOM kill. All four
+estate artifacts also retain `worker-waits.json`, which binds the parent's two
+worker wait statuses to the checked source pair, and the raw `run-*-wait.json`
+files for observations from inside each worker. The parent writes its record
+before profiling and summary generation. A missing or empty child record
+does not establish how Pulse or its load driver stopped, even when the parent
+observed that worker exit. Neither record is a memory verdict. A cancelled job
+may not upload evidence. The optional
 heap profile request is limited to five seconds; partial downloads are not
 uploaded as profiles. A local run must use a new output directory so a missing
 observation cannot be replaced by a prior run's profile or traffic data.
@@ -223,7 +238,12 @@ rows cannot supply one.
 Over the same steady-state window it also reports CPU as a percentage of one
 core and extrapolates disk writes and write calls to MiB per day, from
 `/proc/<pid>/stat` and `/proc/<pid>/io`. Those rates are reported, not gated, until measured budgets
-exist for them. The step summary has the tables, and the `memory-regression` artifact holds the samples, both heap profiles
+exist for them. With the ordinary heap profile it reads each build's
+`runtime.MemStats` once and reports the GC heap goal, heap allocated at the
+read, idle heap spans not returned to the OS, bytes allocated since start and
+completed GC cycles. A larger Go heap mapping with an unchanged heap goal is
+allocation churn or retained idle spans, not more live data. This is one end
+read, not a median, and an unusable read is shown as unavailable. The step summary has the tables, and the `memory-regression` artifact holds the samples, both heap profiles
 and `heap-growth.txt`, which lists what grew by function. Mock fixtures live in
 the heap, so a growth list led by `internal/mock` is not production memory. A
 failed scheduled mock comparison opens its own marked CI watch issue or records
@@ -257,6 +277,19 @@ these counts do not establish uninterrupted delivery or recovery on a real
 estate. The job reports memory, CPU and
 writes without gating, and uploads `memory-regression-agents`. The scheduled
 issue reporter reads only the mock job.
+
+Its `compare-agent-modules` job repeats the agent estate with one change: the
+candidate binary is the pinned stable release source built with `main`'s
+`go.mod` and `go.sum` (`PULSE_MEMORY_CANDIDATE_BUILD=modules`). The script
+copies those two files into the output directory and passes them to
+`go build -modfile`, so neither checkout changes and the source pair binding
+still holds. Both builds run the same Pulse code, so a difference comes from
+dependency and toolchain requirements rather than Pulse changes. Comparing this
+result with `compare-agents` separates the two for #1803. When the module files
+are identical, the job measures run-to-run variation between two builds of
+the same source. The summary, `result.json` and the `candidate-build` file in
+`memory-regression-agent-modules` record which case ran. The job does not gate
+and the scheduled issue reporter does not read it.
 
 Its `compare-proxmox` job runs the same non-gating comparison on a third estate:
 a real, non-mock Pulse polling a synthetic 3-node Proxmox VE cluster (35 guests),
@@ -295,6 +328,21 @@ Status responses do not establish backup reads; served snapshot groups do not
 prove Pulse accepted, retained or displayed them. A completed comparison shows
 RSS beside gaps, differing snapshot-listing work or missing coverage. A smaller
 RSS reading alone does not establish lower memory use under equivalent polling.
+The post-sample Backups API readback separates PVE and PBS row counts. It runs
+after heap profiling but before the synthetic servers stop, so it measures
+the live fixture rather than its teardown. The
+PBS comparison checks counts by instance and datastore: equal totals with a
+different breakdown, or no complete breakdown, limit the comparison. These
+counts do not prove fresh reads or identify individual snapshots.
+The first synthetic LXC holds memory between 91% and 94%, above Pulse's
+default 85% guest memory trigger, so the same estate keeps a threshold alert
+open while PVE and PBS polling run. In the steady RSS window, that alert's live
+`metricStatus` on the dashboard must advance at least twice, with changing
+values, no evaluation stamped after the frame that carried it, and no gap
+over 60 seconds including both edges; otherwise the driver fails. An alert
+opened before sampling and re-sent unchanged does not count. This shows
+threshold evaluation in the polling estate, not notification delivery or
+agent registration.
 This does not change the watch's thresholds or make this estate gating. The
 observations are synthetic, not an installed LXC memory test.
 
@@ -535,9 +583,9 @@ binding, source tests or a joined node is not native update/recovery acceptance.
 
 **File**: `helm-ci.yml`
 
-Runs `helm lint --strict` and renders the chart with common configuration combinations on every pull request that touches Helm content (and on pushes to `main`). This prevents regressions before they land.
+Runs `helm lint --strict` and renders the chart with common configuration combinations on every pull request that touches Helm content (and on pushes to `main` that change the chart or this workflow). This prevents regressions before they land.
 
-- Triggered by PRs/pushes touching `deploy/helm/**`, docs, or the workflow itself
+- Triggered by PRs touching `deploy/helm/**`, `docs/KUBERNETES.md`, `README.md`, or the workflow itself; by pushes to `main` touching `deploy/helm/**` or the workflow; and by manual dispatch
 - Uses Helm v3.15.2
 - Renders both the default deployment and an agent-enabled configuration to catch template issues
 

@@ -662,12 +662,37 @@ class DecisionSummaryTests(unittest.TestCase):
         self.assertIn("No failed run selected for retry", message)
         self.assertIn("missing convergence runs are not qualified", message)
 
-    def discover_with_releases(self, releases, runs=None):
+    def discover_with_releases(self, releases, runs=None, *, jobs_by_run=None):
         github = FakeGitHub()
-        github.pages = lambda endpoint: (
-            [releases] if "/releases?" in endpoint
-            else [{"workflow_runs": github.runs if runs is None else runs}]
-        )
+        resolved_jobs = jobs_by_run or {}
+
+        def complete_jobs(tag: str, prerelease: bool):
+            return [
+                {"name": name, "status": "completed", "conclusion": "success"}
+                for name in subject.required_convergence_jobs(tag, prerelease=prerelease)
+            ]
+
+        release_by_tag = {item["tag_name"]: item for item in releases}
+        run_list = github.runs if runs is None else runs
+        run_by_id = {item["id"]: item for item in run_list}
+
+        def fake_pages(endpoint):
+            if "/releases?" in endpoint:
+                return [releases]
+            if "/jobs?" in endpoint:
+                run_id = int(endpoint.split("/actions/runs/")[1].split("/jobs")[0])
+                if run_id in resolved_jobs:
+                    return [{"jobs": resolved_jobs[run_id]}]
+                run_item = run_by_id.get(run_id)
+                if run_item is not None:
+                    match = subject.DISPLAY_TITLE.fullmatch(run_item.get("display_title", ""))
+                    if match and match.group(1) in release_by_tag:
+                        rel = release_by_tag[match.group(1)]
+                        return [{"jobs": complete_jobs(rel["tag_name"], rel["prerelease"])}]
+                return [{"jobs": []}]
+            return [{"workflow_runs": run_list}]
+
+        github.pages = fake_pages
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "summary.md"
             with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(path)}), \
@@ -676,6 +701,56 @@ class DecisionSummaryTests(unittest.TestCase):
             summary = path.read_text() if path.exists() else ""
         self.assertEqual([], github.posts)
         return [run_id for run_id, _ in selected], output.getvalue(), summary
+
+    def test_incomplete_green_preview_run_is_selected_and_reconciled(self):
+        preview = release("v6.11.0-beta.5", "2026-12-09T16:29:26Z", prerelease=True)
+        incomplete_jobs = [
+            {"name": "Await irreversible activation commit", "status": "completed", "conclusion": "success"},
+            {"name": "Acquire global customer-promotion lease", "status": "completed", "conclusion": "success"},
+            {"name": "Converge Helm Pages / release", "status": "completed", "conclusion": "success"},
+            {"name": "Converge Docker aliases", "status": "completed", "conclusion": "skipped"},
+            {"name": "Converge paid-runtime broker", "status": "completed", "conclusion": "skipped"},
+            {"name": "Customer Promotion Convergence Verdict", "status": "completed", "conclusion": "success"},
+        ]
+        runs = [
+            run(48347889988, preview["tag_name"], "2026-12-09T16:21:03Z", conclusion="success"),
+        ]
+        selected, output, summary = self.discover_with_releases(
+            [preview], runs, jobs_by_run={48347889988: incomplete_jobs}
+        )
+        self.assertEqual([48347889988], selected)
+        for text in (output, summary):
+            self.assertIn("Current preview head v6.11.0-beta.5, convergence run 48347889988", text)
+            self.assertIn("Converge Docker aliases / promote-images", text)
+            self.assertIn("Converge paid-runtime broker / promote", text)
+            self.assertIn("selected for reconciliation", text)
+
+        github = FakeGitHub(current_controls=False)
+        github.runs = [github.run(github.run_id, github.old_sha, conclusion="success")]
+        github.pages = lambda endpoint: (
+            [{"jobs": incomplete_jobs}] if "/jobs?" in endpoint else [{"workflow_runs": github.runs}]
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            subject.reconcile(github, github.run_id, 5)
+        self.assertEqual(1, len(github.posts))
+        endpoint, payload = github.posts[0]
+        self.assertTrue(endpoint.endswith("/release-convergence.yml/dispatches"))
+        self.assertEqual("main", payload["ref"])
+
+    def test_complete_green_run_takes_no_action_in_reconcile(self):
+        github = FakeGitHub(current_controls=False)
+        github.runs = [github.run(github.run_id, github.old_sha, conclusion="success")]
+        complete_jobs = [
+            {"name": name, "status": "completed", "conclusion": "success"}
+            for name in subject.required_convergence_jobs("v6.5.0-rc.1", prerelease=True)
+        ]
+        github.pages = lambda endpoint: (
+            [{"jobs": complete_jobs}] if "/jobs?" in endpoint else [{"workflow_runs": github.runs}]
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            subject.reconcile(github, github.run_id, 5)
+        self.assertEqual([], github.posts)
+        self.assertIn("no longer has terminal convergence debt; no action.", output.getvalue())
 
     def test_mutable_stable_debt_visible_even_when_preview_retry_selected(self):
         selected, output, summary = self.discover_with_releases([

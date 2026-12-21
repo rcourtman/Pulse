@@ -9,6 +9,7 @@ import (
 // --- statusFromString ---
 
 func TestStatusFromString_Online(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"online", "running", "ok", "ONLINE", " Running "} {
 		got := statusFromString(s)
 		if got != StatusOnline {
@@ -18,6 +19,7 @@ func TestStatusFromString_Online(t *testing.T) {
 }
 
 func TestStatusFromString_Offline(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"offline", "down", "stopped"} {
 		got := statusFromString(s)
 		if got != StatusOffline {
@@ -27,6 +29,7 @@ func TestStatusFromString_Offline(t *testing.T) {
 }
 
 func TestStatusFromString_Warning(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"warning", "degraded"} {
 		if statusFromString(s) != StatusWarning {
 			t.Errorf("statusFromString(%q) should be warning", s)
@@ -35,6 +38,7 @@ func TestStatusFromString_Warning(t *testing.T) {
 }
 
 func TestStatusFromString_Unknown(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"", "bogus", "  "} {
 		if statusFromString(s) != StatusUnknown {
 			t.Errorf("statusFromString(%q) should be unknown", s)
@@ -45,6 +49,7 @@ func TestStatusFromString_Unknown(t *testing.T) {
 // --- statusFromGuest ---
 
 func TestStatusFromGuest_Online(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"running", "online"} {
 		if statusFromGuest(s) != StatusOnline {
 			t.Errorf("statusFromGuest(%q) should be online", s)
@@ -53,6 +58,7 @@ func TestStatusFromGuest_Online(t *testing.T) {
 }
 
 func TestStatusFromGuest_Offline(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"stopped", "offline", "paused"} {
 		if statusFromGuest(s) != StatusOffline {
 			t.Errorf("statusFromGuest(%q) should be offline", s)
@@ -63,6 +69,7 @@ func TestStatusFromGuest_Offline(t *testing.T) {
 // --- statusFromStorage ---
 
 func TestStatusFromStorage_Online(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"online", "running", "available", "active", "ok"} {
 		got := statusFromStorage(models.Storage{Status: s, Active: true, Enabled: true})
 		if got != StatusOnline {
@@ -72,6 +79,7 @@ func TestStatusFromStorage_Online(t *testing.T) {
 }
 
 func TestStatusFromStorage_Offline(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"offline", "down", "unavailable", "error"} {
 		got := statusFromStorage(models.Storage{Status: s})
 		if got != StatusOffline {
@@ -81,6 +89,7 @@ func TestStatusFromStorage_Offline(t *testing.T) {
 }
 
 func TestStatusFromStorage_InactiveDefault(t *testing.T) {
+	t.Parallel()
 	got := statusFromStorage(models.Storage{Status: "", Active: false, Enabled: true})
 	if got != StatusOffline {
 		t.Errorf("inactive storage without explicit status should be offline, got %q", got)
@@ -88,6 +97,7 @@ func TestStatusFromStorage_InactiveDefault(t *testing.T) {
 }
 
 func TestStatusFromStorage_DisabledButActive(t *testing.T) {
+	t.Parallel()
 	got := statusFromStorage(models.Storage{Status: "", Active: true, Enabled: false})
 	if got != StatusWarning {
 		t.Errorf("active but disabled storage should be warning, got %q", got)
@@ -95,6 +105,7 @@ func TestStatusFromStorage_DisabledButActive(t *testing.T) {
 }
 
 func TestStatusFromStorage_ActiveEnabled(t *testing.T) {
+	t.Parallel()
 	got := statusFromStorage(models.Storage{Status: "", Active: true, Enabled: true})
 	if got != StatusOnline {
 		t.Errorf("active+enabled storage with unknown status should be online, got %q", got)
@@ -104,6 +115,7 @@ func TestStatusFromStorage_ActiveEnabled(t *testing.T) {
 // --- statusFromPhysicalDisk ---
 
 func TestStatusFromPhysicalDisk(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		health   string
 		expected ResourceStatus
@@ -126,6 +138,7 @@ func TestStatusFromPhysicalDisk(t *testing.T) {
 // --- statusFromCephHealth ---
 
 func TestStatusFromCephHealth(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		health   string
 		expected ResourceStatus
@@ -146,6 +159,7 @@ func TestStatusFromCephHealth(t *testing.T) {
 // --- statusFromDockerState ---
 
 func TestStatusFromDockerState(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		state    string
 		expected ResourceStatus
@@ -169,6 +183,7 @@ func TestStatusFromDockerState(t *testing.T) {
 // --- statusFromDockerService ---
 
 func TestStatusFromDockerService_AllRunning(t *testing.T) {
+	t.Parallel()
 	got := statusFromDockerService(models.DockerService{DesiredTasks: 3, RunningTasks: 3})
 	if got != StatusOnline {
 		t.Errorf("all running should be online, got %q", got)
@@ -176,6 +191,7 @@ func TestStatusFromDockerService_AllRunning(t *testing.T) {
 }
 
 func TestStatusFromDockerService_NoneRunning(t *testing.T) {
+	t.Parallel()
 	got := statusFromDockerService(models.DockerService{DesiredTasks: 3, RunningTasks: 0})
 	if got != StatusOffline {
 		t.Errorf("none running should be offline, got %q", got)
@@ -183,6 +199,7 @@ func TestStatusFromDockerService_NoneRunning(t *testing.T) {
 }
 
 func TestStatusFromDockerService_Partial(t *testing.T) {
+	t.Parallel()
 	got := statusFromDockerService(models.DockerService{DesiredTasks: 3, RunningTasks: 1})
 	if got != StatusWarning {
 		t.Errorf("partial should be warning, got %q", got)
@@ -190,6 +207,7 @@ func TestStatusFromDockerService_Partial(t *testing.T) {
 }
 
 func TestStatusFromDockerService_ZeroDesiredZeroRunning(t *testing.T) {
+	t.Parallel()
 	got := statusFromDockerService(models.DockerService{DesiredTasks: 0, RunningTasks: 0})
 	if got != StatusUnknown {
 		t.Errorf("zero/zero should be unknown, got %q", got)
@@ -197,6 +215,7 @@ func TestStatusFromDockerService_ZeroDesiredZeroRunning(t *testing.T) {
 }
 
 func TestStatusFromDockerService_ZeroDesiredButRunning(t *testing.T) {
+	t.Parallel()
 	got := statusFromDockerService(models.DockerService{DesiredTasks: 0, RunningTasks: 2})
 	if got != StatusOnline {
 		t.Errorf("zero desired but running should be online, got %q", got)
@@ -206,6 +225,7 @@ func TestStatusFromDockerService_ZeroDesiredButRunning(t *testing.T) {
 // --- statusFromPBSInstance ---
 
 func TestStatusFromPBSInstance_Primary(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"online", "running", "ok", "healthy"} {
 		got := statusFromPBSInstance(models.PBSInstance{Status: s})
 		if got != StatusOnline {
@@ -215,6 +235,7 @@ func TestStatusFromPBSInstance_Primary(t *testing.T) {
 }
 
 func TestStatusFromPBSInstance_FallbackToHealth(t *testing.T) {
+	t.Parallel()
 	got := statusFromPBSInstance(models.PBSInstance{Status: "bogus", ConnectionHealth: "connected"})
 	if got != StatusOnline {
 		t.Errorf("should fall back to connection health, got %q", got)
@@ -224,6 +245,7 @@ func TestStatusFromPBSInstance_FallbackToHealth(t *testing.T) {
 // --- statusFromKubernetesCluster ---
 
 func TestStatusFromKubernetesCluster_AllReady(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesCluster(models.KubernetesCluster{
 		Nodes: []models.KubernetesNode{
 			{Ready: true}, {Ready: true},
@@ -235,6 +257,7 @@ func TestStatusFromKubernetesCluster_AllReady(t *testing.T) {
 }
 
 func TestStatusFromKubernetesCluster_NoneReady(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesCluster(models.KubernetesCluster{
 		Nodes: []models.KubernetesNode{
 			{Ready: false}, {Ready: false},
@@ -246,6 +269,7 @@ func TestStatusFromKubernetesCluster_NoneReady(t *testing.T) {
 }
 
 func TestStatusFromKubernetesCluster_PartialReady(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesCluster(models.KubernetesCluster{
 		Nodes: []models.KubernetesNode{
 			{Ready: true}, {Ready: false},
@@ -257,6 +281,7 @@ func TestStatusFromKubernetesCluster_PartialReady(t *testing.T) {
 }
 
 func TestStatusFromKubernetesCluster_NoNodes(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesCluster(models.KubernetesCluster{})
 	if got != StatusUnknown {
 		t.Errorf("no nodes should be unknown, got %q", got)
@@ -264,6 +289,7 @@ func TestStatusFromKubernetesCluster_NoNodes(t *testing.T) {
 }
 
 func TestStatusFromKubernetesCluster_ExplicitStatus(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesCluster(models.KubernetesCluster{
 		Status: "healthy",
 		Nodes:  []models.KubernetesNode{{Ready: false}},
@@ -276,6 +302,7 @@ func TestStatusFromKubernetesCluster_ExplicitStatus(t *testing.T) {
 // --- statusFromKubernetesNode ---
 
 func TestStatusFromKubernetesNode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		node     models.KubernetesNode
@@ -296,6 +323,7 @@ func TestStatusFromKubernetesNode(t *testing.T) {
 // --- statusFromKubernetesPod ---
 
 func TestStatusFromKubernetesPod_Running(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesPod(models.KubernetesPod{Phase: "running"})
 	if got != StatusOnline {
 		t.Errorf("running pod should be online, got %q", got)
@@ -303,6 +331,7 @@ func TestStatusFromKubernetesPod_Running(t *testing.T) {
 }
 
 func TestStatusFromKubernetesPod_RunningUnreadyContainer(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesPod(models.KubernetesPod{
 		Phase: "running",
 		Containers: []models.KubernetesPodContainer{
@@ -316,6 +345,7 @@ func TestStatusFromKubernetesPod_RunningUnreadyContainer(t *testing.T) {
 }
 
 func TestStatusFromKubernetesPod_FailedPhase(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesPod(models.KubernetesPod{Phase: "failed"})
 	if got != StatusOffline {
 		t.Errorf("failed pod should be offline, got %q", got)
@@ -323,6 +353,7 @@ func TestStatusFromKubernetesPod_FailedPhase(t *testing.T) {
 }
 
 func TestStatusFromKubernetesPod_Pending(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesPod(models.KubernetesPod{Phase: "pending"})
 	if got != StatusWarning {
 		t.Errorf("pending pod should be warning, got %q", got)
@@ -332,6 +363,7 @@ func TestStatusFromKubernetesPod_Pending(t *testing.T) {
 // --- statusFromKubernetesDeployment ---
 
 func TestStatusFromKubernetesDeployment_AllAvailable(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesDeployment(models.KubernetesDeployment{
 		DesiredReplicas:   3,
 		AvailableReplicas: 3,
@@ -342,6 +374,7 @@ func TestStatusFromKubernetesDeployment_AllAvailable(t *testing.T) {
 }
 
 func TestStatusFromKubernetesDeployment_NoneAvailable(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesDeployment(models.KubernetesDeployment{
 		DesiredReplicas:   3,
 		AvailableReplicas: 0,
@@ -352,6 +385,7 @@ func TestStatusFromKubernetesDeployment_NoneAvailable(t *testing.T) {
 }
 
 func TestStatusFromKubernetesDeployment_Partial(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesDeployment(models.KubernetesDeployment{
 		DesiredReplicas:   3,
 		AvailableReplicas: 1,
@@ -362,6 +396,7 @@ func TestStatusFromKubernetesDeployment_Partial(t *testing.T) {
 }
 
 func TestStatusFromKubernetesDeployment_ZeroDesired(t *testing.T) {
+	t.Parallel()
 	got := statusFromKubernetesDeployment(models.KubernetesDeployment{
 		DesiredReplicas:   0,
 		AvailableReplicas: 0,

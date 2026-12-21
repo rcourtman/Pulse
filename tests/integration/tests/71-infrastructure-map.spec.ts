@@ -40,6 +40,9 @@ const MAP_STAGE = featureReleases.infrastructureMap?.stage;
 
 const MAP = 'svg[aria-label="Infrastructure map"]';
 const TILE = `${MAP} [data-map-hit]`;
+// Which resource a tile is. Its label also carries live readings, a latency
+// or a state, which a refresh changes while the tile stays the same tile.
+const TILE_ID = "data-map-tile";
 const NAV_TAB = "infrastructure-map-nav-tab";
 const HEADER_BUTTON = "infrastructure-map-header-button";
 const DESKTOP_NAV_BREAKPOINT = 1024;
@@ -130,6 +133,20 @@ const isPhoneProject = (name: string) => name.startsWith("mobile-");
 
 test.describe("Infrastructure map", () => {
   test.setTimeout(120_000);
+  // A press here waits for the page's thread, not for the map. On the
+  // suite's estate of about a thousand resources one refresh holds that
+  // thread for 1.2 to 1.6s, and for 4.5s once under a loaded machine, on
+  // every page, so the suite's ten seconds ran out on a press whose own
+  // handler takes a millisecond. Go back to the suite's limit once a refresh
+  // no longer holds the thread that long.
+  test.use({ actionTimeout: 30_000 });
+
+  // The page asks for `/api/version` again whenever it likes. A request still
+  // being answered by `asDevelopmentBuild` when a journey ends found its page
+  // closed, and failed a test whose every step had passed.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 
   test("the build under test shows the map exactly when the release list says a build of its kind does", async ({
     page,
@@ -146,7 +163,7 @@ test.describe("Infrastructure map", () => {
     expect(version[TEST_BUILD_FIELD]).toBeUndefined();
     const shown =
       MAP_STAGE === "released" ||
-      (MAP_STAGE === "preview" && version.channel === "rc");
+      (MAP_STAGE === "preview" && version.featurePreview === true);
 
     if (shown) {
       await openMap(page);
@@ -259,33 +276,40 @@ test.describe("Infrastructure map", () => {
   }, testInfo) => {
     test.skip(
       isPhoneProject(testInfo.project.name),
-      "A phone project cannot be resized to a 1024px window",
+      "A phone project cannot be resized to a 900px window",
     );
-    await page.setViewportSize({ width: 1024, height: 768 });
+    // The navigation bar is at the foot of a window narrower than 1024px.
+    await page.setViewportSize({ width: 900, height: 768 });
     await asDevelopmentBuild(page);
     await openMap(page);
 
     const nav = page.locator("nav.fixed.bottom-0");
     await expect(nav).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          page.evaluate(() => {
-            const legend = document
-              .querySelector('ul[aria-label="Legend"]')
-              ?.getBoundingClientRect();
-            const bar = document
-              .querySelector("nav.fixed.bottom-0")
-              ?.getBoundingClientRect();
-            return legend && bar ? Math.round(bar.top - legend.bottom) : -1;
-          }),
-        {
-          message:
-            "the legend should end above the navigation bar once the map has fitted",
-          timeout: 15_000,
-        },
-      )
-      .toBeGreaterThanOrEqual(0);
+    // Where one screen would draw the map too small to read, the page
+    // scrolls. The legend, and with it what a pointed-at tile is, stays above
+    // the bar wherever the page is scrolled to: at the top, and at the foot.
+    for (const scrolledTo of ["top", "foot"] as const) {
+      await expect
+        .poll(
+          async () =>
+            page.evaluate((to) => {
+              const shell = document.querySelector(".app-scroll-shell");
+              if (shell) shell.scrollTop = to === "foot" ? shell.scrollHeight : 0;
+              const legend = document
+                .querySelector('ul[aria-label="Legend"]')
+                ?.getBoundingClientRect();
+              const bar = document
+                .querySelector("nav.fixed.bottom-0")
+                ?.getBoundingClientRect();
+              return legend && bar ? Math.round(bar.top - legend.bottom) : -1;
+            }, scrolledTo),
+          {
+            message: `with the page at its ${scrolledTo}, the legend should end above the navigation bar`,
+            timeout: 15_000,
+          },
+        )
+        .toBeGreaterThanOrEqual(0);
+    }
   });
 
   test("names can be hidden, and a tile says what it is and opens its own page", async ({
@@ -301,7 +325,7 @@ test.describe("Infrastructure map", () => {
     // Names on, so there is something to hide.
     await page
       .getByRole("group", { name: "Map detail" })
-      .getByRole("button", { name: "Names" })
+      .getByRole("button", { name: "Detailed" })
       .click();
     const addresses = () =>
       page
@@ -317,6 +341,15 @@ test.describe("Infrastructure map", () => {
     await hide.click();
     await expect(hide).toHaveAttribute("aria-pressed", "true");
     await expect.poll(addresses).toHaveLength(0);
+    await expect(page.locator(`${MAP} a[href]`)).toHaveCount(0);
+    const nonObfuscatedTiles = await page
+      .locator(`${MAP} [data-map-tile]`)
+      .evaluateAll((els) =>
+        els
+          .map((el) => el.getAttribute("data-map-tile") ?? "")
+          .filter((token) => !token.startsWith("tile-")),
+      );
+    expect(nonObfuscatedTiles).toEqual([]);
     const labelled = await page
       .locator(TILE)
       .evaluateAll((tiles) =>
@@ -339,6 +372,14 @@ test.describe("Infrastructure map", () => {
     const inspector = page.locator('[data-testid="infrastructure-map-inspector"]');
     await expect(inspector).toBeVisible();
     await expect(inspector).toContainText(name);
+    // One hover can dim thousands of marks. Check the computed duration
+    // because a short fade may finish before the test can observe it running.
+    const dimmed = mapLocator
+      .locator("[data-map-tile]:not(.pulse-map-spotlight-lit)")
+      .first();
+    await expect(guest).toHaveCSS("opacity", "1");
+    await expect(dimmed).toHaveCSS("opacity", "0.28");
+    await expect(dimmed).toHaveCSS("transition-duration", "0s");
     const hoverMapBox = await mapLocator.boundingBox();
     const hoverFooterBox = await footerLocator.boundingBox();
     expect(hoverMapBox).toEqual(beforeMapBox);
@@ -415,34 +456,36 @@ test.describe("Infrastructure map", () => {
 
     // The map is one stop: the next Tab lands on the legend documentation link,
     // and Shift+Tab comes straight back to the same tile.
-    const first = await focused.getAttribute("aria-label");
+    const first = await focused.getAttribute(TILE_ID);
+    expect(first).toBeTruthy();
     const docsLink = page.getByRole("link", { name: "How the map works" });
     await page.keyboard.press("Tab");
     await expect(focused).toHaveCount(0);
     await expect(docsLink).toBeFocused();
     await page.keyboard.press("Shift+Tab");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
 
     // An arrow moves to another tile, whose details it then shows, and the map
     // stops saying so once that has been done.
     await page.keyboard.press("ArrowRight");
-    await expect(focused).not.toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).not.toHaveAttribute(TILE_ID, first ?? "");
     await expect(inspector).toBeVisible();
     await expect(inspector).not.toContainText("Arrow keys move between tiles");
     // Escape dismisses the inspector bar while keeping focus on the same tile.
-    const afterArrow = await focused.getAttribute("aria-label");
+    const afterArrow = await focused.getAttribute(TILE_ID);
     await page.keyboard.press("Escape");
     await expect(inspector).toHaveCount(0);
-    await expect(focused).toHaveAttribute("aria-label", afterArrow ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, afterArrow ?? "");
     await page.keyboard.press("End");
-    const last = await focused.getAttribute("aria-label");
+    await expect(focused).not.toHaveAttribute(TILE_ID, afterArrow ?? "");
+    const last = await focused.getAttribute(TILE_ID);
     expect(last).not.toBe(first);
     await page.keyboard.press("Home");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
     await page.keyboard.press("Tab");
     await expect(focused).toHaveCount(0);
     await page.keyboard.press("Shift+Tab");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
 
     // Walk on to a tile that is a link, and open it: Enter goes where that
     // tile points.
@@ -574,8 +617,83 @@ test.describe("Infrastructure map", () => {
     await expect(page.getByText(name).first()).toBeVisible();
     await expect(page).toHaveURL(/\/map$/);
 
+    const shell = page.locator(".app-scroll-shell");
+    const offset = await shell.evaluate((element) => element.scrollTop);
+    expect(offset).toBeGreaterThan(0);
     await guest.tap();
     await expect.poll(() => pathOf(page), { timeout: 30_000 }).toBe(href);
+    await page.goBack();
+    // WebKit can report an intersection ratio of zero for a visible SVG
+    // anchor. Check what a tap at the centre of the tile would actually hit.
+    await expect
+      .poll(() =>
+        guest.evaluate((anchor) => {
+          const box = anchor.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          );
+          return hit !== null && anchor.contains(hit);
+        }),
+      )
+      .toBe(true);
+    await expect
+      .poll(async () => Math.abs((await shell.evaluate((el) => el.scrollTop)) - offset))
+      .toBeLessThanOrEqual(2);
+
+    const search = page.getByTestId("infrastructure-map-search");
+    await search.fill(name);
+    await guest.tap();
+    await expect(page.getByText("Tap again to open")).toBeVisible();
+    await guest.tap();
+    await expect.poll(() => pathOf(page)).toBe(href);
+    await page.goBack();
+    await expect(search).toHaveValue(name);
+    await expect(page).toHaveURL(/\/map$/);
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(name);
+
+    await page.goForward();
+    await expect.poll(() => pathOf(page)).toBe(href);
+    await mapEntryForViewport(page).visibleEntry.tap();
+    await expect(search).toHaveValue("");
+  });
+
+  test("Back retraces phone inspectors and an explicit close leaves no extra step", async ({
+    page,
+  }, testInfo) => {
+    test.skip(!isPhoneProject(testInfo.project.name), "Requires the narrow overlay");
+    await asDevelopmentBuild(page);
+    await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
+    const entry = mapEntryForViewport(page).visibleEntry;
+    await expect(entry).toBeVisible({ timeout: 60_000 });
+    const previous = pathOf(page);
+    await entry.tap();
+    const networks = page.getByTestId("infrastructure-map-networks-summary");
+    await networks.tap();
+    const drawer = page.getByTestId("infrastructure-map-drawer");
+    const list = page.getByTestId("infrastructure-map-network-list");
+    const detail = list.getByRole("button").first();
+    const drawerSearch = page.getByTestId("infrastructure-map-drawer-search");
+    const query = (await detail.innerText()).trim().split(/\s+/)[0];
+    await drawerSearch.fill(query);
+    await detail.tap();
+    await expect(drawerSearch).toHaveValue("");
+    await expect(list).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await page.goBack();
+    await expect(list).toBeVisible();
+    await expect(drawerSearch).toHaveValue(query);
+    await page.goBack();
+    await expect(drawer).toBeHidden();
+    await expect(networks).toBeFocused();
+    await page.goForward();
+    await expect(list).toBeVisible();
+    await detail.tap();
+    await drawer.getByRole("button", { name: "Filter map", exact: true }).tap();
+    await expect(drawer).toBeHidden();
+    await expect(page.getByTestId("infrastructure-map-filter-bar")).toBeVisible();
+    await page.goBack();
+    await expect.poll(() => pathOf(page)).toBe(previous);
   });
 
   test("search, attention filter, group drawer, and zoom controls work together", async ({
@@ -684,6 +802,27 @@ test.describe("Infrastructure map", () => {
     await expect(
       page.getByTestId("infrastructure-map-legend-traffic"),
     ).toBeVisible();
+
+    // Layout switcher toggles cleanly between By host and By role.
+    const layoutToggle = page.getByTestId("infrastructure-map-layout");
+    await expect(layoutToggle).toBeVisible();
+    await layoutToggle.getByRole("button", { name: "By role" }).click();
+    await expect(page.locator(MAP)).toBeVisible();
+    await layoutToggle.getByRole("button", { name: "By host" }).click();
+    await expect(page.locator(MAP)).toBeVisible();
+
+    // If Published & routed pill is visible, it opens the searchable drawer.
+    const exposedPill = page.getByTestId("infrastructure-map-exposed-summary");
+    if (await exposedPill.isVisible()) {
+      await exposedPill.click();
+      const exposedDrawer = page.getByTestId("infrastructure-map-drawer");
+      await expect(exposedDrawer).toBeVisible();
+      await expect(
+        exposedDrawer.getByRole("heading", { name: "Published & routed" }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(exposedDrawer).toBeHidden();
+    }
 
     // Zoom controls step cleanly and Fit resets to 100%.
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");

@@ -8,6 +8,7 @@ import (
 )
 
 func TestGetResourceCurrentState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	state := models.StateSnapshot{
@@ -53,6 +54,7 @@ func TestGetResourceCurrentState(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_DockerAndStorage(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{{ID: "storage-1", Name: "local", Usage: 77}},

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "f7a3ea7010a3b259d2958619e3ee720c147bfeca",
+  "verified_at": "2026-12-11T13:44:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "41b72848a130bed7cab44e85939280c590c899004348cfab43f66319a3b0d2d3",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "249a814f521914f004d08513a6805c0a078bef402634dafc87723cf34c51fb24",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "b9ec55e86ed234273ad1f18ec6615036982fa0dc2d2236b8516b1460385f8050"
+  },
+  "routes": [
+    "/docker/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Compared the actual Docker Storage page with matched synthetic unified resource snapshots. A fresh Docker receipt with a stale linked agent no longer shows a Docker gap in the engine usage row, detail, or Storage banner.",
+    "The stale Docker host retains its figures and host link, and its row, banner and detail agree on 18 minutes rather than two hours. A collection failure with no Docker receipt time stays visible without an invented age; the same banner still names the host with the known age.",
+    "Inspected all 16 paired images, including volumes alongside engine storage and the active stale-data search."
+  ],
+  "interactions": [
+    "Opened all three engine rows with Enter on desktop and by tapping on phone; confirmed totals, in-use counts and host links.",
+    "Used the combined Storage search for stale data; only the two affected engine rows remain and the desktop count agrees. Searching for the fresh host removes the unrelated stale banner."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

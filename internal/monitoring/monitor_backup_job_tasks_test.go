@@ -21,6 +21,7 @@ func testLogLines(lines ...string) []proxmox.TaskLogLine {
 }
 
 func TestParseVzdumpJobLogFinishedJob(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -88,6 +89,7 @@ func TestParseVzdumpJobLogFinishedJob(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogRunningJob(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -115,6 +117,7 @@ func TestParseVzdumpJobLogRunningJob(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogEndedWithoutGuestVerdict(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -142,6 +145,7 @@ func TestParseVzdumpJobLogEndedWithoutGuestVerdict(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogNoGuestMarkers(t *testing.T) {
+	t.Parallel()
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
 		Instance:  "pve-cluster",
@@ -154,6 +158,7 @@ func TestParseVzdumpJobLogNoGuestMarkers(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogProgressAndMalformedMarkersDoNotCreateVerdicts(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	end := start.Add(2 * time.Minute)
 	job := models.BackupTask{Instance: "pve-cluster", Node: "pve1", Type: "vzdump", StartTime: start, EndTime: end}
@@ -201,7 +206,20 @@ func (c *jobBackupTaskClient) GetTaskLog(ctx context.Context, node, upid string)
 	return c.logLines, nil
 }
 
+func TestPollBackupTasksRecordsDirectGuestTiming(t *testing.T) {
+	t.Parallel()
+	start := time.Now().Add(-time.Hour).Unix()
+	client := &jobBackupTaskClient{task: proxmox.Task{UPID: testJobUPID, Node: "pve1", Type: "vzdump", ID: "101", Status: "OK", StartTime: start, EndTime: start + 75}}
+	m := &Monitor{state: models.NewState()}
+	m.pollBackupTasks(context.Background(), "pve-test", client)
+	tasks := m.state.GetSnapshot().PVEBackups.BackupTasks
+	if len(tasks) != 1 || !tasks[0].GuestTimingRecorded {
+		t.Fatalf("direct guest timing: %+v", tasks)
+	}
+}
+
 func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Hour)
 	client := &jobBackupTaskClient{
 		task: proxmox.Task{
@@ -232,6 +250,9 @@ func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
 
 	byVMID := make(map[int]models.BackupTask)
 	for _, task := range state.PVEBackups.BackupTasks {
+		if task.GuestTimingRecorded {
+			t.Errorf("job time cannot establish guest timing for %d", task.VMID)
+		}
 		byVMID[task.VMID] = task
 	}
 	for _, vmid := range []int{101, 102} {
@@ -267,6 +288,7 @@ func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
 }
 
 func TestPollBackupTasksRunningJobRefetchesAndSuppressesAlerts(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-2 * time.Minute)
 	client := &jobBackupTaskClient{
 		task: proxmox.Task{

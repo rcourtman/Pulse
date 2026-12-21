@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
@@ -39,7 +38,7 @@ func TestCollectVMsWithNodesRetainsFailedNodeRuntimeState(t *testing.T) {
 		stubPVEClient: &stubPVEClient{},
 		failedNodes:   map[string]bool{"node-b": true},
 	}
-	vms := monitor.collectVMsWithNodes(
+	monitor.pollVMsWithNodes(
 		context.Background(),
 		"lab",
 		"",
@@ -49,6 +48,7 @@ func TestCollectVMsWithNodesRetainsFailedNodeRuntimeState(t *testing.T) {
 		map[string]string{"node-b": "online"},
 	)
 
+	vms := monitor.state.GetSnapshot().VMs
 	if len(vms) != 1 || vms[0].ID != "lab:node-b:201" || vms[0].Status != "running" {
 		t.Fatalf("failed-node VM continuity = %+v, want retained source ID and running state", vms)
 	}
@@ -819,9 +819,7 @@ func TestPollVMsWithNodesMemoryTrustCharacterization(t *testing.T) {
 func TestPollVMsWithNodes_SkipsNativeGuestMetricWritesInMockMode(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
 
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, previous) })
+	withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 
 	mon := newTestPVEMonitor("test")
 	defer mon.alertManager.Stop()
@@ -867,9 +865,7 @@ func TestPollVMsWithNodes_SkipsNativeGuestMetricWritesInMockMode(t *testing.T) {
 func TestRecordGuestMetric_SkipsNativeWritesInMockMode(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
 
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, previous) })
+	withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 
 	mon := newTestPVEMonitor("test")
 	defer mon.alertManager.Stop()

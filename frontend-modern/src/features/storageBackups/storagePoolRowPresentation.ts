@@ -8,13 +8,16 @@ import {
 import {
   getCompactStoragePoolProtectionLabel,
   getCompactStoragePoolProtectionTitle,
+  getStoragePoolDisplayStateLabel,
+  getStoragePoolInlineStaleLabel,
+  getStoragePoolStaleAge,
   getStoragePoolStaleDetail,
   getStoragePoolStateLabel,
   getStoragePoolStateTextClass,
   getStoragePoolStateTitle,
 } from './rowPresentation';
 
-export interface StoragePoolRowModel {
+interface StoragePoolRowModel {
   zfsPool: ReturnType<typeof getStorageRecordZfsPool>;
   totalBytes: number;
   usedBytes: number;
@@ -23,8 +26,10 @@ export interface StoragePoolRowModel {
   topologyLabel: string;
   compactProtection: string;
   compactProtectionTitle: string;
-  isStale: boolean;
+  showAgeInState: boolean;
+  staleAge: string | null;
   staleDetail: string;
+  staleCueLabel: string;
   stateLabel: string;
   stateTitle: string;
   stateToneClass: string;
@@ -64,6 +69,7 @@ export const STORAGE_POOL_ROW_USAGE_FALLBACK_CLASS = 'text-[11px] text-muted';
 export const buildStoragePoolRowModel = (
   record: StorageRecord,
   capacityDelta: StorageCapacityDeltaPresentation | null = null,
+  nowMs?: number,
 ): StoragePoolRowModel => {
   const totalBytes = record.capacity.totalBytes || 0;
   const usedBytes = record.capacity.usedBytes || 0;
@@ -79,10 +85,12 @@ export const buildStoragePoolRowModel = (
     topologyLabel: getStorageRecordTopologyLabel(record),
     compactProtection: getCompactStoragePoolProtectionLabel(record),
     compactProtectionTitle: getCompactStoragePoolProtectionTitle(record),
-    isStale: record.freshness === 'stale',
-    staleDetail: getStoragePoolStaleDetail(record),
-    stateLabel: getStoragePoolStateLabel(record),
-    stateTitle: getStoragePoolStateTitle(record),
+    showAgeInState: record.freshness === 'stale' && getStoragePoolStateLabel(record) === 'Stale',
+    staleAge: getStoragePoolStaleAge(record, nowMs),
+    staleDetail: getStoragePoolStaleDetail(record, nowMs),
+    staleCueLabel: getStoragePoolInlineStaleLabel(record),
+    stateLabel: getStoragePoolDisplayStateLabel(record),
+    stateTitle: getStoragePoolStateTitle(record, nowMs),
     stateToneClass: getStoragePoolStateTextClass(record),
     capacityDeltaLabel: capacityDelta?.label ?? '—',
     capacityDeltaTitle: capacityDelta?.title ?? 'No used-capacity change history available.',

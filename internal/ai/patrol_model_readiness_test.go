@@ -125,6 +125,7 @@ func readinessTestConfig() *config.AIConfig {
 }
 
 func TestRunPatrolModelReadinessWithProvider_VerifiesMonitorAndApproval(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -157,6 +158,7 @@ func TestRunPatrolModelReadinessWithProvider_VerifiesMonitorAndApproval(t *testi
 }
 
 func TestPatrolReadinessContextFixturesDoNotPutEvidenceAtTheRecencyEdge(t *testing.T) {
+	t.Parallel()
 	scenarios := patrolReadinessScenarios()
 	for _, scenario := range scenarios {
 		if !scenario.context {
@@ -172,6 +174,7 @@ func TestPatrolReadinessContextFixturesDoNotPutEvidenceAtTheRecencyEdge(t *testi
 }
 
 func TestPatrolReadinessToolsUseClosedObjectSchemas(t *testing.T) {
+	t.Parallel()
 	for _, tool := range patrolReadinessTools() {
 		if tool.InputSchema["type"] != "object" {
 			t.Fatalf("%s input schema type = %#v", tool.Name, tool.InputSchema["type"])
@@ -183,6 +186,7 @@ func TestPatrolReadinessToolsUseClosedObjectSchemas(t *testing.T) {
 }
 
 func TestRunPatrolModelReadinessWithProvider_SeparatesProtocolFromContextQuality(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, wrongContext: true}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -200,6 +204,7 @@ func TestRunPatrolModelReadinessWithProvider_SeparatesProtocolFromContextQuality
 }
 
 func TestRunPatrolModelReadinessWithProvider_ProtocolFailureIsCapabilityWarning(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, wrongProtocol: true}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -217,6 +222,7 @@ func TestRunPatrolModelReadinessWithProvider_ProtocolFailureIsCapabilityWarning(
 }
 
 func TestRunPatrolModelReadinessWithProvider_ReproducesHealthyAssistantButMissingPatrolTools(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
@@ -270,6 +276,7 @@ func TestRunPatrolModelReadinessWithProvider_ReproducesHealthyAssistantButMissin
 }
 
 func TestRunPatrolModelReadinessWithProvider_ContinuationCapsAtMonitor(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, skipContinuation: true}
 	result := runPatrolModelReadinessWithProvider(
 		context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider,
@@ -284,6 +291,7 @@ func TestRunPatrolModelReadinessWithProvider_ContinuationCapsAtMonitor(t *testin
 }
 
 func TestRunPatrolModelReadinessWithProvider_CancellationStopsStreamingProbe(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, waitForCancellation: true}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -303,6 +311,7 @@ func TestRunPatrolModelReadinessWithProvider_CancellationStopsStreamingProbe(t *
 }
 
 func TestPatrolModelReadinessCachePersistsAndInvalidates(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	cfg := readinessTestConfig()
 	first := NewService(persistence, nil)
@@ -342,6 +351,7 @@ func TestPatrolModelReadinessCachePersistsAndInvalidates(t *testing.T) {
 }
 
 func TestRunPatrolModelReadinessCancellationPreservesCompletedEvidence(t *testing.T) {
+	t.Parallel()
 	cfg := readinessTestConfig()
 	service := NewService(nil, nil)
 	service.cfg = cfg
@@ -367,6 +377,7 @@ func TestRunPatrolModelReadinessCancellationPreservesCompletedEvidence(t *testin
 }
 
 func TestPatrolModelReadinessUsageIsRecordedWithoutProbeContent(t *testing.T) {
+	t.Parallel()
 	service := NewService(nil, nil)
 	result := emptyPatrolModelReadinessResult()
 	result.Provider = config.AIProviderOllama
@@ -390,6 +401,7 @@ func TestPatrolModelReadinessUsageIsRecordedWithoutProbeContent(t *testing.T) {
 }
 
 func TestPatrolRuntimeReadinessUsesAdvisorForSelectedAutonomyMode(t *testing.T) {
+	t.Parallel()
 	cfg := readinessTestConfig()
 	cfg.PatrolAutonomyLevel = config.PatrolAutonomyApproval
 	service := &Service{cfg: cfg}
@@ -417,6 +429,7 @@ func TestPatrolRuntimeReadinessUsesAdvisorForSelectedAutonomyMode(t *testing.T) 
 }
 
 func TestRunPatrolModelReadinessWithProvider_IncompleteContinuationIsNotLatencyFailure(t *testing.T) {
+	t.Parallel()
 	provider := &scriptedReadinessProvider{contextWindow: 32768, continuationErr: errors.New("provider rejected continuation request")}
 	result := runPatrolModelReadinessWithProvider(context.Background(), readinessTestConfig(), config.AIProviderOllama, "test-model", "ollama:test-model", provider)
 	encoded, err := json.Marshal(result)
@@ -440,6 +453,7 @@ func TestRunPatrolModelReadinessWithProvider_IncompleteContinuationIsNotLatencyF
 }
 
 func TestPatrolReadinessCacheCorrectsLegacyIncompleteLatency(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	cfg := readinessTestConfig()
 	service := NewService(persistence, nil)
@@ -476,6 +490,7 @@ func TestPatrolReadinessCacheCorrectsLegacyIncompleteLatency(t *testing.T) {
 }
 
 func TestPatrolReadinessProviderRefusalRemainsBlocked(t *testing.T) {
+	t.Parallel()
 	cfg := readinessTestConfig()
 	result := runPatrolModelReadinessWithProvider(context.Background(), cfg, config.AIProviderOllama, "test-model", "ollama:test-model", &scriptedReadinessProvider{contextWindow: 32768, continuationErr: providers.ErrProviderRequestRefused})
 	if result.Cause != PatrolFailureCauseProviderRefusal || result.Success || result.PatrolCapable || result.MaxVerifiedMode != "" {
@@ -490,6 +505,7 @@ func TestPatrolReadinessProviderRefusalRemainsBlocked(t *testing.T) {
 }
 
 func TestPatrolReadinessCacheRecoversExplicitLegacyRefusal(t *testing.T) {
+	t.Parallel()
 	for _, stopReason := range []string{"refusal", "end_turn"} {
 		t.Run(stopReason, func(t *testing.T) {
 			persistence := config.NewConfigPersistence(t.TempDir())

@@ -328,6 +328,14 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 // NewClientWithContext binds initial password authentication to its caller.
 // The retained client's later reads keep their own contexts and full timeout.
 func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error) {
+	return NewClientWithTransport(ctx, cfg, nil)
+}
+
+// NewClientWithTransport creates a Proxmox VE client backed by an optional
+// custom http.RoundTripper (such as an outbound agent WebSocket proxy). When
+// transport is non-nil and no local credentials are provided, authentication
+// is delegated to the transport.
+func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport http.RoundTripper) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -347,6 +355,8 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 				}
 			}
 		}
+	} else if transport != nil && cfg.User == "" && cfg.Password == "" {
+		// Outbound agent proxy injects its local read-only token on the host.
 	} else {
 		// For password authentication, parse user and realm from User field
 		parts := strings.Split(cfg.User, "@")
@@ -363,7 +373,15 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 	if timeout <= 0 {
 		timeout = defaultClientTimeout
 	}
-	httpClient := tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	var httpClient *http.Client
+	if transport != nil {
+		httpClient = &http.Client{
+			Transport: transport,
+			Timeout:   timeout,
+		}
+	} else {
+		httpClient = tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	}
 
 	baseHost := strings.TrimSpace(cfg.Host)
 	if baseHost == "" {

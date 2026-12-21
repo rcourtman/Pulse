@@ -166,6 +166,16 @@ func proDockerUpdateCommands(manifest *proBrokerResponse) *DockerUpdateCommands 
 	if image == "" || pull == "" || up == "" || !dockerImageDigestRe.MatchString(digest) {
 		return nil
 	}
+	// The broker sends the image already pinned (image@sha256:...) and the
+	// same digest again in image_digest. Keep the image on its own so the
+	// pinned reference is built once; an image pinned to any other digest is
+	// refused like any other mismatch.
+	if base, pinned, isPinned := strings.Cut(image, "@"); isPinned {
+		if base == "" || strings.ToLower(pinned) != digest {
+			return nil
+		}
+		image = base
+	}
 	pinnedRef := image + "@" + digest
 	if !strings.Contains(pull, pinnedRef) || !strings.Contains(up, pinnedRef) {
 		return nil
@@ -524,11 +534,13 @@ func (m *Manager) downloadAndVerifySignatureFromURL(ctx context.Context, sigURLR
 	client := &http.Client{Timeout: signatureFetchTimeout}
 	resp, err := m.getWithRetry(ctx, client, sigURL, nil, "download release signature")
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", sigURL.String(), err)
+		return fmt.Errorf("fetch %s: %w", displayURL(sigURL.String()), err)
 	}
 	defer resp.Body.Close()
 
-	return readSignatureAndVerify(ctx, resp, sigURL.String(), assetPath)
+	// The broker's sidecar URL is signed, so the name used in messages drops
+	// its query string.
+	return readSignatureAndVerify(ctx, resp, displayURL(sigURL.String()), assetPath)
 }
 
 // verifyFileSHA256 checks a downloaded file against an expected hex digest

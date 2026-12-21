@@ -8,6 +8,7 @@ import (
 )
 
 func TestDetectSignals_SMARTFailure(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
 		"disks": []map[string]interface{}{
@@ -47,6 +48,7 @@ func TestDetectSignals_SMARTFailure(t *testing.T) {
 }
 
 func TestDetectSignals_SMARTPassedNoSignal(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
 		"disks": []map[string]interface{}{
@@ -72,6 +74,7 @@ func TestDetectSignals_SMARTPassedNoSignal(t *testing.T) {
 }
 
 func TestDetectSignals_SMARTAttributeCountersCreateSignal(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
 		"disks": []map[string]interface{}{
@@ -114,6 +117,7 @@ func TestDetectSignals_SMARTAttributeCountersCreateSignal(t *testing.T) {
 }
 
 func TestDetectSignals_SMARTHostPayloadAndMetricsDisks(t *testing.T) {
+	t.Parallel()
 	storageOutput, _ := json.Marshal(map[string]interface{}{
 		"hosts": []map[string]interface{}{
 			{
@@ -173,6 +177,7 @@ func TestDetectSignals_SMARTHostPayloadAndMetricsDisks(t *testing.T) {
 }
 
 func TestDetectSignals_HighCPU(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"resources": []map[string]interface{}{
 			{"id": "node1", "name": "pve1", "type": "node", "avg_cpu": 85.5, "avg_memory": 40.0},
@@ -203,6 +208,7 @@ func TestDetectSignals_HighCPU(t *testing.T) {
 }
 
 func TestDetectSignals_HighMemory(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"id":         "vm100",
 		"name":       "webserver",
@@ -231,6 +237,7 @@ func TestDetectSignals_HighMemory(t *testing.T) {
 }
 
 func TestDetectSignals_HighDisk(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"pools": []map[string]interface{}{
 			{"name": "local-lvm", "id": "local-lvm", "usage_percent": 80.5},
@@ -267,6 +274,7 @@ func TestDetectSignals_HighDisk(t *testing.T) {
 }
 
 func TestDetectSignals_BackupFailed(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
 		"tasks": []map[string]interface{}{
@@ -298,6 +306,7 @@ func TestDetectSignals_BackupFailed(t *testing.T) {
 }
 
 func TestDetectSignals_BackupFailedLatestSuccess(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
@@ -324,6 +333,7 @@ func TestDetectSignals_BackupFailedLatestSuccess(t *testing.T) {
 }
 
 func TestDetectSignals_BackupTasksNoStale(t *testing.T) {
+	t.Parallel()
 	staleTime := time.Now().Add(-72 * time.Hour).Format(time.RFC3339)
 	output, _ := json.Marshal(map[string]interface{}{
 		"node": "pve1",
@@ -349,6 +359,7 @@ func TestDetectSignals_BackupTasksNoStale(t *testing.T) {
 }
 
 func TestDetectSignals_BackupsRecentTasksFailed(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"recent_tasks": []map[string]interface{}{
 			{"vmid": 105, "node": "pve1", "status": "OK", "start_time": time.Now().Format(time.RFC3339)},
@@ -379,6 +390,7 @@ func TestDetectSignals_BackupsRecentTasksFailed(t *testing.T) {
 }
 
 func TestDetectSignals_BackupsRecentTasksLatestSuccess(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	output, _ := json.Marshal(map[string]interface{}{
 		"recent_tasks": []map[string]interface{}{
@@ -404,6 +416,7 @@ func TestDetectSignals_BackupsRecentTasksLatestSuccess(t *testing.T) {
 }
 
 func TestDetectSignals_BackupsStaleFromSummaries(t *testing.T) {
+	t.Parallel()
 	staleTime := time.Now().Add(-96 * time.Hour).Format(time.RFC3339)
 	output, _ := json.Marshal(map[string]interface{}{
 		"pbs": []map[string]interface{}{
@@ -442,6 +455,7 @@ func TestDetectSignals_BackupsStaleFromSummaries(t *testing.T) {
 // produced bogus auto_resolved → re-detected cycles when the LLM
 // resolved the mirrored finding while the underlying alert kept firing.
 func TestDetectSignals_DoesNotMirrorAlerts(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"alerts": []map[string]interface{}{
 			{"id": "a1", "resource_id": "node1", "resource_name": "pve1", "severity": "critical", "message": "Node offline"},
@@ -467,6 +481,7 @@ func TestDetectSignals_DoesNotMirrorAlerts(t *testing.T) {
 }
 
 func TestDetectSignals_FailedToolCallSkipped(t *testing.T) {
+	t.Parallel()
 	toolCalls := []ToolCallRecord{
 		{
 			ID:       "tc1",
@@ -484,6 +499,7 @@ func TestDetectSignals_FailedToolCallSkipped(t *testing.T) {
 }
 
 func TestDetectSignals_EmptyOutputSkipped(t *testing.T) {
+	t.Parallel()
 	toolCalls := []ToolCallRecord{
 		{
 			ID:       "tc1",
@@ -501,6 +517,7 @@ func TestDetectSignals_EmptyOutputSkipped(t *testing.T) {
 }
 
 func TestDetectSignals_MalformedJSON(t *testing.T) {
+	t.Parallel()
 	toolCalls := []ToolCallRecord{
 		{
 			ID:       "tc1",
@@ -518,6 +535,7 @@ func TestDetectSignals_MalformedJSON(t *testing.T) {
 }
 
 func TestDetectSignals_NoDataMessageSkipped(t *testing.T) {
+	t.Parallel()
 	toolCalls := []ToolCallRecord{
 		{
 			ID:       "tc1",
@@ -535,6 +553,7 @@ func TestDetectSignals_NoDataMessageSkipped(t *testing.T) {
 }
 
 func TestDetectSignals_StateProviderUnavailableSkipped(t *testing.T) {
+	t.Parallel()
 	toolCalls := []ToolCallRecord{
 		{
 			ID:       "tc1",
@@ -552,6 +571,7 @@ func TestDetectSignals_StateProviderUnavailableSkipped(t *testing.T) {
 }
 
 func TestDeduplicateSignals(t *testing.T) {
+	t.Parallel()
 	signals := []DetectedSignal{
 		{SignalType: SignalSMARTFailure, ResourceID: "pve1"},
 		{SignalType: SignalSMARTFailure, ResourceID: "pve1"}, // duplicate
@@ -566,6 +586,7 @@ func TestDeduplicateSignals(t *testing.T) {
 }
 
 func TestUnmatchedSignals(t *testing.T) {
+	t.Parallel()
 	signals := []DetectedSignal{
 		{SignalType: SignalSMARTFailure, ResourceID: "pve1", Category: "reliability"},
 		{SignalType: SignalHighCPU, ResourceID: "node1", Category: "performance"},
@@ -591,6 +612,7 @@ func TestUnmatchedSignals(t *testing.T) {
 }
 
 func TestUnmatchedSignals_AllMatched(t *testing.T) {
+	t.Parallel()
 	signals := []DetectedSignal{
 		{SignalType: SignalSMARTFailure, ResourceID: "pve1", Category: "reliability"},
 	}
@@ -606,6 +628,7 @@ func TestUnmatchedSignals_AllMatched(t *testing.T) {
 }
 
 func TestUnmatchedSignals_EmptySignals(t *testing.T) {
+	t.Parallel()
 	unmatched := UnmatchedSignals(nil, []*Finding{{ResourceID: "pve1"}})
 	if unmatched != nil {
 		t.Fatalf("expected nil for empty signals, got %v", unmatched)
@@ -613,6 +636,7 @@ func TestUnmatchedSignals_EmptySignals(t *testing.T) {
 }
 
 func TestDetectSignals_NonPerformanceMetricsIgnored(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"id":      "node1",
 		"name":    "pve1",
@@ -636,6 +660,7 @@ func TestDetectSignals_NonPerformanceMetricsIgnored(t *testing.T) {
 }
 
 func TestDetectSignals_AlertsNonListIgnored(t *testing.T) {
+	t.Parallel()
 	output, _ := json.Marshal(map[string]interface{}{
 		"alerts": []map[string]interface{}{
 			{"id": "a1", "severity": "critical", "message": "test"},
@@ -659,6 +684,7 @@ func TestDetectSignals_AlertsNonListIgnored(t *testing.T) {
 }
 
 func TestDetectSignals_TruncatedJSON(t *testing.T) {
+	t.Parallel()
 	// Truncated JSON should be handled gracefully (no panic, no signals)
 	toolCalls := []ToolCallRecord{
 		{
@@ -678,6 +704,7 @@ func TestDetectSignals_TruncatedJSON(t *testing.T) {
 }
 
 func TestDetectSignals_MultipleJSONObjects(t *testing.T) {
+	t.Parallel()
 	// Output contains embedded JSON within a text wrapper
 	// This tests the tryParseEmbeddedJSON fallback
 	output := `Some text before {"node":"pve1","disks":[{"device":"/dev/sda","health":"FAILED"}]} some text after`
@@ -702,6 +729,7 @@ func TestDetectSignals_MultipleJSONObjects(t *testing.T) {
 }
 
 func TestDetectSignals_MetricsCPUPercentFallback(t *testing.T) {
+	t.Parallel()
 	// Test that cpu_percent is used when avg_cpu is 0
 	output, _ := json.Marshal(map[string]interface{}{
 		"id":          "node1",
@@ -730,6 +758,7 @@ func TestDetectSignals_MetricsCPUPercentFallback(t *testing.T) {
 }
 
 func TestExtractInputField(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		field    string
@@ -752,6 +781,7 @@ func TestExtractInputField(t *testing.T) {
 }
 
 func TestDetectSignals_CustomThresholdsCPU(t *testing.T) {
+	t.Parallel()
 	// With custom CPU threshold at 50%, a resource at 55% should trigger
 	output, _ := json.Marshal(map[string]interface{}{
 		"resources": []map[string]interface{}{
@@ -793,6 +823,7 @@ func TestDetectSignals_CustomThresholdsCPU(t *testing.T) {
 }
 
 func TestDetectSignals_CustomThresholdsStorage(t *testing.T) {
+	t.Parallel()
 	// With custom storage threshold at 90%, a pool at 80% should NOT trigger
 	output, _ := json.Marshal(map[string]interface{}{
 		"pools": []map[string]interface{}{
@@ -831,6 +862,7 @@ func TestDetectSignals_CustomThresholdsStorage(t *testing.T) {
 }
 
 func TestSignalThresholdsFromPatrol_ZeroFallback(t *testing.T) {
+	t.Parallel()
 	// Zero-value PatrolThresholds should fall back to defaults
 	st := SignalThresholdsFromPatrol(PatrolThresholds{})
 	defaults := DefaultSignalThresholds()
@@ -850,6 +882,7 @@ func TestSignalThresholdsFromPatrol_ZeroFallback(t *testing.T) {
 }
 
 func TestSignalThresholdsFromPatrol_UserConfig(t *testing.T) {
+	t.Parallel()
 	pt := PatrolThresholds{
 		StorageWarning:  85.0,
 		StorageCritical: 92.0,
@@ -873,6 +906,7 @@ func TestSignalThresholdsFromPatrol_UserConfig(t *testing.T) {
 }
 
 func TestTruncateEvidence(t *testing.T) {
+	t.Parallel()
 	short := "short string"
 	if truncateEvidence(short) != short {
 		t.Error("short string should not be truncated")

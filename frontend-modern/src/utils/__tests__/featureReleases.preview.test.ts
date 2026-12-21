@@ -38,8 +38,9 @@ describe('a feature in preview', () => {
     expect(isFeatureInPreview('cloudCompanion')).toBe(true);
   });
 
-  it('is on in a beta or release candidate', () => {
-    setVersion({ channel: 'rc' });
+  it('is on in a packaged alpha or beta while Build features stay off', () => {
+    setVersion({ channel: 'rc', featurePreview: true });
+    expect(getFeatureAvailability('softwareUpdates')).toBe('off');
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(isFeatureGuideAvailable('MAP')).toBe(true);
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
@@ -58,13 +59,16 @@ describe('a feature in preview', () => {
     }
   });
 
-  it('follows the channel alone on a server that says it is a development build', () => {
+  it('ignores the update channel and source development flag without explicit eligibility', () => {
     setVersion({ channel: 'stable', isDevelopment: true });
     expect(getFeatureAvailability('cloudCompanion')).toBe('off');
     setVersion({ isDevelopment: true });
     expect(getFeatureAvailability('cloudCompanion')).toBe('off');
-    setVersion({ channel: 'rc', isDevelopment: true });
-    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
+    for (const featurePreview of [undefined, false, 'true', 1]) {
+      setVersion({ channel: 'rc', isDevelopment: true, featurePreview });
+      expect(getFeatureAvailability('cloudCompanion')).toBe('off');
+      expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(false);
+    }
   });
 
   it('is on in a page the end-to-end suite has marked, whatever the channel', () => {
@@ -96,7 +100,7 @@ describe('a feature in preview', () => {
       // A memo is recomputed only if it tracked what changed.
       const companionAvailable = createMemo(() => isFeatureAvailable('cloudCompanion'));
       expect(companionAvailable()).toBe(false);
-      setVersion({ channel: 'rc' });
+      setVersion({ channel: 'rc', featurePreview: true });
       expect(companionAvailable()).toBe(true);
       dispose();
     });

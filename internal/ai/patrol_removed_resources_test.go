@@ -15,6 +15,7 @@ import (
 // be six hours away. Until then the finding was shown as a current problem on
 // a container that no longer existed, also while a new container had its name.
 func TestFindingOnARemovedContainerIsClosedWithoutARun(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	var resolvedInUnifiedStore []string
 	rig.ps.SetUnifiedFindingResolver(func(findingID string) { resolvedInUnifiedStore = append(resolvedInUnifiedStore, findingID) })
@@ -142,6 +143,7 @@ func TestFindingOnARemovedContainerIsClosedWithoutARun(t *testing.T) {
 // A finding whose resource ID is not an inventory ID is tied to its resource
 // by name, as in a run. It stays open while something has that name.
 func TestFindingKeyedByNameIsNotClosedWhileTheNameIsInUse(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	rig.setContainers(models.DockerContainer{ID: strings.Repeat("a1", 32), Name: replacedTestContainerName, State: "running", Status: "Up 1 minute"})
 	rig.ps.findings.Add(&Finding{

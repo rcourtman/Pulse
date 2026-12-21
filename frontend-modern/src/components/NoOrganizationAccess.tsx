@@ -261,10 +261,15 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
               when={invitationRead()?.kind === 'loaded'}
               fallback={
                 <div class="mt-4">
-                  <p class="text-sm leading-6 text-red-600 dark:text-red-400" role="alert">
+                  <p class="text-sm leading-6 text-red-700 dark:text-red-300" role="alert">
                     Could not check your invitations.
                   </p>
-                  <Button variant="secondary" size="sm" class="mt-2" onClick={retryInvitations}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    class="mt-2 min-h-11 sm:min-h-0"
+                    onClick={retryInvitations}
+                  >
                     Retry invitations
                   </Button>
                 </div>
@@ -311,7 +316,12 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
                               <Button
                                 variant="primary"
                                 size="sm"
+                                class="min-h-11 sm:min-h-0"
                                 aria-label={presentation().acceptLabel}
+                                aria-busy={
+                                  pendingDecision()?.action === 'accept' &&
+                                  pendingDecision()?.organization === presentation().organization
+                                }
                                 disabled={decisionsDisabled()}
                                 onClick={() => void respond(invitation, 'accept')}
                               >
@@ -320,8 +330,13 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
                               <Button
                                 variant="secondary"
                                 size="sm"
+                                class="min-h-11 sm:min-h-0"
                                 aria-label={presentation().declineLabel}
                                 aria-haspopup="dialog"
+                                aria-busy={
+                                  pendingDecision()?.action === 'decline' &&
+                                  pendingDecision()?.organization === presentation().organization
+                                }
                                 disabled={decisionsDisabled()}
                                 onClick={(event) => reviewDecline(invitation, event.currentTarget)}
                               >

@@ -550,6 +550,7 @@ func TestUpdateAlertSnapshotsAndHistoryAccessors(t *testing.T) {
 }
 
 func TestMockAlertHistoryMatchesProductionLifecycleContract(t *testing.T) {
+	t.Parallel()
 	fixtureNow := time.Date(2026, time.August, 27, 23, 40, 0, 0, time.FixedZone("fixture-local", 60*60))
 	history := buildAlertHistoryAt(
 		[]models.Node{{ID: "node-1", Name: "pve-1"}},
@@ -592,6 +593,7 @@ func TestMockAlertHistoryMatchesProductionLifecycleContract(t *testing.T) {
 }
 
 func TestRandomAlertHistoryTimeRespectsLocalCalendarAndObservationClock(t *testing.T) {
+	t.Parallel()
 	location, err := time.LoadLocation("Europe/London")
 	if err != nil {
 		t.Fatalf("load fixture timezone: %v", err)

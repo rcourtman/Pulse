@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	_ "modernc.org/sqlite"
@@ -432,7 +433,7 @@ func openDeserializedReadOnlySQLite(buf []byte) (*sql.DB, error) {
 		buf[18] = 1
 		buf[19] = 1
 	}
-	db, err := sql.Open("sqlite", ":memory:?_pragma=query_only(1)")
+	db, err := pdb.OpenSQLite(":memory:?_pragma=query_only(1)")
 	if err != nil {
 		return nil, fmt.Errorf("open in-memory read-only resources db: %w", err)
 	}
@@ -468,6 +469,7 @@ func openDeserializedReadOnlySQLite(buf []byte) (*sql.DB, error) {
 }
 
 type SQLiteResourceStore struct {
+	guestHistory                           proxmoxGuestHistory
 	db                                     *sql.DB
 	dbPath                                 string
 	pathGate                               *sqlitePathGate
@@ -734,7 +736,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 		},
 	})
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open resources db: %w", err)
 	}
@@ -767,7 +769,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 			return nil, errors.Join(wrappedInitErr, fmt.Errorf("backup corrupted db %q: %w", path, backupErr))
 		}
 
-		db, err = sql.Open("sqlite", dsn)
+		db, err = pdb.OpenSQLite(dsn)
 		if err != nil {
 			return nil, fmt.Errorf("reopen resources db after corruption recovery: %w", err)
 		}
@@ -1134,7 +1136,11 @@ func (s *SQLiteResourceStore) initSchema() error {
 		WHERE window_ended_at IS NOT NULL;
 	`
 
-	_, err := s.db.Exec(schema)
+	ddl := schema
+	if featurerelease.SoftwareUpdates() {
+		ddl += proxmoxGuestHistorySchema
+	}
+	_, err := s.db.Exec(ddl)
 	if err != nil {
 		return fmt.Errorf("failed to initialize resource store schema: %w", err)
 	}
@@ -1836,6 +1842,9 @@ func resourceChangesMetadataJSONExpr() string {
 }
 
 func (s *SQLiteResourceStore) AddLink(link ResourceLink) error {
+	if unverifiedGuestLink(link) {
+		return ErrUnverifiedGuest
+	}
 	if link.ResourceA == "" || link.ResourceB == "" {
 		return fmt.Errorf("resource IDs required")
 	}
@@ -2248,13 +2257,17 @@ func (s *SQLiteResourceStore) reclaimFreePages() {
 // without bound and the database file never shrinks (GitHub issue #1496).
 // Returns a stop channel; closing it signals the goroutine to exit.
 func (s *SQLiteResourceStore) startRetentionLoop() (chan struct{}, chan struct{}) {
+	return s.startRetentionLoopWithDelays(initialRetentionDelay, retentionInterval)
+}
+
+func (s *SQLiteResourceStore) startRetentionLoopWithDelays(initialDelay, interval time.Duration) (chan struct{}, chan struct{}) {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		initial := time.NewTimer(initialRetentionDelay)
+		initial := time.NewTimer(initialDelay)
 		defer initial.Stop()
-		ticker := time.NewTicker(retentionInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -4431,6 +4444,7 @@ func (s *SQLiteResourceStore) ClearResourceOperatorStateWithMaintenanceLifecycle
 
 // MemoryStore is an in-memory implementation for tests.
 type MemoryStore struct {
+	guestHistory           proxmoxGuestHistory
 	mu                     sync.RWMutex
 	links                  []ResourceLink
 	exclusions             []ResourceExclusion
@@ -4531,6 +4545,9 @@ func (m *MemoryStore) resourceChangeIDSetLocked(canonicalID string) []string {
 }
 
 func (m *MemoryStore) AddLink(link ResourceLink) error {
+	if unverifiedGuestLink(link) {
+		return ErrUnverifiedGuest
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	link.ResourceA = CanonicalResourceID(link.ResourceA)

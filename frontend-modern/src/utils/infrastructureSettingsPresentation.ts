@@ -1,5 +1,5 @@
-export const INFRASTRUCTURE_SETTINGS_PATH = '/settings/infrastructure';
-export const INFRASTRUCTURE_SETTINGS_LABEL = 'Settings → Infrastructure';
+const INFRASTRUCTURE_SETTINGS_PATH = '/settings/infrastructure';
+const INFRASTRUCTURE_SETTINGS_LABEL = 'Settings → Infrastructure';
 
 export function getInfrastructureSettingsTarget() {
   return {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestFindingInvestigationReconciliationUsesCurrentOccurrence(t *testing.T) {
+	t.Parallel()
 	boundary := time.Now().Add(-time.Minute)
 	for _, tc := range []struct {
 		name, currentSession, resultSession string
@@ -48,6 +49,7 @@ func TestFindingInvestigationReconciliationUsesCurrentOccurrence(t *testing.T) {
 }
 
 func TestFindingRecurrenceAndHistoricalReconciliationAreAtomic(t *testing.T) {
+	t.Parallel()
 	for attempt := 0; attempt < 100; attempt++ {
 		store := NewFindingsStore()
 		report := func() {

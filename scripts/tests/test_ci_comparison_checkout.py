@@ -209,8 +209,15 @@ class ComparisonCheckoutTest(unittest.TestCase):
             self.assertIn("main", governance["on"][event]["branches"])
             self.assertNotIn("paths-ignore", governance["on"][event])
             self.assertNotIn("paths", governance["on"][event])
-        form_policy = next(step for step in governance["jobs"]["governance"]["steps"]
-                           if step.get("run") == "python3 scripts/release_control/release_promotion_policy_test.py")
+        # The form policy tests run inside the governance job's parallel check
+        # manifest; that step must stay unconditional and fail-closed.
+        form_command = "python3 scripts/release_control/release_promotion_policy_test.py"
+        form_policy = next(
+            step for step in governance["jobs"]["governance"]["steps"]
+            if step.get("run") == form_command
+            or (step.get("run", "").startswith("python3 scripts/release_control/run_parallel_checks.py")
+                and any(line.strip().partition(" :: ")[2] == form_command
+                        for line in step["run"].splitlines())))
         self.assertNotIn("if", form_policy)
         self.assertNotIn("continue-on-error", form_policy)
 
@@ -218,7 +225,7 @@ class ComparisonCheckoutTest(unittest.TestCase):
         self.assertEqual(frontend["name"], "Frontend")
         self.assertIn("triage-helper", frontend["needs"])
         gate = frontend["steps"][0]
-        self.assertEqual(gate["if"], "always() && needs.changes.outputs.code == 'false'")
+        self.assertEqual(gate["if"], "always()")
         self.assertEqual(gate["env"], {
             "TRIAGE_REQUIRED": "${{ needs.changes.outputs.triage_helper }}",
             "TRIAGE_RESULT": "${{ needs.triage-helper.result }}",
@@ -270,6 +277,98 @@ class ComparisonCheckoutTest(unittest.TestCase):
         result = self.run_prepare(self.base, {"PATH": str(commands) + ":" + os.environ["PATH"]})
         self.assertIn("::warning::Comparison base fetch failed", result.stdout)
         self.assertEqual(self.classify(self.base), ALL_CHECKS)
+
+
+class E2EScopeComparisonCheckoutTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.seed = self.root / "seed"
+        self.seed.mkdir()
+        self.git(self.seed, "init", "-q", "-b", "main")
+        self.git(self.seed, "config", "user.email", "fixture@example.invalid")
+        self.git(self.seed, "config", "user.name", "CI fixture")
+        for name in ("ci_browser_proof_only.py", "ci_docs_only.py"):
+            dest = self.seed / "scripts" / name
+            dest.parent.mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / "scripts" / name, dest)
+        self.write("docs/FAQ.md", "initial\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "initial\n")
+        self.base = self.commit()
+        self.git(self.seed, "branch", "unrelated", self.base)
+        self.git(self.seed, "tag", "unrelated-tag", self.base)
+        for number in range(8):
+            self.write("docs/FAQ.md", f"history {number}\n")
+            self.write("frontend-modern/public/docs/FAQ.md", f"history {number}\n")
+            self.commit()
+        workflow = yaml.safe_load((ROOT / ".github/workflows/test-e2e.yml").read_text())
+        self.job = workflow["jobs"]["scope"]
+        self.prepare = next(step for step in self.job["steps"]
+                            if step.get("name") == "Fetch exact comparison base")
+        self.diff = next(step for step in self.job["steps"] if step.get("id") == "diff")
+
+    def git(self, cwd, *args):
+        result = subprocess.run(["git", *args], cwd=cwd, text=True,
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, f"git {args}: {result.stdout}{result.stderr}")
+        return result.stdout.strip()
+
+    def write(self, name, content):
+        path = self.seed / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+
+    def commit(self):
+        self.git(self.seed, "add", ".")
+        self.git(self.seed, "commit", "-qm", "fixture")
+        return self.git(self.seed, "rev-parse", "HEAD")
+
+    def checkout(self):
+        self.repo = self.root / "checkout"
+        self.git(self.root, "clone", "-q", "--depth=1", "--single-branch", "--no-tags",
+                 self.seed.as_uri(), str(self.repo))
+        self.head = self.git(self.repo, "rev-parse", "HEAD")
+        self.assertEqual(self.git(self.repo, "rev-list", "--count", "HEAD"), "1")
+
+    def run_prepare(self, base):
+        result = subprocess.run(["bash", "-c", self.prepare["run"]], cwd=self.repo,
+                                env={**os.environ, "COMPARISON_BASE": base},
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
+
+    def classify(self, base, event="pull_request", branch="main"):
+        output = self.root / "e2e_outputs"
+        output.write_text("")
+        result = subprocess.run(["bash", "-c", self.diff["run"]], cwd=self.repo,
+                                env={**os.environ, "GITHUB_OUTPUT": str(output),
+                                     "DIFF_BASE": base, "DIFF_HEAD": self.head,
+                                     "EVENT_NAME": event, "GOVERNANCE_TARGET_BRANCH": branch},
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return dict(line.split("=", 1) for line in output.read_text().splitlines() if "=" in line)
+
+    def test_e2e_scope_uses_shallow_exact_base_fetch_and_fails_open_when_unavailable(self):
+        checkout = next(step for step in self.job["steps"] if "uses" in step)
+        self.assertEqual(checkout["with"]["fetch-depth"], 1)
+        self.assertIs(checkout["with"]["persist-credentials"], False)
+        self.checkout()
+        self.run_prepare(self.base)
+        self.assertEqual(self.git(self.repo, "tag", "--list"), "")
+        self.assertNotIn("unrelated", self.git(self.repo, "branch", "-a"))
+        self.assertEqual(self.classify(self.base), {"proof_only": "false", "docs_only": "true"})
+
+        # Failed fetch leaves base absent and retains full E2E checks.
+        self.checkout_absent = self.root / "checkout_absent"
+        self.git(self.root, "clone", "-q", "--depth=1", "--single-branch", "--no-tags",
+                 self.seed.as_uri(), str(self.checkout_absent))
+        self.repo = self.checkout_absent
+        self.head = self.git(self.repo, "rev-parse", "HEAD")
+        self.git(self.repo, "remote", "set-url", "origin", str(self.root / "absent"))
+        result = self.run_prepare(self.base)
+        self.assertIn("::warning::Comparison base fetch failed", result.stdout)
+        self.assertEqual(self.classify(self.base), {"proof_only": "false", "docs_only": "false"})
 
 
 if __name__ == "__main__":

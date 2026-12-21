@@ -27,6 +27,7 @@ import {
   TrueNASRowLead,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   getTrueNASMemoryDisplay,
   getTrueNASMemoryPercentSortValue,
 } from './TrueNASTableFrame';
@@ -44,6 +45,7 @@ import {
   filterTrueNASApps,
   getTrueNASResourceDisplayStatus,
   getTrueNASStaleNotice,
+  partitionTrueNASResourceWarningSystems,
   type TrueNASAppStatusFilter,
 } from './truenasPageModel';
 
@@ -144,6 +146,7 @@ const appStatePresentation = (
   app: ResourceTrueNASAppMeta | undefined,
   fallbackVariant: ReturnType<typeof getSimpleStatusIndicator>['variant'],
   fallbackLabel: string,
+  nowMs?: number,
 ): {
   label: string;
   title?: string;
@@ -151,7 +154,7 @@ const appStatePresentation = (
 } => {
   const rawState = formatPlatformTableTitleCaseValue(app?.state, '');
   const normalized = (asTrimmedString(app?.state) ?? '').toLowerCase();
-  const stale = getTrueNASStaleNotice(resource);
+  const stale = getTrueNASStaleNotice(resource, nowMs);
   if (stale) {
     if (APP_ATTENTION_STATES.has(normalized)) {
       return {
@@ -239,6 +242,10 @@ export const TrueNASAppsTable: Component<{
     descendingFirst: ['cpu', 'memory', 'containers', 'updates'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASAppSortValue));
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
+  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -248,6 +255,8 @@ export const TrueNASAppsTable: Component<{
       searchPlaceholder="Search TrueNAS apps"
       statusOptions={TRUENAS_APP_STATUS_OPTIONS}
       rowNoun="apps"
+      freshnessKind="apps"
+      freshness={displayedFreshness()}
       title="Apps"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
@@ -329,7 +338,13 @@ export const TrueNASAppsTable: Component<{
               const displayStatus = () => getTrueNASResourceDisplayStatus(resource);
               const indicator = () => getSimpleStatusIndicator(displayStatus());
               const appState = () =>
-                appStatePresentation(resource, app(), indicator().variant, indicator().label);
+                appStatePresentation(
+                  resource,
+                  app(),
+                  indicator().variant,
+                  indicator().label,
+                  readStaleNow()(),
+                );
               const showAppState = () => isPlatformAttentionVariant(appState().variant);
               const metricsKey = () => buildMetricKeyForUnifiedResource(resource);
               const alertResourceIds = () => unifiedPlatformOverrideIdCandidates(resource);
@@ -361,7 +376,7 @@ export const TrueNASAppsTable: Component<{
                         <div
                           class={
                             showAppState()
-                              ? 'min-w-0 flex-1 sm:flex sm:items-center sm:gap-1.5'
+                              ? 'min-w-0 flex-1'
                               : 'flex min-w-0 flex-1 items-center gap-1.5'
                           }
                         >
@@ -379,9 +394,9 @@ export const TrueNASAppsTable: Component<{
                           >
                             {name()}
                           </div>
-                          {/* The app has no State column: a state that needs attention joins
-                                    the name in its dot's colour, stacking on narrow phones so
-                                    neither name nor stale/crashed label clips. */}
+                          {/* The app has no State column: a state that needs attention sits
+                                    under the name in its dot's colour at every width, so neither
+                                    the name nor a "Crashed · Collection error" label clips. */}
                           <div
                             class={`text-[10px] leading-tight sm:text-[11px] ${getPlatformInlineStateClass(showAppState())} ${getPlatformStatusTextToneClass(appState().variant)}`}
                             title={appState().title}

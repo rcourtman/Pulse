@@ -28,6 +28,7 @@ func (r sessionAdmissionReadError) Read(p []byte) (int, error) {
 // Synthetic response credentials never come from an installed service. A 200
 // alone must not replace a session or refresh its expiry/generation.
 func TestClientSessionResponseAdmission(t *testing.T) {
+	t.Parallel()
 	const good = `{"data":{"ticket":"fixture-ticket:+/=_-","CSRFPreventionToken":"fixture-csrf:+/=_-","username":"fixture@pam","cap":{"VM.Audit":1}}}`
 	tests := []struct {
 		name, body       string
@@ -108,6 +109,7 @@ func TestClientSessionResponseAdmission(t *testing.T) {
 // tuple and dispatch no API work. A distinct later read can accept a complete
 // session without resetting credentials, clocks, identities or safety fences.
 func TestClientSessionInvalidSuccessRecovery(t *testing.T) {
+	t.Parallel()
 	const readers = 8
 	var logins, reads, forms atomic.Int32
 	entered, release := make(chan struct{}), make(chan struct{})

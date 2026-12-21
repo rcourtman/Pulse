@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "9ae0332ff25f571dbe8fcd217a942ba671890168",
+  "verified_at": "2026-12-05T03:41:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/docker/dockerContainerUpdateAction.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "aef6af343b32bf16e3d54fa1451c5e4f4764edcbb257fd6a1d5b6b522d3e2b12",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts": "d5a462874965c8d68a3aa3f201e1ec6c77763caf823f4985bbad7f766cf50848",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "47fcd3766ecaae1cd2d6ae3c5a190772d9af14f5a27661645c6f8c910f90b92b",
+    "frontend-modern/src/features/docker/dockerContainerUpdateAction.ts": "ab8036c8bdea5cb5d1dbc0e8a5a11c4df36d48b7be36265ce5d24546d9f845ad"
+  },
+  "routes": [
+    "fixture: Docker Containers Updates column (real getDockerContainerUpdateAction + UpdateButton, as DockerContainersTable and the container drawer render it) with five containers: update available checked 3h ago, current checked 5h40m ago, check failed 12m ago, current with an ISO check time 2h ago (workloads path), and current with zero Go time (0001-01-01T00:00:00Z)",
+    "fixture: read-only ContainerUpdateBadge (Update, Current with showCurrent, Check failed) and compact UpdateIcon"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired Vite production builds of the same fixture page using exact prepared frontend dependency snapshot 48fab5143659d5b3ee99b1d225e6211c7853b53ad7f89f16cab5a080e661b97e (matching HEAD package-lock.json 3ace3c19369b761336abfe47a04a7a2723322498f4d9d0786c04fca6b5b3375a): unmodified 9ae0332ff2 base vs candidate with identical content_sha256, loaded in pulse-worker-browser Chromium at 1440x1000 and 390x900 in light and dark themes (8 page loads, 0px horizontal overflow, 0 page errors, 0 console errors)",
+    "Base: verdict hover tooltips and accessible names show verdict and digests only ('Image is current / Digest: sha256:4f2a9...') with no indication of when the registry was asked",
+    "Candidate: each verdict adds one trailing line with the real check age ('Checked 3 hours ago' on Update, 'Checked 5 hours ago' on Current, 'Checked 12 mins ago' on Check failed, 'Checked 2 hours ago' on the ISO-timestamp Current row, and matching ages on the read-only badges and compact UpdateIcon); the zero-Go-time row keeps the base wording and pixels byte-identically",
+    "Visible cost: pills and table geometry are unchanged; tooltips add one text line (48->63px, 63->78px at identical width) using the shared Tooltip light/dark surface tokens",
+    "Checks on snapshot 48fab514: tsc --noEmit, eslint, prettier --check, static frontend audits, production Vite build, and 33 Vitest files (1066 tests) passed"
+  ],
+  "interactions": [
+    "Hovered all 9 update controls across all 8 viewport/theme runs, recorded tooltip text, bounding boxes, surface styles and aria-labels, and visually inspected all 22 comparable before/after PNG captures (11 pairs)",
+    "Installed a fake clock pinned to 2026-12-05T12:00:00Z and fast-forwarded 61 minutes with no new data: candidate Update button aria-label advanced from 'Checked 3 hours ago' to 'Checked 4 hours ago' and Current pill aria-label advanced from 'Checked 5 hours ago' to 'Checked 6 hours ago' on useRelativeTimeNow(); base labels did not change"
+  ]
+}

@@ -1,6 +1,13 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
@@ -181,7 +188,7 @@ describe('ProxmoxMailGatewayTable open alerts', () => {
     ));
 
     const queue = document.querySelector('[data-mail-gateway-alert-column="queue"]');
-    expect(queue?.className).toContain('text-red-600');
+    expect(queue?.className).toContain('text-red-700');
     const row = queue?.closest('tr');
     expect(row?.querySelector('[class*="bg-red"]')).not.toBeNull();
   });
@@ -391,6 +398,57 @@ describe('ProxmoxMailGatewayTable metrics reconciliation and degradation context
     expect(row).toHaveTextContent('67');
   });
 
+  it('qualifies queue subtotals and distinguishes unreported readings from observed zeroes', () => {
+    const base = gateway('pmg-eu', 'mail-east', 'pmg-main');
+    const primary = { name: 'primary', status: 'online' };
+    const replica = { name: 'replica', status: 'online' };
+    const report = { active: 4, deferred: 2, hold: 0, incoming: 0, total: 6 };
+    const empty = { active: 0, deferred: 0, hold: 0, incoming: 0, total: 0 };
+    const projection = (nodes: Array<typeof primary & { queueStatus?: typeof report }>) => ({
+      ...base,
+      pmg: {
+        ...base.pmg,
+        nodes,
+        // The wire projection omits zero aggregate values even for measured zeroes.
+        queueTotal: nodes[0]?.queueStatus?.total || undefined,
+        queueDeferred: nodes[0]?.queueStatus?.deferred || undefined,
+      },
+    });
+    const [resource, setResource] = createSignal<Resource>(
+      projection([{ ...primary, queueStatus: report }, replica]),
+    );
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[resource()]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const row = () => within(screen.getByRole('row', { name: /mail-east/ }));
+    const counts = () =>
+      row()
+        .getAllByRole('cell')
+        .slice(-2)
+        .map((cell) => cell.textContent);
+    expect(row().getByText('Queue: 1 of 2 nodes reported')).toBeVisible();
+    expect(row().getByTitle('Online')).toBeVisible();
+    expect(counts()).toEqual(['≥6', '≥2']);
+
+    setResource(projection([primary, replica]));
+    expect(row().getByText('Queue not reported')).toBeVisible();
+    expect(counts()).toEqual(['—', '—']);
+
+    setResource(
+      projection([
+        { ...primary, queueStatus: empty },
+        { ...replica, queueStatus: empty },
+      ]),
+    );
+    expect(row().queryByText(/nodes reported|Queue not reported/)).toBeNull();
+    expect(counts()).toEqual(['0', '0']);
+  });
+
   it('surfaces concrete degradation reasons in the drawer when degraded without active alerts', async () => {
     const degraded = {
       ...gateway('pmg-us', 'mail-gateway-us', 'pmg-edge'),
@@ -418,5 +476,27 @@ describe('ProxmoxMailGatewayTable metrics reconciliation and degradation context
     const context = await screen.findByTestId('pmg-drawer-degradation-context');
     expect(context).toHaveTextContent('Why degraded:');
     expect(context).toHaveTextContent('7 deferred');
+  });
+
+  it('offers toolbar Clear filters and empty-state Reset filters recovery', async () => {
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[
+          gateway('pmg-unified-eu', 'mail-gateway-eu', 'pmg-main'),
+          gateway('pmg-unified-us', 'mail-gateway-us', 'pmg-edge'),
+        ]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search Mail Gateways');
+    await fireEvent.input(search, { target: { value: 'missing-gateway' } });
+    expect(screen.getByText('No instances match current filters')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('mail-gateway-eu')).toBeVisible();
+    expect(screen.getByText('mail-gateway-us')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 });

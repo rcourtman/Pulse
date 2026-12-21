@@ -3,6 +3,7 @@ package alerts
 import "testing"
 
 func TestBackupEvaluationSystemAlertUsesExistingIdentityAndDeduplication(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	defer m.Stop()
 	input := SystemAlertInput{Type: BackupEvaluationAlertType, Level: AlertLevelWarning,

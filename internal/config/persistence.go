@@ -3820,6 +3820,7 @@ type PatrolRunRecord struct {
 	FindingIDs       []string `json:"finding_ids"`
 	ErrorCount       int      `json:"error_count"`
 	Status           string   `json:"status"` // "healthy", "issues_found", "critical", "error"
+	ErrorCode        string   `json:"error_code,omitempty"`
 	ErrorSummary     string   `json:"error_summary,omitempty"`
 	ErrorDetail      string   `json:"error_detail,omitempty"`
 	// Triage stats
@@ -3869,6 +3870,7 @@ type patrolRunRecordJSON struct {
 	FindingIDs                []string                            `json:"finding_ids"`
 	ErrorCount                int                                 `json:"error_count"`
 	Status                    string                              `json:"status"`
+	ErrorCode                 string                              `json:"error_code,omitempty"`
 	ErrorSummary              string                              `json:"error_summary,omitempty"`
 	ErrorDetail               string                              `json:"error_detail,omitempty"`
 	TriageFlags               int                                 `json:"triage_flags"`
@@ -3962,6 +3964,7 @@ func (r PatrolRunRecord) MarshalJSON() ([]byte, error) {
 		FindingIDs:                normalized.FindingIDs,
 		ErrorCount:                normalized.ErrorCount,
 		Status:                    normalized.Status,
+		ErrorCode:                 normalized.ErrorCode,
 		ErrorSummary:              normalized.ErrorSummary,
 		ErrorDetail:               normalized.ErrorDetail,
 		TriageFlags:               normalized.TriageFlags,
@@ -4016,6 +4019,7 @@ func (r *PatrolRunRecord) UnmarshalJSON(data []byte) error {
 		FindingIDs:                payload.FindingIDs,
 		ErrorCount:                payload.ErrorCount,
 		Status:                    payload.Status,
+		ErrorCode:                 payload.ErrorCode,
 		ErrorSummary:              payload.ErrorSummary,
 		ErrorDetail:               payload.ErrorDetail,
 		TriageFlags:               payload.TriageFlags,
@@ -4459,22 +4463,6 @@ func (c *ConfigPersistence) recordExternalAgentActivity(root *ConfigPersistence,
 			history.Version = 1
 			history.LastSaved = now
 		})
-}
-
-// recordActivityHistoryLocked is the shared load-append-save cycle behind the
-// content-free activity Record* methods. It holds the persistence lock for the
-// whole cycle so concurrent recorders cannot race, resets unreadable history
-// files, and encrypts at rest when crypto is configured.
-func recordActivityHistoryLocked[H any](
-	c *ConfigPersistence,
-	file string,
-	label string,
-	resetMsg string,
-	newEmpty func() *H,
-	appendAndPrune func(*H),
-) error {
-	_, err := recordActivityHistoryWithConfirmLocked(c, nil, file, label, resetMsg, nil, newEmpty, appendAndPrune)
-	return err
 }
 
 func recordActivityHistoryWithConfirmLocked[H any](

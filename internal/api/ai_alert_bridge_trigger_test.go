@@ -100,6 +100,7 @@ func (rig *alertBridgeRig) expectQueued(t *testing.T, want int) {
 }
 
 func TestAlertBridgeWiring_RepeatCriticalAlertRequestsARunEachEpisode(t *testing.T) {
+	t.Parallel()
 	rig := newAlertBridgeRig(t, alerts.ActivationActive, config.NewDefaultAIConfig())
 
 	rig.checkContainerHealth("unhealthy")
@@ -122,6 +123,7 @@ func TestAlertBridgeWiring_RepeatCriticalAlertRequestsARunEachEpisode(t *testing
 }
 
 func TestAlertBridgeWiring_AlertTriggersSwitchedOffRequestNoRun(t *testing.T) {
+	t.Parallel()
 	aiCfg := config.NewDefaultAIConfig()
 	aiCfg.PatrolAlertTriggersEnabled = false
 	rig := newAlertBridgeRig(t, alerts.ActivationActive, aiCfg)
@@ -148,6 +150,7 @@ func (p alertBridgeSnapshotProvider) ReadSnapshot() models.StateSnapshot { retur
 // the wiring builds must still resolve to the host that owns the filesystem.
 // On the Patrol fault set these runs ended "scope resolution failed".
 func TestAlertBridgeWiring_HostFilesystemAlertRunRequestsResolve(t *testing.T) {
+	t.Parallel()
 	const agentID = "66cd990e-2def-40c7-a9e4-c450a9e450de"
 	diskAlert := models.Alert{
 		ID:         "agent:" + agentID + "/disk:mnt-nvr::metric-threshold:disk",
@@ -218,6 +221,7 @@ func TestAlertBridgeWiring_HostFilesystemAlertRunRequestsResolve(t *testing.T) {
 // trigger switch and the alert-type allowlist. The minimum severity setting is
 // not consulted: this rule exists for the warnings below it.
 func TestAlertBridgeWiring_SustainedAlertPolicy(t *testing.T) {
+	t.Parallel()
 	since := time.Now().Add(-time.Hour)
 	event := unified.PatrolTriggerEvent{Reason: "alert_fired", AlertType: "disk", AlertLevel: "warning", AlertIdentifier: "disk-alert"}
 
@@ -266,6 +270,7 @@ func TestAlertBridgeWiring_SustainedAlertPolicy(t *testing.T) {
 }
 
 func TestAlertBridgeWiring_SustainedAlertRequestsAMarkedLowerPriorityRun(t *testing.T) {
+	t.Parallel()
 	var requested []ai.PatrolScope
 	wiring := alertBridgePatrolWiring{runScoped: func(scope ai.PatrolScope) { requested = append(requested, scope) }}
 

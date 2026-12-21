@@ -13,7 +13,7 @@ export type { Override, OverrideType };
 
 export type OfflineState = 'off' | 'warning' | 'critical';
 
-export interface SimpleThresholds {
+interface SimpleThresholds {
   cpu?: number;
   memory?: number;
   disk?: number;
@@ -27,6 +27,8 @@ export interface SimpleThresholds {
 }
 
 export interface ThresholdsTableProps {
+  /** When false, renders thresholds in read-only inspection mode without edit controls. Defaults to true. */
+  canWritePolicy?: () => boolean;
   onConfigureResourceIntent?: (
     resourceId: string,
     signal: AlertIntentSignal,

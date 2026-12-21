@@ -62,6 +62,7 @@ func TestAgentMetricsSMARTProbeAttemptsRetryExplicitSAT(t *testing.T) {
 }
 
 func TestProxmoxLXCConfigPathRemainsLinuxNative(t *testing.T) {
+	t.Parallel()
 	if got, want := proxmoxLXCConfigPath(100), "/etc/pve/lxc/100.conf"; got != want {
 		t.Fatalf("proxmoxLXCConfigPath(100) = %q, want %q", got, want)
 	}
@@ -569,6 +570,7 @@ rdevId.29=
 }
 
 func TestBuildReportForwardsExplicitDiskIncludesAndExcludes(t *testing.T) {
+	t.Parallel()
 	var gotExclude, gotInclude []string
 	mc := &mockCollector{
 		metricsWithDiskFiltersFn: func(_ context.Context, exclude, include []string) (hostmetrics.Snapshot, error) {
@@ -605,6 +607,7 @@ func TestBuildReportForwardsExplicitDiskIncludesAndExcludes(t *testing.T) {
 }
 
 func TestBuildReportIncludesDarwinThermalState(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		goos:  "darwin",
 		nowFn: func() time.Time { return time.Date(2026, 6, 14, 10, 0, 0, 0, time.UTC) },
@@ -664,6 +667,7 @@ func TestBuildReportIncludesDarwinThermalState(t *testing.T) {
 }
 
 func TestBuildReportIncludesNVIDIASMITemperaturesWhenLMSensorsUnavailable(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		goos:  "linux",
 		nowFn: func() time.Time { return time.Date(2026, 6, 30, 8, 0, 0, 0, time.UTC) },
@@ -731,6 +735,7 @@ func TestBuildReportIncludesNVIDIASMITemperaturesWhenLMSensorsUnavailable(t *tes
 }
 
 func TestBuildReportIncludesNVIDIASMITelemetryOnWindows(t *testing.T) {
+	t.Parallel()
 	libreHardwareMonitor := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/data.json" {
 			t.Fatalf("LibreHardwareMonitor path = %q, want /data.json", request.URL.Path)
@@ -844,6 +849,7 @@ func TestBuildReportIncludesNVIDIASMITelemetryOnWindows(t *testing.T) {
 }
 
 func TestBuildReportIncludesProxmoxLXCFilesystems(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	now := time.Date(2026, 7, 30, 20, 30, 0, 0, time.UTC)
 	mc := &mockCollector{
@@ -919,6 +925,7 @@ func TestBuildReportIncludesProxmoxLXCFilesystems(t *testing.T) {
 }
 
 func TestBuildReportUsesResolvedNASOSIdentity(t *testing.T) {
+	t.Parallel()
 	fixedTime := time.Date(2026, time.April, 15, 12, 0, 0, 0, time.UTC)
 
 	mc := &mockCollector{
@@ -1003,6 +1010,7 @@ func (c *legacyCommandOutputCollector) CommandCombinedOutput(
 }
 
 func TestCollectCommandOutputLimitedKeepsLegacyCollectorsCompatible(t *testing.T) {
+	t.Parallel()
 	collector := &legacyCommandOutputCollector{output: "123456"}
 	output, err := collectCommandOutputLimited(
 		context.Background(),

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-lib
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UpdateConfirmationModal } from '@/components/UpdateConfirmationModal';
+import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
 
 describe('UpdateConfirmationModal', () => {
   afterEach(() => {
@@ -139,5 +140,67 @@ describe('UpdateConfirmationModal', () => {
     expect(blockedButton).toBeDisabled();
     await fireEvent.click(blockedButton);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('points low-memory hosts at the low-memory update steps before an in-app update starts', async () => {
+    render(() => (
+      <UpdateConfirmationModal
+        isOpen={true}
+        onClose={() => {}}
+        onConfirm={() => {}}
+        currentVersion="6.10.0"
+        latestVersion="6.11.0"
+        plan={{ canAutoUpdate: true, requiresRoot: true, rollbackSupport: true }}
+        isApplying={false}
+      />
+    ));
+
+    const note = await screen.findByTestId('update-low-memory-note');
+    expect(note).toHaveTextContent('about 1 GiB of memory the update can stall');
+    expect(note).toHaveTextContent('Pulse keeps running while it is extracted');
+    const link = within(note).getByRole('link', { name: 'low-memory update steps' });
+    expect(link).toHaveAttribute('href', LOW_MEMORY_UPDATE_DOC_URL);
+    expect(link.getAttribute('href')).toContain(
+      '#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('leaves the low-memory note out when Pulse cannot apply the update itself', async () => {
+    render(() => (
+      <UpdateConfirmationModal
+        isOpen={true}
+        onClose={() => {}}
+        onConfirm={() => {}}
+        currentVersion="6.10.0"
+        latestVersion="6.11.0"
+        plan={{ canAutoUpdate: false, requiresRoot: false, rollbackSupport: false }}
+        isApplying={false}
+      />
+    ));
+
+    await screen.findByRole('button', { name: 'Start Update' });
+    expect(screen.queryByTestId('update-low-memory-note')).not.toBeInTheDocument();
+  });
+
+  it('keeps the confirmation header and footer anchored outside the scrolling body', async () => {
+    render(() => (
+      <UpdateConfirmationModal
+        isOpen={true}
+        onClose={() => {}}
+        onConfirm={() => {}}
+        currentVersion="6.10.0"
+        latestVersion="6.11.0"
+        plan={{ canAutoUpdate: true, requiresRoot: true, rollbackSupport: true }}
+        isApplying={false}
+      />
+    ));
+
+    const startButton = await screen.findByRole('button', { name: 'Start Update' });
+    const footer = startButton.parentElement;
+    expect(footer?.className).toContain('shrink-0');
+    const shell = footer?.parentElement;
+    expect(shell?.className).toContain('flex-col');
+    expect(shell?.className).not.toContain('overflow-y-auto');
   });
 });

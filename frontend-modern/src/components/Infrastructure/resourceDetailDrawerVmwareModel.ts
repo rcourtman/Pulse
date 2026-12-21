@@ -8,6 +8,7 @@ import type {
   ResourceVMwareTools,
   ResourceVMwareVirtualDisk,
 } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   compactDetailRows as compactRows,
@@ -398,12 +399,13 @@ export const buildVMwareDetailSections = (
   resourceType: ResourceType,
   vmware?: ResourceVMwareMeta,
   resource?: Resource,
+  nowMs = getServerNow(),
 ): DetailSection[] => {
   if (!vmware) {
     return [];
   }
 
-  const staleNotice = resource ? getVmwareStaleNotice(resource) : null;
+  const staleNotice = resource ? getVmwareStaleNotice(resource, nowMs) : null;
   const poweredOff = isPoweredOff(vmware);
   const stateRows = compactRows([
     staleNotice ? wrapRow('Readings', staleNotice.detail, { tone: 'warning' }) : null,

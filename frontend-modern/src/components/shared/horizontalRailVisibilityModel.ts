@@ -1,6 +1,6 @@
 const DEFAULT_HORIZONTAL_RAIL_EDGE_PADDING = 8;
 
-export interface HorizontalRailVisibilityMetrics {
+interface HorizontalRailVisibilityMetrics {
   scrollLeft: number;
   scrollWidth: number;
   clientWidth: number;

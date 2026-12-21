@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "6512ba6fada419402b48ca7f796dbbf4e32b67b4",
+  "verified_at": "2026-12-10T05:20:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "bdde958e9260d09f7f4ed211ea7ec7b230f4feb01e14b6bde36897eef35238be",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "a77c791c07a9c63d364c7055f11da6902cb67239cd069ad9b04a93f42d69de97"
+  },
+  "routes": [
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Matched parent and candidate on the Mail Gateway table with one reporting node, a second missing, and a reachable peer with no queue readings. Parent shows 6 and 2 as unqualified counts; candidate shows ≥6 and ≥2 plus the reporting fraction, and distinguishes the peer with no reports.",
+    "Opened the same gateway Mail tab. The parent shows 0 for the unreported replica; the candidate says Not reported without dropping the primary node’s count or breakdown.",
+    "At the next complete fixture read, the candidate replaces the lower bounds with measured zeroes, removes the recovered gateway’s qualifier, and keeps the other gateway’s no-report notice.",
+    "Read all 12 matched Chromium captures. Scope is synthetic PMG response data, not an installed gateway or alert delivery."
+  ],
+  "interactions": [
+    "Opened table disclosure by keyboard on desktop and by tapping the row on the narrow touch viewport, selected the real Mail drawer tab, inspected per-node queue readings and closed the disclosure.",
+    "Reloaded the same route with the complete fixture response and verified recovered counts. Asserted identical viewport/theme per pair, no horizontal document overflow, and no API writes."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

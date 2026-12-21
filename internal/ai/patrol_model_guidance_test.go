@@ -19,6 +19,7 @@ func findGuidance(t *testing.T, provider, model string) []PatrolModelGuidanceRul
 }
 
 func TestStaticPatrolModelGuidance_OllamaBlessingIsRecommendedWithHardwareNote(t *testing.T) {
+	t.Parallel()
 	rules := findGuidance(t, config.AIProviderOllama, config.OllamaSuggestedPatrolModel)
 	if len(rules) != 1 || rules[0].Level != PatrolModelGuidanceRecommended {
 		t.Fatalf("expected one recommended rule for the Ollama blessing, got %+v", rules)
@@ -32,6 +33,7 @@ func TestStaticPatrolModelGuidance_OllamaBlessingIsRecommendedWithHardwareNote(t
 }
 
 func TestStaticPatrolModelGuidance_FlashLiteIsCautionAndFlashIsSuggested(t *testing.T) {
+	t.Parallel()
 	lite := findGuidance(t, config.AIProviderGemini, "gemini-2.5-flash-lite")
 	if len(lite) != 1 || lite[0].Level != PatrolModelGuidanceCaution {
 		t.Fatalf("expected a single caution rule for flash-lite, got %+v", lite)
@@ -52,6 +54,7 @@ func TestStaticPatrolModelGuidance_FlashLiteIsCautionAndFlashIsSuggested(t *test
 }
 
 func TestStaticPatrolModelGuidance_CloudStartingPointsMatchDatedIDs(t *testing.T) {
+	t.Parallel()
 	haiku := findGuidance(t, config.AIProviderAnthropic, "claude-haiku-4-5-20251001")
 	if len(haiku) != 1 || haiku[0].Level != PatrolModelGuidanceSuggested {
 		t.Fatalf("expected dated haiku id to match the prefix rule, got %+v", haiku)
@@ -68,6 +71,7 @@ func TestStaticPatrolModelGuidance_CloudStartingPointsMatchDatedIDs(t *testing.T
 }
 
 func TestPatrolModelGuidance_VerifiedRequiresCachedPassForConfiguredModel(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	response := svc.PatrolModelGuidance()
 	if response.Verified != nil {

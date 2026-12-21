@@ -40,6 +40,7 @@ func pdmRes(remote, typ, name, status string) pdmResource {
 // a nil source emits nothing on Observe -- the patrol-loop wire-in relies on
 // this for the MVP no-op behavior.
 func TestPDMAlertBridge_NilSourceIsNoOp(t *testing.T) {
+	t.Parallel()
 	b := newPDMAlertBridge(nil)
 	emit, resolve := b.Observe(context.Background(), time.Now())
 	if len(emit) != 0 || len(resolve) != 0 {
@@ -53,6 +54,7 @@ func TestPDMAlertBridge_NilSourceIsNoOp(t *testing.T) {
 //  2. offline -- node transitions to offline, one finding emitted.
 //  3. online  -- node returns to online, one resolve sentinel emitted.
 func TestPDMAlertBridge_SeedOfflineOnlineCycle(t *testing.T) {
+	t.Parallel()
 	src := &fakePDMSource{
 		snapshots: [][]pdmResource{
 			{pdmRes("datacenter-a", "node", "pve-edge-01", "online")},
@@ -120,6 +122,7 @@ func TestPDMAlertBridge_SeedOfflineOnlineCycle(t *testing.T) {
 // TestPDMAlertBridge_UnknownStatusIgnored verifies that resources reporting
 // "unknown" status are not seeded as prior state and do not emit on any trip.
 func TestPDMAlertBridge_UnknownStatusIgnored(t *testing.T) {
+	t.Parallel()
 	src := &fakePDMSource{
 		snapshots: [][]pdmResource{
 			{pdmRes("dc1", "node", "pve1", "unknown")},
@@ -148,6 +151,7 @@ func TestPDMAlertBridge_UnknownStatusIgnored(t *testing.T) {
 // TestPDMAlertBridge_SourceErrorIsSilent verifies that a source error short-
 // circuits Observe without panicking or mutating prior-state.
 func TestPDMAlertBridge_SourceErrorIsSilent(t *testing.T) {
+	t.Parallel()
 	src := &fakePDMSource{err: errors.New("boom")}
 	b := newPDMAlertBridge(src)
 	emit, resolve := b.Observe(context.Background(), time.Now())
@@ -163,6 +167,7 @@ func TestPDMAlertBridge_SourceErrorIsSilent(t *testing.T) {
 // of type "qemu" surfaces as ResourceType "vm" on the finding, matching the
 // vocabulary FindingsPanel already renders.
 func TestPDMAlertBridge_VMStatusMapsToResourceTypeVM(t *testing.T) {
+	t.Parallel()
 	src := &fakePDMSource{
 		snapshots: [][]pdmResource{
 			{pdmRes("dc1", "qemu", "vm-101", "running")},

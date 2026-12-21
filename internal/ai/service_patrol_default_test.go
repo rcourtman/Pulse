@@ -12,6 +12,7 @@ import (
 // known) and an unlicensed install stay in Watch only, and an explicit choice
 // always wins.
 func TestEffectivePatrolAutonomyDefaultsToAskFirstOnlyWhenLicensed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		checker LicenseChecker
@@ -40,6 +41,7 @@ func TestEffectivePatrolAutonomyDefaultsToAskFirstOnlyWhenLicensed(t *testing.T)
 }
 
 func TestPatrolInvestigationLicensedTreatsMissingCheckerAsUnlicensed(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	if svc.PatrolInvestigationLicensed() {
 		t.Fatal("a missing licence checker must not count as a positive licence")

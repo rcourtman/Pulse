@@ -237,4 +237,13 @@ describe('Toast', () => {
     // Message is directly visible as a subtitle
     expect(screen.getByText('The node is currently offline')).toBeInTheDocument();
   });
+
+  it('offsets the notification stack above the mobile navigation bar', () => {
+    render(() => <ToastContainer />);
+    const notifications = screen.getByRole('region', { name: 'Notifications' });
+    expect(notifications).toHaveClass(
+      'bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.75rem)]',
+      'sm:bottom-[calc(var(--pulse-mobile-nav-height,0px)+1rem)]',
+    );
+  });
 });

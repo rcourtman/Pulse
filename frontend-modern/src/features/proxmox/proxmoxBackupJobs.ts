@@ -6,7 +6,7 @@ import { apiFetch } from '@/utils/apiClient';
 // presents them; it never re-derives outcomes from the live task list, which
 // spans just the latest collection window.
 
-export type BackupJobsHistoryState = 'complete' | 'partial' | 'not_observed' | 'unavailable';
+type BackupJobsHistoryState = 'complete' | 'partial' | 'not_observed' | 'unavailable';
 
 export interface BackupJobsCounts {
   success: number;
@@ -140,7 +140,7 @@ export function parseBackupJobsPayload(body: unknown): BackupJobsPayload | null 
 }
 
 export async function fetchBackupJobs(signal: AbortSignal): Promise<BackupJobsPayload | null> {
-  let timezone = '';
+  let timezone: string;
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
   } catch {

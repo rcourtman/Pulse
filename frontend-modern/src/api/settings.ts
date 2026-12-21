@@ -1,4 +1,4 @@
-import type { AutoUpdateCapability, SystemConfig } from '@/types/config';
+import type { AutoUpdateCapability, ReportBrandSettings, SystemConfig } from '@/types/config';
 import { apiFetchJSON } from '@/utils/apiClient';
 
 export interface SystemSettingsResponse extends SystemConfig {
@@ -340,6 +340,15 @@ export class SettingsAPI {
 
   static async getRuntimeBranding(): Promise<RuntimeBrandingResponse> {
     return apiFetchJSON(`${this.baseUrl}/runtime/branding`) as Promise<RuntimeBrandingResponse>;
+  }
+
+  static async updateRuntimeBranding(
+    branding: ReportBrandSettings,
+  ): Promise<RuntimeBrandingResponse> {
+    return apiFetchJSON(`${this.baseUrl}/runtime/branding`, {
+      method: 'PUT',
+      body: JSON.stringify(branding),
+    }) as Promise<RuntimeBrandingResponse>;
   }
 
   static async getRuntimeDisplay(): Promise<RuntimeDisplayResponse> {

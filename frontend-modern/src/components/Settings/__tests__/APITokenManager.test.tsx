@@ -17,7 +17,6 @@ import {
   SETTINGS_WRITE_SCOPE,
 } from '@/constants/apiScopes';
 import { API_TOKEN_CREATE_ANCHOR, PULSE_MCP_TOKEN_SETUP_PATH } from '@/routing/resourceLinks';
-import apiTokenManagerSource from '../APITokenManager.tsx?raw';
 import { APIAccessPanel } from '../APIAccessPanel';
 import { APITokenManager } from '../APITokenManager';
 
@@ -161,12 +160,27 @@ describe('APITokenManager security surface', () => {
   // operator-controlled machine access. Pulse Intelligence owns
   // external-agent setup; API Access only mints and manages the
   // scoped token that setup links to when credentials are needed.
-  it('keeps API Access separate from Pulse Intelligence external-agent setup', () => {
-    expect(apiTokenManagerSource).toContain(
-      'flex flex-col items-stretch gap-4 sm:flex-row sm:items-start sm:justify-between',
+  it('keeps API Access separate from Pulse Intelligence external-agent setup', async () => {
+    render(() => <APITokenManager />);
+
+    const generateButton = await screen.findByRole('button', { name: /^Generate$/i });
+    expect(generateButton).toHaveClass(
+      'min-h-11',
+      'w-full',
+      'items-center',
+      'justify-center',
+      'sm:min-h-10',
+      'sm:w-auto',
     );
-    expect(apiTokenManagerSource).toContain('min-h-11 w-full items-center justify-center');
-    expect(apiTokenManagerSource).toContain('sm:min-h-10 sm:w-auto');
+    expect(generateButton.parentElement).toHaveClass(
+      'flex',
+      'flex-col',
+      'items-stretch',
+      'gap-4',
+      'sm:flex-row',
+      'sm:items-start',
+      'sm:justify-between',
+    );
   });
 });
 

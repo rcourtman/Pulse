@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { MetadataBadge, type MetadataBadgeTone } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
@@ -10,6 +11,7 @@ import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   formatVmwarePowerState,
@@ -19,6 +21,11 @@ import {
   isSingleVmwareVcenter,
   vmwareVcenterLabel,
 } from './vmwarePageModel';
+import {
+  createLiveStaleClock,
+  createLiveStaleValue,
+  formatVsphereStaleLabel,
+} from './vsphereStaleHelpers';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   PlatformWindowedRows,
@@ -171,8 +178,46 @@ export const VsphereHostsTable: Component<{
   const tableState = createPlatformTableFilterState({
     resources: () => props.hosts,
     initialStatus: 'all' as PlatformResourceStatusFilter,
-    filter: (resources, search, status) =>
-      filterPlatformResources(resources, search, status, getVmwareResourceDisplayStatus),
+    filter: (resources, search, status) => {
+      const split = splitSearchExclusions(search);
+      if (!split.needle && split.excludes.length === 0) {
+        return filterPlatformResources(resources, '', status, getVmwareResourceDisplayStatus);
+      }
+      const baseMatched = new Set(
+        filterPlatformResources(resources, search, status, getVmwareResourceDisplayStatus).map(
+          (host) => host.id,
+        ),
+      );
+      if (split.excludes.length > 0) {
+        return resources.filter((host) => baseMatched.has(host.id));
+      }
+      const statusMatched = filterPlatformResources(
+        resources,
+        '',
+        status,
+        getVmwareResourceDisplayStatus,
+      );
+      return statusMatched.filter((host) => {
+        if (baseMatched.has(host.id)) return true;
+        const notice = getVmwareStaleNotice(host);
+        if (!notice) return false;
+        const staleHaystack = [
+          host.name,
+          host.displayName,
+          host.vmware?.connectionName,
+          host.vmware?.vcenterHost,
+          host.vmware?.datacenterName,
+          host.vmware?.clusterName,
+          notice.badge,
+          notice.kind === 'error' ? 'collection error' : '',
+          notice.detail,
+        ]
+          .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+          .join(' ')
+          .toLowerCase();
+        return matchesSearchTermSplit(staleHaystack, split);
+      });
+    },
   });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'vsphere-host-drawer' });
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.scope);
@@ -205,6 +250,10 @@ export const VsphereHostsTable: Component<{
       getVsphereHostSortValue(host, vmCountByHost(), key),
     ),
   );
+  const hasLiveStaleHosts = createMemo(() =>
+    tableState.filtered().some((host) => getVmwareStaleNotice(host)?.lastReadingMs !== undefined),
+  );
+  const readStaleNow = createLiveStaleClock(hasLiveStaleHosts);
 
   return (
     <Show
@@ -233,6 +282,8 @@ export const VsphereHostsTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="hosts"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -243,6 +294,11 @@ export const VsphereHostsTable: Component<{
               icon={props.emptyIcon}
               title="No hosts match current filters"
               description="Adjust the search or status filter to see more hosts."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
@@ -379,7 +435,18 @@ export const VsphereHostsTable: Component<{
                     const vmCount = () =>
                       vmCountByHost().get(asTrimmedString(meta()?.managedObjectId) || '') ?? 0;
                     const mobilePowerException = () => getMobilePowerException(meta()?.powerState);
-                    const staleNotice = () => getVmwareStaleNotice(host);
+                    const staleNotice = createLiveStaleValue(
+                      () => getVmwareStaleNotice(host),
+                      (base) => Boolean(base?.lastReadingMs),
+                      (nowMs) => getVmwareStaleNotice(host, nowMs),
+                      readStaleNow,
+                    );
+                    const powerLabel = () => formatVmwarePowerState(meta()?.powerState);
+                    const powerVariant = () => getVmwarePowerStateVariant(meta()?.powerState);
+                    const powerLabelIsRetained = () =>
+                      Boolean(staleNotice() && asTrimmedString(meta()?.powerState));
+                    const powerDotVariant = () =>
+                      staleNotice() && powerVariant() === 'success' ? 'muted' : powerVariant();
                     const displayStatus = () => getVmwareResourceDisplayStatus(host);
                     const indicator = () => getSimpleStatusIndicator(displayStatus());
                     const metricsKey = () => buildMetricKeyForUnifiedResource(host);
@@ -471,12 +538,31 @@ export const VsphereHostsTable: Component<{
                                       class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                       title={notice().detail}
                                     >
-                                      {notice().badge}
+                                      {formatVsphereStaleLabel(
+                                        notice().kind === 'error'
+                                          ? 'Collection error'
+                                          : notice().badge,
+                                        notice().age,
+                                      )}
                                     </span>
                                   )}
                                 </Show>
+                                <Show when={powerLabelIsRetained()}>
+                                  <span
+                                    class="block whitespace-normal text-[10px] md:hidden"
+                                    classList={{
+                                      'text-red-800 dark:text-red-300': powerVariant() === 'danger',
+                                      'text-amber-800 dark:text-amber-300':
+                                        powerVariant() === 'warning',
+                                      'text-base-content':
+                                        powerVariant() !== 'danger' && powerVariant() !== 'warning',
+                                    }}
+                                  >
+                                    Last power: {powerLabel()}
+                                  </span>
+                                </Show>
                               </div>
-                              <Show when={mobilePowerException()}>
+                              <Show when={!powerLabelIsRetained() && mobilePowerException()}>
                                 {(power) => (
                                   <MetadataBadge
                                     size="xs"
@@ -515,13 +601,18 @@ export const VsphereHostsTable: Component<{
                             <div class="flex items-center gap-2">
                               <StatusDot
                                 size="sm"
-                                variant={getVmwarePowerStateVariant(meta()?.powerState)}
+                                variant={powerDotVariant()}
                                 title={meta()?.powerState || 'unknown'}
                                 ariaHidden
                               />
-                              <span class="text-base-content">
-                                {formatVmwarePowerState(meta()?.powerState)}
-                              </span>
+                              <div class="min-w-0 whitespace-normal text-base-content">
+                                <span class="block">{powerLabel()}</span>
+                                <Show when={powerLabelIsRetained()}>
+                                  <span class="block text-[10px] leading-tight text-muted">
+                                    Last reported
+                                  </span>
+                                </Show>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell

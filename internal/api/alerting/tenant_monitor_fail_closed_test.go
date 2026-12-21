@@ -22,6 +22,7 @@ func tenantRequest(method, target, orgID string) *http.Request {
 }
 
 func TestAlertHandlersGetMonitor_NonDefaultOrgFailsClosed(t *testing.T) {
+	t.Parallel()
 	defaultMonitor := new(MockAlertMonitor)
 	tenantCtx := context.WithValue(context.Background(), apicontext.OrgIDContextKey, "tenant-a")
 
@@ -36,6 +37,7 @@ func TestAlertHandlersGetMonitor_NonDefaultOrgFailsClosed(t *testing.T) {
 }
 
 func TestAlertHandlers_UnresolvableTenantReturns503(t *testing.T) {
+	t.Parallel()
 	defaultMonitor := new(MockAlertMonitor)
 	h := NewAlertHandlers(&monitoring.MultiTenantMonitor{}, defaultMonitor, nil)
 
@@ -61,6 +63,7 @@ func TestAlertHandlers_UnresolvableTenantReturns503(t *testing.T) {
 }
 
 func TestNotificationHandlersGetMonitor_NonDefaultOrgFailsClosed(t *testing.T) {
+	t.Parallel()
 	defaultMonitor := new(MockNotificationMonitor)
 	tenantCtx := context.WithValue(context.Background(), apicontext.OrgIDContextKey, "tenant-a")
 
@@ -75,6 +78,7 @@ func TestNotificationHandlersGetMonitor_NonDefaultOrgFailsClosed(t *testing.T) {
 }
 
 func TestNotificationHandlers_UnresolvableTenantReturns503(t *testing.T) {
+	t.Parallel()
 	defaultMonitor := new(MockNotificationMonitor)
 	h := NewNotificationHandlers(&monitoring.MultiTenantMonitor{}, defaultMonitor)
 

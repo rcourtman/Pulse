@@ -10,7 +10,7 @@ import type { WorkloadsState } from './useWorkloadsState';
 import { WorkloadPanel } from './WorkloadPanel';
 import { WorkloadTableHeader } from './WorkloadTableHeader';
 
-export const WORKLOAD_TABLE_MOBILE_MIN_WIDTH_CLASS = 'min-w-0';
+const WORKLOAD_TABLE_MOBILE_MIN_WIDTH_CLASS = 'min-w-0';
 
 type WorkloadsTableProps = Pick<
   WorkloadsState,
@@ -64,6 +64,7 @@ type WorkloadsTableProps = Pick<
   | 'cancelWorkloadColumnResize'
   | 'clearWorkloadColumnWidth'
 > & {
+  workloadIOColorByRate?: () => boolean;
   title?: JSX.Element;
   actions?: JSX.Element;
 };
@@ -147,6 +148,7 @@ export function WorkloadsTable(props: WorkloadsTableProps) {
             totalColumns={props.totalColumns}
             visibleGroupKeys={props.visibleGroupKeys}
             windowedGroupedGuests={props.windowedGroupedGuests}
+            workloadIOColorByRate={props.workloadIOColorByRate}
             workloadIOEmphasis={props.workloadIOEmphasis}
             workloadMetricDisplayMode={props.workloadMetricDisplayMode}
             workloadMetricHoverMode={props.workloadMetricHoverMode}

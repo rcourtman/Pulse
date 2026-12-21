@@ -369,7 +369,9 @@ The pipeline copies it into a versioned release PNG, so the app never depends
 on a PR attachment URL. A before image must represent the comparison tag,
 not merely the PR's parent. Prefer a fresh capture if that is uncertain.
 
-Return only JSON in this shape, with at most three captures:
+Return only JSON in this shape, with at most six captures (aim for 3 to 6
+visuals on feature-rich releases so the What's New dialog feels visual first,
+not a wall of text):
 {
   "schema_version": 1,
   "decision": "Why the selected views improve the notes, or why no screenshot adds meaningful value",
@@ -377,44 +379,38 @@ Return only JSON in this shape, with at most three captures:
     {
       "id": "lower-case-hyphenated-id",
       "title": "Short customer-facing title",
-      "description": "Why this visible difference matters",
+      "description": "One crisp sentence on what changed",
+      "section": "Proxmox, PBS and backups",
       "viewport": {"width": 1440, "height": 900},
-      "before": {
-        "route": "/same-origin-path",
-        "steps": [
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Accessible name",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {"kind": "text", "value": "Visible text", "exact": true, "nth": 0}
-      },
+      "before": null,
       "after": {
         "route": "/same-origin-path",
         "steps": [],
-        "ready": {"kind": "text", "value": "Visible text", "exact": true, "nth": 0}
+        "ready": {"kind": "text", "value": "Visible text", "exact": true, "nth": 0},
+        "crop": {"kind": "role", "role": "region", "name": "Card heading", "exact": true, "nth": 0}
       }
     }
   ]
 }
 
-The before state may be null when a truthful comparison is unavailable and a
-current-state image is still useful. Locator kind may be role, text, label, or
-testid. Actions may be click or wait. Role locators use role and name. Other
-locators use value. Every state needs a ready locator for content that must be
-visible in the finished image. Locator names and values are literal accessible
-text, not regular expressions. Use labels verified against the deterministic
-generated demo data. The decision field records the model's evidence-based
-reason for selecting these captures or selecting none. Locator nth positions
-count visible matches only, excluding hidden SVG titles and inactive views.
-Use no semicolon or em
-dash characters in public text.
+Prefer focused single-state ("before": null) captures for new pages, panels,
+charts, filters, and drawers so users see clean, large screenshots without
+side-by-side clutter. Include a "before" state only when a direct before/now
+comparison genuinely makes a visual redesign easier to understand. Set "crop"
+to a container locator (such as a dialog, region, table, or testid) whenever
+the change lives in part of a busy page so the screenshot stays legible without
+shrinking an entire 1440x900 screen; set "crop": null when the full viewport is
+the clearest frame. Set "section" to the matching release-note category heading
+(or null) so the What's New dialog can also link the screenshot inside that
+dropdown group. Locator kind may be role, text, label, or testid. Actions may
+be click or wait. Role locators use role and name. Other locators use value.
+Every state needs a ready locator for content that must be visible in the
+finished image. Locator names and values are literal accessible text, not
+regular expressions. Use labels verified against the deterministic generated
+demo data. The decision field records the model's evidence-based reason for
+selecting these captures or selecting none. Locator nth positions count visible
+matches only, excluding hidden SVG titles and inactive views. Use no semicolon
+or em dash characters in public text.
 
 Customer release notes:
 

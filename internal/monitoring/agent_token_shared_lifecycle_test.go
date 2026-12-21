@@ -27,6 +27,7 @@ func requireAgentTokenPresent(t *testing.T, monitor *Monitor, tokenID string) {
 }
 
 func TestRemoveKubernetesClusterKeepsUnifiedTokenUsedByHost(t *testing.T) {
+	t.Parallel()
 	const tokenID = "unified-kubernetes-token"
 	monitor := newSharedAgentTokenLifecycleMonitor(tokenID)
 	monitor.state.UpsertHost(models.Host{ID: "host-1", Hostname: "worker-1", TokenID: tokenID})
@@ -41,6 +42,7 @@ func TestRemoveKubernetesClusterKeepsUnifiedTokenUsedByHost(t *testing.T) {
 }
 
 func TestRemoveDockerHostKeepsUnifiedTokenUsedByKubernetes(t *testing.T) {
+	t.Parallel()
 	const tokenID = "unified-docker-token"
 	monitor := newSharedAgentTokenLifecycleMonitor(tokenID)
 	monitor.state.UpsertDockerHost(models.DockerHost{
@@ -57,6 +59,7 @@ func TestRemoveDockerHostKeepsUnifiedTokenUsedByKubernetes(t *testing.T) {
 }
 
 func TestRemoveHostAgentKeepsUnifiedTokenUsedByKubernetes(t *testing.T) {
+	t.Parallel()
 	const tokenID = "unified-host-token"
 	monitor := newSharedAgentTokenLifecycleMonitor(tokenID)
 	monitor.state.UpsertHost(models.Host{ID: "host-1", Hostname: "worker-1", TokenID: tokenID})
@@ -71,6 +74,7 @@ func TestRemoveHostAgentKeepsUnifiedTokenUsedByKubernetes(t *testing.T) {
 }
 
 func TestUninstallHostAgentKeepsCredentialUsedBySiblingHost(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	monitor := newHostRemovalLifecycleMonitor(t, dataPath)
 	monitor.persistence = config.NewConfigPersistence(dataPath)

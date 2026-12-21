@@ -37,6 +37,7 @@ func newTestHistoryManager(t *testing.T) *HistoryManager {
 }
 
 func TestResolveHistoryStoragePathsCanonicalizesDataDir(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	inputDir := "  " + filepath.Join(baseDir, "nested", "..", "history") + string(os.PathSeparator) + ".  "
 
@@ -58,12 +59,14 @@ func TestResolveHistoryStoragePathsCanonicalizesDataDir(t *testing.T) {
 }
 
 func TestResolveHistoryStoragePathsRejectsBlankDir(t *testing.T) {
+	t.Parallel()
 	if _, _, _, err := resolveHistoryStoragePaths(" \t "); err == nil {
 		t.Fatal("expected blank history data dir to be rejected")
 	}
 }
 
 func TestGetStats_EmptyHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -82,6 +85,7 @@ func TestGetStats_EmptyHistory(t *testing.T) {
 }
 
 func TestGetStats_WithHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -112,6 +116,7 @@ func TestGetStats_WithHistory(t *testing.T) {
 }
 
 func TestGetFileSize_NonExistent(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -123,6 +128,7 @@ func TestGetFileSize_NonExistent(t *testing.T) {
 }
 
 func TestGetFileSize_ExistingFile(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -140,6 +146,7 @@ func TestGetFileSize_ExistingFile(t *testing.T) {
 }
 
 func TestAddAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -164,6 +171,7 @@ func TestAddAlert(t *testing.T) {
 }
 
 func TestAddAlertCoalescesRepeatedOpenOccurrence(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	startedAt := time.Now().Add(-time.Hour)
 	first := Alert{
@@ -199,6 +207,7 @@ func TestAddAlertCoalescesRepeatedOpenOccurrence(t *testing.T) {
 }
 
 func TestAddAlertAppendsAfterResolvedOccurrence(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	startedAt := time.Now().Add(-time.Hour)
 	resolved := Alert{
@@ -222,6 +231,7 @@ func TestAddAlertAppendsAfterResolvedOccurrence(t *testing.T) {
 }
 
 func TestAddAlertTransitionExplicitlyPreservesSeverityHistory(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	alert := Alert{
 		ID:             "resource::cpu",
@@ -241,6 +251,7 @@ func TestAddAlertTransitionExplicitlyPreservesSeverityHistory(t *testing.T) {
 }
 
 func TestUpdateAlertLastSeenForAlertMatchesCanonicalState(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 
 	oldLastSeen := time.Now().Add(-10 * time.Minute)
@@ -277,6 +288,7 @@ func TestUpdateAlertLastSeenForAlertMatchesCanonicalState(t *testing.T) {
 }
 
 func TestMigrateActiveAlertMatchesCanonicalState(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 
 	start := time.Now().Add(-10 * time.Minute)
@@ -325,6 +337,7 @@ func TestMigrateActiveAlertMatchesCanonicalState(t *testing.T) {
 }
 
 func TestOnAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -354,6 +367,7 @@ func TestOnAlert(t *testing.T) {
 }
 
 func TestGetHistory_WithLimit(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -383,6 +397,7 @@ func TestGetHistory_WithLimit(t *testing.T) {
 }
 
 func TestGetHistory_WithSinceFilter(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -405,6 +420,7 @@ func TestGetHistory_WithSinceFilter(t *testing.T) {
 }
 
 func TestGetAllHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -429,6 +445,7 @@ func TestGetAllHistory(t *testing.T) {
 }
 
 func TestGetAllHistory_WithLimit(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -456,6 +473,7 @@ func TestGetAllHistory_WithLimit(t *testing.T) {
 }
 
 func TestRemoveAlert(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -481,6 +499,7 @@ func TestRemoveAlert(t *testing.T) {
 }
 
 func TestRemoveAlert_NotFound(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -498,6 +517,7 @@ func TestRemoveAlert_NotFound(t *testing.T) {
 }
 
 func TestClearAllHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -531,6 +551,7 @@ func TestClearAllHistory(t *testing.T) {
 }
 
 func TestCleanOldEntries(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -558,6 +579,7 @@ func TestCleanOldEntries(t *testing.T) {
 }
 
 func TestSaveHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -590,6 +612,7 @@ func TestSaveHistory(t *testing.T) {
 }
 
 func TestLoadHistory_NonExistent(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -605,6 +628,7 @@ func TestLoadHistory_NonExistent(t *testing.T) {
 }
 
 func TestLoadHistory_FromMainFile(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -631,6 +655,7 @@ func TestLoadHistory_FromMainFile(t *testing.T) {
 }
 
 func TestLoadHistory_FromBackupFile(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -657,6 +682,7 @@ func TestLoadHistory_FromBackupFile(t *testing.T) {
 }
 
 func TestLoadHistory_OversizedMainFallsBackToBackup(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 
 	main, err := os.Create(hm.historyFile)
@@ -690,6 +716,7 @@ func TestLoadHistory_OversizedMainFallsBackToBackup(t *testing.T) {
 }
 
 func TestLoadHistory_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -706,6 +733,7 @@ func TestLoadHistory_InvalidJSON(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_Success(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -726,6 +754,7 @@ func TestSaveHistoryWithRetry_Success(t *testing.T) {
 }
 
 func TestSaveHistory_CreatesBackup(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -751,6 +780,7 @@ func TestSaveHistory_CreatesBackup(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_CreatesBackup(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -787,6 +817,7 @@ func TestSaveHistoryWithRetry_CreatesBackup(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_EmptyHistory(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -808,6 +839,7 @@ func TestSaveHistoryWithRetry_EmptyHistory(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_SingleRetry(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -827,6 +859,7 @@ func TestSaveHistoryWithRetry_SingleRetry(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_WriteError(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tempDir := t.TempDir()
@@ -850,6 +883,7 @@ func TestSaveHistoryWithRetry_WriteError(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_ConcurrentSaves(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	hm := newTestHistoryManager(t)
@@ -918,6 +952,7 @@ func TestSaveHistoryWithRetry_SnapshotIsolation(t *testing.T) {
 	}
 }
 func TestHistoryManager_Stop(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	hm := &HistoryManager{
 		dataDir:      tempDir,
@@ -941,6 +976,7 @@ func TestHistoryManager_Stop(t *testing.T) {
 }
 
 func TestNewHistoryManager_DefaultDir(t *testing.T) {
+	t.Parallel()
 	// We can't easily test the default GetDataDir() without potentially messing with the environment
 	// but we can test that it works when a dir is provided.
 	tempDir := t.TempDir()
@@ -953,6 +989,7 @@ func TestNewHistoryManager_DefaultDir(t *testing.T) {
 }
 
 func TestNewHistoryManager_HardensDirectoryPermissions(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	if err := os.Chmod(tempDir, 0o755); err != nil {
 		t.Fatalf("failed to set initial permissions: %v", err)
@@ -971,6 +1008,7 @@ func TestNewHistoryManager_HardensDirectoryPermissions(t *testing.T) {
 }
 
 func TestSaveHistory_HardensFilePermissions(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	hm.history = []HistoryEntry{
 		{
@@ -998,6 +1036,7 @@ func TestSaveHistory_HardensFilePermissions(t *testing.T) {
 }
 
 func TestLoadHistory_PermissionError(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tempDir := t.TempDir()
@@ -1025,6 +1064,7 @@ func TestLoadHistory_PermissionError(t *testing.T) {
 }
 
 func TestSaveHistoryWithRetry_RestoresBackupOnFailure(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	historyFile := filepath.Join(tempDir, "history.json")
 	backupFile := filepath.Join(tempDir, "history.backup.json")
@@ -1065,6 +1105,7 @@ func TestSaveHistoryWithRetry_RestoresBackupOnFailure(t *testing.T) {
 // alerts through GetRecentlyResolved, so a handover must reach them as one
 // and not as a recovery.
 func TestRecentlyResolvedCarriesHandoverResolution(t *testing.T) {
+	t.Parallel()
 	manager := newUnifiedEvalParityManager(t)
 	manager.UpdateConfig(AlertConfig{
 		Enabled: true,

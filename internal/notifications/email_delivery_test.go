@@ -14,6 +14,7 @@ import (
 )
 
 func TestEmailDeliveryConfigurationCheck(t *testing.T) {
+	t.Parallel()
 	valid := EmailProviderConfig{EmailConfig: EmailConfig{
 		SMTPHost: "smtp.example.test", SMTPPort: 25, From: "pulse@example.test", To: []string{"ops@example.test"},
 	}}

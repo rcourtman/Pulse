@@ -26,6 +26,7 @@ func boxedActiveAlertSnapshot(m *Manager) []Alert {
 }
 
 func TestActiveAlertValueSnapshotKeepsFactsAndOwnsCopies(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1700000000, 0)
 	ack := start.Add(time.Minute)
 	live := &Alert{

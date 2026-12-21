@@ -6,6 +6,7 @@ import (
 )
 
 func TestSendWebhookRequestRevalidatesURL(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 

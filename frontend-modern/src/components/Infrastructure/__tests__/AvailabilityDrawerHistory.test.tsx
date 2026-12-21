@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { render, fireEvent, screen, waitFor, cleanup } from '@solidjs/testing-library';
 import {
   AvailabilityHistoryAPI,
   type AvailabilityHistoryResponse,
 } from '@/api/availabilityHistory';
+import { eventBus } from '@/stores/events';
 import AvailabilityDrawerHistory from '../AvailabilityDrawerHistory';
 
 const makeHistoryResponse = (
@@ -160,7 +162,7 @@ describe('AvailabilityDrawerHistory', () => {
     expect(await screen.findByTestId('availability-drawer-history-empty')).toBeInTheDocument();
   });
 
-  it('shows an error card with retry when history fetch fails', async () => {
+  it('shows an error alert with mobile-sized retry when history fetch fails', async () => {
     const batchSpy = vi
       .spyOn(AvailabilityHistoryAPI, 'batch')
       .mockRejectedValueOnce(new Error('History API offline'))
@@ -168,12 +170,99 @@ describe('AvailabilityDrawerHistory', () => {
 
     render(() => <AvailabilityDrawerHistory targetId="target-1" enabled />);
 
-    expect(await screen.findByTestId('availability-drawer-history-error')).toHaveTextContent(
-      'History API offline',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const alert = await screen.findByTestId('availability-drawer-history-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert.className).toContain('border-amber-300');
+    expect(alert).toHaveTextContent('History API offline');
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(retryBtn);
     expect(await screen.findByTestId('availability-drawer-timeline')).toBeInTheDocument();
     expect(batchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears prior target history immediately when switching targets or organizations', async () => {
+    let resolveTarget2!: (value: AvailabilityHistoryResponse) => void;
+    const target2Pending = new Promise<AvailabilityHistoryResponse>((resolve) => {
+      resolveTarget2 = resolve;
+    });
+    const batchSpy = vi
+      .spyOn(AvailabilityHistoryAPI, 'batch')
+      .mockResolvedValueOnce(makeHistoryResponse())
+      .mockReturnValueOnce(target2Pending)
+      .mockResolvedValueOnce(
+        makeHistoryResponse({
+          targetId: 'target-2',
+          summary: {
+            reachableSeconds: 86400,
+            unreachableSeconds: 0,
+            indeterminateSeconds: 0,
+            unknownSeconds: 0,
+            coveragePercent: 100,
+            availabilityPercent: 100,
+            reachableLatencyMillis: { average: 9, min: 5, max: 14 },
+          },
+        }),
+      );
+
+    const [targetId, setTargetId] = createSignal('target-1');
+    render(() => <AvailabilityDrawerHistory targetId={targetId()} enabled />);
+
+    expect(await screen.findByText('97.92% uptime')).toBeInTheDocument();
+
+    setTargetId('target-2');
+    expect(await screen.findByTestId('availability-drawer-history-loading')).toBeInTheDocument();
+    expect(screen.queryByText('97.92% uptime')).not.toBeInTheDocument();
+
+    resolveTarget2(
+      makeHistoryResponse({
+        targetId: 'target-2',
+        summary: {
+          reachableSeconds: 80000,
+          unreachableSeconds: 6400,
+          indeterminateSeconds: 0,
+          unknownSeconds: 0,
+          coveragePercent: 100,
+          availabilityPercent: 92.59,
+          reachableLatencyMillis: { average: 41, min: 19, max: 77 },
+        },
+      }),
+    );
+    expect(await screen.findByText('92.59% uptime')).toBeInTheDocument();
+
+    eventBus.emit('org_switched', 'org-b');
+    expect(await screen.findByText('100% uptime')).toBeInTheDocument();
+    expect(batchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('supports keyboard Home/End, focus readout, and response-time SVG keyboard inspection', async () => {
+    vi.spyOn(AvailabilityHistoryAPI, 'batch').mockResolvedValue(makeHistoryResponse());
+
+    const { container } = render(() => <AvailabilityDrawerHistory targetId="target-1" enabled />);
+
+    expect(await screen.findByTestId('availability-drawer-timeline')).toBeInTheDocument();
+
+    const timelineGroup = screen.getByRole('group', { name: /Availability status timeline/i });
+    fireEvent.focus(timelineGroup);
+    expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('22 ms');
+    const liveRegion = container.querySelector('[aria-live="polite"]');
+    expect(liveRegion).toHaveTextContent(/Reachable.*22 ms/);
+
+    fireEvent.keyDown(timelineGroup, { key: 'Home' });
+    expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('18 ms');
+    fireEvent.keyDown(timelineGroup, { key: 'End' });
+    expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('22 ms');
+    fireEvent.keyDown(timelineGroup, { key: 'Escape' });
+    expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('100% observed');
+
+    const latencyChart = screen.getByRole('img', { name: /Response time trend/i });
+    expect(latencyChart).toHaveAttribute('tabindex', '0');
+    fireEvent.focus(latencyChart);
+    expect(screen.getByTestId('availability-latency-readout')).toHaveTextContent('22 ms');
+    fireEvent.keyDown(latencyChart, { key: 'ArrowLeft' });
+    expect(screen.getByTestId('availability-latency-readout')).toHaveTextContent('32 ms');
+    fireEvent.keyDown(latencyChart, { key: 'Home' });
+    expect(screen.getByTestId('availability-latency-readout')).toHaveTextContent('18 ms');
   });
 
   it('uses semantic surface fills on loading skeletons instead of dead DaisyUI classes', () => {

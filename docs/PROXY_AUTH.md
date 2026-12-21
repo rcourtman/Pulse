@@ -60,6 +60,8 @@ change needs recreation/redeployment; a restart alone does not apply it. Follow
 
 Setting `PROXY_AUTH_ROLE_HEADER` turns on role gating. From then on admin access fails closed unless the role header is present and contains the admin role — `PROXY_AUTH_ADMIN_ROLE` if you set it, otherwise the `admin` default. A missing or blank role header still authenticates the user, but the user is treated as non-admin.
 
+Non-admin proxy users receive `detailLevel: "authenticated"` on `GET /api/security/status` with `settingsCapabilities` reflecting their exact role: they keep dashboard reads and per-alert triage (acknowledge, snooze, clear, and incident notes), are refused instance-admin settings and notification-destination routes (`403`), and can only edit alert thresholds/schedule, toggle delivery, or clear alert history when RBAC grants `write` on `alerts` (`settingsCapabilities.alertPolicyWrite`), or review pending actions when granted action-approval access (`settingsCapabilities.actionApprove`).
+
 If you intentionally want every proxy-authenticated user to be an admin, leave `PROXY_AUTH_ROLE_HEADER` unset and protect Pulse entirely at the proxy/IdP layer.
 
 Running Pulse 5.x? Role gating behaves differently there and needs two extra steps — see [Pulse 5.x (end-of-life)](#pulse-5x-end-of-life).
@@ -75,9 +77,14 @@ Neither of these can be enforced from inside Pulse: a forged header and a genuin
 
 ### Origin checks on proxy-authenticated writes
 
-A forward-auth proxy attaches identity headers to every browser request that carries its sign-in cookie, so there is no Pulse session cookie to bind a CSRF token to. Pulse therefore checks the browser origin on every `/api/` write (`POST`, `PUT`, `PATCH`, `DELETE`, including `/api/setup-script-url`) and rejects cross-site browser writes with **403 `CSRF origin validation failed`**, recording a `csrf_failure` audit event.
+A forward-auth proxy attaches identity headers to every browser request that carries its sign-in cookie, so there is no Pulse session cookie to bind a CSRF token to. Pulse therefore checks browser origin metadata on non-exempt `/api/` requests carrying valid proxy-auth headers (including `/api/setup-script-url`) and rejects cross-site browser requests with **403 `CSRF origin validation failed`**, recording a `csrf_failure` audit event.
 
-A `Sec-Fetch-Site: same-site` write (for example from a sibling subdomain or another port on the same host) is admitted only when its `Origin` header, or its `Referer` header when `Origin` is absent, matches Pulse's exact scheme, host and port. An opaque `null` origin is rejected. Safe reads (`GET`, `HEAD`, `OPTIONS`) and non-browser clients sending no browser origin metadata keep their normal admission.
+- **`Sec-Fetch-Site: cross-site`** is rejected on `/api/` requests, including reads, even if `X-Requested-With: XMLHttpRequest` is present.
+- **`Sec-Fetch-Site: same-site`** (for example from a sibling subdomain or another port on the same host) admits safe reads (`GET`, `HEAD`, `OPTIONS`) and admits writes only when `Origin`, or `Referer` when `Origin` is absent, matches Pulse's exact scheme, host, and port. An opaque `null` origin is rejected.
+- **`Sec-Fetch-Site: same-origin`**, **`Sec-Fetch-Site: none`**, and non-browser clients sending no browser origin metadata keep their normal admission.
+- **When `Sec-Fetch-Site` is absent** (such as plain HTTP or older browsers), requests from Pulse's web UI carrying `X-Requested-With: XMLHttpRequest` are admitted even behind a `Host`-rewriting proxy, because no Pulse CORS response allows that header. Otherwise a foreign `Origin` or `Referer`, or an opaque `null` origin, is rejected.
+
+The same **403 `CSRF origin validation failed`** origin check also protects `/api/` writes when a reverse proxy attaches HTTP Basic credentials (`Authorization: Basic ...`) or an API token to every forwarded request. For proxy-attached Basic auth and API tokens, safe reads (`GET`, `HEAD`, `OPTIONS`) are exempt, and `ALLOWED_ORIGINS` admits an exact listed origin for Basic auth (`*` does not grant credentialed access) or any CORS grant (including `*`) for API tokens.
 
 Behind an HTTPS-terminating proxy, Pulse trusts `X-Forwarded-Proto: https` for this origin comparison only when the immediate peer is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Keep the public `Host` header intact and configure [trusted proxy CIDRs](REVERSE_PROXY.md#before-configuring-the-proxy). These origin checks are in addition to Pulse's session CSRF token check: if a browser also sends a Pulse session cookie, `X-CSRF-Token` is still required.
 

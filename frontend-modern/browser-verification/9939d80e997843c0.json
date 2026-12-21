@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "ec10232e4ad71f22fc91a62171b11486c048d57e",
+  "verified_at": "2026-12-05T15:21:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "dba8d8ac24fc0daf40579a7ce52b902fce4170ea70cc1d4ac8bac67610515afd",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "d65be80cf148dc990c1f5900cf4d4759ee5d643bcf33684bbdf2f1d886139bbb"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base ec10232e4a (before) vs candidate build (after) at fixed clock 2026-12-05T12:00:00.000Z in light and dark themes across 1440x1000 desktop and 390x900 mobile (16 captures, 0px horizontal overflow, 0 page/console errors).",
+    "Loaded /proxmox/backups/coverage with 4 stale backup sources (pbs-offsite error 42m ago with no telemetry_stale detail, pve-z stale 18m ago with fresh 5s linked agent, pve-a stale 8m ago, pbs-archive error with Go zero timestamp + 11m backend detail) plus fresh pve-ok and pbs-primary: before rendered an unstyled div below Backup health/Backup jobs in alphabetical order omitting pbs-offsite's age and hiding pve-z; after renders a structured InlineNotice (role=status) above Backup health/Backup jobs with aria-live=off detail naming longest silence first ('Last backup reading: pbs-offsite 42 mins ago, pve-z 18 mins ago, pve-a 8 mins ago and 1 more source.').",
+    "Failed-inventory fallback (/api/backups/pve and /api/backups/pbs returning 502 while Backup servers stays mounted with stale datastores): before rendered 0 stale-sources banners; after keeps the top InlineNotice visible above the error state and Backup servers with the same longest-silence-first detail.",
+    "Visual pixel inspection of 12 before/after screenshots via native image reads confirmed crisp light/dark contrast, immediate above-the-fold visibility on 390x900 phones, clean 2-line wrapping, and preserved Backup health amber dot, Backup jobs Stale data header cue, Backup servers stale cues, and Coverage rows with zero clipping or glance loss."
+  ],
+  "interactions": [
+    "Loaded /proxmox/backups/coverage in light and dark themes at 1440x1000 and 390x900 for both loaded inventories and 502 failed-inventory fallback.",
+    "Fast-forwarded the Playwright clock by 60 seconds on both scenarios and verified proxmox-backups-stale-banner-detail ticked live from 'pbs-offsite 42 mins ago, pve-z 18 mins ago, pve-a 8 mins ago and 1 more source.' to 'pbs-offsite 43 mins ago, pve-z 19 mins ago, pve-a 9 mins ago and 1 more source.'."
+  ]
+}

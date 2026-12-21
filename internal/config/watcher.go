@@ -45,6 +45,7 @@ type ConfigWatcher struct {
 	onMockReload               func() // Callback to trigger backend restart when PULSE_MOCK_* changes
 	onAPITokenReload           func() // Callback when API tokens are reloaded from disk
 	pollInterval               time.Duration
+	apiTokensRetryDelay        time.Duration // Defaults to 50ms when <= 0; tests may override per-watcher.
 	mockEnvOwned               map[string]struct{}
 	mockEnvFallbacks           map[string]mockEnvFallback
 }
@@ -497,16 +498,35 @@ func (cw *ConfigWatcher) reloadConfig() {
 	// publish a stale pre-change .env snapshot over a concurrent password
 	// change, setup, or first-run reset.
 	unlockEnv := LockAuthEnvFile(cw.envPath)
+	envUnlocked := false
+	releaseEnv := func() {
+		if !envUnlocked {
+			envUnlocked = true
+			unlockEnv()
+		}
+	}
+	defer releaseEnv()
+
 	envMap, err := readEnvMapLimited(cw.envPath)
 	if err != nil {
 		// File might not exist, which is fine (no auth)
 		if !os.IsNotExist(err) {
-			unlockEnv()
+			releaseEnv()
 			log.Error().Err(err).Str("env_path", cw.envPath).Msg("Failed to read .env file")
 			return
 		}
 		envMap = make(map[string]string)
 	}
+
+	// Normalize (and potentially bcrypt-hash) PULSE_AUTH_PASS before taking
+	// cw.mu or config.Mu so slow hashing cannot stall server-wide config
+	// readers, while authEnvMu still serializes .env snapshots.
+	newUser := strings.Trim(envMap["PULSE_AUTH_USER"], "'\"")
+	newPass, passErr := normalizeEnvAuthPassword(envMap["PULSE_AUTH_PASS"])
+	if passErr != nil {
+		log.Error().Err(passErr).Msg("Failed to normalize PULSE_AUTH_PASS from watched env file; keeping existing runtime auth password")
+	}
+	newMockEnv := extractMockEnv(envMap)
 
 	// Track what changed
 	var changes []string
@@ -515,8 +535,6 @@ func (cw *ConfigWatcher) reloadConfig() {
 	callback := cw.onMockReload
 	defer cw.mu.Unlock()
 
-	newMockEnv := extractMockEnv(envMap)
-
 	// Compare and apply one configuration snapshot. The watcher mutex only
 	// serializes reloads; other credential and token writers share Mu.
 	Mu.Lock()
@@ -524,7 +542,6 @@ func (cw *ConfigWatcher) reloadConfig() {
 	oldAuthPass := cw.config.AuthPass
 
 	// Apply auth user
-	newUser := strings.Trim(envMap["PULSE_AUTH_USER"], "'\"")
 	if newUser != oldAuthUser {
 		cw.config.AuthUser = newUser
 		if newUser == "" {
@@ -537,10 +554,7 @@ func (cw *ConfigWatcher) reloadConfig() {
 	}
 
 	// Apply auth password
-	newPass, err := normalizeEnvAuthPassword(envMap["PULSE_AUTH_PASS"])
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to normalize PULSE_AUTH_PASS from watched env file; keeping existing runtime auth password")
-	} else if newPass != oldAuthPass {
+	if passErr == nil && newPass != oldAuthPass {
 		cw.config.AuthPass = newPass
 		if newPass == "" {
 			changes = append(changes, "auth password removed")
@@ -568,7 +582,7 @@ func (cw *ConfigWatcher) reloadConfig() {
 	hasAuth := cw.config.AuthUser != "" && cw.config.AuthPass != ""
 	hasToken := cw.config.HasAPITokens()
 	Mu.Unlock()
-	unlockEnv()
+	releaseEnv()
 
 	mockChanged := cw.applyMockEnv(newMockEnv)
 	if mockChanged {
@@ -611,18 +625,18 @@ func (cw *ConfigWatcher) ReloadAPITokensForTest() {
 	cw.reloadAPITokens()
 }
 
-func (cw *ConfigWatcher) reloadAPITokens() {
-	cw.mu.Lock()
-	callback := cw.onAPITokenReload
-	cw.mu.Unlock()
+type apiTokenReloadAttempt struct {
+	done          bool
+	published     bool
+	err           error
+	existingCount int
+	tokenCount    int
+	callback      func()
+}
 
+func (cw *ConfigWatcher) attemptReloadAPITokens() apiTokenReloadAttempt {
 	cw.mu.Lock()
 	defer cw.mu.Unlock()
-
-	if cw.persistence == nil {
-		log.Warn().Str("api_tokens_path", cw.apiTokensPath).Msg("Config persistence unavailable; cannot reload API tokens")
-		return
-	}
 
 	// Serialize the disk snapshot with every in-process API-token mutation.
 	// system.json uses its own systemSettingsMu, so a stalled settings save
@@ -630,62 +644,35 @@ func (cw *ConfigWatcher) reloadAPITokens() {
 	Mu.Lock()
 	defer Mu.Unlock()
 
-	existingCount := len(cw.config.APITokens)
-
-	var tokens []APITokenRecord
-	var snapshotHash string
-	var err error
-	maxRetries := 3
-	retryDelay := 50 * time.Millisecond
-
 	if rollbackFailed, inFlight := cw.persistence.RootTokensImportState(); rollbackFailed {
 		log.Error().
 			Str("api_tokens_path", cw.apiTokensPath).
 			Msg("Refusing to reload API tokens while a failed root import rollback requires repair")
-		return
+		return apiTokenReloadAttempt{done: true}
 	} else if inFlight {
 		log.Debug().
 			Str("api_tokens_path", cw.apiTokensPath).
 			Msg("Skipping API token reload while a root import is in progress")
-		return
+		return apiTokenReloadAttempt{done: true}
 	}
+
 	importGen, _ := cw.persistence.RootTokensImportPending()
-	for attempt := 1; attempt <= maxRetries; attempt++ {
-		tokens, snapshotHash, err = cw.persistence.loadAPITokenSnapshot(false)
-		if err == nil {
-			break
-		}
-
-		if attempt < maxRetries {
-			log.Warn().
-				Err(err).
-				Int("attempt", attempt).
-				Int("maxRetries", maxRetries).
-				Dur("retryDelay", retryDelay).
-				Str("api_tokens_path", cw.apiTokensPath).
-				Msg("Failed to reload API tokens, retrying...")
-			if !cw.waitForDuration(retryDelay) {
-				return
-			}
-			retryDelay *= 2 // Exponential backoff
-		}
-	}
-
+	existingCount := len(cw.config.APITokens)
+	tokens, snapshotHash, err := cw.persistence.loadAPITokenSnapshot(false)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Int("existingTokens", existingCount).
-			Str("api_tokens_path", cw.apiTokensPath).
-			Msg("Failed to reload API tokens after retries - preserving existing tokens")
-		return
+		return apiTokenReloadAttempt{
+			err:           err,
+			existingCount: existingCount,
+		}
 	}
 
 	if cw.persistence.HasRootTokensImportRollbackFailed() {
 		log.Error().
 			Str("api_tokens_path", cw.apiTokensPath).
 			Msg("Refusing to publish API tokens after a failed root import rollback")
-		return
+		return apiTokenReloadAttempt{done: true}
 	}
+
 	cw.config.APITokens = tokens
 	cw.config.SortAPITokens()
 	cw.persistence.ClearRootTokensImportPending(importGen)
@@ -700,14 +687,67 @@ func (cw *ConfigWatcher) reloadAPITokens() {
 		log.Warn().Msg("Could not fingerprint the loaded API token inventory; polling will recheck it")
 	}
 
+	return apiTokenReloadAttempt{
+		done:          true,
+		published:     true,
+		existingCount: existingCount,
+		tokenCount:    len(tokens),
+		callback:      cw.onAPITokenReload,
+	}
+}
+
+func (cw *ConfigWatcher) reloadAPITokens() {
+	if cw.persistence == nil {
+		log.Warn().Str("api_tokens_path", cw.apiTokensPath).Msg("Config persistence unavailable; cannot reload API tokens")
+		return
+	}
+
+	const maxRetries = 3
+	retryDelay := cw.apiTokensRetryDelay
+	if retryDelay <= 0 {
+		retryDelay = 50 * time.Millisecond
+	}
+
+	var result apiTokenReloadAttempt
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		result = cw.attemptReloadAPITokens()
+		if result.done {
+			break
+		}
+		if attempt < maxRetries {
+			log.Warn().
+				Err(result.err).
+				Int("attempt", attempt).
+				Int("maxRetries", maxRetries).
+				Dur("retryDelay", retryDelay).
+				Str("api_tokens_path", cw.apiTokensPath).
+				Msg("Failed to reload API tokens, retrying...")
+			if !cw.waitForDuration(retryDelay) {
+				return
+			}
+			retryDelay *= 2 // Exponential backoff
+		}
+	}
+
+	if !result.published {
+		if result.err != nil {
+			log.Error().
+				Err(result.err).
+				Int("existingTokens", result.existingCount).
+				Str("api_tokens_path", cw.apiTokensPath).
+				Msg("Failed to reload API tokens after retries - preserving existing tokens")
+		}
+		return
+	}
+
 	log.Info().
-		Int("count", len(tokens)).
-		Int("previousCount", existingCount).
+		Int("count", result.tokenCount).
+		Int("previousCount", result.existingCount).
 		Msg("Reloaded API tokens from disk")
 
 	// Notify Monitor to rebuild token bindings from current state.
 	// This ensures agent bindings remain consistent after token list changes.
-	if callback != nil {
+	if result.callback != nil {
 		go func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -717,7 +757,7 @@ func (cw *ConfigWatcher) reloadAPITokens() {
 						Msg("Recovered from panic in API token reload callback")
 				}
 			}()
-			callback()
+			result.callback()
 		}()
 	}
 }

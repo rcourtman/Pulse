@@ -15,6 +15,19 @@ units and inherited defaults before changing a rule. Save Changes, then reload
 to confirm the saved value. A resource override takes precedence over its group
 default. Turning a metric rule Off leaves its readings visible.
 
+Before writing changes, **Save Changes** validates pending edits across
+**Thresholds**, **Schedule → Quiet hours**, and enabled **Notifications**
+destinations, covering **Email** (SMTP server, port, and recipients),
+**Apprise** (CLI targets and HTTP server URL), and **External watchdog** (ping
+URL). If an invalid setting blocks the save, the unsaved-changes bar shows the
+validation error with a one-click **Open** jump button to the affected tab and
+card (`#quiet-hours`, `#email-notifications`, `#apprise-notifications`, or
+`#external-watchdog`). If saving fails on the server, the unsaved-changes bar
+keeps a dismissible inline error banner (**Dismiss**) that distinguishes a
+partial save (**Thresholds and schedule were saved, but notification
+destinations failed to save**) from a full configuration save failure so you
+know which settings already landed before retrying.
+
 Changing alert policy (`PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`,
 `PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and clearing
 history with `DELETE /api/alerts/history`) requires an instance administrator,
@@ -28,6 +41,90 @@ and closing around one threshold. Evaluation windows and activation or recovery
 delays can also apply. See [thresholds and inheritance](CONFIGURATION.md#metric-thresholds-off-and-inheritance)
 for the exact semantics. Do not lower a threshold or interrupt a workload just
 to make a test alert fire.
+
+### Wait before a CPU or memory alert fires
+
+Unless you change it, a CPU reading has to stay above its trigger for 5 seconds
+before a new alert fires, and a memory or temperature reading for 5 minutes.
+
+To make every Proxmox node, or every VM and container, wait longer, open
+**Alerts → Thresholds** and find the **Virtualization Hosts** or **VMs &
+Containers** table. In its **Global Defaults** row, choose **Show alert delay
+settings** (the down arrow). In the **Alert Delay (s)** row that opens, enter
+`900` under **CPU %** and **Memory %** for 15 minutes, then choose **Save
+Changes**. Do the same in the other table if you want both to wait. The **VMs
+& Containers** delay also applies to Docker containers, and the **Docker
+Containers** table edits the same setting. An empty field uses the delay
+shown in grey. Where that is `5`, the built-in delays above apply, so memory
+and temperature still wait 5 minutes. Any other grey number is a delay already
+saved for the whole type, and it applies to memory and temperature too. Typing
+the grey number leaves the field empty. The row is also on the phone layout.
+
+That type-wide delay does not hold every memory alert. A memory reading at or
+above the critical level, 10 points above the trigger (95% with the default
+85% trigger, and never above 99%), still alerts at once. Once a memory alert
+is open, it also clears only after the reading has stayed at or below its
+clear value for the same delay. A resource with its own grace override,
+below, uses that override instead.
+
+Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host agent's
+reporting lease expires, Pulse treats the silence as a gap in evidence and
+restarts pending CPU, memory, and filesystem usage alert runs as well as
+active recovery windows without opening or resolving the alert. The first
+report after the gap starts a fresh run: an open memory alert needs a full
+recovery window (300 seconds by default) of healthy reports after the gap
+before it clears, and a pending sustained-for alert cannot fire on the first
+breaching report after the gap just because wall-clock time passed during the
+silence. Brief pauses shorter than the reporting lease are not treated as gaps,
+and open usage alerts keep their existing lifecycle until a confirmed
+connectivity transition.
+
+The same `v6.12.0` rule applies to Docker containers when their Docker agent's
+reporting lease expires. Pulse restarts pending container CPU, memory, and
+writable-layer disk runs and active recovery windows without opening or
+resolving container alerts, even when Docker host offline alerts are disabled
+globally or per host. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
+or `v6.11.0`), turning off node offline alerts globally or per node suppresses
+only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
+CPU temperature alerts while the node is online, and still clears active node
+metric alerts and drops pending sustained-for runs when the node goes offline or
+becomes unreachable so silence during an outage cannot satisfy a delay when the
+node returns.
+
+To filter short bursts on one Proxmox node, VM or container, open **Alerts →
+Thresholds → Alert intent & grace** and choose **Configure policies**. Under
+**Per-resource override and preview**, select the resource named in the alert.
+Choose **CPU threshold** or **Memory threshold**, enter `900` in **Grace override
+(seconds)** for 15 minutes, then choose **Save override**. Save each signal
+separately. Use **Preview current policy** to check the saved grace. If the
+alert names a linked machine rather than its Proxmox node, select that machine.
+
+The override sets how long the evaluated reading must stay at or above the
+trigger before a new alert can fire. It replaces the inherited delay for that
+resource and signal, not the trigger percentage. It also holds memory readings
+at the critical level, and the alert clears as soon as the reading reaches its
+clear value. **CPU averaging** changes the reading Pulse compares with the
+threshold. It does not set a 15-minute wait. Leave the grace field blank and
+save to inherit the delay again.
+
+In **Alerts → Thresholds → Alert intent & grace → Configure policies**, **Honor
+maintenance and intentionally-offline state** defaults to on
+(`honorOperatorState=true`), and default fields inherit field by field from
+global defaults through guest type defaults. Under **Per-resource override and
+preview**, **Saved resource overrides** lists every saved per-resource
+override, including custom signals and targets marked **Not in current
+inventory** (such as machine disks, sensors, or removed resources), so you can
+choose **Edit** to inspect or change it, or **Remove override** and **Confirm
+remove** to delete it. **Preview current policy** always evaluates the saved
+policy, and Pulse warns when unsaved default or override edits have not been
+saved yet. The preview displays where the effective grace, operator-state
+handling, and backup deferral came from (`built-in default`, `global default`,
+`<type> default`, `resource override`, or `legacy timing rule`) alongside active
+operator-state and backup contexts. Preview is available for listed resources,
+not machine disks or sensors. Accounts without alert-policy write permission can
+still inspect saved defaults and **Saved resource overrides** and run **Preview
+current policy**, while **Save defaults**, **Save override**, and **Remove
+override** are hidden.
 
 ### Built-in provider health alerts
 
@@ -46,12 +143,42 @@ alerts carry no resource tags, destinations with a tag filter will not match
 them. Only Ceph pool capacity thresholds are configured under
 **Alerts → Thresholds**.
 
+For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
+alert when an array is degraded, has failed devices, is missing required active
+members, or enters a faulted, offline, removed, or unavailable state, and a
+warning alert while an array is rebuilding or reshaping. Routine checks and
+resyncs do not raise an alert, and vendor-managed internal system arrays
+(Synology `md0`/`md1` and QNAP `md9`/`md13`) are excluded. See
+[RAID array is degraded with a spare](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)
+when verifying required versus total device counts.
+
+When you retire a Linux `md` array from a still-reporting host, Pulse clears
+its active RAID alert (whether acknowledged or not) once the host agent sends
+three consecutive complete `/proc/mdstat` inventories that omit that array. An
+incomplete read or an older host agent that does not report complete RAID
+inventory (`raidInventoryComplete`) keeps every active RAID alert open and
+restarts the count, so a failed collection never looks like recovery. Automatic
+retirement cleanup requires both the Pulse server and the host agent to be
+updated (releases before `v6.12.0`, including `v6.11.0`, do not include it).
+On earlier releases or older agents, once you have confirmed the array is gone,
+clear the stuck alert with `POST /api/alerts/clear` and
+`{"alertIdentifier":"<alert-id>"}` using an API token with `monitoring:write`.
+
 ## Choose where notifications go
 
 Open **Alerts → Notifications** to configure email or a webhook destination,
 including supported chat and notification services. Check that notifications
 and the destination are enabled. For ordinary firing alerts, the destination's
 minimum severity and resource-tag filter must both match.
+
+Use **Critical alerts only** for an urgent channel and **Warning alerts only**
+(`"warning-only"` in the API, starting in `v6.12.0`, not in `v6.10.0` or
+`v6.11.0`) for a review-later channel when you want to keep warning and critical
+notifications separate. A warning that later escalates to critical is not
+re-sent to a warning-only destination, while recovery still follows the
+destination that received the original warning. See
+[severity and tag routing](CONFIGURATION.md#destination-severity-and-tag-routing)
+for all four severity options.
 
 Use the destination's Test to check its connection. A successful Test sends
 directly and bypasses normal alert routing, schedules and the persistent
@@ -90,7 +217,33 @@ requires entering the SMTP password again for both saving and **Send test
 email**. Changing the Apprise server origin or turning off its certificate
 check requires entering the Apprise API key again for both saving and testing.
 A blank SMTP server host is refused as a configuration error instead of dialing
-loopback.
+loopback. Before v6.10.0 a blank server reached a mail relay listening on the
+Pulse host itself on the configured port (for example Postfix). Those deliveries now
+dead-letter with the **configuration** class. To keep relaying through a local
+mail server, enter `127.0.0.1` or `localhost` as the SMTP server explicitly.
+Single-tenant installs and instance administrators can save a loopback SMTP
+server. Organization administrators on a multi-tenant install are refused it
+under the tenant outbound policy.
+While email notifications are on, **Alerts → Notifications** marks a
+blank **SMTP server** and will not save until you enter one, choose an email
+provider, or turn email off. Choosing a provider fills in its server.
+
+In **Alerts → Notifications**, Pulse checks email settings inline before saving
+or enabling **Send test email**. **SMTP server** expects only a hostname or IP
+address without a protocol, port, or IPv6 square brackets (offering a one-click
+**Use `<host>`** or **Use `<host>` (port `<port>`)** fix), **SMTP port** must
+be between `1` and `65535`, and common port/security mismatches show one-click
+fixes (**Switch to STARTTLS** or **Enable STARTTLS** on port `587`, **Set
+security to TLS/SSL** on port `465`, and **Switch to None** on port `25` with
+implicit TLS). **From address** requires a single valid email address (such as
+`alerts@example.com` or `Pulse <alerts@example.com>`, including single-label
+internal domains) and rejects blank or multiple addresses. **Recipients (one
+per line)** flags comma-, semicolon-, or space-separated entries on one line
+with a one-click **Split onto separate lines** fix, identifies malformed
+addresses by line number, and falls back to **From address** when left empty.
+If a password is already saved, changing **SMTP server** or **SMTP port** or
+turning off TLS/STARTTLS encryption flags **Password / API key** inline until
+you enter it again.
 
 When using Apprise CLI mode, Pulse passes the alert body over standard input
 with NUL bytes removed and truncates the CLI title argument to one line (at
@@ -98,9 +251,46 @@ most 1024 bytes) so unusual resource names cannot break grouped deliveries.
 Pulse always runs `apprise` from `PATH` (ignoring custom CLI binary paths) and
 discards any configured target starting with `-` so it cannot be parsed as a
 CLI flag. Across both Apprise CLI and HTTP modes, the delivery timeout defaults
-to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP
-mode uses the same DNS-pinned, non-proxied HTTP transport and private-IP
-allowlist as alert webhooks and ignores `HTTP_PROXY` and `HTTPS_PROXY`.
+to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP mode uses the same DNS-pinned, non-proxied HTTP transport and
+private-IP allowlist as alert webhooks and ignores `HTTP_PROXY` and
+`HTTPS_PROXY`. Both alert webhooks and Apprise HTTP endpoints enforce the
+shared cloud metadata and credential endpoint floor (`169.254.169.0/24`,
+`169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`,
+`192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog`,
+and IPv6 transition forms) ahead of **Allowed Private IP Ranges for Webhooks**
+at both URL validation and dial time.
+
+In Apprise HTTP mode, enter the Apprise server's base URL (for example
+`https://apprise.example.com`) rather than `/notify`. Pulse appends `/notify`
+automatically, or `/notify/{configKey}` when **Config key** is set, and sends
+the **API key** in the configured header (`X-API-KEY` by default). Embedded
+URL credentials (`URL userinfo is not allowed`), query strings or fragments
+(`base URL must not include query or fragment`), and non-local paths
+(`base URL path must be host-local`) are rejected as configuration problems.
+Alert severity maps automatically to Apprise notification types (`failure` for
+critical, `warning` for warning, and `info` for info or resolved alerts).
+
+In **Alerts → Notifications**, Pulse checks Apprise settings inline before
+saving or sending a test. When Apprise is enabled, saving is blocked if CLI
+**Delivery targets** or the HTTP **Server URL** are blank, or if changing the
+**Server URL** origin or turning on **Allow self-signed certificates** leaves a
+saved **API key** blank. For HTTP **Server URL** mistakes, Pulse offers
+one-click fixes (**Add https://** for a missing scheme, **Remove query**,
+**Remove fragment**, or **Remove query & fragment** for query or `#fragment`
+suffixes, and **Use base URL** for a trailing `/notify`), warns when a
+`/notify/<config key>` path should be split into **Config key**, and warns when
+an `https://` numeric IP address is used with **Allow self-signed certificates**
+off.
+
+Because Apprise URLs and server responses can echo tokens, API keys, config
+keys, or alert bodies, Pulse replaces the server URL with `[Apprise endpoint]`
+in delivery diagnostics and withholds raw CLI stdout/stderr and HTTP response
+bodies. **Recent delivery activity** reports structured causes instead, such
+as `executable file not found in PATH`, `exit status N (output withheld)`,
+`authentication failed`, `request rejected`, or `private networks are not
+allowed by default`. To inspect the underlying provider error without exposing
+credentials, check your Apprise HTTP server's own logs or test the target URL
+privately with `apprise` on the Pulse host.
 
 Managing notification destinations and rehearsals (`/api/notifications/*`)
 requires an instance administrator or an organization owner or admin in a
@@ -114,13 +304,23 @@ also requires an instance administrator (non-instance organization owners and
 admins receive HTTP `403` and should configure Apprise through an HTTP API
 server instead).
 
-Email delivery enforces an SMTP send rate limit defaulting to **60 emails per
-minute** when unset. Pulse negotiates `AUTH PLAIN` and falls back to
+Email delivery enforces a local SMTP send rate limit defaulting to **60 emails
+per minute** when unset. When a burst fills that per-minute window, Pulse stops
+immediately in the transport layer with `rate_limited` and hands the queue the
+one-minute window reset (rounded up to a whole second) as the retry delay, so
+bursts wait for the window to reopen instead of burning retry attempts inside
+the same minute (published releases through v6.10.0 do not yet include this
+window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
-`LOGIN`. Incident emails for the same alert occurrence share a deterministic
-RFC 5322 thread ID in `In-Reply-To` and `References` so mail clients group
-firing, reminder, and recovery messages together, while keeping a distinct
-`Message-ID` on each message so providers do not drop reminders as duplicates.
+`LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
+(the host's FQDN, the configured **From** address domain, or `pulse.local`
+instead of `localhost`), emits collision-free FQDN `Message-ID` headers aligned
+with the sender domain, and recognises legacy `AUTH=PLAIN` and `AUTH=LOGIN`
+`EHLO` advertisements. Incident emails for the same alert occurrence share a
+deterministic RFC 5322 thread ID in `In-Reply-To` and `References` so mail
+clients group firing, reminder, and recovery messages together, while keeping a
+distinct `Message-ID` on each message so providers do not drop reminders as
+duplicates.
 
 Across queued email, webhook, and Apprise destinations, when a later live alert
 or recovery succeeds for the exact same saved destination configuration, Pulse
@@ -140,22 +340,50 @@ enabled destinations:
   terminal **Failed** (retained for 7 days) or **Retries stopped**
   (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
   not trigger this warning. Non-zero queue counts (**Failed**, **Retries
-  stopped**, **Queued**, **Sending**, and **Delivered**) appear as badges.
+  stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes
   (**Authentication failure**, **Rate limited**, **Connectivity failure**,
   **TLS failure**, **Configuration problem**, **Rejected by destination**,
-  **Destination server error**, and **Unclassified failure**) and moves
+  **Destination server error**, and **Unclassified failure**). Non-retryable
+  causes (**Authentication failure**, **Configuration problem**, **Rejected by
+  destination**, and **TLS failure**) carry a **Not retried** tag next to their
+  count with one shared note beneath the list reminding you to fix the cause
+  before retrying, while retryable causes (including **Unclassified failure**)
+  stay untagged. Pulse also moves
   **Recent delivery activity** directly below the banner above the destination
   forms. On **Alerts → Overview**, the summary card links to **Review delivery
   activity** and adds compact **Failure causes (7d)** pills when more than one
-  failure class is present. After fixing the destination, use **Retry retained
-  deliveries** to re-queue retained failures with a fresh retry budget (a
-  destination that accepted an earlier attempt may receive a duplicate), or
-  **Dismiss retained failures** to clear the warning without deleting delivery
-  history (otherwise Pulse removes expired records hourly after their retention
-  limit). Because the notification queue is shared across the instance, retrying
-  or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
+  failure class is present. Read the error in **Recent delivery activity**. On
+  **Alerts → Notifications**, select a cause in **Failure causes (last 7
+  days)** (7-day queue totals) or use the **Cause (recent list)** filter chips
+  in **Recent delivery activity** (counts for the attempts listed below) to
+  narrow the list to matching attempts. When a cause is selected while the
+  degraded-delivery banner is absent, **Recent delivery activity** shows that
+  cause's troubleshooting guidance directly beneath the cause chips. When
+  attempts span multiple destinations (outside **Held & deferred**), a
+  **Destination:** filter bar (**All destinations** plus per-destination chips,
+  grouping deleted webhooks under **Removed webhook**) narrows the list to one
+  destination alongside the status and cause filters. Failed rows for
+  non-retryable causes also carry the **Not retried** tag. When saved
+  destination settings have loaded, rows for turned-off destinations show a
+  **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and
+  failing or retrying rows for existing destinations include **Open settings**
+  to jump straight to that Email, Apprise, or webhook card. If destination
+  settings failed to load, Pulse omits those **Disabled**/**Removed** badges
+  and **Open settings** links rather than mislabelling destinations or jumping
+  to hidden editors.
+  If you edit a destination, save it, send one **Test**, and check that it
+  arrives at the intended destination. The test uses your current settings.
+  Retained deliveries still use the settings saved when they were queued.
+  **Retry retained deliveries** re-queues all retained failures with a fresh
+  retry budget. Use it only if the original destinations and settings are
+  still appropriate, such as after a temporary outage. A destination that
+  already accepted a delivery may receive it twice. To clear the warning
+  without resending or deleting delivery history, use **Dismiss retained
+  failures** (Pulse otherwise removes expired records hourly after their
+  retention limit). Because the notification queue is shared across the
+  instance, retrying or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
   reading or managing the dead-letter queue (`/api/notifications/dlq*`,
   `/api/notifications/queue/stats`) require an instance administrator (or an
   instance-wide API token with `settings:write`, or `settings:read` for queue
@@ -183,6 +411,144 @@ enabled destinations:
   controls stay hidden until **Retry** succeeds so saved settings cannot be
   overwritten blind.
 
+Read-only or demo sessions still see truthful delivery-health, paused, and
+no-destinations status banners on **Alerts → Overview**. Sessions that cannot
+read notification health (API tokens without `settings:read` or
+`settings:write`, and browser users who are neither an instance administrator
+nor an organization owner or admin) skip the delivery-health check instead of
+showing a false **Notification delivery status is unavailable** warning. They
+still see the paused banner and any **Pulse notification delivery** alerts.
+Configuration links (**Review delivery activity**, **Set up where alerts go**,
+and **Manage destinations**) and the **Notifications** tab require a writable
+session with `settings:read` and, for browser sessions, instance-administrator
+or organization owner/admin authority (`RequireOrgManager`). Inside **Alerts →
+Notifications**, interactive edits and tests are split by backend write scope
+while keeping saved destinations, delivery health/logs, and rehearsal results
+readable. Changing webhooks, email, or Apprise destinations and running tests
+or rehearsals require `settings:write` (with `RequireOrgManager`). Changing the
+**External watchdog** requires alert-policy write (`monitoring:write`), and
+changing **Mobile push** requires an instance-administrator session with
+`settings:write`. When a session can open the tab but lacks one or both write
+scopes, Pulse shows an inline notice naming the required scope and disables
+only the affected mutation controls. The **Thresholds** and **Schedule** tabs,
+**Turn on delivery**, the **Send notifications** switch, and clearing
+**Alerts → History** follow alert-policy write authority
+(`settingsCapabilities.alertPolicyWrite` on `/api/security/status`): they admit
+instance administrators, organization owners or admins, browser/proxy users
+holding an explicit RBAC `write` grant on `alerts` (such as the built-in
+`operator` role), and API tokens with `monitoring:write` (with the
+**Thresholds** and **Schedule** tabs also requiring `settings:read` for scoped
+API tokens). Non-admin RBAC alert operators save threshold and schedule changes
+through `PUT /api/alerts/config` without reading or writing
+`/api/notifications/*`, and existing escalation targets are preserved on
+**Schedule** while destination details stay restricted. When a session can open
+**Alerts → Thresholds** or **Alerts → Schedule** without alert-policy write
+capability, Pulse shows an inline notice that distinguishes a read-only session
+from one missing `monitoring:write`. Saved thresholds, **Alert Delay (s)**
+disclosure panels, overrides, notes, and schedule settings stay readable while
+inputs, tag filters, **Reset defaults**, bulk-edit controls, row
+Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule
+controls are disabled or hidden. When **Review delivery
+activity** is unavailable, the delivery summary asks you to contact an
+administrator instead. **Retry retained deliveries** and **Dismiss retained
+failures** require a writable instance-administrator session (or instance-wide
+API token) with `settings:write`, so organization owners and admins see delivery
+status without those controls.
+
+#### What each failure cause means
+
+Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
+error** and **Unclassified failure** on its own, so they stay untagged in
+**Failure causes (last 7 days)**. The other four causes carry the **Not
+retried** tag and stop retrying as soon as they are recognised, because sending
+the same thing again gets the same answer. Fix the cause, then follow the
+[retained-failure recovery steps](TROUBLESHOOTING.md#recover-retained-delivery-failures)
+before deciding whether to retry.
+
+- **Authentication failure:** the destination refused the credentials, token or
+  SMTP login. Check them in the destination form.
+- **Configuration problem:** Pulse could not build or send the request as
+  configured, for example a missing field, a blank **SMTP server**, a malformed
+  URL, an Apprise HTTP base URL with embedded credentials or query parameters,
+  or a missing Apprise CLI (`executable file not found in PATH`). Since `v6.10.0`, Pulse refuses a blank SMTP
+  server instead of dialing loopback, so enter `127.0.0.1` or `localhost`
+  explicitly for a local mail relay. A webhook or Apprise HTTP server on your
+  own network also lands here,
+  because Pulse blocks private addresses by default. To allow one, add its
+  address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges
+  for Webhooks** under **Settings → System → Network → Webhook Security**, then
+  save. For a receiver on the Pulse machine itself, add `127.0.0.1`. The
+  [Webhooks guide](WEBHOOKS.md) covers `::1` and Docker. Cloud metadata
+  addresses stay blocked. Even if you allowlist a covering private or
+  link-local range, Pulse refuses cloud metadata and credential endpoints at
+  both URL validation and dial time. A cross-origin redirect on a webhook or
+  Apprise HTTP endpoint (such as an `http://` URL behind a reverse proxy
+  redirecting to `https://`, or redirecting to another host or port) also fails
+  here immediately as a configuration problem. Update the saved destination to
+  its final `https://` URL instead of relying on a redirect.
+- **Rejected by destination:** the server answered but refused the message,
+  such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
+  URL path, recipient and any custom payload template. For Discord HTTP 400
+  failures from empty embed fields (such as system alerts without a node) or
+  oversized grouped messages, see
+  [Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages).
+  For Pushover HTTP 400 failures from `device`, `timestamp`, 1,024-character
+  limits, or emergency `priority: 2` `retry`/`expire` rules, see
+  [Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority).
+  For Slack HTTP 400 (`invalid_blocks` or `no_text`) failures from empty text
+  objects or Block Kit limits, see
+  [Slack Block Kit limits and long messages](WEBHOOKS.md#slack-block-kit-limits-and-long-messages).
+  For PagerDuty HTTP 400 failures from `payload.summary`, `payload.source`,
+  `dedup_key`, or invalid `client_url`/`links` URLs, see
+  [PagerDuty Events API v2 limits and deduplication](WEBHOOKS.md#pagerduty-events-api-v2-limits-and-deduplication).
+  For Telegram HTTP 400 formatting or 4,096-character limit errors, see
+  [Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages).
+  For ntfy 4,096-byte message-limit rejections or file-attachment fallbacks,
+  see [ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit).
+- **TLS failure:** certificate trust, expiry or hostname did not match, or an
+  `https://` URL reached a plain HTTP server.
+- **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
+  between the Pulse server and the destination. Test reachability from the
+  Pulse server or container, not from your browser.
+- **Rate limited:** either the destination provider asked Pulse to slow down, or
+  the delivery hit Pulse's own local per-minute send cap (**60 emails per
+  minute** by default for SMTP, or **10 requests per minute** per webhook URL).
+  Queued SMTP bursts past the local cap defer to the one-minute window reset
+  (rounded up to a whole second), and webhooks retry through the queue. Repeated
+  manual tests and retries still make provider throttling worse.
+- **Destination server error:** the destination reported its own fault, such
+  as an HTTP 5xx or a temporary SMTP 4xx reply.
+- **Unclassified failure:** read the error in **Recent delivery activity**. This
+  includes an email whose final acceptance reply was lost, which may still have
+  arrived. Check the inbox before retrying so you do not send it twice.
+
+### Read inline destination test results
+
+When you select **Test** (or **Send test**) on Email, Apprise, a saved webhook
+card, or inside the webhook editor in **Alerts → Notifications**, Pulse keeps
+the result in a persistent, dismissible inline banner beside that destination
+so you can read and copy errors without racing a disappearing toast:
+
+- **Test passed:** the destination accepted the direct test send and live alert
+  delivery is active.
+- **Test sent, delivery paused:** the direct test send succeeded, but live alert
+  delivery is currently paused (for example, detection is off, alerting is not
+  activated, or notifications are snoozed).
+- **Test failed:** shows the error summary together with the server's
+  plain-language failure category (**Authentication failure**, **TLS failure**,
+  **Configuration problem**, **Rejected by destination**, **Connectivity
+  failure**, **Rate limited**, or **Destination server error**), a **Not
+  retried** badge for non-retryable causes, and matching troubleshooting
+  guidance. When the server returns extra diagnostic output, expand **Technical
+  details** to inspect it.
+
+If you edit a destination's fields after a failed test, Pulse keeps the error
+banner visible with **Settings changed since this test. Send another test to
+verify.** Editing after a passed or paused test clears that banner, and
+**Dismiss** closes any result manually. A direct **Test** checks only that
+destination's transport. Use **Delivery rehearsal** below to verify the saved
+persistent queue, routing, and recovery path.
+
 ### Rehearse the saved delivery path
 
 In **Alerts → Notifications**, expand **Delivery rehearsal**. Save or discard
@@ -195,19 +561,31 @@ destinations, never an unsaved destination draft.
    **Passed** means the destination accepted the delivery. **Failed** means a
    delivery failed. **Suppressed** means policy prevented delivery. **Pending**
    and **Deferred** remain unfinished, including grouping, quiet hours and retries.
-   **Unavailable** means evidence cannot establish the outcome.
+   **Unavailable** means evidence cannot establish the outcome. Failing rows
+   show the plain-language failure category and a **Not retried** badge inline
+   when a terminal error will not be retried. Live destination status adds
+   **Disabled** or **Removed** badges when a rehearsed destination is currently
+   turned off or deleted (staying fail-closed if destination settings cannot be
+   read), and active or disabled destinations needing attention include an
+   **Open settings** link straight to that destination's settings card or
+   section.
 3. Confirm receipt in the intended inbox or service. When ready, select
    **Send recovery and finish rehearsal**. This cancels pending firing messages
    and sends recovery only to destinations with a successful firing receipt for
-   that rehearsal occurrence, subject to the saved recovery policy.
+   that rehearsal occurrence, subject to the saved recovery policy. Once
+   recovery is requested or started, the rehearsal report adds a **Recovery
+   delivery** summary line.
 
 Rehearsals use the ordinary routing, grouping, persistent queue, transports,
 retry budgets and recovery receipts. They create no infrastructure incident and
 do not test metric detection, resource acknowledgement/maintenance, push delivery,
 or the independent external watchdog. Failed queue admission never falls back
 to a direct rehearsal send. Recent delivery activity retains actual attempts.
-Failed rehearsals affect ordinary delivery health. Expand **Delivery details**
-for redacted transport diagnostics and failure categories.
+Failed rehearsals affect ordinary delivery health, and the collapsed **Rehearse
+alert delivery** header shows the failure count (for example **Last rehearsal:
+N failed** or **N failed** beside **In progress**). Expand **Delivery details**
+for `Attempts`, `Next eligible check`, redacted transport diagnostics, failure
+categories, and recovery guidance.
 The sample uses the performance-alert quiet-hours category, including the saved
 setting for suppressing critical performance alerts.
 
@@ -228,6 +606,17 @@ interval before an ordinary reminder, not a guaranteed delivery time. Turning
 cooldown Off stops ordinary reminders for that occurrence after its first
 notification. It does not turn off monitoring or initial delivery.
 
+In **Alerts → Schedule → Alert escalation**, each level checks its selected
+destinations and warns when a level would not deliver, including legacy
+channel targets with no configured destinations, levels whose selected
+destinations are all **disabled** or **removed**, and active levels still
+referencing a removed destination. Each warning offers direct recovery actions
+(**Use enabled destinations**, **Remove unavailable**, and **Open
+Notifications**), and **Add Escalation Level** defaults to currently enabled
+destinations when any exist. While destination settings are loading, cannot be
+loaded, or are restricted by role, Pulse preserves existing escalation targets
+instead of showing false unavailable warnings.
+
 In **Alerts → Overview**:
 
 | Action | What it means |
@@ -240,17 +629,94 @@ Use **Show acknowledged** to inspect acknowledged incidents. An incident hidden
 from the default list has not necessarily recovered. These actions do not
 repair a workload or retry a failed notification.
 
+Read-only or demo sessions and API-token sessions without `monitoring:write`
+keep read access and direct one-click **Timeline** inspection on active alerts,
+while mutation controls (Acknowledge, Snooze, Clear, incident notes,
+per-resource monitoring-policy actions, clearing **Alerts → History**, and
+Maintenance Verification write actions) stay hidden unless the session is
+writable and carries `monitoring:write`. Alert-configuration links from active
+alert cards also require `settings:read`. If loading a resource's monitoring
+policy fails from an active alert card, the popover shows an inline error with
+**Retry**.
+
+Snooze preset expiries, **Alerts → History** time ranges, active-row durations,
+frequency-chart windows, held delivery-activity lookbacks (7 days), and alert
+observation-window checks all measure time against the Pulse server's wall
+clock rather than raw browser time, using same-origin non-cached HTTP `Date`
+headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`).
+Pulse ignores offsets inside a 2.5 s engage / 1.5 s release deadband and skips
+samples whose round-trip time exceeds 10 s, so a skewed workstation clock (for
+example, a one-hour DST offset) cannot submit an already-expired snooze or drop
+recent incidents from **Alerts → History**. Resource maintenance-window defaults
+under **Operator overrides**, optimistic acknowledgement timestamps, and
+External watchdog heartbeat freshness (`No recent heartbeat`) also use server
+wall time so a skewed browser clock cannot pre-fill an already-expired
+maintenance window, while External watchdog status-read age
+(`Status read overdue`) measures elapsed time on the local clock so a skewed
+browser clock neither locks a healthy watchdog on `Status read overdue` nor
+hides a genuinely stalled status read. Published releases through v6.10.0
+do not yet include this server-clock anchoring.
+
 Quiet hours are also delivery controls. Non-critical notifications are held;
 critical notifications remain eligible unless you explicitly suppress their
-categories. Resource maintenance is separate and applies to the selected
-resource scope. See [quiet hours](CONFIGURATION.md#quiet-hours-and-notification-holds)
+categories. See [quiet hours](CONFIGURATION.md#quiet-hours-and-notification-holds)
 and [incident actions](CONFIGURATION.md#acknowledge-and-snooze-existing-alerts)
 before relying on a hold during maintenance.
+
+Resource maintenance is separate and lives under **Operator overrides** in a
+resource's details drawer, where you can set a one-off or recurring window.
+**This resource only** pauses alerts on that exact resource without inheriting
+to child workloads. **This resource and descendants** covers the resource and
+everything under it, including resources added later (such as Proxmox VMs and
+containers under a node, PBS datastores, and Docker containers running on a
+covered host or linked Proxmox VM/node), silencing alerts and dismissing new
+Patrol findings while monitoring continues. Pulse preserves descendant
+maintenance suppression across startup polls if rebooting a host restarts Pulse
+itself.
+
+Per-resource monitoring modes (**Normal monitoring**, **Expected offline**,
+**Mute all attention**, and **Retire from monitoring**) also live in the
+resource's **Manage** tab under **Operator overrides**. If you mute a resource
+from an active alert card and want to resume alerts later, you can restore
+**Normal monitoring** directly or through the drawer:
+
+- In **Alerts → Thresholds → Alert intent & grace → Configure policies →
+  Per-resource override and preview**, selecting a resource whose monitoring is
+  not normal shows a **Resource monitoring mode:** banner (**Alerts muted**,
+  **Expected offline**, or **Retired**). For **Alerts muted** or **Expected
+  offline**, choose **Resume normal monitoring** to restore **Normal
+  monitoring** while keeping other saved operator overrides (such as maintenance
+  windows, criticality, notes, or remediation policy). **Operator state
+  override** above that banner only chooses whether alert policy evaluation
+  honours or ignores a resource's muted state for that signal. It does not
+  change the resource's own monitoring mode.
+- For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, a
+  non-normal server header shows an **Alerts muted**, **Expected offline**, or
+  **Retired** badge, with a **Resume monitoring** button beside **Alerts
+  muted** and **Expected offline** to restore **Normal monitoring** without
+  clearing unrelated overrides. To inspect all overrides or restore a **Retired**
+  API-only Proxmox Backup Server, click one of its datastore rows under
+  **Backup servers** (or the server row if it has no datastores), choose **Show
+  server**, and open the **Manage** tab.
+- In any resource's detail drawer, switch to **Manage**, set **Monitoring**
+  back to **Normal monitoring** (or restore **Active** lifecycle for a retired
+  resource), and choose **Save overrides** (or **Clear all overrides** to
+  remove all operator overrides on that resource).
 
 ## Confirm recovery separately
 
 Inspect fresh readings and the incident in **Overview** or **History**. A
-disabled rule or missing reading is not measured recovery.
+disabled rule or missing reading is not measured recovery. In **Alerts →
+History**, alerts that close without their underlying condition clearing never
+display as `resolved`. They carry distinct **moved to agent**, **runtime
+muted**, or **closed** badges alongside their non-recovery explanation so an
+agent handoff or muted container runtime is not mistaken for measured recovery.
+In **Alerts → Overview**, active Pulse system and availability alert cards show
+plain-language labels (**Monitoring stalled**, **Watchdog Delivery**,
+**Monitoring Interruption**, **Watchdog State**, **Notification Delivery**,
+**Backup Evaluation**, **Metrics Persistence**, and **Availability Check**) with
+direct recovery links and route resource links straight to their owning platform
+tab or resource.
 
 When recovery notifications are enabled, a destination needs a successful
 firing-delivery record for that same occurrence to receive an eligible recovery
@@ -268,7 +734,30 @@ Pulse needs its server and an outbound connection to send notifications.
 Configure the **External watchdog** under **Alerts → Notifications** with an
 independent Healthchecks-compatible service outside the power and network
 failure you want to detect. External watchdog ping URLs are capped at
-**2,048 characters**. The [watchdog setup and verification recipe](TROUBLESHOOTING.md#no-alert-when-pulse-power-or-internet-goes-down)
+**2,048 characters** and must be absolute `http` or `https` base success URLs,
+without embedded user credentials, URL fragments, or `/start`, `/fail`, or
+`/log` path suffixes (Pulse appends `/fail` itself when signalling a stall). To keep the watchdog
+independent of the Pulse host, Pulse rejects `localhost`, `*.localhost`,
+loopback, unspecified, link-local, and its own local interface addresses both
+when saving literal IPs and after DNS resolution at dial time, while still
+allowing separately hosted LAN or private-network watchdogs. Pulse also
+rejects cloud metadata, credential and platform service hosts and addresses
+(such as `metadata.google.internal`, `169.254.169.254`, `168.63.129.16`, and
+`100.100.100.200`), including IPv4 destinations embedded in NAT64, 6to4,
+Teredo, or ISATAP IPv6 addresses. On hosted Pulse Cloud, organization
+administrators are also held to the tenant outbound policy, so saving a
+private-network or LAN watchdog ping URL returns HTTP `403` without changing
+the saved configuration. Importing a configuration backup
+(`POST /api/config/import`) with an excluded External watchdog ping URL is
+refused the same way with HTTP `403` (`Backup not imported.`) before anything is
+staged. Watchdog pings
+bypass process-wide HTTP proxy environment settings and refuse HTTP redirects
+so the secret ping URL path is not exposed to an environment proxy or forwarded
+to another origin. Pulse stores the saved ping URL encrypted, omits it from
+`GET /api/alerts/deadman/status`, and returns only a redacted placeholder
+(`***REDACTED***`) with `configured: true` from `GET /api/alerts/deadman/config`
+(re-submitting that placeholder in `PUT /api/alerts/deadman/config` keeps the
+existing URL unchanged). The [watchdog setup and verification recipe](TROUBLESHOOTING.md#no-alert-when-pulse-power-or-internet-goes-down)
 explains heartbeat timing and a controlled outage test.
 
 For website, port and device reachability, use [availability checks](AVAILABILITY.md).
@@ -276,13 +765,55 @@ Pro remote probe agents report back to Pulse. They do not replace the independen
 watchdog or deliver notifications while Pulse is down.
 
 A successful watchdog heartbeat means the receiver heard from Pulse. Pulse
-sends it based on recent activity in the monitoring loop, not on whether polls
-finished, agent reports were accepted or alert rules ran. A `200` from
+sends it based on recent activity in the monitoring loop. It sends `/fail`
+instead when a poll has been running for longer than the poll time limit plus
+two minutes and no other poll has returned since it started. A scheduled poll
+deferred before execution to wait for a circuit-breaker retry deadline keeps its
+protected retry slot without counting as a returned poll, so breaker deferrals
+do not hide a polling stall from the watchdog or its standing stall alert. A
+later admitted poll that runs and returns still counts. It also sends
+`/fail` when an agent report has been processing for three minutes and no other
+agent report has been applied within the last three minutes since it started,
+which covers installs that only use agents. Unlike scheduled polling, agent
+intake has no next scheduled run to wait for, so an older sibling completion
+expires after three minutes and does not hide a still-wedged report
+indefinitely (with no applies in flight, an idle agent intake is never
+stalled). One stuck system or agent does not trigger `/fail` while
+Pulse keeps polling the others or applying their reports, even if they are
+polled only every few minutes. A heartbeat does not show that every poll
+succeeded, every agent report was accepted or alert rules ran. A `200` from
 `/api/health` only means the web server answered. On standalone servers,
 `/api/health` can also report `websocketStateStalled: true` (which surfaces an
 amber **Updates stalled** warning in the dashboard header), while its absence
 still does not prove polls finished, agent reports were applied or alert rules
 ran.
+
+Pulse also withholds a healthy heartbeat and sends `/fail` when due scheduled
+polls sit in the queue with no worker dequeue or return progress for the same
+poll time limit plus two minutes, even when another worker still holds an older
+claim. Reordering or backdating due queue entries does not reset that stall
+timer. An empty or future-only queue resets it. Each watchdog HTTP attempt,
+including retries after a transient delivery failure, re-checks monitoring
+progress and evaluates freshness after the read so an expired sample cannot
+renew a healthy heartbeat and fresh progress can recover the same cycle.
+**Last ping attempt** records the most recent request, while **Last success**
+advances only on an accepted healthy heartbeat. When Pulse detects a monitoring
+stall, it raises a standing **Monitoring stalled** alert on
+**Alerts → Overview** linking here (**Check monitoring progress**). That local
+alert only shows that Pulse detected the stall. Check the external watchdog
+separately, because the alert does not confirm the watchdog received Pulse's
+`/fail` signal, and a hung or unreachable Pulse server cannot raise or update
+the local alert.
+
+An open dashboard also says in the page, under the header, when it stops
+receiving live updates, including in kiosk mode where the header is hidden. A
+server-reported stall shows at once. Otherwise, a new interruption gets 30
+seconds to recover, so an ordinary reconnect does not flash a warning. Once
+shown, the warning stays visible and updates as the reason changes. The notice
+gives the time of the last refresh, so you can tell how old the readings on
+screen are. It reports only this browser's view: it does
+not tell you whether Pulse is still polling or sending alerts, and it cannot
+alert you when nobody is looking, which is what the external watchdog is for.
 
 If readings look frozen while the monitored systems still respond, check each
 collection path separately, allowing for normal poll and report intervals and
@@ -301,14 +832,23 @@ retry delays:
   while machine reports keep arriving from the same agent.
 - **Platform alert tables:** Across Docker (**Active Alerts**), Kubernetes
   (**Active Alerts**), TrueNAS (**Health Alerts**), and VMware (**Health
-  Signals**), rows whose provider or agent stopped reporting show an amber
-  **Stale data** cue beneath the resource name while keeping their
-  **Critical**, **Warning**, or **Info** severity indicator visible. Expanding
-  the row displays a warning notice stating that the alert reflects the last
-  report received and may no longer be current, along with the last collection
-  error when recorded. The cue clears automatically once live reporting
-  resumes. A stale alert entry does not prove the condition is still active or
-  that it cleared, and acknowledging an alert does not restore collection.
+  Signals**), rows whose provider or agent went quiet show an amber **Stale
+  data** cue beneath the resource name while keeping their **Critical**,
+  **Warning**, or **Info** severity indicator visible. When a Docker,
+  Kubernetes, TrueNAS, or VMware source reports an explicit collection failure
+  (`error`, `failed`, or `unauthorized`, plus Kubernetes `offline`,
+  `unreachable`, or `disconnected`), affected **Active Alerts**, **Health
+  Alerts**, and **Health Signals** rows instead show **Collection error** (or
+  **Collection degraded** for a degraded Kubernetes source) with the live age
+  derived from that provider's own `lastSeen` timestamp when valid rather than
+  borrowing an unrelated impaired source's staleness age. The inline cue wraps
+  cleanly on narrow screens, and alert-table search matches both `collection
+  error` and `stale data`. Expanding the row displays a
+  warning notice stating that the alert reflects the last report received and
+  may no longer be current, along with the last collection error when recorded.
+  The cue clears automatically once live reporting resumes. A stale alert entry
+  does not prove the condition is still active or that it cleared, and
+  acknowledging an alert does not restore collection.
 - **Alert rule evaluation:** If a threshold alert is already open,
   [check whether it was reevaluated](#check-whether-an-open-threshold-alert-was-reevaluated)
   through `GET /api/alerts/active` without changing a rule or forcing an alert.
@@ -331,44 +871,70 @@ Pulse target, has no scrape series for it, or is only seeing a stale `up`
 sample:
 
 ```promql
-up{job="pulse", instance="pulse-a.example:9091"} == 0
-or absent(up{job="pulse", instance="pulse-a.example:9091"})
-or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+group by (job, instance) (
+  (up{job="pulse", instance="pulse-a.example:9091"} == 0)
+  or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+  or absent(up{job="pulse", instance="pulse-a.example:9091"})
+)
 ```
+
+Keep the grouping so a failed, stale or missing scrape has the same alert
+labels. Without it, an extra label such as `environment` disappears with
+the scrape series and can restart the alert's pending timer mid-outage.
 
 **No recent successful poll.** Alert for a connection you expect to keep
-polling. This checks for an old or missing success time only while the matching
-Pulse scrape is fresh and succeeding:
+polling. This checks Pulse's scrape-time age gauge for an overdue poll, a
+recorded failure with no success yet (`-1`), or a missing series only while the
+matching Pulse scrape is fresh and succeeding:
 
 ```promql
-(
-  time() - pulse_monitor_poll_last_success_timestamp{
-    job="pulse", instance="pulse-a.example:9091",
-    instance_type="pve", exported_instance="home-pve"
-  } > 300
-  or absent(pulse_monitor_poll_last_success_timestamp{
-    job="pulse", instance="pulse-a.example:9091",
-    instance_type="pve", exported_instance="home-pve"
-  })
+group by (job, instance, instance_type, exported_instance) (
+  (
+    pulse_monitor_poll_staleness_seconds{
+      job="pulse", instance="pulse-a.example:9091",
+      instance_type="pve", exported_instance="home-pve"
+    } > 300
+    or pulse_monitor_poll_staleness_seconds{
+      job="pulse", instance="pulse-a.example:9091",
+      instance_type="pve", exported_instance="home-pve"
+    } == -1
+    or absent(pulse_monitor_poll_staleness_seconds{
+      job="pulse", instance="pulse-a.example:9091",
+      instance_type="pve", exported_instance="home-pve"
+    })
+  )
+  and on (job, instance)
+    (up{job="pulse", instance="pulse-a.example:9091"} == 1)
+  and on (job, instance)
+    (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)
 )
-and on (job, instance)
-  (up{job="pulse", instance="pulse-a.example:9091"} == 1)
-and on (job, instance)
-  (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)
 ```
 
-Replace the example labels and check that the timestamp series appears during
-normal polling before enabling the rule. The 90-second sample age limit is an
+Replace the example labels and check that the age series appears during normal
+polling before enabling the rule. Using `pulse_monitor_poll_staleness_seconds`
+measures elapsed time on the Pulse server at scrape time, avoiding false alerts
+or missed overdue polls when the Pulse and Prometheus clocks disagree. Older
+Pulse builds that only updated the age gauge when a result was recorded need
+`time() - pulse_monitor_poll_last_success_timestamp > 300` (plus `absent(...)`)
+with aligned clocks instead. The grouping keeps the same alert labels across
+missing, failed-before-first-success (`-1`), and overdue states so Prometheus
+does not restart the pending timer mid-outage. Both rules return 1 for an
+alerting label set, not the age of the sample or poll.
+
+The 90-second sample age limit is an
 example for a 30-second scrape interval; adjust it to your scrape interval and
 allow for normal scrape delays. Without that fresh-scrape check, a scrape gap
-lets the poll age grow against a cached sample until Prometheus's lookback
-expires, firing a misleading poll-stall alert and then clearing silently. If
+lets Prometheus reuse a cached sample until lookback expires, keeping an old
+poll-stall alert firing (or hiding a new stall) and then clearing silently. If
 the poll alert disappears during a scrape gap, that does not mean polling
-recovered. With Prometheus's default label handling (`honor_labels: false`),
-`instance` is the Pulse scrape target and `exported_instance` is the connection
-name reported by Pulse. If you keep exporter labels or relabel metrics, use the
-actual labels and match on the labels that identify the scrape target. For PBS,
-use `instance_type="pbs"` and its own connection name.
+recovered. With
+Prometheus's default label handling (`honor_labels: false`), `instance` is the
+Pulse scrape target and `exported_instance` is the connection name reported by
+Pulse. If you keep exporter labels or relabel metrics, use the actual labels
+and match on the labels that identify the scrape target. For PBS, use
+`instance_type="pbs"` and its own connection name. Because these series have no
+workspace label, if two workspaces on the same Pulse server share a connection
+type and name, a fresh poll in one can keep this alert quiet for both.
 
 The 300 seconds is an example, not a Pulse default. Allow for the connection's
 normal poll interval, poll duration and retry delays. Give each alert a
@@ -383,6 +949,15 @@ connection. An increasing `pulse_monitor_poll_total` series with
 `pulse_monitor_poll_staleness_seconds` from one snapshot of the latest
 successful completion, so a delayed older result still counts in
 `pulse_monitor_poll_total` without moving that completion backwards.
+
+**For PBS, treat this as a contact alert.** On builds that report partial
+polls, the age can drop and the warning can clear when PBS answers but a
+reading fails. Check `pulse_monitor_poll_total` for the same connection with
+`result="partial"`. If that series first appears at `1`, check the raw samples:
+a graph of `increase()` can miss the first recorded result. No partial series
+does not prove a clean poll. Confirm that the affected reading advanced. If
+backup history stopped, check for the expected snapshot in **Proxmox → Backups**
+as well. That history is collected separately from the connection poll.
 
 If scrapes keep succeeding with no new poll outcomes, check the scheduler and
 agent series already on that scrape target (an absent series on an older build
@@ -414,7 +989,24 @@ is not zero):
   `pulse_scheduler_queued_poll_overdue_seconds` even if a blocked worker has
   not returned yet, so keep checking
   `pulse_scheduler_claimed_poll_overdue_seconds` for that worker. Zero does not
-  prove polling recovered.
+  prove polling recovered. On builds that skip busy queues during a scrape,
+  a missing queued-overdue sample does not mean the queue is empty. Check the
+  next fresh scrape, and use dispatch idle and claimed-poll ages in the meantime.
+- **Due polls no longer being taken:** on builds that expose it, compare
+  `pulse_scheduler_due_poll_dispatch_idle_seconds` across fresh scrapes. The
+  queued overdue age shows how late the oldest queued poll is. This gauge shows
+  how long a running scheduler has had due polls without taking one or getting
+  a claim back. A backlog can be five minutes late while a worker took a poll a
+  second ago, and then this gauge reads low. A value that keeps rising means
+  dispatch has stopped, even if another scheduler is busy or a worker still
+  holds a claim. A zero can mean there is no due work, or that work just
+  became due, was taken, or had a claim returned. A stopped scheduler drops
+  out of the gauge. Check poll results and the affected reading before
+  calling it recovered. A missing series on an older build is not zero.
+  This gauge has no connection or workspace labels. The Prometheus metrics guide
+  (`docs/monitoring/PROMETHEUS_METRICS.md`) has a copyable alert set at 240
+  seconds, where Pulse's own external watchdog treats dispatch as stopped with
+  default settings.
 - **Unfinished poll planning:** if both overdue gauges stay at zero while
   expected poll counters stop moving, check
   `pulse_scheduler_poll_planning_age_seconds` across fresh scrapes. A rising
@@ -424,7 +1016,15 @@ is not zero):
   returned plan once cancellation is observed instead of queuing tasks or
   running post-plan statistics and alert reconciliation, while keeping any
   still-running roster read visible in
-  `pulse_scheduler_poll_planning_age_seconds` until it returns. Zero means no
+  `pulse_scheduler_poll_planning_age_seconds` until it returns. Availability
+  check planning runs in its own single-slot detached pass, so a blocked
+  Availability catalog read or synchronous panic recovery log write also keeps
+  `pulse_scheduler_poll_planning_age_seconds` rising until that pass returns
+  and releases its slot, even while ordinary provider poll cycles continue
+  advancing. Use `pulse_scheduler_poll_phase_age_seconds` and
+  `pulse_scheduler_poll_phase_active` (`phase="planning"`, `"post_plan"`,
+  `"availability_planning"`) on current builds to separate occupied ordinary
+  poll cycle slots from a detached Availability plan. Zero means no
   active planning wait is measured at scrape time, not that polling recovered
   or that alert rules ran.
 - **Unfinished post-planning work:** also check
@@ -444,11 +1044,29 @@ is not zero):
   Neither zero nor an absent series proves polling is running. Compare with
   `pulse_monitor_poll_total` and `pulse_monitor_poll_last_success_timestamp`
   in the same window.
+- **Unfinished PBS backup-history scans:** compare
+  `pulse_monitor_pbs_backup_scan_active` and
+  `pulse_monitor_pbs_backup_scan_age_seconds` across fresh scrapes. Foreground
+  PBS datastore polls can keep succeeding while a background backup-history
+  scan stays stuck past its five-minute timeout. Both gauges are server-wide
+  without instance labels, so zero or an absent series does not prove snapshot
+  collection completed for a datastore. Verify the datastore's backup history
+  directly.
 - **Agent reports:** inspect `pulse_http_requests_total` with `method="POST"`
   separately for `/api/agents/agent/report` (or legacy
-  `/api/agents/host/report`) and `/api/agents/docker/report`, split by
-  `status`. Do not add the routes together: machine reports can keep
-  succeeding while Docker reports stop.
+  `/api/agents/host/report`), `/api/agents/docker/report`, and
+  `/api/agents/kubernetes/report`, split by `status`. Do not add the routes
+  together: machine reports can keep succeeding while Docker or Kubernetes
+  reports stop. Also graph `pulse_monitor_agent_report_apply_age_seconds`
+  across fresh scrapes: HTTP request counters only advance when a request
+  returns, whereas this process-wide gauge measures how long the oldest
+  in-flight Host, Docker (including Podman), or Kubernetes report apply has
+  been running or waiting. A rising age shows at least one report apply is
+  still unfinished even if other requests keep completing. The gauge has no
+  labels, spans all workspaces, excludes Proxmox registration checks, and
+  returning to zero does not prove that an apply succeeded or that stopped
+  requests reached the apply step. Verify recovery from the affected agent's
+  own readings.
 
 Use the [missing-data checks](FAQ.md#no-data-showing) to narrow it down
 without restarting Pulse or sending test traffic. Neither alert above checks

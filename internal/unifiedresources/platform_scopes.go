@@ -1,7 +1,7 @@
 package unifiedresources
 
 import (
-	"sort"
+	"math/bits"
 	"strings"
 )
 
@@ -26,6 +26,18 @@ var canonicalPlatformScopeOrder = []string{
 	"availability",
 }
 
+const (
+	scopeBitAgent uint16 = 1 << iota
+	scopeBitTrueNAS
+	scopeBitProxmoxPVE
+	scopeBitProxmoxPBS
+	scopeBitProxmoxPMG
+	scopeBitDocker
+	scopeBitKubernetes
+	scopeBitVMware
+	scopeBitAvailability
+)
+
 // RefreshPlatformScopes derives the canonical platform-page membership for a
 // resource. Platform scopes are intentionally separate from the primary display
 // platform: runtime resources such as Docker containers can belong to both the
@@ -35,38 +47,50 @@ func RefreshPlatformScopes(resource *Resource) {
 		return
 	}
 
-	// Clones refresh scopes on registry reads as well as writes. These small
-	// membership sets do not need a map on every resource read.
-	scopes := make([]string, 0, 4)
-	add := func(scope string) {
-		scope = strings.ToLower(strings.TrimSpace(scope))
-		if scope == "" {
+	var mask uint16
+	for _, source := range resource.Sources {
+		mask |= platformScopeMaskForSource(source)
+	}
+
+	mask |= platformScopeMaskForFacets(resource)
+	if shouldAddDockerPlatformScope(resource) {
+		mask |= scopeBitDocker
+	}
+	if resource.Docker != nil && IsProxmoxLXCDockerHostID(resource.Docker.HostSourceID) {
+		mask |= scopeBitProxmoxPVE | scopeBitDocker
+	}
+
+	if mask == 0 {
+		resource.PlatformScopes = nil
+		return
+	}
+
+	count := bits.OnesCount16(mask)
+	if len(resource.PlatformScopes) == count {
+		matched := true
+		idx := 0
+		for bit := 0; bit < len(canonicalPlatformScopeOrder); bit++ {
+			if mask&(1<<bit) == 0 {
+				continue
+			}
+			if resource.PlatformScopes[idx] != canonicalPlatformScopeOrder[bit] {
+				matched = false
+				break
+			}
+			idx++
+		}
+		if matched {
 			return
 		}
-		for _, existing := range scopes {
-			if existing == scope {
-				return
-			}
-		}
-		scopes = append(scopes, scope)
-	}
-	for _, source := range resource.Sources {
-		add(platformScopeForSource(source))
 	}
 
-	addPlatformScopesForFacets(add, resource)
-	if shouldAddDockerPlatformScope(resource) {
-		add("docker")
-	}
-
-	if resource.Docker != nil {
-		if IsProxmoxLXCDockerHostID(resource.Docker.HostSourceID) {
-			add("proxmox-pve")
-			add("docker")
+	scopes := make([]string, 0, count)
+	for bit := 0; bit < len(canonicalPlatformScopeOrder); bit++ {
+		if mask&(1<<bit) != 0 {
+			scopes = append(scopes, canonicalPlatformScopeOrder[bit])
 		}
 	}
-
-	resource.PlatformScopes = orderPlatformScopes(scopes)
+	resource.PlatformScopes = scopes
 }
 
 func platformScopeForSource(source DataSource) string {
@@ -94,33 +118,60 @@ func platformScopeForSource(source DataSource) string {
 	}
 }
 
+func platformScopeMaskForSource(source DataSource) uint16 {
+	switch source {
+	case SourceAgent:
+		return scopeBitAgent
+	case SourceProxmox:
+		return scopeBitProxmoxPVE
+	case SourceDocker:
+		return scopeBitDocker
+	case SourcePBS:
+		return scopeBitProxmoxPBS
+	case SourcePMG:
+		return scopeBitProxmoxPMG
+	case SourceK8s:
+		return scopeBitKubernetes
+	case SourceTrueNAS:
+		return scopeBitTrueNAS
+	case SourceVMware:
+		return scopeBitVMware
+	case SourceAvailability:
+		return scopeBitAvailability
+	default:
+		return 0
+	}
+}
+
 // Facet readers borrow the caller-owned resource without retaining or mutating
-// it; only RefreshPlatformScopes replaces its derived membership slice.
-func addPlatformScopesForFacets(add func(string), resource *Resource) {
+// it, and RefreshPlatformScopes replaces its derived membership slice.
+func platformScopeMaskForFacets(resource *Resource) uint16 {
+	var mask uint16
 	if resource.Agent != nil {
-		add("agent")
+		mask |= scopeBitAgent
 	}
 	if resource.TrueNAS != nil {
-		add("truenas")
+		mask |= scopeBitTrueNAS
 	}
 	if resource.Proxmox != nil {
-		add("proxmox-pve")
+		mask |= scopeBitProxmoxPVE
 	}
 	if resource.PBS != nil {
-		add("proxmox-pbs")
+		mask |= scopeBitProxmoxPBS
 	}
 	if resource.PMG != nil {
-		add("proxmox-pmg")
+		mask |= scopeBitProxmoxPMG
 	}
 	if resource.Kubernetes != nil {
-		add("kubernetes")
+		mask |= scopeBitKubernetes
 	}
 	if resource.VMware != nil {
-		add("vmware-vsphere")
+		mask |= scopeBitVMware
 	}
-	if len(AvailabilityChecksForResource(*resource)) > 0 || CanonicalResourceType(resource.Type) == ResourceTypeNetworkEndpoint {
-		add("availability")
+	if hasAvailabilityChecks(resource) || CanonicalResourceType(resource.Type) == ResourceTypeNetworkEndpoint {
+		mask |= scopeBitAvailability
 	}
+	return mask
 }
 
 func shouldAddDockerPlatformScope(resource *Resource) bool {
@@ -131,24 +182,4 @@ func shouldAddDockerPlatformScope(resource *Resource) bool {
 		return false
 	}
 	return true
-}
-
-// orderPlatformScopes consumes the deduplicated slice, placing known scopes in
-// canonical order and sorting any remaining scopes alphabetically in place.
-func orderPlatformScopes(scopes []string) []string {
-	if len(scopes) == 0 {
-		return nil
-	}
-	knownCount := 0
-	for _, canonical := range canonicalPlatformScopeOrder {
-		for i := knownCount; i < len(scopes); i++ {
-			if scopes[i] == canonical {
-				scopes[knownCount], scopes[i] = scopes[i], scopes[knownCount]
-				knownCount++
-				break
-			}
-		}
-	}
-	sort.Strings(scopes[knownCount:])
-	return scopes
 }

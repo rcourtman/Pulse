@@ -143,7 +143,7 @@ func TestValidateOutboundIPTransitionRespectsOptions(t *testing.T) {
 }
 
 func TestResolvePermittedOutboundIPsRejectsTransitionLiteral(t *testing.T) {
-	if _, err := resolvePermittedOutboundIPs(context.Background(), "64:ff9b::a9fe:a9fe", RestrictedOutboundHTTPOptions{}); err == nil {
+	if _, err := resolvePermittedOutboundIPs(context.Background(), "64:ff9b::a9fe:a9fe", RestrictedOutboundHTTPOptions{}, false); err == nil {
 		t.Fatalf("expected NAT64 metadata literal to be rejected before dialling")
 	}
 }

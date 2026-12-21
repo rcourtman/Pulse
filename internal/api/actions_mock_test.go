@@ -12,11 +12,7 @@ import (
 )
 
 func TestMockActionInboxAndDetailUseCanonicalResponses(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	handler := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 
 	for _, test := range []struct {
@@ -75,11 +71,7 @@ func TestMockActionInboxAndDetailUseCanonicalResponses(t *testing.T) {
 }
 
 func TestMockActionInboxHonorsLimitAndLegacyPendingProjection(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	handler := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 
 	limited := httptest.NewRecorder()
@@ -110,11 +102,7 @@ func TestMockActionInboxHonorsLimitAndLegacyPendingProjection(t *testing.T) {
 }
 
 func TestMockActionMutationsFailReadOnly(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	handler := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 
 	tests := []struct {

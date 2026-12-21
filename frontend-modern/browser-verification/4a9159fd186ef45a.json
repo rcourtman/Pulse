@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "3fde670b28f9689d41fe629c4efa3de691d9656d",
+  "verified_at": "2026-12-03T14:30:31.108132Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts": "77e76ba026053f4dc3826346be42d53ffebc7909b75c3e6073e5851a9fef0552"
+  },
+  "routes": [
+    "Storage > Disks production table and drawer (isolated fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "The same disk shows Unknown with no temperature or life on base when the wide media counter discards the SMART document.",
+    "The fixed parser and registry show 42°C and 72% life with critical media errors. Drawer shows 100% spare and 28% used and qualifies the reported count, without displaying a false exact value."
+  ],
+  "interactions": [
+    "Select and collapse the disk row at 1365×900 light and 390×900 dark, open Details and inspect the priority warning and remaining SMART facts.",
+    "Check matched base/after captures and no horizontal document overflow; inspect all eight images."
+  ]
+}

@@ -15,27 +15,36 @@ type pbsBackupPoll struct {
 	cancel context.CancelFunc
 	client *pbs.Client
 	done   chan struct{}
+	work   uint64
 }
 
 type pbsBackupPollContextKey struct{}
 
-func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, next time.Time) *pbsBackupPoll {
+// Compute the rejection reason under the same locks as the claim so callers
+// can log the observed decision without holding either lock during log I/O.
+func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, next time.Time) (*pbsBackupPoll, string) {
 	m.pbsBackupPublicationMu.RLock()
 	defer m.pbsBackupPublicationMu.RUnlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if client == nil || m.pbsClients[instance] != client || !m.lastPBSBackupPoll[instance].Equal(last) || m.pbsBackupPollers[instance] != nil {
-		return nil
+	switch {
+	case client == nil || m.pbsClients[instance] != client:
+		return nil, "PBS client is no longer current"
+	case m.pbsBackupPollers[instance] != nil:
+		return nil, "a backup scan is already in progress"
+	case !m.lastPBSBackupPoll[instance].Equal(last):
+		return nil, "backup polling schedule changed"
 	}
 	parent := m.runtimeCtx
 	if parent == nil {
 		parent = context.Background()
 	}
 	if parent.Err() != nil {
-		return nil
+		return nil, "monitoring runtime has stopped"
 	}
 	ctx, cancel := context.WithCancel(parent)
 	owner := &pbsBackupPoll{ctx: ctx, cancel: cancel, client: client, done: make(chan struct{})}
+	owner.work = m.pollWorkProgress().beginPBSBackupScan(time.Now())
 	if m.pbsBackupPollers == nil {
 		m.pbsBackupPollers = make(map[string]*pbsBackupPoll)
 	}
@@ -44,7 +53,7 @@ func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, 
 	}
 	m.pbsBackupPollers[instance] = owner
 	m.lastPBSBackupPoll[instance] = next
-	return owner
+	return owner, ""
 }
 
 func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
@@ -52,13 +61,20 @@ func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
 	if m.pbsBackupPollers[instance] == owner {
 		delete(m.pbsBackupPollers, instance)
 		if owner.ctx.Err() == nil && m.pbsClients[instance] == owner.client {
-			m.lastPBSBackupPoll[instance] = time.Now()
+			// A settings save can remove the cadence timestamp to request a
+			// catch-up scan. The old claim must not postpone that scan.
+			if _, scheduled := m.lastPBSBackupPoll[instance]; scheduled {
+				m.lastPBSBackupPoll[instance] = time.Now()
+			}
 		} else {
 			delete(m.lastPBSBackupPoll, instance)
 		}
 	}
 	m.mu.Unlock()
 	owner.cancel()
+	// Replacement or cancellation fences publication but does not show that
+	// the old worker has drained. Clear only this owner's marker here.
+	m.pollWorkProgress().finishPBSBackupScan(owner.work)
 	close(owner.done)
 }
 

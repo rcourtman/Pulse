@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  formatBytes,
   formatPowerOnHours,
   estimateTextWidth,
   formatAnomalyRatio,
@@ -335,5 +336,12 @@ describe('normalizeDiskArray', () => {
         },
       ]),
     ).toBeUndefined();
+  });
+
+  it('guards formatBytes against non-finite, sub-byte, and exabyte values', () => {
+    expect(formatBytes(Number.POSITIVE_INFINITY)).toBe('0 B');
+    expect(formatBytes(Number.NaN)).toBe('0 B');
+    expect(formatBytes(0.5, 1)).toBe('0.5 B');
+    expect(formatBytes(1024 ** 6, 0)).toBe('1024 PB');
   });
 });

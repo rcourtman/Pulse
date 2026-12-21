@@ -97,10 +97,6 @@ type tokenMutationLocksState struct {
 	tenantResolved  bool
 }
 
-func (r *Router) currentTokenMutationCallerLocked(req *http.Request) (*config.APITokenRecord, *tokenMutationFailure) {
-	return r.currentTokenMutationCallerWithTenantLocked(req, tokenMutationLocksState{})
-}
-
 func (r *Router) currentTokenMutationCallerWithPreResolvedTenantLocked(req *http.Request, preResolvedLive *config.Config) (*config.APITokenRecord, *tokenMutationFailure) {
 	return r.currentTokenMutationCallerWithTenantLocked(req, tokenMutationLocksState{
 		preResolvedLive: preResolvedLive,

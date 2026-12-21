@@ -107,32 +107,34 @@ func (b *cappedBuffer) String() string {
 
 // CommandClient handles WebSocket connection to Pulse for AI command execution
 type CommandClient struct {
-	pulseURL                  string
-	apiToken                  string
-	agentID                   string
-	hostname                  string
-	platform                  string
-	version                   string
-	stateDir                  string
-	insecureSkipVerify        bool
-	caCertPath                string
-	serverFingerprint         string
-	deploySSHUser             string
-	guestExecAdmission        *guestExecGuard // nil selects the process-wide local guard
-	commandPolicy             *agentexec.CommandPolicy
-	packageUpdates            *packageUpdateManager
-	storageCleanup            *storageCleanupManager
-	dockerLifecycle           dockerLifecycleManager
-	dockerUpdater             DockerContainerUpdater
-	proxmoxGuestLifecycle     *proxmoxGuestLifecycleManager
-	operationReceipts         *operationreceipt.Store
-	operationReceiptErr       error
-	operationReceiptCloseOnce sync.Once
-	operationReceiptCloseErr  error
-	sshKnownHosts             sshknownhosts.Manager
-	sshKnownHostsOnce         sync.Once
-	sshKnownHostsErr          error
-	logger                    zerolog.Logger
+	pulseURL                     string
+	apiToken                     string
+	agentID                      string
+	hostname                     string
+	platform                     string
+	version                      string
+	stateDir                     string
+	insecureSkipVerify           bool
+	caCertPath                   string
+	serverFingerprint            string
+	deploySSHUser                string
+	guestExecAdmission           *guestExecGuard // nil selects the process-wide local guard
+	commandPolicy                *agentexec.CommandPolicy
+	packageUpdates               *packageUpdateManager
+	storageCleanup               *storageCleanupManager
+	dockerLifecycle              dockerLifecycleManager
+	dockerUpdater                DockerContainerUpdater
+	proxmoxGuestLifecycle        *proxmoxGuestLifecycleManager
+	proxmoxProxyBaseURLOverrides map[string]string
+	proxmoxProxyHTTPClient       *http.Client
+	operationReceipts            *operationreceipt.Store
+	operationReceiptErr          error
+	operationReceiptCloseOnce    sync.Once
+	operationReceiptCloseErr     error
+	sshKnownHosts                sshknownhosts.Manager
+	sshKnownHostsOnce            sync.Once
+	sshKnownHostsErr             error
+	logger                       zerolog.Logger
 
 	conn   *websocket.Conn
 	connMu sync.Mutex
@@ -154,6 +156,11 @@ type CommandClient struct {
 	// It permits only the closed typed action families and their receipt,
 	// preflight, observation, cancellation, and liveness messages.
 	actionRunnerOnly bool
+	// proxmoxProxyOnly is an immutable constructor-selected protocol ceiling
+	// for monitoring-only --enable-proxmox agents. It connects strictly to
+	// /api/agent/proxmox-proxy/ws and only handles read-only proxmox_api_proxy
+	// queries and pong keepalives.
+	proxmoxProxyOnly bool
 	// guestStart is the typed containment a collector with commands enabled
 	// uses to start a stopped Proxmox guest. Nil on the action runner and on
 	// a collector without commands.
@@ -239,6 +246,38 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 		logger:                logger,
 		done:                  make(chan struct{}),
 		cancellableRequests:   make(map[cancellableRequestKey]*cancellableRequestState),
+	}
+}
+
+// NewProxmoxProxyClient creates a strictly read-only WebSocket client that
+// connects to /api/agent/proxmox-proxy/ws so monitoring-only Proxmox hosts
+// (without --enable-commands or agent:exec) can serve GET /api2/json/... polls
+// over outbound WSS without opening an operation receipt store or admitting
+// any shell or mutating command types.
+func NewProxmoxProxyClient(cfg Config, agentID, hostname, platform, version string) *CommandClient {
+	logger := zerolog.Nop()
+	if cfg.Logger != nil {
+		logger = cfg.Logger.With().Str("component", "proxmox-proxy-client").Logger()
+	}
+	stateDir := strings.TrimSpace(cfg.StateDir)
+	if stateDir == "" {
+		stateDir = defaultStateDir
+	}
+	return &CommandClient{
+		pulseURL:            strings.TrimRight(cfg.PulseURL, "/"),
+		apiToken:            cfg.APIToken,
+		agentID:             agentID,
+		hostname:            hostname,
+		platform:            platform,
+		version:             version,
+		stateDir:            stateDir,
+		insecureSkipVerify:  cfg.InsecureSkipVerify,
+		caCertPath:          cfg.CACertPath,
+		serverFingerprint:   cfg.ServerFingerprint,
+		proxmoxProxyOnly:    true,
+		logger:              logger,
+		done:                make(chan struct{}),
+		cancellableRequests: make(map[cancellableRequestKey]*cancellableRequestState),
 	}
 }
 
@@ -572,11 +611,15 @@ func (c *CommandClient) buildWebSocketURL() (string, error) {
 		return "", err
 	}
 
+	wsEndpoint := "/api/agent/ws"
+	if c.proxmoxProxyOnly {
+		wsEndpoint = "/api/agent/proxmox-proxy/ws"
+	}
 	basePath := strings.TrimRight(parsed.Path, "/")
 	if basePath == "" {
-		parsed.Path = "/api/agent/ws"
+		parsed.Path = wsEndpoint
 	} else {
-		parsed.Path = basePath + "/api/agent/ws"
+		parsed.Path = basePath + wsEndpoint
 	}
 	parsed.RawPath = ""
 	parsed.RawQuery = ""
@@ -868,6 +911,9 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 		if c.actionRunnerOnly && !allowedActionRunnerMessage(msg.Type) {
 			return fmt.Errorf("action-runner rejected forbidden message type %q", msg.Type)
 		}
+		if c.proxmoxProxyOnly && msg.Type != msgTypePong && msg.Type != msgTypeProxmoxAPIProxy {
+			return fmt.Errorf("proxmox-proxy client rejected forbidden message type %q", msg.Type)
+		}
 
 		switch msg.Type {
 		case msgTypePong:
@@ -930,6 +976,14 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 				continue
 			}
 			go c.handleDockerContainerObservation(ctx, conn, payload)
+
+		case msgTypeProxmoxAPIProxy:
+			payload, err := agentexec.DecodeProxmoxAPIProxyPayload(msg.Payload)
+			if err != nil {
+				c.logger.Warn().Err(err).Msg("Dropping invalid proxmox API proxy request")
+				continue
+			}
+			go c.handleProxmoxAPIProxy(ctx, conn, payload)
 
 		case msgTypeHostStorageCleanup:
 			payload, err := agentexec.DecodeHostStorageCleanupPayload(msg.Payload)
@@ -1125,7 +1179,18 @@ func (c *CommandClient) preflightDockerUpdate(ctx context.Context, payload agent
 		return false, agentexec.ActionRefusalCapabilityUnavailable
 	}
 	var err error
-	if payload.Compose != nil {
+	if payload.Network != nil {
+		updater, ok := c.dockerUpdater.(NetworkGroupUpdater)
+		if !ok {
+			return false, agentexec.ActionRefusalCapabilityUnavailable
+		}
+		release := c.reserveDockerMutation(true)
+		if release == nil {
+			return false, agentexec.ActionRefusalTargetPreconditionFailed
+		}
+		defer release()
+		err = updater.TypedNetworkUpdatePreflight(ctx, payload)
+	} else if payload.Compose != nil {
 		updater, ok := c.dockerUpdater.(ComposeServiceUpdater)
 		if !ok {
 			return false, agentexec.ActionRefusalCapabilityUnavailable
@@ -1264,7 +1329,12 @@ func (c *CommandClient) handleDockerContainerLifecycle(ctx context.Context, conn
 	} else if c.dockerLifecycle == nil {
 		result.Error = "typed container lifecycle service is unavailable"
 	} else {
-		result = c.dockerLifecycle.Apply(operationCtx, payload)
+		if release := c.reserveDockerMutation(false); release != nil {
+			defer release()
+			result = c.dockerLifecycle.Apply(operationCtx, payload)
+		} else {
+			result.Error = "Docker maintenance is active or awaiting recovery"
+		}
 	}
 	result.Error = sanitizeDockerLifecycleError(result.Error)
 	encoded, err := json.Marshal(result)

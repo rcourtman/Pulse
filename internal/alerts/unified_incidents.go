@@ -139,13 +139,23 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	}
 
 	var clearedIDs []string
+	var historyLogs []alertHistoryWriteDiagnostic
+	var preservationLogs []alertStatePreservationDiagnostic
+	var dispatchLogs notificationPolicyDiagnostics
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
 		// Keep reconciliation atomic without making peer evaluation wait for
 		// these diagnostics to be written.
+		dispatchLogs.emit()
 		for _, id := range clearedIDs {
 			logClearedAlert(id)
+		}
+		for _, diagnostic := range preservationLogs {
+			diagnostic.emit()
+		}
+		for _, diagnostic := range historyLogs {
+			diagnostic.emit()
 		}
 	}()
 	clearIncident := func(storageKey string) {
@@ -333,20 +343,22 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 				notificationReason = "supported-primary-ended"
 			}
 			if (newlyIndependent || becameCritical) && !existing.Acknowledged &&
-				m.allowNotificationByRateLimit(storageKey, existing, notificationReason) {
-				m.dispatchAlert(existing, false)
+				m.allowNotificationByRateLimit(storageKey, existing, notificationReason, &dispatchLogs) {
+				m.dispatchAlertLocked(existing, false, &dispatchLogs)
 			}
 			continue
 		}
 
-		m.preserveAlertState(storageKey, alert)
+		if diagnostic := m.preserveAlertState(storageKey, alert); diagnostic.alertID != "" {
+			preservationLogs = append(preservationLogs, diagnostic)
+		}
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			continue
 		}
 		m.recentAlerts[canonicalTrackingKeyForAlert(alert)] = alert
-		m.historyManager.AddAlert(*alert)
-		m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, "unified-incident", alert.Message, nil)
-		m.dispatchAlert(alert, false)
+		historyLogs = append(historyLogs, m.historyManager.addAlertWithDeferredLog(*alert, false))
+		m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, "unified-incident", alert.Message, nil, &dispatchLogs)
+		m.dispatchAlertLocked(alert, false, &dispatchLogs)
 	}
 }
 

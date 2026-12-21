@@ -28,6 +28,7 @@ func awaitNotificationProducer(t *testing.T, what string, done <-chan struct{}) 
 // have scheduled work that has not yet reached notification admission.
 // Use a deferred real queue, so no provider send can hide a lost enqueue.
 func TestMonitorStopKeepsScheduledNotificationForRestart(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"alert-callback", "monitor-send"} {
 		t.Run(boundary, func(t *testing.T) {
 			received := make(chan *alerts.Alert, 4)
@@ -148,6 +149,7 @@ func TestMonitorStopKeepsScheduledNotificationForRestart(t *testing.T) {
 }
 
 func TestMonitorNotificationProducerConcurrentStop(t *testing.T) {
+	t.Parallel()
 	var p notificationProducers
 	var starts, finishes sync.WaitGroup
 	for range 64 {
@@ -170,6 +172,7 @@ func TestMonitorNotificationProducerConcurrentStop(t *testing.T) {
 // its destination receipt, occurrence and resolved payload, not merely a new
 // firing row, and do not replay the original firing on reopen.
 func TestMonitorStopKeepsScheduledRecoveryForRestart(t *testing.T) {
+	t.Parallel()
 	type receipt struct {
 		Event  string          `json:"event"`
 		Alerts []*alerts.Alert `json:"alerts"`

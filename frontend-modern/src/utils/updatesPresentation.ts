@@ -2,7 +2,7 @@ import type { UpdateAvailability, UpdateInfo, VersionInfo } from '@/api/updates'
 import type { AutoUpdateCapability, UpdateChannel } from '@/types/config';
 import { formatRelativeTime } from '@/utils/format';
 
-export interface UpdateBuildBadge {
+interface UpdateBuildBadge {
   label: string;
   className: string;
 }
@@ -56,7 +56,7 @@ export const UPDATES_PANEL_COPY = {
     'This host has an older auto-update script that only installs stable releases. Run the server installer once to refresh it before enabling automatic Preview updates.',
 } as const;
 
-export interface AutoUpdateControlState {
+interface AutoUpdateControlState {
   supported: boolean;
   disabledReason: string | null;
   description: string;
@@ -216,7 +216,7 @@ export function getUpdateAvailabilityHeading(available: boolean): string {
   return available ? 'Available' : 'Status';
 }
 
-export type UpdatePresentationState = UpdateAvailability | 'not_checked' | 'checking' | 'source';
+type UpdatePresentationState = UpdateAvailability | 'not_checked' | 'checking' | 'source';
 
 export function getUpdateAvailabilityState(
   info: UpdateInfo | null | undefined,

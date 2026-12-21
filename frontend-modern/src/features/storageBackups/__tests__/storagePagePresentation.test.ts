@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getStorageEmptyStateMessage,
   getStoragePoolCellPaddingClass,
   getStoragePoolColumnWidthStyle,
   getStoragePoolTableColumns,
@@ -88,5 +89,11 @@ describe('storagePagePresentation', () => {
         ).width,
     );
     expect(fullWidths).toEqual(['20%', '14%', '10%', '12%', '13%', '20%', '11%']);
+  });
+
+  it('distinguishes filtered and unfiltered empty storage pool states', () => {
+    expect(getStorageEmptyStateMessage()).toBe('No storage records match the current filters.');
+    expect(getStorageEmptyStateMessage(true)).toBe('No storage records match the current filters.');
+    expect(getStorageEmptyStateMessage(false)).toBe('No storage pools found.');
   });
 });

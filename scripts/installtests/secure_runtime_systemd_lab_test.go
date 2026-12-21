@@ -205,17 +205,18 @@ var secureRuntimeScenarioClaims = map[string][]string{
 }
 
 type secureRuntimeLabReport struct {
-	ReceivedAt      time.Time
-	AgentID         string
-	AgentVersion    string
-	UpdatedFrom     string
-	Hostname        string
-	RunningAsRoot   bool
-	ServiceUser     string
-	Authority       string
-	TypedHelper     bool
-	CommandsEnabled bool
-	PackageUpdates  *agentshost.PackageUpdateStatus `json:",omitempty"`
+	ReceivedAt       time.Time
+	AgentID          string
+	AgentVersion     string
+	UpdatedFrom      string
+	Hostname         string
+	RunningAsRoot    bool
+	ServiceUser      string
+	Authority        string
+	TypedHelper      bool
+	CommandsEnabled  bool
+	APTChecksEnabled *bool                           `json:",omitempty"`
+	PackageUpdates   *agentshost.PackageUpdateStatus `json:",omitempty"`
 }
 
 type secureRuntimeDockerReport struct {
@@ -755,8 +756,9 @@ func (f *secureRuntimeLabFixture) handleReport(w http.ResponseWriter, r *http.Re
 			} `json:"privilege"`
 		} `json:"agent"`
 		Host struct {
-			Hostname       string                          `json:"hostname"`
-			PackageUpdates *agentshost.PackageUpdateStatus `json:"packageUpdates"`
+			Hostname         string                          `json:"hostname"`
+			APTChecksEnabled *bool                           `json:"aptChecksEnabled"`
+			PackageUpdates   *agentshost.PackageUpdateStatus `json:"packageUpdates"`
 		} `json:"host"`
 	}
 	if err := json.NewDecoder(body).Decode(&payload); err != nil {
@@ -764,13 +766,14 @@ func (f *secureRuntimeLabFixture) handleReport(w http.ResponseWriter, r *http.Re
 		return
 	}
 	report := secureRuntimeLabReport{
-		ReceivedAt:      time.Now().UTC(),
-		AgentID:         strings.TrimSpace(payload.Agent.ID),
-		AgentVersion:    strings.TrimSpace(payload.Agent.Version),
-		UpdatedFrom:     strings.TrimSpace(payload.Agent.UpdatedFrom),
-		Hostname:        strings.TrimSpace(payload.Agent.Hostname),
-		CommandsEnabled: payload.Agent.CommandsEnabled,
-		PackageUpdates:  payload.Host.PackageUpdates,
+		ReceivedAt:       time.Now().UTC(),
+		AgentID:          strings.TrimSpace(payload.Agent.ID),
+		AgentVersion:     strings.TrimSpace(payload.Agent.Version),
+		UpdatedFrom:      strings.TrimSpace(payload.Agent.UpdatedFrom),
+		Hostname:         strings.TrimSpace(payload.Agent.Hostname),
+		CommandsEnabled:  payload.Agent.CommandsEnabled,
+		APTChecksEnabled: payload.Host.APTChecksEnabled,
+		PackageUpdates:   payload.Host.PackageUpdates,
 	}
 	if report.Hostname == "" {
 		report.Hostname = strings.TrimSpace(payload.Host.Hostname)
@@ -1086,6 +1089,7 @@ func secureRuntimeFinalizeTranscript(receipt *secureRuntimeLabReceipt) []secureR
 }
 
 func TestSecureRuntimeReceiptCredentialDetection(t *testing.T) {
+	t.Parallel()
 	safe, err := json.Marshal(map[string]any{
 		"source_hashes": map[string]string{
 			"internal/api/agenttokens/install.go":      strings.Repeat("a", 64),
@@ -1110,6 +1114,7 @@ func TestSecureRuntimeReceiptCredentialDetection(t *testing.T) {
 }
 
 func TestSecureRuntimeTranscriptPreservesEmptyCommandOutput(t *testing.T) {
+	t.Parallel()
 	event := secureRuntimeTranscriptEvent{
 		Sequence: 1, EventID: "event-0001", ObservedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		Kind: "command_output", Operation: "systemctl", OutputSHA256: secureRuntimeHash(nil),
@@ -1129,6 +1134,7 @@ func TestSecureRuntimeTranscriptPreservesEmptyCommandOutput(t *testing.T) {
 }
 
 func TestSecureRuntimeReceiptCompletionEnclosesFinalTranscriptEvent(t *testing.T) {
+	t.Parallel()
 	secureRuntimeResetTranscript(true)
 	t.Cleanup(func() { secureRuntimeResetTranscript(false) })
 	event := secureRuntimeRecordTranscriptEvent(secureRuntimeTranscriptEvent{
@@ -1153,6 +1159,7 @@ func TestSecureRuntimeReceiptCompletionEnclosesFinalTranscriptEvent(t *testing.T
 }
 
 func TestSecureRuntimeSourceManifestCoversTransitiveProviders(t *testing.T) {
+	t.Parallel()
 	_, hashes := secureRuntimeLoadSourceBoundary(t, runtime.GOARCH, 7)
 	for _, required := range []string{
 		"internal/agenthelper/providers.go",
@@ -1200,6 +1207,7 @@ func TestSecureRuntimeSourceManifestCoversTransitiveProviders(t *testing.T) {
 }
 
 func TestSecureRuntimeFixturePromotesPendingRunner(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 	server := httptest.NewServer(fixture)
@@ -1248,6 +1256,7 @@ func TestSecureRuntimeFixturePromotesPendingRunner(t *testing.T) {
 }
 
 func TestSecureRuntimeFixtureAdmitsCollectorAndRunnerCredentialsSeparately(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 
@@ -1268,6 +1277,7 @@ func TestSecureRuntimeFixtureAdmitsCollectorAndRunnerCredentialsSeparately(t *te
 }
 
 func TestSecureRuntimeFixtureAcceptsBearerOnlyCollectorLifecycleLookup(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 	fixture.mu.Lock()
@@ -1292,6 +1302,7 @@ func TestSecureRuntimeFixtureAcceptsBearerOnlyCollectorLifecycleLookup(t *testin
 }
 
 func TestSecureRuntimeFixtureDurablyRemovesExactCollectorAndRejectsRevokedBearer(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 	predecessorAdmission, admitted := fixture.admitCommandSession(secureRuntimeLabToken, secureRuntimeLabAgentID, secureRuntimeLabHostname)
@@ -1361,6 +1372,7 @@ func TestSecureRuntimeFixtureDurablyRemovesExactCollectorAndRejectsRevokedBearer
 }
 
 func TestSecureRuntimeFixtureSelfRevokeUsesBodylessNoContentResponse(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 	body := fmt.Sprintf(`{"agentId":%q,"hostname":%q}`, secureRuntimeLabAgentID, secureRuntimeLabHostname)
@@ -1378,6 +1390,7 @@ func TestSecureRuntimeFixtureSelfRevokeUsesBodylessNoContentResponse(t *testing.
 }
 
 func TestSecureRuntimeFixtureCapturesBoundedGzipDockerReport(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	defer fixture.actionServer.Shutdown()
 	complete := true
@@ -1413,6 +1426,7 @@ func TestSecureRuntimeFixtureCapturesBoundedGzipDockerReport(t *testing.T) {
 }
 
 func TestSecureRuntimeDockerInventoryDigestIsOrderIndependent(t *testing.T) {
+	t.Parallel()
 	created := time.Unix(1_700_000_000, 0).UTC()
 	first := agentsdocker.Report{Containers: []agentsdocker.Container{
 		{ID: "b", Name: "second", Image: "fixture:v7", State: "running", Status: "volatile", CreatedAt: created},
@@ -1430,10 +1444,12 @@ func TestSecureRuntimeDockerInventoryDigestIsOrderIndependent(t *testing.T) {
 }
 
 func TestSecureRuntimeSystemdLab(t *testing.T) {
+	t.Parallel()
 	runSecureRuntimeSystemdLab(t, 6)
 }
 
 func TestSecureRuntimeSystemdDockerV7Lab(t *testing.T) {
+	t.Parallel()
 	runSecureRuntimeSystemdLab(t, 7)
 }
 

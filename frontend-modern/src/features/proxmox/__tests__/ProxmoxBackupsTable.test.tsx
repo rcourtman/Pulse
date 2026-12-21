@@ -45,6 +45,14 @@ vi.mock('@/utils/apiClient', () => ({
   apiFetchJSON: apiFetchJSONMock,
 }));
 
+vi.mock('@/api/resourceOperatorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/resourceOperatorState')>();
+  return {
+    ...actual,
+    getResourceOperatorState: vi.fn().mockResolvedValue(null),
+  };
+});
+
 const jsonResponse = (payload: unknown) =>
   new Response(JSON.stringify(payload), {
     status: 200,
@@ -240,7 +248,7 @@ describe('ProxmoxBackupsTable', () => {
 
   it.each([
     { used: 9_500, usagePercent: 0, expected: '95.0%', tone: 'text-red-600' },
-    { used: 8_000, usagePercent: 20, expected: '80.0%', tone: 'text-amber-600' },
+    { used: 8_000, usagePercent: 20, expected: '80.0%', tone: 'text-amber-700' },
     { used: 0, usagePercent: 95, expected: '0.0%', tone: 'text-base-content' },
     { used: 10_000, usagePercent: undefined, expected: '100.0%', tone: 'text-red-600' },
   ])(
@@ -2444,7 +2452,7 @@ describe('backup-date-evidence connected inventory', () => {
       mount();
       await waitFor(() => expect(lastBackupCell()).toHaveTextContent('Unknown'));
       expect(lastBackupCell().textContent).not.toContain('None');
-      expect(within(lastBackupCell()).getByText('Unknown')).toHaveClass('text-amber-600');
+      expect(within(lastBackupCell()).getByText('Unknown')).toHaveClass('text-amber-700');
       expect(within(coverageRow()).getByText('Protected')).toBeInTheDocument();
       await fireEvent.click(within(coverageRow()).getByRole('button'));
       expect(document.querySelector('[data-inline-detail-for]')).toHaveTextContent('Unknown');
@@ -3991,6 +3999,13 @@ describe('PBS inventory state column', () => {
       const archive = screen.getByRole('button', {
         name: 'Expand details for pbs-main · datastore archive',
       });
+      const readerHeader = within(
+        serverTable().querySelector<HTMLElement>('[data-backup-server-group="pbs-main"]')!,
+      );
+      const peerHeader = within(
+        serverTable().querySelector<HTMLElement>('[data-backup-server-group="peer-pbs"]')!,
+      );
+      const headerWarning = 'Backup history incomplete';
       const expectGap = (toggle: HTMLElement, count: number) => {
         const row = toggle.closest('tr')!;
         expect(within(row).getByText(`${count} listed`)).toBeVisible();
@@ -4001,6 +4016,8 @@ describe('PBS inventory state column', () => {
       expect(within(other.closest('tr')!).getByText('0 listed')).toBeVisible();
       expect(within(other.closest('tr')!).queryByText('History gap')).toBeNull();
       expect(within(main.closest('tr')!).getByText('40.0%')).toBeVisible();
+      expect(readerHeader.getByText(headerWarning)).toBeVisible();
+      expect(peerHeader.queryByText(headerWarning)).toBeNull();
 
       fireEvent.click(archive);
       const detail = screen.getByRole('region', { name: 'Selected PBS datastore' });
@@ -4011,6 +4028,7 @@ describe('PBS inventory state column', () => {
       setHistory('unavailable');
       await vi.advanceTimersByTimeAsync(30_000);
       expectGap(main, 1);
+      expect(readerHeader.getByText(headerWarning)).toBeVisible();
       expect(detail).toHaveTextContent(`0 listed · ${gap}`);
 
       setHistory('complete');
@@ -4019,6 +4037,7 @@ describe('PBS inventory state column', () => {
       expect(detail).toHaveTextContent('0 listed');
       expect(detail).not.toHaveTextContent(gap);
       expect(within(main.closest('tr')!).queryByText('History gap')).toBeNull();
+      expect(readerHeader.queryByText(headerWarning)).toBeNull();
       expect(sourceCalls('pbs')).toHaveLength(3);
     } finally {
       vi.useRealTimers();
@@ -4118,4 +4137,103 @@ describe('Coverage provider-outcome-meaning through parsed API reads', () => {
       }
     },
   );
+});
+
+describe('ProxmoxBackupsTable empty-state filter recovery', () => {
+  it('offers Reset filters in Coverage and Show all days / Reset filters in By date zero-match states', async () => {
+    mockBackupAPIs();
+    window.history.replaceState({}, '', '/proxmox/backups/coverage');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+    const search = screen.getByPlaceholderText(/search backups by workload/i);
+    fireEvent.input(search, { target: { value: 'no-such-guest' } });
+    expect(
+      await screen.findByText('No workload coverage rows match current filters'),
+    ).toBeVisible();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+
+    cleanup();
+    mockBackupAPIs();
+    window.history.replaceState({}, '', '/proxmox/backups/date?day=2026-01-01');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('No restore points from Jan 1, 2026')).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Show all days' }));
+    expect((await screen.findAllByText('pbs-docker')).length).toBeGreaterThan(0);
+
+    const dateSearch = screen.getByPlaceholderText(/search backups by workload/i);
+    fireEvent.input(dateSearch, { target: { value: 'no-such-artifact' } });
+    expect(await screen.findByText('No recoverable artifacts match current filters')).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect((await screen.findAllByText('pbs-docker')).length).toBeGreaterThan(0);
+  });
+
+  it('surfaces disabled backup collection across the banner, coverage strip, and backup servers table', async () => {
+    window.history.replaceState({}, '', '/proxmox/backups');
+    const pveWithDisabled = {
+      ...pvePayload,
+      meta: {
+        ...pvePayload.meta,
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: 'pve-a', reason: 'backups_disabled' as const }],
+        },
+      },
+    };
+    const pbsWithDisabled = {
+      ...pbsPayload,
+      meta: {
+        ...pbsPayload.meta,
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: 'pbs-main', reason: 'backups_disabled' as const }],
+        },
+      },
+    };
+    mockBackupAPIs('protected', pbsWithDisabled);
+    apiFetchMock.mockImplementation((url: string) => {
+      if (url === '/api/backups/pbs') return Promise.resolve(jsonResponse(pbsWithDisabled));
+      if (url === '/api/backups/pve') return Promise.resolve(jsonResponse(pveWithDisabled));
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
+    expect(banner).toHaveTextContent('Backup collection is turned off for 2 Proxmox connections.');
+    expect(document.querySelector('[data-backup-verdict]')).toHaveAttribute(
+      'data-backup-verdict',
+      'attention',
+    );
+    expect(document.querySelector('[data-backup-verdict-collection-off]')).toHaveTextContent(
+      'Collection off',
+    );
+    expect(document.querySelector('[data-backup-server-group="pbs-main"]')).toHaveTextContent(
+      'Backup snapshots off',
+    );
+    expect(
+      document.querySelector('[data-backup-server-backups-off="backups_disabled"]'),
+    ).toHaveTextContent('Snapshots off');
+  });
 });

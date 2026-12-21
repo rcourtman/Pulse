@@ -7,11 +7,12 @@ import (
 )
 
 func TestHostAgentDeduplicatesNodeAlerts(t *testing.T) {
+	t.Parallel()
 	agent := hostAgentNodeLink{agentID: "host-pi", nodeID: "node/pi", cpu: true, memory: true, disk: true}
 
 	// Test 1: Without a linked host agent, node metrics ARE checked
 	t.Run("node_metrics_checked_without_agent", func(t *testing.T) {
-		m := NewManager()
+		m := newTestManager(t)
 		m.config.Enabled = true
 		m.config.NodeDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 75}
 
@@ -42,7 +43,7 @@ func TestHostAgentDeduplicatesNodeAlerts(t *testing.T) {
 
 	// Test 2: With a host agent linked to the node, node metrics are NOT checked
 	t.Run("node_metrics_skipped_with_agent", func(t *testing.T) {
-		m := NewManager()
+		m := newTestManager(t)
 		m.config.Enabled = true
 		m.config.NodeDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 75}
 
@@ -75,7 +76,7 @@ func TestHostAgentDeduplicatesNodeAlerts(t *testing.T) {
 
 	// Test 3: After unregistering host agent, node metrics ARE checked again
 	t.Run("node_metrics_resume_after_agent_unregistered", func(t *testing.T) {
-		m := NewManager()
+		m := newTestManager(t)
 		m.config.Enabled = true
 		m.config.NodeDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 75}
 
@@ -111,7 +112,8 @@ func TestHostAgentDeduplicatesNodeAlerts(t *testing.T) {
 // Deduplication follows the agent's node link, never a hostname match: two
 // instances can both have a node named "pve", and an agent can report an FQDN.
 func TestHostAgentDeduplicationFollowsNodeLink(t *testing.T) {
-	m := NewManager()
+	t.Parallel()
+	m := newTestManager(t)
 	m.config.Enabled = true
 
 	m.CheckHost(models.Host{ID: "host-a", Hostname: "pve.example.com", LinkedNodeID: "site-a-pve", CPUUsage: 10})
@@ -135,7 +137,8 @@ func TestHostAgentDeduplicationFollowsNodeLink(t *testing.T) {
 }
 
 func TestCheckHostRegistersNodeLink(t *testing.T) {
-	m := NewManager()
+	t.Parallel()
+	m := newTestManager(t)
 	m.config.Enabled = true
 
 	host := models.Host{
@@ -159,7 +162,8 @@ func TestCheckHostRegistersNodeLink(t *testing.T) {
 }
 
 func TestHandleHostOfflineUnregistersNodeLink(t *testing.T) {
-	m := NewManager()
+	t.Parallel()
+	m := newTestManager(t)
 	m.config.Enabled = true
 
 	host := models.Host{

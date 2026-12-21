@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "f80e836c55ef0c139eb3f8a312f609d0338e8500",
+  "verified_at": "2026-12-13T17:51:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "df3cd902adddaa54eefbdc7d50efd33fa27271268699dd589eb65c26ab28fd6c",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "c73a190dfccab60f31e387107b275b78a1dd1ef2fb9bd7e621f83625fa6094ee",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx": "3249499d42221a93f6d490a7eeeddace6716bc834332431fe68c9c1222e7bb60",
+    "frontend-modern/src/hooks/useWorkloads.ts": "232e4fc0236f55ab3274a6a79d9d03c4d5e5f16f5814a698086b3bf2b19dcb67",
+    "frontend-modern/src/utils/status.ts": "94af8c6d72e9938eda44e51f3d68a2cf7006b0987eaf166e079d55924c758398"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base f80e836c55 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 14 captured screenshots (7 before/after pairs) visually inspected",
+    "Grouped Proxmox VE Guests table with mixed healthy (pve-prod-1 + app-web-01), unauthorized collection-error (pve-edge-2 + billing-api 25m), error collection-error with retained host state (pve-err-3 + auth-worker unaged + hybrid-err-vm with 2h stale pulse-agent), confirmed offline (pve-off-4 + down-vm), and quiet stale (pve-remote-5 + archive-db 42m): after replaces pve-edge-2 false-green Online dot with amber Unauthorized dot, adds amber Collection error badges to pve-edge-2 and pve-err-3 headers, keeps auth-worker and hybrid-err-vm readable instead of dimming as Node offline while keeping down-vm dimmed as Node offline, prevents hybrid-err-vm from borrowing the unrelated 2h pulse-agent staleness age, and preserves pve-remote-5 Stale data / archive-db Stale · 42m and pve-prod-1 healthy",
+    "Expanded billing-api guest drawer at 1440x900 light and 390x844 light: after replaces Readings are stale heading with Collection error and prefixes deferred CPU and Disk History notices with Collection error. Last value received 25m ago.",
+    "Proxmox Guests search at 1440x900 light: searching stale data matches all 3 collection-error rows (billing-api, auth-worker, hybrid-err-vm) alongside quiet-stale archive-db (4 guests vs 1 before), while searching collection error matches only the 3 collection-error rows"
+  ],
+  "interactions": [
+    "Loaded /proxmox/overview at 1440x900 and 390x844 in light and dark themes and scrolled #proxmox-guests-section into view to compare before and after NodeGroupHeader badges, status dots, guest readability, and stale cues",
+    "Clicked billing-api row at 1440x900 light and 390x844 light to expand GuestDrawer and verify Collection error notice heading and deferred History wording",
+    "Typed collection error and stale data into the Guests search input at 1440x900 light to verify both terms match collection-error workloads while excluding healthy and confirmed-offline rows"
+  ]
+}

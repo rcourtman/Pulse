@@ -40,6 +40,7 @@ func decisionForApprovalTest(plan unified.ActionPlan, actor unified.ActionActor,
 }
 
 func TestDecideRejectsMFAPolicyWithAPIMethodOnly(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalMultiFactor)
 	plan := planForApprovalTest(t, service, nil)
 	decision := decisionForApprovalTest(plan, testActionActor("admin", "default"), unified.OutcomeApproved, "approve", unified.MethodAPIToken, "", time.Now().UTC())
@@ -51,6 +52,7 @@ func TestDecideRejectsMFAPolicyWithAPIMethodOnly(t *testing.T) {
 }
 
 func TestDecideRejectsUnsignedOrTamperedStepUpEvidence(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalMultiFactor)
 	plan := planForApprovalTest(t, service, nil)
 	actor := testActionActor("admin", "default")
@@ -66,6 +68,7 @@ func TestDecideRejectsUnsignedOrTamperedStepUpEvidence(t *testing.T) {
 }
 
 func TestDecideRejectsEvidenceForDifferentActorOrgActionPlanOrOutcome(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalAdmin)
 	plan := planForApprovalTest(t, service, nil)
 	baseActor := testActionActor("admin", "default")
@@ -89,6 +92,7 @@ func TestDecideRejectsEvidenceForDifferentActorOrgActionPlanOrOutcome(t *testing
 }
 
 func TestDecideRejectsExpiredOrReplayedChallenge(t *testing.T) {
+	t.Parallel()
 	service, store := actorApprovalService(t, unified.ApprovalMultiFactor)
 	plan := planForApprovalTest(t, service, nil)
 	actor := testActionActor("admin", "default")
@@ -126,6 +130,7 @@ func TestDecideRejectsExpiredOrReplayedChallenge(t *testing.T) {
 }
 
 func TestDecideRejectsRequesterWhenSeparationOfDutiesEnabled(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalAdmin)
 	requirement := unified.ApprovalRequirementForFloor(unified.ApprovalAdmin)
 	requirement.DisallowRequester = true
@@ -137,6 +142,7 @@ func TestDecideRejectsRequesterWhenSeparationOfDutiesEnabled(t *testing.T) {
 }
 
 func TestRejectedDecisionPersistsDecisionAndRejectedTransitionAtomically(t *testing.T) {
+	t.Parallel()
 	service, store := actorApprovalService(t, unified.ApprovalAdmin)
 	plan := planForApprovalTest(t, service, nil)
 	decision := decisionForApprovalTest(plan, testActionActor("admin", "default"), unified.OutcomeRejected, "reject", unified.MethodSession, "", time.Now().UTC())
@@ -166,6 +172,7 @@ func TestRejectedDecisionPersistsDecisionAndRejectedTransitionAtomically(t *test
 }
 
 func TestDecideKeepsPendingUntilDistinctActorQuorumReached(t *testing.T) {
+	t.Parallel()
 	service, store := actorApprovalService(t, unified.ApprovalAdmin)
 	requirement := unified.ApprovalRequirementForFloor(unified.ApprovalAdmin)
 	requirement.Quorum = 2
@@ -300,11 +307,13 @@ func runConcurrentDistinctApprovalCAS(t *testing.T, firstStore, secondStore unif
 }
 
 func TestConcurrentDistinctApprovalsRetainQuorumMemoryStore(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	runConcurrentDistinctApprovalCAS(t, store, store)
 }
 
 func TestConcurrentDistinctApprovalsRetainQuorumAcrossSQLiteHandles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -595,12 +604,14 @@ func assertDecisionEventIdentityAndTransitionUniqueness(t *testing.T, store unif
 }
 
 func TestDecisionEventIdentityAndTransitionUniquenessMemoryStore(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	assertDecisionEventIdentityAndTransitionUniqueness(t, store)
 	_ = assertStoreLedgerRejectsMalformedAuthority(t, store)
 }
 
 func TestDecisionEventIdentityAndTransitionUniquenessSQLiteStore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -623,6 +634,7 @@ func TestDecisionEventIdentityAndTransitionUniquenessSQLiteStore(t *testing.T) {
 }
 
 func TestSQLiteReopenPreservesDecisionEventRevisionOrdering(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -656,6 +668,7 @@ func TestSQLiteReopenPreservesDecisionEventRevisionOrdering(t *testing.T) {
 }
 
 func TestDecideRejectsDuplicateActorTowardQuorum(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalAdmin)
 	requirement := unified.ApprovalRequirementForFloor(unified.ApprovalAdmin)
 	requirement.Quorum = 2
@@ -673,6 +686,7 @@ func TestDecideRejectsDuplicateActorTowardQuorum(t *testing.T) {
 }
 
 func TestExecuteRejectsLegacyUnboundApproval(t *testing.T) {
+	t.Parallel()
 	service, store := actorApprovalService(t, unified.ApprovalAdmin)
 	now := time.Now().UTC()
 	record := unified.ActionAuditRecord{
@@ -690,6 +704,7 @@ func TestExecuteRejectsLegacyUnboundApproval(t *testing.T) {
 }
 
 func TestExecuteRejectsDryRunOnlyRegardlessOfTenantOverride(t *testing.T) {
+	t.Parallel()
 	service, _ := actorApprovalService(t, unified.ApprovalDryRun)
 	requirement := unified.ApprovalRequirementForFloor(unified.ApprovalAdmin)
 	if _, err := service.PlanWithOptions(context.Background(), "default", restartRequest(), PlanOptions{Actor: testActionActor("requester", "default"), ApprovalRequirement: &requirement}); err == nil {

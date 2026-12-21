@@ -13,6 +13,8 @@ type flushRecorder struct {
 func (f *flushRecorder) Flush() {}
 
 func TestManagerSSEHelpers(t *testing.T) {
+	t.Parallel()
+
 	m := &Manager{
 		sseBroadcast: NewSSEBroadcaster(),
 	}

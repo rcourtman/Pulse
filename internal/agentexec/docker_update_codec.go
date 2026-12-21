@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -12,6 +13,7 @@ import (
 const (
 	DockerContainerUpdateOperationVersion = 1
 	DockerComposeUpdateOperationVersion   = 2
+	DockerNetworkUpdateOperationVersion   = 3
 	DockerContainerUpdateReceiptKind      = "pulse.docker_container_update_result"
 	DockerContainerUpdateReceiptVersion   = 1
 
@@ -51,17 +53,27 @@ func BindDockerContainerUpdatePayload(payload *DockerContainerUpdatePayload) err
 	if payload == nil {
 		return fmt.Errorf("docker container update payload is required")
 	}
-	payload.Operation = DockerContainerOperationUpdate
-	payload.OperationVersion = DockerContainerUpdateOperationVersion
-	if payload.Compose != nil {
-		payload.OperationVersion = DockerComposeUpdateOperationVersion
+	version := DockerContainerUpdateOperationVersion
+	if payload.Network != nil {
+		if !validDockerNetworkRequest(payload) {
+			return fmt.Errorf("invalid network update")
+		}
+		version = DockerNetworkUpdateOperationVersion
+	} else if payload.Compose != nil {
+		version = DockerComposeUpdateOperationVersion
 	}
+	payload.Operation = DockerContainerOperationUpdate
+	payload.OperationVersion = version
 	digest, err := dockerContainerUpdateRequestDigest(*payload)
 	if err != nil {
 		return err
 	}
 	payload.RequestDigest = digest
 	return nil
+}
+
+func validDockerNetworkRequest(payload *DockerContainerUpdatePayload) bool {
+	return payload.Runtime == "docker" && payload.Compose == nil && payload.Network.Valid(payload.ContainerID) && payload.ExpectedImageDigest == payload.Network.Group.Members[0].ImageID
 }
 
 func dockerContainerUpdateRequestDigest(payload DockerContainerUpdatePayload) (string, error) {
@@ -73,10 +85,11 @@ func dockerContainerUpdateRequestDigest(payload DockerContainerUpdatePayload) (s
 		ContainerID         string                           `json:"container_id"`
 		ExpectedImageDigest string                           `json:"expected_image_digest"`
 		Compose             *agentsdocker.ComposeImageChange `json:"compose,omitempty"`
+		Network             *agentsdocker.NetworkChange      `json:"network,omitempty"`
 	}{
 		strings.TrimSpace(payload.ActionID), strings.TrimSpace(payload.Operation), payload.OperationVersion,
 		strings.ToLower(strings.TrimSpace(payload.Runtime)), strings.ToLower(strings.TrimSpace(payload.ContainerID)),
-		strings.ToLower(strings.TrimSpace(payload.ExpectedImageDigest)), payload.Compose,
+		strings.ToLower(strings.TrimSpace(payload.ExpectedImageDigest)), payload.Compose, payload.Network,
 	})
 }
 
@@ -96,7 +109,11 @@ func ValidateDockerContainerUpdatePayload(payload *DockerContainerUpdatePayload)
 	if payload.Operation != DockerContainerOperationUpdate {
 		return fmt.Errorf("unsupported docker container update operation %q", payload.Operation)
 	}
-	if !(payload.OperationVersion == DockerContainerUpdateOperationVersion && payload.Compose == nil || payload.OperationVersion == DockerComposeUpdateOperationVersion && payload.Compose.Valid() && payload.Runtime == "docker") {
+	if payload.Network != nil {
+		if payload.OperationVersion != DockerNetworkUpdateOperationVersion || !validDockerNetworkRequest(payload) {
+			return fmt.Errorf("invalid network update")
+		}
+	} else if !(payload.OperationVersion == DockerContainerUpdateOperationVersion && payload.Compose == nil || payload.OperationVersion == DockerComposeUpdateOperationVersion && payload.Compose.Valid() && payload.Runtime == "docker") {
 		return fmt.Errorf("unsupported docker container update operation version %d", payload.OperationVersion)
 	}
 	if payload.Runtime != "docker" && payload.Runtime != "podman" {
@@ -147,7 +164,7 @@ func ValidateDockerContainerUpdateResultPayload(result *DockerContainerUpdateRes
 	if result.Operation != DockerContainerOperationUpdate {
 		return fmt.Errorf("unsupported docker update result operation %q", result.Operation)
 	}
-	if (result.OperationVersion != DockerContainerUpdateOperationVersion && result.OperationVersion != DockerComposeUpdateOperationVersion) || !dockerContainerIDPattern.MatchString(result.ContainerID) || !hostUpdateInventoryHashPattern.MatchString(result.RequestDigest) {
+	if (result.OperationVersion != DockerContainerUpdateOperationVersion && result.OperationVersion != DockerComposeUpdateOperationVersion && !(featurerelease.DockerNetworkUpdate() && result.OperationVersion == DockerNetworkUpdateOperationVersion)) || !dockerContainerIDPattern.MatchString(result.ContainerID) || !hostUpdateInventoryHashPattern.MatchString(result.RequestDigest) {
 		return fmt.Errorf("invalid docker update result binding")
 	}
 	if result.ExecutionPhase != DockerContainerPhasePreflight && result.ExecutionPhase != DockerContainerPhaseMutate && result.ExecutionPhase != DockerContainerPhaseVerify && result.ExecutionPhase != DockerContainerPhaseComplete {
@@ -180,7 +197,7 @@ func ValidateDockerContainerUpdateResultPayload(result *DockerContainerUpdateRes
 	if result.ReadbackRan && result.After.ObservedAt.IsZero() {
 		return fmt.Errorf("docker update readback requires an observation")
 	}
-	if result.OperationVersion == DockerContainerUpdateOperationVersion && (result.SourceStage != "" || result.ProposalCommit != "" || result.ProposalBranch != "") {
+	if result.OperationVersion != DockerComposeUpdateOperationVersion && (result.SourceStage != "" || result.ProposalCommit != "" || result.ProposalBranch != "") {
 		return fmt.Errorf("unexpected source result for container operation")
 	}
 	if result.OperationVersion == DockerComposeUpdateOperationVersion {
@@ -194,6 +211,20 @@ func ValidateDockerContainerUpdateResultPayload(result *DockerContainerUpdateRes
 				return fmt.Errorf("invalid Git proposal result")
 			}
 		}
+	}
+	if result.OperationVersion == DockerNetworkUpdateOperationVersion {
+		if result.MutationCompleted && result.RollbackAttempted || result.MutationCompleted != (result.ExecutionPhase == DockerContainerPhaseComplete) {
+			return fmt.Errorf("inconsistent group outcome")
+		}
+		if result.MutationCompleted || result.RolledBack {
+			if err := validateNetworkReadback(result); err != nil {
+				return err
+			}
+		} else if len(result.NetworkResults) != 0 || result.Network != nil {
+			return fmt.Errorf("unexpected network readback")
+		}
+	} else if len(result.NetworkResults) != 0 || result.Network != nil {
+		return fmt.Errorf("unexpected network readback")
 	}
 	if result.ExecutionPhase == DockerContainerPhaseComplete {
 		if result.Error != "" || !result.MutationCompleted || (result.NewContainerID == "" && result.SourceStage != "git_proposed") {
@@ -234,6 +265,40 @@ func ValidateDockerContainerUpdateResultForRequest(req DockerContainerUpdatePayl
 	}
 	if result.After.ContainerID != "" && result.NewContainerID != "" && !strings.EqualFold(result.After.ContainerID, result.NewContainerID) {
 		return fmt.Errorf("docker update after-state container mismatch")
+	}
+	return nil
+}
+
+// Check receipt-only recovery too, where the original request may no
+// longer be available. The provider alone cannot prove a group outcome.
+func validateNetworkReadback(r *DockerContainerUpdateResultPayload) error {
+	// Rebind the saved review to the original action even after the old
+	// resources have disappeared from inventory.
+	request := DockerContainerUpdatePayload{ActionID: r.ActionID, RequestID: r.RequestID,
+		ContainerID: r.ContainerID, Operation: r.Operation, OperationVersion: r.OperationVersion,
+		Runtime: "docker", ExpectedImageDigest: r.OldImageDigest, Network: r.Network, RequestDigest: r.RequestDigest}
+	if r.Network == nil || ValidateDockerContainerUpdatePayload(&request) != nil || len(r.NetworkResults) != len(r.Network.Group.Members) {
+		return fmt.Errorf("invalid network readback size")
+	}
+	root := r.NetworkResults[0]
+	if !root.Running || root.Health != "healthy" || root.ProviderID != "" || root.OriginalID != r.ContainerID ||
+		r.MutationCompleted && (root.ContainerID != r.NewContainerID || root.ImageID != r.NewImageDigest) ||
+		r.RolledBack && root.ImageID != r.OldImageDigest {
+		return fmt.Errorf("invalid VPN provider readback")
+	}
+	ids := map[string]bool{}
+	for i, m := range r.NetworkResults {
+		member := r.Network.Group.Members[i]
+		if m.OriginalID != member.ID || m.Running != member.Running || (m.ImageID != member.ImageID) != (r.MutationCompleted && r.Network.Upgrades(member)) {
+			return fmt.Errorf("network result disagrees with review")
+		}
+		if len(m.ContainerID) != 64 || !dockerContainerIDPattern.MatchString(m.ContainerID) ||
+			!hostUpdateInventoryHashPattern.MatchString(m.ImageID) || ids[m.ContainerID] ||
+			(m.ContainerID == m.OriginalID) != r.RolledBack || i > 0 && m.ProviderID != root.ContainerID ||
+			m.Health != "" && (!m.Running || m.Health != "healthy") {
+			return fmt.Errorf("invalid VPN group observation")
+		}
+		ids[m.ContainerID] = true
 	}
 	return nil
 }

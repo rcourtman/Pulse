@@ -3,6 +3,7 @@ package monitoring
 import "testing"
 
 func TestReadOnlyFilesystemReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		fsType     string
@@ -129,6 +130,7 @@ func TestReadOnlyFilesystemReason(t *testing.T) {
 }
 
 func TestShouldIgnoreReadOnlyFilesystem(t *testing.T) {
+	t.Parallel()
 	if !shouldIgnoreReadOnlyFilesystem("erofs", 100, 10) {
 		t.Fatalf("expected erofs to be ignored")
 	}

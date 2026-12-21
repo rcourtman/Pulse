@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
 import { notificationStore } from '@/stores/notifications';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
@@ -11,6 +11,8 @@ vi.mock('@/api/notifications', () => ({
   NotificationsAPI: {
     getHealth: vi.fn(),
     getDeliveryLog: vi.fn(),
+    getEmailProviders: vi.fn(),
+    listRehearsals: vi.fn().mockResolvedValue([]),
     retryTerminalFailures: vi.fn(),
     dismissTerminalFailures: vi.fn(),
   },
@@ -24,6 +26,7 @@ vi.mock('@/stores/license', () => ({ hasFeature: () => false }));
 vi.mock('@/stores/licenseCommercial', () => ({ getUpgradeActionDestination: () => null }));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => true,
+  presentationPolicyIsReadOnly: () => false,
 }));
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({ config: () => null }),
@@ -104,6 +107,10 @@ function degradedHealth(): NotificationHealth {
 }
 
 describe('DestinationsTab recovery while editing SMTP', () => {
+  beforeAll(async () => {
+    await import('../tabs/DestinationsTabContent');
+  });
+
   it('withdraws saved destination details and all editors during a failed read, then recovers explicitly', async () => {
     const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
     const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
@@ -161,6 +168,8 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     expect(screen.queryByRole('textbox', { name: 'SMTP server' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Test/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Saved receiver name')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delivery-log-destination-state')).toBeNull();
+    expect(screen.queryByTestId('delivery-log-jump-destination')).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -179,6 +188,8 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     setActiveLocale(DEFAULT_LOCALE);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(degradedHealth());
+    vi.mocked(NotificationsAPI.getEmailProviders).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([]);
     vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({
       entries: [
         {
@@ -290,15 +301,21 @@ describe('DestinationsTab recovery while editing SMTP', () => {
   it.each(
     (
       [
-        ['retryTerminalFailures', 'Retry retained deliveries', 'retry'],
-        ['dismissTerminalFailures', 'Dismiss retained failures', 'dismiss'],
+        ['retryTerminalFailures', 'Retry retained deliveries', 'Confirm retry', 'retry'],
+        ['dismissTerminalFailures', 'Dismiss retained failures', 'Confirm dismiss', 'dismiss'],
       ] as const
-    ).flatMap(([action, label, verb]) =>
-      (['available', 'unavailable'] as const).map((refresh) => ({ action, label, verb, refresh })),
+    ).flatMap(([action, label, confirmLabel, verb]) =>
+      (['available', 'unavailable'] as const).map((refresh) => ({
+        action,
+        label,
+        confirmLabel,
+        verb,
+        refresh,
+      })),
     ),
   )(
     'preserves unfinished edits through $action with $refresh refresh',
-    async ({ action, label, verb, refresh }) => {
+    async ({ action, label, confirmLabel, verb, refresh }) => {
       const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
       const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
       const dirty = vi.fn();
@@ -335,6 +352,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
         }),
       );
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
       editor.focus();
       expect(screen.getByRole('button', { name: label })).toBeDisabled();
       reject(new Error('fixture rejection'));
@@ -346,16 +364,16 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       expect(screen.getByText('SMTP fixture rejected')).toBeInTheDocument();
       expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(1);
 
-      // Cancelling after a failure must not erase that evidence or start work.
-      vi.mocked(window.confirm).mockReturnValueOnce(false);
+      // Cancelling inline after a failure must not erase that evidence or start work.
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(window.confirm).not.toHaveBeenCalled();
       expect(NotificationsAPI[action]).toHaveBeenCalledTimes(1);
       expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
       expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
       expect(screen.getByRole('status')).toBe(status);
       expect(status).toHaveTextContent('Unable to ' + verb);
-      expect(editor).toHaveFocus();
       expect(editor).toHaveValue('unfinished.smtp.example');
       expect(dirty).not.toHaveBeenCalledWith(false);
       expect(screen.getByText('SMTP fixture rejected')).toBeInTheDocument();
@@ -387,6 +405,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       }
       vi.mocked(notificationStore.error).mockClear();
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
       editor.focus();
       accept({ success: true, affected: 85 });
       if (refresh === 'available') {
@@ -428,4 +447,193 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       expect(NotificationsAPI[action]).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('jumps from a failed delivery log row to the matching destination settings panel', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValueOnce({
+      entries: [
+        {
+          notificationId: 'email-fail-jump',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          success: false,
+          alertIds: ['disk-1'],
+          alertCount: 1,
+          attempts: 1,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:00:00Z',
+        },
+      ],
+      windowDays: 7,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+    });
+    try {
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      render(() => (
+        <DestinationsTab
+          emailConfig={emailConfig}
+          setEmailConfig={setEmailConfig}
+          appriseConfig={appriseConfig}
+          setAppriseConfig={setAppriseConfig}
+          setHasUnsavedChanges={vi.fn()}
+          configLoadError={() => null}
+          isRetrying={() => false}
+          isLoadingDestinations={() => false}
+          onRetryLoad={vi.fn()}
+          webhooks={() => []}
+          deadManPingUrl={() => ''}
+          setDeadManPingUrl={vi.fn()}
+          pushMinimumSeverity={() => 'all'}
+          setPushMinimumSeverity={vi.fn()}
+        />
+      ));
+
+      const jumpButton = await screen.findByRole('button', { name: 'Open settings for Email' });
+      fireEvent.click(jumpButton);
+
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
+
+  it('jumps from a failing delivery rehearsal destination to the matching destination settings panel', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([
+      {
+        id: 'rehearsal-jump-1',
+        createdAt: '2026-12-20T10:12:00Z',
+        recoveredAt: '2026-12-20T10:15:00Z',
+        level: 'warning',
+        tags: ['prod'],
+        policy: {
+          status: 'passed',
+          reason: 'admitted',
+          message: 'Delivery is enabled.',
+          attempts: 0,
+        },
+        destinations: [
+          {
+            id: 'destination:email-hash',
+            name: 'Email',
+            firing: {
+              status: 'failed',
+              reason: 'tls',
+              message: 'SMTP TLS handshake failed.',
+              attempts: 1,
+              failureClass: 'tls',
+            },
+            recovery: {
+              status: 'suppressed',
+              reason: 'no_receipt',
+              message: 'No firing receipt for recovery.',
+              attempts: 0,
+            },
+          },
+          {
+            id: 'webhook:wh-disabled',
+            name: 'Discord Ops',
+            firing: {
+              status: 'suppressed',
+              reason: 'disabled',
+              message: 'Destination is currently disabled.',
+              attempts: 0,
+            },
+            recovery: {
+              status: 'suppressed',
+              reason: 'no_receipt',
+              message: 'No firing receipt for recovery.',
+              attempts: 0,
+            },
+          },
+        ],
+      },
+    ]);
+    try {
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      render(() => (
+        <DestinationsTab
+          emailConfig={emailConfig}
+          setEmailConfig={setEmailConfig}
+          appriseConfig={appriseConfig}
+          setAppriseConfig={setAppriseConfig}
+          setHasUnsavedChanges={vi.fn()}
+          configLoadError={() => null}
+          isRetrying={() => false}
+          isLoadingDestinations={() => false}
+          onRetryLoad={vi.fn()}
+          webhooks={() => [
+            {
+              id: 'wh-disabled',
+              name: 'Discord Ops',
+              url: 'https://discord.com/api/webhooks/1/a',
+              method: 'POST',
+              service: 'discord',
+              enabled: false,
+              headers: {},
+            },
+          ]}
+          deadManPingUrl={() => ''}
+          setDeadManPingUrl={vi.fn()}
+          pushMinimumSeverity={() => 'all'}
+          setPushMinimumSeverity={vi.fn()}
+        />
+      ));
+
+      expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+        'Last rehearsal: 1 failed',
+      );
+      fireEvent.click(screen.getByText('Rehearse alert delivery'));
+      expect(await screen.findByTestId('rehearsal-destination-state')).toHaveTextContent(
+        'Disabled',
+      );
+      const jumpButton = screen.getByRole('button', {
+        name: 'Open settings for Email',
+      });
+      fireEvent.click(jumpButton);
+
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
 });

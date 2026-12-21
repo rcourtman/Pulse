@@ -1,10 +1,12 @@
-import { For, Show, createMemo } from 'solid-js';
+import { For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
 
 import { IncidentEventFilters } from '@/components/Alerts/IncidentEventFilters';
 import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineEventCard';
+import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import type { Alert, Incident } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import {
@@ -33,9 +35,12 @@ import {
   normalizeAlertIncidentStatus,
 } from '@/utils/alertIncidentPresentation';
 
+import { alertTypeDisplayLabel } from './helpers';
 import { getMetricAlertPresentation } from './metricAlertPresentation';
-import { filterIncidentEvents, summarizeIncidentEvents } from './types';
+import { filterIncidentEvents, INCIDENT_EVENT_TYPES, summarizeIncidentEvents } from './types';
 import type { AlertHistoryState } from './useAlertHistoryState';
+
+const RECENT_EVENT_LIMIT = 6;
 
 interface AlertResourceIncidentsPanelProps {
   state: AlertHistoryState;
@@ -52,6 +57,19 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
   // The live reading turns stale when evaluations stop, so it rechecks on the
   // shared clock rather than only when the alert changes.
   const now = useRelativeTimeNow();
+  const panelIdPrefix = `resource-incidents-${createUniqueId()}`;
+  const [expandedAllEventsIds, setExpandedAllEventsIds] = createSignal<Set<string>>(new Set());
+  const toggleShowAllEvents = (incidentId: string) => {
+    setExpandedAllEventsIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(incidentId)) {
+        next.delete(incidentId);
+      } else {
+        next.add(incidentId);
+      }
+      return next;
+    });
+  };
   return (
     <Show when={props.state.resourceIncidentPanel()}>
       {(selection) => {
@@ -104,6 +122,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                   type="button"
                   class={`${RESOURCE_INCIDENT_HEADER_ACTION_CLASS} disabled:opacity-50`}
                   disabled={isLoading()}
+                  aria-busy={isLoading()}
                   onClick={() => {
                     void props.state.refreshResourceIncidentPanel();
                   }}
@@ -124,12 +143,26 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
               </div>
             </div>
             <Show when={isLoading()}>
-              <p class="mt-2 text-xs text-muted">{getAlertResourceIncidentLoadingState().text}</p>
+              <p class="mt-2 text-xs text-muted" role="status">
+                {getAlertResourceIncidentLoadingState().text}
+              </p>
             </Show>
             <Show when={!isLoading() && hasError()}>
-              <p class="mt-2 text-xs text-red-700 dark:text-red-400" role="alert">
-                {getAlertResourceIncidentLoadFailure()}. Use Refresh to try again.
-              </p>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <p class="text-xs text-red-700 dark:text-red-400" role="alert">
+                  {getAlertResourceIncidentLoadFailure()}. Use Refresh to try again.
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="text-blue-700 hover:underline dark:text-blue-300"
+                  onClick={() => {
+                    void props.state.refreshResourceIncidentPanel();
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
             </Show>
             <Show when={!isLoading()}>
               <Show when={incidents().length > 0}>
@@ -162,15 +195,17 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                       const events = incident.events || [];
                       const isExpanded = () =>
                         props.state.expandedResourceIncidentIds().has(incident.id);
+                      const showingAllEvents = () => expandedAllEventsIds().has(incident.id);
+                      const eventsContainerId = `${panelIdPrefix}-${incident.id}-events`;
                       const filteredEvents = createMemo(() =>
                         filterIncidentEvents(events, props.state.resourceIncidentEventFilters()),
                       );
                       const eventSummary = createMemo(() =>
                         summarizeIncidentEvents(filteredEvents()),
                       );
-                      const recentEvents = createMemo(() =>
-                        filteredEvents().length > 6
-                          ? filteredEvents().slice(filteredEvents().length - 6)
+                      const visibleEvents = createMemo(() =>
+                        !showingAllEvents() && filteredEvents().length > RECENT_EVENT_LIMIT
+                          ? filteredEvents().slice(filteredEvents().length - RECENT_EVENT_LIMIT)
                           : filteredEvents(),
                       );
                       const lastEvent = () =>
@@ -191,21 +226,28 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                           <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                             <div class={getAlertIncidentTimelineMetaRowClass()}>
                               <span class={getAlertIncidentTimelineHeadingClass()}>
-                                {incident.alertType}
+                                {alertTypeDisplayLabel(incident.alertType)}
                               </span>
                               <span class={getAlertIncidentLevelBadgeClass(incident.level)}>
-                                {incident.level}
+                                {formatAlertSeverityLabel(incident.level)}
                               </span>
                               <span class={statusPresentation.className}>
                                 {statusPresentation.label}
                               </span>
                               <Show when={formatIncidentEvidenceTime(incident.openedAt)}>
-                                <span>opened {formatIncidentEvidenceTime(incident.openedAt)}</span>
+                                {(openedAt) => (
+                                  <span>
+                                    opened <time dateTime={incident.openedAt}>{openedAt()}</time>
+                                  </span>
+                                )}
                               </Show>
-                              <Show when={incident.closedAt}>
-                                <span>
-                                  closed {new Date(incident.closedAt as string).toLocaleString()}
-                                </span>
+                              <Show when={formatIncidentEvidenceTime(incident.closedAt)}>
+                                {(closedAt) => (
+                                  <span>
+                                    closed{' '}
+                                    <time dateTime={incident.closedAt as string}>{closedAt()}</time>
+                                  </span>
+                                )}
                               </Show>
                             </div>
                           </div>
@@ -225,12 +267,19 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                             }
                           >
                             {(live) => (
-                              <p
-                                class={getAlertIncidentTimelineOutputClass()}
-                                title={live().lastBreach}
-                              >
-                                {live().summary}. {live().detail}
-                              </p>
+                              <>
+                                <p
+                                  class={getAlertIncidentTimelineOutputClass()}
+                                  title={live().lastBreach}
+                                >
+                                  {live().summary}. {live().detail}
+                                </p>
+                                <Show when={live().lastBreach}>
+                                  {(lastBreach) => (
+                                    <p class="mt-0.5 text-[11px] text-muted">{lastBreach()}</p>
+                                  )}
+                                </Show>
+                              </>
                             )}
                           </Show>
                           <Show when={incident.acknowledged && incident.ackUser}>
@@ -243,9 +292,27 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                               <Show
                                 when={filteredEvents().length > 0}
                                 fallback={
-                                  <span>
-                                    {getAlertResourceIncidentFilteredEventsEmptyState().text}
-                                  </span>
+                                  <Show
+                                    when={!isExpanded()}
+                                    fallback={<span>{`0/${events.length} events`}</span>}
+                                  >
+                                    <div class="flex flex-wrap items-center gap-2">
+                                      <span>
+                                        {getAlertResourceIncidentFilteredEventsEmptyState().text}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                                        onClick={() =>
+                                          props.state.setResourceIncidentEventFilters(
+                                            new Set(INCIDENT_EVENT_TYPES),
+                                          )
+                                        }
+                                      >
+                                        Show all events
+                                      </button>
+                                    </div>
+                                  </Show>
                                 }
                               >
                                 <div class={getAlertResourceIncidentActivitySummaryClass()}>
@@ -272,6 +339,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                               <button
                                 type="button"
                                 aria-expanded={isExpanded()}
+                                aria-controls={eventsContainerId}
                                 class={`${getAlertResourceIncidentToggleButtonClass()} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
                                 onClick={() =>
                                   props.state.toggleResourceIncidentDetails(incident.id)
@@ -282,27 +350,53 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                             </div>
                           </Show>
                           <Show when={isExpanded()}>
-                            <div class="mt-2 space-y-2">
+                            <div id={eventsContainerId} class="mt-2 space-y-2">
                               <Show
                                 when={filteredEvents().length > 0}
                                 fallback={
-                                  <p class="text-[10px] text-muted">
-                                    {getAlertResourceIncidentFilteredEventsEmptyState().text}
-                                  </p>
+                                  <div class="flex flex-wrap items-center gap-2">
+                                    <p class="text-xs text-muted">
+                                      {getAlertResourceIncidentFilteredEventsEmptyState().text}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                                      onClick={() =>
+                                        props.state.setResourceIncidentEventFilters(
+                                          new Set(INCIDENT_EVENT_TYPES),
+                                        )
+                                      }
+                                    >
+                                      Show all events
+                                    </button>
+                                  </div>
                                 }
                               >
-                                <For each={recentEvents()}>
+                                <For each={visibleEvents()}>
                                   {(event) => (
                                     <IncidentTimelineEventCard event={event} variant="alt" />
                                   )}
                                 </For>
                                 <Show when={filteredEvents().length > 0}>
-                                  <p class="text-[10px] text-muted">
-                                    {getAlertResourceIncidentTruncatedEventsLabel(
-                                      recentEvents().length,
-                                      filteredEvents().length,
-                                    )}
-                                  </p>
+                                  <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                    <p class="text-[10px] text-muted">
+                                      {getAlertResourceIncidentTruncatedEventsLabel(
+                                        visibleEvents().length,
+                                        filteredEvents().length,
+                                      )}
+                                    </p>
+                                    <Show when={filteredEvents().length > RECENT_EVENT_LIMIT}>
+                                      <button
+                                        type="button"
+                                        class="min-h-11 rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                                        onClick={() => toggleShowAllEvents(incident.id)}
+                                      >
+                                        {showingAllEvents()
+                                          ? `Show last ${RECENT_EVENT_LIMIT} events`
+                                          : `Show all ${filteredEvents().length} events`}
+                                      </button>
+                                    </Show>
+                                  </div>
                                 </Show>
                               </Show>
                             </div>

@@ -10,6 +10,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rs/zerolog/log"
@@ -59,6 +60,11 @@ func (r *Router) HandleInfrastructureMapActivity(w http.ResponseWriter, req *htt
 	activity := strings.TrimSpace(payload.Activity)
 	if !config.IsInfrastructureMapActivity(activity) {
 		http.Error(w, "Unknown infrastructure map activity", http.StatusBadRequest)
+		return
+	}
+
+	if mock.IsMockEnabled() {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 

@@ -422,6 +422,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
     const pbsConfig =
       node.type === 'pbs'
         ? (node as NodeConfig & {
+            monitorBackups?: boolean;
             monitorDatastores?: boolean;
             monitorSyncJobs?: boolean;
             monitorVerifyJobs?: boolean;
@@ -454,7 +455,7 @@ export const useNodeModalState = (props: NodeModalProps) => {
       monitorVMs: pveConfig?.monitorVMs ?? true,
       monitorContainers: pveConfig?.monitorContainers ?? true,
       monitorStorage: pveConfig?.monitorStorage ?? true,
-      monitorBackups: pveConfig?.monitorBackups ?? true,
+      monitorBackups: pveConfig?.monitorBackups ?? pbsConfig?.monitorBackups ?? true,
       monitorPhysicalDisks:
         node.type === 'pve'
           ? ((node as NodeConfig & { monitorPhysicalDisks?: boolean }).monitorPhysicalDisks ?? true)

@@ -1,6 +1,6 @@
 import { buildMetadataAPI, type ResourceMetadataRecord } from './metadataClient';
 
-export type DockerMetadata = ResourceMetadataRecord;
+type DockerMetadata = ResourceMetadataRecord;
 
 const dockerMetadataAPI = buildMetadataAPI<DockerMetadata>('/api/docker/metadata');
 

@@ -2,10 +2,12 @@ import { Component, Show, createMemo } from 'solid-js';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { getGuestHealthIndicator } from '@/utils/status';
+import { resolveWorkloadStalePresentation } from '@/hooks/useWorkloads';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   GUEST_DRAWER_BACKUP_PRECAUTION,
   getGuestDrawerGuestReadPrecaution,
@@ -18,7 +20,10 @@ import { getCanonicalWorkloadId } from '@/utils/workloads';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { getShippedDocUrl } from '@/utils/docsLinks';
 import { useGuestDrawerState } from './useGuestDrawerState';
-import { GuestDrawerHistoryRangeSelect } from './GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from './GuestDrawerHistoryRangeSelect';
 import { GuestDrawerOverview } from './GuestDrawerOverview';
 import { GuestDrawerManage } from './GuestDrawerManage';
 
@@ -51,6 +56,12 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
     workloadActionAgentTitle,
   } = useGuestDrawerState(props);
   const headingId = () => `guest-drawer-heading-${guestId()}`;
+  const now = useRelativeTimeNow();
+  const liveTelemetryStale = createMemo(() => {
+    const stale = props.guest.telemetryStale;
+    if (!stale) return null;
+    return resolveWorkloadStalePresentation(stale, now());
+  });
   const baseCurrentMetrics = createMemo(() => getGuestDrawerCurrentMetrics(props.guest));
   const historyCurrentMetrics = createMemo(() => {
     const current = baseCurrentMetrics();
@@ -59,11 +70,9 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   });
   const historyDeferredMetrics = createMemo(() => {
     const deferred = getGuestDrawerDeferredMetrics(props.guest);
-    const stale = props.guest.telemetryStale;
+    const stale = liveTelemetryStale();
     if (!stale) return deferred;
-    const staleMessage = stale.age
-      ? `Last value received ${stale.age} ago.`
-      : 'Last value received before polling stopped.';
+    const staleMessage = stale.deferredMetricMessage;
     const next: Record<string, GuestDrawerHistoryDeferredMetric> = { ...deferred };
     for (const [metric, lastKnownValue] of Object.entries(baseCurrentMetrics())) {
       if (metric === 'disk' && props.guest.disksFromAgent) continue;
@@ -75,43 +84,80 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   });
 
   const guestReadPrecaution = createMemo(() => getGuestDrawerGuestReadPrecaution(props.guest));
+  const historyWindow = createHistoryWindowControl();
 
-  const headerIndicator = createMemo(() =>
-    getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false),
-  );
+  const headerIndicator = createMemo(() => {
+    const stale = props.guest.telemetryStale;
+    const live = liveTelemetryStale();
+    if (stale && live) {
+      return getGuestHealthIndicator(
+        { ...props.guest, telemetryStale: { ...stale, detail: live.detail } },
+        props.parentNodeOnline !== false,
+      );
+    }
+    return getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false);
+  });
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()}>
+    <section class="space-y-2.5" aria-labelledby={headingId()}>
       {/* Phone rows hide the adjacent web link so names stay distinguishable;
-          the header keeps the saved service one tap from the expanded row. */}
-      <ObjectDrawerHeader
-        collapseLabel={`Collapse ${props.guest.name} details`}
-        onCollapse={props.onClose}
-        actions={
-          <Show when={props.customUrl?.trim()}>
-            <WebInterfaceLink
-              url={props.customUrl}
-              ariaLabel={`Open web interface for ${props.guest.name}`}
-              class={getDrawerHeaderActionButtonClass()}
-            >
-              <ExternalLinkIcon class="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Open</span>
-            </WebInterfaceLink>
+          the drawer bar keeps the saved service one tap from the expanded row. */}
+      <Subtabs
+        ariaLabel="Guest drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
+        value={activeTab()}
+        onChange={(value) => switchTab(value as Parameters<typeof switchTab>[0])}
+        tabs={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'manage', label: 'Manage' },
+        ]}
+        leading={
+          <DrawerSubjectHeading
+            headingId={headingId()}
+            title={props.guest.name}
+            statusVariant={headerIndicator().variant}
+            statusLabel={headerIndicator().label}
+          />
+        }
+        trailing={
+          <Show when={activeTab() === 'overview' && hasHistorySupport() && historyTarget()}>
+            <GuestDrawerHistoryRangeSelect
+              range={historyRange()}
+              onRangeChange={setHistoryRange}
+              windowControl={historyWindow}
+            />
           </Show>
         }
-      >
-        <DrawerSubjectHeading
-          headingId={headingId()}
-          title={props.guest.name}
-          statusVariant={headerIndicator().variant}
-          statusLabel={headerIndicator().label}
-        />
-      </ObjectDrawerHeader>
-      <Show when={props.guest.telemetryStale}>
+        actions={
+          <>
+            <Show when={props.customUrl?.trim()}>
+              <WebInterfaceLink
+                url={props.customUrl}
+                ariaLabel={`Open web interface for ${props.guest.name}`}
+                class={getDrawerHeaderActionButtonClass()}
+              >
+                <ExternalLinkIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Open</span>
+              </WebInterfaceLink>
+            </Show>
+            <ObjectDrawerCollapseButton
+              collapseLabel={`Collapse ${props.guest.name} details`}
+              onCollapse={props.onClose}
+            />
+          </>
+        }
+      />
+      <Show when={liveTelemetryStale()}>
         {(stale) => (
           <InlineNotice tone="warning" role="status" data-testid="guest-telemetry-stale-notice">
-            <p class="font-medium">Readings are stale</p>
-            <p>{stale().detail}</p>
+            <Show
+              when={props.guest.telemetryStale?.kind === 'collection-error'}
+              fallback={<p class="font-medium">Readings are stale</p>}
+            >
+              <p class="font-medium">Collection error</p>
+            </Show>
+            <p aria-live="off">{stale().detail}</p>
           </InlineNotice>
         )}
       </Show>
@@ -129,25 +175,6 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
           </InlineNotice>
         )}
       </Show>
-      <Subtabs
-        class="mb-1"
-        ariaLabel="Guest drawer sections"
-        value={activeTab()}
-        onChange={(value) => switchTab(value as Parameters<typeof switchTab>[0])}
-        tabs={[
-          { value: 'overview', label: 'Overview' },
-          { value: 'manage', label: 'Manage' },
-        ]}
-        trailing={
-          <Show when={activeTab() === 'overview' && hasHistorySupport() && historyTarget()}>
-            <GuestDrawerHistoryRangeSelect
-              range={historyRange()}
-              onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
-            />
-          </Show>
-        }
-      />
 
       {/* Use CSS hidden instead of Show to avoid mount/unmount which causes scroll jumps.
                  overflow-anchor: none prevents browser scroll anchoring from jumping when display toggles. */}
@@ -176,6 +203,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
           alerts={props.alerts}
           historyTarget={hasHistorySupport() ? historyTarget() : null}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyEnabled={activeTab() === 'overview'}
           currentMetrics={historyCurrentMetrics()}
           deferredMetrics={historyDeferredMetrics()}

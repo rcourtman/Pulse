@@ -58,6 +58,7 @@ func (f *stubLoggerFactory) CreateLogger(dbPath string) (Logger, error) {
 }
 
 func TestTenantLoggerManager_GetLogger_Creates(t *testing.T) {
+	t.Parallel()
 	logger := &stubLogger{}
 	factory := &stubLoggerFactory{logger: logger}
 	manager := NewTenantLoggerManager("data", factory)
@@ -74,6 +75,7 @@ func TestTenantLoggerManager_GetLogger_Creates(t *testing.T) {
 }
 
 func TestTenantLoggerManager_GetLogger_Default(t *testing.T) {
+	t.Parallel()
 	manager := NewTenantLoggerManager("data", &stubLoggerFactory{logger: &stubLogger{}})
 	logger := manager.GetLogger("default")
 	if logger == nil {
@@ -82,6 +84,7 @@ func TestTenantLoggerManager_GetLogger_Default(t *testing.T) {
 }
 
 func TestTenantLoggerManager_GetLogger_InvalidOrgID(t *testing.T) {
+	t.Parallel()
 	logger := &stubLogger{}
 	factory := &stubLoggerFactory{logger: logger}
 	manager := NewTenantLoggerManager("data", factory)
@@ -102,6 +105,7 @@ func TestTenantLoggerManager_GetLogger_InvalidOrgID(t *testing.T) {
 }
 
 func TestTenantLoggerManager_GetLogger_InvalidOrgIDsRejected(t *testing.T) {
+	t.Parallel()
 	logger := &stubLogger{}
 	factory := &stubLoggerFactory{logger: logger}
 	manager := NewTenantLoggerManager("data", factory)
@@ -138,6 +142,7 @@ func TestTenantLoggerManager_GetLogger_InvalidOrgIDsRejected(t *testing.T) {
 }
 
 func TestTenantLoggerManager_LogQueryCount(t *testing.T) {
+	t.Parallel()
 	logger := &stubLogger{}
 	manager := NewTenantLoggerManager("data", &stubLoggerFactory{logger: logger})
 
@@ -157,6 +162,7 @@ func TestTenantLoggerManager_LogQueryCount(t *testing.T) {
 }
 
 func TestTenantLoggerManager_CloseAndRemove(t *testing.T) {
+	t.Parallel()
 	logger := &stubLogger{}
 	manager := NewTenantLoggerManager("data", &stubLoggerFactory{logger: logger})
 	manager.GetLogger("org-1")
@@ -177,6 +183,7 @@ func TestTenantLoggerManager_CloseAndRemove(t *testing.T) {
 }
 
 func TestConsoleLogger_WebhookMethods(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 	if len(logger.GetWebhookURLs()) != 0 {
 		t.Fatalf("expected empty webhook URLs")

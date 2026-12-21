@@ -1,14 +1,18 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func TestMultiTenantPersistence_InvalidOrgIDsRejected(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -42,6 +46,7 @@ func TestMultiTenantPersistence_InvalidOrgIDsRejected(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_OrgIDLengthBoundaries(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -56,6 +61,7 @@ func TestMultiTenantPersistence_OrgIDLengthBoundaries(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_GetPersistence_CreatesOrgDir(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -74,6 +80,7 @@ func TestMultiTenantPersistence_GetPersistence_CreatesOrgDir(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_CanonicalizesBaseDataDir(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	rawBaseDir := filepath.Join(root, "tenants", "..", "tenants")
 
@@ -121,6 +128,7 @@ func TestResolveTenantOrgDirRejectsBlankBaseDir(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_ListOrganizationIDsUsesStorageKeysOnly(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	mtp := NewMultiTenantPersistence(root)
 	for orgID, body := range map[string]string{
@@ -167,6 +175,7 @@ func TestMultiTenantPersistence_ListOrganizationIDsUsesStorageKeysOnly(t *testin
 }
 
 func TestMultiTenantPersistence_ListOrganizationIDsMissingDirectoryAndFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("missing_directory_has_default_without_writes", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "absent")
 		mtp := NewMultiTenantPersistence(root)
@@ -188,4 +197,58 @@ func TestMultiTenantPersistence_ListOrganizationIDsMissingDirectoryAndFailure(t 
 			t.Fatalf("broken organization directory returned partial inventory: %v, %v", got, err)
 		}
 	})
+}
+
+func TestOrganizationReadAfterDeletionDoesNotRecreateTenant(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	owner := NewMultiTenantPersistence(root)
+	reader := NewMultiTenantPersistence(root)
+	if err := owner.SaveOrganization(&models.Organization{ID: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	// A list or request can have selected the tenant before deletion started.
+	ids, err := reader.ListOrganizationIDs()
+	if err != nil || !reflect.DeepEqual(ids, []string{"acme", "default"}) {
+		t.Fatalf("organization IDs = %v, %v", ids, err)
+	}
+	if err := owner.DeleteOrganization("acme"); err != nil {
+		t.Fatal(err)
+	}
+	for _, store := range []*MultiTenantPersistence{owner, reader} {
+		if org, err := store.LoadOrganization(ids[0]); !errors.Is(err, os.ErrNotExist) || org != nil {
+			t.Errorf("stale organization read = %v, %v, want missing", org, err)
+		}
+		if _, err := store.LoadOrganizationStrict(ids[0]); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("strict organization read = %v, want missing", err)
+		}
+	}
+	if owner.OrgExists("acme") {
+		t.Fatal("metadata lookup recreated a deleted tenant directory")
+	}
+	if err := owner.SaveOrganization(&models.Organization{ID: "acme", OwnerUserID: "new-owner"}); err != nil {
+		t.Fatalf("explicit re-creation: %v", err)
+	}
+}
+
+func TestOrganizationReadPreservesUnconfiguredDirectory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	store := NewMultiTenantPersistence(root)
+	dir := filepath.Join(root, "orgs", "legacy")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"default", "legacy"} {
+		org, err := store.LoadOrganization(id)
+		if err != nil || org.ID != id || org.DisplayName != id {
+			t.Fatalf("organization %q = %v, %v", id, org, err)
+		}
+		if _, err := store.LoadOrganizationStrict(id); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("strict read of %q: %v", id, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("metadata lookup wrote files: %v, %v", entries, err)
+	}
 }

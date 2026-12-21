@@ -10,6 +10,7 @@ import (
 )
 
 func TestPersistAgentID_WritesFile(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	var writtenPath string
 	var writtenData []byte
@@ -42,6 +43,7 @@ func TestPersistAgentID_WritesFile(t *testing.T) {
 }
 
 func TestPersistAgentID_EmptyAgentID(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 
 	a := &Agent{
@@ -56,6 +58,7 @@ func TestPersistAgentID_EmptyAgentID(t *testing.T) {
 }
 
 func TestPersistAgentID_EmptyStateDir(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	mkdirCalled := false
 	mc.mkdirAllFn = func(path string, perm os.FileMode) error {
@@ -77,6 +80,7 @@ func TestPersistAgentID_EmptyStateDir(t *testing.T) {
 }
 
 func TestPersistAgentID_MkdirFails(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	writeCalled := false
 
@@ -103,6 +107,7 @@ func TestPersistAgentID_MkdirFails(t *testing.T) {
 }
 
 func TestPersistAgentID_WriteFileFails(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 
 	mc.mkdirAllFn = func(path string, perm os.FileMode) error { return nil }
@@ -121,6 +126,7 @@ func TestPersistAgentID_WriteFileFails(t *testing.T) {
 }
 
 func TestPersistAgentID_MkdirAllPermissions(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	var gotPerm os.FileMode
 
@@ -144,6 +150,7 @@ func TestPersistAgentID_MkdirAllPermissions(t *testing.T) {
 }
 
 func TestWarnCanonicalIDMismatch_WarnsOncePerResolvedIdentity(t *testing.T) {
+	t.Parallel()
 	var logs []string
 	sink := zerolog.New(writerFunc(func(p []byte) (int, error) {
 		logs = append(logs, string(p))

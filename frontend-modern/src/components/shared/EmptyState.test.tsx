@@ -23,6 +23,19 @@ describe('EmptyState', () => {
     expect(shell?.className).toContain('sm:py-16');
   });
 
+  it('titles nested empty states as h3 and page-level ones at the requested level', () => {
+    render(() => (
+      <>
+        <EmptyState title="Nested empty state" />
+        <EmptyState title="Page empty state" headingLevel={2} />
+      </>
+    ));
+
+    expect(screen.getByRole('heading', { level: 3, name: 'Nested empty state' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Page empty state' })).toBeVisible();
+    expect(screen.getByText('Page empty state').className).toContain('text-lg');
+  });
+
   it('renders compact panel empty states without the framed table shell', () => {
     render(() => (
       <EmptyState

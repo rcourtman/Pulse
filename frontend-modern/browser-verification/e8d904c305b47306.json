@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "4108a06175b254e683637a882e59428302a3878c",
+  "verified_at": "2026-12-13T00:58:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/LazyResourceDetailDrawer.ts",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/WhatsNewCard.tsx",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/LazyResourceDetailDrawer.ts": "24d98c411f28c02313f6c0e451b2f8f0b4c8447a1b8c7b0b94a586a4a7a70c22",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "ffa3223f20513be8d733e648b71cee811915cf8f5953aafed9c61d2f46801d77",
+    "frontend-modern/src/components/WhatsNewCard.tsx": "301e169f7666c2d8a4466e729cb9802819078eb8cca84c4d92bf3b678f9165b4",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx": "7655586e00de454fe00a911df0fee6c668becaf04dd961f599b943c5415fda8f",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "58dbc6a3a9f44a5a75dbfdef7707941e87c0aa8fb0daa6cc28159bd426cb30bd"
+  },
+  "routes": [
+    "/",
+    "/proxmox",
+    "/docker",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "mock authenticated desktop 1440x900 initial load without eager ResourceDetailDrawer or WhatsNewContent chunk",
+    "docker resource detail drawer opened on row click and dismissed",
+    "mobile 390x844 responsive load and drawer open/close"
+  ],
+  "interactions": [
+    "log in via #username and #password on mock server",
+    "verify initial resource performance entries exclude lazy ResourceDetailDrawer/WhatsNewContent chunks",
+    "navigate to /docker, click first workload row to lazy-load ResourceDetailDrawer, verify dialog visible, press Escape, navigate to /alerts across 1440x900 and 390x844 with zero console/page errors"
+  ]
+}

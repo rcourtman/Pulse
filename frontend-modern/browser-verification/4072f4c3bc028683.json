@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "26f970d73e1cfaf9dbb15f7c0a4bddac4a3bac0b",
+  "verified_at": "2026-12-12T08:47:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/availabilityHistory.ts",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/availabilityHistory.ts": "990f7e6ea7f485666fed9a1b0f91a1e574da23a2efcbe049160f46217d38c056",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx": "bca46526cc45a385818f82d09b228f332577a16b43c1caeed398ea04766bf604",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "feb9f88bc20a9c25b35d2cf06d36667a973d91daec3b5022e771b8f42603bc9d",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts": "d6224d036830cbd07ebbe140e8b816ea608fb37971ca03535fd081cd5b461ce7",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "3a3e666b545a93101c697b7ea7ac3eb3191acda57c7a0565611a389ef071952a",
+    "frontend-modern/src/types/api.ts": "126b797a25d6e88332861634ef704a1531c2a93f720a2fe3c42a924ac71547e4",
+    "frontend-modern/src/utils/featureReleases.json": "3d8babd37435ae173b8bbda207b3826943a3921f6a266d579974afee43e55a3c"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/availability?view=table&check=availability%3Aafter"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Playwright Chromium, mobile Chrome and mobile WebKit emulation with an embedded production build and controlled guest and check records. The shipped page hides the entry. Development visibility was enabled only through the test version response.",
+    "Guest expanded and comparison closed, no selected check, loading, delayed response, retry after error, empty checks, unverified timing, missing readings and changed definition.",
+    "Successful task with an overlapping failed check and with a failure starting at completion. Inspected the shared time axis, legend, interval details and link at desktop, intermediate and narrow widths. The listed age qualifier wraps inside its cell on a phone."
+  ],
+  "interactions": [
+    "Focus and Enter on the guest row toggle, hover and keyboard activation on the comparison, then select a check and open and close the interval disclosure.",
+    "Change checks during loading, retry a failed read, close with Escape, verify focus return and reopen with no selection.",
+    "Follow the check link and verify its detail opens. Reload Coverage for the empty and unverified states."
+  ]
+}

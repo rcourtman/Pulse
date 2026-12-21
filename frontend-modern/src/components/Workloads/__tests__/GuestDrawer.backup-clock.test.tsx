@@ -107,9 +107,9 @@ describe('mounted completed-backup evidence', () => {
       return <span data-testid="age-policy">{state.backupPresentation().ageClass}</span>;
     }
     render(() => <StateProbe />);
-    expect(screen.getByTestId('age-policy')).toHaveTextContent('text-green-600');
+    expect(screen.getByTestId('age-policy')).toHaveTextContent('text-green-700');
     vi.advanceTimersByTime(RELATIVE_TIME_TICK_MS);
-    expect(screen.getByTestId('age-policy')).toHaveTextContent('text-yellow-600');
+    expect(screen.getByTestId('age-policy')).toHaveTextContent('text-yellow-700');
   });
   it.each(['qemu', 'lxc'] as const)(
     'ages an unchanged %s backup across the default policy boundary',

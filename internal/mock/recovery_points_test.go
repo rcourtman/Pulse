@@ -12,9 +12,7 @@ import (
 )
 
 func TestRecoveryPointsSourceUsesCurrentGraphAndCanonicalSubject(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 	var expected []recovery.RecoveryPoint
 	var subjectID string
 	for _, point := range CurrentFixtureGraph().RecoveryPoints() {
@@ -53,9 +51,7 @@ func TestRecoveryPointsSourceUsesCurrentGraphAndCanonicalSubject(t *testing.T) {
 }
 
 func TestCurrentFixtureGraphReturnsDefensiveCopies(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	graph := CurrentFixtureGraph()
 	if len(graph.State.Nodes) == 0 {
@@ -120,9 +116,7 @@ func TestCurrentFixtureGraphReturnsDefensiveCopies(t *testing.T) {
 }
 
 func TestFixtureGraphRecoveryPointsDeriveSubjectsFromCurrentGraph(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	graph := CurrentFixtureGraph()
 	if len(graph.State.KubernetesClusters) == 0 {
@@ -201,9 +195,7 @@ func TestFixtureGraphRecoveryPointsDeriveSubjectsFromCurrentGraph(t *testing.T) 
 }
 
 func TestFixtureGraphRecoveryPointsUseCanonicalProxmoxBackupInventories(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	graph := CurrentFixtureGraph()
 	resources, _ := graph.UnifiedResourceSnapshot()
@@ -272,9 +264,7 @@ func TestFixtureGraphRecoveryPointsUseCanonicalProxmoxBackupInventories(t *testi
 }
 
 func TestFixtureGraphRecoveryPointsKeepTrueNASArtifactsFreshForDemoMode(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	points := CurrentFixtureGraph().RecoveryPoints()
 	if len(points) == 0 {
@@ -300,9 +290,7 @@ func TestFixtureGraphRecoveryPointsKeepTrueNASArtifactsFreshForDemoMode(t *testi
 }
 
 func TestFixtureGraphRecoveryPointsUseReadableKubernetesPVCUIDs(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	points := CurrentFixtureGraph().RecoveryPoints()
 	if len(points) == 0 {

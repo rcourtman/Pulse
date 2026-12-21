@@ -8,13 +8,13 @@ import {
 } from '@/utils/resourceIdentity';
 import type { PlatformData } from './resourceDetailMappers';
 
-export type ResourceDetailDrawerSourceSection = {
+type ResourceDetailDrawerSourceSection = {
   id: string;
   label: string;
   payload: unknown;
 };
 
-export type ResourceDetailDrawerIdentityView = {
+type ResourceDetailDrawerIdentityView = {
   identityAliasValues: string[];
   identityIpValues: string[];
   primaryIdentityRows: ResourceIdentityRow[];

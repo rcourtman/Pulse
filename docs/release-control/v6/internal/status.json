@@ -681,8 +681,7 @@
             "src/utils/__tests__/updatesPresentation.test.ts",
             "src/stores/__tests__/updates.test.ts",
             "src/components/Settings/__tests__/UpdatesSettingsPanel.clock.test.tsx",
-            "src/components/Settings/__tests__/useSystemSettingsState.test.ts",
-            "src/components/Settings/__tests__/useSystemSettingsState.branchcov0722pm.test.ts"
+            "src/components/Settings/__tests__/useSystemSettingsState.test.ts"
           ]
         },
         {
@@ -960,11 +959,6 @@
         {
           "repo": "pulse",
           "path": "internal/api/unified_agent_validation_test.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/config/api_tokens_coverage_test.go",
           "kind": "file"
         },
         {
@@ -3088,16 +3082,6 @@
           "repo": "pulse",
           "path": "internal/ai/patrol_triage_integration_test.go",
           "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/unified/integration.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/unified/integration_test.go",
-          "kind": "file"
         }
       ]
     },
@@ -3385,11 +3369,6 @@
         {
           "repo": "pulse",
           "path": "internal/ai/chat/types.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/memory/memory_coverage_test.go",
           "kind": "file"
         },
         {
@@ -5820,11 +5799,16 @@
     {
       "id": "L13",
       "name": "Core monitoring runtime",
-      "status": "target-met",
+      "status": "partial",
       "completion": {
-        "state": "complete",
-        "summary": "Core monitoring runtime is at the current tracked floor: discovery, metrics-history, and platform-runtime proof routing now land on explicit governed routes, while broader ReadState convergence remains owned by architecture coherence.",
-        "tracking": []
+        "state": "bounded-residual",
+        "summary": "Core monitoring runtime is at the current tracked floor: discovery, metrics-history, and platform-runtime proof routing now land on explicit governed routes, while broader ReadState convergence remains owned by architecture coherence. Fleet software update monitoring remains in development pending the tracked evidence and feature review.",
+        "tracking": [
+          {
+            "kind": "lane-followup",
+            "id": "software-updates-development"
+          }
+        ]
       },
       "blockers": [],
       "subsystems": [
@@ -9730,6 +9714,23 @@
         "pulse-pro"
       ],
       "cross_repo": true
+    },
+    {
+      "id": "software-updates-development",
+      "summary": "Version one scope frozen on 2026-12-18. Keep Software updates at build until explicitly approved. Let operators plan maintenance from read-only reports. Show machine package counts separately from container image changes, searchable names and available versions, reported restart needs, evidence source and age, coverage gaps and local setup guidance. Include navigation to the affected resources and configurable update notifications. Before Preview, verify that viewing reports and upgrading Pulse never enable additional agent work. Require explicit opt-in for each new check, including read-only commands and outbound lookups. Explain what runs, how often and what leaves the machine. Verify that declining or revoking stops future checks and that monitoring grants no permission to refresh indexes, install packages or restart services. APT reporting now requires local permission and defaults to off on upgrade. Before shipping this agent change, require working upgrade notice and local instructions in a release build with the feature off, published upgrade notes and installed opt-in and revocation proof. Before Preview, verify opt-in, restart and revocation on mixed installed agent versions with commands disabled and configured observers. Development builds show the recorded list age with current APT counts and qualify zero as a local result. Report missing local lists, an unknown refresh time, unverifiable files or a bounded scan that did not finish only from an opted-in development check. A missing reason on an older agent proves nothing about local files. Debian, Ubuntu and Proxmox lab checks confirmed that missing indexes can yield zero and that a refresh marker can advance during a partial repository failure. The marker cannot prove complete coverage. Mixed collector tests covered the upgrade notice and removal of queued observer inventory after revocation. Verify packaged service upgrades separately. The development view separates missing reports from disabled or excluded checks, keeps restart status independent and links to focused resource views where available. Installed kernel packages require a separate local opt-in on top of APT permission in development. Verify the installed collector and observers across revocation before Preview. Keep installed images separate from the running kernel and do not infer reboot or security status. Keep advisory publication disabled. Defer security classification, urgency scoring, advisory ingestion and review, and kernel vulnerability analysis beyond version one. Check age and list age do not establish update age or urgency. No package installation, application dependency scanning or new package managers. Before Preview, reconcile coverage and guest identity through migrations, replacements and reconnects on mixed real estates with consenting reporters. Validate notifications and the complete operator workflow, including representative demo data, guidance and the full feature review. Preview and stable release require separate approvals.",
+      "owner": "project-owner",
+      "status": "planned",
+      "recorded_at": "2026-12-15",
+      "lane_ids": [
+        "L13"
+      ],
+      "subsystem_ids": [
+        "unified-resources"
+      ],
+      "repo_ids": [
+        "pulse"
+      ],
+      "cross_repo": false
     }
   ],
   "coverage_gaps": [
@@ -11617,6 +11618,18 @@
       "summary": "Founder direction on 2026-10-13: publish almost daily betas. The release train cuts the next minor beta from main every 24 hours when there are new changes, honours already recorded publication and retry deadlines, skips empty cuts and the final day before the release candidate is due, and retains prerelease qualification and at least 24 hours between published betas. Beta failures do not hold the release candidate or stable release. The 14-day candidate cadence, exact-candidate stable promotion and clean 24-hour RC soak remain unchanged. RELEASE_PROMOTION_POLICY.md, Release Train, is the in-repository statement; the infrastructure repository owns the executable schedule.",
       "kind": "release-policy",
       "decided_at": "2026-10-13",
+      "subsystem_ids": [
+        "deployment-installability"
+      ],
+      "lane_ids": [
+        "L1"
+      ]
+    },
+    {
+      "id": "windows-authenticode-restored-owner-approval",
+      "summary": "On 2026-12-08 SignPath Foundation issued and installed Release certificate 2026 (GlobalSign GCC R45 CodeSigning CA 2020, subject CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US, SHA-1 thumbprint A89857A8A1A3FB5EBD7367BA47AC96A16D931718) in the HSM, making Project Pulse and release-signing VALID. On 2026-12-09 the release owner updated SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT, added ruleset-protected release-dispatch/* alongside main in SignPath origin verification, and restored mandatory Windows Authenticode signing for stable releases from v6.11.0 onward, superseding the 2026-08-25 standing unavailable policy. Prereleases remain unsigned with checksums and detached signatures, and production signing continues to require manual approval in SignPath.",
+      "kind": "release-policy",
+      "decided_at": "2026-12-09",
       "subsystem_ids": [
         "deployment-installability"
       ],

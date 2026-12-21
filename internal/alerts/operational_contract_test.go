@@ -13,6 +13,7 @@ import (
 )
 
 func TestEnsureOperationalContractBackfillsLegacyAlertHonestly(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	lastObservedAt := firstObservedAt.Add(time.Minute)
 	alert := &Alert{
@@ -78,6 +79,7 @@ func TestEnsureOperationalContractBackfillsLegacyAlertHonestly(t *testing.T) {
 }
 
 func TestIndefiniteOperationalSuppressionRemainsDeliverySafe(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now().UTC()
 	cfg := m.GetConfig()
@@ -101,6 +103,7 @@ func TestIndefiniteOperationalSuppressionRemainsDeliverySafe(t *testing.T) {
 }
 
 func TestEnsureOperationalContractUsesCanonicalIncidentAction(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 1, 0, 0, 0, time.UTC)
 	alert := &Alert{
 		ID:           "storage:pool-1",
@@ -127,6 +130,7 @@ func TestEnsureOperationalContractUsesCanonicalIncidentAction(t *testing.T) {
 }
 
 func TestCanonicalAlertEvidenceBuildsConfirmedEnvelope(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	spec := alertspecs.ResourceAlertSpec{
 		ID:           "provider-incident:disk-1",
@@ -166,6 +170,7 @@ func TestCanonicalAlertEvidenceBuildsConfirmedEnvelope(t *testing.T) {
 }
 
 func TestCanonicalAlertEvidencePreservesTypedLimitations(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	spec := alertspecs.ResourceAlertSpec{
 		ID:           "connectivity:resource-1",
@@ -221,6 +226,7 @@ func TestCanonicalAlertEvidencePreservesTypedLimitations(t *testing.T) {
 }
 
 func TestEnsureOperationalContractTracksAcknowledgementWithoutResolution(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	acknowledgedAt := firstObservedAt.Add(time.Minute)
 	alert := &Alert{
@@ -262,6 +268,7 @@ func TestEnsureOperationalContractTracksAcknowledgementWithoutResolution(t *test
 }
 
 func TestEnsureOperationalContractTracksUnacknowledgement(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	acknowledgedAt := firstObservedAt.Add(time.Minute)
 	unacknowledgedAt := acknowledgedAt.Add(time.Minute)
@@ -308,6 +315,7 @@ func TestEnsureOperationalContractTracksUnacknowledgement(t *testing.T) {
 }
 
 func TestNewResolvedAlertAddsDistinctRecoveryEvidence(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	resolvedAt := firstObservedAt.Add(5 * time.Minute)
 	alert := &Alert{
@@ -370,6 +378,7 @@ func TestNewResolvedAlertAddsDistinctRecoveryEvidence(t *testing.T) {
 }
 
 func TestResolvedOperationalContractUpdatesHistorySnapshot(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	resolvedAt := firstObservedAt.Add(5 * time.Minute)
 	alert := &Alert{
@@ -414,6 +423,7 @@ func TestResolvedOperationalContractUpdatesHistorySnapshot(t *testing.T) {
 }
 
 func TestReleasedMetricAlertCarriesResolutionInsteadOfRecovery(t *testing.T) {
+	t.Parallel()
 	manager := newUnifiedEvalParityManager(t)
 	store, err := eventlog.OpenInMemory()
 	if err != nil {
@@ -556,6 +566,7 @@ func TestReleasedMetricAlertCarriesResolutionInsteadOfRecovery(t *testing.T) {
 }
 
 func TestResolvedHistoryRowKeepsResolutionWithoutEventLog(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
 	alert := &Alert{
 		ID:              "pve-1-memory",
@@ -583,6 +594,7 @@ func TestResolvedHistoryRowKeepsResolutionWithoutEventLog(t *testing.T) {
 }
 
 func TestMergeOperationalRecurrenceReopensStableCause(t *testing.T) {
+	t.Parallel()
 	firstObservedAt := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	resolvedAt := firstObservedAt.Add(5 * time.Minute)
 	recurredAt := resolvedAt.Add(time.Minute)
@@ -644,6 +656,7 @@ func TestMergeOperationalRecurrenceReopensStableCause(t *testing.T) {
 }
 
 func TestEnsureOperationalContractDoesNotInventCanonicalSubject(t *testing.T) {
+	t.Parallel()
 	alert := &Alert{
 		ID:        "provider-only-alert",
 		Type:      "provider-incident",
@@ -662,6 +675,7 @@ func TestEnsureOperationalContractDoesNotInventCanonicalSubject(t *testing.T) {
 }
 
 func TestAlertCloneDoesNotShareOperationalContractState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 18, 20, 0, 0, 0, time.UTC)
 	alert := &Alert{
 		ID:              "alert-1",
@@ -690,6 +704,7 @@ func TestAlertCloneDoesNotShareOperationalContractState(t *testing.T) {
 }
 
 func TestAlertOperationalContractJSONRemainsAdditive(t *testing.T) {
+	t.Parallel()
 	legacyPayload := []byte(`{
 		"id":"alert-1",
 		"type":"cpu",
@@ -727,6 +742,7 @@ func TestAlertOperationalContractJSONRemainsAdditive(t *testing.T) {
 }
 
 func TestEnsureOperationalContractKeepsExplicitUncertainStateAheadOfLegacyAcknowledgement(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 7, 19, 6, 0, 0, 0, time.UTC)
 	alert := &Alert{
 		ID:              "alert-uncertain",
@@ -762,6 +778,7 @@ func TestEnsureOperationalContractKeepsExplicitUncertainStateAheadOfLegacyAcknow
 }
 
 func TestMemoryUnavailablePreservesActiveAlertsUntilTrustedRecovery(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		setup func(*Manager)
@@ -864,6 +881,7 @@ func TestMemoryUnavailablePreservesActiveAlertsUntilTrustedRecovery(t *testing.T
 }
 
 func TestResolvedOccurrenceCallbackCapturesBeforeDispatch(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	start := time.Now().Add(-time.Hour)
 	end := start.Add(time.Minute)
@@ -905,6 +923,7 @@ func TestResolvedOccurrenceCallbackCapturesBeforeDispatch(t *testing.T) {
 }
 
 func TestResolvedOccurrenceCallbackSurvivesLegacyPanic(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.SetResolvedCallback(func(string) { panic("legacy consumer failure") })
 	called := false
@@ -916,6 +935,7 @@ func TestResolvedOccurrenceCallbackSurvivesLegacyPanic(t *testing.T) {
 }
 
 func TestConnectionDegradedAlertNamesItsPlatform(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		connectionType ConnectionType
 		wantPlatform   string
@@ -952,6 +972,7 @@ func TestConnectionDegradedAlertNamesItsPlatform(t *testing.T) {
 // A partial platform read (the connection answered, one reading failed) is a
 // warning-level degraded observation, never an outage (#2960).
 func TestConnectionDegradedPartialReadAlertsAtWarning(t *testing.T) {
+	t.Parallel()
 	t.Run("degraded fires a warning, never critical", func(t *testing.T) {
 		m := newTestManager(t)
 		snap := platformConnectionSnapshot("conn-partial", "Mail gateway", ConnectionStateDegraded)
@@ -1010,6 +1031,7 @@ func TestConnectionDegradedPartialReadAlertsAtWarning(t *testing.T) {
 }
 
 func TestCapacityForecastAlertNamesItsPlatform(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1045,6 +1067,7 @@ func TestCapacityForecastAlertNamesItsPlatform(t *testing.T) {
 // only its newest evidence envelope, and never changes the alert it copies
 // (#1803).
 func TestHistoryOutputKeepsTheRecordAndOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	observed := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	alert := Alert{
 		ID:         "disk-1",
@@ -1106,6 +1129,7 @@ func nativeSensorAlerts(m *Manager) []Alert {
 }
 
 func TestHostNativeSensorResourceIDIsCollisionFree(t *testing.T) {
+	t.Parallel()
 	// Lower-case hex of the UTF-8 bytes: case, punctuation and non-ASCII
 	// differences survive, and the key carries no '/' or ':'.
 	for sensorID, want := range map[string]string{
@@ -1124,6 +1148,7 @@ func TestHostNativeSensorResourceIDIsCollisionFree(t *testing.T) {
 }
 
 func TestHostNativeSensorThresholdRaisesOnlyFromItsOwnOverride(t *testing.T) {
+	t.Parallel()
 	m := nativeSensorManager(t)
 	hot := 47.0
 	host := nativeSensorHost(&hot, "ok")
@@ -1236,6 +1261,7 @@ func TestHostNativeSensorGapsHoldAndPolicyResolves(t *testing.T) {
 }
 
 func TestHostNativeSensorConfigSaveKeepsAlertItsOverrideStillHolds(t *testing.T) {
+	t.Parallel()
 	m := nativeSensorManager(t)
 	hot := 47.0
 	host := nativeSensorHost(&hot, "ok")
@@ -1258,6 +1284,7 @@ func TestHostNativeSensorConfigSaveKeepsAlertItsOverrideStillHolds(t *testing.T)
 }
 
 func TestHostNativeSensorPendingRunRestartsAfterPolicyOff(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"override-removed", "host-disabled", "agents-disabled", "alerts-disabled", "alerts-cleared"} {
 		t.Run(policy, func(t *testing.T) {
 			m, elapsed := continuityManager(t, false)
@@ -1309,6 +1336,7 @@ func TestHostNativeSensorPendingRunRestartsAfterPolicyOff(t *testing.T) {
 }
 
 func TestHostNativeSensorUsesSensorDelayPolicy(t *testing.T) {
+	t.Parallel()
 	m, _ := continuityManager(t, false)
 	hot := 47.0
 	host := nativeSensorHost(&hot, "ok")

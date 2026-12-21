@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Guard the stable/probation Core E2E verdict boundary."""
+"""Guard the stable/probation Core E2E verdict boundary and job contracts."""
 
 from pathlib import Path
 import unittest
+import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,46 @@ class E2EWorkflowContractTest(unittest.TestCase):
         verdict = workflow[verdict_start:]
         self.assertNotIn("needs.probation", verdict)
         self.assertNotIn("steps.probation", verdict)
+
+    def test_offline_org_provisioning_reuses_shard1_non_race_go_cache_read_only(
+        self,
+    ) -> None:
+        data = yaml.safe_load(WORKFLOW.read_text())
+        steps = data["jobs"]["offline-org-provisioning"]["steps"]
+        by_name = {step.get("name"): (idx, step) for idx, step in enumerate(steps)}
+
+        go_idx, go_step = by_name["Set up Go"]
+        locate_idx, locate_step = by_name["Locate non-race Go build cache"]
+        restore_idx, restore_step = by_name["Restore non-race Go build objects"]
+        prove_idx, _ = by_name["Prove authenticated default and created-org activation"]
+
+        self.assertLess(go_idx, locate_idx)
+        self.assertLess(locate_idx, restore_idx)
+        self.assertLess(restore_idx, prove_idx)
+
+        self.assertEqual(go_step.get("id"), "go-setup")
+        self.assertTrue(go_step.get("with", {}).get("cache"))
+        self.assertEqual(locate_step.get("id"), "go-build-cache")
+        self.assertIn("go env GOCACHE", locate_step.get("run", ""))
+
+        self.assertTrue(restore_step.get("continue-on-error"))
+        self.assertTrue(
+            str(restore_step.get("uses", "")).startswith("actions/cache/restore@")
+        )
+        restore_with = restore_step.get("with", {})
+        self.assertEqual(
+            restore_with.get("path"), "${{ steps.go-build-cache.outputs.path }}"
+        )
+        self.assertIn("backend-bench-objects-v1-", restore_with.get("key", ""))
+        self.assertIn("-1-${{ github.sha }}", restore_with.get("key", ""))
+        self.assertIn("backend-bench-objects-v1-", restore_with.get("restore-keys", ""))
+
+        for step in steps:
+            if str(step.get("uses", "")).startswith("actions/cache/save@"):
+                self.assertNotIn(
+                    "backend-bench-objects-v1-",
+                    str(step.get("with", {}).get("key", "")),
+                )
 
 
 if __name__ == "__main__":

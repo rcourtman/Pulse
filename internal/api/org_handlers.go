@@ -108,6 +108,8 @@ type OrgHandlers struct {
 	onDelete     func(ctx context.Context, orgID string) error
 	hostedMode   bool
 	accessPolicy *DefaultAuthorizationChecker
+	// Stop writers while their storage and encryption key still exist.
+	stopTenantServices func(context.Context, string) error
 	// revokeCredentials withdraws the credentials bound to an org ID.
 	revokeCredentials func(orgID string) error
 }
@@ -606,6 +608,14 @@ func (h *OrgHandlers) HandleDeleteOrg(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if h.stopTenantServices != nil {
+		if err := h.stopTenantServices(r.Context(), orgID); err != nil {
+			log.Error().Err(err).Str("org_id", orgID).Msg("Organization service shutdown incomplete, retaining data")
+			writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_shutdown_incomplete", "Organization services have not shut down cleanly, so the data has been retained", nil)
+			return
+		}
+	}
+
 	if err := h.persistence.DeleteOrganization(orgID); err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errOrgNotFound) {
 			writeErrorResponse(w, http.StatusNotFound, "not_found", "Organization not found", nil)
@@ -782,7 +792,6 @@ func (h *OrgHandlers) HandleInviteMember(w http.ResponseWriter, r *http.Request)
 			if org.PendingInvitations[invitationIndex].InvitedAt.IsZero() {
 				org.PendingInvitations[invitationIndex].InvitedAt = now
 			}
-			invitation = org.PendingInvitations[invitationIndex]
 		} else {
 			org.PendingInvitations = append(org.PendingInvitations, invitation)
 		}

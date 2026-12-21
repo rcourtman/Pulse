@@ -11,7 +11,7 @@ export type WorkloadType = 'vm' | 'system-container' | 'app-container' | 'pod';
 export type WorkloadContainerViewMode = 'container' | 'system-container' | 'app-container';
 export type ViewMode = 'all' | 'vm' | WorkloadContainerViewMode | 'pod';
 
-export interface WorkloadTelemetryAvailability {
+interface WorkloadTelemetryAvailability {
   cpu: boolean;
   memory: boolean;
   disk: boolean;
@@ -20,15 +20,21 @@ export interface WorkloadTelemetryAvailability {
   uptime: boolean;
 }
 
+export type WorkloadTelemetryStaleKind = 'stale' | 'collection-error';
+
 export interface WorkloadTelemetryStaleNotice {
-  /** Compact inline cue shown in the workload row (e.g. "Stale data"). */
+  /** Compact inline cue shown in the workload row (e.g. "Stale data" or "Collection error"). */
   label: string;
   /** Full stale explanation including provider, optional age, and optional error. */
   detail: string;
+  /** Distinguishes explicit provider collection failures from quiet staleness. */
+  kind?: WorkloadTelemetryStaleKind;
   /** Backend-formatted staleness age from `telemetry_stale`, e.g. "18m". */
   age?: string;
   /** Provider collection error supplied by `sourceStatus`, when present. */
   error?: string;
+  /** Unix ms of the primary provider's last delivery, when valid (>= year 2000). */
+  lastReadingMs?: number;
 }
 
 export type WorkloadGuest = (VM | Container) & {
@@ -69,6 +75,11 @@ export type WorkloadGuest = (VM | Container) & {
   // For app-container workloads, this is underlying runtime telemetry
   // ("docker", "podman", etc.), not the owning platform.
   containerRuntime?: string;
+  /**
+   * QEMU guest-agent version Proxmox reports for a VM. Independent of
+   * agentVersion, which a linked Pulse agent supplies.
+   */
+  qemuAgentVersion?: string;
   /** Identifies the producer of agentVersion instead of inferring it from VM type. */
   agentKind?: 'pulse' | 'qemu-guest';
   /** ID of the Pulse agent running in this guest, the key of its alert overrides. */
@@ -92,6 +103,7 @@ export type WorkloadGuest = (VM | Container) & {
    */
   networkInterfacesFromAgent?: boolean;
   updateStatus?: DockerContainerUpdateStatus;
+  networkUpdate?: ResourceDockerMeta['networkUpdate'];
   composeUpdate?: ResourceDockerMeta['composeUpdate'];
   // Server-evaluated capability refusals from the unified resource. The
   // update button reads this to disable itself with the refusal reason

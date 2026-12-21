@@ -104,8 +104,9 @@ func (m *Manager) releaseCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec,
 	}
 	// A guest that moved nodes may hold this alert under its old node-scoped
 	// identity; re-home it first so the clear below can resolve it.
-	m.rehomeStrandedGuestAlert(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType)
+	migrationLog := m.rehomeStrandedGuestAlert(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType)
 	m.clearAlertWithResolution(storageKey, resolution)
+	migrationLog.emit()
 }
 
 // evaluateCanonicalMetricAlert reports whether this observation was usable:
@@ -135,12 +136,18 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	var cooldownDeadline time.Time
+	var historyLog alertHistoryWriteDiagnostic
+	var dispatchLogs notificationPolicyDiagnostics
+	var preservationLog alertStatePreservationDiagnostic
 	defer func() {
 		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("canonical guest metric node move")
 		}
+		migrationLog.emit()
+		dispatchLogs.emit()
 		if !cooldownDeadline.IsZero() {
 			// A cooling metric may hit this on every poll. A slow sink must
 			// not keep other resources from evaluating or publishing alerts.
@@ -150,6 +157,8 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				Time("suppressedUntil", cooldownDeadline).
 				Msg("Canonical metric alert suppressed")
 		}
+		preservationLog.emit()
+		historyLog.emit()
 	}()
 	if m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
 		return false
@@ -157,7 +166,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	existingAlert, exists := m.getActiveAlertNoLock(storageKey)
 	if !exists {
-		if migrated := m.migrateGuestAlertNoLock(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType); migrated != nil {
+		if migrated := m.migrateGuestAlertNoLock(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType, &migrationLog); migrated != nil {
 			existingAlert = migrated
 			exists = true
 			migratedAlertIdentity = true
@@ -336,7 +345,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 			applyCanonicalIdentity(alert, spec.ID, string(spec.Kind))
 			applyCanonicalOperationalEvidence(alert, spec, evidence, time.Now())
-			m.preserveAlertState(storageKey, alert)
+			preservationLog = m.preserveAlertState(storageKey, alert)
 			// The reducer core is authoritative for occurrence start and
 			// acknowledgement restoration.
 			alert.StartTime = incident.StartedAt
@@ -353,8 +362,8 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 			m.recentAlerts[trackingKey] = alert
-			m.historyManager.AddAlert(*alert)
-			m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, "metric-threshold", message, nil)
+			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, false)
+			m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, "metric-threshold", message, nil, &dispatchLogs)
 
 			m.saveActiveAlertsAsync("canonical metric create")
 
@@ -379,7 +388,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			if len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0 {
 				now := time.Now()
 				alert.LastNotified = &now
-				if !m.dispatchAlert(alert, true) {
+				if !m.dispatchAlertLocked(alert, true, &dispatchLogs) {
 					alert.LastNotified = nil
 				}
 			}
@@ -437,15 +446,15 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		shouldRenotify := false
 		if existingAlert.Acknowledged {
 		} else if m.shouldNotifyAfterCooldown(existingAlert) {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown")
+			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs)
 		} else if oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical {
-			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation")
+			shouldRenotify = m.allowNotificationByRateLimit(trackingKey, existingAlert, "critical-escalation", &dispatchLogs)
 		}
 
 		if shouldRenotify && (len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0) {
 			now := time.Now()
 			existingAlert.LastNotified = &now
-			if !m.dispatchAlert(existingAlert, true) {
+			if !m.dispatchAlertLocked(existingAlert, true, &dispatchLogs) {
 				existingAlert.LastNotified = nil
 			}
 		}

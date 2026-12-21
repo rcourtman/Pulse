@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	_ "modernc.org/sqlite"
 )
 
@@ -45,7 +46,7 @@ func NewSQLiteMagicLinkStore(dataPath string) (*SQLiteMagicLinkStore, error) {
 		},
 	}.Encode()
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open magic link db: %w", err)
 	}

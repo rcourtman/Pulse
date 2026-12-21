@@ -35,6 +35,7 @@ func containerDiskInReadState(rs unifiedresources.ReadState, name string) (float
 // read 92% from the previous generation and reported the disk still full
 // (14 Nov 2026). Every run refreshes the store before it reads it.
 func TestPatrolRunsRefreshTheReadStateBeforeReadingIt(t *testing.T) {
+	t.Parallel()
 	container := func(usage float64) models.StateSnapshot {
 		return models.StateSnapshot{Containers: []models.Container{{
 			ID: "pmxlab:pmxlab:111", Instance: "pmxlab", Node: "pmxlab", VMID: 111, Name: "nextcloud",

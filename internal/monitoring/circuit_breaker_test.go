@@ -7,6 +7,7 @@ import (
 )
 
 func TestCircuitBreaker_NewDefaults(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name              string
 		openThreshold     int
@@ -98,6 +99,7 @@ func TestCircuitBreaker_NewDefaults(t *testing.T) {
 }
 
 func TestCircuitBreaker_ClosedToOpen(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -134,6 +136,7 @@ func TestCircuitBreaker_ClosedToOpen(t *testing.T) {
 }
 
 func TestCircuitBreaker_OpenToHalfOpen(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -165,6 +168,7 @@ func TestCircuitBreaker_OpenToHalfOpen(t *testing.T) {
 }
 
 func TestCircuitBreaker_HalfOpenToClosed(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -194,6 +198,7 @@ func TestCircuitBreaker_HalfOpenToClosed(t *testing.T) {
 }
 
 func TestCircuitBreaker_HalfOpenToOpen(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -220,6 +225,7 @@ func TestCircuitBreaker_HalfOpenToOpen(t *testing.T) {
 }
 
 func TestCircuitBreaker_HalfOpenWindow(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 10*time.Second)
 	now := time.Now()
 
@@ -248,6 +254,7 @@ func TestCircuitBreaker_HalfOpenWindow(t *testing.T) {
 }
 
 func TestCircuitBreaker_RetryIntervalBackoff(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 1*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -283,6 +290,7 @@ func TestCircuitBreaker_RetryIntervalBackoff(t *testing.T) {
 }
 
 func TestCircuitBreaker_SuccessInClosedState(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 
 	// Record a failure first
@@ -304,6 +312,7 @@ func TestCircuitBreaker_SuccessInClosedState(t *testing.T) {
 }
 
 func TestCircuitBreaker_NonConsecutiveFailuresDoNotTrip(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -332,6 +341,7 @@ func TestCircuitBreaker_NonConsecutiveFailuresDoNotTrip(t *testing.T) {
 }
 
 func TestCircuitBreaker_State(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -377,6 +387,7 @@ func TestCircuitBreaker_State(t *testing.T) {
 }
 
 func TestCircuitBreaker_ConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
 	now := time.Now()
 
@@ -398,6 +409,7 @@ func TestCircuitBreaker_ConcurrentAccess(t *testing.T) {
 }
 
 func TestCircuitBreaker_Allow(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		setup          func(cb *circuitBreaker, now time.Time)
@@ -486,6 +498,7 @@ func TestCircuitBreaker_Allow(t *testing.T) {
 }
 
 func TestCircuitBreaker_StateDetails(t *testing.T) {
+	t.Parallel()
 	t.Run("closed state", func(t *testing.T) {
 		beforeCreate := time.Now()
 		cb := newCircuitBreaker(3, 5*time.Second, 5*time.Minute, 30*time.Second)
@@ -594,6 +607,7 @@ func TestCircuitBreaker_StateDetails(t *testing.T) {
 // The independent unbounded-integer oracle preserves the existing exponential
 // sequence, while crossing both signed-duration overflow and shift-width bounds.
 func TestCircuitBreaker_BackoffNeverOverflows(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		base, cap time.Duration

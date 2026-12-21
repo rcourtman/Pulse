@@ -1,7 +1,7 @@
 import type { PatrolRuntimeState } from '@/api/patrol';
 import type { SemanticTone } from '@/utils/semanticTonePresentation';
 
-export interface PatrolRuntimePresentation {
+interface PatrolRuntimePresentation {
   label: string;
   title: string;
   description: string;

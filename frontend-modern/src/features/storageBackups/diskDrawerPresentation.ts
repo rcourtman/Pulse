@@ -28,6 +28,7 @@ import {
   getPhysicalDiskStaleDetail,
   getPhysicalDiskTemperaturePresentation,
   getPhysicalDiskTemperatureThresholds,
+  isPhysicalDiskFreshnessVerdictLabel,
   isPhysicalDiskWearoutReported,
   type PhysicalDiskPresentationData,
 } from '@/features/storageBackups/diskPresentation';
@@ -137,10 +138,15 @@ export function getDiskDrawerCurrentMetrics(
 /** A retained temperature or stale disk snapshot is charted as last known, never as live. */
 export function getDiskDrawerDeferredMetrics(
   disk: PhysicalDiskPresentationData,
+  nowMs?: number,
 ): Record<string, GuestDrawerHistoryDeferredMetric> | undefined {
-  const temperature = getPhysicalDiskTemperaturePresentation(disk);
+  const isStale = disk.freshness === 'stale';
+  const staleDetail = isStale ? getPhysicalDiskStaleDetail(disk, nowMs) : undefined;
+  const temperature = getPhysicalDiskTemperaturePresentation(
+    isStale ? { ...disk, freshnessReason: staleDetail } : disk,
+  );
   if (disk.freshness === 'stale') {
-    const message = ensureSentence(getPhysicalDiskStaleDetail(disk));
+    const message = ensureSentence(staleDetail ?? getPhysicalDiskStaleDetail(disk, nowMs));
     const attrs = disk.smartAttributes ?? {};
     const deferred: Record<string, GuestDrawerHistoryDeferredMetric> = {};
     if (temperature) {
@@ -186,14 +192,19 @@ const attributeTone = (card: DiskDetailAttributeCard): DetailValueTone => {
  * The SMART health card in front: the verdict the Health cell shows with its
  * reason, the temperature and, for SSDs, the life left.
  */
-export function buildDiskDrawerHealthSection(disk: PhysicalDiskPresentationData): DetailSection {
-  const status = getPhysicalDiskHealthStatus(disk);
+export function buildDiskDrawerHealthSection(
+  disk: PhysicalDiskPresentationData,
+  nowMs?: number,
+): DetailSection {
+  const status = getPhysicalDiskHealthStatus(disk, nowMs);
   const indicator = getPhysicalDiskHealthIndicator(disk);
   const summary = getPhysicalDiskHealthSummary(status);
-  const temperature = getPhysicalDiskTemperaturePresentation(disk);
   const isStale = disk.freshness === 'stale';
-  const staleDetail = isStale ? getPhysicalDiskStaleDetail(disk) : undefined;
-  const staleVerdictOnly = isStale && status.label === 'Stale';
+  const staleDetail = isStale ? getPhysicalDiskStaleDetail(disk, nowMs) : undefined;
+  const temperature = getPhysicalDiskTemperaturePresentation(
+    isStale ? { ...disk, freshnessReason: staleDetail } : disk,
+  );
+  const staleVerdictOnly = isStale && isPhysicalDiskFreshnessVerdictLabel(status.label);
   return {
     label: 'SMART health',
     testId: 'disk-drawer-health',
@@ -259,7 +270,7 @@ export function buildDiskDrawerSmartSection(disk: PhysicalDiskPresentationData):
 }
 
 /** Identity and placement facts operators copy and compare: they wrap. */
-export function buildDiskDrawerIdentitySection(
+function buildDiskDrawerIdentitySection(
   disk: PhysicalDiskPresentationData,
   resource: Resource,
 ): DetailSection {

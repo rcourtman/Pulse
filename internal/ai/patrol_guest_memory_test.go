@@ -26,6 +26,7 @@ func patrolMemoryFixture(percent float64, state, source string, at time.Time) mo
 // These connected controls use only existing APIs so the same tests can be
 // applied to the exact parent. No guest command, provider or workload is used.
 func TestPatrolGuestMemoryEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	at := now.Add(-2 * time.Minute)
 	cases := []struct {
@@ -129,6 +130,7 @@ func TestPatrolGuestMemoryEvidence(t *testing.T) {
 }
 
 func TestPatrolGuestMemoryForecastsAndAnomalies(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, source := range []string{"status-mem", "guest-agent-meminfo"} {
 		t.Run(source, func(t *testing.T) {
@@ -165,6 +167,7 @@ func TestPatrolGuestMemoryForecastsAndAnomalies(t *testing.T) {
 }
 
 func TestPatrolGuestMemoryAlertRecovery(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, state := range []string{"unavailable", "last-known", "current"} {
 		t.Run(state, func(t *testing.T) {
@@ -189,6 +192,7 @@ func TestPatrolGuestMemoryAlertRecovery(t *testing.T) {
 }
 
 func TestPatrolGuestMemorySelectedMetricAndOtherPlatforms(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Add(-time.Minute)
 	r := &unifiedresources.Resource{ID: "guest", Name: "guest", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
 		Proxmox: &unifiedresources.ProxmoxData{VMID: 100, RuntimeStatus: "running", Memory: func() *models.Memory {
@@ -214,6 +218,7 @@ func TestPatrolGuestMemorySelectedMetricAndOtherPlatforms(t *testing.T) {
 }
 
 func TestIssue2762NamedMemoryFields(t *testing.T) {
+	t.Parallel()
 	// A synthetic 20 GiB guest with 15.2 GiB available and little truly free
 	// memory is not at 96% pressure. Field order and reclaimable cache do not
 	// override MemAvailable, and missing/truncated evidence stays unknown.
@@ -242,6 +247,7 @@ func TestIssue2762NamedMemoryFields(t *testing.T) {
 // value is cgroup usage with page cache subtracted, so it keeps its pressure
 // meaning; a QEMU guest's listing reading counts guest cache and stays unknown.
 func TestPatrolAgentlessLXCListingMemoryIsPressure(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	mem := patrolMemoryFixture(97, "current", "cluster-resources", now.Add(-30*time.Second))
 	snapshot := models.StateSnapshot{

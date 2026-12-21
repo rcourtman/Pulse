@@ -547,6 +547,7 @@ func nativeProfileUntrustedCA(t *testing.T) []byte {
 }
 
 func TestAgentInstalledProfileSystemd(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_NATIVE_INSTALLED_PROFILE") != "1" {
 		t.Skip("dedicated fresh public hosted VM only; not an installed acceptance result")
 	}

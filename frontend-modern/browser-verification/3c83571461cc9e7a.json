@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "2249dc7a0679795c21ff77f19f521da147661971",
+  "verified_at": "2026-12-06T11:50:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/utils/alertBulkEditPresentation.ts",
+    "frontend-modern/src/utils/alertIntentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "d014a55f7903116c76703521126aad4213a44fd00b05ab7ac17eaca47c8d4ff0",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "34151c522e2da4d61539a7be1ee5e7fc7cc486b793942a7df259b392b9d0b48f",
+    "frontend-modern/src/utils/alertBulkEditPresentation.ts": "9a1404b1f801795f5e5becd2c51b4e2e1401123df282ff470b5e0040574f834e",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "de2a770c0ba3794bd772a552491ce0aca9017892dccc8973b3323bf38a360809"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base 2249dc7a06) vs after production builds on /alerts/thresholds/proxmox across desktop (1440x900) and touch mobile (390x900) in light and dark themes (36 captures total: 16 before + 20 after, visually inspected via native image reads, 0 console/page errors, 0px horizontal overflow)",
+    "collapsed Alert intent & grace card displays the active policy summary (Guest offline grace 5m · Availability grace 1m · Honors operator state · Backup-aware deferral · 2 resource overrides) and exposes aria-expanded and aria-controls on Configure policies",
+    "expanded Alert intent & grace preview renders readable title Waiting in grace period, reason and formatted durations (Inside grace window · 5m grace · 4m 5s remaining), active Operator state context with UTC <time> expiry, backend warning list (Availability probe failure thresholds are evaluated before alert grace.), consistent (seconds) units on per-resource backup fields, and an inline unsaved-draft preview notice",
+    "simulated GET /api/alerts/intent-policies 503 failure renders an alert banner with an inline Retry button and unavailable message instead of sticking permanently on Loading intent policies…",
+    "clicking Remove override opens an inline confirmation bar (Remove override for database · vm (Offline / powered off)? with Cancel and Confirm remove) without sending a PUT request until confirmed",
+    "Bulk Edit Settings dialog renders singular 1 item grammar, metric-specific WCAG 2.5.3 accessible names (CPU % alerts: On, Clear CPU % change), stacked mobile footer with No changes staged yet., and disables Apply to 1 item until at least one threshold is staged"
+  ],
+  "interactions": [
+    "expanded Alert intent & grace, switched Signal to Availability incident, clicked Preview current policy, and edited Grace override to 450s to verify the readable preview callout and unsaved-draft warning",
+    "switched Signal to Offline / powered off, clicked Remove override, verified 0 PUT requests fired before confirmation and inline confirmation appeared cleanly on desktop and mobile, then clicked Cancel",
+    "triggered GET /api/alerts/intent-policies 503 error, expanded panel to verify Retry button replaces stuck loading text, clicked Retry and verified the form recovered cleanly",
+    "opened Bulk Edit Settings for 1 Proxmox host and verified singular copy, unique metric button aria-labels, disabled Apply button with No changes staged yet., and clean mobile footer layout at 390x900"
+  ]
+}

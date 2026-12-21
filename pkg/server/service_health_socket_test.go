@@ -38,6 +38,8 @@ func serveHealthyServiceHealthFixture(w http.ResponseWriter, r *http.Request) {
 // Adapted from PR2351's real HTTP/HTTPS wildcard regression. Keep main's
 // bounded alternate-family retry, but only on sockets that own both families.
 func TestServiceHealthProbeHandlesWildcardListeners(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name, network, address, wantHost string
 		wantTargets                      int
@@ -70,7 +72,39 @@ func TestServiceHealthProbeHandlesWildcardListeners(t *testing.T) {
 	}
 }
 
+// listenServiceHealthSamePortPair binds the probe's own wildcard listener and
+// an unrelated loopback listener of the other family on the same port. The
+// kernel chooses the first port without knowing about the second family, so a
+// parallel test can already hold that loopback port. Only that bind collision
+// is retried, on a fresh ephemeral port; any other error still fails.
+func listenServiceHealthSamePortPair(t *testing.T, network, ownAddress, otherNetwork, otherHost string) (net.Listener, net.Listener) {
+	t.Helper()
+	const attempts = 20
+	var lastErr error
+	for range attempts {
+		listener, err := net.Listen(network, ownAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := listener.Addr().(*net.TCPAddr).Port
+		other, err := net.Listen(otherNetwork, net.JoinHostPort(otherHost, fmt.Sprint(port)))
+		if err == nil {
+			t.Cleanup(func() { _ = listener.Close() })
+			return listener, other
+		}
+		_ = listener.Close()
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatalf("required separate socket on same port: %v", err)
+		}
+		lastErr = err
+	}
+	t.Fatalf("required separate socket on same port after %d attempts: %v", attempts, lastErr)
+	return nil, nil
+}
+
 func TestServiceHealthWildcardNeverObservesOtherSocketOnSamePort(t *testing.T) {
+	t.Parallel()
+
 	for _, network := range []string{"tcp4", "tcp6"} {
 		for _, tlsEnabled := range []bool{false, true} {
 			for _, ownHealthy := range []bool{false, true} {
@@ -79,16 +113,7 @@ func TestServiceHealthWildcardNeverObservesOtherSocketOnSamePort(t *testing.T) {
 					if network == "tcp6" {
 						ownAddress, otherNetwork, otherHost = "[::]:0", "tcp4", "127.0.0.1"
 					}
-					listener, err := net.Listen(network, ownAddress)
-					if err != nil {
-						t.Fatal(err)
-					}
-					t.Cleanup(func() { _ = listener.Close() })
-					port := listener.Addr().(*net.TCPAddr).Port
-					other, err := net.Listen(otherNetwork, net.JoinHostPort(otherHost, fmt.Sprint(port)))
-					if err != nil {
-						t.Fatalf("required separate socket on same port: %v", err)
-					}
+					listener, other := listenServiceHealthSamePortPair(t, network, ownAddress, otherNetwork, otherHost)
 					var otherRequests atomic.Int32
 					startServiceHealthListener(t, other, tlsEnabled, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						otherRequests.Add(1)
@@ -140,6 +165,8 @@ func (serviceHealthControlError) Write(func(uintptr) bool) error {
 }
 
 func TestServiceHealthUnknownSocketModeStaysOnIPv6(t *testing.T) {
+	t.Parallel()
+
 	addressOnly := serviceHealthAddrListener{addr: &net.TCPAddr{IP: net.IPv6unspecified, Port: 7655}}
 	for _, listener := range []net.Listener{
 		addressOnly,

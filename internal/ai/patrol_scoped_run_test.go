@@ -14,6 +14,7 @@ import (
 )
 
 func TestRunScopedPatrol_Disabled(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.config = PatrolConfig{Enabled: false}
 	ps.runScopedPatrol(context.Background(), PatrolScope{ResourceIDs: []string{"node-1"}})
@@ -21,6 +22,7 @@ func TestRunScopedPatrol_Disabled(t *testing.T) {
 }
 
 func TestRunScopedPatrol_RequeueWhenRunInProgress(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.config = PatrolConfig{Enabled: true}
 	ps.runInProgress = true
@@ -34,6 +36,7 @@ func TestRunScopedPatrol_RequeueWhenRunInProgress(t *testing.T) {
 }
 
 func TestRunScopedPatrol_StuckRunClearsAndNoStateProvider(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.config = PatrolConfig{Enabled: true}
 	ps.runInProgress = true
@@ -47,6 +50,7 @@ func TestRunScopedPatrol_StuckRunClearsAndNoStateProvider(t *testing.T) {
 }
 
 func TestRunScopedPatrol_StoresEffectiveScopeResourceIDs(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -113,6 +117,7 @@ func TestRunScopedPatrol_StoresEffectiveScopeResourceIDs(t *testing.T) {
 }
 
 func TestRunScopedPatrol_RecordsSuccessfulHalfOpenProbe(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -150,6 +155,7 @@ func TestRunScopedPatrol_RecordsSuccessfulHalfOpenProbe(t *testing.T) {
 }
 
 func TestRunScopedPatrol_RecordsProviderFailure(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -184,6 +190,7 @@ func TestRunScopedPatrol_RecordsProviderFailure(t *testing.T) {
 }
 
 func TestRunScopedPatrol_EarlyCollectionFailureDoesNotAcquireHalfOpenProbe(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, mockPatrolStateProvider{state: models.StateSnapshot{}})
 	ps.SetConfig(PatrolConfig{Enabled: true, AnalyzeNodes: true})
 	breaker := circuit.NewBreaker("patrol", circuit.Config{
@@ -205,6 +212,7 @@ func TestRunScopedPatrol_EarlyCollectionFailureDoesNotAcquireHalfOpenProbe(t *te
 }
 
 func TestRunScopedPatrol_PhysicalDiskScopeRuns(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -264,6 +272,7 @@ func containsScopeID(values []string, want string) bool {
 }
 
 func TestPatrolLogResourceIDs_TruncatesLongLists(t *testing.T) {
+	t.Parallel()
 	ids := make([]string, scopedPatrolLogIDLimit+2)
 	for i := range ids {
 		ids[i] = "id-" + string(rune('a'+i))

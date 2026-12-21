@@ -42,6 +42,7 @@ func documentedQuietHours(t *testing.T) *Manager {
 }
 
 func TestDocumentedQuietHoursHoldWarningsOnEveryDay(t *testing.T) {
+	t.Parallel()
 	m := documentedQuietHours(t)
 	policy := m.QuietHoursNotificationPolicy()
 	alert := &Alert{ID: "guide", Type: "cpu", Level: AlertLevelWarning}
@@ -56,6 +57,7 @@ func TestDocumentedQuietHoursHoldWarningsOnEveryDay(t *testing.T) {
 }
 
 func TestDocumentedQuietHoursClockAndEndMinute(t *testing.T) {
+	t.Parallel()
 	m := documentedQuietHours(t)
 	policy := m.QuietHoursNotificationPolicy()
 	alert := &Alert{Type: "cpu", Level: AlertLevelWarning}
@@ -86,6 +88,7 @@ func TestDocumentedQuietHoursClockAndEndMinute(t *testing.T) {
 }
 
 func TestDocumentedQuietHoursKeepCriticalCategoriesEligible(t *testing.T) {
+	t.Parallel()
 	m := documentedQuietHours(t)
 	now := time.Date(2026, 10, 5, 22, 30, 0, 0, m.quietHoursLoc)
 	for _, kind := range []string{"cpu", "disk-health", "connectivity"} {
@@ -107,6 +110,7 @@ func TestDocumentedQuietHoursKeepCriticalCategoriesEligible(t *testing.T) {
 }
 
 func TestDocumentedQuietHoursDaysAreLocalCalendarDays(t *testing.T) {
+	t.Parallel()
 	m := documentedQuietHours(t)
 	alert := &Alert{Type: "cpu", Level: AlertLevelWarning}
 	m.config.Schedule.QuietHours.Days = map[string]bool{"monday": true}

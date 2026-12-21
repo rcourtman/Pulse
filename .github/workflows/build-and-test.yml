@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       # Selection routes execution, not the required Frontend verdict.
-      help_only: ${{ steps.help-scope.outputs.selected == 'true' && 'true' || 'false' }}
+      help_only: ${{ (steps.help-scope.outputs.selected == 'true' || steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}
       code: ${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}
       component_only: ${{ steps.component.outputs.only }}
       # Both matrices use one allocation. An unavailable output keeps the
@@ -299,6 +299,38 @@ jobs:
             echo "selected=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # A documentation-only change to main skips the application suites, but
+      # the rendered Help unit tests pin guide content (#7139 turned main's
+      # required Frontend red that way). Run the same focused Help proof and
+      # make the required Frontend verdict depend on it. A failed or
+      # unexpected reclassification fails this job, and so Frontend, closed.
+      - name: Identify a documentation-only change needing Help proof
+        id: docs-help
+        if: >-
+          steps.filter.outputs.code == 'false' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          route=$(python3 scripts/ci_docs_only.py --route --base "$BASE_SHA" --head "$TESTED_SHA")
+          case "$route" in
+            docs)
+              if [[ "$(git rev-parse --verify HEAD)" != "$TESTED_SHA" ]]; then
+                echo "::error::Documentation checkout does not match the admitted source."
+                exit 1
+              fi
+              echo "Documentation-only change; Frontend requires the focused Help proof."
+              echo "selected=true" >> "$GITHUB_OUTPUT" ;;
+            runtime|diagnostic-recipes)
+              echo "Not a documentation-only route ($route); Help proof is not selected." ;;
+            *)
+              echo "::error::Unexpected documentation route: $route"
+              exit 1 ;;
+          esac
+
   triage-helper:
     name: Issue metadata and silent triage policy
     needs: changes
@@ -314,7 +346,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
@@ -349,7 +381,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -390,7 +422,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -435,25 +467,41 @@ jobs:
       # Whole-tree, not staged-only: the pre-commit formatter only ever sees
       # staged files, so drift in untouched files is invisible to it. This is
       # the backstop that keeps `make format` a no-op on a clean tree.
-      - name: Check frontend formatting
+      # All five static checks are read-only; run them concurrently on the
+      # 4-vCPU runner while preserving deterministic output and fail-closed
+      # exit handling.
+      - name: Run frontend format, lint, audits, and type-check
         working-directory: frontend-modern
-        run: npm run format:check
-
-      - name: Lint frontend
-        working-directory: frontend-modern
-        run: npm run lint
-
-      - name: Audit header composition
-        working-directory: frontend-modern
-        run: npm run lint:headers
-
-      - name: Check frontend copy-paste duplication
-        working-directory: frontend-modern
-        run: npm run lint:cpd
-
-      - name: Type-check frontend
-        working-directory: frontend-modern
-        run: npm run type-check
+        run: |
+          set -euo pipefail
+          log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/frontend-static-checks.XXXXXX")"
+          trap 'rm -rf "$log_dir"' EXIT
+          checks=(
+            "format:check"
+            "lint"
+            "lint:headers"
+            "lint:cpd"
+            "type-check"
+          )
+          pids=()
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$log_dir/${check//:/_}.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!checks[@]}"; do
+            check="${checks[$i]}"
+            rc=0
+            wait "${pids[$i]}" || rc=$?
+            echo "::group::npm run $check (exit $rc)"
+            cat "$log_dir/${check//:/_}.log"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Frontend static check failed: npm run $check (exit $rc)"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # Reject an unshippable bundle before the whole-tree unit suite. On
       # PR2624 that suite took 8m45s before the size gate rejected the bundle.
@@ -476,7 +524,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           tar -cf "$RUNNER_TEMP/frontend-embed.tar" frontend-modern/dist internal/api/frontend-modern/dist
           digest=$(sha256sum "$RUNNER_TEMP/frontend-embed.tar")
           echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
@@ -575,15 +623,35 @@ jobs:
           PY_EMBED
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
 
       # Use the hash-bound production assets from this run, never an embed stub.
       # Keep the existing job deadline, audit and full frontend tests gating.
       - name: Set up Go for real-embed verification
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and most of cmd/pulse's dependency graph) read-only so
+      # real-embed verification does not rebuild CGo and unchanged packages
+      # from scratch. Go validates every object by content hash, including
+      # embedded frontend assets.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Verify backend with real frontend embed
         run: |
@@ -592,10 +660,10 @@ jobs:
           printf 'REAL_EMBED_CHECKOUT=%s\n' "$checkout_sha"
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           go version
-          go build -mod=readonly -p=2 -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse
-          go vet -mod=readonly -p=2 ./cmd/pulse ./internal/api
+          go build -mod=readonly -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse
+          go vet -mod=readonly ./cmd/pulse ./internal/api
           sha256sum "$RUNNER_TEMP/pulse-real-embed"
 
       # #2785: confined manager doubles cannot establish native recovery.
@@ -608,9 +676,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           git diff --quiet HEAD
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
-          go build -mod=readonly -p=2 -ldflags='-X main.Version=v0.0.1' -o "$RUNNER_TEMP/pulse-native-before" ./cmd/pulse
-          go build -mod=readonly -p=2 -ldflags='-X main.Version=v0.0.2' -o "$RUNNER_TEMP/pulse-native-after" ./cmd/pulse
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
+          go build -mod=readonly -ldflags='-X main.Version=v0.0.1' -o "$RUNNER_TEMP/pulse-native-before" ./cmd/pulse
+          go build -mod=readonly -ldflags='-X main.Version=v0.0.2' -o "$RUNNER_TEMP/pulse-native-after" ./cmd/pulse
           sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 \
             GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted GITHUB_REPOSITORY=rcourtman/Pulse \
             EXPECTED_SOURCE_SHA="$EXPECTED_SOURCE_SHA" RUNNER_TEMP="$RUNNER_TEMP" \
@@ -648,14 +716,19 @@ jobs:
           retention-days: 7
 
   frontend-unit:
-    name: Frontend unit tests
+    name: Frontend unit tests (shard ${{ matrix.shard }}/2)
     # Vitest needs source and locked dependencies. It does not consume the
-    # built bundle. Request one runner when code is classified, alongside
-    # the build, so the suite and separate native proof can overlap.
+    # built bundle. Split across two runners as soon as changes are classified,
+    # alongside the build, so the 1,250+ file unit suite finishes before or
+    # alongside the separate native proof without requesting four+ workers.
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -663,7 +736,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -677,10 +750,11 @@ jobs:
       - name: Frontend unit tests
         working-directory: frontend-modern
         env:
-          PULSE_UNIT_RECEIPT: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json
+          PULSE_UNIT_RECEIPT: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json
           PULSE_UNIT_SOURCE_SHA: ${{ github.sha }}
         run: >-
           npm run test --
+          --shard=${{ matrix.shard }}/2
           --reporter=default --reporter=./scripts/ci-unit-receipts.mjs
 
       # Flush after each module, not only at run end. A partial receipt names
@@ -689,8 +763,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: frontend-unit-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json
+          name: frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json
           if-no-files-found: warn
           retention-days: 7
 
@@ -709,8 +783,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Node.js for main-push Help checks
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Node.js for selected Help checks
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -728,12 +802,37 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse --verify HEAD)" = "$EXPECTED_SOURCE_SHA"
           npm ci --no-audit
-          npm run format:check
-          npm run lint
-          npm run lint:headers
-          npm run lint:cpd
-          npm run type-check
-          npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts
+          log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/help-proof-checks.XXXXXX")"
+          trap 'rm -rf "$log_dir"' EXIT
+          checks=(
+            "format:check"
+            "lint"
+            "lint:headers"
+            "lint:cpd"
+            "type-check"
+            "test:help"
+          )
+          pids=()
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$log_dir/${check//:/_}.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!checks[@]}"; do
+            check="${checks[$i]}"
+            rc=0
+            wait "${pids[$i]}" || rc=$?
+            echo "::group::npm run $check (exit $rc)"
+            cat "$log_dir/${check//:/_}.log"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Mirrored Help check failed: npm run $check (exit $rc)"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit "$failed"
+          fi
           echo "completed=true" >> "$GITHUB_OUTPUT"
 
   # Preserve the required check name; a failed/cancelled/skipped unit suite or a
@@ -745,8 +844,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require applicable triage proof when runtime is not applicable
-        if: always() && needs.changes.outputs.code == 'false'
+      # Mixed changes also run the application suites, but none of those run
+      # the issue-event tests. Without this verdict a failed triage check is
+      # advisory, and published main then skips issue label sync.
+      - name: Require applicable triage proof
+        if: always()
         env:
           TRIAGE_REQUIRED: ${{ needs.changes.outputs.triage_helper }}
           TRIAGE_RESULT: ${{ needs.triage-helper.result }}
@@ -813,7 +915,7 @@ jobs:
 
       - name: Set up Go
         id: go-setup
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -902,7 +1004,7 @@ jobs:
       - name: Set up Go
         id: go-setup
         if: needs.changes.outputs.code == 'true'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -1005,11 +1107,10 @@ jobs:
   backend-api:
     name: Backend tests (${{ needs.changes.outputs.rest_shards == '3' && matrix.index == 4 && 'rest-2' || format('api-{0}', matrix.index) }})
     needs: [changes, test-compile]
-    # Expand the unchanged required checks even when compilation fails. A
-    # skipped dependency must not turn a broken source into a green check.
-    if: ${{ !cancelled() && needs.changes.result == 'success' }}
-    # Keep one worker for an explicit no-runtime change so the verdict sees
-    # a checked admission result without waiting for four identical no-ops.
+    # Run only for code-affecting changes. Non-runtime changes skip this matrix
+    # and are verified directly by the required Backend tests (api) verdict job
+    # below, avoiding a redundant serial runner hop on docs/receipt-only PRs.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -1020,16 +1121,6 @@ jobs:
         # Full PRs to main use four API workers and a third rest worker.
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
-        mode: ${{ fromJSON(needs.changes.outputs.code == 'false' && '["verdict-only"]' || '["runtime"]') }}
-        exclude:
-          - mode: verdict-only
-            index: 1
-          - mode: verdict-only
-            index: 2
-          - mode: verdict-only
-            index: 3
-          - mode: verdict-only
-            index: 4
     env:
       API_SHARD_COUNT: 5
 
@@ -1040,19 +1131,15 @@ jobs:
           COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}
           COMPILE_RESULT: ${{ needs.test-compile.result }}
         run: |
-          # Only explicit, consistent classifier/compiler results admit tests
-          # or a deliberate skip. Missing outputs must not look like false.
+          # Only explicit, consistent classifier/compiler results admit runtime
+          # tests. Missing outputs must not look like false.
           case "$CODE_CHANGED:$COMPILE_REQUIRED:$COMPILE_RESULT" in
-            true:true:success|true:false:skipped|false:false:skipped) ;;
+            true:true:success|true:false:skipped) ;;
             *)
               echo "::error::Backend CI admission is incomplete or inconsistent. Inspect Detect changed areas and Compile backend race tests; no runtime tests started."
               exit 1
               ;;
           esac
-
-      - name: Report inapplicable backend runtime
-        if: needs.changes.outputs.code == 'false'
-        run: echo "Application runtime checks are not applicable to this classified change; no backend tests ran in this shard."
 
       - name: Checkout repository
         if: needs.changes.outputs.code == 'true'
@@ -1063,7 +1150,7 @@ jobs:
       - name: Set up Go
         id: go-setup
         if: needs.changes.outputs.code == 'true'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -1121,23 +1208,34 @@ jobs:
         # slices keep those neighbours together. The slices are cut by
         # estimated run time from .github/scripts/internal-api-test-seconds.txt
         # rather than by count, because a handful of tests take most of the
-        # time (one contract test runs about six minutes and the integration
-        # server tail about twenty seconds per test). Unlisted tests get a
+        # time (one contract test runs over a minute and the integration
+        # server tail about fifteen seconds per test). Unlisted tests get a
         # small default weight, and the weights only move the cut points, so
-        # coverage never depends on them. Listing with -race builds the same
-        # test binary the run then reuses from cache. Benchmarks are left out
-        # because plain go test never runs them. The run goes through
-        # -json so every shard records each test's seconds on the runner
-        # (uploaded below and fed back into the weights by
+        # coverage never depends on them. Compile and link the -race test
+        # binary once with -c and reuse that exact binary for both root
+        # discovery (-test.list=.) and JSON-recorded execution (test2json -t),
+        # avoiding a second full -race link while preserving source-derived
+        # selection and non-cached execution. Benchmarks are left out because
+        # plain go test never runs them. The run goes through test2json so
+        # every shard records each test's seconds on the runner (uploaded
+        # below and fed back into the weights by
         # refresh-internal-api-test-seconds.py). The recorder prints only
         # package lines and the output of failing or unfinished tests, like
-        # plain go test, and pipefail keeps a go test failure fatal.
+        # plain go test, and pipefail keeps a test or converter failure fatal.
         run: |
           set -euo pipefail
           if [[ "${REST_SHARDS:-2}" == 3 ]]; then
             API_SHARD_COUNT=4
           fi
-          listing=$(go test -race -list . ./internal/api)
+          mkdir -p "$RUNNER_TEMP"
+          api_bin="$RUNNER_TEMP/internal-api-${API_SHARD_INDEX}.test"
+          trap 'rm -f "$api_bin"' EXIT
+          # Shell/Python children read fixtures outside Go's result-cache
+          # tracking. Reuse compiled objects, never a previous passing verdict;
+          # append after ambient flags so even -count=0 cannot omit execution.
+          export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
+          go test -race -json=false -c -o "$api_bin" ./internal/api
+          listing=$(cd internal/api && GORACE="${GORACE:+$GORACE }atexit_sleep_ms=0" "$api_bin" -test.list=.)
           tests=$(printf '%s\n' "$listing" | grep -E '^(Test|Fuzz|Example)[^[:space:]]*$' || true)
           if [ -z "$tests" ]; then
             echo "::error::go test -list found no tests in ./internal/api"
@@ -1158,18 +1256,18 @@ jobs:
           fi
           others=$(printf '%s\n' "$tests" | grep -vxF -f <(printf '%s\n' "$selected") || true)
           # Name whichever side is shorter. A shard holding most of the tests
-          # is passed as -skip of every other shard's tests, which runs the
-          # same set in the same order. Never pair -skip with -run. The test
-          # binary caches only the last compiled pattern, so alternating the
-          # two recompiles the long skip pattern for every test and subtest,
-          # which added about seven minutes to such a shard.
+          # is passed as -test.skip of every other shard's tests, which runs
+          # the same set in the same order. Never pair -test.skip with
+          # -test.run. The test binary caches only the last compiled pattern,
+          # so alternating the two recompiles the long skip pattern for every
+          # test and subtest, which added about seven minutes to such a shard.
           pattern="^($(printf '%s\n' "$selected" | paste -sd '|' -))\$"
-          filter=(-run "$pattern")
+          filter=(-test.run "$pattern")
           if [ -n "$others" ]; then
             skip="^($(printf '%s\n' "$others" | paste -sd '|' -))\$"
             if [ "${#skip}" -lt "${#pattern}" ]; then
               pattern=$skip
-              filter=(-skip "$pattern")
+              filter=(-test.skip "$pattern")
             fi
           fi
           # Linux rejects a single argument over 128 KiB. Fail with a clear
@@ -1186,11 +1284,11 @@ jobs:
           # The non-.txt suffix keeps selection names out of timing refreshes.
           printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"
           package=$(go list ./internal/api)
-          # Shell/Python children read fixtures outside Go's result-cache
-          # tracking. Reuse compiled objects, never a previous passing verdict;
-          # append after ambient flags so even -count=0 cannot omit execution.
-          export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
-          go test -race -timeout 50m -json "${filter[@]}" ./internal/api \
+          # Pipe the compiled binary into go tool test2json stdin mode rather
+          # than running the binary as a child of test2json (cmd/test2json
+          # ignores SIGINT before execing a child).
+          (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
+            | go tool test2json -t -p "$package" \
             | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
                 "$timings/api-${API_SHARD_INDEX}.selected" "$package"
 
@@ -1214,10 +1312,11 @@ jobs:
 
   # Required check name. Branch protection matches `Backend tests (api)`
   # exactly, so this job must keep that name and must fail unless every
-  # internal/api shard succeeded (a skipped or cancelled shard fails it too).
+  # internal/api shard succeeded (or the change was explicitly classified as
+  # non-runtime with both test-compile and backend-api skipped).
   backend-api-verdict:
     name: Backend tests (api)
-    needs: [changes, backend-api]
+    needs: [changes, test-compile, backend-api]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1227,25 +1326,22 @@ jobs:
           COMPONENT_ONLY: ${{ needs.changes.outputs.component_only }}
           CHANGE_RESULT: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}
+          COMPILE_RESULT: ${{ needs.test-compile.result }}
           API_SHARDS_RESULT: ${{ needs.backend-api.result }}
         run: |
-          if [ "$CHANGE_RESULT" != success ]; then
-            echo "::error::Changed-area classification did not pass; backend runtime cannot be verified."
-            exit 1
-          fi
-          if [ "$API_SHARDS_RESULT" != success ]; then
-            echo "::error::A worker in the backend API matrix failed to pass (result: ${API_SHARDS_RESULT})"
-            exit 1
-          fi
-          case "$CODE_CHANGED" in
-            true)
+          case "$CHANGE_RESULT:$CODE_CHANGED:$COMPILE_REQUIRED:$COMPILE_RESULT:$API_SHARDS_RESULT" in
+            success:true:true:success:success|success:true:false:skipped:success)
               if [[ "${COMPONENT_ONLY:-}" == true ]]; then
                 echo "The component-facing API contract passed."
               else
                 echo "Every internal/api runtime shard passed."
               fi ;;
-            false) echo "Application runtime checks are not applicable to this classified change; no internal/api tests ran." ;;
-            *) echo "::error::Missing or invalid changed-area classification; backend runtime cannot be verified."; exit 1 ;;
+            success:false:false:skipped:skipped)
+              echo "Application runtime checks are not applicable to this classified change; no internal/api tests ran." ;;
+            *)
+              echo "::error::Backend API proof is incomplete or failed (changes=${CHANGE_RESULT}, code=${CODE_CHANGED}, go_compile=${COMPILE_REQUIRED}, test-compile=${COMPILE_RESULT}, backend-api=${API_SHARDS_RESULT})."
+              exit 1 ;;
           esac
 
   script-smoke:
@@ -1268,10 +1364,67 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Pre-warm only pure Go standard-library objects (no repo source or modules)
+      # so concurrent Go fixture suites do not race to compile -race stdlib from
+      # scratch on every PR. Cache transport is optional; smoke tests remain required.
+      - name: Restore Go stdlib cache for script smoke fixtures
+        id: stdlib-cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-stdlib-gocache
+          key: script-smoke-go-stdlib-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}
+
+      - name: Warm Go stdlib cache for script smoke fixtures
+        if: steps.stdlib-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          stdlib_cache="${RUNNER_TEMP}/go-stdlib-gocache"
+          rm -rf "$stdlib_cache"
+          mkdir -p "$stdlib_cache"
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf "$work_dir"' EXIT
+          (
+            cd "$work_dir"
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              go build -race os os/exec testing testing/internal/testdeps &
+            pid1=$!
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              go build os testing testing/internal/testdeps &
+            pid2=$!
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              CGO_ENABLED=0 GOFLAGS= go build -trimpath -buildvcs=false os &
+            pid3=$!
+            wait "$pid1" "$pid2" "$pid3"
+          )
+
+      - name: Save Go stdlib cache for script smoke fixtures
+        if: steps.stdlib-cache.outputs.cache-hit != 'true' && matrix.shard == 0
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-stdlib-gocache
+          key: ${{ steps.stdlib-cache.outputs.cache-primary-key }}
+
+      - name: Seed Go build cache with stdlib objects
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          stdlib_cache="${RUNNER_TEMP}/go-stdlib-gocache"
+          if [ -d "$stdlib_cache" ] && [ -n "$(ls -A "$stdlib_cache")" ]; then
+            go_cache="$(go env GOCACHE)"
+            if [ -n "$go_cache" ] && [ "$go_cache" != "off" ]; then
+              mkdir -p "$go_cache"
+              cp -rn "$stdlib_cache"/. "$go_cache"/
+            fi
+          fi
 
       - name: Provide frontend embed stub
         run: |
@@ -1283,6 +1436,7 @@ jobs:
         # Isolated runners preserve each recipe's deadlines and process cleanup.
         # Discover all suites in both shards; never maintain a second allowlist.
         env:
+          PULSE_GO_STDLIB_GOCACHE: ${{ runner.temp }}/go-stdlib-gocache
           PULSE_SCRIPT_TEST_RECEIPT: ${{ runner.temp }}/script-smoke-${{ matrix.shard }}-${{ github.run_attempt }}.json
           PULSE_SCRIPT_TEST_SOURCE_SHA: ${{ github.sha }}
         run: scripts/tests/run.sh --smoke-shard ${{ matrix.shard }}
@@ -1349,10 +1503,29 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects from benchmark shard 1
+      # (which compiles ./internal/api) read-only so candidate compilation does
+      # not rebuild CGo and unchanged packages from scratch. Go validates every
+      # object by content hash; no latency sample or verdict is ever cached.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Check idle proof guards
         run: python3 -m unittest discover -s internal/api/testdata -p test_chart_latency_proof.py -v
@@ -1378,7 +1551,7 @@ jobs:
             printf 'candidate source changes:\n'
             git diff --exit-code
           } > "$proof_dir/metadata.txt"
-          go test -p 1 ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
+          go test ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
           sha256sum "$proof_dir/"*.test >> "$proof_dir/metadata.txt"
 
       # This additional evidence job keeps the ordinary hosted envelope and
@@ -1488,10 +1661,44 @@ jobs:
           path: benchmark-base
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # setup-go's immutable module key can keep restoring objects from an old
+      # tree forever and never refreshes non-race GOCACHE objects. Reuse recent
+      # non-race build objects for this runner/toolchain/module graph so paired
+      # baseline and candidate compilation does not rebuild CGo and unchanged
+      # packages from scratch. Go validates every object by content hash; no
+      # benchmark result or baseline measurement is ever cached.
+      - name: Locate benchmark Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore benchmark Go build objects
+        id: bench-build-cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+
+      # Restored GOCACHE entries carry current mtimes, defeating Go's 5-day
+      # trim sweep and letting the three shard caches grow past 1.6 GiB each
+      # (~5.0 GiB total), which evicts backend-race-objects from the 10 GiB
+      # repo cache limit. Backdate restored entries before main compilation and
+      # prune untouched stale objects before saving.
+      - name: Backdate benchmark Go build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py backdate "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts"
 
       - name: Provide frontend embed stub
         run: |
@@ -1511,6 +1718,24 @@ jobs:
         env:
           PULSE_BENCH_SAMPLE_COUNT: "10"
         run: bash scripts/run-ci-benchmarks.sh
+
+      - name: Prune stale benchmark Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py prune "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts" --skip-if-missing
+
+      # Refresh non-race build objects on main after Go benchmarks compile and
+      # pass. Pull requests restore from main's cache without saving branch
+      # caches. Cache transport is optional; benchmark execution is never optional.
+      - name: Save benchmark Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: ${{ steps.bench-build-cache.outputs.cache-primary-key }}
 
       # Only packages whose dependency closure the pull request changes are
       # sampled. Each package's complete same-host pair stays in one fixed

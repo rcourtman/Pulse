@@ -809,6 +809,20 @@ ensure_service_restarted() {
     return 0
 }
 
+# A retained rollback copy lives in /tmp. The installed update unit runs with
+# PrivateTmp=yes, and systemd deletes that private /tmp when the oneshot exits,
+# so the "backup retained" path in the preceding error does not outlive this
+# run. Say so, and name the release to reinstall, instead of leaving the
+# operator to look for a directory that is already gone.
+note_retained_backup_lifetime() {
+    local backup_dir=$1 previous_version=$2
+    if [[ -n "${INVOCATION_ID:-}" ]]; then
+        log warn "Retained backup $backup_dir is in this systemd unit's /tmp; with PrivateTmp=yes (installer default) it is deleted when the unit exits. Recover by verifying the installed and running release, or reinstalling Pulse ${previous_version} from its signed release archive."
+    else
+        log warn "Retained backup $backup_dir is in /tmp and may be removed by tmp cleanup or reboot; copy it elsewhere before recovery. Previous release: Pulse ${previous_version}."
+    fi
+}
+
 perform_update() {
     local new_version=$1
     local update_channel="${2:-${AUTO_UPDATE_CHANNEL:-stable}}"
@@ -932,7 +946,7 @@ perform_update() {
     # trap is not scoped to the function that set it, so leaving it installed
     # makes it re-run when any later function returns — with these locals gone
     # that aborted the updater under set -u after a successful update (#2128).
-    trap 'trap - RETURN; rm -f -- "${installer_tmp:-}" "${signature_tmp:-}" "${restore_files[@]}"; if [[ -n "$backup_dir" && "$retain_backup" == "false" ]]; then rm -rf -- "$backup_dir"; fi; if [[ "$restart_allowed" == "true" ]]; then ensure_service_restarted "$service_name" "$service_was_active"; fi; exec {update_lock_fd}<&-' RETURN
+    trap 'trap - RETURN; rm -f -- "${installer_tmp:-}" "${signature_tmp:-}" "${restore_files[@]}"; if [[ -n "$backup_dir" && "$retain_backup" == "false" ]]; then rm -rf -- "$backup_dir"; elif [[ -n "$backup_dir" ]]; then note_retained_backup_lifetime "$backup_dir" "$locked_version" || true; fi; if [[ "$restart_allowed" == "true" ]]; then ensure_service_restarted "$service_name" "$service_was_active"; fi; exec {update_lock_fd}<&-' RETURN
 
     log info "Starting update to $new_version"
     

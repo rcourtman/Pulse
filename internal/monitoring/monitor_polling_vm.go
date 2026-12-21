@@ -11,13 +11,14 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) []models.VM {
+func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, prevGuests previousGuestContext, retention *guestRetention, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) []models.VM {
 	startTime := time.Now()
 
 	type nodeResult struct {
 		node             string
 		vms              []models.VM
 		templateSubjects map[string]struct{}
+		templates        []guestPlacement
 		err              error
 	}
 
@@ -31,7 +32,6 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 		}
 	}
 
-	prevGuests := m.previousGuestContextForInstance(instanceName)
 	prevVMByID := prevGuests.vmsByID
 	vmIDToHostAgent := prevGuests.hostAgentsByVMID
 
@@ -71,7 +71,16 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 				Dur("duration", nodeDuration).
 				Msg("Node VM polling completed")
 
-			resultChan <- nodeResult{node: n.Node, vms: nodeVMs, templateSubjects: nodeTemplateSubjects}
+			var templates []guestPlacement
+			if retention != nil && len(nodeTemplateSubjects) > 0 {
+				for i := range vms {
+					g := &vms[i]
+					if g.Template == 1 {
+						templates = append(templates, guestPlacement{int(g.VMID), "qemu", g.UID})
+					}
+				}
+			}
+			resultChan <- nodeResult{node: n.Node, vms: nodeVMs, templateSubjects: nodeTemplateSubjects, templates: templates}
 		}(node)
 	}
 
@@ -93,6 +102,10 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 			continue
 		}
 		successfulNodes++
+		if retention != nil {
+			delete(retention.vms, result.node)
+			retention.templates = append(retention.templates, result.templates...)
+		}
 		allVMs = append(allVMs, result.vms...)
 		for key := range result.templateSubjects {
 			qemuTemplateSubjects[key] = struct{}{}
@@ -103,7 +116,7 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 	}
 
 	preservedVMs := 0
-	if len(failedNodeNames) > 0 {
+	if retention == nil && len(failedNodeNames) > 0 {
 		retained, _ := m.retainedGuestsForFailedNodes(instanceName, failedNodeNames, prevGuests)
 		allVMs = append(allVMs, retained...)
 		preservedVMs = len(retained)
@@ -134,6 +147,9 @@ func (m *Monitor) collectVMsWithNodes(ctx context.Context, instanceName string, 
 // tests and maintenance callers. The production guest cycle uses
 // collectVMsWithNodes and publishes both guest kinds atomically.
 func (m *Monitor) pollVMsWithNodes(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) {
-	vms := m.collectVMsWithNodes(ctx, instanceName, clusterName, isCluster, client, nodes, nodeEffectiveStatus)
+	previous := m.previousGuestContextForInstance(instanceName)
+	retention := newGuestRetention(nodeEffectiveStatus)
+	vms := m.collectVMsWithNodes(ctx, instanceName, previous, retention, client, nodes, nodeEffectiveStatus)
+	vms, _ = m.retainUnobservedGuests(instanceName, retention, previous, vms, nil)
 	m.state.UpdateVMsForInstance(instanceName, vms)
 }

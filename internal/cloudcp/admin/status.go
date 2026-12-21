@@ -8,6 +8,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+type TenantUsageSummary struct {
+	InspectedWorkspaces  int `json:"inspected_workspaces"`
+	WorkspacesWithAgents int `json:"workspaces_with_agents"`
+	TotalAgents          int `json:"total_agents"`
+	TotalAlertRoutes     int `json:"total_alert_routes"`
+	TotalReportSchedules int `json:"total_report_schedules"`
+	ActiveCriticalAlerts int `json:"active_critical_alerts"`
+	ActiveWarningAlerts  int `json:"active_warning_alerts"`
+}
+
 type statusResponse struct {
 	Version                   string                       `json:"version"`
 	ControlPlaneMode          string                       `json:"control_plane_mode,omitempty"`
@@ -18,6 +28,7 @@ type statusResponse struct {
 	Healthy                   int                          `json:"healthy"`
 	Unhealthy                 int                          `json:"unhealthy"`
 	ByState                   map[registry.TenantState]int `json:"by_state"`
+	Usage                     *TenantUsageSummary          `json:"usage,omitempty"`
 }
 
 // RuntimeStatus describes control-plane mode and plan state that belongs in
@@ -27,6 +38,7 @@ type RuntimeStatus struct {
 	ProviderMSPPlanVersion    string
 	ProviderMSPPlanSource     string
 	ProviderMSPWorkspaceLimit int
+	UsageReader               func() *TenantUsageSummary
 }
 
 // HandleHealthz returns 200 "ok" unconditionally (liveness probe).
@@ -115,6 +127,9 @@ func HandleStatusWithRuntime(reg *registry.TenantRegistry, version string, runti
 			Healthy:                   healthy,
 			Unhealthy:                 unhealthy,
 			ByState:                   counts,
+		}
+		if runtime.UsageReader != nil {
+			resp.Usage = runtime.UsageReader()
 		}
 
 		w.Header().Set("Content-Type", "application/json")

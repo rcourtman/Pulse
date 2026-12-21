@@ -27,6 +27,7 @@ func lifecycleTypes(f *Finding) []string {
 }
 
 func TestFindingsStore_CollapsesFlappingIntoOneLifecycleRow(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -88,6 +89,7 @@ func TestFindingsStore_CollapsesFlappingIntoOneLifecycleRow(t *testing.T) {
 }
 
 func TestFindingsStore_WithoutThrottlerKeepsIndividualRows(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(flapFinding())
 	for i := 0; i < 3; i++ {
@@ -106,6 +108,7 @@ func TestFindingsStore_WithoutThrottlerKeepsIndividualRows(t *testing.T) {
 }
 
 func TestFindingsStore_FlappingLabelClearsWhenChurnStops(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	throttler := newFindingStormThrottler()
 	store.SetStormThrottler(throttler)
@@ -137,6 +140,7 @@ func TestFindingsStore_FlappingLabelClearsWhenChurnStops(t *testing.T) {
 }
 
 func TestFindingJSONRoundTripsFlappingAndMirror(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	f := flapFinding()
 	f.DetectedAt = now

@@ -140,6 +140,7 @@ type rootlessQualDaemon struct {
 }
 
 func TestSecureRuntimeRootlessQualification(t *testing.T) {
+	t.Parallel()
 	if os.Getenv(rootlessQualOptIn) != rootlessQualOptInValue {
 		t.Skip("run through scripts/run-secure-runtime-rootless-qualification.sh inside its disposable systemd container")
 	}
@@ -961,6 +962,7 @@ func rootlessQualProcessGroupCommand(ctx context.Context, name string, args ...s
 }
 
 func TestRootlessQualificationCancellationKillsProbeProcessGroup(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	started := time.Now()
@@ -990,6 +992,7 @@ func TestRootlessQualificationCancellationKillsProbeProcessGroup(t *testing.T) {
 }
 
 func TestRootlessQualificationUnpinnedProbeUsesCleanAutomaticRuntimeEnvironment(t *testing.T) {
+	t.Parallel()
 	args := rootlessQualUnpinnedCollectorArgs("http://127.0.0.1:8080", "test-token", "/tmp/test-state", 996)
 	if len(args) < 5 || !slices.Equal(args[:5], []string{"-u", "pulse-agent", "--", "env", "-i"}) {
 		t.Fatalf("unpinned probe does not start with a clean runuser environment: %q", args)
@@ -1344,6 +1347,7 @@ func rootlessQualResetFailureIsAlreadyUnloaded(resetOutput, unit string) bool {
 }
 
 func TestRootlessQualificationAcceptsAlreadyUnloadedUnitAfterSuccessfulStop(t *testing.T) {
+	t.Parallel()
 	const unit = "user@996.service"
 	if !rootlessQualResetFailureIsAlreadyUnloaded(
 		"Failed to reset failed state of unit user@996.service: Unit user@996.service not loaded.",
@@ -1511,6 +1515,7 @@ func rootlessQualValidateReceipt(receipt rootlessQualReceipt, wantRuns int) erro
 }
 
 func TestRootlessQualificationReceiptContract(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	sequence := uint64(1)
 	scenarios := make([]rootlessQualScenario, 0, len(rootlessQualScenarioOrder))
@@ -1539,6 +1544,7 @@ func TestRootlessQualificationReceiptContract(t *testing.T) {
 }
 
 func TestRootlessQualificationBaselineUsesReportSemanticShape(t *testing.T) {
+	t.Parallel()
 	baseline := rootlessQualBaselineFromPSOutput(strings.Join([]string{
 		"/pulse-rootless-running|pulse-rootless-qualification:v1|running",
 		"pulse-rootless-exited|pulse-rootless-qualification:v1|exited",
@@ -1554,6 +1560,7 @@ func TestRootlessQualificationBaselineUsesReportSemanticShape(t *testing.T) {
 }
 
 func TestRootlessQualificationStableDirectMatchWaitsForFullTelemetry(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	oomKilled := false
 	complete := true
@@ -1614,6 +1621,7 @@ exit 2
 }
 
 func TestRootlessQualificationMountReleaseUsesExactKernelPaths(t *testing.T) {
+	t.Parallel()
 	mountInfo := strings.Join([]string{
 		"36 25 0:32 / /var/lib/containers/storage rw,relatime - overlay overlay rw",
 		"37 36 0:33 / /var/lib/containers/storage/overlay/abc/merged rw,relatime - overlay overlay rw",
@@ -1648,6 +1656,7 @@ func TestRootlessQualificationMountReleaseUsesExactKernelPaths(t *testing.T) {
 }
 
 func TestRootlessQualificationPodmanResetsBothStorageIdentitiesLocally(t *testing.T) {
+	t.Parallel()
 	d := rootlessQualDaemon{runtime: "podman", uid: 996, home: "/var/lib/pulse-rootless"}
 	got := rootlessQualRuntimeResetCommands(d)
 	want := [][]string{
@@ -1694,6 +1703,7 @@ exit 2
 }
 
 func TestRootlessQualificationRunningFixtureRestartsWithDaemon(t *testing.T) {
+	t.Parallel()
 	args := rootlessQualRunningFixtureArgs()
 	if !slices.Contains(args, "--restart=always") {
 		t.Fatalf("running qualification fixture lacks daemon-restart policy: %q", args)
@@ -1701,6 +1711,7 @@ func TestRootlessQualificationRunningFixtureRestartsWithDaemon(t *testing.T) {
 }
 
 func TestRootlessQualificationGoSchemaPassesPythonValidator(t *testing.T) {
+	t.Parallel()
 	commit := strings.Repeat("a", 40)
 	digest := strings.Repeat("b", 64)
 	started := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
@@ -1837,6 +1848,7 @@ func rootlessQualValidatorFixtureRun(runtimeKind string, uid, index int, began t
 }
 
 func TestRootlessQualificationGuardAndWrapperInvariants(t *testing.T) {
+	t.Parallel()
 	if rootlessQualHasDefaultRoute("Iface Destination Gateway\neth0 00000000 0100007F") != true || rootlessQualHasDefaultRoute("Iface Destination Gateway\nlo 0000007F 00000000") {
 		t.Fatal("default-route refusal parser drifted")
 	}
@@ -1891,6 +1903,7 @@ func TestRootlessQualificationGuardAndWrapperInvariants(t *testing.T) {
 }
 
 func TestRootlessQualificationDockerCommandUsesSupportedNetworkDriver(t *testing.T) {
+	t.Parallel()
 	d := rootlessQualDaemon{
 		rootlessUnit: "pulse-rootless-docker",
 		rootlessSock: "/run/user/996/docker.sock",
@@ -2068,6 +2081,7 @@ esac
 }
 
 func TestRootlessQualificationNameConflictDoesNotRemoveContainer(t *testing.T) {
+	t.Parallel()
 	output, logText, err := runRootlessQualificationWithFakeDocker(t, "name-conflict")
 	if err == nil {
 		t.Fatalf("wrapper unexpectedly succeeded after Docker name conflict: %s", output)
@@ -2083,6 +2097,7 @@ func TestRootlessQualificationNameConflictDoesNotRemoveContainer(t *testing.T) {
 }
 
 func TestRootlessQualificationCleanupFailureCannotEmitPassingPacket(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"inspect-failure", "rm-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			output, logText, err := runRootlessQualificationWithFakeDocker(t, mode)

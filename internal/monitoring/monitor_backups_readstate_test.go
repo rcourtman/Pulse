@@ -52,6 +52,7 @@ func backupReadState(resources []unifiedresources.Resource) unifiedresources.Rea
 }
 
 func TestPopulateGuestNodeMapFromReadState_UsesCanonicalWorkloads(t *testing.T) {
+	t.Parallel()
 	readState := backupReadState([]unifiedresources.Resource{
 		{
 			ID:     "vm-1",
@@ -89,6 +90,7 @@ func TestPopulateGuestNodeMapFromReadState_UsesCanonicalWorkloads(t *testing.T) 
 }
 
 func TestBuildGuestLookupsFromReadState_PreservesCanonicalIdentityAndTags(t *testing.T) {
+	t.Parallel()
 	readState := backupReadState([]unifiedresources.Resource{
 		{
 			ID:     "vm-100",
@@ -148,6 +150,7 @@ func TestBuildGuestLookupsFromReadState_PreservesCanonicalIdentityAndTags(t *tes
 }
 
 func TestStorageNamesForNode_UsesCanonicalStoragePools(t *testing.T) {
+	t.Parallel()
 	readState := backupReadState([]unifiedresources.Resource{
 		{
 			ID:     "storage-local",
@@ -197,6 +200,7 @@ func TestStorageNamesForNode_UsesCanonicalStoragePools(t *testing.T) {
 }
 
 func TestMonitorCalculateBackupOperationTimeout_UsesCanonicalReadState(t *testing.T) {
+	t.Parallel()
 	resources := make([]unifiedresources.Resource, 0, 61)
 	for i := 0; i < 61; i++ {
 		resources = append(resources, unifiedresources.Resource{
@@ -639,6 +643,7 @@ func TestPollPBSBackupsPrunesCacheTimesForDeletedGroups(t *testing.T) {
 }
 
 func TestMonitorPollGuestSnapshots_UsesCanonicalReadState(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		resourceStore: backupReadStateResourceStore([]unifiedresources.Resource{
@@ -680,6 +685,7 @@ func TestMonitorPollGuestSnapshots_UsesCanonicalReadState(t *testing.T) {
 }
 
 func TestMonitorPollGuestSnapshots_RefreshesStaleCanonicalStoreForClusterGuest(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	state := models.NewState()
 	state.UpdateVMsForInstance("homelab", []models.VM{{
@@ -727,6 +733,7 @@ func TestMonitorPollGuestSnapshots_RefreshesStaleCanonicalStoreForClusterGuest(t
 }
 
 func TestMonitorPollStorageBackupsWithNodes_UsesCanonicalReadStateForGuestNodeLookup(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		resourceStore: backupReadStateResourceStore([]unifiedresources.Resource{
@@ -759,6 +766,7 @@ func TestMonitorPollStorageBackupsWithNodes_UsesCanonicalReadStateForGuestNodeLo
 }
 
 func TestSyncGuestBackupTimesAndResourceStore_RefreshesCanonicalWorkloads(t *testing.T) {
+	t.Parallel()
 	stale := time.Date(2026, 1, 10, 2, 0, 0, 0, time.UTC)
 	fresh := time.Date(2026, 3, 11, 10, 0, 0, 0, time.UTC)
 
@@ -809,6 +817,7 @@ func TestSyncGuestBackupTimesAndResourceStore_RefreshesCanonicalWorkloads(t *tes
 }
 
 func TestSyncGuestBackupTimesAndResourceStore_ClearsCanonicalStaleBackup(t *testing.T) {
+	t.Parallel()
 	stale := time.Date(2026, 1, 10, 2, 0, 0, 0, time.UTC)
 
 	state := models.NewState()
@@ -848,6 +857,7 @@ func TestSyncGuestBackupTimesAndResourceStore_ClearsCanonicalStaleBackup(t *test
 }
 
 func TestBuildPBSGuestCandidates_UsesCanonicalReadState(t *testing.T) {
+	t.Parallel()
 	readState := backupReadState([]unifiedresources.Resource{
 		{
 			ID:     "vm-store-100",
@@ -901,6 +911,7 @@ func TestBuildPBSGuestCandidates_UsesCanonicalReadState(t *testing.T) {
 }
 
 func TestBuildProxmoxGuestInfoIndex_UsesCanonicalReadState(t *testing.T) {
+	t.Parallel()
 	readState := backupReadState([]unifiedresources.Resource{
 		{
 			ID:     "vm-store-100",
@@ -961,6 +972,7 @@ func TestBuildProxmoxGuestInfoIndex_UsesCanonicalReadState(t *testing.T) {
 // multi-confirmed and degrade collision attribution for the surviving
 // instance.
 func TestRetirePVEInstanceRuntimeClearsPBSGuestConfirmations(t *testing.T) {
+	t.Parallel()
 	backupTime := time.Date(2026, 7, 27, 1, 0, 0, 0, time.UTC)
 
 	state := models.NewState()
@@ -1116,6 +1128,7 @@ func TestPollPBSBackups_PreservesCacheOnTransientDatastoreError(t *testing.T) {
 }
 
 func TestBackupArchivePlacementKeepsGuestKind(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		archive string
 		current unifiedresources.ResourceType

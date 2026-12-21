@@ -372,6 +372,7 @@ func TestRunLoop_LicenseErrorSetsReconnectInStatus(t *testing.T) {
 // Run loop's backoff behavior is separately verified by
 // TestRunLoop_LicenseErrorPausesReconnect.
 func TestRegister_LicenseRejectionThenRecovery(t *testing.T) {
+	t.Parallel()
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
@@ -458,6 +459,7 @@ func TestRegister_LicenseRejectionThenRecovery(t *testing.T) {
 // is correctly identified by isLicenseError(). This is the exact branching point
 // in Run() that determines whether maxReconnectDelay or normal backoff is used.
 func TestRunLoop_LicenseErrorIsDetectedByIsLicenseError(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{ErrCodeLicenseInvalid, ErrCodeLicenseExpired} {
 		t.Run(code, func(t *testing.T) {
 			relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
@@ -495,6 +497,7 @@ func TestRunLoop_LicenseErrorIsDetectedByIsLicenseError(t *testing.T) {
 // TestRunLoop_LicenseErrorPausesReconnect, this proves the full branching:
 // license errors → maxReconnectDelay, non-license errors → normal backoff.
 func TestRunLoop_NonLicenseErrorIsNotLicenseError(t *testing.T) {
+	t.Parallel()
 	nonLicenseCodes := []string{ErrCodeAuthFailed, ErrCodeInternal, ErrCodeRateLimited}
 
 	for _, code := range nonLicenseCodes {
@@ -626,6 +629,7 @@ func TestRunLoop_MidSessionLicenseErrorAfterChannelOpen(t *testing.T) {
 // sends a LICENSE_INVALID or LICENSE_EXPIRED error during registration (before
 // REGISTER_ACK), the error is properly returned from register().
 func TestRegister_ReceivesLicenseRejection(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		code    string
 		wantErr string

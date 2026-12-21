@@ -8,6 +8,7 @@ import (
 )
 
 func TestAvailabilityDataJSONOmitsUnknownProbeTimes(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(AvailabilityData{TargetID: "router"})
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v", err)
@@ -19,6 +20,7 @@ func TestAvailabilityDataJSONOmitsUnknownProbeTimes(t *testing.T) {
 }
 
 func TestAvailabilityDataJSONIncludesKnownProbeTimes(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, time.July, 9, 12, 0, 0, 0, time.UTC)
 	payload, err := json.Marshal(AvailabilityData{
 		TargetID:    "router",

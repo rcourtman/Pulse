@@ -52,6 +52,7 @@ func wssURL(server *httptest.Server) string {
 }
 
 func TestHTTPProxyTrimsRequestBoundaryWhitespace(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	t.Run("handle request trims method and path whitespace", func(t *testing.T) {
@@ -182,6 +183,7 @@ func (a *blockingTestAEAD) Open(_ []byte, _ []byte, ciphertext []byte, _ []byte)
 var _ cipher.AEAD = (*blockingTestAEAD)(nil)
 
 func TestClient_RegisterAndChannelLifecycle(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	identityPriv, identityPub := testIdentityKeyPair(t)
@@ -371,6 +373,7 @@ func TestClient_RegisterAndChannelLifecycle(t *testing.T) {
 }
 
 func TestClient_RejectInvalidToken(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 	identityPriv, identityPub := testIdentityKeyPair(t)
 
@@ -566,6 +569,7 @@ func TestClient_UsesRelayCABundleFromEnvironment(t *testing.T) {
 }
 
 func TestClient_DrainTriggersReconnect(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	connectCount := 0
@@ -741,6 +745,7 @@ func TestClient_SessionTokenReuse(t *testing.T) {
 }
 
 func TestClient_RejectsOversizedWebSocketMessage(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
@@ -956,6 +961,7 @@ func testAppAuthenticateChannelViaRelay(conn *websocket.Conn, channelID uint32, 
 }
 
 func TestClient_EncryptedChannelLifecycle(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	identityPriv, identityPub := testIdentityKeyPair(t)
@@ -1146,6 +1152,7 @@ func TestClient_EncryptedChannelLifecycle(t *testing.T) {
 }
 
 func TestClient_HandleDataDecryptsBeforeReturning(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 
 	mockAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1208,6 +1215,7 @@ func TestClient_HandleDataDecryptsBeforeReturning(t *testing.T) {
 }
 
 func TestClient_DataWithoutKeyExchange(t *testing.T) {
+	t.Parallel()
 	// Verifies that DATA fails closed when no KEY_EXCHANGE occurred: the
 	// instance sends CHANNEL_CLOSE, removes the channel locally, and never
 	// proxies the plaintext request or answers it in plaintext.
@@ -1362,6 +1370,7 @@ func TestClient_DataWithoutKeyExchange(t *testing.T) {
 }
 
 func TestClient_KeyExchangeRejectedWithoutIdentityKey(t *testing.T) {
+	t.Parallel()
 	// Verifies that KEY_EXCHANGE fails closed when IdentityPrivateKey is empty:
 	// the instance sends CHANNEL_CLOSE, removes the channel locally, and
 	// ignores any subsequent DATA on that channel.
@@ -1502,6 +1511,7 @@ func TestClient_KeyExchangeRejectedWithoutIdentityKey(t *testing.T) {
 }
 
 func TestQueueFrameLogsStructuredContextOnEncodeFailure(t *testing.T) {
+	t.Parallel()
 	var logOutput bytes.Buffer
 	logger := zerolog.New(&logOutput)
 	sendCh := make(chan []byte, 1)
@@ -1525,6 +1535,7 @@ func TestQueueFrameLogsStructuredContextOnEncodeFailure(t *testing.T) {
 }
 
 func TestQueueFrameLogsStructuredContextOnDrop(t *testing.T) {
+	t.Parallel()
 	var logOutput bytes.Buffer
 	logger := zerolog.New(&logOutput)
 	sendCh := make(chan []byte, 1)
@@ -1550,6 +1561,7 @@ func TestQueueFrameLogsStructuredContextOnDrop(t *testing.T) {
 }
 
 func TestStatusReportsReconnectDelayDuringLicensePause(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	attempted := make(chan struct{}, 1)
@@ -1624,6 +1636,7 @@ func TestStatusReportsReconnectDelayDuringLicensePause(t *testing.T) {
 }
 
 func TestClient_SendPushNotification(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	pushFrameCh := make(chan Frame, 1)
@@ -1733,6 +1746,7 @@ func TestClient_SendPushNotification(t *testing.T) {
 }
 
 func TestClient_SendPushNotificationDisconnected(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	cfg := Config{
@@ -1762,6 +1776,7 @@ func TestClient_SendPushNotificationDisconnected(t *testing.T) {
 }
 
 func TestClient_RegisterFailsWithoutLicenseTokenProvider(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
@@ -1796,6 +1811,7 @@ func TestClient_RegisterFailsWithoutLicenseTokenProvider(t *testing.T) {
 }
 
 func TestClient_RejectChannelWhenTokenValidatorMissing(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	cfg := Config{
@@ -2129,6 +2145,7 @@ func TestClient_ChannelRateLimitReturnsTooManyRequests(t *testing.T) {
 }
 
 func TestRelayChannelRequestLimiterPrunesExpiredAttempts(t *testing.T) {
+	t.Parallel()
 	limiter := newRelayChannelRequestLimiter(2, time.Minute)
 	now := time.Now().UTC()
 
@@ -2147,6 +2164,7 @@ func TestRelayChannelRequestLimiterPrunesExpiredAttempts(t *testing.T) {
 }
 
 func TestNextConsecutiveFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		current   int
@@ -2178,6 +2196,7 @@ func TestNextConsecutiveFailures(t *testing.T) {
 }
 
 func TestClient_ChannelOpenRejectsPlaintextAuthToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload ChannelOpenPayload
@@ -2254,6 +2273,7 @@ func TestClient_ChannelOpenRejectsPlaintextAuthToken(t *testing.T) {
 }
 
 func TestClient_DataBeforeChannelAuthRefused(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 	identityPriv, identityPub := testIdentityKeyPair(t)
 
@@ -2365,6 +2385,7 @@ func TestClient_DataBeforeChannelAuthRefused(t *testing.T) {
 }
 
 func TestClient_MaliciousRelayCannotImpersonateWithoutToken(t *testing.T) {
+	t.Parallel()
 	// Simulates a malicious relay server that opens its own channel, completes
 	// X25519 KEY_EXCHANGE with its own ephemeral keypair, and attempts to call
 	// sensitive action routes without possessing the phone's API token.
@@ -2525,6 +2546,7 @@ func TestClient_MaliciousRelayCannotImpersonateWithoutToken(t *testing.T) {
 }
 
 func TestClient_DuplicateChannelAuthRefused(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 	identityPriv, identityPub := testIdentityKeyPair(t)
 

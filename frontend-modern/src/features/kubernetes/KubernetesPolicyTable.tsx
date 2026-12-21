@@ -65,18 +65,19 @@ const policyTypes = (resource: Resource): { label: string; title: string } => {
   return summarizePlatformTableValues(inferred);
 };
 
-const quotaKeys = (resource: Resource): string[] => {
+const quotaValues = (resource: Resource) => {
   const hard = resource.kubernetes?.hard ?? {};
   const used = resource.kubernetes?.used ?? {};
-  return Array.from(new Set([...Object.keys(hard), ...Object.keys(used)])).sort();
+  return Array.from(new Set([...Object.keys(hard), ...Object.keys(used)]))
+    .sort()
+    .map((key) => ({ key, limit: asTrimmedString(hard[key]), usage: asTrimmedString(used[key]) }));
 };
 
 const quotaUsage = (resource: Resource, visible = 2): { label: string; title: string } => {
-  const keys = quotaKeys(resource);
-  if (keys.length === 0) return { label: 'No quota values', title: '' };
-  const hard = resource.kubernetes?.hard ?? {};
-  const used = resource.kubernetes?.used ?? {};
-  const values = keys.map((key) => `${key} ${used[key] ?? '0'}/${hard[key] ?? '—'}`);
+  const values = quotaValues(resource).map(
+    ({ key, usage, limit }) => `${key} ${usage || 'unknown'}/${limit || '—'}`,
+  );
+  if (values.length === 0) return { label: 'No quota values', title: '' };
   return summarizePlatformTableValues(values, { maxVisible: visible });
 };
 
@@ -150,9 +151,9 @@ const policySpec = (resource: Resource): { label: string; title: string } => {
     return { label: pdbBudget(resource), title: pdbBudget(resource) };
   }
   if (resource.type === 'k8s-resource-quota') {
-    const count = quotaKeys(resource).length;
+    const count = quotaValues(resource).filter(({ limit }) => limit).length;
     return {
-      label: count > 0 ? plural(count, 'hard limit') : 'No hard limits',
+      label: count > 0 ? plural(count, 'hard limit') : 'Limits not reported',
       title: quotaUsage(resource, Number.MAX_SAFE_INTEGER).title,
     };
   }
@@ -222,20 +223,24 @@ const policyContentSection = (resource: Resource): DetailSection | null => {
             : null,
         ]),
       };
-    case 'k8s-resource-quota': {
-      const hard = k?.hard ?? {};
-      const used = k?.used ?? {};
+    case 'k8s-resource-quota':
       return {
         label: 'Quota (used of hard limit)',
         rows: compactDetailRows(
-          quotaKeys(resource).map((key) =>
-            makeDetailRow(key, `${used[key] ?? '0'} of ${hard[key] ?? 'no limit'}`, {
-              wrap: true,
-            }),
+          quotaValues(resource).map(({ key, usage, limit }) =>
+            makeDetailRow(
+              key,
+              usage && limit
+                ? `${usage} of ${limit}`
+                : [
+                    usage ? `${usage} used` : 'Usage not reported',
+                    limit ? `limit ${limit}` : 'limit not reported',
+                  ].join(' · '),
+              { wrap: true },
+            ),
           ),
         ),
       };
-    }
     case 'k8s-limit-range':
       return {
         label: 'Limit range',
@@ -402,7 +407,14 @@ export const KubernetesPolicyTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell`}
                       >
-                        <span class="block truncate" title={state().title}>
+                        <span
+                          class={
+                            resource.type === 'k8s-resource-quota'
+                              ? 'block wrap-break-word'
+                              : 'block truncate'
+                          }
+                          title={state().title}
+                        >
                           {state().label}
                         </span>
                       </TableCell>

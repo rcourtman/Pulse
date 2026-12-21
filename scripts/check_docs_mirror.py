@@ -79,10 +79,12 @@ def index_blobs(root: Path) -> dict[str, str]:
 
 
 def staged_paths(root: Path) -> set[str]:
+    # Compare path membership, not rename similarity. A move touches the
+    # original path too: a shipped copy left behind must fail, not just warn.
     return {
         path
         for path in git_output(
-            root, "diff", "--cached", "--name-only", "-z"
+            root, "diff", "--cached", "--no-renames", "--name-only", "-z"
         ).split("\0")
         if path
     }

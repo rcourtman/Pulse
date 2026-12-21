@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "ed431b145c1fda0479a95caaf1a305b8b1b30f5a",
+  "verified_at": "2026-12-15T20:09:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "9fc61996684215e59f18152e3956926e3e9fe0f3236ef49d39b828d40f5d4112",
+    "frontend-modern/src/AppLayout.tsx": "e19923757b4bc82fc555e2b177f26b4824b3c42bdbf8ac2436f2f451f8a443d6",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "9e3c2c07d3c5c3cb7433492c1ffc9feb36201480781e867d8ca24b5e1e7a7e18",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "7b1cd84c6e46ed029ccb4fc11733b206d1376670eaa5c1705e57d09a283c2c52",
+    "frontend-modern/src/utils/featureReleases.json": "9f8e9221f447453392241779b37654d694482877b3200f1ab29ff865211fea78"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/map",
+    "/settings"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production bundle with normal version response shows Page not found at /software-updates, no link or feature title.",
+    "Chromium with the development test marker and controlled resource reports. Checked initial load, empty estate, failed fetch, missing search results and populated lists.",
+    "Hybrid APT and Proxmox reports on one machine, partial versions, restart needed, available image, failed, offline, unsupported and stale checks.",
+    "Desktop, intermediate and mobile layouts, expanded package rows, wrapping digests and bottom navigation clearance."
+  ],
+  "interactions": [
+    "Opened the header link with Enter, checked focus and hover, and returned from Map and Settings. Reloaded the direct route.",
+    "Opened and closed package details with Enter and Space. Combined search with needs checking, cleared filters and selected restart required.",
+    "Expanded the image report and scrolled its digest and the final expanded row into view. Retried a failed fetch and observed recovery."
+  ]
+}

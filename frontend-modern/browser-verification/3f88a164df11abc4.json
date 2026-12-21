@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "27118fb9be90cc33b2dd8f42ed1ef5432b22a2a5",
+  "verified_at": "2026-12-04T10:17:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "00b452ae6f8b94e6dfcbb5f60c3dee180cbf51e88261d4aadff6eecbdf39c5be",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "33ce3e052d4e08b40fa27b3e0983f9736bf4a2e0ba4543166f23ce3f5289262c",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "9752026d42bdca5df7f1db77c2777c57488025f64ffb36d24bdd35a73a6d067a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "04404fc472b7b9aed1eae71e268fe9697ec1878ceb0fec8cb322a48f5fdaa619"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "/map on the end-to-end suite's mock estate of about a thousand resources, in headless Chromium on pulse-dev, production bundle built from exactly these files: Compact (the default) and Detailed, names shown and hidden, a search that leaves one tile with the filter bar showing, and the estate again after Clear filters. 13 to 19 thousand SVG elements drawn in each",
+    "/map at 1280x720: in a build with a check added, all 275 layout sizes the search read across a first draw and ten presses matched the same layout drawn in full, so the fit is chosen from the same numbers as before",
+    "/map at 390x844: every state drawn across the window's width (364px), 1423 targets in Compact and 1337 in Detailed",
+    "Not exercised: Firefox or Safari, a browser with a graphics card, a real estate, the roles layout on the page (the unit tests compare its fits), and light against dark by eye (no colour, mark or position changes: the drawing comes out the same and the unit tests hold it equal to the one a full search draws). The mobile-safari project was not run"
+  ],
+  "interactions": [
+    "pressed Detailed, Hide names, Hide names again, Compact and Clear filters at 1280x720, twice from inside the page and once with the pointer, and timed each: 0.21 to 0.38s inside the press and 0.5 to 0.9s to the screen, against 0.32 to 1.21s and 0.6 to 1.8s before",
+    "pressed the same five with the pointer at 390x844 and counted the targets drawn after each: 0.5 to 0.95s a press",
+    "ran tests/integration/tests/71-infrastructure-map.spec.ts whole on the chromium project: navigation to the map, legend reach at 1280, 1024 and 900 wide, Detailed and Compact, Hide names, hover and click through to a resource page, the unmonitored gateway to the add-check form and Cancel back, keyboard Tab, arrows, End, Home and Enter, Save image, search, attention and active-traffic filters, Clear filters, group drawer and zoom. It passed nine of ten whole runs on pulse-dev: four of the first five (load average 4 to 11 on eight cores) and all of the next five (6 to 20). The one failure was a ten second timeout on the press of a tile's link, which redraws nothing. On the mobile-chrome project its three phone journeys passed in one run (the other seven are skipped on a phone)",
+    "hovered a tile and pressed its link with the pointer three times while recording the page's long tasks, to see what a press waits behind"
+  ]
+}

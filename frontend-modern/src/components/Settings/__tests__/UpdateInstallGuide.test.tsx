@@ -234,7 +234,11 @@ describe('UpdateInstallGuide', () => {
       );
       expect(login.closest('p')).toHaveTextContent(/only at Docker’s hidden Password prompt/);
       expect(screen.queryByText(/<activation-key>|--password-stdin/)).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: 'Copy to clipboard' })).toHaveLength(2);
+      // The image is saved in .env as its own copyable step, ahead of the pull.
+      expect(
+        screen.getByText(`PULSE_IMAGE=${dockerUpdate.image}@${dockerUpdate.imageDigest}`),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Copy to clipboard' })).toHaveLength(3);
     },
   );
 
@@ -251,7 +255,7 @@ describe('UpdateInstallGuide', () => {
   it('does not invent a login action when guidance was not supplied', () => {
     renderPaidDockerGuide();
     expect(screen.queryByText(/If the pull is denied/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Copy to clipboard' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Copy to clipboard' })).toHaveLength(3);
   });
 
   it('withholds community commands on a Pro docker install even without broker commands', () => {

@@ -25,9 +25,6 @@ func TestSequencedIDsStayUniqueUnderConcurrentMinting(t *testing.T) {
 		{"inc-", generateIncidentID, true},
 		{"inc-evt-", generateIncidentEventID, true},
 		{"rem-", generateRecordID, false},
-		{"mem-", generateMemoryID, false},
-		{"inc-mem-", generateIncidentMemoryID, false},
-		{"pat-mem-", generatePatternMemoryID, false},
 	}
 	const goroutines, perGoroutine = 16, 150
 

@@ -19,8 +19,8 @@ export const SELF_HOSTED_PRO_BILLING_USAGE_ROUTE = `${SELF_HOSTED_PRO_BILLING_RO
 export const SELF_HOSTED_PRO_BILLING_PLAN_SECTION_ID = 'pulse-pro-plan';
 export const SELF_HOSTED_PRO_BILLING_USAGE_SECTION_ID = 'pulse-pro-usage';
 export const SELF_HOSTED_PRO_BILLING_RECOVERY_SECTION_ID = 'pulse-pro-recovery';
-export const SELF_HOSTED_PRO_BILLING_DETAILS_QUERY_PARAM = 'details';
-export const SELF_HOSTED_PRO_BILLING_USAGE_DETAILS_QUERY_PARAM =
+const SELF_HOSTED_PRO_BILLING_DETAILS_QUERY_PARAM = 'details';
+const SELF_HOSTED_PRO_BILLING_USAGE_DETAILS_QUERY_PARAM =
   SELF_HOSTED_PRO_BILLING_DETAILS_QUERY_PARAM;
 export const SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM =
   SELF_HOSTED_PRO_BILLING_DETAILS_QUERY_PARAM;
@@ -36,11 +36,11 @@ export const SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED = 'failed';
 export const SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE = 'unavailable';
 
 export type SelfHostedBillingSection = 'plan' | 'usage';
-export type SelfHostedBillingUsageDetail = typeof SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL;
-export type SelfHostedBillingPlanDetail = typeof SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL;
-export type SelfHostedBillingDetail = SelfHostedBillingUsageDetail | SelfHostedBillingPlanDetail;
+type SelfHostedBillingUsageDetail = typeof SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL;
+type SelfHostedBillingPlanDetail = typeof SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL;
+type SelfHostedBillingDetail = SelfHostedBillingUsageDetail | SelfHostedBillingPlanDetail;
 export type SelfHostedBillingPlanIntent = typeof SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT;
-export type SelfHostedBillingPurchaseArrival =
+type SelfHostedBillingPurchaseArrival =
   | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED
   | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_CANCELLED
   | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED
@@ -48,6 +48,13 @@ export type SelfHostedBillingPurchaseArrival =
   | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE;
 
 export const SELF_HOSTED_PRO_BILLING_PLAN_HREF = SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;
+// Where a licensed install still on the community build changes runtime. The
+// Plan tab owns that step: the in-place switch on systemd and Proxmox LXC, the
+// image commands on Docker, and the downloads link where neither applies. A
+// feature that is blocked by the runtime sends people there, not to the
+// download page, which asks for an activation key and a CPU architecture.
+export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;
+export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';
 export const SELF_HOSTED_PRO_BILLING_USAGE_HREF = SELF_HOSTED_PRO_BILLING_USAGE_ROUTE;
 export const SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}?${SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL}`;
 export const SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF = `${SELF_HOSTED_PRO_BILLING_USAGE_ROUTE}?${SELF_HOSTED_PRO_BILLING_USAGE_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL}`;

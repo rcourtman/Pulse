@@ -149,6 +149,7 @@ func (r *issue1638CountingResolver) LookupAddr(_ context.Context, addr string) (
 // traffic, because the policy check resolves through the same process-global
 // cached resolver that pkg/tlsutil dials with.
 func TestIssue1638PolicyLookupsStayCachedAcrossPolls(t *testing.T) {
+	t.Parallel()
 	// Names unique to this test so the process-global cache cannot be warmed
 	// or poisoned by another test in the package.
 	const (

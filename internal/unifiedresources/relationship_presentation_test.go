@@ -6,6 +6,7 @@ import (
 )
 
 func TestRelationshipTypeLabel(t *testing.T) {
+	t.Parallel()
 	cases := map[RelationshipType]string{
 		RelRunsOn:                       "Runs on",
 		RelDependsOn:                    "Depends on",
@@ -25,6 +26,7 @@ func TestRelationshipTypeLabel(t *testing.T) {
 }
 
 func TestDescribeRelationship(t *testing.T) {
+	t.Parallel()
 	presentation := DescribeRelationship(ResourceRelationship{
 		SourceID:   "node-1",
 		TargetID:   "vm-1",
@@ -56,6 +58,7 @@ func TestDescribeRelationship(t *testing.T) {
 }
 
 func TestResourceRelationshipSummary(t *testing.T) {
+	t.Parallel()
 	summary := resourceRelationshipSummary([]ResourceRelationship{
 		{
 			SourceID: "node-1",
@@ -75,6 +78,7 @@ func TestResourceRelationshipSummary(t *testing.T) {
 }
 
 func TestFormatResourceRelationshipContext(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Relationships: []ResourceRelationship{
 			{
@@ -115,6 +119,7 @@ func TestFormatResourceRelationshipContext(t *testing.T) {
 }
 
 func TestResourceRelationshipsWithCanonicalParent(t *testing.T) {
+	t.Parallel()
 	parentID := "k8s-cluster-1"
 	now := time.Date(2026, 3, 18, 17, 0, 0, 0, time.UTC)
 	resource := Resource{
@@ -160,6 +165,7 @@ func TestResourceRelationshipsWithCanonicalParent(t *testing.T) {
 }
 
 func TestNormalizeResourceRelationshipAddsStableAuditIdentity(t *testing.T) {
+	t.Parallel()
 	relationship := ResourceRelationship{
 		SourceID:   " network-endpoint:check-1 ",
 		TargetID:   " app-container:web ",
@@ -190,6 +196,7 @@ func TestNormalizeResourceRelationshipAddsStableAuditIdentity(t *testing.T) {
 }
 
 func TestOperationalTrustRelationshipVocabularyIsTyped(t *testing.T) {
+	t.Parallel()
 	for _, relationshipType := range []RelationshipType{
 		RelRunsOn,
 		RelHostedBy,

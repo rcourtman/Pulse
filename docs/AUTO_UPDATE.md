@@ -36,6 +36,7 @@ installer in **Settings → Infrastructure → Install on a host**. See
    - Major-version or pre-release warning, when the update carries one
    - **Upgrade checks** (`Blocked`, `Warning`, and `Pass`), when readiness data is loaded
    - Estimated time and prerequisites, when listed
+   - Low-memory host notice, when Pulse can apply the update itself: warns that on a host or LXC with about 1 GiB of memory the update can stall because Pulse keeps running while it is extracted, and links directly to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
    - Root-access notice, when the update requires root
    - Automatic backup notice, when rollback is supported
 5. Acknowledge the temporary unavailability notice and click **"Start Update"** to begin. When any readiness check is blocked, acknowledgement is disabled and the button shows **"Install blocked"** until the blocked check is resolved.
@@ -72,12 +73,29 @@ expanded banner disables **Apply Update Automatically** as **Install blocked**,
 and **Confirm Update** disables the acknowledgement checkbox and **Start
 Update** as **Install blocked**.
 
+If `GET /api/updates/plan` cannot be loaded, the collapsed banner shows an
+**Update check incomplete** badge with an inline **Retry** button, and the
+expanded banner shows a **Could not load update instructions or upgrade checks**
+alert with **Retry** so you can re-fetch the readiness plan without reloading
+the page.
+
+The global update banner and `GET /api/updates/plan` checks are shown only to
+sessions that can read instance system settings (instance administrators or
+scoped API tokens with `settings:read` on self-hosted installs): non-admin
+users, organization-only managers, and hosted Pulse Cloud sessions do not see a
+cached update banner from `localStorage`. In-app **Apply Update** / **Apply
+Update Automatically** controls require a writable instance-administrator
+session (or API token) with `settings:write`. Read-only sessions and sessions
+without `settings:write` still see the available version and readiness checks
+in the expanded banner with a notice explaining that applying updates is
+unavailable in read-only mode or requires `settings:write`.
+
 Resolve any **blocked** checks before installing an update. Review **warning**
 checks before proceeding, even though they do not disable installation.
 
 ### Update Process
 
-1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free) and rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
+1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free), preferring disk over a RAM-backed `tmpfs` or `ramfs` such as a Proxmox LXC's `/tmp` whatever free space it reports, and uses RAM-backed storage only when no disk location has room. It rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
 2. **Download**: The new version is downloaded (up to 512 MiB), retrying transient network errors, retryable HTTP responses, per-attempt timeouts, and mid-stream disconnects or truncated transfers up to three attempts with partial-file cleanup between attempts. Its SSHSIG signature and SHA-256 checksum are verified before extraction.
 3. **Extract and validate**: If the download directory lacks enough free space (`extracted size + 32 MiB`), Pulse falls back to an alternate temporary root with enough headroom. Immediately after extraction, Pulse deletes the downloaded archive to preserve free space for backup creation on small disks and LXCs, then executes the new binary with `--version` to prove it runs on this host and reports the expected version before anything is touched.
 4. **Backup**: Current installation is backed up (requiring estimated backup size plus 32 MiB free, preferring `PULSE_DATA_DIR` before `/tmp`).
@@ -93,6 +111,9 @@ A real-time progress modal shows:
 - Current step
 - Download progress
 - Any warnings or errors
+- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed alongside a live elapsed age (measured on local elapsed time matching that recorded movement timestamp so workstation clock skew neither inflates a short stall nor hides a real one), with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+- Closing the modal while an update is still running hides the progress window without stopping the server-side update
+- When an update fails, **Reload Page** (reloading checks which version is running rather than starting another update) and **Close** stay available. **View History** appears beside them when your session can open the system update settings, which needs instance-administrator access with `settings:read` (`systemSettingsRead`) outside a read-only session. Other sessions see the result without that link
 - Automatic page reload when the update completes
 
 ### Check that monitoring resumed
@@ -104,15 +125,71 @@ scheduled poll or agent report, including normal retry delays.
   for a sample dated after Pulse restarted. Check a resource from each connection
   you rely on. A fresh Proxmox guest reading does not show that PBS was polled.
   If the chart shows native provider history, check the live reading separately.
+  Watch for explicit **Collection error** or **Poll failed** banners and badges
+  separately from quiet **Stale** or **Stale data** notices: a collection failure points
+  to credentials, reachability, or a provider error rather than a poll still
+  waiting to run.
 - **Agents:** Open the host in **Machines**. Check that **Last seen** advances
   and that the agent reading you need has a new sample. A new check-in alone
-  does not prove that reading arrived.
+  does not prove that reading arrived. Server updates do not update the agent.
+  Relative ages across **Machines** (**Last seen**), **Settings →
+  Infrastructure → Connections** activity ages, **Agent Doctor** freshness
+  targets, live WebSocket auto-registration notifications, and stale or
+  **Poll failed** banners are anchored to live server wall time from
+  non-cached HTTP `Date` headers and WebSocket `pong` heartbeats rather than
+  your browser's local clock, so a skewed workstation clock (such as a one-hour
+  DST offset) does not falsely mark freshly restarted connections or agents as
+  stale or drop live auto-registration notices.
+  On Docker hosts whose agent runs this release, image-update registry lookups
+  share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
+  incomplete cycle fails rather than sending a partial container list, so a slow
+  registry does not drop containers from the host. If you reinstalled an agent
+  and commands or re-registration fail because an older bound token still owns
+  the host, the server warning names the conflicting token IDs and names
+  (`bound_by_token_ids` and `bound_by_token_names`) so you can revoke the old
+  token in **Settings → Security → API Access** instead of reinstalling again
+  (see [Commands enabled, but remote control is blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
+  On Windows hosts, agent updates stage `pulse-agent-*.exe` and retry transient
+  pre-start access or file-contention errors within the identity probe deadline
+  while still refusing persistent denials or failed validation before replacing
+  the binary (see [Auto-update](UNIFIED_AGENT.md#auto-update)). On upgraded
+  Linux agents, APT package-update checks are off by default until you opt in on
+  each machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`). Open **Settings →
+  Infrastructure → Package update checks (APT)** to review per-agent status
+  and instructions for turning checks on or off. A missing package count
+  means unknown rather than zero updates.
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
-  summary or an empty list does not confirm a new evaluation. If a notification
-  was due, [check delivery separately](ALERTING.md#choose-where-notifications-go).
-  Don't trigger an alert or send a Test just to check the update.
+  summary or an empty list does not confirm a new evaluation. System, watchdog,
+  backup, storage, and availability alerts use plain-language labels
+  (**Monitoring stalled**, **Watchdog Delivery**, **Monitoring Interruption**,
+  **Watchdog State**, **Notification Delivery**, **Backup Evaluation**,
+  **Metrics Persistence**, and **Availability Check**) and link directly to
+  recovery actions (**Check monitoring progress**, **Review delivery activity**,
+  **Open external watchdog**, **check monitoring recovery steps**, **Open
+  Proxmox Backups**, and **Check metrics storage health**). In **Alerts →
+  History**, alerts that closed without recovering are marked **moved to
+  agent**, **runtime muted**, or **closed** rather than **resolved**. If you
+  updated during an active `resource_and_descendants` maintenance window, Pulse
+  publishes missing Proxmox VE/PBS poll resources and resolves Docker container
+  ancestry before evaluating startup alerts so the window continues suppressing
+  restart noise. Also check that resources you expect to alert are not left in
+  **Alerts muted**, **Expected offline**, or **Retired** mode (shown as badges
+  with direct **Resume monitoring** / **Resume normal monitoring** controls in
+  Backups and Alerts). In a resource drawer's **Operator overrides** section,
+  if saved overrides fail to load, Pulse pauses edits with **Retry overrides**
+  instead of showing empty defaults, and **Clear all overrides** asks for inline
+  confirmation before removing them. If a notification was due,
+  [check delivery separately](ALERTING.md#choose-where-notifications-go): in
+  **Alerts → Notifications** (`/alerts/notifications`), non-retryable delivery
+  failures are tagged **Not retried**, while bursts hitting Pulse's local email
+  per-minute rate limit are queued to retry after the one-minute window resets
+  rather than dead-lettering immediately. Notification webhooks also enforce
+  Pulse's cloud metadata and credential endpoint floor ahead of any private-CIDR
+  allowlist in **Settings → System → Network → Webhook Security → Allowed
+  Private IP Ranges for Webhooks** (see [Webhooks](WEBHOOKS.md)). Don't trigger
+  an alert or send a Test just to check the update.
 
 If Pulse runs in a memory-limited Proxmox LXC, check that the same guests and
 any backup datastores you already monitor report again. Before widening the
@@ -127,7 +204,8 @@ Activating a paid licence on the public Community build unlocks only the licence
 Open **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to check whether this installation can switch through the license server download broker (`GET /api/updates/pro-runtime`, requires admin `settings:read`):
 
 - **Systemd and Proxmox VE LXC (in place):** When eligible, the **Switch this install to Pulse Pro** card offers **Switch to Pulse Pro** (`POST /api/updates/pro-runtime/apply`, requires admin `settings:write`). It runs the same readiness gate, signed broker download, SHA-256 and signature verification, pre-install self-test, rollback backup, and service restart as an in-app update, keeping your monitoring data and configuration intact and recording `Switch to Pulse Pro` in **Update History**. Switching to the Pro build of your current version is allowed.
-- **Docker:** Containers are not replaced in place. When eligible, the **Switch this container to Pulse Pro** card provides the broker's digest-pinned private image commands so you can update your container definition with the same mounted data volume.
+- **Docker:** Containers are not replaced in place. When eligible, the **Switch this container to Pulse Pro** card provides the broker's digest-pinned private image commands in four steps on your Docker host in your compose directory: (1) sign in to the Pulse Pro registry first (entering your activation key at Docker's hidden Password prompt, because a Community container has not signed in yet and the pull is refused until you do), (2) save the pinned `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file (or update any hardcoded `image:` line) so a later plain `docker compose up -d` does not put the container back on the Community image, (3) pull the digest-pinned Pulse Pro image, and (4) recreate the container with the same mounted data volume.
+- **Preview builds:** A Community install already running a preview build (`rc` or beta) automatically checks and switches through the preview (`rc`) broker channel even while **Update Channel** stays on its `stable` default, so it can switch to its matching Pulse Pro preview build instead of being refused as `older_release`. An explicitly requested channel still takes precedence, and stable installs remain on the `stable` channel.
 - **When a switch is not offered:** The check returns a typed `reason` instead of starting an unsafe install: `already_pro`, `not_activated`, `not_eligible`, `source_build`, `unsupported_deployment`, `older_release` (refuses a silent downgrade when the published Pro runtime is older than your current Community install), `prerelease_only` (stable channel will not switch to a preview Pro build), or `unavailable` (download broker unreachable). Do not buy a second licence or clear data to clear a refusal.
 
 After switching, confirm the running edition and [check that monitoring resumed](#check-that-monitoring-resumed).
@@ -140,13 +218,14 @@ In **Settings → System → Updates**:
 
 | Setting | Description |
 |---------|-------------|
-| **Update Channel** | Stable (recommended for production) or Preview (opt-in beta builds and release candidates) |
-| **Automatic Stable Updates** | Allow unattended stable updates on supported host installations with an installed update timer |
+| **Update Channel** | Stable (recommended for production) or Preview (`rc`, opt-in alpha/beta/release-candidate builds and newer stable releases) |
+| **Automatic Updates** | Allow unattended overnight updates on supported systemd and Proxmox VE host installations |
 
-The update timer must already be installed and enabled for unattended updates.
-Saving the UI preference does not provision or start a missing timer. Check the
-existing deployment rather than editing `system.json` or creating another
-update service to make the preference take effect.
+Unattended updates use one of two host mechanisms, detected automatically and reported by `GET /api/system/settings` under `autoUpdateCapability`:
+
+- **Community systemd / Proxmox VE hosts (`mechanism: "systemd_timer"`):** uses the installed systemd timer (`pulse-update.timer`, daily at `02:00` plus up to 4 hours of random delay) and host helper `/usr/local/bin/pulse-auto-update.sh` (or `<service>-auto-update.sh`). Saving the UI preference does not provision or start a missing timer. Check the existing deployment rather than editing `system.json` or creating another update service to make the preference take effect. Current helpers declare `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` and support both **Stable** and opt-in **Preview** (`rc`) runs. Older helpers report `previewReason: "helper_outdated"` and remain stable-only until refreshed by the server installer.
+- **Activated Pulse Pro systemd / Proxmox VE hosts (`mechanism: "in_app"`):** uses Pulse Pro's built-in in-process overnight updater through the authenticated license download broker rather than `pulse-update.timer` or `pulse-auto-update.sh`. It requires an activated Pro license and a writable binary directory (`pro_not_activated` or `binary_not_writable` otherwise). Once per day inside a deterministic per-install slot between `02:00` and `06:00` local time (persisted in `pro-auto-update-state.json` under `PULSE_DATA_DIR`), it checks the selected channel (`stable` or opt-in `rc`), skips major upgrades automatically, verifies the Pro edition binary, signature, and checksum, drains active work before replacing the binary, and suppresses a release that fails to apply or fails to start on restart (`suppressedVersion`) until a newer release ships.
+- **Unsupported hosts and host veto:** **Automatic Updates** is disabled in the UI with a specific reason for Docker (`docker`), source builds (`source_build`), unsupported deployments (`unsupported_deployment`), missing or disabled timers (`timer_not_installed`, `timer_disabled`), missing host helpers (`helper_missing`), and the host-level environment veto (`env_disabled`). Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the server host disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`).
 
 For a failed or uncertain unattended update, use
 [timer-only containment](#pause-further-unattended-attempts-without-stopping-pulse)
@@ -154,18 +233,20 @@ to pause further scheduled attempts without stopping Pulse.
 
 ### Stored Settings (system.json)
 
-Auto-update preferences are stored in `system.json` and edited via the UI.
+Auto-update preferences are stored in `system.json` and edited via the UI:
 
 ```json
 {
   "autoUpdateEnabled": false,
+  "autoUpdatePreviewConsent": false,
+  "autoUpdateProConsent": false,
   "updateChannel": "stable"
 }
 ```
 
-**Note:** The update schedule itself lives in the systemd timer (daily at 02:00 plus up to 4 hours of random delay), not in `system.json`. The legacy `autoUpdateCheckInterval` and `autoUpdateTime` fields were never consumed by anything and are ignored if present in older files.
+**Note:** Switching from **Stable** to **Preview** (`rc`) resets **Automatic Updates** to off so dormant `rc` configurations never self-activate. Explicit opt-in saves `autoUpdatePreviewConsent: true` for Preview runs and `autoUpdateProConsent: true` for Pulse Pro's built-in updater alongside `autoUpdateEnabled: true`. The schedule itself is not configurable in `system.json` (Community uses the systemd timer `pulse-update.timer`, and Pulse Pro uses its deterministic `02:00`–`06:00` local overnight slot). The legacy `autoUpdateCheckInterval` and `autoUpdateTime` fields are ignored if present in older files.
 
-**Channel policy note:** `stable` is the default and only recommended channel for paid or production environments. `rc` remains the internal channel key, but the user-facing meaning is an explicit pre-release preview path. In v6, unattended systemd auto-updates remain `stable`-only even if `updateChannel` is set to `rc`.
+**Channel policy note:** `stable` is the default and only recommended channel for paid or production environments. `rc` remains the internal channel key for the **Preview** channel. Keep Preview installs on test or staging environments.
 
 ## Manual Update Methods
 
@@ -196,8 +277,14 @@ storage is intentional.
 
 Private Pro installs must keep the private image supplied by the
 [download page](https://pulserelay.pro/download.html); replacing it with
-`rcourtman/pulse` changes the runtime edition. Server updates and monitored
-container updates are separate operations.
+`rcourtman/pulse` changes the runtime edition. When an update is available for
+a Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
+**Settings → System → Updates** also provide copyable digest-pinned pull and
+restart commands for the Docker host (preserved across page reloads), starting
+with saving the new `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file
+beside your compose file so a later plain `docker compose up -d` does not
+revert to the previous release, alongside **Open Private Release Access →**.
+Server updates and monitored container updates are separate operations.
 
 ### ProxmoxVE LXC (Manual)
 
@@ -447,6 +534,8 @@ rollback shortcut. An image change alone is not a data rollback.
 
 History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing or unmanaged backups, or concurrent updates with HTTP `409`.
 
+In **Settings → System → Updates → Update History**, failed or interrupted entries show their recorded failure cause inline directly beneath the entry row (without requiring hover), including a stage/cause badge when classifiable (`Interrupted`, `Disk space`, `Download`, `Signature check`, `Checksum check`, `Extraction`, `Pre-install check`, `Backup`, `Install`, `Staging`, or `Restart`), the full recorded message, and any extra diagnostic details.
+
 Systemd/LXC update runs write detailed logs to `/var/log/pulse/update-<timestamp>.log`.
 
 ### Update API access and server-side checks
@@ -514,17 +603,30 @@ with limited swap), an in-app update can stall immediately after
 pre-install self-test), pinning a CPU core and making console filesystem
 commands unresponsive until the process or container is stopped.
 
+The update window shows this as **No progress reported for a while**, with
+**Last step: Extracting update** and the time that step last changed. The
+warning appears once no new step has been reported for two minutes. It cannot
+tell a slow extraction from a stuck one, and reloading the page does not stop
+the update. If that time keeps getting older and console commands on the host
+or LXC hang, treat it as this stall and use the steps below.
+
 The in-app updater sizes and extracts the release archive while the Pulse server
 is still running, so live server memory plus extraction can exhaust container
-memory and swap, especially if staging or extraction lands on a RAM-backed
-`/tmp` (`tmpfs`).
+memory and swap. Earlier Pulse versions could also stage and extract the
+update in a RAM-backed `/tmp` (`tmpfs`), because in an LXC that `/tmp` reports
+the host's memory as free space. The version this guide ships with stages on
+disk whenever a disk location has room. The updater that runs is the one in
+the version you are updating from, so an update started from an earlier
+version can still use `/tmp`.
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running
-   version in **Settings → System → Updates**. An `In progress` row left in
-   **Update History** records the interrupted attempt, and does not prove an
-   updater is still running. Do not delete configuration, data, or encryption
-   keys to clear that entry.
+   version in **Settings → System → Updates**. An `In progress` row in
+   **Update History** while the attempt is stalled does not prove an updater
+   is still running. Once Pulse starts again, it lists that interrupted attempt
+   as `Failed` and shows an `Interrupted` badge inline beneath the row with
+   *Pulse stopped before this update finished, so no result was recorded.* Do
+   not delete configuration, data, or encryption keys to clear that entry.
 2. **Check filesystem headroom and `tmpfs`.** Run a read-only check inside the
    Pulse LXC or host before trying again:
 
@@ -534,14 +636,23 @@ memory and swap, especially if staging or extraction lands on a RAM-backed
 
    Substitute your effective `PULSE_DATA_DIR` if customised. Confirm free disk
    space and note whether `/tmp` is mounted as `tmpfs`.
-3. **Stop Pulse before updating manually.** Rather than retrying the in-app
-   button while Pulse is live, take a consistent backup first, stop Pulse
-   (`sudo systemctl stop pulse`) so the server frees its memory, and complete
-   the update through [ProxmoxVE LXC (Manual)](#proxmoxve-lxc-manual) or
-   [Systemd Service (Manual)](#systemd-service-manual). Keep private Pro
-   installations on their private runtime rather than substituting the public
-   Community installer.
-4. **Verify monitoring after restart.** Once the service is running again,
+3. **Get the manual update ready before stopping Pulse.** For a Community
+   installation, read the [ProxmoxVE LXC (Manual)](#proxmoxve-lxc-manual) or
+   [Systemd Service (Manual)](#systemd-service-manual) instructions and check
+   which update helper you have. Keep private Pro installations on their private runtime.
+   For those, use [Private Downloads](https://pulserelay.pro/download.html).
+   Check free space on disk in the download folder, the install directory and
+   its `bin` directory, which may be on a separate filesystem. Keep the private
+   archive and its signature together on disk, not in a RAM-backed `/tmp`.
+   Run the Downloads page's SHA-256 checks for both the installer and archive
+   while Pulse is still running. If the files or checks are missing, or a
+   check fails, leave your current installation running and do not install.
+4. **Stop Pulse only when you're ready to install.** Take a consistent backup
+   first. Stop the installed Pulse service (for the default unit,
+   `sudo systemctl stop pulse`) to free its memory, then follow the matching
+   manual update instructions. Do not retry the in-app update just because
+   the manual files aren't ready.
+5. **Verify monitoring after restart.** Once the service is running again,
    [check that monitoring resumed](#check-that-monitoring-resumed).
 
 ### Pause further unattended attempts without stopping Pulse
@@ -600,14 +711,28 @@ use only an already available, relevant Proxmox task or host event to distinguis
 that from a Pulse-service failure; keep unknowns unknown. Do not repeat the
 update, reboot, run Diagnostics or delete rollback backups to fill these gaps.
 
+When the unattended updater logs `backup retained at /tmp/pulse-backup.…`, that
+copy of the previous executable and `VERSION` is in the update unit's private
+`/tmp` (`PrivateTmp=yes`), which systemd deletes when the run ends. Newer
+updaters add a warning saying so and naming the previous release. Do not search
+for that directory later or treat it as a rollback source. Verify the installed
+and running release and service health first, then use
+[Manual Rollback](#manual-rollback) with the recorded previous release if
+recovery is needed.
+
 After the incident is understood and recovery is verified, restore the
 separately recorded enabled and active states through the existing deployment:
 enable only if previously enabled, and start only if previously active. Do not
 unmask a unit, enable a previously disabled timer or create a second schedule.
 A paused timer does not undo the saved
-**Automatic Stable Updates** preference; restoring the schedule may allow the
-next stable update. Keep configuration, keys, history and backups private and
-preserved until recovery is verified.
+**Automatic Updates** preference, so restoring the schedule may allow the
+next stable update (or opted-in Preview update). On **Pulse Pro** systemd or
+Proxmox VE installations, which run Pulse Pro's built-in overnight updater
+instead of `pulse-update.timer`, pause further unattended attempts by switching
+**Automatic Updates** off in **Settings → System → Updates** or setting
+`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment (which also
+vetoes Community timer runs). Keep configuration, keys, history and backups
+private and preserved until recovery is verified.
 
 ### Service won't restart after update
 

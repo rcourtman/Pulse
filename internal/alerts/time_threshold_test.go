@@ -8,6 +8,7 @@ import (
 )
 
 func TestGetTimeThresholdMappings(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 
@@ -43,6 +44,7 @@ func TestGetTimeThresholdMappings(t *testing.T) {
 }
 
 func TestGetTimeThresholdMetricOverrides(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 
@@ -88,6 +90,7 @@ func TestGetTimeThresholdMetricOverrides(t *testing.T) {
 }
 
 func TestGetTimeThresholdUsesTrustStableNoisyGaugeDefaults(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 
 	t.Cleanup(manager.Stop)
@@ -114,6 +117,7 @@ func TestGetTimeThresholdUsesTrustStableNoisyGaugeDefaults(t *testing.T) {
 }
 
 func TestCheckMetricNoisyWarningWaitsButCriticalFiresImmediately(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 
@@ -141,6 +145,7 @@ func TestCheckMetricNoisyWarningWaitsButCriticalFiresImmediately(t *testing.T) {
 }
 
 func TestCheckMetricUsesPendingStartTime(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 

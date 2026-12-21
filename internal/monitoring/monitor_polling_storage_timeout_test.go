@@ -26,6 +26,7 @@ func (s *storageErrorStubClient) GetStorage(context.Context, string) ([]proxmox.
 }
 
 func TestIsStorageQueryTimeoutError(t *testing.T) {
+	t.Parallel()
 	if isStorageQueryTimeoutError(nil) {
 		t.Fatal("nil error should not be a timeout")
 	}

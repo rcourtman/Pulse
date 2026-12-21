@@ -1,6 +1,6 @@
 import { PatrolIntelligenceSurface } from '@/features/patrol/PatrolIntelligenceSurface';
 
-export function PatrolIntelligencePage() {
+function PatrolIntelligencePage() {
   return <PatrolIntelligenceSurface />;
 }
 

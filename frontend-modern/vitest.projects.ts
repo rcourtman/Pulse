@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import nodeModule, { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import {
   JEST_DOM_MATCHER_RE,
@@ -17,6 +18,40 @@ export {
 
 export interface SolidConfigPluginLike {
   config?: (userConfig: unknown, env: unknown) => Promise<unknown> | unknown;
+}
+
+/**
+ * Enable Node's built-in V8 bytecode compile cache for Vitest's isolated worker
+ * threads. Under `pool: 'threads'` with `isolate: true`, Vitest spawns a fresh
+ * worker thread per isolated test file (~600+ files), re-parsing `jsdom`,
+ * `vitest`, `solid-js`, and `@testing-library/*` from scratch each time. Setting
+ * `NODE_COMPILE_CACHE` before Vitest creates its worker pool propagates to every
+ * worker thread so bytecode is compiled once and reused across files without
+ * weakening per-file isolation.
+ */
+export function enableVitestCompileCache(
+  env: NodeJS.ProcessEnv = process.env,
+  cacheDir: string = path.join(os.tmpdir(), 'pulse-vitest-compile-cache'),
+  enableInProcess: ((dir: string) => unknown) | undefined = (
+    nodeModule as unknown as { enableCompileCache?: (dir: string) => unknown }
+  ).enableCompileCache,
+): string | null {
+  if (env.NODE_DISABLE_COMPILE_CACHE === '1') {
+    return null;
+  }
+  const resolvedDir = env.NODE_COMPILE_CACHE?.trim() || cacheDir;
+  if (!resolvedDir) {
+    return null;
+  }
+  if (!env.NODE_COMPILE_CACHE) {
+    env.NODE_COMPILE_CACHE = resolvedDir;
+  }
+  try {
+    enableInProcess?.(resolvedDir);
+  } catch {
+    // Ignore unsupported Node versions or read-only cache directories.
+  }
+  return resolvedDir;
 }
 
 /**
@@ -136,9 +171,89 @@ const HOISTED_FACTORY_MOCK_RE =
 const DYNAMIC_MOCK_ESCAPE_RE = /\b(?:importOriginal|importActual|doUnmock|unmock|resetModules)\b/;
 const STATIC_ASSET_QUERY_RE = /\?(?:raw|url)$/;
 const SHARED_NODE_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|process\.env|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
-const SHARED_NODE_DEP_STATE_RE =
-  /\b(?:createSignal|createStore|localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|process\.env)\b/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|process\.env|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
+const SHARED_JSDOM_UNSAFE_RE =
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
+const SHARED_SOLID_UNSAFE_RE =
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/router)['"]|@vitest-environment/;
+const BROWSER_STORAGE_ACCESS_PATTERN =
+  '(?:localStorage|sessionStorage)\\.(?:getItem|setItem|removeItem|clear|key|length)|(?:window|globalThis)\\.(?:localStorage|sessionStorage)';
+const SHARED_DEP_STATE_RE = new RegExp(
+  `\\b(?:${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
+);
+const TOP_LEVEL_REACTIVE_RE =
+  /^(?:(?:export\s+)?(?:const|let|var)\s+(?:\[[^\]]*\]|\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:createSignal|createStore|createRoot)\s*[<(]|createRoot\s*[<(])/m;
+
+// Modules whose top-level initialization guards browser globals with
+// `typeof window` so importing pure helpers (such as `t()`) does not require
+// JSDOM. Individual exported functions that reference DOM globals are still
+// checked by `symbolNeedsDom` when called directly.
+const NODE_SAFE_GUARDED_INIT_MODULES = new Set([
+  'src/i18n/index.ts',
+  'src/hooks/useBreakpoint.ts',
+  'src/hooks/useKioskMode.ts',
+]);
+
+// Pure i18n runtime exports whose internal signal initialization guards
+// `window`/`navigator` with `typeof ... === 'undefined'`. Browser-reading
+// helpers (`detectBrowserLocale`, `getStoredLocalePreference`,
+// `getInitialLocalePreference`, `setLocalePreference`) stay outside this set
+// so tests calling them directly remain in JSDOM.
+const NODE_SAFE_I18N_EXPORTS = new Set([
+  't',
+  'translateMessage',
+  'activeLocale',
+  'getActiveLocale',
+  'setActiveLocale',
+  'isLocaleCatalogLoaded',
+  'loadLocaleCatalog',
+]);
+
+// Strip JS/TS comments while preserving quoted strings and template literals so
+// comments mentioning `localStorage` do not falsely disqualify shared worker pools.
+function stripCommentsForStateScan(source: string): string {
+  let out = '';
+  let i = 0;
+  const len = source.length;
+  while (i < len) {
+    const ch = source[i];
+    const next = i + 1 < len ? source[i + 1] : '';
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < len && source[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i + 1 < len && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n';
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < len) {
+        const cur = source[i];
+        out += cur;
+        i += 1;
+        if (cur === '\\' && i < len) {
+          out += source[i];
+          i += 1;
+          continue;
+        }
+        if (cur === quote) break;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 const NON_RUNTIME_LOCAL_EXTS = new Set(['.json', '.md', '.txt']);
@@ -211,7 +326,35 @@ interface TsLabeledNode extends TsNode {
   readonly label?: TsIdentifier;
 }
 interface TsBindingElement extends TsNode {
+  readonly name: TsNode;
   readonly propertyName?: TsNode;
+  readonly initializer?: TsNode;
+}
+interface TsBindingPattern extends TsNode {
+  readonly elements: readonly TsNode[];
+}
+interface TsParameterDeclaration extends TsNode {
+  readonly name: TsNode;
+  readonly initializer?: TsNode;
+}
+interface TsFunctionLike extends TsNode {
+  readonly name?: TsIdentifier;
+  readonly parameters: readonly TsParameterDeclaration[];
+  readonly body?: TsNode;
+}
+interface TsBlock extends TsNode {
+  readonly statements: readonly TsNode[];
+}
+interface TsCatchClause extends TsNode {
+  readonly variableDeclaration?: TsVariableDeclaration;
+  readonly block: TsBlock;
+}
+interface TsForLike extends TsNode {
+  readonly initializer?: TsNode;
+  readonly condition?: TsNode;
+  readonly incrementor?: TsNode;
+  readonly expression?: TsNode;
+  readonly statement: TsNode;
 }
 interface TsModule {
   readonly ScriptTarget: { readonly Latest: number };
@@ -241,14 +384,16 @@ interface TsModule {
   isIdentifier(node: TsNode): node is TsIdentifier;
   isPropertyAccessExpression(node: TsNode): node is TsPropertyAccessExpression;
   isPropertyAssignment(node: TsNode): node is TsNamedDeclaration;
-  isMethodDeclaration(node: TsNode): node is TsNamedDeclaration;
+  isMethodDeclaration(node: TsNode): node is TsFunctionLike;
   isPropertyDeclaration(node: TsNode): node is TsNamedDeclaration;
-  isGetAccessorDeclaration(node: TsNode): node is TsNamedDeclaration;
-  isSetAccessorDeclaration(node: TsNode): node is TsNamedDeclaration;
-  isParameter(node: TsNode): node is TsNamedDeclaration;
+  isGetAccessorDeclaration(node: TsNode): node is TsFunctionLike;
+  isSetAccessorDeclaration(node: TsNode): node is TsFunctionLike;
+  isParameter(node: TsNode): node is TsParameterDeclaration;
   isBindingElement(node: TsNode): node is TsBindingElement;
+  isObjectBindingPattern(node: TsNode): node is TsBindingPattern;
+  isArrayBindingPattern(node: TsNode): node is TsBindingPattern;
   isVariableDeclaration(node: TsNode): node is TsVariableDeclaration;
-  isFunctionDeclaration(node: TsNode): node is TsNamedDeclaration;
+  isFunctionDeclaration(node: TsNode): node is TsFunctionLike;
   isClassDeclaration(node: TsNode): node is TsNamedDeclaration;
   isEnumDeclaration(node: TsNode): node is TsEnumDeclaration;
   isEnumMember(node: TsNode): node is TsNamedDeclaration;
@@ -261,8 +406,13 @@ interface TsModule {
   isNamespaceExport(node: TsNode): node is TsNamespaceBinding;
   isNamedExports(node: TsNode): node is TsNamedBindings;
   isVariableStatement(node: TsNode): node is TsVariableStatement;
-  isArrowFunction(node: TsNode): boolean;
-  isFunctionExpression(node: TsNode): boolean;
+  isArrowFunction(node: TsNode): node is TsFunctionLike;
+  isFunctionExpression(node: TsNode): node is TsFunctionLike;
+  isBlock(node: TsNode): node is TsBlock;
+  isCatchClause(node: TsNode): node is TsCatchClause;
+  isForStatement(node: TsNode): node is TsForLike;
+  isForInStatement(node: TsNode): node is TsForLike;
+  isForOfStatement(node: TsNode): node is TsForLike;
   isLiteralExpression(node: TsNode): boolean;
   isNoSubstitutionTemplateLiteral(node: TsNode): boolean;
   isExportAssignment(node: TsNode): node is TsExportAssignment;
@@ -412,6 +562,20 @@ function isNonValueIdentifier(ts: TsModule, node: TsIdentifier): boolean {
   );
 }
 
+function walkTestTsxFiles(dir: string, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) {
+        walkTestTsxFiles(path.join(dir, entry.name), out);
+      }
+    } else if (entry.isFile() && entry.name.endsWith('.test.tsx')) {
+      out.push(path.join(dir, entry.name));
+    }
+  }
+  return out;
+}
+
 function walkScriptTestMjsFiles(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -427,30 +591,29 @@ function walkScriptTestMjsFiles(dir: string, out: string[] = []): string[] {
 }
 
 /**
- * Partition `src/**\/*.test.ts` and `scripts/**\/*.test.mjs` files into
- * provably DOM-free unit tests that can run in Vitest's `node` environment
- * instead of instantiating `jsdom`, and further split pure stateless `src/`
- * node tests into `nodeSharedFiles` (`isolate: false`) while keeping tests
- * with mocks, env/global/storage access, subprocesses, or stateful store/i18n
- * dependencies in `nodeIsolatedFiles` (`isolate: true`).
- *
- * Classification is strictly conservative: `.test.tsx` files, tests with an
- * explicit `@vitest-environment` directive, tests or reachable runtime
- * dependencies referencing browser/DOM APIs (including module top-level
- * initialization of any runtime-imported local module), and any unresolvable
- * local runtime imports remain in the `jsdom` project.
+ * Partition `src/**\/*.test.ts`, `src/**\/*.test.tsx`, and `scripts/**\/*.test.mjs`
+ * files into provably DOM-free unit tests (`node`, `node-shared`), stateless
+ * detached-DOM tests (`jsdom-shared`), and stateless Solid render tests
+ * (`jsdom-solid-shared`) while keeping tests with mocks, env/global/storage
+ * access, router usage, subprocesses, or stateful dependencies isolated.
  */
 export function partitionVitestFiles(frontendRoot: string): {
   nodeFiles: string[];
   nodeSharedFiles: string[];
   nodeIsolatedFiles: string[];
+  jsdomSharedFiles: string[];
+  jsdomSolidSharedFiles: string[];
 } {
   const srcRoot = path.join(frontendRoot, 'src');
   const testFiles = walkTestTsFiles(srcRoot).sort();
+  const testTsxFiles = walkTestTsxFiles(srcRoot).sort();
 
   const sourceCache = new Map<string, string>();
   const directDomCache = new Map<string, boolean>();
-  const depsCache = new Map<string, { unresolvedOrDom: boolean; localDeps: string[] }>();
+  const depsCache = new Map<
+    string,
+    { unresolvedOrDom: boolean; hasUnresolvedLocal: boolean; localDeps: string[] }
+  >();
   const astModuleCache = new Map<string, ModuleAnalysis>();
 
   const readSource = (filePath: string): string => {
@@ -471,13 +634,16 @@ export function partitionVitestFiles(frontendRoot: string): {
     return cached;
   };
 
-  const getRuntimeDeps = (filePath: string): { unresolvedOrDom: boolean; localDeps: string[] } => {
+  const getRuntimeDeps = (
+    filePath: string,
+  ): { unresolvedOrDom: boolean; hasUnresolvedLocal: boolean; localDeps: string[] } => {
     let cached = depsCache.get(filePath);
     if (cached !== undefined) return cached;
 
     const stripped = stripTypeOnlyModuleEdges(readSource(filePath));
     const localDeps: string[] = [];
     let unresolvedOrDom = false;
+    let hasUnresolvedLocal = false;
 
     IMPORT_SPECIFIER_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -485,13 +651,14 @@ export function partitionVitestFiles(frontendRoot: string): {
       const specifier = match[1];
       if (isDomPackage(specifier)) {
         unresolvedOrDom = true;
-        break;
+        continue;
       }
       if (specifier.startsWith('@/') || specifier.startsWith('.')) {
         const resolved = resolveLocalModule(srcRoot, filePath, specifier);
         if (resolved === null) {
           unresolvedOrDom = true;
-          break;
+          hasUnresolvedLocal = true;
+          continue;
         }
         if (resolved !== '') {
           localDeps.push(resolved);
@@ -499,7 +666,7 @@ export function partitionVitestFiles(frontendRoot: string): {
       }
     }
 
-    cached = { unresolvedOrDom, localDeps };
+    cached = { unresolvedOrDom, hasUnresolvedLocal, localDeps };
     depsCache.set(filePath, cached);
     return cached;
   };
@@ -594,7 +761,26 @@ export function partitionVitestFiles(frontendRoot: string): {
       const idents = new Set<string>();
       const dynImports: string[] = [];
 
-      const visit = (current: TsNode): void => {
+      const collectBindingNames = (
+        binding: TsNode,
+        target: Set<string>,
+        shadowed: ReadonlySet<string>,
+      ): void => {
+        if (ts.isIdentifier(binding)) {
+          target.add(binding.text);
+          return;
+        }
+        if (ts.isObjectBindingPattern(binding) || ts.isArrayBindingPattern(binding)) {
+          for (const element of binding.elements) {
+            if (ts.isBindingElement(element)) {
+              if (element.initializer) visit(element.initializer, shadowed);
+              collectBindingNames(element.name, target, shadowed);
+            }
+          }
+        }
+      };
+
+      const visit = (current: TsNode, shadowed: ReadonlySet<string>): void => {
         if (hasDom) return;
         if (
           ts.isTypeNode(current) ||
@@ -610,6 +796,73 @@ export function partitionVitestFiles(frontendRoot: string): {
           ts.isJsxFragment(current)
         ) {
           hasDom = true;
+          return;
+        }
+        if (
+          ts.isFunctionDeclaration(current) ||
+          ts.isFunctionExpression(current) ||
+          ts.isArrowFunction(current) ||
+          ts.isMethodDeclaration(current) ||
+          ts.isGetAccessorDeclaration(current) ||
+          ts.isSetAccessorDeclaration(current)
+        ) {
+          const nextShadowed = new Set(shadowed);
+          for (const param of current.parameters) {
+            if (param.initializer) visit(param.initializer, nextShadowed);
+            collectBindingNames(param.name, nextShadowed, nextShadowed);
+          }
+          if (current.body) visit(current.body, nextShadowed);
+          return;
+        }
+        if (ts.isBlock(current)) {
+          const blockShadowed = new Set(shadowed);
+          for (const stmt of current.statements) {
+            if (ts.isVariableStatement(stmt)) {
+              for (const decl of stmt.declarationList.declarations) {
+                if (decl.initializer) visit(decl.initializer, blockShadowed);
+                collectBindingNames(decl.name, blockShadowed, blockShadowed);
+              }
+            } else {
+              if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+                blockShadowed.add(stmt.name.text);
+              }
+              visit(stmt, blockShadowed);
+            }
+            if (hasDom) return;
+          }
+          return;
+        }
+        if (ts.isCatchClause(current)) {
+          const catchShadowed = new Set(shadowed);
+          if (current.variableDeclaration) {
+            collectBindingNames(current.variableDeclaration.name, catchShadowed, catchShadowed);
+          }
+          visit(current.block, catchShadowed);
+          return;
+        }
+        if (
+          ts.isForStatement(current) ||
+          ts.isForInStatement(current) ||
+          ts.isForOfStatement(current)
+        ) {
+          const loopShadowed = new Set(shadowed);
+          if (current.expression) visit(current.expression, loopShadowed);
+          if (current.initializer) {
+            if ('declarations' in current.initializer) {
+              const declList = current.initializer as {
+                readonly declarations: readonly TsVariableDeclaration[];
+              };
+              for (const decl of declList.declarations) {
+                if (decl.initializer) visit(decl.initializer, loopShadowed);
+                collectBindingNames(decl.name, loopShadowed, loopShadowed);
+              }
+            } else {
+              visit(current.initializer, loopShadowed);
+            }
+          }
+          if (current.condition) visit(current.condition, loopShadowed);
+          if (current.incrementor) visit(current.incrementor, loopShadowed);
+          visit(current.statement, loopShadowed);
           return;
         }
         if (ts.isCallExpression(current)) {
@@ -665,11 +918,12 @@ export function partitionVitestFiles(frontendRoot: string): {
             hasDom = true;
             return;
           }
-          visit(current.expression);
+          visit(current.expression, shadowed);
           return;
         }
         if (ts.isIdentifier(current)) {
           if (isNonValueIdentifier(ts, current)) return;
+          if (shadowed.has(current.text)) return;
           if (DOM_GLOBALS.has(current.text)) {
             hasDom = true;
             return;
@@ -677,10 +931,10 @@ export function partitionVitestFiles(frontendRoot: string): {
           idents.add(current.text);
           return;
         }
-        ts.forEachChild(current, visit);
+        ts.forEachChild(current, (child) => visit(child, shadowed));
       };
 
-      visit(node);
+      visit(node, new Set());
       return { hasDom, idents, dynImports };
     };
 
@@ -915,6 +1169,14 @@ export function partitionVitestFiles(frontendRoot: string): {
       if (visiting.has(initKey)) return false;
       visiting.add(initKey);
 
+      const rel = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+      if (
+        NODE_SAFE_GUARDED_INIT_MODULES.has(rel) &&
+        /\btypeof\s+window\b/.test(readSource(filePath))
+      ) {
+        return false;
+      }
+
       const mod = analyzeModuleAst(ts, filePath);
       if (mod.wholeDom || mod.moduleInitDom) return true;
       for (const target of mod.runtimeImportTargets) {
@@ -929,6 +1191,17 @@ export function partitionVitestFiles(frontendRoot: string): {
     const symbolNeedsDom = (filePath: string, symbol: string): boolean => {
       if (mockedLocalDeps.has(filePath)) return false;
       if (checkModuleInit(filePath)) return true;
+
+      if (symbol !== '*') {
+        const rel = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+        if (
+          rel === 'src/i18n/index.ts' &&
+          NODE_SAFE_I18N_EXPORTS.has(symbol) &&
+          /\btypeof\s+window\b/.test(readSource(filePath))
+        ) {
+          return false;
+        }
+      }
 
       const key = `${filePath}#${symbol}`;
       if (visiting.has(key)) return false;
@@ -985,28 +1258,101 @@ export function partitionVitestFiles(frontendRoot: string): {
   let tsModule: TsModule | null | undefined;
   const nodeSharedFiles: string[] = [];
   const nodeIsolatedFiles: string[] = [];
+  const jsdomSharedFiles: string[] = [];
+  const jsdomSolidSharedFiles: string[] = [];
   const statefulDepCache = new Map<string, boolean>();
+  const statefulSolidDepCache = new Map<string, boolean>();
 
   const hasStatefulSharedDep = (entryFile: string): boolean => {
+    const entryDeps = getRuntimeDeps(entryFile);
+    if (entryDeps.hasUnresolvedLocal) return true;
     const visited = new Set<string>();
-    const queue = [...getRuntimeDeps(entryFile).localDeps];
+    const queue = [...entryDeps.localDeps];
     while (queue.length > 0) {
       const current = queue.pop()!;
       if (visited.has(current)) continue;
       visited.add(current);
 
+      const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
+      // src/i18n/ and temperature.ts are read-only unless a test/dep calls their
+      // guarded mutators; relativeTimeClock.ts disposes its shared tick via onCleanup;
+      // localStorage.ts has no module-level mutable state and cleans up its window
+      // listeners via onCleanup while shared-reset/solid-shared clear storage in afterAll.
+      if (
+        rel.startsWith('src/i18n/') ||
+        rel === 'src/utils/temperature.ts' ||
+        rel === 'src/utils/relativeTimeClock.ts' ||
+        rel === 'src/utils/localStorage.ts'
+      ) {
+        continue;
+      }
+
       let cached = statefulDepCache.get(current);
       if (cached === undefined) {
-        const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
+        const depSource = stripCommentsForStateScan(readSource(current));
         cached =
           rel.startsWith('src/stores/') ||
-          rel.startsWith('src/i18n/') ||
-          SHARED_NODE_DEP_STATE_RE.test(readSource(current));
+          rel === 'src/utils/apiClient.ts' ||
+          SHARED_DEP_STATE_RE.test(depSource) ||
+          TOP_LEVEL_REACTIVE_RE.test(depSource);
         statefulDepCache.set(current, cached);
       }
       if (cached) return true;
 
-      for (const next of getRuntimeDeps(current).localDeps) {
+      const nextDeps = getRuntimeDeps(current);
+      if (nextDeps.hasUnresolvedLocal) return true;
+      for (const next of nextDeps.localDeps) {
+        if (!visited.has(next)) {
+          queue.push(next);
+        }
+      }
+    }
+    return false;
+  };
+
+  const hasStatefulSolidDep = (entryFile: string): boolean => {
+    const entryDeps = getRuntimeDeps(entryFile);
+    if (entryDeps.hasUnresolvedLocal) return true;
+    const visited = new Set<string>();
+    const queue = [...entryDeps.localDeps];
+    while (queue.length > 0) {
+      const current = queue.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+
+      const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
+      // Read-only, self-cleaning (onCleanup), or storage-resettable (cleared in
+      // vitest.setup.solid-shared.ts afterAll) shared modules whose mutators are
+      // guarded above.
+      if (
+        rel.startsWith('src/i18n/') ||
+        rel === 'src/utils/temperature.ts' ||
+        rel === 'src/utils/relativeTimeClock.ts' ||
+        rel === 'src/utils/localStorage.ts' ||
+        rel === 'src/hooks/useBreakpoint.ts' ||
+        rel === 'src/hooks/useKioskMode.ts' ||
+        rel === 'src/utils/url.ts' ||
+        rel === 'src/hooks/usePersistentSignal.ts' ||
+        rel === 'src/utils/searchHistory.ts'
+      ) {
+        continue;
+      }
+
+      let cached = statefulSolidDepCache.get(current);
+      if (cached === undefined) {
+        const depSource = stripCommentsForStateScan(readSource(current));
+        cached =
+          rel.startsWith('src/stores/') ||
+          rel === 'src/utils/apiClient.ts' ||
+          SHARED_DEP_STATE_RE.test(depSource) ||
+          TOP_LEVEL_REACTIVE_RE.test(depSource);
+        statefulSolidDepCache.set(current, cached);
+      }
+      if (cached) return true;
+
+      const nextDeps = getRuntimeDeps(current);
+      if (nextDeps.hasUnresolvedLocal) return true;
+      for (const next of nextDeps.localDeps) {
         if (!visited.has(next)) {
           queue.push(next);
         }
@@ -1017,10 +1363,42 @@ export function partitionVitestFiles(frontendRoot: string): {
 
   const canShareNodeIsolate = (filePath: string): boolean => {
     const source = readSource(filePath);
-    if (SHARED_NODE_UNSAFE_RE.test(source) || needsNonEnglishLocalesForSource(source)) {
+    if (/@vitest-environment/.test(source) || needsNonEnglishLocalesForSource(source)) {
+      return false;
+    }
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_NODE_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
+  };
+
+  const canShareJsdomIsolate = (filePath: string): boolean => {
+    const source = readSource(filePath);
+    if (
+      /@vitest-environment/.test(source) ||
+      needsJestDomForSource(filePath, source) ||
+      needsNonEnglishLocalesForSource(source)
+    ) {
+      return false;
+    }
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_JSDOM_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
+      return false;
+    }
+    return !hasStatefulSharedDep(filePath);
+  };
+
+  const canShareSolidJsdomIsolate = (filePath: string): boolean => {
+    const source = readSource(filePath);
+    if (/@vitest-environment/.test(source) || needsNonEnglishLocalesForSource(source)) {
+      return false;
+    }
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_SOLID_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
+      return false;
+    }
+    return !hasStatefulSolidDep(filePath);
   };
 
   for (const filePath of testFiles) {
@@ -1039,13 +1417,26 @@ export function partitionVitestFiles(frontendRoot: string): {
       }
     }
 
-    if (!isNode) continue;
-
     const relPath = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+    if (!isNode) {
+      if (canShareJsdomIsolate(filePath)) {
+        jsdomSharedFiles.push(relPath);
+      } else if (canShareSolidJsdomIsolate(filePath)) {
+        jsdomSolidSharedFiles.push(relPath);
+      }
+      continue;
+    }
+
     if (canShareNodeIsolate(filePath)) {
       nodeSharedFiles.push(relPath);
     } else {
       nodeIsolatedFiles.push(relPath);
+    }
+  }
+
+  for (const filePath of testTsxFiles) {
+    if (canShareSolidJsdomIsolate(filePath)) {
+      jsdomSolidSharedFiles.push(path.relative(frontendRoot, filePath).split(path.sep).join('/'));
     }
   }
 
@@ -1060,7 +1451,15 @@ export function partitionVitestFiles(frontendRoot: string): {
 
   nodeSharedFiles.sort();
   nodeIsolatedFiles.sort();
+  jsdomSharedFiles.sort();
+  jsdomSolidSharedFiles.sort();
   const nodeFiles = [...nodeSharedFiles, ...nodeIsolatedFiles].sort();
 
-  return { nodeFiles, nodeSharedFiles, nodeIsolatedFiles };
+  return {
+    nodeFiles,
+    nodeSharedFiles,
+    nodeIsolatedFiles,
+    jsdomSharedFiles,
+    jsdomSolidSharedFiles,
+  };
 }

@@ -219,7 +219,7 @@ func newTenantRuntimeRolloutServiceFromConfig(
 	dockerMgr, err := cpDocker.NewManager(cpDocker.ManagerConfig{
 		Image:                    image,
 		Network:                  cfg.DockerNetwork,
-		IsolateTenantNetworks:    cfg.IsMSPControlPlane(),
+		IsolateTenantNetworks:    cfg.IsolateTenantNetworks,
 		BaseDomain:               baseDomainFromURL(cfg.BaseURL),
 		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
 		ControlPlaneBaseURL:      cfg.BaseURL,

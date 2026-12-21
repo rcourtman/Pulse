@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "a0106ff9a462415e6b332b746df524ea645dabee",
+  "verified_at": "2026-12-03T06:17:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "55afac28bb62c275566a2714a784b2dc8346f538ec221cd373269ce4725461d6"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Same compiled /proxmox/replication route and deterministic four-job fixture before and after: stale past healthy job (100-0), stale future imminent job (101-0), stale past failed job (102-0), and fresh overdue peer (103-0).",
+    "Stale past jobs replace red overdue/late claims with neutral 5m ago / 10m ago and Last scheduled sync in details, without altering banner or row height.",
+    "Stale future job drops false amber imminent tone and qualifies Next sync as in 3m (last read) with single-line scheduled in 3m summary so future times never sound elapsed.",
+    "Fresh peer 103-0 retains red 5m overdue (desktop) and 5m late (phone) at identical vertical coordinates (top 371, bottom 403 on 390x900 dark phone), staying fully visible inside the initial viewport even with 101-0 expanded."
+  ],
+  "interactions": [
+    "Inspected desktop table, expanded stale-past job 100-0 and stale-future job 101-0 via row disclosure buttons, and tapped stale-future row 101-0 on 390x900 dark phone.",
+    "Verified zero horizontal overflow, zero console/page errors, and visually inspected all 10 paired before/after PNG captures with native image reading."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}

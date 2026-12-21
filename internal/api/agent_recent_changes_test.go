@@ -62,6 +62,7 @@ func getRecentChanges(t *testing.T, h *AgentContextHandler, rawQuery string, tok
 }
 
 func TestHandleAgentRecentChanges_DefaultWindowNamesAndOrder(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := recentChangesFixture(t,
 		[]unified.Resource{{ID: "vm:101", Type: "vm", Name: "db-01"}},
@@ -95,6 +96,7 @@ func TestHandleAgentRecentChanges_DefaultWindowNamesAndOrder(t *testing.T) {
 }
 
 func TestHandleAgentRecentChanges_FiltersWindowResourceAndKind(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	h := recentChangesFixture(t,
 		[]unified.Resource{{ID: "vm:101", Type: "vm", Name: "db-01"}, {ID: "vm:102", Type: "vm", Name: "web-01"}},
@@ -125,6 +127,7 @@ func TestHandleAgentRecentChanges_FiltersWindowResourceAndKind(t *testing.T) {
 }
 
 func TestHandleAgentRecentChanges_CapsLimitAndReportsTruncation(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := recentChangesFixture(t, nil, []unified.ResourceChange{
 		recentChange("a", "vm:101", unified.ChangeRestart, now.Add(-3*time.Hour)),
@@ -143,6 +146,7 @@ func TestHandleAgentRecentChanges_CapsLimitAndReportsTruncation(t *testing.T) {
 }
 
 func TestHandleAgentRecentChanges_RejectsMalformedFilters(t *testing.T) {
+	t.Parallel()
 	h := recentChangesFixture(t, nil, nil)
 	for _, query := range []string{
 		"since=yesterday",
@@ -161,6 +165,7 @@ func TestHandleAgentRecentChanges_RejectsMalformedFilters(t *testing.T) {
 }
 
 func TestHandleAgentRecentChanges_RedactsCommandsWithoutAIExecute(t *testing.T) {
+	t.Parallel()
 	command := unified.BuildCommandExecutionChange("vm:101", "alert-1", "patrol", "systemctl restart nginx", true, "secret output", map[string]any{"script": "cat /etc/shadow"})
 	runbook := unified.BuildRunbookExecutionChange("vm:101", "alert-1", "operator", "rb-1", "Restart web", "succeeded", false, "ran systemctl restart nginx", nil)
 	h := recentChangesFixture(t, []unified.Resource{{ID: "vm:101", Type: "vm", Name: "db-01"}}, []unified.ResourceChange{*command, *runbook})
@@ -195,6 +200,7 @@ func TestHandleAgentRecentChanges_RedactsCommandsWithoutAIExecute(t *testing.T) 
 }
 
 func TestRecentChangeKindsParseThroughSharedFilterContract(t *testing.T) {
+	t.Parallel()
 	for _, kind := range agentcapabilities.RecentChangeKinds {
 		filters, err := unified.ParseResourceChangeFilters([]string{kind}, nil, nil)
 		if err != nil || len(filters.Kinds) != 1 || string(filters.Kinds[0]) != kind {

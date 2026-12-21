@@ -35,9 +35,13 @@ import { ResourceMonitoringPolicyAction } from './ResourceMonitoringPolicyAction
 import { AlertSnoozeAction } from './AlertSnoozeAction';
 import { isAlertSnoozed } from './useAlertSnoozeState';
 import { isPulseSystemAlert } from '@/utils/alertScope';
+import { getShippedDocUrl } from '@/utils/docsLinks';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 import {
   normalizeSourcePlatformQueryValue,
   resolvePlatformTypeFromSources,
@@ -80,6 +84,12 @@ interface AlertOverviewAlertCardProps {
 // Delivery holds that apply to every alert at once. The overview states them
 // in one banner instead of on each card.
 const GLOBAL_DELIVERY_HOLD_REASONS = new Set(['notifications_inactive', 'notifications_disabled']);
+const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;
+const METRICS_PERSISTENCE_RECOVERY_URL = `${getShippedDocUrl('METRICS_HISTORY.md')}#persistence-health-and-stall-detection`;
+const DELIVERY_ACTIVITY_URL = '/alerts/notifications#notification-delivery-activity';
+const EXTERNAL_WATCHDOG_URL = '/alerts/notifications#external-watchdog';
+const RECOVERY_LINK_CLASS =
+  'rounded-xs font-medium text-blue-700 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300';
 
 // The page that lists each primary platform's resources, keyed by nav id so
 // a new platform page cannot ship without an alert link.
@@ -120,8 +130,70 @@ const GUEST_ALERT_RESOURCE_TYPES = new Set([
   'lxc',
   'system-container',
   'oci-container',
+  'vmware-vm',
+  'vsphere vm',
 ]);
 const GUEST_WORKLOAD_PAGE_PATHS = [PROXMOX_PATH, VMWARE_PATH];
+const PROXMOX_DISK_RESOURCE_TYPES = new Set(['proxmox-disk', 'physical_disk', 'disk']);
+const TRUENAS_STORAGE_RESOURCE_TYPES = new Set([
+  'storage',
+  'truenas-pool',
+  'truenas-dataset',
+  'truenas-disk',
+  'truenas pool',
+  'truenas dataset',
+  'truenas disk',
+]);
+const VMWARE_STORAGE_RESOURCE_TYPES = new Set([
+  'storage',
+  'datastore',
+  'vmware-datastore',
+  'vsphere datastore',
+]);
+const VMWARE_NETWORK_RESOURCE_TYPES = new Set(['network', 'vmware-network', 'vsphere network']);
+const DOCKER_TAB_BY_ALERT_RESOURCE_TYPE: Record<string, string> = {
+  'docker-service': 'swarm',
+  'docker-task': 'swarm',
+  'docker-swarm-node': 'swarm',
+  'docker-secret': 'swarm',
+  'docker-config': 'swarm',
+  'docker-image': 'images',
+  'docker-volume': 'storage',
+  'docker-network': 'networks',
+};
+const KUBERNETES_TAB_BY_ALERT_RESOURCE_TYPE: Record<string, string> = {
+  'k8s-node': 'nodes',
+  'kubernetes node': 'nodes',
+  pod: 'workloads',
+  'kubernetes pod': 'workloads',
+  'k8s-deployment': 'workloads',
+  'kubernetes deployment': 'workloads',
+  'k8s-statefulset': 'workloads',
+  'k8s-daemonset': 'workloads',
+  'k8s-replicaset': 'workloads',
+  'k8s-job': 'workloads',
+  'k8s-cronjob': 'workloads',
+  'k8s-service': 'services',
+  'k8s-ingress': 'services',
+  'k8s-endpoint-slice': 'services',
+  'k8s-persistent-volume': 'storage',
+  'k8s-persistent-volume-claim': 'storage',
+  'k8s-storage-class': 'storage',
+  'k8s-namespace': 'configuration',
+  'kubernetes namespace': 'configuration',
+  'k8s-configmap': 'configuration',
+  'k8s-secret': 'configuration',
+  'k8s-serviceaccount': 'configuration',
+  'k8s-role': 'configuration',
+  'k8s-cluster-role': 'configuration',
+  'k8s-role-binding': 'configuration',
+  'k8s-cluster-role-binding': 'configuration',
+  'k8s-resource-quota': 'configuration',
+  'k8s-network-policy': 'configuration',
+  'k8s-limit-range': 'configuration',
+  'k8s-pod-disruption-budget': 'configuration',
+  'k8s-event': 'events',
+};
 
 const platformPagePath = (platform: string | undefined): string | undefined => {
   if (!platform) return undefined;
@@ -131,13 +203,24 @@ const platformPagePath = (platform: string | undefined): string | undefined => {
   return navId ? PLATFORM_PAGE_PATHS[navId] : undefined;
 };
 
+const formatValidAlertTimestamp = (value?: string): string | null => {
+  if (!value || value.trim().startsWith('0001-')) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
+  return parsed.toLocaleString();
+};
+
 export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // The started age and the live reading's stale cut-off and ages measure
   // from the wall clock, so a card that mounts between ticks is current.
   const now = useRelativeTimeNow();
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+  const canOpenAlertConfig = () => !isReadOnly() && sessionCanAccessAlertDestinations();
+  const canWriteMonitoring = () => !isReadOnly() && sessionCanWriteMonitoringMetadata();
   const alertKey = () => getCanonicalAlertId(props.alert);
   const hasResource = () =>
     !isPulseSystemAlert(props.alert) && Boolean(props.alert.resourceId?.trim());
+  const systemAlertType = () => (isPulseSystemAlert(props.alert) ? props.alert.type : null);
   const processing = () =>
     props.state.processingAlerts().has(alertKey()) ||
     props.state.snoozeProcessingAlerts().has(alertKey());
@@ -148,6 +231,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       processing(),
     );
 
+  const snoozed = () => isAlertSnoozed(props.alert, now());
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
   const deliveryStatusLine = () => {
     const diagnosis = deliveryDiagnosis();
@@ -157,7 +241,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     ) {
       return null;
     }
-    return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged);
+    return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged, snoozed());
   };
   const [moreOpen, setMoreOpen] = createSignal(false);
   // A threshold alert can stay open below its trigger, so the card leads with
@@ -185,10 +269,15 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           : `${props.alert.threshold}${unit}`,
     };
   };
+  const startTimeFormatted = () => formatValidAlertTimestamp(props.alert.startTime);
+  const snoozedUntil = () => {
+    if (!snoozed()) return null;
+    const raw = props.alert.operationalRecord?.suppression?.expiresAt;
+    const formatted = formatValidAlertTimestamp(raw);
+    return raw && formatted ? { raw, formatted } : null;
+  };
   const hasMetaLine = () =>
-    Boolean(alertLevels()) ||
-    Boolean(deliveryStatusLine()) ||
-    (isAlertSnoozed(props.alert) && Boolean(props.alert.operationalRecord?.suppression?.expiresAt));
+    Boolean(alertLevels()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
   const timelineOpen = () => props.timelineState.expandedIncidents().has(alertKey());
   // Below sm the four actions wrapped onto two rows and took more height than
   // the alert itself, so a phone showed about three alerts per screen. There,
@@ -198,7 +287,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   const compactActions = () => isBelow('sm');
   const moreActionsId = () => `alert-${alertKey()}-more`;
   const snoozeAction = () => (
-    <Show when={!props.alert.acknowledged || isAlertSnoozed(props.alert)}>
+    <Show when={!props.alert.acknowledged || snoozed()}>
       <AlertSnoozeAction
         alert={props.alert}
         state={props.state}
@@ -232,8 +321,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return resolvePlatformTypeFromSources(sources);
   };
 
-  // The name opens the guest an alert is about; other resources keep their
-  // platform page.
+  // The name opens the owning tab or resource the alert is about.
   // A Proxmox storage alert opens its pool on Storage, which resolves the id
   // through the resource registry and reveals the pool. ZFS pool and device
   // alerts are raised under "<storage>/zfs-pool:..." ids the registry cannot
@@ -261,25 +349,61 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     const storageLink = storagePoolLink();
     if (storageLink) return storageLink;
     const metadata = props.alert.metadata;
-    const resourceType = metadata?.resourceType;
+    const normalizedType =
+      typeof metadata?.resourceType === 'string' ? metadata.resourceType.trim().toLowerCase() : '';
     // An availability alert is about one check, and its page opens that
     // check. Left to the platform rules below it landed on Proxmox.
-    const checkId = props.alert.resourceId?.trim();
-    if (resourceType === 'network-endpoint' && checkId) return buildAvailabilityCheckPath(checkId);
+    const ownId = props.alert.resourceId?.trim() ?? '';
+    if (normalizedType === 'network-endpoint') {
+      return ownId ? buildAvailabilityCheckPath(ownId) : buildAvailabilityPath();
+    }
     const page = platformLink();
+
+    if (page === buildProxmoxPath()) {
+      if (normalizedType === 'pbs') return buildProxmoxPath('backups');
+      if (normalizedType === 'pmg') return buildProxmoxPath('mail');
+      if (normalizedType === 'ceph') return buildProxmoxPath('ceph');
+      if (PROXMOX_DISK_RESOURCE_TYPES.has(normalizedType)) {
+        return `${buildProxmoxPath('storage')}${buildStorageRouteSearch({ tab: 'disks' })}`;
+      }
+    } else if (page === buildVmwarePath()) {
+      if (VMWARE_STORAGE_RESOURCE_TYPES.has(normalizedType)) {
+        return ownId
+          ? `${buildVmwarePath('storage')}${buildStorageRouteSearch({ resource: ownId })}`
+          : buildVmwarePath('storage');
+      }
+      if (VMWARE_NETWORK_RESOURCE_TYPES.has(normalizedType)) return buildVmwarePath('networks');
+    } else if (page === buildTrueNASPath()) {
+      if (TRUENAS_STORAGE_RESOURCE_TYPES.has(normalizedType)) return buildTrueNASPath('storage');
+      if (normalizedType === 'app-container' || normalizedType === 'truenas-app') {
+        return buildTrueNASPath('apps');
+      }
+      if (normalizedType === 'vm' || normalizedType === 'truenas-vm') {
+        return buildTrueNASPath('vms');
+      }
+      if (normalizedType === 'network-share' || normalizedType === 'truenas-share') {
+        return buildTrueNASPath('shares');
+      }
+    } else if (page === buildDockerPath()) {
+      const dockerTab = DOCKER_TAB_BY_ALERT_RESOURCE_TYPE[normalizedType];
+      if (dockerTab) return buildDockerPath(dockerTab);
+    } else if (page === buildKubernetesPath()) {
+      const k8sTab = KUBERNETES_TAB_BY_ALERT_RESOURCE_TYPE[normalizedType];
+      if (k8sTab) return buildKubernetesPath(k8sTab);
+    }
+
     // A per-filesystem alert names `<guest>-disk-<key>` and an orphaned backup
     // names `backup-subject:...`; neither is a resource the registry can open.
     // A filesystem alert that carries its guest's id opens that guest.
     const isFilesystem = metadata?.mountpoint !== undefined || metadata?.diskIndex !== undefined;
     const owningGuestId =
       typeof metadata?.guestResourceId === 'string' ? metadata.guestResourceId.trim() : '';
-    const resourceId = isFilesystem ? owningGuestId : props.alert.resourceId?.trim();
+    const resourceId = isFilesystem ? owningGuestId : ownId;
     const namesSubResource = Boolean(resourceId?.startsWith('backup-subject:'));
     if (
       !resourceId ||
       namesSubResource ||
-      typeof resourceType !== 'string' ||
-      !GUEST_ALERT_RESOURCE_TYPES.has(resourceType.trim().toLowerCase()) ||
+      !GUEST_ALERT_RESOURCE_TYPES.has(normalizedType) ||
       !GUEST_WORKLOAD_PAGE_PATHS.some((path) => page.startsWith(path))
     ) {
       return page;
@@ -291,16 +415,21 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     const platformPage = platformPagePath(metadataPlatform());
     if (platformPage) return platformPage;
     const rid = props.alert.resourceId ?? '';
-    const resourceType =
+    const rawResourceType =
       typeof props.alert.metadata?.resourceType === 'string'
         ? (props.alert.metadata.resourceType as string)
         : '';
+    const resourceType = rawResourceType.trim().toLowerCase();
     // Ids and messages carry names the user chose: a Proxmox guest id embeds
     // its cluster and node names (docker-01:docker-01:100, agent:pve1:100) and
     // a powered-off message names the guest. They may only decide the page
     // when the alert names no resource type at all.
     const typeless = !resourceType;
-    if (resourceType === 'agent' || (typeless && rid.startsWith('agent:')))
+    if (
+      resourceType === 'agent' ||
+      resourceType.startsWith('agent-') ||
+      (typeless && rid.startsWith('agent:'))
+    )
       return buildStandalonePath();
     if (
       resourceType.startsWith('docker-') ||
@@ -308,11 +437,17 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       (typeless && rid.includes('docker'))
     )
       return buildDockerPath();
-    if (resourceType === 'kubernetes' || resourceType.startsWith('k8s-'))
+    if (
+      resourceType === 'kubernetes' ||
+      resourceType.startsWith('k8s-') ||
+      resourceType.startsWith('kubernetes ')
+    )
       return buildKubernetesPath();
-    if (resourceType.startsWith('truenas-')) return buildTrueNASPath();
+    if (resourceType.startsWith('truenas-') || resourceType.startsWith('truenas '))
+      return buildTrueNASPath();
     if (
       resourceType.startsWith('vmware-') ||
+      resourceType.startsWith('vsphere ') ||
       (typeless && props.alert.message?.toLowerCase().includes('vmware'))
     )
       return buildVmwarePath();
@@ -408,19 +543,22 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   {getAlertOverviewAcknowledgedBadgeLabel()}
                 </span>
               </Show>
-              <Show when={isAlertSnoozed(props.alert)}>
+              <Show when={snoozed()}>
                 <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
                   {getAlertOverviewSnoozeLabel()}
                 </span>
               </Show>
-              <span
+              <time
+                dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
                 class={`${getAlertOverviewStartedAtClass()} shrink-0 whitespace-nowrap`}
-                title={getAlertOverviewStartedAtLabel(
-                  new Date(props.alert.startTime).toLocaleString(),
-                )}
+                title={
+                  startTimeFormatted()
+                    ? getAlertOverviewStartedAtLabel(startTimeFormatted()!)
+                    : undefined
+                }
               >
                 {formatAlertOverviewStartedAgo(props.alert.startTime, now())}
-              </span>
+              </time>
             </div>
             <Show
               when={metricPresentation()}
@@ -439,8 +577,85 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                     {presentation().summary}
                   </p>
                   <p class="text-xs text-muted wrap-break-word">{presentation().detail}</p>
+                  <Show when={presentation().lastBreach}>
+                    {(lastBreach) => (
+                      <p
+                        class="text-xs text-muted wrap-break-word"
+                        data-testid="alert-overview-last-breach"
+                      >
+                        {lastBreach()}
+                      </p>
+                    )}
+                  </Show>
                 </>
               )}
+            </Show>
+            <Show when={systemAlertType() === 'deadman-monitoring-stalled'}>
+              <p class="mt-1 text-xs text-muted">
+                <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                  Check monitoring progress
+                </A>
+                . Check the external watchdog separately: this alert does not confirm it received
+                Pulse’s failure signal.
+              </p>
+            </Show>
+            <Show when={systemAlertType() === 'notification-delivery' && canOpenAlertConfig()}>
+              <p class="mt-1 text-xs text-muted">
+                <A href={DELIVERY_ACTIVITY_URL} class={RECOVERY_LINK_CLASS}>
+                  Review delivery activity
+                </A>{' '}
+                to inspect failed destinations, error causes, and retry or dismiss controls.
+              </p>
+            </Show>
+            <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
+              <p class="mt-1 text-xs text-muted">
+                <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
+                  Open external watchdog
+                </A>{' '}
+                to check the configured ping URL, recent delivery errors, and heartbeat status.
+              </p>
+            </Show>
+            <Show
+              when={
+                systemAlertType() === 'deadman-interruption' ||
+                systemAlertType() === 'deadman-state'
+              }
+            >
+              <p class="mt-1 text-xs text-muted">
+                <Show
+                  when={canOpenAlertConfig()}
+                  fallback={
+                    <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                      Check monitoring recovery steps
+                    </A>
+                  }
+                >
+                  <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
+                    Open external watchdog
+                  </A>{' '}
+                  or{' '}
+                  <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                    check monitoring recovery steps
+                  </A>
+                </Show>
+                .
+              </p>
+            </Show>
+            <Show when={systemAlertType() === 'backup-evaluation'}>
+              <p class="mt-1 text-xs text-muted">
+                <A href={buildProxmoxPath('backups')} class={RECOVERY_LINK_CLASS}>
+                  Open Proxmox Backups
+                </A>{' '}
+                to inspect backup source health and stale or unreadable stores.
+              </p>
+            </Show>
+            <Show when={systemAlertType() === 'metrics-persistence'}>
+              <p class="mt-1 text-xs text-muted">
+                <A href={METRICS_PERSISTENCE_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                  Check metrics storage health
+                </A>{' '}
+                to inspect stalled writes and server storage guidance.
+              </p>
             </Show>
             <Show when={hasMetaLine()}>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
@@ -458,7 +673,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   <span
                     class={
                       deliveryStatusLine()?.tone === 'attention'
-                        ? 'text-xs text-amber-600 dark:text-amber-400'
+                        ? 'text-xs text-amber-700 dark:text-amber-300'
                         : 'text-xs text-muted'
                     }
                     title={deliveryDiagnosis()?.message}
@@ -466,68 +681,85 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                     {deliveryStatusLine()?.label}
                   </span>
                 </Show>
-                <Show
-                  when={
-                    isAlertSnoozed(props.alert) &&
-                    props.alert.operationalRecord?.suppression?.expiresAt
-                  }
-                >
-                  <span class="text-xs text-blue-600 dark:text-blue-400">
-                    {getAlertOverviewSnoozedUntilLabel(
-                      new Date(
-                        props.alert.operationalRecord!.suppression!.expiresAt!,
-                      ).toLocaleString(),
-                    )}
-                  </span>
+                <Show when={snoozedUntil()}>
+                  {(expires) => (
+                    <time dateTime={expires().raw} class="text-xs text-blue-700 dark:text-blue-300">
+                      {getAlertOverviewSnoozedUntilLabel(expires().formatted)}
+                    </time>
+                  )}
                 </Show>
               </div>
             </Show>
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-1.5 self-end sm:ml-4 sm:shrink-0 sm:flex-nowrap sm:self-start">
-          <button
-            type="button"
-            class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
-            disabled={processing()}
-            onClick={async (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              await props.state.handleAlertAcknowledgement(props.alert);
-            }}
+          <Show
+            when={canWriteMonitoring()}
+            fallback={
+              <>
+                {investigateAction()}
+                <button
+                  type="button"
+                  class={getAlertOverviewSecondaryActionClass()}
+                  aria-expanded={timelineOpen()}
+                  onClick={() => {
+                    void props.timelineState.toggleIncidentTimeline(
+                      alertKey(),
+                      alertKey(),
+                      props.alert.startTime,
+                    );
+                  }}
+                >
+                  {getAlertOverviewTimelineActionLabel(timelineOpen())}
+                </button>
+              </>
+            }
           >
-            {getAlertOverviewPrimaryActionLabel({
-              acknowledged: props.alert.acknowledged,
-              processing: processing(),
-            })}
-          </button>
-          {snoozeAction()}
-          <Show when={!compactActions()}>{investigateAction()}</Show>
-          <button
-            type="button"
-            class={getAlertOverviewSecondaryActionClass()}
-            aria-expanded={moreOpen() || timelineOpen()}
-            aria-controls={moreOpen() || timelineOpen() ? moreActionsId() : undefined}
-            onClick={() => {
-              if (moreOpen() || timelineOpen()) {
-                // Less closes everything the disclosure opened, timeline included.
-                setMoreOpen(false);
-                if (timelineOpen()) {
-                  void props.timelineState.toggleIncidentTimeline(
-                    alertKey(),
-                    alertKey(),
-                    props.alert.startTime,
-                  );
+            <button
+              type="button"
+              class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
+              disabled={processing()}
+              aria-busy={processing()}
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                await props.state.handleAlertAcknowledgement(props.alert);
+              }}
+            >
+              {getAlertOverviewPrimaryActionLabel({
+                acknowledged: props.alert.acknowledged,
+                processing: processing(),
+              })}
+            </button>
+            {snoozeAction()}
+            <Show when={!compactActions()}>{investigateAction()}</Show>
+            <button
+              type="button"
+              class={getAlertOverviewSecondaryActionClass()}
+              aria-expanded={moreOpen() || timelineOpen()}
+              aria-controls={moreOpen() || timelineOpen() ? moreActionsId() : undefined}
+              onClick={() => {
+                if (moreOpen() || timelineOpen()) {
+                  // Less closes everything the disclosure opened, timeline included.
+                  setMoreOpen(false);
+                  if (timelineOpen()) {
+                    void props.timelineState.toggleIncidentTimeline(
+                      alertKey(),
+                      alertKey(),
+                      props.alert.startTime,
+                    );
+                  }
+                  return;
                 }
-                return;
-              }
-              setMoreOpen(true);
-            }}
-          >
-            {getAlertOverviewMoreActionsLabel(moreOpen() || timelineOpen())}
-          </button>
+                setMoreOpen(true);
+              }}
+            >
+              {getAlertOverviewMoreActionsLabel(moreOpen() || timelineOpen())}
+            </button>
+          </Show>
         </div>
       </div>
-      <Show when={moreOpen() || timelineOpen()}>
+      <Show when={canWriteMonitoring() && (moreOpen() || timelineOpen())}>
         <div
           id={moreActionsId()}
           class="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-2"
@@ -536,6 +768,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           <button
             type="button"
             class={getAlertOverviewSecondaryActionClass()}
+            aria-expanded={timelineOpen()}
             onClick={() => {
               void props.timelineState.toggleIncidentTimeline(
                 alertKey(),

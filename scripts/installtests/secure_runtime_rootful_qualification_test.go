@@ -102,6 +102,7 @@ type rootfulQualDaemon struct {
 }
 
 func TestSecureRuntimeRootfulQualification(t *testing.T) {
+	t.Parallel()
 	if os.Getenv(rootfulQualOptIn) != rootfulQualOptInValue {
 		t.Skip("run through scripts/run-secure-runtime-rootful-qualification.sh inside its disposable systemd container")
 	}
@@ -393,6 +394,7 @@ func TestSecureRuntimeRootfulQualification(t *testing.T) {
 // a caller-supplied bounded deadline against an accepted but unresponsive
 // rootful daemon connection.
 func TestSecureRuntimeRootfulBoundProbe(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_ROOTFUL_BOUND_PROBE") != "1" {
 		t.Skip("internal rootful qualification subprocess")
 	}
@@ -867,6 +869,7 @@ func rootfulQualValidateReceipt(receipt rootfulQualReceipt, expectedRuns int) er
 }
 
 func TestRootfulQualificationReceiptContract(t *testing.T) {
+	t.Parallel()
 	stream := "stream"
 	sequence := uint64(1)
 	scenarios := make([]rootlessQualScenario, 0, len(rootfulQualScenarioOrder))
@@ -895,6 +898,7 @@ func TestRootfulQualificationReceiptContract(t *testing.T) {
 }
 
 func TestRootfulQualificationGoSchemaPassesPythonValidator(t *testing.T) {
+	t.Parallel()
 	commit := strings.Repeat("a", 40)
 	digest := strings.Repeat("b", 64)
 	started := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
@@ -1042,6 +1046,7 @@ func rootfulQualValidatorFixtureRun(runtimeKind string, index int, began time.Ti
 }
 
 func TestRootfulQualificationWrapperInvariants(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(repoFile("scripts", "run-secure-runtime-rootful-qualification.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -1077,6 +1082,7 @@ func TestRootfulQualificationWrapperInvariants(t *testing.T) {
 }
 
 func TestRootfulQualificationSystemdReadiness(t *testing.T) {
+	t.Parallel()
 	runtimeScript := repoFile("scripts", "secure-runtime-rootful-runtime.sh")
 	binDir := t.TempDir()
 	fakeDocker := filepath.Join(binDir, "docker")

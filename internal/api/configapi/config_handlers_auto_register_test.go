@@ -30,6 +30,9 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 	if cfg.DataPath == "" {
 		cfg.DataPath = t.TempDir()
 	}
+	if cfg.ConfigPath == "" {
+		cfg.ConfigPath = cfg.DataPath
+	}
 	h := NewConfigHandlers(nil, nil, func() error { return nil }, nil, nil, func() {}, false)
 	h.defaultConfig = cfg
 	h.defaultPersistence = config.NewConfigPersistence(cfg.DataPath)
@@ -38,7 +41,7 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 	// periodicSaveAlerts goroutine logs through the global zerolog logger and
 	// races with tests that swap it (e.g. the authorization-refusal contract
 	// test under -race).
-	alertManager := alerts.NewManager()
+	alertManager := alerts.NewManagerWithDataDir(cfg.DataPath)
 	t.Cleanup(alertManager.Stop)
 	setUnexportedField(t, monitor, "alertManager", alertManager)
 	h.defaultMonitor = monitor
@@ -47,6 +50,7 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 }
 
 func TestHandleAutoRegisterProxmoxInstallCheckBindsWithoutConsumingGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "proxmox-install-check.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -84,8 +88,8 @@ func TestHandleAutoRegisterProxmoxInstallCheckBindsWithoutConsumingGrant(t *test
 }
 
 func TestHandleAutoRegisterRejectsWithoutAuth(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -121,8 +125,8 @@ func TestHandleAutoRegisterRejectsWithoutAuth(t *testing.T) {
 }
 
 func TestHandleAutoUnregisterRejectsWithoutAuth(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -158,8 +162,8 @@ func TestHandleAutoUnregisterRejectsWithoutAuth(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsInvalidSetupToken(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -197,10 +201,9 @@ func TestHandleAutoRegisterRejectsInvalidSetupToken(t *testing.T) {
 }
 
 func TestHandleAutoRegisterAcceptsWithSetupToken(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -208,6 +211,7 @@ func TestHandleAutoRegisterAcceptsWithSetupToken(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -251,10 +255,9 @@ func TestHandleAutoRegisterAcceptsWithSetupToken(t *testing.T) {
 }
 
 func TestHandleAutoRegisterUsesSetupTokenDesiredName(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -262,6 +265,7 @@ func TestHandleAutoRegisterUsesSetupTokenDesiredName(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN-NAMED"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -308,10 +312,9 @@ func TestHandleAutoRegisterUsesSetupTokenDesiredName(t *testing.T) {
 }
 
 func TestHandleAutoRegisterKeepsHostnameNameWithoutDesiredName(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -319,6 +322,7 @@ func TestHandleAutoRegisterKeepsHostnameNameWithoutDesiredName(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN-UNNAMED"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -362,8 +366,8 @@ func TestHandleAutoRegisterKeepsHostnameNameWithoutDesiredName(t *testing.T) {
 }
 
 func TestHandleAutoUnregisterAcceptsRecentSetupTokenAndRemovesMatchingPVEInstance(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -438,8 +442,8 @@ func TestHandleAutoUnregisterAcceptsRecentSetupTokenAndRemovesMatchingPVEInstanc
 // at another address, before or after it is spent, whether that connection was
 // added by hand or by the setup script.
 func TestHandleAutoUnregisterRefusesConnectionAtAnotherHost(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	const tokenValue = "TEMP-TOKEN-OTHER-HOST"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -519,8 +523,8 @@ func TestHandleAutoUnregisterRefusesConnectionAtAnotherHost(t *testing.T) {
 }
 
 func TestHandleAutoUnregisterIsIdempotentWhenNodeAlreadyMissing(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -576,8 +580,8 @@ func TestHandleAutoUnregisterIsIdempotentWhenNodeAlreadyMissing(t *testing.T) {
 }
 
 func TestHandleAutoRegisterCheckRegistrationUsesCanonicalCandidateHosts(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -638,8 +642,8 @@ func TestHandleAutoRegisterCheckRegistrationUsesCanonicalCandidateHosts(t *testi
 }
 
 func TestHandleAutoRegisterCheckRegistrationReturnsFalseForMissingNode(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -692,6 +696,7 @@ func TestHandleAutoRegisterCheckRegistrationReturnsFalseForMissingNode(t *testin
 }
 
 func TestAutoRegisteredPVEInstanceExistsTreatsClusterEndpointAsRegisteredWhenPrimaryDisconnected(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name:        "delly",
@@ -711,12 +716,13 @@ func TestAutoRegisteredPVEInstanceExistsTreatsClusterEndpointAsRegisteredWhenPri
 		"delly": false,
 	}
 
-	if !autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://192.168.0.134:8006"}) {
+	if !registrationDNS(nil).autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://192.168.0.134:8006"}) {
 		t.Fatal("expected covered cluster endpoint to remain registered even while primary connection is disconnected")
 	}
 }
 
 func TestAutoRegisteredPVEInstanceExistsAllowsPrimaryDisconnectedRepair(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name:        "delly",
@@ -736,16 +742,15 @@ func TestAutoRegisteredPVEInstanceExistsAllowsPrimaryDisconnectedRepair(t *testi
 		"delly": false,
 	}
 
-	if autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://delly:8006"}) {
+	if registrationDNS(nil).autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://delly:8006"}) {
 		t.Fatal("expected primary configured connection to be repairable when monitor confirms it is disconnected")
 	}
 }
 
 func TestHandleAutoRegisterRejectsMissingSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -753,6 +758,7 @@ func TestHandleAutoRegisterRejectsMissingSource(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -794,10 +800,9 @@ func TestHandleAutoRegisterRejectsMissingSource(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsMissingServerName(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -805,6 +810,7 @@ func TestHandleAutoRegisterRejectsMissingServerName(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -846,10 +852,9 @@ func TestHandleAutoRegisterRejectsMissingServerName(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsMismatchedCompletionPayload(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -857,6 +862,7 @@ func TestHandleAutoRegisterRejectsMismatchedCompletionPayload(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -895,10 +901,9 @@ func TestHandleAutoRegisterRejectsMismatchedCompletionPayload(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsUnknownSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -906,6 +911,7 @@ func TestHandleAutoRegisterRejectsUnknownSource(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -945,10 +951,9 @@ func TestHandleAutoRegisterRejectsUnknownSource(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsUnknownType(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -956,6 +961,7 @@ func TestHandleAutoRegisterRejectsUnknownType(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -995,10 +1001,9 @@ func TestHandleAutoRegisterRejectsUnknownType(t *testing.T) {
 }
 
 func TestHandleAutoRegisterAcceptsSecureCallerProvidedTokenWithoutCredentials(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1006,6 +1011,7 @@ func TestHandleAutoRegisterAcceptsSecureCallerProvidedTokenWithoutCredentials(t 
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -1055,10 +1061,9 @@ func TestHandleAutoRegisterAcceptsSecureCallerProvidedTokenWithoutCredentials(t 
 }
 
 func TestHandleAutoRegisterReturnsCanonicalNodeIdentity(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1066,6 +1071,7 @@ func TestHandleAutoRegisterReturnsCanonicalNodeIdentity(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -1146,6 +1152,7 @@ func TestHandleAutoRegisterReturnsCanonicalNodeIdentity(t *testing.T) {
 }
 
 func TestBuildAutoRegisterEventDataUsesCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	req := &AutoRegisterRequest{
 		Type:       "pve",
 		Host:       "https://192.0.2.10:8006",
@@ -1176,10 +1183,9 @@ func TestBuildAutoRegisterEventDataUsesCanonicalIdentity(t *testing.T) {
 }
 
 func TestHandleAutoRegisterPreservesExplicitAgentSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1187,6 +1193,7 @@ func TestHandleAutoRegisterPreservesExplicitAgentSource(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -1229,8 +1236,8 @@ func TestHandleAutoRegisterPreservesExplicitAgentSource(t *testing.T) {
 }
 
 func TestHandleAutoRegisterSelectsReachableFallbackCandidateHost(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	pveServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1387,8 +1394,8 @@ func TestHandleAutoRegister_AllowsNewCountedSystemWithCapsRetired(t *testing.T) 
 }
 
 func TestHandleAutoRegisterRejectsRemovedBodyTokenContract(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	record, err := config.NewAPITokenRecord("org-bound-body-token-123.12345678", "org-bound", []string{config.ScopeAgentReport})
 	if err != nil {
@@ -1433,8 +1440,8 @@ func TestHandleAutoRegisterRejectsRemovedBodyTokenContract(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsRemovedHeaderTokenContract(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	record, err := config.NewAPITokenRecord("org-bound-header-token-123.12345678", "org-bound", []string{config.ScopeAgentReport})
 	if err != nil {
@@ -1479,10 +1486,9 @@ func TestHandleAutoRegisterRejectsRemovedHeaderTokenContract(t *testing.T) {
 }
 
 func TestHandleAutoRegisterRejectsNonCanonicalTokenID(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1499,6 +1505,7 @@ func TestHandleAutoRegisterRejectsNonCanonicalTokenID(t *testing.T) {
 		},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	const tokenValue = "TEMP-TOKEN"
 	tokenHash := internalauth.HashAPIToken(tokenValue)
@@ -1546,8 +1553,8 @@ func TestHandleAutoRegisterRejectsNonCanonicalTokenID(t *testing.T) {
 // TestDisambiguateNodeName verifies that duplicate hostnames get disambiguated
 // with their IP address appended. Issue #891.
 func TestDisambiguateNodeName(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1610,10 +1617,9 @@ func TestDisambiguateNodeName(t *testing.T) {
 // with the same hostname but different IPs are stored as separate nodes.
 // This is a regression test for Issue #891.
 func TestAutoRegisterDuplicateHostnameSeparateNodes(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -1621,6 +1627,7 @@ func TestAutoRegisterDuplicateHostnameSeparateNodes(t *testing.T) {
 	}
 
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	// Create setup token
 	const tokenValue = "TEMP-TOKEN"
@@ -1705,6 +1712,7 @@ func TestAutoRegisterDuplicateHostnameSeparateNodes(t *testing.T) {
 
 // TestExtractHostIP verifies the IP extraction from host URLs.
 func TestExtractHostIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		hostURL  string
@@ -1755,7 +1763,7 @@ func TestExtractHostIP(t *testing.T) {
 // token, which turned the second product of a supported deployment into a 403
 // and an installer error banner over a successful first registration.
 func TestHandleAutoRegisterInstallGrantIsPerCanonicalType(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "install-per-type-grant.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -1767,6 +1775,7 @@ func TestHandleAutoRegisterInstallGrantIsPerCanonicalType(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	for _, leg := range []struct {
 		nodeType string
@@ -1857,6 +1866,7 @@ func TestHandleAutoRegisterInstallGrantIsPerCanonicalType(t *testing.T) {
 }
 
 func TestAutoRegistrationEventsStayWithRequestOrganization(t *testing.T) {
+	t.Parallel()
 	for _, orgID := range []string{"org-a", "default", ""} {
 		t.Run("org="+orgID, func(t *testing.T) {
 			hub := websocket.NewHub(nil)

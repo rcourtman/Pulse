@@ -14,6 +14,7 @@ import (
 // successor reports. Hydrating that history must not replace the live agent
 // in Infrastructure or turn its linked Proxmox node offline (#1913).
 func TestHostContinuityPreservesLiveAgentAfterReenrollment(t *testing.T) {
+	t.Parallel()
 	for _, linked := range []bool{false, true} {
 		name := "standalone"
 		if linked {
@@ -104,6 +105,7 @@ func TestHostContinuityPreservesLiveAgentAfterReenrollment(t *testing.T) {
 // registry from the read state and re-applies the links, agrees without
 // merging the saved agent into the guest.
 func TestManualLinkToSupplementalGuestHoldsWithAndWithoutContinuity(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	guestAgent := models.Host{
 		ID: "host-app-guest", MachineID: "machine-app-guest", Hostname: "app-guest",

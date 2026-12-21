@@ -72,6 +72,8 @@ func TestServiceHealthWildcardFamiliesAndExplicitAddresses(t *testing.T) {
 }
 
 func TestServiceHealthIPv4SurvivesUnavailableIPv6(t *testing.T) {
+	t.Parallel()
+
 	listener, err := net.Listen("tcp", "[::]:0")
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +106,8 @@ func TestServiceHealthIPv4SurvivesUnavailableIPv6(t *testing.T) {
 }
 
 func TestServiceHealthWildcardOnRealIPv4AndIPv6OnlyListeners(t *testing.T) {
+	t.Parallel()
+
 	for _, network := range []string{"tcp4", "tcp6"} {
 		t.Run(network, func(t *testing.T) {
 			address := "0.0.0.0:0"
@@ -131,6 +135,8 @@ func TestServiceHealthWildcardOnRealIPv4AndIPv6OnlyListeners(t *testing.T) {
 }
 
 func TestServiceHealthStalledFamilyCannotStarveIPv6(t *testing.T) {
+	t.Parallel()
+
 	var hosts []string
 	client := &http.Client{Transport: serviceHealthRoundTripper(func(r *http.Request) (*http.Response, error) {
 		hosts = append(hosts, r.URL.Hostname())
@@ -150,6 +156,8 @@ func TestServiceHealthStalledFamilyCannotStarveIPv6(t *testing.T) {
 }
 
 func TestServiceHealthSlowStartupRetriesOnceAndRecovers(t *testing.T) {
+	t.Parallel()
+
 	var apiCalls int
 	var firstDeadline time.Time
 	client := &http.Client{Transport: serviceHealthRoundTripper(func(r *http.Request) (*http.Response, error) {
@@ -177,6 +185,8 @@ func TestServiceHealthSlowStartupRetriesOnceAndRecovers(t *testing.T) {
 }
 
 func TestServiceHealthFinalTimeoutAtEveryStageIsBounded(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"/api/health", "/", "/assets/app.js"} {
 		t.Run(stage, func(t *testing.T) {
 			apiCalls, timeouts := 0, 0
@@ -203,6 +213,8 @@ func TestServiceHealthFinalTimeoutAtEveryStageIsBounded(t *testing.T) {
 }
 
 func TestServiceHealthDoesNotHideGenuineFailuresOnAnotherFamily(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name, path, body, want string
 		status                 int
@@ -254,6 +266,8 @@ func TestServiceHealthDoesNotHideGenuineFailuresOnAnotherFamily(t *testing.T) {
 }
 
 func TestServiceHealthHTTPSAndRedirectRefusal(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		response, _ := healthyServiceHealthResponse(r)
 		defer response.Body.Close()
@@ -288,6 +302,8 @@ func TestServiceHealthHTTPSAndRedirectRefusal(t *testing.T) {
 }
 
 func TestServiceHealthConcurrentObservations(t *testing.T) {
+	t.Parallel()
+
 	probe := serviceHealthProbe([]string{"http://127.0.0.1:7655"}, &http.Client{Transport: serviceHealthRoundTripper(healthyServiceHealthResponse)}, time.Second, 0)
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
@@ -303,6 +319,8 @@ func TestServiceHealthConcurrentObservations(t *testing.T) {
 }
 
 func TestFrontendAssetPathsEnforceExistingBounds(t *testing.T) {
+	t.Parallel()
+
 	var index strings.Builder
 	for i := 0; i < serviceHealthAssetLimit+10; i++ {
 		fmt.Fprintf(&index, `<script src="/assets/%d.js"></script>`, i)

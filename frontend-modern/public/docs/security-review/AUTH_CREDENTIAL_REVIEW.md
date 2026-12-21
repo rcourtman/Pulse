@@ -19,14 +19,16 @@ Test against a named commit so that every observation can be reproduced.
 - Password hashing and password policy enforcement
 - API token generation, hashing, comparison, scope enforcement, and revocation
 - Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
-- Organization binding and cross-tenant denial behavior
+- Organization binding, narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access), and cross-tenant denial behavior
+- Least-privilege licence and monitored-system ledger read scopes (`GET /api/license/status` requiring `settings:read`, `/api/license/monitored-system-ledger*` requiring `monitoring:read`, `GET /api/license/entitlements` withholding licensee billing fields from API tokens without `settings:read`, and `GET /api/license/commercial-posture` exposing only non-email banner posture)
+- RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable` on read or rejected legacy migration failures), case-insensitive self-modification (`403` `self_modification_denied`) and self-deprovision (`403` `self_deprovision_denied`) refusals with session-revocation-before-delete ordering, instance-wide RBAC route authority, and break-glass `/api/admin/rbac/integrity` plus `/api/admin/rbac/reset-admin` recovery boundaries
 - Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
-- OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, and fail-closed group-role mapping replacement
+- OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, fail-closed group-role mapping replacement, the 15-second OIDC IdP HTTP client timeout across default and custom-CA clients, and the host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)
 - Authorization for configuration export and import
 - Encryption key creation, permissions, migration, and validation
 - AES-GCM encryption and decryption behavior
 - Failure behavior when encrypted data exists without usable key material
-- Secret redaction, allowlisted support-bundle summaries, and API responses that represent credential presence
+- Secret redaction, allowlisted support-bundle summaries, signed Pro download URL query-string stripping (`scheme://host/path`), and API responses that represent credential presence
 
 ## Out of scope
 
@@ -61,6 +63,7 @@ unnecessary secret exposure that would increase the impact of host compromise.
 - Browser session writes enforce `X-CSRF-Token` against live server-side session tokens, and cross-site browser writes using proxy-auth, Basic, or API-token credentials enforce exact-origin checks.
 - Logged-out sessions and revoked or narrowed tokens lose access promptly on in-flight request bodies, SSE streams, ZIP support-bundle downloads, and open WebSocket connections.
 - SP-initiated SAML responses are accepted at most once from the initiating browser within their 10-minute window, IdP-initiated assertions stay disabled by default, and repointing an SSO provider to a different issuer does not transfer saved roles across issuer-scoped principals.
+- OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests enforce a 15-second HTTP client timeout on both default and custom-CA clients, and host-configured `PULSE_SSO_TRUSTED_ORIGINS` relaxes loopback and link-local unicast checks only for exact IDNA ASCII `https://` SSO origins bound to the round tripper's request context while keeping TLS verification, same-origin redirects, unconditional cloud metadata refusals, and hosted Pulse Cloud defaults intact.
 - Organization selection cannot bypass tenant authorization.
 - Management operations require management authority.
 - Export and import authorization happens before request bodies are consumed
@@ -76,18 +79,52 @@ unnecessary secret exposure that would increase the impact of host compromise.
   replacement key.
 - API responses and support-bundle `system-info.json` summaries expose only
   allowlisted diagnostic metadata or credential presence without returning
-  stored secret values or arbitrary process environment variables.
+  stored secret values or arbitrary process environment variables, and signed
+  Pro download URLs strip query-string credentials, fragments, and userinfo to
+  `scheme://host/path` in update errors, status responses, history, and logs.
+- Organization-admin white-label edits via `PUT /api/runtime/branding` require
+  the `white_label` entitlement and `settings:write`, stay bounded to the
+  branding fields (256 KiB payload limit), and do not grant access to
+  instance-admin `/api/system/settings/update`.
+- Licence and monitored-system ledger endpoints enforce least-privilege read
+  scopes: `GET /api/license/status` requires `settings:read`,
+  `GET /api/license/monitored-system-ledger` plus its `/explain` and `/preview`
+  POST routes require `monitoring:read`, `GET /api/license/entitlements` omits
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed` for API tokens lacking
+  `settings:read`, and `GET /api/license/commercial-posture` stays
+  authenticated-only without exposing licensee email, licence expiry, or
+  capabilities.
+- RBAC management routes (`/api/admin/roles*` and `/api/admin/users*`) require
+  instance-wide authority, fail closed with HTTP `503` `rbac_store_unavailable`
+  when store reads or legacy migration fail, refuse case-insensitive
+  self-modification (`403` `self_modification_denied`) and self-deprovision
+  (`403` `self_deprovision_denied`), and revoke active user sessions before
+  deleting the RBAC assignment. Break-glass `/api/admin/rbac/integrity` and
+  `/api/admin/rbac/reset-admin` reject cross-tenant `org_id` values (`403`),
+  enforce a 4 KiB JSON cap and constant-time single-use recovery token on
+  `reset-admin`, and return HTTP `408` `request_cancelled` without consuming
+  the token when cancelled before validation.
 
 ## Source map
 
 Authentication and authorization:
 
+- `internal/api/access_admin_handlers.go`
+- `internal/api/access_admin_recovery.go`
+- `internal/api/access_control_handlers.go`
 - `internal/api/auth.go`
 - `internal/api/auth_principal_identity.go`
 - `internal/api/authorization.go`
 - `internal/api/csrf_store.go`
 - `internal/api/router.go`
 - `internal/api/router_routes_auth_security.go`
+- `internal/api/router_routes_licensing.go`
+- `internal/api/subscription_entitlements.go`
+- `internal/api/license_route_scope_test.go`
+- `internal/api/router_routes_registration.go`
+- `internal/api/runtime_branding.go`
+- `internal/api/runtime_branding_test.go`
 - `internal/api/security.go`
 - `internal/api/security_tokens.go`
 - `internal/api/session_store.go`
@@ -105,12 +142,21 @@ Authentication and authorization:
 - `internal/api/saml_service.go`
 - `internal/api/sso_load_state.go`
 - `internal/api/sso_management_admission.go`
+- `internal/api/sso_outbound.go`
 - `internal/config/sso.go`
 - `internal/api/api_token_scope_transport_integration_test.go`
 - `internal/api/log_bundle_authority_test.go`
 - `internal/api/log_stream_auth_test.go`
+- `internal/api/oidc_jwks_timeout_test.go`
 - `internal/api/oidc_legacy_callback_recovery_test.go`
 - `internal/api/proxy_csrf_origin_test.go`
+- `internal/api/rbac_admin_handlers_test.go`
+- `internal/api/rbac_admin_recovery_test.go`
+- `internal/api/rbac_admin_request_lifetime_test.go`
+- `internal/api/rbac_handlers_test.go`
+- `internal/api/rbac_integrity_query_test.go`
+- `internal/api/rbac_reporting_auth_test.go`
+- `internal/api/rbac_user_action_paths_test.go`
 - `internal/api/router_csrf_middleware_test.go`
 - `internal/api/saml_callback_policy_test.go`
 - `internal/api/saml_sp_boundaries_test.go`
@@ -120,8 +166,11 @@ Authentication and authorization:
 - `internal/api/saml_service_test.go`
 - `internal/api/sso_oidc_issuer_test.go`
 - `internal/api/sso_provider_write_authority_test.go`
+- `internal/api/sso_trusted_origins_test.go`
 - `internal/api/middleware_tenant_authorization_test.go`
 - `pkg/auth/`
+- `pkg/securityutil/local_address_origins.go`
+- `pkg/securityutil/local_address_origins_test.go`
 
 Credential storage, diagnostics redaction, and configuration transfer:
 
@@ -133,6 +182,8 @@ Credential storage, diagnostics redaction, and configuration transfer:
 - `internal/api/config_transfer_authorization_test.go`
 - `internal/api/log_bundle.go`
 - `internal/api/log_handlers.go`
+- `internal/updates/display_url.go`
+- `internal/updates/display_url_test.go`
 
 ## Reproducible baseline
 

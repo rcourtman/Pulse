@@ -29,6 +29,7 @@ sys.modules[SPEC.name] = collector
 SPEC.loader.exec_module(collector)
 
 ENDPOINT = "repos/rcourtman/Pulse/releases?per_page=100"
+RELEASE_REQUEST_ENDPOINT = "repos/rcourtman/Pulse/releases?per_page=20"
 REFS_ENDPOINT = "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=100"
 CANCEL = b"stream error: stream ID 1; CANCEL; received from peer\n"
 BAD_GATEWAY = b"gh: service error (HTTP 502)\n"
@@ -73,11 +74,26 @@ class InventoryCollectionTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(output, COMPLETE)
         self.assertEqual(receipt["status"], "collected")
+        self.assertEqual(receipt["endpoint"], ENDPOINT)
+        self.assertEqual(receipt["request_endpoint"], RELEASE_REQUEST_ENDPOINT)
         self.assertEqual(receipt["attempts"][0]["payload_sha256"], hashlib.sha256(COMPLETE).hexdigest())
         self.assertEqual(calls, [[
             "gh", "api", "--method", "GET", "--paginate", "--slurp",
             "-H", "Accept: application/vnd.github+json",
-            "-H", "X-GitHub-Api-Version: 2026-03-10", ENDPOINT,
+            "-H", "X-GitHub-Api-Version: 2026-03-10", RELEASE_REQUEST_ENDPOINT,
+        ]])
+        self.assertEqual(sleeps, [])
+
+    def test_tag_ref_collection_keeps_hundred_item_pages(self):
+        result, receipt, output, calls, sleeps, _ = self.collect([(0, COMPLETE, b"")], endpoint=REFS_ENDPOINT)
+        self.assertEqual(result, 0)
+        self.assertEqual(output, COMPLETE)
+        self.assertEqual(receipt["endpoint"], REFS_ENDPOINT)
+        self.assertEqual(receipt["request_endpoint"], REFS_ENDPOINT)
+        self.assertEqual(calls, [[
+            "gh", "api", "--method", "GET", "--paginate", "--slurp",
+            "-H", "Accept: application/vnd.github+json",
+            "-H", "X-GitHub-Api-Version: 2026-03-10", REFS_ENDPOINT,
         ]])
         self.assertEqual(sleeps, [])
 
@@ -305,13 +321,18 @@ class InventoryCollectionTest(unittest.TestCase):
             sleep.assert_not_called()
 
     def test_only_the_two_get_inventory_endpoints_are_admitted(self):
-        for suffix in ["releases", "git/matching-refs/tags/v"]:
-            endpoint = f"repos/rcourtman/Pulse/{suffix}?per_page=100"
+        for endpoint in [
+            "repos/rcourtman/Pulse/releases?per_page=20",
+            "repos/rcourtman/Pulse/releases?per_page=100",
+            "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=100",
+        ]:
             self.assertEqual(collector.inventory_endpoint(endpoint), endpoint)
         for endpoint in [
             "https://api.github.com/" + ENDPOINT, "--method=POST",
             ENDPOINT + "&page=1", ENDPOINT + "\n", "repos/rcourtman/Pulse/actions/runs",
             "repos/../Pulse/releases?per_page=100",
+            "repos/rcourtman/Pulse/releases?per_page=50",
+            "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=20",
         ]:
             with self.subTest(endpoint=endpoint), self.assertRaises(argparse.ArgumentTypeError):
                 collector.inventory_endpoint(endpoint)

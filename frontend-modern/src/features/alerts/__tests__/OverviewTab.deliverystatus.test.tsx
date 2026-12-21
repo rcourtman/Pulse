@@ -109,8 +109,13 @@ describe('OverviewTab delivery status line', () => {
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+      const attention = screen.getByText('Notifications are turned off');
+      expect(attention).toHaveClass('text-amber-700', 'dark:text-amber-300');
     });
+    expect(screen.getByRole('button', { name: 'Acknowledge' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
     expect(getDeliveryDiagnoses).toHaveBeenCalled();
   });
 
@@ -199,5 +204,70 @@ describe('OverviewTab delivery status line', () => {
     });
     expect(screen.queryByText('Notifications are turned off')).toBeNull();
     expect(screen.getByText('High CPU on VM a1')).toBeTruthy();
+  });
+
+  it('renders policy suppression reasons and flapping end time without duplicating active snooze', async () => {
+    const futureExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const snoozedAlert: Alert = {
+      ...makeAlert('a5'),
+      operationalRecord: {
+        id: 'op-a5',
+        canonicalSpecId: 'spec-cpu',
+        subjectResourceId: 'vm-a5',
+        state: 'suppressed',
+        severity: 'warning',
+        firstObservedAt: '2026-12-15T17:00:00Z',
+        lastObservedAt: '2026-12-15T17:05:00Z',
+        stateChangedAt: '2026-12-15T17:05:00Z',
+        evidenceIds: [],
+        causeKey: 'cpu',
+        relatedResourceIds: [],
+        suppression: {
+          at: '2026-12-15T17:05:00Z',
+          by: 'admin',
+          reason: 'snooze',
+          expiresAt: futureExpiry,
+        },
+      },
+    };
+    const activeAlerts: Record<string, Alert> = {
+      a1: makeAlert('a1'),
+      a2: makeAlert('a2'),
+      a3: makeAlert('a3'),
+      a4: makeAlert('a4'),
+      a5: snoozedAlert,
+    };
+    getDeliveryDiagnoses.mockResolvedValue([
+      makeDiagnosis('a1', { status: 'suppressed', reason: 'operator_maintenance' }),
+      makeDiagnosis('a2', { status: 'suppressed', reason: 'correlated_primary' }),
+      makeDiagnosis('a3', { status: 'suppressed', reason: 'awaiting_backup_evaluation' }),
+      makeDiagnosis('a4', {
+        status: 'suppressed',
+        reason: 'flapping',
+        suppressedUntil: '2026-12-15T18:30:00Z',
+      }),
+      makeDiagnosis('a5', {
+        status: 'suppressed',
+        reason: 'snoozed',
+        suppressedUntil: futureExpiry,
+      }),
+    ]);
+
+    render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Maintenance window: notifications paused')).toBeTruthy();
+      expect(screen.getByText('Grouped: primary alert notifies')).toBeTruthy();
+      expect(screen.getByText('Awaiting backup evaluation')).toHaveClass(
+        'text-amber-700',
+        'dark:text-amber-300',
+      );
+      expect(screen.getByText(/^Flapping: notifications paused until /)).toHaveClass(
+        'text-amber-700',
+        'dark:text-amber-300',
+      );
+    });
+    // Snoozed card keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
+    expect(screen.getAllByText(/^Snoozed until /)).toHaveLength(1);
   });
 });

@@ -19,6 +19,7 @@ import {
   getBackupInfo,
   type BackupThresholds,
 } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getWorkloadGuestDiskRead,
   getWorkloadGuestDiskStatusMessage,
@@ -30,10 +31,7 @@ import { getWorkloadDiskUsagePercent } from '@/utils/workloadDiskUsage';
 import type { NestedWorkloadContext } from './nestedWorkloadContext';
 import type { WorkloadsMemoryDisplayBasis } from './workloadsFilterModel';
 
-import {
-  getWorkloadMemoryObservationPresentation,
-  type MemoryObservationPresentation,
-} from '@/utils/memoryObservation';
+import { getWorkloadMemoryObservationPresentation } from '@/utils/memoryObservation';
 
 type Guest = WorkloadGuest;
 
@@ -67,7 +65,7 @@ export interface GuestDrawerHistoryTarget {
   pollAfterRead?: boolean;
 }
 
-export interface GuestDrawerHistoryChartConfig {
+interface GuestDrawerHistoryChartConfig {
   metric: string;
   label: string;
   unit: string;
@@ -81,7 +79,7 @@ export interface GuestDrawerHistoryGroupConfig {
   series: GuestDrawerHistoryChartConfig[];
 }
 
-export interface GuestDrawerHistoryScale {
+interface GuestDrawerHistoryScale {
   minValue: number;
   maxValue: number;
 }
@@ -129,8 +127,6 @@ const getGuestDrawerDiskUsage = (guest: Guest): number | undefined => {
     ? undefined
     : (getWorkloadDiskUsagePercent(guest.disk) ?? undefined);
 };
-
-export type GuestDrawerMemoryReading = MemoryObservationPresentation;
 
 const getGuestDrawerMemoryUsage = (guest: Guest): number | undefined => {
   const usage = guest.memory?.usage;
@@ -530,7 +526,7 @@ export const getGuestDrawerAgentTitle = (guest: Guest): string => {
 export const getGuestDrawerAgentHeading = (guest: Guest): string =>
   guest.agentKind === 'pulse' ? 'Pulse Agent' : 'Guest agent';
 
-export interface GuestDrawerGuestReadPresentation {
+interface GuestDrawerGuestReadPresentation {
   label: string;
   detail: string;
   tone: 'muted' | 'warning';
@@ -670,7 +666,7 @@ export const getGuestDrawerGuestReadPrecaution = (
     : presentation.detail;
 };
 
-export interface GuestDrawerMemoryRow {
+interface GuestDrawerMemoryRow {
   label: string;
   value: string;
 }
@@ -749,7 +745,7 @@ export const normalizeGuestDrawerTags = (tags: Guest['tags']): string[] => {
 export const getGuestDrawerBackupPresentation = (
   lastBackup: string | number | Date | null | undefined,
   thresholds?: BackupThresholds,
-  now: number | Date = Date.now(),
+  now: number | Date = getServerNow(),
 ): GuestDrawerBackupPresentation => {
   const timestamp = lastBackup instanceof Date ? lastBackup.getTime() : lastBackup;
   const info = getBackupInfo(timestamp, thresholds, now);

@@ -14,6 +14,7 @@ import type {
 } from '@/api/connections';
 import { getAgentHostProfileFamily } from '@/utils/platformSupportManifest';
 import { AGENT_WAITING_FOR_FIRST_REPORT_LABEL } from '@/utils/agentResources';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   buildDockerPath,
   buildKubernetesPath,
@@ -23,11 +24,14 @@ import {
   buildVmwarePath,
 } from '@/routing/resourceLinks';
 
-export const lastActivityTextFromLastSeen = (lastSeen?: string | null): string => {
+export const lastActivityTextFromLastSeen = (
+  lastSeen?: string | null,
+  nowMs: number = getServerNow(),
+): string => {
   if (!lastSeen) return 'No activity yet';
   const ts = Date.parse(lastSeen);
   if (Number.isNaN(ts)) return 'Unknown';
-  const diff = Math.max(0, Date.now() - ts);
+  const diff = Math.max(0, nowMs - ts);
   const sec = Math.floor(diff / 1000);
   if (sec < 60) return `${sec}s ago`;
   const min = Math.floor(sec / 60);
@@ -38,8 +42,10 @@ export const lastActivityTextFromLastSeen = (lastSeen?: string | null): string =
   return `${days}d ago`;
 };
 
-export const connectionLastActivityText = (connection: Connection): string =>
-  lastActivityTextFromLastSeen(connection.lastSeen);
+export const connectionLastActivityText = (
+  connection: Connection,
+  nowMs: number = getServerNow(),
+): string => lastActivityTextFromLastSeen(connection.lastSeen, nowMs);
 
 type ConnectionAgentIdentityPresentation = ConnectionAgentIdentity & {
   hostProfile?: string | null;
@@ -133,7 +139,7 @@ export const connectionAgentEndpointDisplay = (connection: Connection): string |
   return address.toLowerCase() !== normalizedName ? address : null;
 };
 
-export interface ConnectionAgentVersionPresentation {
+interface ConnectionAgentVersionPresentation {
   badgeClassName: string;
   badgeLabel: string;
   detail: string;
@@ -289,7 +295,7 @@ const DEFAULT_FLEET_GOVERNANCE: ConnectionFleetGovernance = {
   remoteControl: 'not-applicable',
 };
 
-export const fleetGovernanceForConnection = (connection: Connection): ConnectionFleetGovernance =>
+const fleetGovernanceForConnection = (connection: Connection): ConnectionFleetGovernance =>
   connection.fleet ?? DEFAULT_FLEET_GOVERNANCE;
 
 const configDriftFromFleet = (fleet: ConnectionFleetGovernance): ConnectionFleetConfigDrift => {

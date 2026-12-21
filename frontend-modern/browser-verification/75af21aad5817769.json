@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "4853311bdb6e9fc6ea8a8399429e7496b503fb76",
+  "verified_at": "2026-12-06T21:58:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "9619b5fcbde1451d15448e92a78437292c870da856e1dae3e03e787a9a78036d"
+  },
+  "routes": [
+    "/availability",
+    "/standalone/machines",
+    "/standalone/vms?q=no-such-vm-xyz"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (base main b75ea43cd4) and after (candidate composing shared Button variant=\"secondary\" size=\"sm\" in PlatformTableResetFiltersButton) headless Chromium captures in light and dark themes across desktop (1440x900) and mobile (390x900) with 0 console errors, 0 page errors, and 0px horizontal overflow.",
+    "Availability (/availability) filtered zero-match empty state showing the canonical secondary Reset filters button (105.8x30 on desktop, 105.8x44 on mobile) vs absent in base main.",
+    "Standalone Machines (/standalone/machines) and Standalone VMs (/standalone/vms?q=no-such-vm-xyz) filtered zero-match empty states showing full visible Reset filters label and 44px touch height on mobile (105.8x44) vs unlabeled 36x32 icon-only button in base main, plus higher-contrast text-base-content secondary button styling on desktop.",
+    "Matched before/after PNGs directly pixel-inspected in light and dark themes across desktop and mobile."
+  ],
+  "interactions": [
+    "Typed non-matching search filters on /availability and /standalone/machines and navigated directly to /standalone/vms?q=no-such-vm-xyz to enter each zero-match empty state.",
+    "Verified Reset filters button visibility, label width, computed bounding-box height (30px desktop / 44px mobile), and 0px horizontal overflow, then clicked Reset filters on every route, viewport, and theme to confirm all availability checks, machines, and VMs restored cleanly."
+  ]
+}

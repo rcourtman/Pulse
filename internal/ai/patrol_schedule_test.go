@@ -8,6 +8,7 @@ import (
 )
 
 func TestPatrolLoopRestartRetainsRemainingInterval(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		p := NewPatrolService(nil, nil)
 		p.config = PatrolConfig{Enabled: true, Interval: 10 * time.Minute}
@@ -16,7 +17,7 @@ func TestPatrolLoopRestartRetainsRemainingInterval(t *testing.T) {
 		completed := time.Now().Add(-5 * time.Minute)
 		p.runHistoryStore.Add(PatrolRunRecord{
 			ID: "before-restart", Type: "patrol", TriggerReason: "scheduled",
-			StartedAt: completed.Add(-time.Minute), CompletedAt: completed, Status: "healthy",
+			StartedAt: completed.Add(-time.Minute), CompletedAt: completed, ResourcesChecked: 1, Status: "healthy",
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -124,6 +125,7 @@ func TestPatrolLoopOverdueRestartRunsOnceWithoutBacklog(t *testing.T) {
 }
 
 func TestPatrolLoopIntervalResetSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		persistence := &mockPatrolHistoryPersistence{nextScheduledAt: time.Now().Add(5 * time.Minute), scheduleInterval: 10 * time.Minute}
 		p := newScheduleTestPatrol(t, persistence, 10*time.Minute)
@@ -147,6 +149,7 @@ func TestPatrolLoopIntervalResetSurvivesRestart(t *testing.T) {
 }
 
 func TestPatrolLoopDisabledPreparationKeepsFirstStartupCheck(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		persistence := &mockPatrolHistoryPersistence{}
 		p := newScheduleTestPatrol(t, persistence, 10*time.Minute)
@@ -171,6 +174,7 @@ func TestPatrolLoopDisabledPreparationKeepsFirstStartupCheck(t *testing.T) {
 }
 
 func TestInitialPatrolScheduleLegacyHistoryAndChangedInterval(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	p := NewPatrolService(nil, nil)
 	p.runHistoryStore.Add(PatrolRunRecord{ID: "full", Type: "patrol", CompletedAt: now.Add(-8 * time.Minute)})

@@ -120,15 +120,45 @@ func (m *Monitor) markDeadManMonitoringProgress(at time.Time) {
 	m.deadManProgressUnixNano.Store(at.UTC().UnixNano())
 }
 
+// deadManPollStallGrace is added to the poll task timeout before in-flight
+// claims count as stopped. A poll that respects its context returns within the
+// timeout; the grace covers reschedule work and claims waiting for a slot.
+const deadManPollStallGrace = 2 * time.Minute
+
+// deadManMonitoringProgress is the progress the external watchdog checks. The
+// monitor loop's own ticker does not prove that ordinary poll cycles can run,
+// due work is dispatched, claims return, or agent reports are applied. Report the earliest progress
+// from any stalled path instead of sending a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
 		return time.Time{}
 	}
-	value := m.deadManProgressUnixNano.Load()
-	if value <= 0 {
-		return time.Time{}
+	var progress time.Time
+	if value := m.deadManProgressUnixNano.Load(); value > 0 {
+		progress = time.Unix(0, value).UTC()
 	}
-	return time.Unix(0, value).UTC()
+	now := time.Now()
+	pollBudget := m.taskExecutionTimeout("") + deadManPollStallGrace
+	if m.taskQueue != nil {
+		if stalledAt := m.taskQueue.cycleProgress.stalledSince(now, pollBudget); !stalledAt.IsZero() && (progress.IsZero() || stalledAt.Before(progress)) {
+			progress = stalledAt.UTC()
+		}
+	}
+	if stalledAt, stalled := m.taskQueue.pollClaimStall(now, pollBudget); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
+	}
+	if stalledAt := m.taskQueue.pollDispatchStall(now, pollBudget); !stalledAt.IsZero() && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
+	}
+	if stalledAt, stalled := m.agentReportApplies.stall(now, agentReportApplyStallAfter); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
+	}
+	if m.metricsStore != nil {
+		if stalledAt, stalled := m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter()); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+			progress = stalledAt.UTC()
+		}
+	}
+	return progress
 }
 
 // SetAlertTriggeredAICallback sets an additional callback for AI analysis when alerts fire
@@ -196,6 +226,9 @@ func (m *Monitor) runPeriodicConnectionAlertChecks(ctx context.Context, ticks <-
 // platform observations. The periodic worker owns both halves of the pass so
 // an older observation cannot apply after a later one.
 func (m *Monitor) checkConnectionAlerts() {
+	progress := m.pollWorkProgress()
+	work := progress.beginConnectionAlertCheck(time.Now())
+	defer progress.finishConnectionAlertCheck(work)
 	defer recoverFromPanic("checkConnectionAlerts")
 
 	m.mu.RLock()
@@ -208,7 +241,9 @@ func (m *Monitor) checkConnectionAlerts() {
 	// The lister serves the mock connection ledger while mock mode is on.
 	scope := m.mockModeFence.begin()
 	for _, snap := range lister() {
-		scope.run(func() { m.alertManager.CheckConnection(snap) })
+		if scope.run(func() { m.alertManager.CheckConnection(snap) }) {
+			progress.recordConnectionAlertObservation(snap)
+		}
 	}
 }
 
@@ -533,7 +568,14 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	// in-flight pass and then walks the (now tiny) remaining tail, so callers
 	// that need replay-complete semantics can rely on a finished call.
 	m.alertProjectionReplayMu.Lock()
-	defer m.alertProjectionReplayMu.Unlock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			m.alertProjectionReplayMu.Unlock()
+		}
+	}
+	defer unlock()
 	if ctx.Err() != nil {
 		return
 	}
@@ -570,6 +612,7 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	})
 	cancelled := err != nil && errors.Is(err, ctx.Err())
 	if err != nil && !cancelled {
+		unlock()
 		log.Error().Err(err).Msg("failed to replay canonical alert lifecycle projections")
 		return
 	}
@@ -579,6 +622,7 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	if cancelled {
 		return // The next runtime resumes the unapplied tail, not the full log.
 	}
+	unlock()
 	if visited > 0 {
 		log.Info().
 			Int("events", visited).

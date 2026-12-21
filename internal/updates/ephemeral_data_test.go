@@ -17,6 +17,8 @@ func writeTempMountInfo(t *testing.T, content string) string {
 }
 
 func TestIsDockerDataDirEphemeral(t *testing.T) {
+	t.Parallel()
+
 	ephemeralMountInfo := writeTempMountInfo(t, strings.Join([]string{
 		"120 98 0:45 / / rw,relatime - overlay overlay rw",
 		"121 120 0:46 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw",
@@ -131,6 +133,8 @@ func TestIsDockerDataDirEphemeral(t *testing.T) {
 }
 
 func TestFormatDockerEphemeralDataWarningAndCombine(t *testing.T) {
+	t.Parallel()
+
 	warn := formatDockerEphemeralDataWarning("/data")
 	if !strings.Contains(warn, "Container storage is not persistent") || !strings.Contains(warn, "-v pulse-data:/data") {
 		t.Fatalf("unexpected warning text: %q", warn)

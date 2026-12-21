@@ -211,6 +211,7 @@ exit "${FAKE_INSTALL_EXIT:-0}"
 `
 
 func TestPrivateBootstrapKeepsSecretsOutOfCommands(t *testing.T) {
+	t.Parallel()
 	secret := "synthetic-secret-0123456789"
 	artifact := BuildSetupScriptInstallArtifact("https://pulse.example/base", "pbs", "https://pbs.example:8007", "https://pulse.example/base", false, secret, 1900000000)
 	if artifact.DownloadURL != artifact.URL || strings.Contains(artifact.DownloadURL, secret) {
@@ -235,6 +236,7 @@ func TestPrivateBootstrapKeepsSecretsOutOfCommands(t *testing.T) {
 }
 
 func TestBuildProxmoxAgentInstallCommandExecutesTrustedRootAndSudoTokenBootstrap(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"agent", "setup"} {
 		for _, uid := range []string{"0", "1000"} {
 			t.Run(kind+"_uid_"+uid, func(t *testing.T) {
@@ -286,6 +288,7 @@ func TestBuildProxmoxAgentInstallCommandExecutesTrustedRootAndSudoTokenBootstrap
 }
 
 func TestPrivateBootstrapFailsBeforeInstallAndCleansHandoffs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		env   string
@@ -338,6 +341,7 @@ func TestPrivateBootstrapFailsBeforeInstallAndCleansHandoffs(t *testing.T) {
 }
 
 func TestSetupPrivateFileRejectsUnsafeInputsBeforeNativeMutation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []string{"valid", "public-mode", "public-parent", "symlink", "oversized", "malformed", "missing", "directory"} {
 		t.Run(tc, func(t *testing.T) {
 			root := t.TempDir()
@@ -399,6 +403,7 @@ func TestSetupPrivateFileRejectsUnsafeInputsBeforeNativeMutation(t *testing.T) {
 }
 
 func TestPrivateBootstrapShellQuotesDataWithoutPuttingTokenInSource(t *testing.T) {
+	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	injected := filepath.Join(root, "must-not-exist")
 	base := `https://pulse.example/' ; touch ` + injected + ` ; #`
@@ -424,6 +429,7 @@ func TestPrivateBootstrapShellQuotesDataWithoutPuttingTokenInSource(t *testing.T
 }
 
 func TestPrivateBootstrapInteractiveHistoryContainsCommandButNotToken(t *testing.T) {
+	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	token := strings.Repeat("d", 32)
 	command := BuildProxmoxAgentInstallCommand(AgentInstallCommandOptions{BaseURL: "https://pulse.example", Token: token, InstallType: "pve", IncludeInstallType: true})
@@ -455,6 +461,7 @@ func TestPrivateBootstrapInteractiveHistoryContainsCommandButNotToken(t *testing
 // release the fixture's credential. This makes the echoed-command chunk race
 // deterministic, without relaxing the real output/history/argv leak checks.
 func TestPrivateBootstrapPTYWaitsForSilentPrompt(t *testing.T) {
+	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	token := strings.Repeat("g", 32)
 	command := BuildProxmoxAgentInstallCommand(AgentInstallCommandOptions{BaseURL: "https://pulse.example", Token: token, InstallType: "pve", IncludeInstallType: true})
@@ -495,6 +502,7 @@ func TestPrivateBootstrapPTYWaitsForSilentPrompt(t *testing.T) {
 }
 
 func TestPrivateBootstrapPTYWaitsForCallerBeforeExit(t *testing.T) {
+	t.Parallel()
 	installer := strings.Replace(recordingInstaller, `exit "${FAKE_INSTALL_EXIT:-0}"`, `
 if IFS= read -r -t 0.2 </dev/tty; then
     echo "PTY fixture queued shell input while installer owns terminal" >&2
@@ -530,6 +538,7 @@ exit "${FAKE_INSTALL_EXIT:-0}"`, 1)
 // accidentally at the agent path, its real parser rejects --url before token
 // input or privileged installation; a complete but wrong fetch is not success.
 func TestPrivateAgentBootstrapRejectsActualServerInstaller(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(filepath.Join("..", "..", "..", "install.sh"))
 	if err != nil {
 		t.Fatal(err)

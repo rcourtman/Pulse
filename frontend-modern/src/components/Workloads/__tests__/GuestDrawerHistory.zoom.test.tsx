@@ -5,6 +5,10 @@ import { ChartsAPI, type AllMetricsHistoryResponse, type HistoryTimeRange } from
 import { HOST_METRICS_HISTORY_GROUPS } from '@/components/shared/hostMetricsHistoryModel';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import { GuestDrawerHistory } from '../GuestDrawerHistory';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from '../GuestDrawerHistoryRangeSelect';
 import type { GuestDrawerHistoryTarget } from '../guestDrawerModel';
 import { GUEST_DRAWER_HISTORY_POLL_MS } from '../guestDrawerHistoryQuery';
 
@@ -598,5 +602,38 @@ describe('GuestDrawerHistory drag-to-zoom and custom time window', () => {
       expect(thermalChart).not.toHaveAttribute('data-phone-collapsed', 'true');
       expect(activityChart).toHaveAttribute('data-phone-collapsed', 'true');
     });
+  });
+
+  it('suppresses the internal toolbar row when windowControl places the window trigger beside the range picker', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(presetResponse());
+    const windowControl = createHistoryWindowControl();
+    const [range, setRange] = createSignal<HistoryTimeRange>('24h');
+
+    render(() => (
+      <div>
+        <GuestDrawerHistoryRangeSelect
+          range={range()}
+          onRangeChange={setRange}
+          windowControl={windowControl}
+        />
+        <GuestDrawerHistory target={target} range={range()} windowControl={windowControl} />
+      </div>
+    ));
+
+    await screen.findAllByTestId('guest-history-group-chart');
+    // Only the external trigger button exists; the internal history toolbar stays sr-only.
+    const triggers = screen.getAllByTestId('guest-history-select-window');
+    expect(triggers).toHaveLength(1);
+    const region = screen.getByTestId('guest-history-region');
+    expect(within(region).queryByTestId('guest-history-select-window')).toBeNull();
+
+    // Clicking the external trigger opens the custom window editor and Escape closes it.
+    fireEvent.click(triggers[0]);
+    expect(screen.getByTestId('guest-history-window-editor')).toBeInTheDocument();
+    expect(triggers[0]).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.keyDown(triggers[0], { key: 'Escape' });
+    expect(screen.queryByTestId('guest-history-window-editor')).toBeNull();
+    expect(triggers[0]).toHaveAttribute('aria-expanded', 'false');
   });
 });

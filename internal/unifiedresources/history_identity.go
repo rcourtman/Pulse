@@ -387,7 +387,7 @@ func (rr *ResourceRegistry) durableHistoryMatchesLocked(ref string) map[string]s
 	}
 	if instance, _, vmid, ok := ParseProxmoxGuestSourceID(ref); ok {
 		for _, resourceType := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
-			if id := ProxmoxGuestCanonicalID(resourceType, instance, vmid); rr.resources[id] != nil {
+			if id := rr.guestAtSlotLocked(resourceType, instance, vmid); rr.resources[id] != nil {
 				matches[id] = struct{}{}
 			}
 		}

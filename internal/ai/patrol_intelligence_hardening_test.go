@@ -49,6 +49,7 @@ func (p *delayedGuestProber) PingGuests(ctx context.Context, agentID string, ips
 }
 
 func TestGatherGuestIntelligence_CancellationHasNoDataRace(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{
@@ -92,6 +93,7 @@ func TestGatherGuestIntelligence_CancellationHasNoDataRace(t *testing.T) {
 }
 
 func TestGatherGuestIntelligenceForScope_OnlyProbesInScopeGuests(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{

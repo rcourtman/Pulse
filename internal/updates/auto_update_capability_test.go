@@ -9,6 +9,8 @@ import (
 type fakeFileInfo struct{ os.FileInfo }
 
 func TestDetectAutoUpdateCapability(t *testing.T) {
+	t.Parallel()
+
 	modernHelper := []byte("#!/bin/bash\nPULSE_AUTO_UPDATE_CHANNELS=\"stable rc\"\n")
 	legacyHelper := []byte("#!/bin/bash\n# stable only\n")
 

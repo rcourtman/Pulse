@@ -272,8 +272,12 @@ the reason shows "Failing" until it updates.
 
 In **Docker → Applications**, select the runtime and Compose project, open
 **Live container logs**, choose a container and select **Follow logs**. An
-administrator can read the latest 30 lines again at each agent report. Closing
-the panel or choosing **Stop following** clears the displayed lines.
+organization administrator (or an API token with `docker:manage` or `*`) in a
+non-read-only session can read the latest 30 lines again at each agent report.
+Closing the panel or choosing **Stop following** clears the displayed lines.
+Read-only, demo, non-admin, and unscoped token sessions cannot follow live logs
+and see `"Live reads require an administrator session on your Pulse instance."`
+instead.
 
 To allow these reads, set `PULSE_ENABLE_LIVE_LOGS=true` in the Docker agent’s
 service environment and restart it. For a manually launched agent, use
@@ -451,8 +455,8 @@ application health check. Digests identify content; a difference alone does
 not establish which image is newer.
 
 **A recent check need not be a fresh registry lookup.** Successful registry
-lookups are cached for up to six hours. A container's checked timestamp can
-advance when the agent compares its current local image with a cached result.
+lookups are cached for up to six hours. A cached comparison keeps the timestamp
+of that registry lookup instead of advancing to the current time.
 The host's **Last checked** is the newest container-check time, not proof that
 every container was checked. Reloading the page does not refresh the agent's
 registry cache. A missing result or a check error is unknown, not evidence
@@ -480,13 +484,14 @@ environments and registry credentials private.
 ### Updating a Container
 
 1. Open **Docker → Overview** (`/docker/overview`) and find the host and container
-2. Look for containers with a blue update arrow (⬆️)
-3. Click the update button and approve the action in the review dialog (admin approval required)
+2. Look for containers with a blue update arrow (⬆️). When the **Updates** column is visible and shows a confirmed update without a check error (`v6.12.0`+), Pulse suppresses the duplicate update warning beside the container name so the update appears once in the table row. Active alert filters and the container drawer still keep every matched alert.
+3. Click the update button and approve the action in the review dialog (admin approval required). If the server refuses the review request (`v6.12.0`+), the button shows the refusal explanation immediately in its tooltip without needing a second hover.
 4. Pulse attempts to:
-   - Pull the latest image
+   - Pull the latest image (and require a resolved image ID in `v6.12.0`+)
+   - Recheck the live daemon before stopping the original container (`v6.12.0`+): a late shared-network client stops with `docker_network_shared`, and a rename, restart, or changed running state stops with `target_state_changed`
    - Stop the current container if it was running
    - Rename the original container with the `_pulse_backup_` suffix
-   - Recreate the container from its inspected configuration, reusing its data mounts
+   - Recreate the container from its current inspected configuration, reusing its data mounts, and verify the replacement's image ID matches the pulled image before startup (`v6.12.0`+)
    - Start it only if the original was running, then perform a short runtime check
    - Schedule removal of the renamed old container after a successful update
 
@@ -498,23 +503,44 @@ end-to-end application or data-integrity test.
 
 Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button. The **"Update all"** button in the host drawer only points you to the per-container buttons.
 
+In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
+
 ### Safety Features
 
 - **Temporary old container**: the `_pulse_backup_` name retains the old
   container, not a separate copy of its volumes or bind mounts. Current agents
-  schedule removal **five minutes after a successful update**; periodic cleanup
-  also removes old backup containers. Do not rely on a 15-minute recovery window
-  or on a remaining container as a durable backup.
-- **Best-effort rollback**: when recreation, network attachment or the early
-  runtime check fails, Pulse attempts to restore the original name and running
-  state. Removal, rename or restart can fail too. A failed banner does not prove
-  that the original container is running or that no change occurred.
+  schedule removal **five minutes after a successful update**, and periodic
+  cleanup also removes stale backup containers after 15 minutes. In `v6.12.0`+,
+  both delayed and periodic cleanup re-inspect the exact container ID without
+  force and keep the backup if it was renamed, started after the update, is
+  running, or cannot be safely identified beside a healthy replacement. Do not
+  rely on a 15-minute recovery window or on a remaining container as a durable
+  backup.
+- **Best-effort rollback**: when recreation, replacement image verification
+  before startup (`v6.12.0`+), network attachment or the early runtime check
+  fails, Pulse attempts to restore the original name (by the original container
+  ID in `v6.12.0`+) and running state. Removal, rename or restart can fail too.
+  A failed banner does not prove that the original container is running or that
+  no change occurred.
 - **Limited verification**: the running replacement is inspected after a short
   wait and rejected if stopped or explicitly unhealthy. A missing healthcheck
   or a `starting` health status is not proof that the application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data
   migrations. Verify networks, ports, mounts and the application after the change.
+- **Shared-network containers** (`v6.12.0`+): if another container on the same
+  host (including a stopped sibling) uses a container's network via
+  `network_mode: container:...` or Compose `service:...`, Pulse does not offer a
+  direct in-place update for the network-provider container. Replacing it alone
+  would disconnect its clients. In **Docker → Overview** and the container
+  drawer's **Image update** row, Pulse shows a **Manual** badge and names the
+  dependent containers that must be recreated with it. The agent also runs a
+  live preflight check (`docker_network_shared`) before pulling and again after
+  the pull before stopping the container in case a dependent appeared after
+  planning or during a slow pull. Update the network provider on the host (for
+  example with `docker compose up -d` for the stack) and recreate the dependent
+  containers against its new network. Container start, stop and restart controls
+  remain available.
 
 If the result is failed or uncertain, **check the current state before retrying**.
 Retain the action error and time, old/new container and image identities, and
@@ -825,7 +851,11 @@ multi-file deployments stay with their deployment owner.
   compares the running service's image inventory with the reviewed manifest
   and shows the result of fresh linked HTTP checks. A published proposal, a
   running replacement and a successful endpoint check are separate events.
-  If no HTTP check is attached, add one under **Service checks**.
+  If no HTTP check is attached, add one under **Service checks**. Reading
+  **Service deployments** history requires administrator privileges or
+  action-approval access. Sessions without it skip deployment-history requests
+  and see `"Service deployment history requires administrator privileges or
+  action approval access."`.
 - **Recover** a local deployment by inspecting the registered file and its
   adjacent `.pulse-before-<action-id>` copy. Review subsequent edits before
   restoring the previous image and redeploying the service. After an
@@ -852,6 +882,7 @@ Pulse can start, stop, and restart Docker / Podman containers directly from the 
 
 - If the Docker daemon has **authorization plugins** configured, Pulse blocks all daemon-mutating commands on that host (see advisory GO-2026-4887) and the lifecycle buttons are not offered. Podman hosts are not affected.
 - Actions are unavailable while the host's Docker inventory is stale or the agent is disconnected.
+- In read-only or demo sessions, container start, stop, and restart controls are hidden in the resource detail drawer and replaced with `—` (`"Container actions are disabled in read-only mode"`) in the Docker table.
 
 ---
 

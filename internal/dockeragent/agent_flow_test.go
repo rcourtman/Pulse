@@ -201,6 +201,7 @@ func TestNewAgent(t *testing.T) {
 }
 
 func TestStopTimer(t *testing.T) {
+	t.Parallel()
 	t.Run("timer not fired", func(t *testing.T) {
 		timer := time.NewTimer(time.Hour)
 		stopTimer(timer)
@@ -510,9 +511,12 @@ func TestRun(t *testing.T) {
 			reportBuffer: utils.New[agentsdocker.Report](10),
 		}
 
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
 		done := make(chan error, 1)
 		go func() {
-			done <- agent.Run(context.Background())
+			done <- agent.Run(ctx)
 		}()
 
 		select {
@@ -520,7 +524,9 @@ func TestRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected nil, got %v", err)
 			}
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(5 * time.Second):
+			cancel()
+			<-done
 			t.Fatal("expected Run to stop")
 		}
 	})
@@ -539,6 +545,7 @@ func TestRun(t *testing.T) {
 		defer server.Close()
 
 		calls := 0
+		secondCall := make(chan struct{})
 		agent := &Agent{
 			cfg: Config{
 				Interval:          5 * time.Millisecond,
@@ -547,6 +554,9 @@ func TestRun(t *testing.T) {
 			docker: &fakeDockerClient{
 				infoFunc: func(context.Context) (systemtypes.Info, error) {
 					calls++
+					if calls == 2 {
+						close(secondCall)
+					}
 					if calls > 1 {
 						return systemtypes.Info{}, errors.New("info failed")
 					}
@@ -565,7 +575,13 @@ func TestRun(t *testing.T) {
 			done <- agent.Run(ctx)
 		}()
 
-		time.Sleep(20 * time.Millisecond)
+		select {
+		case <-secondCall:
+		case <-time.After(5 * time.Second):
+			cancel()
+			<-done
+			t.Fatal("expected periodic ticker call")
+		}
 		cancel()
 
 		if err := <-done; !errors.Is(err, context.Canceled) {

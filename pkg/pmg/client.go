@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -352,6 +353,12 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 
 	if cfg.Password != "" && cfg.TokenName == "" {
 		if err := client.authenticate(ctx); err != nil {
+			// A cancelled caller can still receive the server's reply to the
+			// abandoned login (for example an empty response written after TLS
+			// close_notify). Report the cancellation rather than that artefact.
+			if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+				err = fmt.Errorf("%w: %w", ctxErr, err)
+			}
 			return nil, fmt.Errorf("authentication failed: %w", err)
 		}
 	}

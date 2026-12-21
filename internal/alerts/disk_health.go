@@ -36,6 +36,13 @@ const proxmoxDiskWearoutThreshold = 10
 
 // CheckDiskHealth checks disk health and creates alerts if needed
 func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	m.mu.RUnlock()
+	if !enabled {
+		return
+	}
+
 	// Create unique alert ID for this disk
 	alertID := fmt.Sprintf("disk-health-%s-%s-%s", instance, node, disk.DevPath)
 	wearoutAlertID := fmt.Sprintf("disk-wearout-%s-%s-%s", instance, node, disk.DevPath)

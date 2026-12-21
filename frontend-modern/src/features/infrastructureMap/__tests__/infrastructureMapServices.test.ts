@@ -120,6 +120,17 @@ describe('resolveMapApp', () => {
     expect(resolveMapApp({ name: 'x', image: 'registry.lan:5000/library/grafana' })?.label).toBe(
       'Grafana',
     );
+    // Specific sub-images do not fall back to publisher names, and embedded app-nginx sidecars stay out of WAYS IN.
+    expect(resolveMapApp({ name: 'whoami', image: 'traefik/whoami:latest' })).toBeUndefined();
+    expect(
+      resolveMapApp({ name: 'paperless-gotenberg', image: 'ghcr.io/paperless-ngx/gotenberg:8' })
+        ?.id,
+    ).toBe('paperless');
+    expect(
+      resolveMapApp({ name: 'doc-converter', image: 'ghcr.io/paperless-ngx/gotenberg:8' }),
+    ).toBeUndefined();
+    expect(resolveMapApp({ name: 'docs-nginx' })).toBeUndefined();
+    expect(resolveMapApp({ name: 'nginx-prod' })?.label).toBe('Nginx');
   });
 
   it('takes the longest spelling a name matches, on whole words only', () => {
@@ -1116,11 +1127,13 @@ describe('buildServiceDiagram', () => {
         }),
         ...homelab(),
       ]);
-      expect(tileOf(diagram, 'store')?.links).toBeUndefined();
+      // A PBS datastore links to backed-up guests as backups (never live storage),
+      // while the PBS server itself is not labeled as backing up to its own datastore.
+      expect(tileOf(diagram, 'store')?.links).toEqual(['Holds backups of ps4-ctrl']);
       expect(tileOf(diagram, 'pbs')?.links).toBeUndefined();
-      expect(tileOf(diagram, 'ct-ps4-ctrl')?.links).toBeUndefined();
-      // It is still on the server, and rings it.
-      expect(joined(diagram, 'store')).toEqual(['pbs']);
+      expect(tileOf(diagram, 'ct-ps4-ctrl')?.links).toEqual(['Backed up to repo']);
+      // It is still on the server, and rings both the server and backed-up guest.
+      expect(joined(diagram, 'store')).toEqual(['ct-ps4-ctrl', 'pbs']);
     });
 
     it('says which pool a backup target is kept on', () => {
@@ -1293,6 +1306,68 @@ describe('buildServiceDiagram', () => {
       });
     });
 
+    it('keeps speed and outages on the addressed interface, including after redaction', () => {
+      const host = resource({
+        id: 'host',
+        name: 'lab',
+        type: 'agent',
+        platformType: 'agent',
+        agent: {
+          networkInterfaces: [
+            {
+              name: 'eth0',
+              addresses: ['10.30.0.10/24', '10.30.0.11/24'],
+              speedMbps: 1000,
+              linkUp: false,
+            },
+            { name: 'eth1', addresses: ['10.20.0.10/24'], speedMbps: 10000, linkUp: true },
+            { name: 'eth2', addresses: [], speedMbps: 2500, linkUp: false },
+          ],
+        },
+      });
+      const model = buildInfrastructureMapModel([host]);
+      for (const source of [model, anonymizeInfrastructureMapModel(model)]) {
+        const diagram = buildServiceDiagram(source);
+        expect(diagram.networks).toHaveLength(2);
+        const lan = diagram.networks.find((n) => n.id === 'net:10.20.0.0/24');
+        expect(lan?.linkSpeedMbps).toBe(10000);
+        expect(lan?.linkDownCount).toBeUndefined();
+        expect(diagram.networks.find((n) => n.id === 'net:10.30.0.0/24')).toMatchObject({
+          linkSpeedMbps: 1000,
+          linkDownCount: 1,
+        });
+        expect(diagram.hostFrames[0].host.linkDownCount).toBe(2);
+      }
+    });
+
+    it('labels only exclusively loopback port bindings without disclosing addresses', () => {
+      const model = buildInfrastructureMapModel([
+        resource({ type: 'docker-host', id: 'host', name: 'lab', platformType: 'docker' }),
+        resource({
+          type: 'app-container',
+          id: 'service',
+          name: 'web',
+          parentId: 'host',
+          platformType: 'docker',
+          status: 'running',
+          docker: {
+            ports: [
+              { publicPort: 9696, ip: '127.0.0.1' },
+              { publicPort: 6000, ip: '::1' },
+              { publicPort: 80, ip: '127.0.0.1' },
+              { publicPort: 80, ip: '0.0.0.0' },
+              { publicPort: 443 },
+            ],
+          },
+        }),
+      ]);
+      for (const source of [model, anonymizeInfrastructureMapModel(model)]) {
+        expect(buildServiceDiagram(source).exposed[0].ports).toBe(
+          ':80, 443 · :6000, 9696 (host only)',
+        );
+      }
+    });
+
     it('aggregates network traffic without double-counting Proxmox hosts and guests, and falls back to hosts when workloads report none', () => {
       const diagram = diagramOf([
         // Network A: Proxmox host + two guests with rates -> sum guests only (no double-count).
@@ -1345,8 +1420,8 @@ describe('buildServiceDiagram', () => {
         netTotalBytes: 4_000_000,
         trafficTier: 'medium',
         linkSpeedMbps: 10000,
-        linkDownCount: 1,
       });
+      expect(lan?.linkDownCount).toBeUndefined();
 
       const dockerNet = diagram.networks.find((network) => network.id === 'net:10.0.50.0/24');
       expect(dockerNet).toMatchObject({
@@ -3061,5 +3136,469 @@ describe('buildServiceDiagram', () => {
         .sort();
       expect(filteredIds).toEqual(['ct-disk-only', 'ct-dual-homed', 'ct-single-net']);
     });
+  });
+});
+
+describe('a Docker host that is a Proxmox guest', () => {
+  const container = (id: string, name: string, parentId: string, image: string): Resource =>
+    resource({
+      id,
+      type: 'app-container',
+      name,
+      platformType: 'docker',
+      parentId,
+      status: 'running',
+      docker: { image },
+    });
+  const estate = (): Resource[] => [
+    resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+    guest('frigate', 'pve', { id: 'ct-105', proxmox: { sourceId: 'homelab:delly:105' } }),
+    guest('grafana', 'pve', { id: 'ct-124', proxmox: { sourceId: 'homelab:delly:124' } }),
+    // Found by probing container 105.
+    resource({
+      id: 'dock-frigate',
+      type: 'docker-host',
+      name: 'frigate',
+      platformType: 'docker',
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+    }),
+    container('c-go2rtc', 'go2rtc', 'dock-frigate', 'alexxit/go2rtc'),
+    container('c-watchtower', 'watchtower', 'dock-frigate', 'containrrr/watchtower'),
+    // Shares a guest's name and nothing else: a machine with its own agent.
+    resource({
+      id: 'dock-grafana',
+      type: 'docker-host',
+      name: 'grafana',
+      platformType: 'docker',
+      docker: { hostSourceId: 'machine-4f2a' },
+    }),
+    container('c-grafana', 'grafana', 'dock-grafana', 'grafana/grafana:latest'),
+  ];
+  const diagramOf = (options?: Parameters<typeof buildServiceDiagram>[1]) =>
+    buildServiceDiagram(buildInfrastructureMapModel(estate()), options);
+  const idsOf = (tiles: DiagramTile[]) => tiles.map((tile) => tile.id);
+
+  it('draws it once, as the guest with what it runs, on the host the guest runs on', () => {
+    const diagram = diagramOf();
+    // No frame for the probed Docker host. The same-named machine keeps its own.
+    expect(diagram.hostFrames.map((frame) => frame.id).sort()).toEqual(['dock-grafana', 'pve']);
+
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toHaveLength(1);
+    expect(pve.stacks[0]).toMatchObject({ guestId: 'ct-105', label: 'frigate' });
+    // The guest's tile first, then what runs inside it.
+    expect(idsOf(pve.stacks[0].tiles)[0]).toBe('ct-105');
+    expect(idsOf(pve.stacks[0].tiles).slice(1).sort()).toEqual(['c-go2rtc', 'c-watchtower']);
+    expect(idsOf(pve.looseTiles)).toEqual(['ct-124']);
+    // The host still counts its guests, not what runs inside them.
+    expect(pve.totalCount).toBe(2);
+
+    const other = diagram.hostFrames.find((frame) => frame.id === 'dock-grafana')!;
+    expect(idsOf(other.allTiles)).toEqual(['c-grafana']);
+  });
+
+  it('keeps it out of the By role hardware row and lets the guest speak for it', () => {
+    const diagram = diagramOf();
+    expect(idsOf(diagram.hardware?.allTiles ?? []).sort()).toEqual(['dock-grafana', 'pve']);
+    const tied = (a: string, b: string) =>
+      diagram.links.some(
+        (link) => (link.fromId === a && link.toId === b) || (link.fromId === b && link.toId === a),
+      );
+    expect(tied('ct-105', 'c-go2rtc')).toBe(true);
+    expect(tied('ct-105', 'c-watchtower')).toBe(true);
+    expect(tied('ct-124', 'c-grafana')).toBe(false);
+  });
+
+  it('does not spend the host tile limit on what runs inside a guest', () => {
+    const pve = diagramOf({ maxTilesPerGroup: 2 }).hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.overflowCount).toBe(0);
+    expect(
+      idsOf([...pve.stacks.flatMap((stack) => stack.tiles), ...pve.looseTiles]).sort(),
+    ).toEqual(['c-go2rtc', 'c-watchtower', 'ct-105', 'ct-124']);
+  });
+
+  it('leaves a container a plain tile when a filter hides its guest', () => {
+    const pve = diagramOf({ filter: { query: 'watchtower' } }).hostFrames.find(
+      (frame) => frame.id === 'pve',
+    )!;
+    expect(pve.stacks).toEqual([]);
+    expect(idsOf(pve.looseTiles)).toEqual(['c-watchtower']);
+  });
+
+  it('stays one machine with names hidden, under a stand-in name', () => {
+    const diagram = buildServiceDiagram(
+      anonymizeInfrastructureMapModel(buildInfrastructureMapModel(estate())),
+    );
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(diagram.hostFrames).toHaveLength(2);
+    expect(pve.stacks[0].guestId).toBe('ct-105');
+    expect(pve.stacks[0].label).not.toContain('frigate');
+  });
+});
+
+describe('a guest and the one container that is its app', () => {
+  const container = (
+    id: string,
+    name: string,
+    image: string,
+    extra: Partial<Resource> = {},
+  ): Resource =>
+    resource({
+      id,
+      type: 'app-container',
+      name,
+      platformType: 'docker',
+      parentId: 'dock-105',
+      status: 'running',
+      ...extra,
+      docker: { image, ...(extra.docker ?? {}) },
+    });
+  const estate = (guestName: string, inside: Resource[]): Resource[] => [
+    resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+    guest(guestName, 'pve', { id: 'ct-105', proxmox: { sourceId: 'homelab:delly:105' } }),
+    resource({
+      id: 'dock-105',
+      type: 'docker-host',
+      name: guestName,
+      platformType: 'docker',
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+    }),
+    ...inside,
+  ];
+  const frigate = (extra: Partial<Resource> = {}) =>
+    container('c-frigate', 'frigate', 'ghcr.io/blakeblackshear/frigate:stable', extra);
+  const watchtower = container('c-watchtower', 'watchtower', 'containrrr/watchtower');
+  const diagramOf = (
+    inside: Resource[],
+    options?: Parameters<typeof buildServiceDiagram>[1],
+    guestName = 'frigate',
+  ) => buildServiceDiagram(buildInfrastructureMapModel(estate(guestName, inside)), options);
+  const tileIds = (diagram: ReturnType<typeof buildServiceDiagram>) => [
+    ...new Set(
+      [
+        ...(diagram.access?.allTiles ?? []),
+        ...diagram.groups.flatMap((entry) => entry.allTiles),
+        ...diagram.hostFrames.flatMap((frame) => frame.allTiles),
+      ].map((tile) => tile.id),
+    ),
+  ];
+  const guestTile = (diagram: ReturnType<typeof buildServiceDiagram>) =>
+    diagram.hostFrames.flatMap((frame) => frame.allTiles).find((tile) => tile.id === 'ct-105')!;
+
+  it('draws one tile for the two, and the tile says it runs in Docker', () => {
+    const diagram = diagramOf([frigate()]);
+    expect(tileIds(diagram)).toEqual(['ct-105']);
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toEqual([]);
+    expect(pve.looseTiles.map((tile) => tile.id)).toEqual(['ct-105']);
+    expect(guestTile(diagram).links).toContain('Runs in Docker as frigate');
+  });
+
+  it('leaves the other containers in the box with the guest', () => {
+    const pve = diagramOf([frigate(), watchtower]).hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toHaveLength(1);
+    expect(pve.stacks[0].tiles.map((tile) => tile.id)).toEqual(['ct-105', 'c-watchtower']);
+  });
+
+  it('carries the ports the container publishes, so the guest is listed as exposed', () => {
+    const diagram = diagramOf([
+      frigate({ docker: { ports: [{ publicPort: 5000, privatePort: 5000 }] } }),
+    ]);
+    expect(guestTile(diagram).detail).toContain('5000');
+    expect(diagram.exposed.map((entry) => entry.tile.id)).toEqual(['ct-105']);
+  });
+
+  it('keeps the container a tile of its own when it is stopped and the guest is not', () => {
+    const diagram = diagramOf([frigate({ status: 'stopped' })]);
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'ct-105']);
+  });
+
+  it('keeps both when two containers are the app, since neither is the one', () => {
+    const diagram = diagramOf([
+      frigate(),
+      container('c-frigate-test', 'frigate-test', 'ghcr.io/blakeblackshear/frigate:dev'),
+    ]);
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'c-frigate-test', 'ct-105']);
+  });
+
+  it('draws what a filter matched as it is', () => {
+    const diagram = diagramOf([frigate()], { filter: { query: 'frigate' } });
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'ct-105']);
+  });
+
+  it('goes by the name only where the catalogue knows neither', () => {
+    const named = (name: string) => [container('c-inner', name, 'registry.local/in-house:1')];
+    expect(tileIds(diagramOf(named('Stock-Ledger'), undefined, 'stock-ledger'))).toEqual([
+      'ct-105',
+    ]);
+    expect(tileIds(diagramOf(named('ledger-worker'), undefined, 'stock-ledger')).sort()).toEqual([
+      'c-inner',
+      'ct-105',
+    ]);
+  });
+});
+
+describe('buildServiceDiagram audit invariants', () => {
+  it('omits "on vmbr0" for standalone hosts on a shared bridge LAN, links PBS backup pools to consumers, skips empty PBS hosts, and keeps host workloads under network filter', () => {
+    const resources: Resource[] = [
+      resource({
+        id: 'pve-1',
+        type: 'agent',
+        name: 'delly',
+        platformType: 'proxmox-pve',
+        agent: {
+          networkInterfaces: [
+            { name: 'vmbr0', addresses: ['192.168.0.10/24'], speedMbps: 1000, linkUp: true },
+          ],
+        },
+      }),
+      resource({
+        id: 'ct-105',
+        type: 'system-container',
+        name: 'frigate',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-1',
+        status: 'running',
+        network: { rxBytes: 600_000, txBytes: 400_000 },
+        proxmox: {
+          sourceId: 'homelab:delly:105',
+          networkInterfaces: [{ name: 'eth0', bridge: 'vmbr0', addresses: ['192.168.0.50/24'] }],
+        },
+      }),
+      resource({
+        id: 'dock-105',
+        type: 'docker-host',
+        name: 'frigate',
+        platformType: 'docker',
+        docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+      }),
+      resource({
+        id: 'c-frigate',
+        type: 'app-container',
+        name: 'frigate-app',
+        platformType: 'docker',
+        parentId: 'dock-105',
+        status: 'running',
+        network: { rxBytes: 600_000, txBytes: 400_000 },
+        docker: { image: 'ghcr.io/blakeblackshear/frigate:stable' },
+      }),
+      resource({
+        id: 'agent:tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'docker',
+        sources: ['agent', 'docker'],
+        agent: {
+          hostProfile: 'unraid',
+          osName: 'Unraid',
+          networkInterfaces: [
+            { name: 'br0', addresses: ['192.168.0.40/24'], speedMbps: 1000, linkUp: true },
+          ],
+        },
+      }),
+      resource({
+        id: 'docker:tower/plex',
+        type: 'app-container',
+        name: 'plex',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/plex:latest' },
+      }),
+      resource({
+        id: 'pbs-1',
+        type: 'pbs',
+        name: 'pbs',
+        platformType: 'proxmox-pbs',
+        status: 'online',
+      }),
+      resource({
+        id: 'pbs-pool-1',
+        type: 'storage',
+        name: 'pbs-delly',
+        platformType: 'proxmox-pbs',
+        parentId: 'pbs-1',
+        storage: {
+          type: 'pbs',
+          content: 'backup',
+          topConsumers: [
+            { resourceId: 'ct-105', resourceType: 'system-container', name: 'frigate' },
+          ],
+        },
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(resources);
+    const diagram = buildServiceDiagram(model);
+
+    // Proxmox host attached to vmbr0 keeps "on vmbr0"; Unraid host on same subnet does not.
+    const dellyFrame = diagram.hostFrames.find((f) => f.id === 'pve-1')!;
+    const towerFrame = diagram.hostFrames.find((f) => f.id === 'agent:tower')!;
+    expect(dellyFrame.host.address).toBe('192.168.0.10 on vmbr0');
+    expect(towerFrame.host.address).toBe('192.168.0.40');
+
+    // Empty Layer 3 PBS host frame is omitted because its backup datastore lives in BACKUPS.
+    expect(diagram.hostFrames.find((f) => f.id === 'pbs-1')).toBeUndefined();
+
+    // PBS backup pool links to its consumer guest.
+    const backupLink = diagram.links.find(
+      (link) =>
+        (link.fromId === 'pbs-pool-1' && link.toId === 'ct-105') ||
+        (link.fromId === 'ct-105' && link.toId === 'pbs-pool-1'),
+    );
+    expect(backupLink?.label).toBe('backups');
+
+    // Docker-in-LXC container traffic is not double-counted with the enclosing LXC.
+    expect(diagram.estateTrafficBytes).toBe(1_000_000);
+
+    // Filtering by network retains Docker containers running on a matching host even when they have no segmentIds of their own.
+    const netId = diagram.networks[0].id;
+    const filtered = buildServiceDiagram(model, { filter: { networkId: netId } });
+    const filteredTower = filtered.hostFrames.find((f) => f.id === 'agent:tower');
+    expect(filteredTower?.allTiles.map((t) => t.id)).toEqual(['docker:tower/plex']);
+
+    // Network drawer (collectNetworkTiles) also includes host-networked Docker containers on matching hosts.
+    const networkMembers = collectNetworkTiles(diagram, netId).map(({ tile }) => tile.id);
+    expect(networkMembers).toContain('agent:tower');
+    expect(networkMembers).toContain('docker:tower/plex');
+  });
+
+  it('avoids duplicating backup apps across hostFrames and backups, and supports cluster-name search in both views', () => {
+    const resources: Resource[] = [
+      resource({
+        id: 'pve-1',
+        type: 'agent',
+        name: 'delly',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'online',
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+      resource({
+        id: 'pve-2',
+        type: 'agent',
+        name: 'delly2',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'online',
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+      resource({
+        id: 'docker:delly/duplicati',
+        type: 'app-container',
+        name: 'duplicati',
+        parentId: 'pve-1',
+        platformType: 'docker',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/duplicati:latest' },
+      }),
+      resource({
+        id: 'vm:delly/plex',
+        type: 'vm',
+        name: 'plex',
+        parentId: 'pve-1',
+        platformType: 'proxmox-pve',
+        status: 'running',
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(resources);
+    const diagram = buildServiceDiagram(model);
+
+    // Duplicati lives in Backups and is not duplicated on the host frame in By host mode.
+    expect(diagram.backups?.tiles.map((t) => t.id)).toContain('docker:delly/duplicati');
+    const dellyFrame = diagram.hostFrames.find((f) => f.id === 'pve-1')!;
+    expect(dellyFrame.allTiles.map((t) => t.id)).not.toContain('docker:delly/duplicati');
+
+    // Searching by cluster name matches in By role groups as well as By host frames.
+    const clusterFiltered = buildServiceDiagram(model, { filter: { query: 'HOMELAB' } });
+    expect(clusterFiltered.hostFrames.length).toBe(2);
+    expect(clusterFiltered.groups.flatMap((g) => g.tiles).map((t) => t.id)).toContain(
+      'vm:delly/plex',
+    );
+  });
+
+  it('avoids duplicating a backup host in Backups when it renders a host frame and keeps Hide names absorption stable', () => {
+    const pbsHost = resource({
+      id: 'pbs:main',
+      type: 'pbs',
+      name: 'pbs-main',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+    });
+    const localPool = resource({
+      id: 'storage:pbs-root',
+      type: 'storage',
+      name: 'local-root',
+      parentId: 'pbs:main',
+      platformType: 'agent',
+      status: 'online',
+      disk: { current: 40, total: 500, used: 200 },
+    });
+    const pbsDatastore = resource({
+      id: 'datastore:pbs-main/backups',
+      type: 'datastore',
+      name: 'backups',
+      parentId: 'pbs:main',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+      disk: { current: 55, total: 2000, used: 1100 },
+    });
+    const pve = resource({
+      id: 'pve:node1',
+      type: 'agent',
+      name: 'pve1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+    });
+    const customLxc = resource({
+      id: 'pve:node1/lxc/120',
+      proxmox: { sourceId: 'pve1:120' },
+      type: 'system-container',
+      name: 'my-custom-tool',
+      parentId: 'pve:node1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      identity: { ips: ['10.0.0.120'] },
+    });
+    const innerDockerHost = resource({
+      id: 'docker:lxc120',
+      type: 'docker-host',
+      name: 'my-custom-tool',
+      platformType: 'docker',
+      status: 'online',
+      identity: { ips: ['10.0.0.120'] },
+      docker: { hostSourceId: 'proxmox-lxc-docker:pve1:120' },
+    });
+    const innerContainer = resource({
+      id: 'docker:lxc120/c1',
+      type: 'app-container',
+      name: 'my-custom-tool',
+      parentId: 'docker:lxc120',
+      platformType: 'docker',
+      status: 'running',
+    });
+
+    const liveModel = buildInfrastructureMapModel([
+      pbsHost,
+      localPool,
+      pbsDatastore,
+      pve,
+      customLxc,
+      innerDockerHost,
+      innerContainer,
+    ]);
+    const liveDiagram = buildServiceDiagram(liveModel);
+    expect(liveDiagram.hostFrames.some((f) => f.host.id === 'pbs:main')).toBe(true);
+    expect(liveDiagram.backups?.tiles.some((t) => t.id === 'pbs:main')).toBe(false);
+    expect(liveDiagram.backups?.tiles.some((t) => t.id === 'datastore:pbs-main/backups')).toBe(
+      true,
+    );
+
+    const anonModel = anonymizeInfrastructureMapModel(liveModel);
+    const anonDiagram = buildServiceDiagram(anonModel);
+    const livePveFrame = liveDiagram.hostFrames.find((f) => f.host.id === 'pve:node1')!;
+    const anonPveFrame = anonDiagram.hostFrames.find((f) => f.host.id === 'pve:node1')!;
+    expect(anonPveFrame.totalCount).toBe(livePveFrame.totalCount);
   });
 });

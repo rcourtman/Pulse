@@ -25,6 +25,25 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Patrol history at tenant shutdown
+
+Permanent service shutdown detaches Patrol history storage, stops its pending
+timer and waits for admitted writes before saving the final queued snapshot.
+Pausing Patrol leaves storage attached. The shutdown and in-flight save tests
+in `patrol_history_persistence_test.go` cover the ordering.
+
+### Host filesystem observations in Patrol checks
+
+Patrol counts agent hosts in its scan briefing and reads their current per-mount usage from the unified host view. A mount at or above its configured threshold remains in the briefing even under a reduced model budget. The briefing identifies whether an active disk alert exists for that mount. Scoped filesystem checks stay with their subject. When no higher-priority finding or execution failure determines the result, the run records the measured usage as an observation. A fresh reading below the threshold can produce a healthy control.
+
+### Full Patrol checks require resource coverage
+
+A full check with no resources in its enabled inventory records an incomplete
+check with the reason “No resources checked”. It skips model analysis and leaves
+the provider circuit alone. Historical healthy full checks with zero recorded
+coverage use the same verdict when read from persisted history. Their timestamps,
+usage, findings and tool evidence remain available.
+
 ### Capability-aware Patrol tool scoping preserves configured integrations and deterministic schema order (2 December 2026)
 
 Patrol detection and investigation manifests scope optional domain tools (`pulse_docker`, `pulse_kubernetes`, `pulse_pmg`, and `pulse_storage`) to active estate capabilities resolved from both configured integrations (PVE, PBS, PMG, TrueNAS, Proxmox guest Docker discovery, and connection-health records) and observed runtime inventory. Startup or unpopulated estates fail open until runtime inventory arrives, configured-but-disconnected integrations retain their tools, Proxmox estates always retain `pulse_storage` for pools, snapshots, backups, and replication, explicit `PatrolAnalyzeDocker` and `PatrolAnalyzeStorage` flags remain authoritative, and filtered manifests preserve exact deterministic tool order.
@@ -949,6 +968,12 @@ already persisted summary strings.
 `TestProviderIncidentSummaryDoesNotInventThreshold` in
 `internal/ai/memory/provider_incident_summary_test.go` verifies both boundaries.
 
+Development incident timelines show the package alert's recovery message
+only when the recorded pending count is below the recorded minimum. Keep
+the generic resolution for missing counts and older snapshots that still
+carry the firing value. `TestPackageRecoveryTimeline` checks both stored
+events and resource change projections, including the release boundary.
+
 Own the Pulse Intelligence Core: canonical context, governed actions, safety
 gates, approval state, action audit, and verification. That core backs Pulse
 Patrol as the primary built-in operator that checks infrastructure, investigates
@@ -1766,8 +1791,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.
@@ -2113,6 +2140,12 @@ agent` preset instead of carrying MCP-local token minting logic or a
 component-local required-scope list.
 
 ## Extension Points
+
+The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
+`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+release check independently of Patrol admission. Package reports and
+image digests are read-only observations. A reported update grants no
+command permission and cannot initiate a Patrol action or an approval.
 
 The published qualification schema accepts either literal summary terms or
 non-empty groups of equivalent terms, matching the runtime expectation shape.
@@ -4231,6 +4264,10 @@ verdict on its own check.
 
 ## Current State
 
+Incident summaries use the same package notification gate as alert evaluation to distinguish verified recoveries below the minimum. A held build does not interpret package recovery evidence. No change to Patrol access, model calls or advisory publication.
+
+Package check instructions grant no permission to execute an action. They use existing agent metadata and do not require Patrol or remote commands.
+
 ### The guest actions fact carries the start's own reason
 
 `GuestActionsUnavailable` on `ActionCapabilityCatalog` and
@@ -5403,6 +5440,12 @@ boundary. Ollama keeps supporting remote or local instances, but
 route requests through the shared restricted outbound HTTP transport so
 metadata, link-local, and redirect-escape paths do not bypass the runtime's
 egress guardrails.
+`internal/api/ai_handlers.go` validates every non-empty saved base URL override
+(`ollama_base_url`, `openai_base_url`, and `zai_base_url`) through
+`securityutil.NormalizeHTTPBaseURL` before it is persisted, so a non-HTTP(S)
+scheme, embedded userinfo, query string, fragment, or non-host-local path is
+refused with HTTP 400 instead of reaching provider construction or the
+secret-following origin comparison.
 That same operator-facing vocabulary rule applies to the runtime usage surface:
 `frontend-modern/src/components/AI/AICostDashboard.tsx` must present provider
 usage and spend backing Pulse Assistant and Patrol rather than generic `AI`
@@ -9092,3 +9135,27 @@ body while the request context remains active, passing the validated
 Patrol, and governed action boundaries are unchanged. Verified by
 `pkg/pulsecli/topology_test.go`, `internal/api/agent_topology_test.go`, and
 `internal/api/telemetry_infrastructure_map_test.go`.
+
+### Failed-payment banner mounted in the app shell (5 December 2026)
+
+`frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
+admin-only global banners. It reads commercial posture only. AI runtime
+patrol, action catalog, and sidecar extension boundaries are unchanged.
+
+### `fetch_url` cloud metadata floor and pre-connect refusal (14 December 2026)
+
+The native Assistant `fetch_url` tool refuses cloud metadata, credential and
+platform service destinations (`pkg/securityutil.IsCloudMetadataIP` and
+`IsCloudMetadataHostname`, including IPv6 transition addresses that embed one)
+in URL parsing, on every redirect and at dial time, ahead of
+`PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS`; neither flag
+relaxes it. The transport dialer (`fetchURLDialContext` in
+`internal/ai/service.go`) resolves and checks every address before any TCP
+connection and then dials only those checked addresses
+(`securityutil.DialPinnedIPs`), so a refused destination never receives a
+connection and DNS cannot change between check and connect. Loopback and
+private escape-hatch semantics are otherwise unchanged. Verified by
+`TestIsBlockedFetchIP_CloudMetadataFloorIgnoresEscapeHatches`,
+`TestIsBlockedFetchHost_CloudMetadataNames`,
+`TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
+`TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).

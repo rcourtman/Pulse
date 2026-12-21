@@ -7,6 +7,7 @@ import (
 )
 
 func TestPVEBackupWarningUnknownEvidenceAndBoundedEndpoint(t *testing.T) {
+	t.Parallel()
 	warning := pveBackupAccessWarning(nil, "/nodes/"+strings.Repeat("界", 300)+"\n/storage", fmt.Errorf("403 permission denied; synthetic-secret"))
 	if !strings.Contains(warning, "cause is unconfirmed") || strings.Contains(warning, "HTTP 403") || strings.Contains(warning, "synthetic-secret") {
 		t.Fatalf("text-only error became HTTP evidence: %q", warning)

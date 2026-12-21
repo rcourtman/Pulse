@@ -52,7 +52,7 @@ describe('storage pool row presentation', () => {
       deltaBytes: 40 * 1024 * 1024 * 1024,
       label: '+40.00 GB',
       title: 'Used capacity grew by 40.00 GB over 24h.',
-      toneClass: 'text-amber-600 dark:text-amber-300',
+      toneClass: 'text-amber-700 dark:text-amber-300',
     });
 
     expect(model.hostLabel).toBe('pbs01');
@@ -61,7 +61,7 @@ describe('storage pool row presentation', () => {
     expect(model.stateToneClass).toContain('text-amber');
     expect(model.compactProtection).toBe('Protection Reduced');
     expect(model.capacityDeltaLabel).toBe('+40.00 GB');
-    expect(model.capacityDeltaToneClass).toContain('text-amber-600');
+    expect(model.capacityDeltaToneClass).toContain('text-amber-700');
     expect(model.freeBytes).toBe(200);
   });
 
@@ -79,7 +79,7 @@ describe('storage pool row presentation', () => {
       }),
     );
 
-    expect(model.isStale).toBe(true);
+    expect(model.showAgeInState).toBe(true);
     expect(model.stateLabel).toBe('Stale');
     expect(model.stateToneClass).toContain('text-amber');
     expect(model.stateTitle).toBe(
@@ -92,12 +92,15 @@ describe('storage pool row presentation', () => {
         statusLabel: 'Faulted',
         health: 'critical',
         freshness: 'stale',
+        freshnessWarning: 'collection',
         observedAt: now.getTime() - 5 * 60 * 1000,
         freshnessError: 'PVE poll stalled',
       }),
     );
-    expect(faultedStale.isStale).toBe(true);
+    expect(faultedStale.showAgeInState).toBe(false);
     expect(faultedStale.stateLabel).toBe('Faulted');
+    expect(faultedStale.staleCueLabel).toBe('Poll failed');
+    expect(faultedStale.staleAge).toBe('5m');
     expect(faultedStale.stateToneClass).toContain('text-red-700');
     expect(faultedStale.staleDetail).toContain('PVE poll stalled');
 

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { eventBus } from '@/stores/events';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import type { DockerPortCheckSuggestion, DockerPortChecksResult } from '@/api/availabilityTargets';
 import { DockerPortChecksNotice } from '../DockerPortChecksNotice';
 import {
@@ -115,6 +116,7 @@ describe('DockerPortChecksNotice', () => {
   beforeEach(() => {
     window.localStorage.clear();
     readOnlyMock.mockReturnValue(false);
+    syncSessionSettingsCapabilities({ requiresAuth: false });
     orgMock.mockReset().mockReturnValue('default');
     dockerPortSuggestionsMock.mockReset().mockResolvedValue(suggestions);
     addDockerPortChecksMock.mockReset();
@@ -324,5 +326,40 @@ describe('DockerPortChecksNotice', () => {
     render(() => <DockerPortChecksNotice containerSignature="a" />);
     await waitFor(() => expect(dockerPortSuggestionsMock).toHaveBeenCalled());
     expect(screen.queryByTestId('docker-port-checks-offer')).toBeNull();
+  });
+
+  it('skips polling and hides port check offers without settings:read and settings:write access', async () => {
+    // Non-admin browser viewer
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { availabilityRead: false } as never,
+    });
+    render(() => <DockerPortChecksNotice containerSignature="a" />);
+    await Promise.resolve();
+    expect(dockerPortSuggestionsMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('docker-port-checks-offer')).toBeNull();
+    cleanup();
+
+    // settings:read-only token (cannot POST new checks)
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { availabilityRead: true } as never,
+    });
+    render(() => <DockerPortChecksNotice containerSignature="a" />);
+    await Promise.resolve();
+    expect(dockerPortSuggestionsMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('docker-port-checks-offer')).toBeNull();
+    cleanup();
+
+    // settings:read + settings:write token polls and displays offer
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      tokenScopes: ['settings:read', 'settings:write'],
+      settingsCapabilities: { availabilityRead: true } as never,
+    });
+    render(() => <DockerPortChecksNotice containerSignature="a" />);
+    expect(await screen.findByTestId('docker-port-checks-offer')).toBeInTheDocument();
+    expect(dockerPortSuggestionsMock).toHaveBeenCalledTimes(1);
   });
 });

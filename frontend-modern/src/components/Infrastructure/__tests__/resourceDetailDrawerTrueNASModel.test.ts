@@ -497,4 +497,212 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       'WWN',
     ]);
   });
+
+  it('drops false-green success tones and surfaces Readings on stale or collection-errored TrueNAS drawers', () => {
+    const staleHealth = {
+      verdict: 'stale' as const,
+      reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+    };
+    const errorSource = { truenas: { status: 'error', error: 'API key unauthorized' } };
+
+    const staleSystem = baseResource({
+      type: 'agent',
+      platformScopes: ['truenas'],
+      health: staleHealth,
+      truenas: {
+        hostname: 'nas-archive',
+        protectionReduced: false,
+        rebuildInProgress: false,
+        services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const systemSections = buildTrueNASDetailSections(staleSystem);
+    expect(systemSections.flatMap((s) => s.rows).some((r) => r.tone === 'success')).toBe(false);
+    expect(systemSections[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'No TrueNAS report for 19m — showing the last values received.',
+      tone: 'warning',
+    });
+
+    const stalePool = baseResource({
+      type: 'storage',
+      platformScopes: ['truenas'],
+      health: staleHealth,
+      storage: {
+        type: 'zfs-pool',
+        topology: 'pool',
+        platform: 'truenas',
+        zfsPoolState: 'ONLINE',
+        protectionReduced: false,
+      },
+    });
+    const poolSections = buildTrueNASDetailSections(stalePool);
+    const poolHealthRows = poolSections.find((s) => s.label === 'Health')?.rows ?? [];
+    expect(poolHealthRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'State', value: 'ONLINE', tone: 'default' }),
+        expect.objectContaining({ label: 'Protection reduced', value: 'No', tone: 'default' }),
+      ]),
+    );
+    expect(poolSections.flatMap((s) => s.rows).some((r) => r.tone === 'success')).toBe(false);
+
+    const erroredDisk = baseResource({
+      type: 'physical_disk',
+      platformScopes: ['truenas'],
+      sourceStatus: errorSource,
+      physicalDisk: { devPath: '/dev/nvme0n1', health: 'PASSED', temperature: 38 },
+    });
+    const diskSections = buildTrueNASDetailSections(erroredDisk);
+    expect(diskSections.find((s) => s.label === 'Health')?.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Health', value: 'Passed', tone: 'default' }),
+      ]),
+    );
+    expect(diskSections[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS collection error: API key unauthorized',
+      tone: 'warning',
+    });
+
+    const staleApp = baseResource({
+      type: 'app-container',
+      sourceStatus: errorSource,
+      truenas: {
+        app: {
+          name: 'nextcloud',
+          state: 'RUNNING',
+          upgradeAvailable: false,
+          imageUpdatesAvailable: false,
+        },
+      },
+    });
+    const staleVm = baseResource({
+      type: 'vm',
+      health: staleHealth,
+      truenas: { vm: { name: 'debian', state: 'RUNNING' } },
+    });
+    const staleShare = baseResource({
+      type: 'network-share',
+      sourceStatus: errorSource,
+      truenas: { share: { name: 'media', protocol: 'SMB', enabled: true } },
+    });
+    for (const resource of [staleApp, staleVm, staleShare]) {
+      const rows = buildTrueNASDetailSections(resource).flatMap((s) => s.rows);
+      expect(rows.some((r) => r.label === 'Readings' && r.tone === 'warning')).toBe(true);
+      expect(rows.some((r) => r.tone === 'success')).toBe(false);
+    }
+
+    // Degraded/warning tones remain preserved on stale pools.
+    const staleDegradedPool = baseResource({
+      type: 'storage',
+      platformScopes: ['truenas'],
+      sourceStatus: errorSource,
+      storage: {
+        type: 'zfs-pool',
+        topology: 'pool',
+        platform: 'truenas',
+        zfsPoolState: 'DEGRADED',
+        protectionReduced: true,
+      },
+    });
+    const degradedRows = buildTrueNASDetailSections(staleDegradedPool).find(
+      (s) => s.label === 'Health',
+    )?.rows;
+    expect(degradedRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'State', value: 'DEGRADED', tone: 'warning' }),
+        expect.objectContaining({ label: 'Protection reduced', value: 'Yes', tone: 'warning' }),
+      ]),
+    );
+  });
+
+  it('derives live-ticking Readings silence age from sourceStatus.truenas.lastSeen and ignores Go zero-time and linked-agent lastSeen', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const staleSystem = baseResource({
+      type: 'agent',
+      lastSeen: baseNow - 5 * 1000,
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+        },
+      },
+      truenas: { hostname: 'nas-tick', version: 'TrueNAS-SCALE-25.04' },
+    });
+
+    const initialRow = buildTrueNASDetailSections(staleSystem, undefined, baseNow)[0]?.rows[0];
+    expect(initialRow).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently (last report 25m ago)',
+      tone: 'warning',
+    });
+
+    const tickedRow = buildTrueNASDetailSections(staleSystem, undefined, baseNow + 60 * 1000)[0]
+      ?.rows[0];
+    expect(tickedRow).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently (last report 26m ago)',
+      tone: 'warning',
+    });
+
+    const zeroSystem = baseResource({
+      type: 'agent',
+      lastSeen: baseNow - 5 * 1000,
+      sourceStatus: {
+        truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+      truenas: { hostname: 'nas-zero', version: 'TrueNAS-SCALE-25.04' },
+    });
+    expect(buildTrueNASDetailSections(zeroSystem, undefined, baseNow)[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently',
+      tone: 'warning',
+    });
+  });
+
+  it('omits false Readings warning and preserves success tones on healthy TrueNAS systems with stale linked agents', () => {
+    const hybridHealthy = baseResource({
+      type: 'agent',
+      sourceStatus: {
+        truenas: { status: 'online', lastSeen: '2026-12-21T15:54:45Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:36:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+      truenas: {
+        hostname: 'nas-hybrid-ok',
+        version: 'TrueNAS-SCALE-25.04',
+        services: [{ id: 'smb', service: 'smb', state: 'RUNNING', enabled: true }],
+      },
+    });
+    const sections = buildTrueNASDetailSections(hybridHealthy);
+    const allRows = sections.flatMap((section) => section.rows);
+    expect(allRows.find((r) => r.label === 'Readings')).toBeUndefined();
+    expect(allRows.find((r) => r.label === 'Running')).toMatchObject({ tone: 'success' });
+
+    const authErrWithStaleAgent = baseResource({
+      type: 'agent',
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'API key unauthorized',
+        },
+        agent: { status: 'stale', lastSeen: '2026-12-21T15:12:00Z' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+      truenas: { hostname: 'nas-auth-err', version: 'TrueNAS-SCALE-25.04' },
+    });
+    expect(buildTrueNASDetailSections(authErrWithStaleAgent)[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS collection error: API key unauthorized',
+      tone: 'warning',
+    });
+  });
 });

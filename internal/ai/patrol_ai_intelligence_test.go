@@ -92,6 +92,7 @@ func (p *precomputeMetricsHistoryProvider) GetAllStorageMetrics(storageID string
 }
 
 func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 
@@ -216,6 +217,7 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 // badge reads: a guest with an old backup stays stale however fresh its VMID's
 // twin is, and a snapshot the evidence does not settle covers nobody.
 func TestSeedBackupAnalysis_CreditsTheGuestTheRuleNames(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 	fresh := now.Add(-2 * time.Hour)
@@ -281,6 +283,7 @@ func TestSeedBackupAnalysis_CreditsTheGuestTheRuleNames(t *testing.T) {
 // PVE rows name their connection, and a retained archive its guest kind, so
 // neither credits another connection's guest or the kind that reused the VMID.
 func TestSeedBackupAnalysis_PVERowsStayWithTheirGuest(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 	fresh := now.Add(-2 * time.Hour)
@@ -318,6 +321,7 @@ func TestSeedBackupAnalysis_PVERowsStayWithTheirGuest(t *testing.T) {
 }
 
 func TestSeedBackupAnalysis_StaleAndRecent(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 
@@ -377,6 +381,7 @@ func TestSeedBackupAnalysis_StaleAndRecent(t *testing.T) {
 }
 
 func TestPatrolRunAIAnalysisForRecord_ReconcilesNoAcceptedActions(t *testing.T) {
+	t.Parallel()
 	result := &AIAnalysisResult{
 		Response: strings.Join([]string{
 			"### Infrastructure Status",
@@ -410,6 +415,7 @@ func TestPatrolRunAIAnalysisForRecord_ReconcilesNoAcceptedActions(t *testing.T) 
 }
 
 func TestPatrolRunAIAnalysisForRecord_RendersAcceptedActions(t *testing.T) {
+	t.Parallel()
 	result := &AIAnalysisResult{
 		Response: strings.Join([]string{
 			"Infrastructure Status:",
@@ -450,6 +456,7 @@ func TestPatrolRunAIAnalysisForRecord_RendersAcceptedActions(t *testing.T) {
 }
 
 func TestPatrolRunAIAnalysisForRecordNeverClaimsAllClearForUncertainOrErroredRun(t *testing.T) {
+	t.Parallel()
 	baseResponse := strings.Join([]string{
 		"Infrastructure Status:", "All clear.", "", "Actions Taken:", "- none",
 	}, "\n")
@@ -470,6 +477,7 @@ func TestPatrolRunAIAnalysisForRecordNeverClaimsAllClearForUncertainOrErroredRun
 }
 
 func TestSeedBackupAnalysisState_ScopesGuestsToRuntime(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 
@@ -504,6 +512,7 @@ func TestSeedBackupAnalysisState_ScopesGuestsToRuntime(t *testing.T) {
 }
 
 func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 
@@ -611,6 +620,7 @@ func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
 }
 
 func TestSeedPrecomputeIntelligenceState_UsesCanonicalResourceTimeline(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	canonicalStore := ur.NewMemoryStore()
 	if err := canonicalStore.RecordChange(ur.ResourceChange{
@@ -660,6 +670,7 @@ func TestSeedPrecomputeIntelligenceState_UsesCanonicalResourceTimeline(t *testin
 }
 
 func TestPatrolRecentChangeFromUnified_UsesCanonicalChangePresentation(t *testing.T) {
+	t.Parallel()
 	change := ur.ResourceChange{
 		ID:               "change-1",
 		ObservedAt:       time.Date(2026, time.March, 19, 12, 30, 0, 0, time.UTC),
@@ -702,6 +713,7 @@ func TestPatrolRecentChangeFromUnified_UsesCanonicalChangePresentation(t *testin
 }
 
 func TestSeedFindingsAndContext_ResolvesMissingAndAddsNotes(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 
@@ -813,6 +825,7 @@ func TestSeedFindingsAndContext_ResolvesMissingAndAddsNotes(t *testing.T) {
 }
 
 func TestSeedFindingsAndContext_ScopedPatrolSkipsOutOfScopeFindingsWithoutResolving(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	inScope := &Finding{
@@ -864,6 +877,7 @@ func TestSeedFindingsAndContext_ScopedPatrolSkipsOutOfScopeFindingsWithoutResolv
 }
 
 func TestSeedFindingsAndContext_DependencyEvidenceDoesNotJoinExactFindingLifecycle(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	now := time.Now().Add(-time.Hour)
 	workload := &Finding{
@@ -909,6 +923,7 @@ func TestSeedFindingsAndContext_DependencyEvidenceDoesNotJoinExactFindingLifecyc
 }
 
 func TestSeedFindingsAndContext_KeepsSyntheticPatrolServiceFindings(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	serviceFinding := &Finding{
@@ -947,6 +962,7 @@ func TestSeedFindingsAndContext_KeepsSyntheticPatrolServiceFindings(t *testing.T
 }
 
 func TestSeedFindingsAndContext_ScopedPatrolWithoutRuntimeResourcesOmitsGlobalKnowledge(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	knowledgeStore, err := knowledge.NewStore(t.TempDir())
@@ -965,6 +981,7 @@ func TestSeedFindingsAndContext_ScopedPatrolWithoutRuntimeResourcesOmitsGlobalKn
 }
 
 func TestSeedFindingsAndContext_ScopedPatrolExplicitIDsStillUseKnowledgeFallback(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	knowledgeStore, err := knowledge.NewStore(t.TempDir())
@@ -1031,6 +1048,7 @@ func newTestContainerView(sourceID, name string, vmid int, node, instance string
 }
 
 func TestGatherGuestIntelligence_ReadStatePath(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Wire ReadState instead of using state snapshot.
@@ -1069,6 +1087,7 @@ func TestGatherGuestIntelligence_ReadStatePath(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_ReadStateReachability(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents: map[string]string{"pve1": "agent-1"},
 		results: map[string]map[string]PingResult{

@@ -22,7 +22,7 @@ export function useSettingsInfrastructurePanelProps(
   params: UseSettingsInfrastructurePanelPropsParams,
 ) {
   const agentStateResources = createMemo(() =>
-    params.resources().filter((resource) => resource.type === 'agent'),
+    params.resources().filter((resource) => resource.type === 'agent' || resource.agent?.agentId),
   );
   const pbsInstances = createMemo(() =>
     params

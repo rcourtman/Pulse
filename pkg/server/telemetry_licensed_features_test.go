@@ -12,6 +12,8 @@ import (
 )
 
 func TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	recent := now.Add(-48 * time.Hour)
 	old := now.Add(-(telemetry.PulseIntelligenceTelemetryWindow + time.Hour))
@@ -54,6 +56,8 @@ func TestApplyLicensedFeatureConfigSnapshot_CountsScheduledReportingAndProfiles(
 }
 
 func TestApplyLicensedFeatureConfigSnapshot_LeavesCountsZeroWhenNothingConfigured(t *testing.T) {
+	t.Parallel()
+
 	var snap telemetry.Snapshot
 	applyLicensedFeatureConfigSnapshot(&snap, config.NewConfigPersistence(t.TempDir()), time.Now().UTC())
 
@@ -65,12 +69,16 @@ func TestApplyLicensedFeatureConfigSnapshot_LeavesCountsZeroWhenNothingConfigure
 // A nil persistence must not panic: the telemetry snapshot runs on a timer and
 // a failed persistence init cannot be allowed to take the process down.
 func TestApplyLicensedFeatureConfigSnapshot_ToleratesNilInputs(t *testing.T) {
+	t.Parallel()
+
 	var snap telemetry.Snapshot
 	applyLicensedFeatureConfigSnapshot(&snap, nil, time.Now().UTC())
 	applyLicensedFeatureConfigSnapshot(nil, config.NewConfigPersistence(t.TempDir()), time.Now().UTC())
 }
 
 func TestApplyLicensedFeatureConfigSnapshotIncludesSuccessfulExtendedHistoryReads(t *testing.T) {
+	t.Parallel()
+
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	if err := persistence.RecordSuccessfulExtendedHistoryRead(now); err != nil {
@@ -84,6 +92,8 @@ func TestApplyLicensedFeatureConfigSnapshotIncludesSuccessfulExtendedHistoryRead
 }
 
 func TestApplyLicensedFeatureConfigSnapshotReportingOutcomes(t *testing.T) {
+	t.Parallel()
+
 	p := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	for _, event := range []string{"generated", "saved", "email_accepted", "delivery_failed", "delivery_unconfirmed"} {
@@ -101,6 +111,8 @@ func TestApplyLicensedFeatureConfigSnapshotReportingOutcomes(t *testing.T) {
 // High #7 regression: read-only preview/opted-out licensed feature snapshot
 // must never create reporting_activity.json when absent.
 func TestApplyLicensedFeatureConfigSnapshotReadOnlyWritesZeroBytes(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	var snap telemetry.Snapshot

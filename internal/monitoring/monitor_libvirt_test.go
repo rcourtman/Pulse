@@ -10,6 +10,7 @@ import (
 )
 
 func TestNormalizeAgentLibvirtInventoryDerivesCPUAndIORates(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{rateTracker: NewRateTracker()}
 	t0 := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	firstReport := &agentshost.LibvirtInventory{Domains: []agentshost.LibvirtDomain{{
@@ -70,6 +71,7 @@ func TestNormalizeAgentLibvirtInventoryDerivesCPUAndIORates(t *testing.T) {
 }
 
 func TestNormalizeAgentLibvirtInventoryBoundsAndDeduplicates(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{rateTracker: NewRateTracker()}
 	report := &agentshost.LibvirtInventory{Domains: []agentshost.LibvirtDomain{
 		{Name: " VM ", State: "CRASHED", VCPUs: 5000},
@@ -86,6 +88,7 @@ func TestNormalizeAgentLibvirtInventoryBoundsAndDeduplicates(t *testing.T) {
 }
 
 func TestNormalizeAgentLibvirtInventoryPreservesLastSuccessfulSampleOnFailure(t *testing.T) {
+	t.Parallel()
 	collectedAt := time.Now().Add(-time.Minute).UTC()
 	previous := &models.Host{Libvirt: &models.HostLibvirtInventory{
 		CollectedAt: collectedAt,

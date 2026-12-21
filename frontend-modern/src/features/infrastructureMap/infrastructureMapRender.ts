@@ -2,6 +2,7 @@ import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
 import { TRUENAS_ICON_PATH } from '@/components/icons/TrueNASIcon';
+import { estimateTextWidth } from '@/utils/format';
 import { resolveMapAppLogo } from './infrastructureMapCatalogue';
 import type { MapGlyphKey, MapHit, MapScene, MapTone, SceneNode } from './infrastructureMapLayout';
 import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
@@ -11,12 +12,11 @@ import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
  * platform, and the text of an SVG file built from a laid-out scene.
  */
 
-export type MapPalette = Record<MapTone | MapHealth | 'none', string>;
+type LabelTone = 'accent' | 'attention' | 'critical' | 'ok';
+export type MapPalette = Record<MapTone | MapHealth | 'none' | `${LabelTone}Text`, string>;
 
-// The theme as literal colours. Structure is the semantic tokens' values;
-// status and accent are the pairs the shared status dot and links use
-// (emerald, amber and red at 500 on light and 400 on dark, blue at 600 and
-// 400). A saved image uses these when the page's own values cannot be read.
+// A label can sit over a tint of its own colour. Use separate foregrounds
+// so improving contrast never darkens the underlying badge or traffic wash.
 export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
   light: {
     none: 'none',
@@ -27,19 +27,23 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     text: '#0f172a',
     muted: '#475569',
     accent: '#2563eb',
+    accentText: '#1e40af',
+    attentionText: '#92400e',
+    criticalText: '#991b1b',
+    okText: '#065f46',
     net0: '#2563eb',
     net1: '#7c3aed',
     net2: '#db2777',
     net3: '#0891b2',
     net4: '#4f46e5',
     net5: '#c026d3',
-    netOther: '#94a3b8',
-    ok: '#10b981',
-    attention: '#f59e0b',
-    critical: '#ef4444',
-    off: '#94a3b8',
-    stale: '#94a3b8',
-    unknown: '#94a3b8',
+    netOther: '#64748b',
+    ok: '#059669',
+    attention: '#b45309',
+    critical: '#b91c1c',
+    off: '#64748b',
+    stale: '#64748b',
+    unknown: '#64748b',
   },
   dark: {
     none: 'none',
@@ -50,6 +54,10 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     text: '#f1f5f9',
     muted: '#cbd5e1',
     accent: '#60a5fa',
+    accentText: '#93c5fd',
+    attentionText: '#fcd34d',
+    criticalText: '#fca5a5',
+    okText: '#6ee7b7',
     net0: '#60a5fa',
     net1: '#a78bfa',
     net2: '#f472b6',
@@ -88,9 +96,9 @@ export const MAP_PAGE_PALETTES: { light: MapPalette; dark: MapPalette } = {
 
 // The product's own sans stack, written out for a saved image. On the page
 // the drawing inherits it.
-export const MAP_FONT_FAMILY = 'ui-sans-serif, system-ui, sans-serif';
+const MAP_FONT_FAMILY = 'ui-sans-serif, system-ui, sans-serif';
 
-export interface MapGlyph {
+interface MapGlyph {
   d: string;
   /** Brand marks are filled shapes; the generic glyphs are 2px outlines. */
   mode: 'fill' | 'stroke';
@@ -98,10 +106,15 @@ export interface MapGlyph {
 
 // Every glyph sits in a 24-unit box. Brand marks are the ones the platform
 // tabs use; the rest are plain outlines drawn for this map.
-export const MAP_GLYPHS: Record<MapGlyphKey, MapGlyph> = {
+const MAP_GLYPHS: Record<MapGlyphKey, MapGlyph> = {
   proxmox: { d: PROXMOX_ICON_PATH, mode: 'fill' },
   docker: { d: DOCKER_ICON_PATH, mode: 'fill' },
   kubernetes: { d: KUBERNETES_ICON_PATH, mode: 'fill' },
+  // Unraid stepped bars mark in a 24-unit box.
+  unraid: {
+    d: 'M2 10.5h2v3H2zM5.6 7.5h2v6h-2zM9.2 4.5h2v9h-2zM11 10.5h2v3h-2zM12.8 10.5h2v9h-2zM16.4 10.5h2v6h-2zM20 10.5h2v3h-2z',
+    mode: 'fill',
+  },
   truenas: { d: TRUENAS_ICON_PATH, mode: 'fill' },
   vmware: {
     d: 'M6 6h12v12H6zM9.5 9.5h5v5h-5zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
@@ -174,9 +187,25 @@ export const MAP_TILE_NODE_ATTRIBUTE = 'data-map-tile';
 export const MAP_SPOTLIGHT_CLASS = 'pulse-map-spotlight';
 export const MAP_SPOTLIGHT_LIT_CLASS = 'pulse-map-spotlight-lit';
 
-const tileAttr = (node: SceneNode, live: boolean): string =>
+/**
+ * Deterministic opaque DOM token for `data-map-tile` when Hide names is on,
+ * keeping spotlight highlighting working without exposing raw resource IDs.
+ */
+const anonymizeMapTileId = (id: string): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `tile-${(hash >>> 0).toString(36)}`;
+};
+
+const resolveTileAttrId = (id: string, anonymizeTileIds?: boolean): string =>
+  anonymizeTileIds ? anonymizeMapTileId(id) : id;
+
+const tileAttr = (node: SceneNode, live: boolean, anonymizeTileIds?: boolean): string =>
   live && 'tileId' in node && node.tileId
-    ? ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(node.tileId)}"`
+    ? ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.tileId, anonymizeTileIds))}"`
     : '';
 
 // A known app is its logo on its brand colour. Anything else is its initials
@@ -185,17 +214,19 @@ const appToSvg = (
   node: Extract<SceneNode, { kind: 'app' }>,
   palette: MapPalette,
   live: boolean,
+  anonymizeTileIds?: boolean,
 ): string => {
   const logo = resolveMapAppLogo(node.icon);
   const corner = n(node.size * 0.2);
-  const square = `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.size)}" height="${n(node.size)}" rx="${corner}" fill="${logo ? `#${logo.hex}` : MONOGRAM_TILE}" stroke="${logo ? palette.border : MONOGRAM_EDGE}"/>`;
+  const background = logo ? `#${logo.hex}` : node.dim ? palette.surfaceAlt : MONOGRAM_TILE;
+  const square = `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.size)}" height="${n(node.size)}" rx="${corner}" fill="${background}" stroke="${logo ? palette.border : MONOGRAM_EDGE}"/>`;
   const inset = node.size * 0.21;
   const mark = logo
     ? `<path transform="translate(${n(node.x + inset)} ${n(node.y + inset)}) scale(${n((node.size - inset * 2) / 24)})" d="${logo.d}" fill="${readsDarkOn(logo.hex) ? '#0f172a' : '#ffffff'}"/>`
-    : `<text x="${n(node.x + node.size / 2)}" y="${n(node.y + node.size * 0.65)}" font-size="${n(monogramFontSize(node.size, node.letters))}" font-weight="700" text-anchor="middle" fill="${MONOGRAM_LETTERS}">${escapeXml(node.letters)}</text>`;
-  const attr = tileAttr(node, live);
-  if (node.dim && attr) return `<g${attr}><g opacity="0.45">${square}${mark}</g></g>`;
-  if (node.dim) return `<g opacity="0.45">${square}${mark}</g>`;
+    : `<text x="${n(node.x + node.size / 2)}" y="${n(node.y + node.size * 0.65)}" font-size="${n(monogramFontSize(node.size, node.letters))}" font-weight="700" text-anchor="middle" fill="${node.dim ? palette.muted : MONOGRAM_LETTERS}">${escapeXml(node.letters)}</text>`;
+  const attr = tileAttr(node, live, anonymizeTileIds);
+  if (node.dim && logo && attr) return `<g${attr}><g opacity="0.45">${square}${mark}</g></g>`;
+  if (node.dim && logo) return `<g opacity="0.45">${square}${mark}</g>`;
   if (attr) return `<g${attr}>${square}${mark}</g>`;
   return square + mark;
 };
@@ -206,9 +237,9 @@ const ARROW_HALF_WIDTH = 3.5;
 /** Live throughput threshold (5 MB/s) at which active connectors emit a soft outer glow. */
 export const MAP_FLOW_GLOW_MIN_BYTES = 5 * 1024 * 1024;
 
-export type MapFlowIntensity = 'trickle' | 'stream' | 'heavy' | 'massive';
+type MapFlowIntensity = 'trickle' | 'stream' | 'heavy' | 'massive';
 
-export interface MapFlowVisualProfile {
+interface MapFlowVisualProfile {
   intensity: MapFlowIntensity;
   flowWidth: number;
   flowOpacity: number;
@@ -300,6 +331,10 @@ export const resolveFlowVisualProfile = (
   };
 };
 
+const MAP_FLOW_DURATION_STEPS = [
+  0.45, 0.6, 0.8, 1.0, 1.25, 1.5, 1.8, 2.1, 2.45, 2.8, 3.2, 3.6,
+] as const;
+
 /** Maps live throughput (bytes/sec) smoothly onto a CSS dash animation duration in seconds. */
 export const flowDurationForBytes = (bytesPerSec?: number): number | undefined => {
   if (bytesPerSec === undefined || !Number.isFinite(bytesPerSec) || bytesPerSec < 10_000) {
@@ -309,13 +344,36 @@ export const flowDurationForBytes = (bytesPerSec?: number): number | undefined =
   return Math.round((3.4 - normalized * 2.95) * 100) / 100;
 };
 
+/**
+ * Resolves a dash animation duration onto a CSP-safe stylesheet class so live
+ * flow connectors never emit inline `style` attributes blocked by `style-src`.
+ */
+export const flowDurationClassForSeconds = (seconds: number): string => {
+  const value = Number.isFinite(seconds) ? seconds : 1.8;
+  let bestIndex = 0;
+  let bestDelta = Math.abs(value - MAP_FLOW_DURATION_STEPS[0]);
+  for (let index = 1; index < MAP_FLOW_DURATION_STEPS.length; index += 1) {
+    const delta = Math.abs(value - MAP_FLOW_DURATION_STEPS[index]);
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      bestIndex = index;
+    }
+  }
+  return `pulse-map-flow-dur-${bestIndex}`;
+};
+
+const linePath = (points: Array<[number, number]>, originX = 0, originY = 0) =>
+  points
+    .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${n(x - originX)} ${n(y - originY)}`)
+    .join('');
+
 const renderTravelingPackets = (
-  d: string,
-  pathLength: number,
+  points: Array<[number, number]>,
   colour: string,
   coreColour: string,
   profile: MapFlowVisualProfile,
 ): string => {
+  const pathLength = polylineLength(points);
   if (profile.packetCount <= 0 || profile.packetSpeedPxPerSec <= 0 || pathLength < 24) {
     return '';
   }
@@ -326,6 +384,11 @@ const renderTravelingPackets = (
   const r = profile.packetRadius;
   const haloR = r + 1.8;
   const coreR = Math.max(1.1, r * 0.46);
+  // WebKit can paint a frame before animateMotion takes effect. Put the
+  // origin at the connection's start so the dots stay on their own line
+  // even on the first frame after a redraw.
+  const [x, y] = points[0];
+  const d = linePath(points, x, y);
   const parts: string[] = [];
   for (let i = 0; i < count; i += 1) {
     const begin = -((i / count) * dur);
@@ -338,7 +401,7 @@ const renderTravelingPackets = (
         `</g>`,
     );
   }
-  return parts.join('');
+  return `<g transform="translate(${n(x)} ${n(y)})">${parts.join('')}</g>`;
 };
 
 const polylineLength = (points: Array<[number, number]>): number => {
@@ -368,9 +431,7 @@ const lineToSvg = (
 ): string => {
   if (node.points.length < 2) return '';
   const colour = palette[node.tone];
-  const d = node.points
-    .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${n(x)} ${n(y)}`)
-    .join('');
+  const d = linePath(node.points);
   const strokeWidth = node.strokeWidth ?? 1.5;
   const profile =
     live && node.activity && !node.dashed
@@ -389,13 +450,14 @@ const lineToSvg = (
   const path = `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(pathWidth)}" stroke-linejoin="round"${
     node.dashed ? ' stroke-dasharray="5 4"' : ''
   }/>`;
+  const flowDurationClass = flowDurationClassForSeconds(duration ?? profile?.dashDuration ?? 1.8);
   const flow =
     profile && node.activity && !node.bidirectional
-      ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity}" style="animation-duration:${n(duration ?? profile.dashDuration)}s"/>`
+      ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity} ${flowDurationClass}"/>`
       : '';
   const packets =
     profile && !node.bidirectional
-      ? renderTravelingPackets(d, polylineLength(node.points), colour, palette.surface, profile)
+      ? renderTravelingPackets(node.points, colour, palette.surface, profile)
       : '';
   if (!node.arrow) return glow + path + flow + packets;
   const [tipX, tipY] = node.points[node.points.length - 1];
@@ -409,8 +471,22 @@ const lineToSvg = (
   return glow + path + flow + packets + head;
 };
 
-const nodeToSvg = (node: SceneNode, palette: MapPalette, live: boolean): string => {
-  const attr = tileAttr(node, live);
+const labelColour = (node: Extract<SceneNode, { kind: 'text' }>, palette: MapPalette) => {
+  const { fill } = node;
+  if (node.dim || fill === 'off' || fill === 'stale' || fill === 'unknown') return palette.muted;
+  if (fill === 'accent' || fill === 'attention' || fill === 'critical' || fill === 'ok') {
+    return palette[`${fill}Text`];
+  }
+  return palette[fill];
+};
+
+const nodeToSvg = (
+  node: SceneNode,
+  palette: MapPalette,
+  live: boolean,
+  anonymizeTileIds?: boolean,
+): string => {
+  const attr = tileAttr(node, live, anonymizeTileIds);
   switch (node.kind) {
     case 'rect':
       if (node.activity) {
@@ -435,15 +511,15 @@ const nodeToSvg = (node: SceneNode, palette: MapPalette, live: boolean): string 
         node.dashed ? ' stroke-dasharray="4 3"' : ''
       }${attr}/>`;
     case 'text':
-      return `<text x="${n(node.x)}" y="${n(node.y)}" font-size="${n(node.size)}" font-weight="${node.weight}" fill="${palette[node.fill]}"${
+      return `<text x="${n(node.x)}" y="${n(node.y)}" font-size="${n(node.size)}" font-weight="${node.weight}" fill="${labelColour(node, palette)}"${
         node.anchor === 'end'
           ? ' text-anchor="end"'
           : node.anchor === 'middle'
             ? ' text-anchor="middle"'
             : ''
-      }${node.caps ? ' letter-spacing="0.6"' : ''}${node.dim ? ' opacity="0.6"' : ''}${attr}>${escapeXml(node.text)}</text>`;
+      }${node.caps ? ' letter-spacing="0.6"' : ''}${attr}>${escapeXml(node.text)}</text>`;
     case 'app':
-      return appToSvg(node, palette, live);
+      return appToSvg(node, palette, live, anonymizeTileIds);
     case 'line':
       return lineToSvg(node, palette, live);
     case 'dot':
@@ -482,7 +558,7 @@ const HIT_BASE_CLASS =
 const HIT_CLASS = `cursor-pointer ${HIT_BASE_CLASS}`;
 const HIT_STATIC_CLASS = `cursor-default ${HIT_BASE_CLASS}`;
 const INSPECT_CLASS =
-  'cursor-pointer fill-transparent outline-none transition-colors hover:fill-slate-400/12';
+  'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
 /**
@@ -495,35 +571,147 @@ export function renderMapSceneBody(
   scene: MapScene,
   palette: MapPalette,
   hrefFor: (hitIndex: number) => string | null,
+  options?: { anonymizeTileIds?: boolean },
 ): string {
+  const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
-  return scene.nodes
-    .map((node) => {
-      if (node.kind === 'inspect') {
-        const index = inspectIndex;
-        inspectIndex += 1;
-        const label = escapeXml(node.label);
-        return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" role="button" aria-label="${label}"/>`;
-      }
-      if (node.kind !== 'hit') return nodeToSvg(node, palette, true);
-      const index = hitIndex;
-      hitIndex += 1;
-      const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
-      // Said only where the tile does lead to the form that adds one.
-      const adds = Boolean(node.hit.checkAddress) && href !== null;
-      const label = escapeXml(`${node.hit.name}, ${node.hit.meta}${adds ? ', add a check' : ''}`);
-      const interactive = Boolean(href || node.hit.inspectTarget);
-      const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
-      const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(node.hit.id)}"`;
-      if (href) {
-        return `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect}/></a>`;
-      }
-      const role = node.hit.inspectTarget ? 'button' : 'img';
-      return `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`;
-    })
-    .concat(`<g ${MAP_RINGS_ATTRIBUTE}="" pointer-events="none"></g>`)
-    .join('');
+  // The named targets describe the drawing. Exposing its individual paths and
+  // text fragments as well makes readers traverse the entire map twice.
+  const marks: string[] = [];
+  const targets: string[] = [];
+  for (const node of scene.nodes) {
+    if (node.kind === 'inspect') {
+      const index = inspectIndex;
+      inspectIndex += 1;
+      const label = escapeXml(node.label);
+      targets.push(
+        `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" tabindex="-1" role="button" aria-label="${label}"/>`,
+      );
+      continue;
+    }
+    if (node.kind !== 'hit') {
+      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds));
+      continue;
+    }
+    const index = hitIndex;
+    hitIndex += 1;
+    const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
+    // Said only where the tile does lead to the form that adds one.
+    const adds = Boolean(node.hit.checkAddress) && href !== null;
+    const label = escapeXml(
+      [node.hit.name, node.hit.meta, adds ? 'add a check' : ''].filter(Boolean).join(', '),
+    );
+    const interactive = Boolean(href || node.hit.inspectTarget);
+    const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
+    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
+    if (href) {
+      targets.push(
+        `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect} aria-hidden="true"/></a>`,
+      );
+      continue;
+    }
+    const role = node.hit.inspectTarget ? 'button' : 'img';
+    targets.push(
+      `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`,
+    );
+  }
+  return [
+    '<g aria-hidden="true">',
+    ...marks,
+    '</g>',
+    ...targets,
+    `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`,
+  ].join('');
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+// What the pointer and the keyboard land on: a tile's target, a header's or a
+// pill's, and the layer the page draws rings in. They are drawn last.
+const isMapTarget = (element: Element): boolean =>
+  element.hasAttribute(MAP_HIT_ATTRIBUTE) ||
+  element.hasAttribute(MAP_INSPECT_ATTRIBUTE) ||
+  element.hasAttribute(MAP_RINGS_ATTRIBUTE);
+
+// The same target in the same place in the order: the same tile's, or the
+// same header's or pill's.
+const isSameMapTarget = (kept: Element, fresh: Element): boolean =>
+  kept.tagName === fresh.tagName &&
+  kept.getAttribute(MAP_HIT_ATTRIBUTE) === fresh.getAttribute(MAP_HIT_ATTRIBUTE) &&
+  kept.getAttribute(MAP_TILE_NODE_ATTRIBUTE) === fresh.getAttribute(MAP_TILE_NODE_ATTRIBUTE) &&
+  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE) &&
+  kept.hasAttribute(MAP_RINGS_ATTRIBUTE) === fresh.hasAttribute(MAP_RINGS_ATTRIBUTE);
+
+// Makes the element on the page read exactly as the fresh one does, without
+// replacing it. False where the two are not the same shape.
+const adoptMapTarget = (kept: Element, fresh: Element): boolean => {
+  if (kept.tagName !== fresh.tagName || kept.childElementCount !== fresh.childElementCount) {
+    return false;
+  }
+  for (const name of kept.getAttributeNames()) {
+    if (!fresh.hasAttribute(name)) kept.removeAttribute(name);
+  }
+  for (const name of fresh.getAttributeNames()) {
+    const value = fresh.getAttribute(name) ?? '';
+    if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
+  }
+  for (let index = 0; index < kept.children.length; index += 1) {
+    if (!adoptMapTarget(kept.children[index], fresh.children[index])) return false;
+  }
+  return true;
+};
+
+/**
+ * Puts a drawing from `renderMapSceneBody` into the page's SVG.
+ *
+ * The marks are replaced whole. The targets on top of them are kept where the
+ * new drawing has the same target in the same place, and take its position,
+ * label and link: a refresh that changes readings, which is most of them,
+ * then leaves the element under the pointer or the keyboard where it is.
+ * Replacing every target on every refresh dropped a press that a refresh
+ * landed in the middle of, and a hover that had not finished had nothing left
+ * to finish on. A target whose resource has changed is replaced, and a
+ * drawing with a different number of targets is replaced whole.
+ *
+ * The markup is read once. A drawing of a different shape (another level of
+ * detail, a filter cleared) used to be read a second time to replace the old
+ * one, and on a large estate that is megabytes of markup: what was already
+ * read is moved in instead.
+ */
+export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
+  const current = [...svg.children];
+  const keptFrom = current.findIndex(isMapTarget);
+  const kept = keptFrom < 0 ? [] : current.slice(keptFrom);
+  if (kept.length === 0 || !kept.every(isMapTarget)) {
+    svg.innerHTML = markup;
+    return;
+  }
+  const drawn = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
+  drawn.innerHTML = markup;
+  const fresh = [...drawn.children];
+  const freshFrom = fresh.findIndex(isMapTarget);
+  const freshTargets = freshFrom < 0 ? [] : fresh.slice(freshFrom);
+  if (freshTargets.length !== kept.length || !freshTargets.every(isMapTarget)) {
+    const all = svg.ownerDocument.createRange();
+    all.selectNodeContents(drawn);
+    svg.textContent = '';
+    svg.appendChild(all.extractContents());
+    return;
+  }
+  const marks = svg.ownerDocument.createRange();
+  marks.setStart(svg, 0);
+  marks.setEndBefore(kept[0]);
+  marks.deleteContents();
+  const freshMarks = svg.ownerDocument.createRange();
+  freshMarks.setStart(drawn, 0);
+  freshMarks.setEndBefore(freshTargets[0]);
+  svg.insertBefore(freshMarks.extractContents(), kept[0]);
+  kept.forEach((element, index) => {
+    const next = freshTargets[index];
+    if (isSameMapTarget(element, next) && adoptMapTarget(element, next)) return;
+    element.replaceWith(next);
+  });
 }
 
 /**
@@ -533,14 +721,20 @@ export function renderMapSceneBody(
 export function applyMapSpotlight(
   svg: SVGSVGElement | undefined,
   highlightedIds: ReadonlySet<string> | null,
+  options?: { anonymizeTileIds?: boolean },
 ): void {
   if (!svg) return;
   const active = highlightedIds !== null && highlightedIds.size > 0;
+  const anonymizeTileIds = options?.anonymizeTileIds ?? false;
+  const keys =
+    active && anonymizeTileIds
+      ? new Set([...highlightedIds].map((id) => anonymizeMapTileId(id)))
+      : highlightedIds;
   svg.classList.toggle(MAP_SPOTLIGHT_CLASS, active);
   const tagged = svg.querySelectorAll(`[${MAP_TILE_NODE_ATTRIBUTE}]`);
   for (const el of tagged) {
     const id = el.getAttribute(MAP_TILE_NODE_ATTRIBUTE);
-    el.classList.toggle(MAP_SPOTLIGHT_LIT_CLASS, Boolean(active && id && highlightedIds.has(id)));
+    el.classList.toggle(MAP_SPOTLIGHT_LIT_CLASS, Boolean(active && id && keys?.has(id)));
   }
 }
 
@@ -548,6 +742,68 @@ export function applyMapSpotlight(
 export const MAP_MAX_LINK_ARCS = 16;
 
 type HitSceneNode = Extract<SceneNode, { kind: 'hit' }>;
+
+type LabelBox = { x: number; y: number; w: number; h: number };
+
+// Hit boxes cover the tile artwork. Section headings and other standalone
+// captions also need room, but the enclosing host frames can carry labels.
+function linkLabelObstacles(scene: MapScene): LabelBox[] {
+  const boxes: LabelBox[] = [];
+  for (const node of scene.nodes) {
+    if (node.kind === 'hit' || node.kind === 'inspect') {
+      boxes.push(node);
+    } else if (node.kind === 'text' && !node.tileId) {
+      const w =
+        estimateTextWidth(node.text, { fontPx: node.size }) +
+        (node.caps ? node.text.length * 0.6 : 0);
+      const x = node.x - (node.anchor === 'end' ? w : node.anchor === 'middle' ? w / 2 : 0);
+      boxes.push({ x, y: node.y - node.size, w, h: node.size * 1.3 });
+    }
+  }
+  return boxes;
+}
+
+function placeLinkLabel(
+  scene: MapScene,
+  occupied: LabelBox[],
+  text: string,
+  arc: { sx: number; sy: number; dx: number; dy: number; nx: number; ny: number; bend: number },
+) {
+  const w = Math.max(36, estimateTextWidth(text, { fontPx: 9.5 }) + 12);
+  const h = 15;
+  const gap = 2;
+  const { sx, sy, dx, dy, nx, ny, bend } = arc;
+  // Try the original quadratic from the middle out. Neighbouring Compact
+  // tiles may have no gap at all. A control point 64 units away lifts the
+  // midpoint by 32, enough to clear a 44-unit row and half the label.
+  for (const offset of [bend, 64, -64]) {
+    for (let step = 0; step < 15; step++) {
+      const t = 0.5 + ((step % 2 ? -1 : 1) * Math.ceil(step / 2)) / 16;
+      const lift = 2 * t * (1 - t) * offset;
+      const mid = sx + t * dx + lift * nx;
+      const y = sy + t * dy + lift * ny - h / 2;
+      if (y < gap || y + h + gap > scene.height) continue;
+      // The arc must pass through the pill, even for a long route name.
+      // Leave the rounded ends clear when the centre is obstructed.
+      for (const x of [mid - w / 2, mid - 6, mid - w + 6]) {
+        if (x < gap || x + w + gap > scene.width) continue;
+        if (
+          occupied.some(
+            (box) =>
+              x < box.x + box.w + gap &&
+              x + w + gap > box.x &&
+              y < box.y + box.h + gap &&
+              y + h + gap > box.y,
+          )
+        )
+          continue;
+        occupied.push({ x, y, w, h });
+        return { x, y, w, h, offset, text };
+      }
+    }
+  }
+  return undefined;
+}
 
 /**
  * A ring round every tile that a connection joins to the given one, paired with
@@ -577,6 +833,8 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
     const sx = source.x + source.w / 2;
     const sy = source.y + source.h / 2;
     const drawnTargets = targets.slice(0, MAP_MAX_LINK_ARCS);
+    const occupied =
+      drawnTargets.length <= 6 && of.linkLabels ? linkLabelObstacles(scene) : undefined;
     drawnTargets.forEach((target, index) => {
       const tx = target.x + target.w / 2;
       const ty = target.y + target.h / 2;
@@ -598,8 +856,15 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
         ny = -ny;
       }
       const bend = Math.min(48, Math.max(18, dist * 0.16));
-      const cx = mx + nx * bend;
-      const cy = my + ny * bend;
+      const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
+      const text =
+        rawLabel && rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
+      const label =
+        occupied && text
+          ? placeLinkLabel(scene, occupied, text, { sx, sy, dx, dy, nx, ny, bend })
+          : undefined;
+      const cx = mx + nx * (label?.offset ?? bend);
+      const cy = my + ny * (label?.offset ?? bend);
       const d = `M${n(sx)} ${n(sy)} Q${n(cx)} ${n(cy)} ${n(tx)} ${n(ty)}`;
       halos.push(
         `<path d="${d}" fill="none" stroke="${palette.surface}" stroke-width="4" stroke-opacity="0.72" class="pulse-map-link-halo"/>`,
@@ -610,17 +875,12 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
       dots.push(
         `<circle cx="${n(tx)}" cy="${n(ty)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
       );
-      const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
-      if (drawnTargets.length <= 6 && rawLabel) {
-        const text = rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
-        const pillW = Math.max(36, text.length * 5.6 + 12);
-        const pillH = 15;
-        const bx = 0.25 * sx + 0.5 * cx + 0.25 * tx;
-        const by = 0.25 * sy + 0.5 * cy + 0.25 * ty;
+      if (label) {
+        const { x, y, w, h } = label;
         labelPills.push(
           `<g class="pulse-map-link-label">` +
-            `<rect x="${n(bx - pillW / 2)}" y="${n(by - pillH / 2)}" width="${n(pillW)}" height="${pillH}" rx="4" fill="${palette.surface}" stroke="${palette.accent}" stroke-opacity="0.55" stroke-width="1"/>` +
-            `<text x="${n(bx)}" y="${n(by + 3.2)}" font-size="9.5" font-weight="500" text-anchor="middle" fill="${palette.text}">${escapeXml(text)}</text>` +
+            `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${h}" rx="4" fill="${palette.surface}" stroke="${palette.accent}" stroke-opacity="0.55" stroke-width="1"/>` +
+            `<text x="${n(x + w / 2)}" y="${n(y + h / 2 + 3.2)}" font-size="9.5" font-weight="500" text-anchor="middle" fill="${palette.text}">${escapeXml(label.text)}</text>` +
             `</g>`,
         );
       }

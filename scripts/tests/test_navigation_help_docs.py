@@ -31,7 +31,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
                               ("vSphere", "VMWARE"), ("Machines", "STANDALONE")):
             with self.subTest(platform=label):
                 path = re.search(rf"export const {prefix}_PATH = '([^']+)';", links).group(1)
-                tab = re.search(rf"export const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
+                tab = re.search(rf"(?:export )?const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
                 self.assertIn(f"| {label} | `{path}/{tab}` |", guide)
                 self.assertIn(f'<Route path={{{prefix}_PATH}}', app)
         self.assertNotIn("Legacy URLs", guide)
@@ -148,7 +148,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "order",
         ):
             with self.subTest(query_param=param):
-                self.assertIn(f'r.URL.Query().Get("{param}")', resources_go)
+                self.assertIn(f'query.Get("{param}")', resources_go)
                 self.assertIn(f"| `{param}` |", guide)
 
     def test_migration_unified_nav_includes_availability_actions_and_shortcut(self):
@@ -380,28 +380,42 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         # infrastructureMap and standaloneVms are Stage 5 released (#5665);
         # UNIFIED_RESOURCES.md documents both alongside the TrueNAS Protection
-        # stale-reading banner (#5675).
+        # stale-reading (#5675) and collection-failure (#6423) banners.
         feature_releases = (
             ROOT / "frontend-modern/src/utils/featureReleases.json"
         ).read_text(encoding="utf-8")
         self.assertIn('"infrastructureMap"', feature_releases)
         self.assertIn('"standaloneVms"', feature_releases)
-        self.assertIn("Some TrueNAS protection readings are stale.", source("features/truenas/TrueNASProtectionTable.tsx"))
+        protection_table = source("features/truenas/TrueNASProtectionTable.tsx")
+        self.assertIn("Some TrueNAS protection readings are stale.", protection_table)
+        self.assertIn("Some TrueNAS protection collections failed.", protection_table)
+
+        staleness_source = source("features/standalone/standaloneStaleness.ts")
+        self.assertIn("const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);", staleness_source)
+        self.assertIn("!isAgentSourceConnected(resource) &&", staleness_source)
+        self.assertIn("!hasUnrelatedImpairedSourceFor(resource, 'agent', { countSourceErrors: true })", staleness_source)
 
         unified_norm = " ".join(unified.split())
         for phrase in (
             "| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |",
             "**Machines → VMs** at `/standalone/vms`",
-            "**Some TrueNAS protection readings are stale.** banner appears on **TrueNAS → Protection** (`/truenas/protection`)",
+            "**TrueNAS → Storage** and **TrueNAS → Protection** (`/truenas/protection`) make the same split",
+            "**Some TrueNAS protection collections failed.**",
+            "**Some TrueNAS protection readings are stale.** when readings went quiet without a reported failure",
             "| `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |",
             "### Stale Pulse Agent telemetry on Machines",
             "**Machines** (`/standalone/machines`)",
-            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "`sourceStatus.agent` records an error or a status other than connected, pending, unknown or offline, or backend `health.verdict` is `stale` (or `telemetry_stale` is recorded) for the agent itself",
+            "A backend stale verdict counts for the agent only while the agent source is not reporting as connected and no other source on that host, such as an availability check or Docker, is impaired.",
             "leaves **Healthy**, joins **Degraded**, and shows an amber **Stale** status indicator",
+            "or **Collection error** when `sourceStatus.agent` reports an explicit `error`, `failed`, or `unauthorized` status",
             "Explicit **Offline** and awaiting-first-report states remain distinct.",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
+            "`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`",
             "`Stale · <age>` or `Stale data` on desktop, and `Stale` on narrow screens",
+            "`Collection error · <age>` (or `Collection error`) cue on desktop and narrow screens",
             "`Agent has stopped reporting.`",
+            "`Agent collection failed.` (or `Agent authentication failed.` for `unauthorized`)",
             "`Showing last known readings.`",
             "`Last error:`",
             "`RAID Arrays (last known)`",
@@ -433,8 +447,10 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "badge: age ? `Stale · ${age}` : 'Stale data',",
             "compactBadge: 'Stale',",
             "detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,",
-            "{ variant: 'warning', label: 'Stale' }",
+            "variant: 'warning',",
+            "label: notice.kind === 'collection-error' ? COLLECTION_ERROR_LABEL : 'Stale',",
             "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Agent collection failed for ${list}. CPU, memory, disk, and sensor readings shown are last known values until collection recovers.",
         ):
             with self.subTest(source="standaloneStaleness.ts", marker=marker):
                 self.assertIn(marker, staleness_ts)
@@ -510,7 +526,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         drawer_tsx = source("components/Workloads/GuestDrawerHistory.tsx")
         query_ts = source("components/Workloads/guestDrawerHistoryQuery.ts")
-        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router_metrics_history.go").read_text(encoding="utf-8")
 
         for marker in (
             "const HISTORY_MIN_ZOOM_SPAN_MS = 60_000;",
@@ -535,7 +551,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             '"end cannot be in the future"',
             'timeRange = "custom"',
         ):
-            with self.subTest(source="router.go", marker=marker):
+            with self.subTest(source="router_metrics_history.go", marker=marker):
                 self.assertIn(marker, router_go)
 
     def test_upgrade_readiness_banner_and_modal_help_match_runtime(self):

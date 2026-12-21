@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -83,9 +84,31 @@ func (h *LicenseHandlers) HandleEntitlements(w http.ResponseWriter, r *http.Requ
 		writeErrorResponse(w, http.StatusInternalServerError, "internal_error", "Internal server error", nil)
 		return
 	}
+	if token := getAPITokenRecordFromRequest(r); token != nil && !token.HasScope(config.ScopeSettingsRead) {
+		payload = withoutLicenseeBillingFields(payload)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(payload)
+}
+
+// withoutLicenseeBillingFields removes the licensee identity and billing state
+// that the licence status route guards with settings:read. The route stays open
+// to every authenticated caller because plan, capabilities and limits are
+// read by monitoring tools, but an API token without settings:read (for
+// example an agent report token or a kiosk's monitoring:read token) must not
+// learn the licensee email, licence expiry or payment state from it. Browser
+// sessions carry no token and keep the full payload. The Settings plan panel,
+// the only frontend reader of these fields, is already unreachable for
+// tokens without settings:read.
+func withoutLicenseeBillingFields(payload EntitlementPayload) EntitlementPayload {
+	payload.LicensedEmail = ""
+	payload.ExpiresAt = nil
+	payload.DaysRemaining = 0
+	payload.InGracePeriod = false
+	payload.GracePeriodEnd = nil
+	payload.PaymentFailed = false
+	return payload
 }
 
 // HandleCommercialPosture returns the canonical non-billing commercial posture payload.
@@ -129,6 +152,9 @@ func (h *LicenseHandlers) HandleRuntimeCapabilities(w http.ResponseWriter, r *ht
 		usage,
 	)
 	payload.HostedMode = h != nil && h.hostedMode
+	if payload.HostedMode && h.cfg != nil && !h.cfg.DemoMode {
+		payload.CloudPortalURL = hostedCloudPortalURL(h.cfg.ProTrialSignupURL)
+	}
 	runtimeIdentity := h.currentRuntimeIdentity()
 	payload.Runtime = cloneRuntimeIdentityFromLicensing(runtimeIdentity)
 	payload.Capabilities, payload.BlockedCapabilities = filterCapabilitiesForRuntimeIdentityFromLicensing(
@@ -141,6 +167,22 @@ func (h *LicenseHandlers) HandleRuntimeCapabilities(w http.ResponseWriter, r *ht
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(payload)
+}
+
+func hostedCloudPortalURL(controlPlaneBaseURL string) string {
+	raw := strings.TrimSpace(controlPlaneBaseURL)
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return ""
+	}
+	base := strings.TrimRight(raw, "/")
+	if strings.HasSuffix(base, "/portal") {
+		return base
+	}
+	return base + "/portal"
 }
 
 func (h *LicenseHandlers) payloadSubscriptionStateForService(svc *licenseService) string {

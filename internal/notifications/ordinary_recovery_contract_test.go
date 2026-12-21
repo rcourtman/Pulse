@@ -17,6 +17,7 @@ import (
 // https://docs.ntfy.sh/publish/#message-title
 // https://docs.ntfy.sh/publish/#message-priority
 func TestOrdinaryNotificationRecoveryUsesDeliveredReceipt(t *testing.T) {
+	t.Parallel()
 	for _, severity := range []struct {
 		name     string
 		level    alerts.AlertLevel

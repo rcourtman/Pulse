@@ -179,6 +179,8 @@ func (b *remoteRedirectBody) Read([]byte) (int, error) {
 func (b *remoteRedirectBody) Close() error { b.closes++; return errors.New(redirectPrivacySecret) }
 
 func TestRemoteConfigRedirectClosesBeforeParsing(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"lookup", "config"} {
 		for _, status := range []int{301, 302, 303, 307, 308} {
 			t.Run(fmt.Sprintf("%s/%d", stage, status), func(t *testing.T) {
@@ -204,6 +206,8 @@ func TestRemoteConfigRedirectClosesBeforeParsing(t *testing.T) {
 }
 
 func TestRemoteConfigRedirectRetainsTLS(t *testing.T) {
+	t.Parallel()
+
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -255,6 +259,8 @@ func TestRemoteConfigRedirectRetainsTLS(t *testing.T) {
 }
 
 func TestRemoteConfigRedirectKeepsContext(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"lookup", "config"} {
 		for _, canceled := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/canceled=%t", stage, canceled), func(t *testing.T) {
@@ -287,6 +293,8 @@ func TestRemoteConfigRedirectKeepsContext(t *testing.T) {
 }
 
 func TestRemoteConfigRedirectLeavesNoLocationHandling(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"lookup", "config"} {
 		for _, status := range []int{301, 302, 303, 307, 308} {
 			t.Run(fmt.Sprintf("%s/%d", stage, status), func(t *testing.T) {

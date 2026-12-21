@@ -591,4 +591,95 @@ describe('ResourceDetailDrawer service cards', () => {
     expect(rows[1]).toHaveTextContent('Agent CPU at 97%');
     expect(attention.queryByText('Other host CPU at 99%')).not.toBeInTheDocument();
   });
+
+  it('groups sensors.native by chip inside the Thermals card for standalone machines and linked PBS hosts', () => {
+    const resource = baseResource({
+      id: 'agent-native-sensors',
+      type: 'agent',
+      name: 'ryzen-box',
+      displayName: 'Ryzen Box',
+      sourceType: 'agent',
+      agent: {
+        agentId: 'agent-ryzen-1',
+        stale: false,
+        sensors: {
+          temperatureCelsius: { cpu_package: 62 },
+          additional: { spd5118_temp1: 55.5, r8169_0_300_temp1: 58 },
+          powerWatts: { cpu_package: 48.2 },
+          native: [
+            {
+              id: 'spd5118-i2c-0-50/temp1',
+              chip: 'spd5118-i2c-0-50',
+              adapter: 'SMBus PIIX4 adapter at 0b00',
+              channel: 'temp1',
+              label: 'temp1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 55.5,
+              status: 'ok',
+            },
+            {
+              id: 'spd5118-i2c-0-51/temp1',
+              chip: 'spd5118-i2c-0-51',
+              adapter: 'SMBus PIIX4 adapter at 0b00',
+              channel: 'temp1',
+              label: 'temp1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 57.0,
+              status: 'ok',
+            },
+            {
+              id: 'r8169_0_300:00/temp1',
+              chip: 'r8169_0_300:00',
+              adapter: 'PCI adapter',
+              channel: 'temp1',
+              label: 'temp1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 58,
+              status: 'ok',
+            },
+            {
+              id: 'nct6798-isa-0290/temp9',
+              chip: 'nct6798-isa-0290',
+              channel: 'temp9',
+              label: 'Open Input',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: -127,
+              status: 'invalid',
+            },
+          ],
+        },
+      },
+    } as Partial<Resource>);
+
+    const { getByTestId } = render(() => (
+      <ResourceDetailDrawer resource={resource} initialShowHostDetails />
+    ));
+
+    expandPlatformDetails(getByTestId);
+    const hostDetails = within(getByTestId('resource-host-details-section'));
+    expect(hostDetails.getByText('Thermals')).toBeInTheDocument();
+    expect(hostDetails.getByText('CPU Package Power')).toBeInTheDocument();
+    expect(hostDetails.getByText('48.2 W')).toBeInTheDocument();
+    // Redundant flat legacy rows are suppressed once sensors.native is present.
+    expect(hostDetails.queryByText('Package')).toBeNull();
+    expect(hostDetails.queryByText('Spd5118 Temp1')).toBeNull();
+
+    const nativeBlock = within(hostDetails.getByTestId('thermals-native-sensors'));
+    const chipGroups = nativeBlock.getAllByTestId('native-sensor-chip-group');
+    expect(chipGroups.map((el) => el.getAttribute('data-sensor-chip'))).toEqual([
+      'nct6798-isa-0290',
+      'r8169_0_300:00',
+      'spd5118-i2c-0-50',
+      'spd5118-i2c-0-51',
+    ]);
+    expect(nativeBlock.getByText('55.5°C')).toBeInTheDocument();
+    expect(nativeBlock.getByText('57.0°C')).toBeInTheDocument();
+    expect(nativeBlock.getByText('58.0°C')).toBeInTheDocument();
+    expect(nativeBlock.getByText('Invalid')).toBeInTheDocument();
+    expect(nativeBlock.queryByText('-127.0°C')).toBeNull();
+  });
 });

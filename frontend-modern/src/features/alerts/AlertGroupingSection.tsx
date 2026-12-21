@@ -11,6 +11,8 @@ import {
   ALERT_CONFIG_GROUPING_TITLE,
   ALERT_CONFIG_GROUPING_WINDOW_HELP,
   ALERT_CONFIG_GROUPING_WINDOW_LABEL,
+  getAlertConfigGroupingWindowBadge,
+  getAlertConfigGroupingWindowValueText,
   getAlertConfigToggleStatusLabel,
 } from '@/utils/alertConfigPresentation';
 import {
@@ -69,12 +71,12 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                 min="0"
                 max="30"
                 value={props.grouping.window}
-                aria-valuetext={`${props.grouping.window} minutes`}
+                aria-valuetext={getAlertConfigGroupingWindowValueText(props.grouping.window)}
                 onInput={(event) => props.setGroupingWindow(event.currentTarget.value)}
                 class="min-h-11 flex-1 cursor-pointer accent-blue-600 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0"
               />
-              <div class="w-16 rounded-md bg-surface-alt px-2 py-1 text-center text-sm text-base-content">
-                {props.grouping.window} min
+              <div class="min-w-[5.25rem] shrink-0 rounded-md bg-surface-alt px-2 py-1 text-center text-sm tabular-nums text-base-content">
+                {getAlertConfigGroupingWindowBadge(props.grouping.window)}
               </div>
             </div>
             <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_GROUPING_WINDOW_HELP}</p>

@@ -61,6 +61,7 @@ func hostRemovalLifecycleReport(hostID, machineID, agentID, hostname, platform s
 }
 
 func TestHostAgentRemovalLifecycleSameProcessAndPlatformAliases(t *testing.T) {
+	t.Parallel()
 	identities := []struct {
 		name      string
 		hostID    string
@@ -156,6 +157,7 @@ func TestHostAgentRemovalLifecycleSameProcessAndPlatformAliases(t *testing.T) {
 }
 
 func TestHostAgentRemovalLifecycleRevokesDedicatedCredentialAndRetainsDenial(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	monitor := newHostRemovalLifecycleMonitor(t, dataPath)
 	monitor.persistence = config.NewConfigPersistence(dataPath)
@@ -216,6 +218,7 @@ func TestHostAgentRemovalLifecycleRevokesDedicatedCredentialAndRetainsDenial(t *
 }
 
 func TestCollectorUninstallHostAgentTransactionRollsBackAndRetries(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	monitor := newHostRemovalLifecycleMonitor(t, dataPath)
 	monitor.persistence = config.NewConfigPersistence(dataPath)
@@ -318,6 +321,7 @@ func TestCollectorUninstallHostAgentTransactionRollsBackAndRetries(t *testing.T)
 }
 
 func TestRevokeAPITokenRollsBackCompleteInventoryWhenPersistenceFails(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	tokens := []config.APITokenRecord{
 		{ID: "newest", Name: "newest", Hash: "hash-newest", CreatedAt: now, Scopes: []string{config.ScopeWildcard}},
@@ -363,6 +367,7 @@ func TestRevokeAPITokenRollsBackCompleteInventoryWhenPersistenceFails(t *testing
 }
 
 func TestRevokeAPITokenCommitsExactReducedInventory(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	persistence := config.NewConfigPersistence(stateDir)
 	monitor := &Monitor{
@@ -394,6 +399,7 @@ func TestRevokeAPITokenCommitsExactReducedInventory(t *testing.T) {
 }
 
 func TestHostAgentRemovalLifecycleRepublishesUnifiedReadState(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -427,6 +433,7 @@ func TestHostAgentRemovalLifecycleRepublishesUnifiedReadState(t *testing.T) {
 }
 
 func TestHostAgentRemovalLifecycleRemovesAssociatedDockerSurfacesAndAlerts(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	now := time.Now().UTC()
 	report := hostRemovalLifecycleReport(
@@ -520,6 +527,7 @@ func TestHostAgentRemovalLifecycleRemovesAssociatedDockerSurfacesAndAlerts(t *te
 }
 
 func TestHostAgentRemovalLifecycleSurvivesMonitorReconstruction(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	now := time.Now().UTC()
 	oldToken := &config.APITokenRecord{
@@ -596,6 +604,7 @@ func TestHostAgentRemovalLifecycleSurvivesMonitorReconstruction(t *testing.T) {
 }
 
 func TestHostAgentRemovalLifecycleKeepsOfflineRowRemovableAfterRestart(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	now := time.Now().UTC()
 	token := &config.APITokenRecord{
@@ -659,6 +668,7 @@ func TestHostAgentRemovalLifecycleKeepsOfflineRowRemovableAfterRestart(t *testin
 // resolves through the read state that overlays saved hosts, not through the
 // published registry alone, which no longer lists the host.
 func TestHostAgentRemovalLifecycleHonorsSavedHostIntentAfterRestart(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	now := time.Now().UTC()
 	token := &config.APITokenRecord{ID: "intent-restart-token", CreatedAt: now.Add(-time.Hour)}
@@ -683,6 +693,7 @@ func TestHostAgentRemovalLifecycleHonorsSavedHostIntentAfterRestart(t *testing.T
 }
 
 func TestHostAgentRemovalLifecycleDoesNotPoisonDuplicateActiveIdentity(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	now := time.Now().UTC()
 	firstReport := hostRemovalLifecycleReport("shared-machine", "shared-machine", "agent-one", "node-one.local", "linux", now)
@@ -720,6 +731,7 @@ func TestHostAgentRemovalLifecycleDoesNotPoisonDuplicateActiveIdentity(t *testin
 // uninstall that record. The removal must stay with the forked record: the
 // machine whose ID was named keeps reporting and keeps its Docker host.
 func TestHostAgentRemovalLifecycleForkedRecordDoesNotPoisonClaimedIdentity(t *testing.T) {
+	t.Parallel()
 	const victimID = "2c2c2c2c-1111-2222-3333-444444444444"
 	claims := []struct {
 		name      string
@@ -804,6 +816,7 @@ func TestHostAgentRemovalLifecycleForkedRecordDoesNotPoisonClaimedIdentity(t *te
 // Removing one clone takes the Docker host that reports with that clone's
 // token and leaves the other clone, and its Docker host, alone.
 func TestHostAgentRemovalLifecycleKeepsOtherCloneAndItsDockerHost(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	now := time.Now().UTC()
 	originalReport := hostRemovalLifecycleReport("clone-machine", "clone-machine", "clone-machine", "original.local", "linux", now)
@@ -857,6 +870,7 @@ func TestHostAgentRemovalLifecycleKeepsOtherCloneAndItsDockerHost(t *testing.T) 
 // host that reports with another token is not that collector's record, whatever
 // IDs the collector reported, even when no host agent is enrolled to claim it.
 func TestCollectorUninstallHostAgentRemovesOnlyDockerHostsOfItsCredential(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	monitor := newHostRemovalLifecycleMonitor(t, dataPath)
 	monitor.persistence = config.NewConfigPersistence(dataPath)
@@ -898,6 +912,7 @@ func TestCollectorUninstallHostAgentRemovesOnlyDockerHostsOfItsCredential(t *tes
 }
 
 func TestHostAgentRemovalLifecycleDoesNotUseProxmoxDisplayNameAsIdentity(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	monitor.state.UpdateNodesForInstance("production-api", []models.Node{{
 		ID:              "production-pve1",
@@ -937,6 +952,7 @@ func TestHostAgentRemovalLifecycleDoesNotUseProxmoxDisplayNameAsIdentity(t *test
 }
 
 func TestHostAgentRemovalLifecycleFailsClosedWhenTombstoneCannotPersist(t *testing.T) {
+	t.Parallel()
 	dataPath := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(dataPath, []byte("fixture"), 0o600); err != nil {
 		t.Fatalf("write non-directory fixture: %v", err)
@@ -958,6 +974,7 @@ func TestHostAgentRemovalLifecycleFailsClosedWhenTombstoneCannotPersist(t *testi
 }
 
 func TestHostAgentRemovalLifecycleFailsClosedWhenJournalCannotLoad(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	if err := os.WriteFile(
 		filepath.Join(dataPath, "host_continuity.json"),
@@ -973,6 +990,7 @@ func TestHostAgentRemovalLifecycleFailsClosedWhenJournalCannotLoad(t *testing.T)
 }
 
 func TestHostAgentRemovalLifecycleOrdersConcurrentReportsBeforeDeletion(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	now := time.Now().UTC()
 	report := hostRemovalLifecycleReport("race-machine", "race-machine", "race-agent", "race.local", "linux", now)
@@ -1011,6 +1029,7 @@ func TestHostAgentRemovalLifecycleOrdersConcurrentReportsBeforeDeletion(t *testi
 }
 
 func TestUnifiedStorageMetricSyncPreservesHostRemovalBlock(t *testing.T) {
+	t.Parallel()
 	monitor := newHostRemovalLifecycleMonitor(t, t.TempDir())
 	now := time.Now().UTC().Truncate(time.Second)
 	report := hostRemovalLifecycleReport(
@@ -1402,6 +1421,7 @@ func (f *nodeAgentSplitMonitor) assertLinked(step string, want bool) {
 // discovery target, deployment status and alert correlation no longer
 // reach the node. An exclusion that splits neither leaves all of it alone.
 func TestOperatorSplitStopsMonitoringTreatingNodeAndAgentAsLinked(t *testing.T) {
+	t.Parallel()
 	t.Run("unrelated exclusion keeps the link", func(t *testing.T) {
 		f := newNodeAgentSplitMonitor(t)
 		f.cycle()
@@ -1450,6 +1470,7 @@ func TestOperatorSplitStopsMonitoringTreatingNodeAndAgentAsLinked(t *testing.T) 
 // rows in the resources API joins them again through the link monitoring
 // infers.
 func TestManualNodeLinkReplacesAnOperatorSplit(t *testing.T) {
+	t.Parallel()
 	f := newNodeAgentSplitMonitor(t)
 	f.cycle()
 	f.cycle()
@@ -1515,6 +1536,7 @@ func TestManualNodeLinkReplacesAnOperatorSplit(t *testing.T) {
 // split as it was: the exclusions it removed are recorded again, with their
 // original times, and the pair stays apart.
 func TestManualNodeLinkKeepsTheSplitWhenItsIntentCannotPersist(t *testing.T) {
+	t.Parallel()
 	f := newNodeAgentSplitMonitor(t)
 	f.cycle()
 	f.cycle()
@@ -1557,6 +1579,7 @@ func TestManualNodeLinkKeepsTheSplitWhenItsIntentCannotPersist(t *testing.T) {
 // its persisted intent, and links once the store reads again. Only a split
 // the store confirms ends a manual intent.
 func TestManualNodeLinkSurvivesAnUnreadableSplitStore(t *testing.T) {
+	t.Parallel()
 	var flaky *flakyDecisionStore
 	f := newNodeAgentSplitMonitorWithStore(t, func(store unifiedresources.ResourceStore) unifiedresources.ResourceStore {
 		flaky = &flakyDecisionStore{ResourceStore: store}
@@ -1624,6 +1647,7 @@ func (d *sequencedSplitDecider) ProxmoxNodeAgentSplit(models.Node, models.Host) 
 // the agent is applied by the state; the report then neither returns, links
 // nor persists the node the state refused.
 func TestReportUsesTheLinkTheStateKeptWhenASplitLandsMidReport(t *testing.T) {
+	t.Parallel()
 	// The split is first seen by the state's own check of the agent's link
 	// (call 2), or only by its check of each node linked to the agent (call 3).
 	for _, seenAtCall := range []int32{1, 2} {
@@ -1679,6 +1703,7 @@ func testReportUsesTheLinkTheStateKept(t *testing.T, splitFrom int32) {
 // node for the agent (inference has no node to substitute, so no later branch
 // would clear it).
 func TestConfirmedSplitOfAManualLinkClearsTheAgentsContainerReadings(t *testing.T) {
+	t.Parallel()
 	f := newNodeAgentSplitMonitor(t)
 	f.cycle()
 	f.cycle()
@@ -1710,6 +1735,7 @@ func TestConfirmedSplitOfAManualLinkClearsTheAgentsContainerReadings(t *testing.
 // A split agent whose name is its node's name must not hand the node its
 // sensors through the unlinked-agent hostname fallback.
 func TestSplitAgentSensorsDoNotReachTheNodeThroughItsName(t *testing.T) {
+	t.Parallel()
 	f := newNodeAgentSplitMonitor(t)
 	f.report.Sensors.TemperatureCelsius = map[string]float64{"cpu_package": 61}
 	f.cycle()
@@ -1739,6 +1765,7 @@ func TestSplitAgentSensorsDoNotReachTheNodeThroughItsName(t *testing.T) {
 // operator split from that agent. Seeded after the split, so no cleanup has
 // run, they are ignored; a linked pair's reading is shown.
 func TestAgentContainerReadingsAreNotShownForANodeSplitFromTheAgent(t *testing.T) {
+	t.Parallel()
 	f := newNodeAgentSplitMonitor(t)
 	f.cycle()
 	f.cycle()
@@ -1790,6 +1817,7 @@ func TestAgentContainerReadingsAreNotShownForANodeSplitFromTheAgent(t *testing.T
 // instance inventory cannot commit the revocation, the org copy must survive
 // too, or the stale instance record becomes the only copy.
 func TestRevokeAPITokenRestoresEveryInventoryWhenOneCannotCommit(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("a read-only directory does not stop root from writing")
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -98,6 +99,15 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
 func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	cluster, err := m.applyKubernetesReport(report, tokenRecord)
+	completed = err == nil
+	return cluster, err
+}
+
+func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing a real cluster into the fixture fabric.
@@ -428,6 +438,9 @@ func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	}
 
 	m.state.UpsertKubernetesCluster(cluster)
+	if tokenRecord != nil && tokenRecord.ID != "" && cluster.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
 	m.recordKubernetesPodMetrics(cluster, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
@@ -602,14 +615,15 @@ func convertKubernetesIngresses(ingresses []agentsk8s.Ingress) []models.Kubernet
 	out := make([]models.KubernetesIngress, 0, len(ingresses))
 	for _, ingress := range ingresses {
 		out = append(out, models.KubernetesIngress{
-			UID:       strings.TrimSpace(ingress.UID),
-			Name:      strings.TrimSpace(ingress.Name),
-			Namespace: strings.TrimSpace(ingress.Namespace),
-			ClassName: strings.TrimSpace(ingress.ClassName),
-			Hosts:     append([]string(nil), ingress.Hosts...),
-			Addresses: append([]string(nil), ingress.Addresses...),
-			CreatedAt: ingress.CreatedAt,
-			Labels:    cloneStringMap(ingress.Labels),
+			UID:          strings.TrimSpace(ingress.UID),
+			Name:         strings.TrimSpace(ingress.Name),
+			Namespace:    strings.TrimSpace(ingress.Namespace),
+			ClassName:    strings.TrimSpace(ingress.ClassName),
+			Hosts:        append([]string(nil), ingress.Hosts...),
+			ServiceNames: append([]string(nil), ingress.ServiceNames...),
+			Addresses:    append([]string(nil), ingress.Addresses...),
+			CreatedAt:    ingress.CreatedAt,
+			Labels:       cloneStringMap(ingress.Labels),
 		}.NormalizeCollections())
 	}
 	return out

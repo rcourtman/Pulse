@@ -26,6 +26,7 @@ func savedCredentialHandlers() (*NotificationHandlers, *MockNotificationManager,
 }
 
 func TestSavedSMTPPasswordStaysWithItsServer(t *testing.T) {
+	t.Parallel()
 	saved := notifications.EmailConfig{Enabled: true, SMTPHost: "smtp.operator.example", SMTPPort: 587, Username: "pulse", Password: "saved-password", StartTLS: true}
 	cases := []struct {
 		name      string
@@ -85,6 +86,7 @@ func TestSavedSMTPPasswordStaysWithItsServer(t *testing.T) {
 }
 
 func TestSavedAppriseAPIKeyStaysWithItsServer(t *testing.T) {
+	t.Parallel()
 	saved := notifications.AppriseConfig{Enabled: true, Mode: notifications.AppriseModeHTTP, ServerURL: "https://apprise.operator.example", ConfigKey: "ops", APIKey: "saved-key"}
 	cases := []struct {
 		name      string
@@ -142,6 +144,7 @@ func TestSavedAppriseAPIKeyStaysWithItsServer(t *testing.T) {
 }
 
 func TestSavedWebhookValuesStayWithTheirAddress(t *testing.T) {
+	t.Parallel()
 	saved := notifications.WebhookConfig{
 		ID: "wh1", Name: "Ops", URL: "https://hooks.operator.example/alerts", Enabled: true, Service: "generic",
 		Headers:       map[string]string{"Authorization": "saved-header"},

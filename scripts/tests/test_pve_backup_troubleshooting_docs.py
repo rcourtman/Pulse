@@ -103,6 +103,52 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
         self.assertEqual((ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
                          (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes())
 
+    def test_per_node_proxmox_403_hourly_warning_limit_matches_runtime(self):
+        trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        section = trouble.split("### Optional Proxmox checks return 403 repeatedly\n", 1)[1].split("\n### ", 1)[0]
+        text = " ".join(section.split())
+
+        denied_log = (ROOT / "internal/monitoring/node_permission_denied_log.go").read_text(encoding="utf-8")
+        poll_node = (ROOT / "internal/monitoring/monitor_polling_node.go").read_text(encoding="utf-8")
+        poll_pve = (ROOT / "internal/monitoring/monitor_pve.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "const nodePermissionDeniedWarnInterval = time.Hour",
+            "status, known := proxmox.APIErrorStatus(err)",
+            "return known && status == http.StatusForbidden",
+            "func (l *nodePermissionDeniedLog) readSucceeded(instance, node, read string)",
+        ):
+            with self.subTest(source="node_permission_denied_log.go", marker=marker):
+                self.assertIn(marker, denied_log)
+
+        status_warn = "Proxmox denied node status - check API token permissions for this node; memory usage unavailable, repeats logged at debug for an hour"
+        disks_warn = "Insufficient permissions to access disk information - check API token permissions; repeats logged at debug for an hour"
+        self.assertIn(status_warn, poll_node)
+        self.assertIn('m.nodeDeniedLog.warnDue(instanceName, node.Node, "status"', poll_node)
+        self.assertIn('m.nodeDeniedLog.readSucceeded(instanceName, node.Node, "status")', poll_node)
+        self.assertIn(disks_warn, poll_pve)
+        self.assertIn('m.nodeDeniedLog.warnDue(inst, node.Node, "disks"', poll_pve)
+        self.assertIn('m.nodeDeniedLog.readSucceeded(inst, node.Node, "disks")', poll_pve)
+
+        for phrase in (
+            "GET /nodes/{node}/status",
+            "GET /nodes/{node}/disks/list",
+            "still sees every member in `GET /nodes`",
+            status_warn,
+            disks_warn,
+            "logs repeats at `debug` for one hour, and re-arms the warning after a successful read",
+            "only to Proxmox's own HTTP `403` response for the `status` and `disks` reads (keyed by instance, node and read)",
+            "HTTP `401` authentication failures, a `403` quoted in a response body, and other API or transport errors keep warning on every failure",
+            "Polling, fallbacks and published node data are unchanged",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, text)
+
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
     def test_pending_update_help_keeps_intentional_denials_out_of_probe_recipes(self):
         trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text()
         section = trouble.split("### Proxmox pending-update access\n", 1)[1].split("\n### ", 1)[0]
@@ -158,6 +204,17 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
                 self.assertIn(f"**{label}**", section)
                 # The expansion is a record drawer of shared detail rows; its
                 # sections and rows carry the labels the help names.
+                if label == "Next sync":
+                    # A stale or retained snapshot shows the previously scheduled time,
+                    # not a prediction or proof that the run was missed.
+                    self.assertRegex(
+                        table,
+                        r"makeDetailRow\(\s*unconfirmed && next\.temporal === 'past' \? 'Last scheduled sync' : 'Next sync'",
+                    )
+                    self.assertRegex(
+                        table, r"<TableHead[^>]*>\s*\{layout\(\) === 'compact' \? 'Next' : 'Next sync'\}"
+                    )
+                    continue
                 self.assertRegex(
                     table,
                     rf"(?:>{label}</(?:dt|TableHead)>|makeDetailRow\(\s*'{label}'|label: '{label}')",
@@ -172,6 +229,44 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
         for name in ("FAQ.md", "TROUBLESHOOTING.md"):
             self.assertEqual((ROOT / "docs" / name).read_bytes(),
                              (ROOT / "frontend-modern/public/docs" / name).read_bytes())
+
+    def test_replication_help_uses_server_anchored_relative_time(self):
+        trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        section = trouble.split(
+            "#### Replication jobs are Pending, stale or missing\n", 1
+        )[1].split("\n#### ", 1)[0]
+        text = " ".join(section.split())
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+        clock_src = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("import { useRelativeTimeNow } from '@/utils/relativeTimeClock';", table)
+        self.assertIn("useRelativeTimeNow()", table)
+        for marker in (
+            "export function getServerNow()",
+            "export function observeServerDateHeader(",
+            "export function observeServerClockSample(",
+        ):
+            with self.subTest(source="relativeTimeClock.ts", marker=marker):
+                self.assertIn(marker, clock_src)
+
+        self.assertNotIn("browser clock advancing", text)
+        for phrase in (
+            "advancing server-anchored time, not evidence of a new poll",
+            "anchor to live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`",
+            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
+            "workstation clock skew does not turn live syncs falsely overdue",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
 
     def test_multi_installation_help_is_mirrored_and_keeps_cosmetic_names_separate(self):
         for name in ("CONFIGURATION.md", "TROUBLESHOOTING.md", "PBS.md"):
@@ -372,7 +467,10 @@ PY
             "only right before `ssh` actually runs, and only once per target host",
             "No warning is logged when no SSH key is configured",
             "`PULSE_DEV_ALLOW_CONTAINER_SSH=true`",
-            "15-second timeout",
+            "SSH temperature reads stop after 10 seconds, or sooner when the Proxmox poll's own time limit is nearer",
+            "skipped when that poll has already run out of time",
+            "the same ten-second overall bound Pulse uses",
+            "--kill-after=2s 10s",
             "1 MiB output limit",
             "`~/.ssh/known_hosts_sensors`",
             "starting at 30 seconds up to 15 minutes",
@@ -411,6 +509,17 @@ PY
         ):
             self.assertIn(marker, temp_go)
 
+        # Both server callers bound the read by their own context, so the
+        # collector's 15-second default never applies; Help names the real cap.
+        node_helpers = (ROOT / "internal/monitoring/monitor_polling_node_helpers.go").read_text(encoding="utf-8")
+        for marker in (
+            "const nodeTemperatureSSHTimeout = 10 * time.Second",
+            "if !skipSSHCollection && ctx.Err() == nil {",
+            "context.WithTimeout(ctx, nodeTemperatureSSHTimeout)",
+        ):
+            self.assertIn(marker, node_helpers)
+        self.assertIn("if _, hasDeadline := ctx.Deadline(); hasDeadline {", temp_go)
+
     def test_temperature_and_agent_security_docs_match_cluster_peer_ssh_runtime(self):
         cluster_src = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
         host_temps = (ROOT / "internal/monitoring/host_agent_temps.go").read_text(encoding="utf-8")
@@ -425,6 +534,11 @@ PY
             '"StrictHostKeyChecking=no"',
             '"UserKnownHostsFile=/dev/null"',
             "result.Native = nil",
+            "clusterPeerFailureWarnInterval = time.Hour",
+            'clusterPeerFailureAuth    = "authentication refused"',
+            'clusterPeerFailureTimeout = "timed out"',
+            'clusterPeerFailureConnect = "connection failed"',
+            'args = append(args, "-i", keyPath)',
         ):
             self.assertIn(marker, cluster_src)
         for marker in (
@@ -450,7 +564,11 @@ PY
             "pvesh get /cluster/status --output-format json",
             "/root/.ssh/id_ed25519",
             "/root/.ssh/id_rsa",
+            "Each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists is offered",
             "8-second per-peer timeout and a 15-second total budget",
+            "`authentication refused`, `timed out`, or `connection failed`",
+            "logged at debug level for the next hour",
+            "Output returned by the peer is not written to the log",
             "StrictHostKeyChecking=no",
             "UserKnownHostsFile=/dev/null",
             "`--disable-cluster-peer-sensors`",
@@ -472,7 +590,8 @@ PY
         )
         for phrase in (
             "discovers online sibling cluster nodes through `pvesh get /cluster/status`",
-            "`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`",
+            "each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists",
+            "never log the peer's output",
             "`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`",
             "8 seconds per peer and 15 seconds total",
             "`--disable-cluster-peer-sensors`",
@@ -708,6 +827,8 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
         self.assertIn("data-testid=\"replication-job-stale-notice\"", table)
         self.assertIn("makeDetailRow('Last reported', 'Healthy'", table)
         self.assertIn("makeDetailRow('Last polled', polledText", table)
+        self.assertIn("unconfirmed && next.temporal === 'past' ? 'Last scheduled sync' : 'Next sync'", table)
+        self.assertIn("`${next.text} (last read)`", table)
         for phrase in (
             "/api/replication/jobs",
             "not PBS backups",
@@ -715,11 +836,61 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
             "rather than a fixed browser timer",
             "inline amber **Stale** cue",
             "search for `stale`",
+            "**Last scheduled sync**",
+            "`in <time> (last read)`",
+            "Valid overdue and imminent warnings stay active for fresh sibling jobs",
             "clear the stale banner, inline cues and **Stale** filter count automatically",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_stale_backup_health_documents_protected_at_last_read(self):
+        recovery = RECOVERY_DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            recovery.split("## Stale Proxmox backup telemetry\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        strip = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("props.staleNotice ? 'Protected at last read' : 'Protected'", strip)
+        self.assertIn("tone={props.staleNotice ? 'retained' : 'protected'}", strip)
+        self.assertIn("**Protected at last read**", section)
+        self.assertIn("so cached totals are not coloured as current success", section)
+        self.assertEqual(
+            RECOVERY_DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),
+        )
+
+    def test_backup_jobs_help_distinguishes_empty_incomplete_and_unavailable_24h_history(self):
+        recovery = RECOVERY_DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            recovery.split("## Why Proxmox backup counts differ\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        card = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "No jobs recorded",
+            "No outcomes observed",
+            "incomplete data",
+            "Last 24h unavailable",
+            "History unavailable",
+            "Retry backup jobs",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(label, card)
+                self.assertIn(f"**{label}**", section)
+        self.assertIn("rather than a green zero or success badge", section)
+        self.assertIn("does not assert that no backup ran", section)
+        self.assertEqual(
+            RECOVERY_DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),
+        )
 
     def test_api_reference_documents_replication_jobs_contract(self):
         api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")

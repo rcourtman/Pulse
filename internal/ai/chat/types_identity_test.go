@@ -18,6 +18,7 @@ func (p handoffIdentityRegistry) GetByType(t unifiedresources.ResourceType) []un
 }
 
 func TestResolvedContextSameNameOwnersSurvivePersistence(t *testing.T) {
+	t.Parallel()
 	rc := NewResolvedContext("two-sites")
 	for _, id := range []string{"vm-site-a", "vm-site-b"} {
 		rc.AddResource("duplicate", &ResolvedResource{ResourceID: id, Name: "duplicate", Kind: "vm", Aliases: []string{"duplicate", "101"}, ResolvedAt: time.Now()})
@@ -53,6 +54,7 @@ func TestResolvedContextSameNameOwnersSurvivePersistence(t *testing.T) {
 }
 
 func TestResolvedContextCanonicalHandoffDoesNotRebuildProviderIdentity(t *testing.T) {
+	t.Parallel()
 	rr := unifiedresources.NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{VMs: []models.VM{
 		{ID: "site-a:node1:101", Instance: "site-a", Node: "node1", VMID: 101, Name: "duplicate", Type: "qemu"},
@@ -87,6 +89,7 @@ func TestResolvedContextCanonicalHandoffDoesNotRebuildProviderIdentity(t *testin
 }
 
 func TestResolvedContextReadsLegacyNameKeyedJSON(t *testing.T) {
+	t.Parallel()
 	old := map[string]any{"session_id": "legacy", "resources": map[string]*ResolvedResource{
 		"old-label": {ResourceID: "vm-old", Name: "current-label", Kind: "vm", Aliases: []string{"old-label"}},
 	}}

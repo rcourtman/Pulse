@@ -6,15 +6,7 @@ import (
 
 func withMockEnabledForTest(t *testing.T) {
 	t.Helper()
-	previous := IsMockEnabled()
-	if err := SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := SetEnabled(previous); err != nil {
-			t.Fatalf("restore mock mode: %v", err)
-		}
-	})
+	enableCompactMockForTest(t)
 }
 
 func TestFixtureDataVersionAdvancesOnMetricTick(t *testing.T) {

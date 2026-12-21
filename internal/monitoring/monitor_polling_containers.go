@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) []models.Container {
+func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName string, prevGuests previousGuestContext, retention *guestRetention, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) []models.Container {
 	startTime := time.Now()
 
 	// Channel to collect container results from each node
@@ -21,6 +21,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 		node             string
 		containers       []models.Container
 		templateSubjects map[string]struct{}
+		templates        []guestPlacement
 		err              error
 	}
 
@@ -35,9 +36,6 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 		}
 	}
 
-	// Capture the previous guest context once per poll cycle so fallback behavior
-	// is based on a consistent pre-poll snapshot.
-	prevGuests := m.previousGuestContextForInstance(instanceName)
 	prevContainerIsOCI := prevGuests.containerOCIByVMID
 
 	log.Debug().
@@ -220,14 +218,14 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 					GuestUID:   strings.TrimSpace(container.UID),
 					GuestRTime: container.RTime,
 					Name:       container.Name,
-					Node:     n.Node,
-					Pool:     strings.TrimSpace(container.Pool),
-					Instance: instanceName,
-					Status:   container.Status,
-					Type:     "lxc",
-					CPU:      cpuUsage,
-					CPUs:     int(container.CPUs),
-					Memory:   memory,
+					Node:       n.Node,
+					Pool:       strings.TrimSpace(container.Pool),
+					Instance:   instanceName,
+					Status:     container.Status,
+					Type:       "lxc",
+					CPU:        cpuUsage,
+					CPUs:       int(container.CPUs),
+					Memory:     memory,
 					Disk: models.Disk{
 						Total: diskTotalBytes,
 						Used:  diskUsedBytes,
@@ -331,7 +329,16 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 				Dur("duration", nodeDuration).
 				Msg("Node container polling completed")
 
-			resultChan <- nodeResult{node: n.Node, containers: nodeContainers, templateSubjects: nodeTemplateSubjects}
+			var templates []guestPlacement
+			if retention != nil && len(nodeTemplateSubjects) > 0 {
+				for i := range containers {
+					g := &containers[i]
+					if g.Template == 1 {
+						templates = append(templates, guestPlacement{int(g.VMID), "lxc", g.UID})
+					}
+				}
+			}
+			resultChan <- nodeResult{node: n.Node, containers: nodeContainers, templateSubjects: nodeTemplateSubjects, templates: templates}
 		}(node)
 	}
 
@@ -354,6 +361,10 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 			failedNodeNames[result.node] = struct{}{}
 		} else {
 			successfulNodes++
+			if retention != nil {
+				delete(retention.containers, result.node)
+				retention.templates = append(retention.templates, result.templates...)
+			}
 			allContainers = append(allContainers, result.containers...)
 			for key := range result.templateSubjects {
 				lxcTemplateSubjects[key] = struct{}{}
@@ -365,7 +376,7 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 	}
 
 	preservedContainers := 0
-	if len(failedNodeNames) > 0 {
+	if retention == nil && len(failedNodeNames) > 0 {
 		_, retained := m.retainedGuestsForFailedNodes(instanceName, failedNodeNames, prevGuests)
 		allContainers = append(allContainers, retained...)
 		preservedContainers = len(retained)
@@ -433,7 +444,10 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 // used by tests and maintenance callers. The production guest cycle uses
 // collectContainersWithNodes and publishes both guest kinds atomically.
 func (m *Monitor) pollContainersWithNodes(ctx context.Context, instanceName string, clusterName string, isCluster bool, client PVEClientInterface, nodes []proxmox.Node, nodeEffectiveStatus map[string]string) {
-	containers := m.collectContainersWithNodes(ctx, instanceName, clusterName, isCluster, client, nodes, nodeEffectiveStatus)
+	previous := m.previousGuestContextForInstance(instanceName)
+	retention := newGuestRetention(nodeEffectiveStatus)
+	containers := m.collectContainersWithNodes(ctx, instanceName, previous, retention, client, nodes, nodeEffectiveStatus)
+	_, containers = m.retainUnobservedGuests(instanceName, retention, previous, nil, containers)
 	m.state.UpdateContainersForInstance(instanceName, containers)
 }
 

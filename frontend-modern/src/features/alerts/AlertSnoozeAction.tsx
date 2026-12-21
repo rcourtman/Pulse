@@ -1,7 +1,10 @@
-import { For, createSignal } from 'solid-js';
+import { For, Show, createSignal } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
+import { getActiveLocale } from '@/i18n';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { Alert } from '@/types/api';
 import {
   getAlertOverviewCancelLabel,
@@ -11,7 +14,9 @@ import {
   getAlertOverviewSnoozeOptionLabel,
   getAlertOverviewSnoozeTitle,
 } from '@/utils/alertOverviewPresentation';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
+import { alertTypeDisplayLabel } from './helpers';
 import { getCanonicalAlertId } from './identity';
 import { isAlertSnoozed } from './useAlertSnoozeState';
 import type { AlertOverviewState } from './useAlertOverviewState';
@@ -19,7 +24,7 @@ import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState
 
 type SnoozePreset = 'oneHour' | 'twoHours' | 'eightHours' | 'tomorrowMorning' | 'sevenDays';
 
-export function snoozePresetExpiry(preset: SnoozePreset, now = new Date()): Date {
+export function snoozePresetExpiry(preset: SnoozePreset, now = new Date(getServerNow())): Date {
   if (preset === 'tomorrowMorning') {
     const result = new Date(now);
     result.setDate(result.getDate() + 1);
@@ -30,14 +35,37 @@ export function snoozePresetExpiry(preset: SnoozePreset, now = new Date()): Date
   return new Date(now.getTime() + hours * 60 * 60 * 1000);
 }
 
+function formatSnoozePresetExpiry(expiry: Date, now: Date): string {
+  const locale = getActiveLocale();
+  const sameDay =
+    expiry.getFullYear() === now.getFullYear() &&
+    expiry.getMonth() === now.getMonth() &&
+    expiry.getDate() === now.getDate();
+  if (sameDay) {
+    return expiry.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  }
+  return expiry.toLocaleString(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function AlertSnoozeAction(props: {
   alert: Alert;
   state: AlertOverviewState;
   timelineState: AlertIncidentTimelineState;
 }) {
+  // Subscribe to the shared clock so the Resume button flips back to Snooze
+  // on expiry in sync with the card's Snoozed badge and expiry line.
+  const now = useRelativeTimeNow();
+  const canWriteMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const [open, setOpen] = createSignal(false);
   const [submittingPreset, setSubmittingPreset] = createSignal(false);
   const id = () => getCanonicalAlertId(props.alert);
+  const snoozed = () => isAlertSnoozed(props.alert, now());
   const busy = () =>
     submittingPreset() ||
     props.state.snoozeProcessingAlerts().has(id()) ||
@@ -49,6 +77,8 @@ export function AlertSnoozeAction(props: {
     'tomorrowMorning',
     'sevenDays',
   ];
+  const alertSubject = () =>
+    [props.alert.resourceName, alertTypeDisplayLabel(props.alert.type)].filter(Boolean).join(' · ');
   const refreshOpenTimeline = async () => {
     if (props.timelineState.expandedIncidents().has(id())) {
       await props.timelineState.loadIncidentTimeline(id(), id(), props.alert.startTime);
@@ -56,70 +86,84 @@ export function AlertSnoozeAction(props: {
   };
 
   return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        class="text-muted hover:text-base-content"
-        disabled={busy()}
-        onClick={() => {
-          if (isAlertSnoozed(props.alert)) {
-            void props.state
-              .handleUnsnooze(props.alert)
-              .then(refreshOpenTimeline)
-              .catch(() => undefined);
-          } else {
-            setOpen(true);
-          }
-        }}
-      >
-        {isAlertSnoozed(props.alert)
-          ? getAlertOverviewResumeLabel()
-          : getAlertOverviewSnoozeLabel()}
-      </Button>
-      <Dialog
-        isOpen={open()}
-        onClose={() => setOpen(false)}
-        panelClass="max-w-md"
-        ariaLabel={getAlertOverviewSnoozeTitle()}
-      >
-        <div class="p-5">
-          <h2 class="text-lg font-semibold text-base-content">{getAlertOverviewSnoozeTitle()}</h2>
-          <p class="mt-1 text-sm text-muted">{getAlertOverviewSnoozeDescription()}</p>
-          <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
-            <For each={presets}>
-              {(preset) => (
-                <Button
-                  variant="outline"
-                  size="md"
-                  class="w-full rounded-lg text-left hover:border-blue-500 hover:bg-blue-50/70 dark:hover:border-blue-400 dark:hover:bg-blue-950/30"
-                  disabled={busy()}
-                  onClick={async () => {
-                    if (busy()) return;
-                    setSubmittingPreset(true);
-                    try {
-                      await props.state.handleSnooze(props.alert, snoozePresetExpiry(preset));
-                      await refreshOpenTimeline();
-                      setOpen(false);
-                    } catch {
-                      // State owns rollback and user-visible failure reporting.
-                    } finally {
-                      setSubmittingPreset(false);
-                    }
-                  }}
-                >
-                  {getAlertOverviewSnoozeOptionLabel(preset)}
-                </Button>
-              )}
-            </For>
+    <Show when={canWriteMonitoring()}>
+      <>
+        <Button
+          variant="outline"
+          size="sm"
+          class="text-muted hover:text-base-content"
+          disabled={busy()}
+          onClick={() => {
+            if (snoozed()) {
+              void props.state
+                .handleUnsnooze(props.alert)
+                .then(refreshOpenTimeline)
+                .catch(() => undefined);
+            } else {
+              setOpen(true);
+            }
+          }}
+        >
+          {snoozed() ? getAlertOverviewResumeLabel() : getAlertOverviewSnoozeLabel()}
+        </Button>
+        <Dialog
+          isOpen={open()}
+          onClose={() => setOpen(false)}
+          panelClass="max-w-md"
+          ariaLabel={getAlertOverviewSnoozeTitle()}
+        >
+          <div class="p-5">
+            <h2 class="text-lg font-semibold text-base-content">{getAlertOverviewSnoozeTitle()}</h2>
+            <Show when={alertSubject()}>
+              {(subject) => <p class="mt-0.5 text-xs font-medium text-muted">{subject()}</p>}
+            </Show>
+            <p class="mt-1 text-sm text-muted">{getAlertOverviewSnoozeDescription()}</p>
+            <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
+              <For each={presets}>
+                {(preset) => {
+                  const targetTime = () => {
+                    const current = new Date(now());
+                    return formatSnoozePresetExpiry(snoozePresetExpiry(preset, current), current);
+                  };
+                  return (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      class="w-full rounded-lg text-left hover:border-blue-500 hover:bg-blue-50/70 dark:hover:border-blue-400 dark:hover:bg-blue-950/30"
+                      disabled={busy()}
+                      onClick={async () => {
+                        if (busy()) return;
+                        setSubmittingPreset(true);
+                        try {
+                          await props.state.handleSnooze(props.alert, snoozePresetExpiry(preset));
+                          await refreshOpenTimeline();
+                          setOpen(false);
+                        } catch {
+                          // State owns rollback and user-visible failure reporting.
+                        } finally {
+                          setSubmittingPreset(false);
+                        }
+                      }}
+                    >
+                      <span class="flex w-full items-center justify-between gap-3">
+                        <span>{getAlertOverviewSnoozeOptionLabel(preset)}</span>
+                        <span class="shrink-0 text-xs font-normal tabular-nums text-muted">
+                          {targetTime()}
+                        </span>
+                      </span>
+                    </Button>
+                  );
+                }}
+              </For>
+            </div>
+            <div class="mt-4 flex justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                {getAlertOverviewCancelLabel()}
+              </Button>
+            </div>
           </div>
-          <div class="mt-4 flex justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              {getAlertOverviewCancelLabel()}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-    </>
+        </Dialog>
+      </>
+    </Show>
   );
 }

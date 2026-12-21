@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "b0673b60716c51dc9446b2ae744f4b451bb514ae",
+  "verified_at": "2026-12-15T19:43:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "09751ac72779090670b38542689269868fd25e676ba84b23de302cd46db38b0a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "3b077c9714cf3fa38d6084dab061e13d80a07c7b19d25f8875f0aad55af49573"
+  },
+  "routes": [
+    "/map",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compiled frontend with a signed-in OIDC viewer on an isolated mock backend",
+    "Light and dark themes, By host and By role, Compact and Detailed, attention and search filters",
+    "Live rate tints, warning pills, powered-off names, identifiers and overflow counts",
+    "Fresh and expired data during a simulated disconnect, followed by recovery"
+  ],
+  "interactions": [
+    "Compare rendered SVG label colours with sampled backgrounds in Chromium and Firefox, including labels left ungraded by the automated contrast audit",
+    "Focus a critical check, open Availability, return to the Map and find the linked container and its host",
+    "Move with Home, End and Arrow Up in Firefox and Chromium, inspect focus above the sticky footer and repeat Home and End at 125% zoom",
+    "Switch layouts, hide names and inspect the saved PNG",
+    "Tap the network list and a network on emulated touch, use Back twice and verify focus returns to the network control",
+    "Go offline in Chromium, advance the browser clock past the expiry deadline, reconnect and check the status dots"
+  ]
+}

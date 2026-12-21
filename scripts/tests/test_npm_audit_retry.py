@@ -51,7 +51,10 @@ class NpmAuditProcessCleanupTest(unittest.TestCase):
             npm.write_text(textwrap.dedent(f"""\
                 #!/bin/sh
                 (trap '' TERM; exec sleep 60) &
-                printf '%s\\n' "$!" > "$CHILD_PID_FILE"
+                # The caller cancels as soon as this file appears. Publish
+                # the complete PID atomically so TERM cannot interrupt its write.
+                printf '%s\\n' "$!" > "$CHILD_PID_FILE.tmp" &&
+                    mv "$CHILD_PID_FILE.tmp" "$CHILD_PID_FILE" || exit 1
                 printf '%s\\n' '{report}'
                 {actions[mode]}
                 """), encoding="utf-8")
@@ -77,11 +80,13 @@ class NpmAuditProcessCleanupTest(unittest.TestCase):
                     while not pidfile.exists() and time.monotonic() < deadline:
                         time.sleep(0.01)
                     self.assertTrue(pidfile.exists(), "audit never started")
+                    child = int(pidfile.read_text(encoding="utf-8").strip())
                     # Cancel the caller's actual group. The audit's separate
                     # group must be cleaned by its owner, not this signal.
                     os.killpg(wrapper.pid, signal.SIGTERM)
                 stdout, stderr = wrapper.communicate(timeout=8)
-                child = int(pidfile.read_text(encoding="utf-8").strip())
+                if child is None:
+                    child = int(pidfile.read_text(encoding="utf-8").strip())
                 deadline = time.monotonic() + 1
                 while self.live(child) and time.monotonic() < deadline:
                     time.sleep(0.01)

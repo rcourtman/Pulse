@@ -7,6 +7,7 @@ import (
 )
 
 func TestMigrateCanonicalOverrideKeysRehomesUnambiguousSupersededIdentity(t *testing.T) {
+	t.Parallel()
 	const (
 		oldID = "agent-535886018cb53055"
 		newID = "agent-b9ed6d0e20e94eaf"
@@ -40,6 +41,7 @@ func TestMigrateCanonicalOverrideKeysRehomesUnambiguousSupersededIdentity(t *tes
 }
 
 func TestMigrateCanonicalOverrideKeysRefusesAmbiguousOrLiveIdentity(t *testing.T) {
+	t.Parallel()
 	const oldID = "agent-shared"
 	for name, resources := range map[string][]unifiedresources.Resource{
 		"ambiguous successor": {
@@ -68,6 +70,7 @@ func TestMigrateCanonicalOverrideKeysRefusesAmbiguousOrLiveIdentity(t *testing.T
 }
 
 func TestMigrateCanonicalOverrideKeysCurrentIdentityWinsAndCleansRetiredOrphan(t *testing.T) {
+	t.Parallel()
 	const (
 		oldID = "agent-535886018cb53055"
 		newID = "agent-b9ed6d0e20e94eaf"
@@ -103,6 +106,7 @@ func TestMigrateCanonicalOverrideKeysCurrentIdentityWinsAndCleansRetiredOrphan(t
 }
 
 func TestMigrateCanonicalOverrideKeysRetainsUnknownOrphanUntilSuccessionIsProven(t *testing.T) {
+	t.Parallel()
 	const orphanID = "agent-not-currently-polled"
 	config := AlertConfig{
 		Overrides: map[string]ThresholdConfig{
@@ -123,6 +127,7 @@ func TestMigrateCanonicalOverrideKeysRetainsUnknownOrphanUntilSuccessionIsProven
 }
 
 func TestMigrateDockerContainerOverrideKeys(t *testing.T) {
+	t.Parallel()
 	fullID := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	appContainer := func(id, hostID, containerID, name string) unifiedresources.Resource {
 		return unifiedresources.Resource{
@@ -207,6 +212,7 @@ func TestMigrateDockerContainerOverrideKeys(t *testing.T) {
 }
 
 func TestMigrateDockerContainerOverrideKeysNoChanges(t *testing.T) {
+	t.Parallel()
 	resources := []unifiedresources.Resource{{
 		ID:   "app-container-1111111111111111",
 		Type: unifiedresources.ResourceTypeAppContainer,
@@ -235,6 +241,7 @@ func TestMigrateDockerContainerOverrideKeysNoChanges(t *testing.T) {
 }
 
 func TestLooksLikeDockerContainerID(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"aaaaaaaaaaaa": true,
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": true,

@@ -318,3 +318,379 @@ func BenchmarkBroadcastMetricsSnapshot(b *testing.B) {
 		}
 	}
 }
+
+func TestBroadcastProjectionCacheParityAndInvalidation(t *testing.T) {
+	graph := projectionFixtureGraph(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	clock := func() time.Time { return now }
+
+	rr := projectionFixtureRegistry(graph)
+	adapter := unifiedresources.NewMonitorAdapter(rr)
+	store := &broadcastProjectionCountingStore{MonitorAdapter: adapter}
+	m := &Monitor{resourceStore: store}
+	cold := &Monitor{resourceStore: &broadcastProjectionCountingStore{MonitorAdapter: adapter}}
+
+	expected := cold.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, cold.mockModeFence.begin(), clock)
+	first := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	second := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+
+	expectedJSON, err := json.Marshal(expected)
+	if err != nil {
+		t.Fatalf("marshal expected: %v", err)
+	}
+	firstJSON, err := json.Marshal(first)
+	if err != nil {
+		t.Fatalf("marshal first: %v", err)
+	}
+	secondJSON, err := json.Marshal(second)
+	if err != nil {
+		t.Fatalf("marshal second: %v", err)
+	}
+	if string(firstJSON) != string(expectedJSON) {
+		t.Fatalf("cold/first projection mismatch")
+	}
+	if string(secondJSON) != string(firstJSON) {
+		t.Fatalf("cache hit JSON differed from cache miss JSON")
+	}
+
+	// Dirty mutation with identical timestamps must invalidate on MutationSeq change.
+	changed := rr.List()[0]
+	changed.Tags = []string{"cache-invalidated-tag"}
+	rr.IngestResources([]unifiedresources.Resource{changed})
+	afterMutation := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	foundTag := false
+	for _, row := range afterMutation.Resources {
+		if row.ID == changed.ID {
+			if len(row.Tags) == 1 && row.Tags[0] == "cache-invalidated-tag" {
+				foundTag = true
+			}
+		}
+	}
+	if !foundTag {
+		t.Fatalf("expected updated tag after registry mutation on %s", changed.ID)
+	}
+
+	// Replacing registry on adapter must invalidate even with lower MutationSeq.
+	rr2 := projectionFixtureRegistry(graph)
+	store.MonitorAdapter = unifiedresources.NewMonitorAdapter(rr2)
+	afterReplace := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	for _, row := range afterReplace.Resources {
+		if row.ID == changed.ID && len(row.Tags) == 1 && row.Tags[0] == "cache-invalidated-tag" {
+			t.Fatalf("registry replacement kept stale tag from prior registry on %s", changed.ID)
+		}
+	}
+	cold2 := &Monitor{resourceStore: &broadcastProjectionCountingStore{MonitorAdapter: store.MonitorAdapter}}
+	expected2 := cold2.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, cold2.mockModeFence.begin(), clock)
+	expected2JSON, err := json.Marshal(expected2)
+	if err != nil {
+		t.Fatalf("marshal expected2: %v", err)
+	}
+	afterReplaceJSON, err := json.Marshal(afterReplace)
+	if err != nil {
+		t.Fatalf("marshal afterReplace: %v", err)
+	}
+	if string(afterReplaceJSON) != string(expected2JSON) {
+		t.Fatalf("registry replacement JSON differed from cold projection of new registry")
+	}
+}
+
+func TestBroadcastProjectionCacheMetadataHealthRefusalsRemovedAndIsolation(t *testing.T) {
+	previousMock := mock.IsMockEnabled()
+	mustSetMockEnabled(t, false)
+	t.Cleanup(func() {
+		mustSetMockEnabled(t, previousMock)
+	})
+
+	dir := t.TempDir()
+	hostStore := config.NewHostMetadataStore(dir, nil)
+	guestStore := config.NewGuestMetadataStore(dir, nil)
+	t.Cleanup(func() {
+		_ = guestStore.Close(time.Second)
+	})
+	dockerStore := config.NewDockerMetadataStore(dir, nil)
+
+	baseTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	staleTime := baseTime.Add(-4 * time.Minute)
+	resources := []unifiedresources.Resource{
+		{
+			ID:       "host-1",
+			Type:     unifiedresources.ResourceTypeAgent,
+			Name:     "host-1",
+			Status:   unifiedresources.StatusOnline,
+			LastSeen: staleTime,
+			Tags:     []string{"prod"},
+			Agent:    &unifiedresources.AgentData{AgentID: "host-1"},
+			SourceStatus: map[unifiedresources.DataSource]unifiedresources.SourceStatus{
+				unifiedresources.SourceAgent: {Status: "stale", LastSeen: staleTime},
+			},
+			Capabilities: []unifiedresources.ResourceCapability{{Name: "reboot"}},
+		},
+		{
+			ID:       "ctr-guest-meta",
+			Type:     unifiedresources.ResourceTypeAppContainer,
+			Name:     "web-guest",
+			Status:   unifiedresources.StatusOnline,
+			LastSeen: baseTime,
+			Docker:   &unifiedresources.DockerData{HostSourceID: "dhost-1", ContainerID: "cid-guest"},
+		},
+		{
+			ID:       "ctr-docker-meta",
+			Type:     unifiedresources.ResourceTypeAppContainer,
+			Name:     "web-docker",
+			Status:   unifiedresources.StatusOnline,
+			LastSeen: baseTime,
+			Docker:   &unifiedresources.DockerData{HostSourceID: "dhost-1", ContainerID: "cid-docker"},
+		},
+	}
+
+	rr := unifiedresources.NewRegistry(nil)
+	rr.IngestResources(resources)
+	adapter := unifiedresources.NewMonitorAdapter(rr)
+	m := &Monitor{
+		resourceStore:       &broadcastProjectionCountingStore{MonitorAdapter: adapter},
+		hostMetadataStore:   hostStore,
+		guestMetadataStore:  guestStore,
+		dockerMetadataStore: dockerStore,
+	}
+
+	findRow := func(state models.StateFrontend, id string) models.ResourceFrontend {
+		canonicalID := unifiedresources.CanonicalResourceID(id)
+		for _, r := range state.Resources {
+			if r.ID == id || r.ID == canonicalID {
+				return r
+			}
+		}
+		t.Fatalf("missing resource %q", id)
+		return models.ResourceFrontend{}
+	}
+
+	snapshot := models.StateSnapshot{LastUpdate: baseTime}
+	// 1. Metadata Set + Delete across all 3 stores.
+	_ = m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(59 * time.Second) })
+
+	if err := hostStore.Set("host-1", &config.HostMetadata{ID: "host-1", CustomURL: "https://host.example"}); err != nil {
+		t.Fatalf("hostStore.Set: %v", err)
+	}
+	guestKey := dockerAppContainerMetadataKey("dhost-1", "web-guest")
+	if err := guestStore.Set(guestKey, &config.GuestMetadata{ID: guestKey, CustomURL: "https://guest.example"}); err != nil {
+		t.Fatalf("guestStore.Set: %v", err)
+	}
+	dockerKey := dockerContainerRuntimeMetadataKey("dhost-1", "cid-docker")
+	if err := dockerStore.Set(dockerKey, &config.DockerMetadata{ID: dockerKey, CustomURL: "https://docker.example"}); err != nil {
+		t.Fatalf("dockerStore.Set: %v", err)
+	}
+
+	afterMetaSet := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(59 * time.Second) })
+	if got := findRow(afterMetaSet, "host-1").CustomURL; got != "https://host.example" {
+		t.Fatalf("host CustomURL = %q", got)
+	}
+	if got := findRow(afterMetaSet, "ctr-guest-meta").CustomURL; got != "https://guest.example" {
+		t.Fatalf("guest CustomURL = %q", got)
+	}
+	if got := findRow(afterMetaSet, "ctr-docker-meta").CustomURL; got != "https://docker.example" {
+		t.Fatalf("docker CustomURL = %q", got)
+	}
+
+	if err := hostStore.Delete("host-1"); err != nil {
+		t.Fatalf("hostStore.Delete: %v", err)
+	}
+	if err := guestStore.Delete(guestKey); err != nil {
+		t.Fatalf("guestStore.Delete: %v", err)
+	}
+	if err := dockerStore.Delete(dockerKey); err != nil {
+		t.Fatalf("dockerStore.Delete: %v", err)
+	}
+	afterMetaDel := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(59 * time.Second) })
+	if got := findRow(afterMetaDel, "host-1").CustomURL; got != "" {
+		t.Fatalf("expected cleared host CustomURL, got %q", got)
+	}
+	if got := findRow(afterMetaDel, "ctr-guest-meta").CustomURL; got != "" {
+		t.Fatalf("expected cleared guest CustomURL, got %q", got)
+	}
+	if got := findRow(afterMetaDel, "ctr-docker-meta").CustomURL; got != "" {
+		t.Fatalf("expected cleared docker CustomURL, got %q", got)
+	}
+
+	// 2. Minute rollover (59s -> 61s) and active alerts update Health on cache hit.
+	at59 := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(59 * time.Second) })
+	at61 := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	if string(findRow(at59, "host-1").Health) == string(findRow(at61, "host-1").Health) {
+		t.Fatalf("expected stale health detail rollover between 59s and 61s, got %s", string(at61.Resources[0].Health))
+	}
+
+	alertSnapshot := snapshot
+	alertSnapshot.ActiveAlerts = []models.Alert{{ID: "alert-1", ResourceID: "host-1", Level: "critical", Type: "cpu"}}
+	withAlert := m.buildBroadcastFrontendStateFromSnapshotWithClock(alertSnapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	if !json.Valid(findRow(withAlert, "host-1").Health) || string(findRow(withAlert, "host-1").Health) == string(findRow(at61, "host-1").Health) {
+		t.Fatalf("expected health verdict update on snapshot ActiveAlerts change")
+	}
+
+	// 3. Dynamic SetBroadcastActionAvailability works across cache hits.
+	m.SetBroadcastActionAvailability(func(orgID string, rows []unifiedresources.Resource) {
+		for i := range rows {
+			if rows[i].ID == "host-1" || rows[i].ID == unifiedresources.CanonicalResourceID("host-1") {
+				rows[i].ActionReadiness = []unifiedresources.ResourceActionReadiness{{Name: "reboot", ReasonCode: "agent_offline"}}
+			}
+		}
+	})
+	withRefusal := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	hostWithRefusal := findRow(withRefusal, "host-1")
+	if hostWithRefusal.ActionReadinessRef == "" || len(withRefusal.ActionReadinessCatalog[hostWithRefusal.ActionReadinessRef]) == 0 {
+		t.Fatalf("expected dynamic ActionReadinessRef on cache hit")
+	}
+
+	m.SetBroadcastActionAvailability(nil)
+	withoutRefusal := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	if hostWithoutRefusal := findRow(withoutRefusal, "host-1"); hostWithoutRefusal.ActionReadinessRef != "" {
+		t.Fatalf("expected cleared ActionReadinessRef, got %q", hostWithoutRefusal.ActionReadinessRef)
+	}
+
+	// 4. Snapshot Removed* changes invalidate cache and update ConnectedInfrastructure.
+	removedSnap := snapshot
+	removedSnap.RemovedHostAgents = []models.RemovedHostAgent{{ID: "rem-agent", Hostname: "rem-host", RemovedAt: baseTime}}
+	afterRemovedHost := m.buildBroadcastFrontendStateFromSnapshotWithClock(removedSnap, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	if len(afterRemovedHost.ConnectedInfrastructure) <= len(withoutRefusal.ConnectedInfrastructure) {
+		t.Fatalf("expected RemovedHostAgents to add ignored infrastructure entry")
+	}
+
+	// 5. Mutating returned slices/maps must not poison subsequent cache hits.
+	beforeMutate := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	beforeJSON, _ := json.Marshal(beforeMutate)
+	for i := range beforeMutate.Resources {
+		if len(beforeMutate.Resources[i].Tags) > 0 {
+			beforeMutate.Resources[i].Tags[0] = "MUTATED"
+		}
+		beforeMutate.Resources[i].CustomURL = "https://mutated.invalid"
+	}
+	for k := range beforeMutate.CapabilityCatalog {
+		beforeMutate.CapabilityCatalog[k] = json.RawMessage(`"mutated"`)
+	}
+	if len(beforeMutate.ConnectedInfrastructure) > 0 && len(beforeMutate.ConnectedInfrastructure[0].Surfaces) > 0 {
+		beforeMutate.ConnectedInfrastructure[0].Surfaces[0].Label = "MUTATED"
+	}
+	afterMutate := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(61 * time.Second) })
+	afterJSON, _ := json.Marshal(afterMutate)
+	if string(afterJSON) != string(beforeJSON) {
+		t.Fatalf("caller mutation poisoned subsequent cache hit")
+	}
+}
+
+func TestBroadcastProjectionCachePeekSkipsRegistryList(t *testing.T) {
+	graph := projectionFixtureGraph(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	clock := func() time.Time { return now }
+
+	rr := projectionFixtureRegistry(graph)
+	adapter := unifiedresources.NewMonitorAdapter(rr)
+	store := &broadcastProjectionCountingStore{MonitorAdapter: adapter}
+	m := &Monitor{resourceStore: store}
+
+	// Cold miss lists registry once.
+	_ = m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 1 {
+		t.Fatalf("cold reads = %d, want 1", store.reads)
+	}
+
+	// Repeated identical broadcast hits PeekReadGenerationAndStaleThresholds without listing.
+	store.reads = 0
+	_ = m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 0 {
+		t.Fatalf("cache hit reads = %d, want 0 (Peek should skip ListReadOnlyWithMetricsTargets)", store.reads)
+	}
+
+	// Dirty mutation must still miss and re-list once.
+	changed := rr.List()[0]
+	changed.Tags = []string{"peek-invalidated"}
+	rr.IngestResources([]unifiedresources.Resource{changed})
+	got := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 1 {
+		t.Fatalf("dirty miss reads = %d, want 1", store.reads)
+	}
+	found := false
+	for _, r := range got.Resources {
+		if r.ID == changed.ID && len(r.Tags) == 1 && r.Tags[0] == "peek-invalidated" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected updated tag after Peek invalidation on %s", changed.ID)
+	}
+}
+
+func TestBroadcastProjectionCacheClockBackupStalenessAndSliceSlabIsolation(t *testing.T) {
+	previousMock := mock.IsMockEnabled()
+	mustSetMockEnabled(t, false)
+	t.Cleanup(func() {
+		mustSetMockEnabled(t, previousMock)
+	})
+
+	baseTime := time.Now().UTC().Truncate(time.Second)
+	vm := models.VM{
+		ID:         "pve-backup:pve-1:101",
+		VMID:       101,
+		Name:       "vm-backup",
+		Node:       "pve-1",
+		Instance:   "pve-backup",
+		Type:       "qemu",
+		Status:     "running",
+		Tags:       []string{"tag-a"},
+		LastSeen:   baseTime,
+		LastBackup: baseTime.Add(-7*24*time.Hour + time.Minute),
+	}
+	vmSecond := models.VM{
+		ID:       "pve-backup:pve-1:102",
+		VMID:     102,
+		Name:     "vm-clean",
+		Node:     "pve-1",
+		Instance: "pve-backup",
+		Type:     "qemu",
+		Status:   "running",
+		Tags:     []string{"tag-b"},
+		LastSeen: baseTime,
+	}
+	snapshot := models.StateSnapshot{
+		VMs:        []models.VM{vm, vmSecond},
+		LastUpdate: baseTime,
+	}
+	rr := unifiedresources.NewRegistry(nil)
+	rr.IngestSnapshot(snapshot)
+	m := &Monitor{resourceStore: unifiedresources.NewMonitorAdapter(rr)}
+
+	first := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime })
+	var vmHealthBefore unifiedresources.ResourceHealth
+	for i := range first.Resources {
+		if len(first.Resources[i].Tags) > 0 {
+			first.Resources[i].Tags = append(first.Resources[i].Tags, "APPENDED")
+		}
+		if len(first.Resources[i].Sources) > 0 {
+			first.Resources[i].Sources = append(first.Resources[i].Sources, "APPENDED")
+		}
+		if first.Resources[i].Name == "vm-backup" {
+			_ = json.Unmarshal(first.Resources[i].Health, &vmHealthBefore)
+		}
+	}
+	if vmHealthBefore.Verdict != unifiedresources.HealthOK {
+		t.Fatalf("initial vm-backup health = %+v, want ok", vmHealthBefore)
+	}
+
+	// Crossing 7d triggers backup_stale on cache hit despite empty alerts, and
+	// appended Tags/Sources on first state must not leak into subsequent hits.
+	afterWeek := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(2 * time.Minute) })
+	var vmHealthAfter unifiedresources.ResourceHealth
+	for _, row := range afterWeek.Resources {
+		if len(row.Tags) != 1 || row.Tags[0] == "APPENDED" {
+			t.Fatalf("slice append leaked into row %s Tags=%v", row.ID, row.Tags)
+		}
+		for _, src := range row.Sources {
+			if src == "APPENDED" {
+				t.Fatalf("slice append leaked into row %s Sources=%v", row.ID, row.Sources)
+			}
+		}
+		if row.Name == "vm-backup" {
+			_ = json.Unmarshal(row.Health, &vmHealthAfter)
+		}
+	}
+	if vmHealthAfter.Verdict != unifiedresources.HealthAttention || len(vmHealthAfter.Reasons) == 0 || vmHealthAfter.Reasons[0].Code != "backup_stale" {
+		t.Fatalf("post-threshold vm-backup health = %+v, want attention/backup_stale", vmHealthAfter)
+	}
+}

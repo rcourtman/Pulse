@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "base_sha": "84c3762e5ee3307e34cee1341b70140ed7a2d811",
+  "verified_at": "2026-12-11T21:38:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "6bcb39375021351d184b22436cd7520fd43373681ab8bbb485e571d5d9414847",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "ba324f6cc9897b99b733f97f7f31fa9b97ee9a40c22de0f4ebdc668b2415b3c8",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "79e57dcd8a83bdafb38889ad47f52a54e8b536cec5526b68341a8eb48d446fce",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "d3c7ffa875d42fe5542500c4bed5cfeb6f982fd20024c8b7a75c3008a4acef2f",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "175697862276bfa7e92740413c9678c9801f6924052617dd0c02e59cd581c2ec",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "3e640d6099067131284f3420d219dd95a9eb91e8cac310d1e25f7c916b47ebd9",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "73abffdca443c47767204de4a28a65bb6aa1acf0c2844f0bbe09879fa326a5f7",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts": "5d05559218d45b5c48bc8bda512cd5e26d8828fd74b5e12698adb76ef2f3a069",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "32673cb2a45b62a045890ee6cf7c6136487103ee07b9af245d76a217ad32442c"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1440,
+      "height": 780
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 740,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Playwright in Chrome, light and dark. Empty admin and viewer inventories, delayed session, failed resource load, retry, fresh, partially stale and stale samples. Controlled HTTP and WebSocket responses.",
+    "By host and By role, Detailed and Compact. Default zoom on laptops, wrapped phone controls, docked and overlay inspectors, empty searches and hidden names.",
+    "Single host with 1G and 10G networks, an unaddressed spare and an assigned link down. Healthy and degraded hosts with and without an active alert. Loopback-only publication.",
+    "Mixed inventory with 23 resources and expanded inventory with 95 resources including similar guest names and a folded group.",
+    "Production bundle in WebKit with host drawer docking and dismissal, phone shortcuts, status filters, published ports, network attribution and image downloads. No resize errors on the final run."
+  ],
+  "interactions": [
+    "Measured rendered SVG labels at default zoom. Resized between desktop and narrow layouts, dismissed the setup banner, scrolled the map, hovered tiles, navigated with arrows, Tab, Enter and Escape, used / to search, zoomed in and reset.",
+    "Opened host, traffic, network and published service drawers. Checked a stationary pointer during docking and intentional movement afterward, overlay dismissal, search, port and route tabs, and filter results.",
+    "Verified speeds and down counts with the spare present and removed, then with one addressed link down. Compared host details and the attention filter with a matching alert.",
+    "Switched layouts, reloaded, toggled name hiding, checked compact guest numbers and searched for a folded guest. Tested first and second taps on a phone viewport and verified the guest destination.",
+    "Saved and visually checked filtered, anonymous, partially stale and stale PNGs, including sample time and visible count. Retried after a failed load and checked the refreshed view."
+  ]
+}

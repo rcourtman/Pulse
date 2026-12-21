@@ -17,14 +17,16 @@ Pulse was accepted into the SignPath Foundation open-source programme on
 
 The SignPath organization `Pulse [OSS]` and project `Pulse` are
 connected only to the public repository through SignPath's GitHub App and
-trusted build system. The production release certificate is still awaiting
-issuance (`CSR PENDING`), so the `release-signing` policy is not yet available
-for production releases.
+trusted build system. SignPath Foundation issued and installed the production
+HSM certificate (`Release certificate 2026`, GlobalSign GCC R45 CodeSigning CA
+2020, subject `CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US`)
+on 2026-12-08, and the `release-signing` policy is active for stable releases
+from `v6.11.0` onward.
 
-Until the production certificate is active and the exact-commit,
-non-publishing proof run has passed, release notes must say when a Windows
-artifact is not Authenticode-signed. Detached checksums and Pulse release
-signatures remain mandatory and are not a substitute for Authenticode. The
+Prerelease builds (`alpha`, `beta`, and `rc`) and historical stable releases
+prior to `v6.11.0` are not Windows Authenticode-signed, and release notes
+state that clearly. Detached checksums and Pulse release signatures remain
+mandatory on every release and are not a substitute for Authenticode. The
 `test-signing` policy may be used to validate the integration, but its test
 certificate is untrusted and its output must never be published as a
 production release. The manual
@@ -43,7 +45,7 @@ collection job absorbs the approval latency: it waits for the recorded request
 to complete, downloads the signed result by request id, and verifies every
 file before candidate assembly. If approval outlasts the collection job's
 polling window, that job fails with re-run guidance, and re-running it
-collects the same recorded request — no rebuild, no second submission, no
+collects the same recorded request without a rebuild, second submission, or
 second approval. A non-secret evidence artifact records the SignPath request
 URL, source SHA, signer identity, and signed-file SHA-256 values.
 

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "015b4df88e979b21c677a012c042c88d552900e1",
+  "verified_at": "2026-12-15T20:35:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useTableWindowing.ts",
+    "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadSelectionState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsDerivedState.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/hooks/useUnifiedResources.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useTableWindowing.ts": "6e3ac4d6ba5144d13ff8f47dd19cfdd13152f1e94776eaf60a03f3f86609480a",
+    "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts": "1e3c0b852d68ca42c828f04f79b102a9004a5e9b219857d0cb6a7f42b84e57d0",
+    "frontend-modern/src/components/Workloads/useWorkloadSelectionState.ts": "ba75380a5f7088f4d8f332af53d1e98bdace5f7facb0918e3e71d0a70aa78dc8",
+    "frontend-modern/src/components/Workloads/useWorkloadsDerivedState.ts": "0136c7e3cc54d0ae2918d14e5a29f623c8ec38e61a92703f5b5bc7c7fe0cc6bc",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "76cbeddec6fdb393a31a3990fabe699903d8d360089ce9d11ad935d61d1630cd",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "3edddcf65625f3808d997942b230253509969b99559ee49692a6734454ce4222"
+  },
+  "routes": [
+    "/map",
+    "/proxmox/overview?resource=system-container-50a7b972824b6333",
+    "/proxmox/overview?resource=system-container-8961bd77059241bb",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compiled frontend served by an isolated synthetic Pulse backend with a signed-in viewer and a separate 50-node performance run",
+    "Live resource updates, fresh, disconnected and recovered health, empty search, both layouts and densities, light and dark themes",
+    "Initial and repeat navigation into a selected guest, far down a grouped inventory, with viewport resize and restored Map position"
+  ],
+  "interactions": [
+    "Compared the same guest on the same 1,443-resource backend in baseline, change, change, baseline order. Six visits per build including two first visits. Median click to frame after the selected guest heading became visible fell from 3.34 to 1.64 seconds under variable disk load.",
+    "Hovered a linked guest on a 1,442-resource Map. Confirmed 14 of 7,115 marks highlighted without any per-mark opacity transitions. Opened a different guest far down the list, scrolled to the end and top and back to the drawer, resized to tablet width, closed with Escape and returned to the Map.",
+    "Checked keyboard Home, End and Arrow Up in Chromium and Firefox at normal zoom and Home and End at 125 percent. Changed layouts and detail, hid names, exported PNGs, opened Availability and a guest, and returned with Back.",
+    "Used WebKit touch emulation to open the network list and detail, returned twice with Back, verified focus and tapped through to the guest. Simulated a disconnection in Chromium and checked the stale readings and recovery.",
+    "Ran the Map integration journeys on desktop Chromium and mobile Chrome and Safari profiles."
+  ]
+}

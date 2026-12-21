@@ -135,6 +135,7 @@ func TestCheckForUpdatesSkipsOverlappingRuns(t *testing.T) {
 }
 
 func TestCleanupOrphanedBackupsSkipsOverlappingRuns(t *testing.T) {
+	t.Parallel()
 	listStarted := make(chan struct{}, 1)
 	release := make(chan struct{})
 	var listCalls int32

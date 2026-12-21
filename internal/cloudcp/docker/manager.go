@@ -22,6 +22,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/rs/zerolog/log"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 )
 
@@ -41,6 +42,7 @@ type ManagerConfig struct {
 	ControlPlaneBaseURL string
 	// ProviderHosted marks client runtimes as run by a provider MSP control plane.
 	ProviderHosted    bool
+	OnboardingUntil   time.Time
 	TrustedProxyCIDRs []string
 	// TenantDisplayName resolves a tenant's workspace display name at
 	// container-create time; the value is injected as PULSE_TENANT_NAME so
@@ -699,6 +701,9 @@ func tenantRuntimeContainerConfig(tenantID string, cfg ManagerConfig, labels map
 	env := tenantEnvForRuntime(tenantID, tenantDisplayNameFor(cfg, tenantID), cfg.BaseDomain, cfg.TrialActivationPublicKey, cfg.ControlPlaneBaseURL, trustedProxyCIDRs, tenantRuntimeUIDFor(cfg), tenantRuntimeGIDFor(cfg), cfg.TenantReportBrand)
 	if cfg.ProviderHosted {
 		env = append(env, pkglicensing.ProviderHostedRuntimeEnvVar+"=true")
+		if !cfg.OnboardingUntil.IsZero() {
+			env = append(env, onboarding.UntilEnv+"="+cfg.OnboardingUntil.UTC().Format(time.RFC3339Nano))
+		}
 	}
 	return &container.Config{
 		Image:  cfg.Image,

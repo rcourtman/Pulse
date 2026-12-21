@@ -1,7 +1,10 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
@@ -45,5 +48,44 @@ func TestRouterFixtureCleanupCancelsLifecycle(t *testing.T) {
 	case <-workerDone:
 	default:
 		t.Fatal("router lifecycle worker was not joined by fixture cleanup")
+	}
+}
+
+// NewRouter binds the process-wide session, CSRF and recovery token stores to
+// its data directory, and production handlers reach them through package
+// globals. Once a fixture stops, another test that is still running can sign in
+// or issue a CSRF token. Those stores save synchronously, so the write must not
+// land in the stopped fixture's directory while t.TempDir removes it. That race
+// failed parallel websocket subtests with "TempDir RemoveAll cleanup: directory
+// not empty" on 2-core runners.
+func TestRouterFixtureCleanupReleasesProcessAuthStores(t *testing.T) {
+	// The parent owns the directory so the check outlives the fixture.
+	dataPath := filepath.Join(t.TempDir(), "router-data")
+	t.Run("fixture", func(t *testing.T) {
+		router := newTestRouter(t, &config.Config{DataPath: dataPath}, nil, nil, nil, nil, "test")
+		cleanupTestRouter(t, router)
+	})
+	// Stand in for the fixture's TempDir removal.
+	if err := os.RemoveAll(dataPath); err != nil {
+		t.Fatal(err)
+	}
+
+	const session = "synthetic-released-fixture-session"
+	GetSessionStore().CreateSession(session, time.Hour, "fixture", "127.0.0.1", "operator")
+	t.Cleanup(func() { GetSessionStore().DeleteSession(session) })
+	if GetCSRFStore().GenerateCSRFToken(session) == "" {
+		t.Fatal("CSRF token was not issued")
+	}
+	if _, err := GetRecoveryTokenStore().GenerateRecoveryToken(time.Minute, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Lstat(dataPath); !os.IsNotExist(err) {
+		entries, _ := os.ReadDir(dataPath)
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Fatalf("process auth stores wrote %v into a stopped fixture's data directory (lstat: %v)", names, err)
 	}
 }

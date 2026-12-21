@@ -239,11 +239,13 @@ func (n *NotificationManager) firingInCooldown(alert *alerts.Alert, options aler
 }
 
 func (n *NotificationManager) filterFiringJobsByCooldown(jobs []notificationDeliveryJob) []notificationDeliveryJob {
+	var bindErrs []error
 	n.destinationMu.Lock()
-	defer n.destinationMu.Unlock()
 	result := make([]notificationDeliveryJob, 0, len(jobs))
 	for _, job := range jobs {
-		job = n.bindDeliveryEpochsLocked([]notificationDeliveryJob{job})[0]
+		bound, errs := n.bindDeliveryEpochsLockedWithErrors([]notificationDeliveryJob{job})
+		bindErrs = append(bindErrs, errs...)
+		job = bound[0]
 		n.mu.RLock()
 		cooldown := n.cooldown
 		n.mu.RUnlock()
@@ -257,6 +259,10 @@ func (n *NotificationManager) filterFiringJobsByCooldown(jobs []notificationDeli
 			job.Alerts = kept
 			result = append(result, job)
 		}
+	}
+	n.destinationMu.Unlock()
+	for _, err := range bindErrs {
+		log.Error().Err(err).Msg("Failed to bind notification destination generation")
 	}
 	return result
 }
@@ -340,10 +346,11 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 // Lifecycle knowledge is supplied by the alerts owner. Unknown, unhealthy,
 // missing or shutting-down authority never establishes occurrence completion.
 func (n *NotificationManager) SetOccurrenceLifecycleProvider(provider func(string, time.Time) alerts.NotificationOccurrenceLifecycle) {
-	n.mu.RLock()
+	n.mu.Lock()
+	n.occurrenceLifecycle = provider
 	queue := n.queue
 	admitted := queue != nil && n.lifecycle.join()
-	n.mu.RUnlock()
+	n.mu.Unlock()
 	if admitted {
 		defer n.lifecycle.release()
 		queue.mu.Lock()
@@ -439,16 +446,29 @@ func (q *NotificationQueue) cleanupDeliveryReceipts() {
 	if len(decisions) == 0 || q.stopping() {
 		return
 	}
+	var diagnostics []func()
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	pins, err := q.recoveryPinsLocked()
+	defer func() {
+		q.mu.Unlock()
+		for _, logDiagnostic := range diagnostics {
+			logDiagnostic()
+		}
+	}()
+	pins, pinDiagnostics, err := q.recoveryPinsLocked()
+	diagnostics = append(diagnostics, pinDiagnostics...)
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to inspect pending recovery authority; retaining receipts")
+		inspectErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().Err(inspectErr).Msg("Failed to inspect pending recovery authority; retaining receipts")
+		})
 		return
 	}
 	tx, err := q.db.Begin()
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to begin receipt cleanup")
+		beginErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().Err(beginErr).Msg("Failed to begin receipt cleanup")
+		})
 		return
 	}
 	defer tx.Rollback()
@@ -459,7 +479,10 @@ func (q *NotificationQueue) cleanupDeliveryReceipts() {
 		if r.observedResolution > 0 {
 			result, updateErr := tx.Exec(`UPDATE notification_delivery_receipts SET resolved_at=?,lifecycle_revision=lifecycle_revision+1 WHERE alert_id=? AND alert_start_nanos=? AND destination_key=? AND delivery_epoch=? AND delivered_at=? AND retired_at=? AND resolved_at=? AND lifecycle_revision=?`, r.observedResolution, r.id, r.start, r.dest, r.epoch, r.delivered, r.retired, r.resolved, r.revision)
 			if updateErr != nil {
-				log.Error().Err(updateErr).Msg("Failed to retain observed occurrence resolution")
+				errCopy := updateErr
+				diagnostics = append(diagnostics, func() {
+					log.Error().Err(errCopy).Msg("Failed to retain observed occurrence resolution")
+				})
 				return
 			}
 			affected, updateErr := result.RowsAffected()
@@ -468,7 +491,10 @@ func (q *NotificationQueue) cleanupDeliveryReceipts() {
 			}
 			resolvedAt := time.Unix(0, r.observedResolution)
 			if err := updateAcknowledgedFirings(tx, r.id, time.Unix(0, r.start), r.dest, r.epoch, &resolvedAt, false); err != nil {
-				log.Error().Err(err).Msg("Failed to retain accepted occurrence resolution")
+				errCopy := err
+				diagnostics = append(diagnostics, func() {
+					log.Error().Err(errCopy).Msg("Failed to retain accepted occurrence resolution")
+				})
 				return
 			}
 			r.resolved = r.observedResolution
@@ -482,12 +508,18 @@ func (q *NotificationQueue) cleanupDeliveryReceipts() {
 			continue
 		}
 		if _, err = tx.Exec(`DELETE FROM notification_delivery_receipts WHERE alert_id=? AND alert_start_nanos=? AND destination_key=? AND delivered_at=? AND retired_at=? AND resolved_at=? AND lifecycle_revision=? AND delivery_epoch=?`, r.id, r.start, r.dest, r.delivered, r.retired, r.resolved, r.revision, r.epoch); err != nil {
-			log.Error().Err(err).Msg("Failed to settle receipt retention")
+			errCopy := err
+			diagnostics = append(diagnostics, func() {
+				log.Error().Err(errCopy).Msg("Failed to settle receipt retention")
+			})
 			return
 		}
 	}
 	if err = tx.Commit(); err != nil {
-		log.Error().Err(err).Msg("Failed to commit receipt cleanup")
+		commitErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().Err(commitErr).Msg("Failed to commit receipt cleanup")
+		})
 	}
 }
 
@@ -505,22 +537,23 @@ type notificationRecoveryPins struct {
 // Build once per pass. Unreadable rows conservatively pin their identifiable
 // destination or provider type, rather than poisoning unrelated providers or
 // pretending corrupt pending recovery data contains no obligations.
-func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, error) {
+func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, []func(), error) {
 	pins := notificationRecoveryPins{make(map[notificationReceiptPin]bool), make(map[notificationReceiptPin]bool), make(map[string]bool)}
+	var diagnostics []func()
 	rows, err := q.db.Query(`SELECT type,alerts,config,receipt_epoch FROM notification_queue WHERE type LIKE '%_resolved' AND status IN ('pending','sending','dlq','failed')`)
 	if err != nil {
-		return pins, err
+		return pins, diagnostics, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		if q.stopping() {
-			return pins, fmt.Errorf("notification queue stopping")
+			return pins, diagnostics, fmt.Errorf("notification queue stopping")
 		}
 		var kind string
 		var payload, config []byte
 		var epoch *string
 		if err := rows.Scan(&kind, &payload, &config, &epoch); err != nil {
-			return pins, err
+			return pins, diagnostics, err
 		}
 		job := notificationDeliveryJob{Event: eventResolved}
 		job.Type, _ = normalizeQueueType(kind)
@@ -535,12 +568,16 @@ func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, erro
 			job.AppriseConfig = &AppriseConfig{}
 			err = json.Unmarshal(config, job.AppriseConfig)
 		default:
-			log.Warn().Msg("Unknown recovery provider retained for operator disposition")
+			diagnostics = append(diagnostics, func() {
+				log.Warn().Msg("Unknown recovery provider retained for operator disposition")
+			})
 			continue
 		}
 		if err != nil {
 			pins.types[job.Type] = true
-			log.Error().Msg("Unreadable recovery configuration pins provider receipts")
+			diagnostics = append(diagnostics, func() {
+				log.Error().Msg("Unreadable recovery configuration pins provider receipts")
+			})
 			continue
 		}
 		destination := notificationDeliveryDestinationKey(job)
@@ -566,7 +603,9 @@ func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, erro
 		var snapshots []*alerts.Alert
 		if err = json.Unmarshal(payload, &snapshots); err != nil {
 			pinDestination(*epoch)
-			log.Error().Msg("Unreadable recovery payload pins destination receipts")
+			diagnostics = append(diagnostics, func() {
+				log.Error().Msg("Unreadable recovery payload pins destination receipts")
+			})
 			continue
 		}
 		completeIdentity := len(snapshots) > 0
@@ -585,7 +624,7 @@ func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, erro
 			pinDestination(*epoch)
 		}
 	}
-	return pins, rows.Err()
+	return pins, diagnostics, rows.Err()
 }
 
 func (q *NotificationQueue) retireDeliveryDestination(destination string) error {
@@ -1119,15 +1158,28 @@ func (q *NotificationQueue) activateDeliveryDestination(key, fingerprint string)
 
 func (n *NotificationManager) bindDeliveryEpochs(jobs []notificationDeliveryJob) []notificationDeliveryJob {
 	n.destinationMu.Lock()
-	defer n.destinationMu.Unlock()
-	return n.bindDeliveryEpochsLocked(jobs)
+	bound, bindErrs := n.bindDeliveryEpochsLockedWithErrors(jobs)
+	n.destinationMu.Unlock()
+	for _, err := range bindErrs {
+		log.Error().Err(err).Msg("Failed to bind notification destination generation")
+	}
+	return bound
 }
 
 func (n *NotificationManager) bindDeliveryEpochsLocked(jobs []notificationDeliveryJob) []notificationDeliveryJob {
+	bound, bindErrs := n.bindDeliveryEpochsLockedWithErrors(jobs)
+	for _, err := range bindErrs {
+		log.Error().Err(err).Msg("Failed to bind notification destination generation")
+	}
+	return bound
+}
+
+func (n *NotificationManager) bindDeliveryEpochsLockedWithErrors(jobs []notificationDeliveryJob) ([]notificationDeliveryJob, []error) {
 	n.mu.RLock()
 	queue := n.queue
 	keys := n.currentDeliveryFingerprintsLocked()
 	n.mu.RUnlock()
+	var bindErrs []error
 	for i := range jobs {
 		if jobs[i].ReceiptEpochBound {
 			continue
@@ -1139,7 +1191,7 @@ func (n *NotificationManager) bindDeliveryEpochsLocked(jobs []notificationDelive
 			} else {
 				epoch, err := queue.activateDeliveryDestination(key, notificationDeliveryConfigurationFingerprint(jobs[i]))
 				if err != nil {
-					log.Error().Err(err).Msg("Failed to bind notification destination generation")
+					bindErrs = append(bindErrs, err)
 					// Keep the queued obligation unbound. The processor retries the
 					// registry write before contacting the provider; a fabricated
 					// generation would falsely settle it as a retired delivery.
@@ -1150,7 +1202,7 @@ func (n *NotificationManager) bindDeliveryEpochsLocked(jobs []notificationDelive
 		}
 		jobs[i].ReceiptEpochBound = true
 	}
-	return jobs
+	return jobs, bindErrs
 }
 
 func deliveryJobEpoch(job notificationDeliveryJob) *string {

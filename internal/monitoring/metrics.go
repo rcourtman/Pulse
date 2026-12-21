@@ -1,7 +1,9 @@
 package monitoring
 
 import (
+	"context"
 	stdErrors "errors"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,7 @@ type PollMetrics struct {
 	pollErrors                *prometheus.CounterVec
 	queueDepth                prometheus.Gauge
 	inflight                  *prometheus.GaugeVec
+	vmwarePollResults         *prometheus.CounterVec
 	nodePollDuration          *prometheus.HistogramVec
 	nodePollResults           *prometheus.CounterVec
 	nodePollErrors            *prometheus.CounterVec
@@ -24,6 +27,7 @@ type PollMetrics struct {
 	schedulerQueueDepthByType *prometheus.GaugeVec
 	schedulerQueues           *pollQueueCollector
 	schedulerQueueWait        *prometheus.HistogramVec
+	availabilityRosterReads   *prometheus.CounterVec
 	workProgress              *pollWorkProgress
 	schedulerDeadLetterDepth  *prometheus.GaugeVec
 	schedulerDeadLetters      *pollDeadLetterCollector
@@ -32,8 +36,8 @@ type PollMetrics struct {
 	mu sync.RWMutex
 	// Missing keys have no result. A stored zero time is a first failure
 	// without a success; it is exposed as -1 only in the age series.
-	lastSuccessByKey     map[metricKey]time.Time
-	nodeLastSuccessByKey map[nodeMetricKey]time.Time
+	lastSuccessByKey     pollSuccessTimes[metricKey]
+	nodeLastSuccessByKey pollSuccessTimes[nodeMetricKey]
 	lastQueueTypeKeys    map[string]struct{}
 	lastDLQKeys          map[string]struct{}
 	pending              int
@@ -109,6 +113,15 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type"},
 		),
+		vmwarePollResults: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: "pulse",
+				Subsystem: "monitor",
+				Name:      "vmware_poll_results_total",
+				Help:      "Completed vSphere polls by result: published, timeout, or error. Published inventory may have optional reads missing.",
+			},
+			[]string{"result"},
+		),
 		nodePollDuration: prometheus.NewHistogramVec(
 			prometheus.HistogramOpts{
 				Namespace: "pulse",
@@ -164,6 +177,15 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type"},
 		),
+		availabilityRosterReads: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: "pulse",
+				Subsystem: "scheduler",
+				Name:      "availability_roster_reads_total",
+				Help:      "Completed Availability planning roster reads by result: error, empty, or targets.",
+			},
+			[]string{"result"},
+		),
 		workProgress: newPollWorkProgress(),
 		schedulerDeadLetterDepth: prometheus.NewGaugeVec(
 			prometheus.GaugeOpts{
@@ -174,11 +196,15 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type", "instance"},
 		),
-		schedulerBreakers:    newPollBreakerCollector(),
-		lastSuccessByKey:     make(map[metricKey]time.Time),
-		nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		lastQueueTypeKeys:    make(map[string]struct{}),
-		lastDLQKeys:          make(map[string]struct{}),
+		schedulerBreakers: newPollBreakerCollector(),
+		lastQueueTypeKeys: make(map[string]struct{}),
+		lastDLQKeys:       make(map[string]struct{}),
+	}
+	for _, result := range []string{"published", "timeout", "error"} {
+		pm.vmwarePollResults.WithLabelValues(result)
+	}
+	for _, result := range []string{"error", "empty", "targets"} {
+		pm.availabilityRosterReads.WithLabelValues(result)
 	}
 	pm.schedulerQueues = newPollQueueCollector(pm)
 	pm.schedulerDeadLetters = newPollDeadLetterCollector(pm.schedulerDeadLetterDepth)
@@ -188,12 +214,14 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 		pm.pollResults,
 		pm.pollErrors,
 		pm.inflight,
+		pm.vmwarePollResults,
 		pm.nodePollDuration,
 		pm.nodePollResults,
 		pm.nodePollErrors,
 		newPollFreshnessCollector(pm),
 		pm.schedulerQueues,
 		pm.schedulerQueueWait,
+		pm.availabilityRosterReads,
 		pm.workProgress,
 		pm.schedulerDeadLetters,
 		pm.schedulerBreakers,
@@ -202,8 +230,23 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 	return pm
 }
 
-// pollFreshnessCollector exports timestamps and ages from the same snapshot,
-// even when no new result arrives. It takes no provider or monitor lock.
+// Record only the built-in planner's completed roster read, not catalog
+// lookups for cleanup or worker dispatch and not a check or admission result.
+func (pm *PollMetrics) recordAvailabilityRosterRead(targets int, err error) {
+	if pm == nil {
+		return
+	}
+	result := "targets"
+	if err != nil {
+		result = "error"
+	} else if targets == 0 {
+		result = "empty"
+	}
+	pm.availabilityRosterReads.WithLabelValues(result).Inc()
+}
+
+// pollFreshnessCollector exports each timestamp and age from the same
+// recorded value, even when bookkeeping for new results is blocked.
 type pollFreshnessCollector struct {
 	metrics                       *PollMetrics
 	connectionAge, connectionTime *prometheus.Desc
@@ -234,10 +277,8 @@ func (c *pollFreshnessCollector) Describe(ch chan<- *prometheus.Desc) {
 }
 
 func (c *pollFreshnessCollector) Collect(ch chan<- prometheus.Metric) {
-	c.metrics.mu.RLock()
-	connections := copyPollMetricSamples(c.metrics.lastSuccessByKey)
-	nodes := copyPollMetricSamples(c.metrics.nodeLastSuccessByKey)
-	c.metrics.mu.RUnlock()
+	connections := c.metrics.lastSuccessByKey.samples()
+	nodes := c.metrics.nodeLastSuccessByKey.samples()
 
 	now := time.Now()
 	for _, sample := range connections {
@@ -277,16 +318,41 @@ func pollAgeSeconds(now, last time.Time) float64 {
 	return max(now.Sub(last).Seconds(), 0)
 }
 
-// Recorders may arrive out of order after capturing their completion times.
-func rememberPollSuccess[K comparable](lastSuccess map[K]time.Time, key K, completedAt time.Time) {
-	if completedAt.After(lastSuccess[key]) {
-		lastSuccess[key] = completedAt
+// pollSuccessTimes keeps committed results readable without the result writer
+// lock. Keys are never removed, and each scrape uses one value per key for the
+// age and timestamp. Different keys need not represent one instant.
+type pollSuccessTimes[K comparable] struct {
+	entries sync.Map // K -> time.Time
+}
+
+func (s *pollSuccessTimes[K]) load(key K) (time.Time, bool) {
+	value, ok := s.entries.Load(key)
+	if !ok {
+		return time.Time{}, false
+	}
+	return value.(time.Time), true
+}
+
+func (s *pollSuccessTimes[K]) samples() []pollMetricSample[K, time.Time] {
+	var samples []pollMetricSample[K, time.Time]
+	s.entries.Range(func(key, value any) bool {
+		samples = append(samples, pollMetricSample[K, time.Time]{key: key.(K), value: value.(time.Time)})
+		return true
+	})
+	return samples
+}
+
+// Writes are serialized by PollMetrics.mu. Recorders may arrive out of order
+// after capturing their completion times.
+func (s *pollSuccessTimes[K]) rememberSuccess(key K, completedAt time.Time) {
+	if last, _ := s.load(key); completedAt.After(last) {
+		s.entries.Store(key, completedAt)
 	}
 }
 
-func rememberFirstPollFailure[K comparable](lastSuccess map[K]time.Time, key K) {
-	if _, ok := lastSuccess[key]; !ok {
-		lastSuccess[key] = time.Time{}
+func (s *pollSuccessTimes[K]) rememberFirstFailure(key K) {
+	if _, ok := s.load(key); !ok {
+		s.entries.Store(key, time.Time{})
 	}
 }
 
@@ -395,7 +461,7 @@ func (pm *PollMetrics) RecordNodeResult(result NodePollResult) {
 	pm.nodePollErrors.WithLabelValues(instType, inst, nodeLabel, errType).Inc()
 
 	pm.mu.Lock()
-	rememberFirstPollFailure(pm.nodeLastSuccessByKey, makeNodeMetricKey(instType, inst, nodeLabel))
+	pm.nodeLastSuccessByKey.rememberFirstFailure(makeNodeMetricKey(instType, inst, nodeLabel))
 	pm.mu.Unlock()
 }
 
@@ -511,18 +577,23 @@ func (pm *PollMetrics) RecordResult(result PollResult) {
 	pm.pollDuration.WithLabelValues(instType, inst).Observe(duration)
 
 	resultValue := "success"
-	if !result.Success {
+	switch {
+	case !result.Success:
 		resultValue = "error"
+	case result.Partial:
+		resultValue = "partial"
 	}
 	pm.pollResults.WithLabelValues(instType, inst, resultValue).Inc()
 
 	if result.Success {
+		// Connection freshness continues to track successful contact, even
+		// when some data was not collected.
 		pm.storeLastSuccess(instType, inst, result.EndTime)
 	} else {
 		errType := pm.classifyError(result.Error)
 		pm.pollErrors.WithLabelValues(instType, inst, errType).Inc()
 		pm.mu.Lock()
-		rememberFirstPollFailure(pm.lastSuccessByKey, makeMetricKey(instType, inst))
+		pm.lastSuccessByKey.rememberFirstFailure(makeMetricKey(instType, inst))
 		pm.mu.Unlock()
 	}
 
@@ -588,27 +659,23 @@ func (pm *PollMetrics) decrementPending() {
 
 func (pm *PollMetrics) storeLastSuccess(instanceType, instance string, ts time.Time) {
 	pm.mu.Lock()
-	rememberPollSuccess(pm.lastSuccessByKey, makeMetricKey(instanceType, instance), ts)
+	pm.lastSuccessByKey.rememberSuccess(makeMetricKey(instanceType, instance), ts)
 	pm.mu.Unlock()
 }
 
 func (pm *PollMetrics) lastSuccessFor(instanceType, instance string) (time.Time, bool) {
-	pm.mu.RLock()
-	ts, ok := pm.lastSuccessByKey[makeMetricKey(instanceType, instance)]
-	pm.mu.RUnlock()
+	ts, ok := pm.lastSuccessByKey.load(makeMetricKey(instanceType, instance))
 	return ts, ok && !ts.IsZero()
 }
 
 func (pm *PollMetrics) storeNodeLastSuccess(instanceType, instance, node string, ts time.Time) {
 	pm.mu.Lock()
-	rememberPollSuccess(pm.nodeLastSuccessByKey, makeNodeMetricKey(instanceType, instance, node), ts)
+	pm.nodeLastSuccessByKey.rememberSuccess(makeNodeMetricKey(instanceType, instance, node), ts)
 	pm.mu.Unlock()
 }
 
 func (pm *PollMetrics) lastNodeSuccessFor(instanceType, instance, node string) (time.Time, bool) {
-	pm.mu.RLock()
-	ts, ok := pm.nodeLastSuccessByKey[makeNodeMetricKey(instanceType, instance, node)]
-	pm.mu.RUnlock()
+	ts, ok := pm.nodeLastSuccessByKey.load(makeNodeMetricKey(instanceType, instance, node))
 	return ts, ok && !ts.IsZero()
 }
 
@@ -676,6 +743,22 @@ func normalizeNodeLabel(value string) string {
 func (pm *PollMetrics) classifyError(err error) string {
 	if err == nil {
 		return "none"
+	}
+
+	// A provider can wrap a stopped request as a connection or API error.
+	// Keep the known context outcome instead of treating it as an outage.
+	switch {
+	case stdErrors.Is(err, context.DeadlineExceeded):
+		return string(internalerrors.ErrorTypeTimeout)
+	case stdErrors.Is(err, context.Canceled):
+		return "canceled"
+	}
+
+	// Socket and DNS deadlines can expire while the poll's context is still
+	// live. Keep this transport evidence instead of the outer provider label.
+	var netErr net.Error
+	if stdErrors.As(err, &netErr) && netErr.Timeout() {
+		return string(internalerrors.ErrorTypeTimeout)
 	}
 
 	var monitorErr *internalerrors.MonitorError

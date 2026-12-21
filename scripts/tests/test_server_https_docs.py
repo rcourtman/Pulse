@@ -110,6 +110,123 @@ class ServerHttpsDocsTest(unittest.TestCase):
         basic = (ROOT / "internal/api/basic_auth_session.go").read_text(encoding="utf-8")
         self.assertIn("func issueBasicBrowserSession(", basic)
 
+    def test_reverse_proxy_help_matches_sso_outbound_network_boundaries(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "OIDC or SAML IdP fetches fail behind a same-host proxy",
+            "public and private LAN/VLAN addresses over `http://` or `https://`",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`",
+            "rootless Podman `pasta` host gateways such as `169.254.1.1`",
+            "`169.254.169.254`",
+            "`169.254.169.0/24`",
+            "`169.254.170.0/24`",
+            "`fd00:ec2::/64`",
+            "`fd20:ce::254`",
+            "`100.100.100.200`",
+            "`192.0.0.192`",
+            "`168.63.129.16`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "IPv6 transition addresses embedding blocked IPv4 destinations",
+            "Every redirect hop must stay on the same origin",
+            "15-second HTTP client timeout (matching the 15-second sign-in callback deadline)",
+            "both default and custom CA bundle clients",
+            "stalled `jwks_uri` fetch fails cleanly and the next sign-in retries automatically without restarting Pulse",
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:      []string{"http", "https"}',
+            "AllowPrivateIPs:     true",
+            "AllowLoopback:       allowLoopbackSSOFetch",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_service)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+            "EmbeddedIPv4Candidates(ip)",
+        ):
+            self.assertIn(marker, outbound_http)
+
+    def test_reverse_proxy_help_matches_security_warning_https_and_detail_levels(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`GET /api/security/status` sets `hasHTTPS` whenever the request has direct TLS or any `X-Forwarded-Proto: https` header, whatever the peer.",
+            'privileged sessions (`detailLevel: "privileged"`)',
+            "global security warning banner uses `hasHTTPS` together with the browser's `https:` URL",
+            "`Security score: X/5`",
+            "**HTTPS connection** row under **Show Details**",
+            "Neither a passing **Security Posture** indicator nor a cleared global security warning banner proves that `PULSE_TRUSTED_PROXY_CIDRS` is configured correctly",
+            'When authentication is disabled (`detailLevel: "public"`), `/api/security/status` omits `hasHTTPS`',
+            "**Authentication is disabled** banner falls back to the browser's `https:` URL",
+            'For authenticated non-admin sessions (`detailLevel: "authenticated"`), the global security warning banner stays hidden.',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        security_warning = (ROOT / "frontend-modern/src/components/SecurityWarning.tsx").read_text(encoding="utf-8")
+        for marker in (
+            "const hasFullPosture = data.detailLevel === undefined || data.detailLevel === 'privileged';",
+            "const effectiveHasHTTPS = hasFullPosture",
+            "? Boolean(data.hasHTTPS || runningOverHttps)",
+            ": runningOverHttps;",
+            "label: 'HTTPS connection'",
+            "Authentication is disabled",
+        ):
+            self.assertIn(marker, security_warning)
+
+        auth_security = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'HasHTTPS:                            req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https"),',
+            auth_security,
+        )
+
+    def test_reverse_proxy_help_names_all_three_websocket_routes(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`/ws`: real-time browser dashboard updates",
+            "`/api/agent/ws`: unified agent command channel",
+            "`/api/agent/proxmox-proxy/ws`: read-only outbound Proxmox VE and PBS monitoring proxy",
+            "`agent:report` scope",
+            "Forwarding WebSocket upgrades only on `/ws` breaks agent channels on `/api/agent/ws` and `/api/agent/proxmox-proxy/ws`.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        auth_security = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for route in (
+            'r.mux.HandleFunc("/ws", r.handleWebSocket)',
+            'r.mux.HandleFunc("/api/agent/ws", r.handleAgentWebSocket)',
+            'r.mux.HandleFunc("/api/agent/proxmox-proxy/ws", r.handleAgentProxmoxProxyWebSocket)',
+        ):
+            with self.subTest(route=route):
+                self.assertIn(route, auth_security)
+
+        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        self.assertIn('"/api/agent/ws",', router)
+        self.assertIn('"/api/agent/proxmox-proxy/ws",', router)
+
 
 if __name__ == "__main__":
     unittest.main()

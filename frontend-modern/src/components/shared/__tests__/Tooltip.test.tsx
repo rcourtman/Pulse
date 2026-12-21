@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import {
   Tooltip,
   createTooltipSystem,
-  showPressedTooltip,
   showTooltip,
   hideTooltip,
 } from '@/components/shared/Tooltip';
+import { showPressedTooltip } from '@/components/shared/useTooltipState';
 
 describe('Tooltip', () => {
   afterEach(() => {
@@ -110,6 +110,19 @@ describe('Tooltip', () => {
       hideTooltip();
     });
 
+    it('retires only the pressed explanation owned by a refreshed control', () => {
+      useTouchScreen();
+      const TooltipRoot = createTooltipSystem();
+      render(() => <TooltipRoot />);
+
+      const first = showPressedTooltip('Waiting for VPN', document.body);
+      const second = showPressedTooltip('Commands disabled', document.body);
+      first();
+      expect(screen.getByText('Commands disabled')).toBeInTheDocument();
+      second();
+      expect(screen.queryByText('Commands disabled')).toBeNull();
+    });
+
     it('shows on a touch screen and outlasts the synthesized hover events', () => {
       useTouchScreen();
       const TooltipRoot = createTooltipSystem();
@@ -139,6 +152,19 @@ describe('Tooltip', () => {
 
       showPressedTooltip('why', document.body);
       fireEvent.scroll(container.querySelector('[data-testid="scroller"]') as Element);
+      expect(screen.queryByText('why')).toBeNull();
+    });
+
+    it('can stay open across scroll anchoring until its target moves', () => {
+      useTouchScreen();
+      const TooltipRoot = createTooltipSystem();
+      render(() => <TooltipRoot />);
+      let inPlace = true;
+      showPressedTooltip('why', document.body, () => inPlace);
+      fireEvent.scroll(window);
+      expect(screen.getByText('why')).toBeInTheDocument();
+      inPlace = false;
+      fireEvent.scroll(window);
       expect(screen.queryByText('why')).toBeNull();
     });
 

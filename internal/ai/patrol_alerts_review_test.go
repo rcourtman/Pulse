@@ -13,6 +13,7 @@ import (
 )
 
 func TestAlertStillFiring_MetricAtOrAboveThresholdSkipsModelReview(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{{ID: "storage-1", Usage: 95}},
@@ -30,6 +31,7 @@ func TestAlertStillFiring_MetricAtOrAboveThresholdSkipsModelReview(t *testing.T)
 }
 
 func TestAlertStillFiring_UncertainCasesGoToModel(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{{ID: "storage-1", Usage: 80}},
@@ -56,6 +58,7 @@ func TestAlertStillFiring_UncertainCasesGoToModel(t *testing.T) {
 }
 
 func TestAlertStillFiring_OfflineResourceStillDownSkipsModelReview(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-1", Name: "vm-1", Status: "stopped"}},
@@ -81,6 +84,7 @@ func TestAlertStillFiring_OfflineResourceStillDownSkipsModelReview(t *testing.T)
 }
 
 func TestAlertStillFiring_ReadState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -104,6 +108,7 @@ func TestAlertStillFiring_ReadState(t *testing.T) {
 // decide an issue has cleared, even when the metric has dropped below its
 // threshold.
 func TestReviewAndResolveAlerts_NoModelResolvesNothing(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &stubAlertResolver{}
 	ps.alertResolver = resolver
@@ -140,6 +145,7 @@ func TestReviewAndResolveAlerts_NoModelResolvesNothing(t *testing.T) {
 }
 
 func TestReviewAndResolveAlerts_StillFiringMakesNoModelCalls(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &stubAlertResolver{}
 	ps.alertResolver = resolver
@@ -176,6 +182,7 @@ func TestReviewAndResolveAlerts_StillFiringMakesNoModelCalls(t *testing.T) {
 }
 
 func TestReviewAndResolveAlerts_BatchedModelReviewResolves(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &stubAlertResolver{}
 	ps.alertResolver = resolver
@@ -255,6 +262,7 @@ func dockerContainerAlert(alertType, hostID string, container models.DockerConta
 }
 
 func TestAlertStillFiring_DockerContainerConditions(t *testing.T) {
+	t.Parallel()
 	oom, noOOM := true, false
 	cases := []struct {
 		name      string
@@ -305,6 +313,7 @@ func TestAlertStillFiring_DockerContainerConditions(t *testing.T) {
 // Two hosts run a container named "web". Each alert is judged against its
 // own container, never the same-named one on the other host.
 func TestAlertStillFiring_DockerContainerUsesAlertIdentity(t *testing.T) {
+	t.Parallel()
 	sick := models.DockerContainer{ID: "aaa111", Name: "web", State: "running", Health: "unhealthy"}
 	fine := models.DockerContainer{ID: "bbb222", Name: "web", State: "running", Health: "healthy"}
 	states := dockerAlertReviewStates(
@@ -334,6 +343,7 @@ func TestAlertStillFiring_DockerContainerUsesAlertIdentity(t *testing.T) {
 // the agent's next report. An unhealthy container keeps its alert without a
 // model call, whatever the model would have answered.
 func TestReviewAndResolveAlerts_UnhealthyContainerKeepsHealthAlert(t *testing.T) {
+	t.Parallel()
 	container := models.DockerContainer{ID: "5eed", Name: "pulse-live-web", State: "running", Health: "unhealthy", CPUPercent: 0.1, MemoryPercent: 1.2}
 	for form, snap := range dockerAlertReviewStates(models.DockerHost{ID: "docker-host-a", Hostname: "dockhost-a", Containers: []models.DockerContainer{container}}) {
 		t.Run(form, func(t *testing.T) {
@@ -356,6 +366,7 @@ func TestReviewAndResolveAlerts_UnhealthyContainerKeepsHealthAlert(t *testing.T)
 // Once Docker reports the container healthy, the alert goes to the model
 // with that health in its context, and a RESOLVE verdict clears it.
 func TestReviewAndResolveAlerts_RecoveredContainerHealthAlertResolves(t *testing.T) {
+	t.Parallel()
 	container := models.DockerContainer{ID: "5eed", Name: "pulse-live-web", State: "running", Health: "healthy"}
 	for form, snap := range dockerAlertReviewStates(models.DockerHost{ID: "docker-host-a", Hostname: "dockhost-a", Containers: []models.DockerContainer{container}}) {
 		t.Run(form, func(t *testing.T) {
@@ -388,6 +399,7 @@ func TestReviewAndResolveAlerts_RecoveredContainerHealthAlertResolves(t *testing
 // the resource may have been removed, which invites a RESOLVE while the pool
 // still reports its errors. A storage that is really gone keeps that wording.
 func TestGetResourceCurrentState_PresentChildSubjectIsNotRemoved(t *testing.T) {
+	t.Parallel()
 	storage := models.Storage{
 		ID: "pve1-node1-local-zfs", Name: "local-zfs", Node: "node1", Instance: "pve1", Type: "zfspool",
 		Status: "available", Total: 100, Used: 40, Free: 60, Usage: 40,
@@ -418,6 +430,7 @@ func TestGetResourceCurrentState_PresentChildSubjectIsNotRemoved(t *testing.T) {
 }
 
 func TestPatrolReviewNeverResolvesNativeSensorAlerts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	ps := NewPatrolService(nil, nil)
 	resolver := &stubAlertResolver{alerts: []AlertInfo{{

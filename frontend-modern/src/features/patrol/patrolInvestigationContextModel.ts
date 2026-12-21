@@ -1,7 +1,7 @@
 import type { InvestigationRecord, InvestigationRecordFix } from '@/api/ai';
 import { getInvestigationOutcomeLabel } from '@/utils/aiFindingPresentation';
 
-export interface PatrolInvestigationRecordPresentation {
+interface PatrolInvestigationRecordPresentation {
   hasRecord: boolean;
   statusLabel: string;
   outcomeLabel?: string;
@@ -70,7 +70,7 @@ export function buildPatrolInvestigationRecordPresentation(
   };
 }
 
-export interface PatrolInvestigationVerdict {
+interface PatrolInvestigationVerdict {
   /** The investigation's own one-line decision, without its outcome marker. */
   text: string;
 }

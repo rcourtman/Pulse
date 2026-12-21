@@ -337,7 +337,7 @@ describe('event-filter class helpers — variant + selected branch coverage', ()
 
   it('getAlertIncidentEventFilterLabelClass returns the compact label class for variant "compact"', () => {
     expect(getAlertIncidentEventFilterLabelClass('compact')).toBe(
-      'uppercase tracking-wide text-[9px] text-muted',
+      'uppercase tracking-wide text-[11px] font-medium text-muted',
     );
   });
 

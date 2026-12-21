@@ -28,9 +28,9 @@ import {
 } from '../../infrastructureImportPlanModel';
 import { NodeCandidateImportPlan } from './NodeCandidateImportPlan';
 
-export type NodeSlotType = 'pve' | 'pbs' | 'pmg';
+type NodeSlotType = 'pve' | 'pbs' | 'pmg';
 
-export interface NodeCredentialSlotProps {
+interface NodeCredentialSlotProps {
   nodeType: NodeSlotType;
   settings: InfrastructurePlatformSettingsProps;
   editingNode?: NodeConfigWithStatus | null;

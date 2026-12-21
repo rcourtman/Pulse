@@ -1,31 +1,31 @@
 export type EvidenceCompleteness = 'complete' | 'partial' | 'unavailable';
-export type EvidenceConfidence = 'confirmed' | 'inferred' | 'unknown';
+type EvidenceConfidence = 'confirmed' | 'inferred' | 'unknown';
 export type EvidencePermissions = 'sufficient' | 'partial' | 'denied' | 'unknown';
 export type EvidenceFreshness = 'fresh' | 'stale' | 'unknown';
 
-export interface EvidenceSource {
+interface EvidenceSource {
   provider: string;
   collector: string;
   instance?: string;
 }
 
-export interface EvidenceSubject {
+interface EvidenceSubject {
   resourceId?: string;
   providerRef?: string;
   providerScope?: string;
 }
 
-export interface EvidenceReason {
+interface EvidenceReason {
   code: string;
   message?: string;
 }
 
-export interface EvidencePayloadRef {
+interface EvidencePayloadRef {
   kind: string;
   id: string;
 }
 
-export interface IdentityCorrelation {
+interface IdentityCorrelation {
   rule: string;
   matchedFields: Record<string, string>;
   candidateCount: number;
@@ -58,13 +58,13 @@ export type OperationalState =
 
 export type OperationalSeverity = 'info' | 'warning' | 'critical' | 'unknown';
 
-export interface OperationalAcknowledgement {
+interface OperationalAcknowledgement {
   at: string;
   by: string;
   note?: string;
 }
 
-export interface OperationalSuppression {
+interface OperationalSuppression {
   at: string;
   by: string;
   reason: string;
@@ -90,7 +90,7 @@ export interface OperationalRecord {
   recommendedNextStep?: string;
 }
 
-export type TransitionCause =
+type TransitionCause =
   | 'detector_decision'
   | 'acknowledgement'
   | 'unacknowledgement'
@@ -111,19 +111,4 @@ export interface LifecycleTransition {
   causeKey: string;
   evidenceIds: string[];
   reason?: string;
-}
-
-export type NotificationDeliveryState =
-  'queued' | 'delivering' | 'delivered' | 'retrying' | 'cancelled' | 'failed' | 'dead_letter';
-
-export interface NotificationLink {
-  notificationId: string;
-  operationalRecordId: string;
-  transitionId: string;
-  lifecycleState: OperationalState;
-  causeKey: string;
-  destinationId: string;
-  deliveryState: NotificationDeliveryState;
-  attemptedAt?: string;
-  completedAt?: string;
 }

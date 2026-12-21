@@ -50,10 +50,11 @@ describe('ProLicensePlanSection retired trial acquisition', () => {
           cards: [
             {
               title: 'Pulse Pro',
-              tagline: 'For small teams and larger estates',
+              tagline: 'For larger setups and small teams',
               price: '$79/year',
               priceNote: 'or $8.99/month',
               groups: [],
+              runtimeNote: 'Pro features run on the Pulse Pro build.',
             },
           ],
           action: {
@@ -71,6 +72,9 @@ describe('ProLicensePlanSection retired trial acquisition', () => {
     });
     expect(plansLink.getAttribute('href')).toContain('feature=self_hosted_plan');
     expect(plansLink.getAttribute('href')).not.toContain('trial=1');
+    expect(screen.getByTestId('plan-card-runtime-note').textContent).toBe(
+      'Pro features run on the Pulse Pro build.',
+    );
     expect(screen.queryByText(/free pro trial/i)).toBeNull();
     expect(screen.queryByText(/card required/i)).toBeNull();
   });

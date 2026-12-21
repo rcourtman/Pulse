@@ -22,6 +22,7 @@ func (s *stubClusterStatusPVEClient) GetClusterStatus(ctx context.Context) ([]pr
 }
 
 func TestGetGuestMetricsSplicesLiveMigratedSiblingNodeHistory(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -68,6 +69,7 @@ func TestGetGuestMetricsSplicesLiveMigratedSiblingNodeHistory(t *testing.T) {
 }
 
 func TestGetGuestMetricsWithholdsSiblingHistoryAfterVMIDReuse(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	registry := unifiedresources.NewRegistry(nil)
 	nodes := []models.Node{
@@ -108,6 +110,7 @@ func TestGetGuestMetricsWithholdsSiblingHistoryAfterVMIDReuse(t *testing.T) {
 }
 
 func TestReconcilePVENodeInventoryStampsClusterIDAndGuardsChange(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	cfg := &config.PVEInstance{
 		Name:        "lab",
