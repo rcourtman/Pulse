@@ -11824,7 +11824,9 @@ tab; no local link styling or copy is drafted in the panel.
 `showPressedTooltip` in `frontend-modern/src/components/shared/useTooltipState.ts`,
 which shows on every device. On a touch screen it ignores hover calls, including
 the mouse-leave the browser synthesizes once the tooltip mounts, and ends on the
-next press or scroll. A caller can keep the card on scroll while the target
+next press or scroll. A control can also call the returned cleanup function
+when its reason changes or the control disappears. An older cleanup cannot
+hide another control's explanation. A caller can keep the card on scroll while the target
 remains in place. The Map checks the same tile and viewport bounds for both
 the card and its second tap. Browser scroll anchoring during a live update
 can change the scroll offset without moving that tile.
@@ -11844,6 +11846,11 @@ for unsupported owners, builds and inventories.
 the proposed digest only on an upgrade. A reconnect keeps the original
 image. Keep the same evidence in the approval packet and the selection
 dialog. Exercise both builds in `tests/integration/tests/docker-network-update.spec.ts`.
+
+With the same switch, show a refused start in the existing State cell
+and drawer. Explain the wait, and offer Retry start through the existing
+lifecycle control when the agent reports recovery. Keep capability,
+readiness, read-only and approval checks. A refresh never queues a retry.
 
 A direct update refused with `docker_network_shared` shows a passive Manual
 indicator. The table explains it on hover, focus or press, and the drawer

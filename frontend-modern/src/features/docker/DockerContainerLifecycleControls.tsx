@@ -37,9 +37,10 @@ import type { ActionDetailResponse } from '@/types/actionAudit';
 import type { Resource } from '@/types/resource';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
-  DOCKER_CONTAINER_LIFECYCLE_ACTIONS,
+  dockerContainerLifecycleActions,
   dockerContainerLifecycleName,
   dockerContainerRuntimeLabel,
+  dockerVPNStart,
   getDockerContainerLifecycleDisabledReason,
   getDockerContainerLifecycleDisplayReason,
   getDockerContainerLifecycleDisplayReasons,
@@ -131,6 +132,10 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
   };
 
   const isReadOnly = () => presentationPolicyIsReadOnly();
+  const vpn = createMemo(() => dockerVPNStart(props.resource));
+  const actions = () => dockerContainerLifecycleActions(props.resource);
+  const actionLabel = (action: DockerContainerLifecycleAction, label: string) =>
+    action === 'start' && vpn() ? 'Retry start' : label;
 
   createEffect(() => {
     if (isReadOnly() && menuOpen()) {
@@ -161,14 +166,17 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
     action: DockerContainerLifecycleAction,
     options?: { bypassReadinessCheck?: boolean },
   ) => {
-    if (isReadOnly()) return;
+    if (isReadOnly() || (action === 'start' && vpn()?.ready === false)) return;
     const disabledReason = options?.bypassReadinessCheck
       ? undefined
       : getDockerContainerLifecycleDisabledReason(props.resource, action);
     if (disabledReason || planningAction()) return;
     const containerName = dockerContainerLifecycleName(props.resource);
     const runtimeLabel = dockerContainerRuntimeLabel(props.resource);
-    const reason = `${action} ${runtimeLabel} container ${containerName} from the ${surfaceLabel(props.surface)}.`;
+    const reason =
+      action === 'start' && vpn()?.ready
+        ? `Retry starting ${containerName} after Gluetun recovered. Only this container will start. Pulse checks the VPN again before starting it.`
+        : `${action} ${runtimeLabel} container ${containerName} from the ${surfaceLabel(props.surface)}.`;
     setPlanningAction(action);
     setLastError('');
     try {
@@ -253,6 +261,8 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
     }
     if (planningAction() === action) return `Preparing review for ${action} ${containerName}`;
     if (lastError()) return `${label} ${containerName}. Last error: ${lastError()}`;
+    if (action === 'start' && vpn()?.ready)
+      return `Retry start for ${containerName}. ${vpn()?.reason}`;
     return `Review ${action} for ${containerName}`;
   };
 
@@ -290,7 +300,7 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
         <Show
           when={props.collapsed}
           fallback={
-            <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
+            <For each={actions()}>
               {(spec) => {
                 const unavailable = () =>
                   Boolean(getDockerContainerLifecycleDisabledReason(props.resource, spec.action));
@@ -300,10 +310,18 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                   canManageHostCommands();
                 const busy = () => planningAction() !== null && planningAction() !== spec.action;
                 const Icon = iconForAction(spec.action);
+                const title = createMemo(() =>
+                  titleForAction(spec.action, actionLabel(spec.action, spec.label)),
+                );
+                let dismissReason: (() => void) | undefined;
+                createEffect(() => {
+                  title();
+                  onCleanup(() => dismissReason?.());
+                });
                 return (
                   <button
                     type="button"
-                    class={`${buttonBaseClass} ${
+                    class={`${buttonBaseClass} ${vpn() ? 'w-auto! gap-1 px-2 text-xs font-medium whitespace-nowrap' : ''} ${
                       planningAction() === spec.action
                         ? runningButtonClass
                         : canEnable() && !busy()
@@ -316,8 +334,8 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                     // Not `disabled`, which would swallow the tap that asks why or opens setup.
                     aria-disabled={unavailable() && !canEnable() ? 'true' : undefined}
                     aria-haspopup={canEnable() ? 'dialog' : undefined}
-                    title={titleForAction(spec.action, spec.label)}
-                    aria-label={titleForAction(spec.action, spec.label)}
+                    title={title()}
+                    aria-label={title()}
                     data-docker-container-action={spec.action}
                     data-enable-remote-commands-trigger={canEnable() ? spec.action : undefined}
                     onMouseDown={(event) => event.stopPropagation()}
@@ -331,10 +349,7 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                         return;
                       }
                       if (unavailable()) {
-                        showPressedTooltip(
-                          titleForAction(spec.action, spec.label),
-                          event.currentTarget,
-                        );
+                        dismissReason = showPressedTooltip(title(), event.currentTarget);
                         return;
                       }
                       void prepareLifecycleReview(spec.action);
@@ -348,6 +363,7 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                         <Icon class="h-3.5 w-3.5" aria-hidden="true" />
                       </Match>
                     </Switch>
+                    <Show when={vpn()}>{actionLabel(spec.action, spec.label)}</Show>
                   </button>
                 );
               }}
@@ -400,7 +416,10 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                   menuButton.handleMenuKeyDown(event);
                 }}
               >
-                <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
+                <Show when={vpn()?.ready}>
+                  <p class="px-2 py-1 text-xs text-muted">{vpn()?.reason}</p>
+                </Show>
+                <For each={actions()}>
                   {(spec) => {
                     const disabled = () =>
                       Boolean(
@@ -415,8 +434,11 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                         tabindex="-1"
                         class="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 disabled:cursor-not-allowed disabled:opacity-50"
                         disabled={disabled()}
-                        title={titleForAction(spec.action, spec.label)}
-                        aria-label={titleForAction(spec.action, spec.label)}
+                        title={titleForAction(spec.action, actionLabel(spec.action, spec.label))}
+                        aria-label={titleForAction(
+                          spec.action,
+                          actionLabel(spec.action, spec.label),
+                        )}
                         data-docker-container-action={spec.action}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -430,7 +452,7 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
                         >
                           <Loader2Icon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         </Show>
-                        <span>{spec.label}</span>
+                        <span>{actionLabel(spec.action, spec.label)}</span>
                       </button>
                     );
                   }}

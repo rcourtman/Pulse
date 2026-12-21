@@ -68,6 +68,32 @@ func TestDockerNetworkModeFromReportKeepsTheLongestRealValue(t *testing.T) {
 	}
 }
 
+func TestVPNStartFromReport(t *testing.T) {
+	for _, version := range []string{"dev", "v6.11.0-beta.1"} {
+		m := newTestMonitor(t)
+		report := supersedeTestReport("blocked", version, time.Now().UTC())
+		mode := "container:" + strings.Repeat("a", 64)
+		report.Containers = []agentsdocker.Container{
+			{ID: "one", Name: "one", State: "exited", NetworkMode: mode, VPNStart: agentsdocker.VPNReady},
+			{ID: "two", Name: "two", State: "running", NetworkMode: mode, VPNStart: agentsdocker.VPNReady},
+			{ID: "three", Name: "three", State: "exited", NetworkMode: mode, VPNStart: "raw daemon error"},
+		}
+		host, err := m.ApplyDockerReport(report, &config.APITokenRecord{ID: "blocked", CreatedAt: time.Now().Add(-time.Hour)})
+		if err != nil || len(host.Containers) != 3 {
+			t.Fatalf("inventory: %v", err)
+		}
+		for _, r := range host.Containers {
+			var want agentsdocker.VPNStart
+			if r.ID == "one" && version == "dev" && featurerelease.DockerNetworkUpdate() {
+				want = agentsdocker.VPNReady
+			}
+			if r.VPNStart != want {
+				t.Fatalf("%s: unexpected start evidence %q", r.ID, r.VPNStart)
+			}
+		}
+	}
+}
+
 func TestDockerNetworkUpdateReport(t *testing.T) {
 	for _, version := range []string{"dev", "v6.11.0-beta.1"} {
 		t.Run(version, func(t *testing.T) {

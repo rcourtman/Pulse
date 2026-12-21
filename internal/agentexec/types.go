@@ -262,6 +262,8 @@ type DockerContainerLifecyclePayload struct {
 }
 
 type DockerContainerLifecycleSnapshot struct {
+	// Local preflight only. Never add new fields to the v1 receipt.
+	StartBlocked bool      `json:"-"`
 	ContainerID  string    `json:"container_id"`
 	State        string    `json:"state"`
 	Running      bool      `json:"running"`

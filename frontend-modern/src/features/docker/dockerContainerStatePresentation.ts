@@ -1,5 +1,6 @@
 import type { DockerHealthProbe, Resource } from '@/types/resource';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { dockerVPNStart } from './dockerContainerLifecycleActions';
 
 import {
   DOCKER_CONTAINER_NOT_RESPONDING_LABEL,
@@ -113,6 +114,12 @@ const withoutRestartCount = (resource: Resource): Resource => ({
   docker: { ...resource.docker, restartCount: undefined },
 });
 
+const vpnStartPresentation = (resource: Resource): DockerContainerStatePresentation | undefined => {
+  const vpn = dockerVPNStart(resource);
+  if (!vpn) return undefined;
+  return { label: vpn.label, title: vpn.reason, tone: 'warning' };
+};
+
 // flagRestarts: the row shows no Restarts column (narrow layouts), so a
 // running container past the restart threshold says so in its State cell, in
 // the words its row dot already uses. Where the row has a Restarts column,
@@ -121,6 +128,8 @@ export const getDockerContainerStatePresentation = (
   resource: Resource,
   options: { flagRestarts?: boolean } = {},
 ): DockerContainerStatePresentation => {
+  const vpn = vpnStartPresentation(resource);
+  if (vpn) return vpn;
   const status = mapDockerContainerStatus(
     options.flagRestarts ? resource : withoutRestartCount(resource),
   );
@@ -143,6 +152,8 @@ export const getDockerContainerStatePresentation = (
 export const getDockerContainerRunStatePresentation = (
   resource: Resource,
 ): DockerContainerStatePresentation => {
+  const vpn = vpnStartPresentation(resource);
+  if (vpn) return { ...vpn, label: vpn.title };
   // The drawer shows the restart count on its own row too.
   // The drawer lists the availability checks themselves as well.
   const status = mapDockerContainerStatus({

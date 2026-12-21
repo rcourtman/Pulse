@@ -17,6 +17,23 @@ const NetworkJournal = "docker-network-update.json"
 
 const GluetunRuntime = "pulse-gluetun-v1"
 const GluetunRuntimePath = "/usr/local/sbin/pulse-gluetun-runtime"
+const GluetunStartRefusal = "client start refused: no healthy Gluetun in the client network namespace"
+
+// VPNStart is reported only for a client whose last start the runtime refused.
+// It never schedules work or grants permission to start a container.
+type VPNStart string
+
+const (
+	VPNWaiting     VPNStart = "waiting"
+	VPNReady       VPNStart = "ready"
+	VPNUnavailable VPNStart = "unavailable"
+)
+
+func (v VPNStart) Valid() bool {
+	return v == VPNWaiting || v == VPNReady || v == VPNUnavailable
+}
+
+func (v VPNStart) Blocked() bool { return v != "" && v != VPNReady }
 
 // The provider's own VPN probe, rather than a generic running check, must
 // succeed both before the outage and before any client is allowed to start.

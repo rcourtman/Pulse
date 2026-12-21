@@ -10,6 +10,28 @@ import (
 	docker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
+func TestVPNStartCapability(t *testing.T) {
+	now := time.Now().UTC()
+	host := models.DockerHost{AgentID: "agent", Hostname: "lab", Runtime: "docker", LastSeen: now}
+	for _, state := range []docker.VPNStart{"", docker.VPNWaiting, docker.VPNUnavailable, docker.VPNReady} {
+		row := models.DockerContainer{ID: strings.Repeat("b", 64), Name: "byparr", State: "exited", VPNStart: state}
+		r, _ := resourceFromDockerContainer(row, host)
+		if (r.Docker.VPNStart != "") != (state != "" && featurerelease.DockerNetworkUpdate()) {
+			t.Fatal("incorrect release gate")
+		}
+		caps := dockerContainerLifecycleCapabilities(row, host, "docker", now)
+		if featurerelease.DockerNetworkUpdate() && state.Blocked() {
+			if len(caps) != 0 {
+				t.Fatal("blocked start offered")
+			}
+			continue
+		}
+		if len(caps) != 1 || caps[0].Name != "start" || caps[0].MinimumApprovalLevel != ApprovalAdmin || caps[0].AutoAuthorization != AutoAuthorizeNever {
+			t.Fatal("changed start authority")
+		}
+	}
+}
+
 func TestDockerNetworkUpdateCapability(t *testing.T) {
 	now := time.Now().UTC()
 	id := strings.Repeat("a", 64)

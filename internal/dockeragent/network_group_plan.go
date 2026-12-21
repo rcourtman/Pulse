@@ -55,6 +55,42 @@ func networkMember(in ct.InspectResponse, target string) (docker.NetworkMember, 
 	return docker.NetworkMember{StartupRuntime: runtime, ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: in.Config.Image, ImageID: in.Image, Target: target, Running: s.Running, RestartPolicy: containerRestartPolicyName(h), ConfigHash: fmt.Sprintf("sha256:%x", sha256.Sum256(b))}, nil
 }
 
+// Only a refusal from our enrolled runtime distinguishes a failed start
+// from an operator's deliberate stop. Never send the daemon error to Pulse.
+func (a *Agent) vpnStart(ctx context.Context, in ct.InspectResponse) docker.VPNStart {
+	if !featurerelease.DockerNetworkUpdate() || a.runtime != RuntimeDocker ||
+		in.State == nil || in.State.Status != "exited" || in.State.Running ||
+		in.HostConfig == nil || in.HostConfig.Runtime != docker.GluetunRuntime ||
+		!strings.Contains(in.State.Error, docker.GluetunStartRefusal) {
+		return ""
+	}
+	client, err := networkMember(in, "")
+	if err != nil || client.StartupRuntime != docker.GluetunRuntime || strings.Contains(in.Name, backupContainerMarker) {
+		return docker.VPNUnavailable
+	}
+	id, ok := strings.CutPrefix(string(in.HostConfig.NetworkMode), "container:")
+	if !ok || len(id) != 64 || id == in.ID {
+		return docker.VPNUnavailable
+	}
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if !a.gluetunRuntimeAvailable(probe) {
+		return docker.VPNUnavailable
+	}
+	root, err := a.docker.ContainerInspect(probe, id)
+	if err != nil || root.ID != id || root.Name != "/gluetun" || !docker.GluetunProvider(root) || root.State == nil {
+		return docker.VPNUnavailable
+	}
+	s := root.State
+	if !s.Running || s.Status != "running" || s.Health == nil || s.Health.Status != ct.Healthy || s.Paused || s.Restarting || s.Dead {
+		return docker.VPNWaiting
+	}
+	if _, err := networkMember(root, ""); err != nil {
+		return docker.VPNUnavailable
+	}
+	return docker.VPNReady
+}
+
 func (a *Agent) projectNetworkGroups(ctx context.Context, rows []docker.Container) {
 	if a.runtime != RuntimeDocker {
 		return

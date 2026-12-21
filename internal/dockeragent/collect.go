@@ -810,6 +810,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		Env:                 maskSensitiveEnvVars(inspect.Config.Env),
 		Networks:            networks,
 		NetworkMode:         containerNetworkMode(inspect.HostConfig),
+		VPNStart:            a.vpnStart(containerCtx, inspect),
 		NetworkRXBytes:      networkRX,
 		NetworkTXBytes:      networkTX,
 		WritableLayerBytes:  writableLayerBytes,
@@ -963,7 +964,10 @@ func (a *Agent) inspectContainer(ctx context.Context, summary containertypes.Sum
 
 	a.inactiveInspectMu.Lock()
 	defer a.inactiveInspectMu.Unlock()
-	if !cacheable || inspect.State == nil || inspect.State.Running || inspect.State.Paused || inspect.State.Restarting {
+	// A refused start can change without changing the list row's exit
+	// status. Never reuse the error from an earlier start for a retry.
+	if !cacheable || inspect.State == nil || inspect.State.Running || inspect.State.Paused || inspect.State.Restarting ||
+		(inspect.HostConfig != nil && inspect.HostConfig.Runtime == agentsdocker.GluetunRuntime) {
 		delete(a.inactiveInspects, summary.ID)
 		return inspect, nil
 	}

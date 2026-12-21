@@ -46,6 +46,7 @@ func (a *Agent) InspectDockerContainerLifecycle(ctx context.Context, runtime, co
 		}
 	}
 	return agentexec.DockerContainerLifecycleSnapshot{
+		StartBlocked: a.vpnStart(ctx, inspect).Blocked(),
 		ContainerID:  strings.ToLower(strings.TrimSpace(inspect.ID)),
 		State:        strings.ToLower(strings.TrimSpace(string(inspect.State.Status))),
 		Running:      inspect.State.Running,

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
@@ -67,6 +68,45 @@ afterEach(() => {
 });
 
 describe('DockerContainerLifecycleControls without hover', () => {
+  it('only plans a fresh start for the recovered client, after an explicit retry', async () => {
+    const row = refusedContainer();
+    row.status = 'stopped';
+    row.docker = { ...row.docker, containerState: 'exited', vpnStart: 'ready' };
+    row.capabilities = [{ name: 'start', platform: 'docker' }] as Resource['capabilities'];
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: false,
+      message: 'Changed',
+    } as Awaited<ReturnType<typeof ResourceActionsAPI.planAction>>);
+    useTouchScreen();
+    const TooltipRoot = createTooltipSystem();
+    const [client, setClient] = createSignal<Resource>({
+      ...row,
+      docker: { ...row.docker, vpnStart: 'waiting' },
+      capabilities: [],
+    });
+    render(() => (
+      <>
+        <TooltipRoot />
+        <DockerContainerLifecycleControls resource={client()} />
+      </>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Retry start unavailable/ }));
+    expect(tooltipText()).toContain('Gluetun was not ready');
+    setClient(row);
+    expect(tooltipText()).toBeNull();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Retry start for web/ }));
+    await waitFor(() => expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1));
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceId: row.id,
+        capabilityName: 'start',
+        params: {},
+        reason: expect.stringContaining('Only this container'),
+      }),
+    );
+    expect(ResourceActionsAPI.getAction).not.toHaveBeenCalled();
+  });
   it('shows each reason once in the row menu', () => {
     render(() => <DockerContainerLifecycleControls resource={refusedContainer()} collapsed />);
 
