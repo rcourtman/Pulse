@@ -115,6 +115,11 @@
       "incomplete_commit": "e790d00979e67f3eb5391d7f2d20efa1c53ff339",
       "completion_commit": "3b874776d92a797e01ffb80882ddb307b015621c",
       "reason": "Evaluate the reviewed manual installer edition guard and its retained regression tests together with the follow-up deployment-installability contract. A version pin does not establish an installed edition. No contract or proof requirement is waived."
+    },
+    {
+      "incomplete_commit": "98c04f94ac673607ae9227657e067f3fa5610fbc",
+      "completion_commit": "6bf38f9e86dc6db755bb9875adaffa48dedef182",
+      "reason": "The Docker re-enrollment supersession fix shipped its runtime change and regression tests in the first commit; the completion commit adds the monitoring and agent-lifecycle contract updates. No source identity or required contract/proof gate is rewritten or waived."
     }
   ]
 }
