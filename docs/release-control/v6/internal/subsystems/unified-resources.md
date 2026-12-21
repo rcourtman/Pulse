@@ -3706,6 +3706,9 @@ A container's update controls read its `docker.hostSourceId`, `containerId`,
 `updateStatus` and the resource's `actionReadiness` through one helper,
 `getDockerContainerUpdateAction`, shared by the containers table and the
 drawer, so an update the server refuses is refused the same way in both.
+The Docker table suppresses a duplicate update warning only beside the
+container name. The active filter and drawer continue to use every matched
+alert, including the ones represented in the Updates column.
 Those open alerts come from the websocket `activeAlerts` map through
 `getAlertsForUnifiedResource` in `frontend-modern/src/utils/alerts.ts`, which
 the Docker host drawer (`DockerHostDrawerOverview.tsx`) uses the same way.

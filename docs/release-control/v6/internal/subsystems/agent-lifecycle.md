@@ -2860,8 +2860,8 @@ partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
 The agent checks the live daemon for containers that use the target's network
-before a direct update. It returns `docker_network_shared` before pulling or
-stopping anything. The server and agent share the reference matching rules in
+before a direct update and again after the pull. A new client blocks the
+stop with `docker_network_shared`. Both checks use the reference matching rules in
 `pkg/agents/docker/network.go`. A single-container approval never grants
 permission to recreate other containers. A coordinated replacement would need
 its own reviewed set of targets, startup order and rollback plan.
@@ -2881,13 +2881,22 @@ that leaves the tag on the image the container already runs refuses with
 `image_unchanged` instead of restarting the service for nothing. Each step that
 stops an update before any change names itself with a bounded refusal code
 (`target_inspection_unavailable`, `target_precondition_failed`,
-`image_pull_failed`, `image_unchanged`, `container_stop_failed`,
+`docker_network_shared`, `target_state_changed`, `image_pull_failed`,
+`image_unchanged`, `container_stop_failed`,
 `container_rename_failed`). A failed stop or rename call is not proof that
 nothing changed, because the daemon may have acted before the response was
 lost. The module reads the container back first: only a container still
 running under its original name counts as unchanged. Otherwise it restores the
 original name, starts the container again, and reports that as a rollback
 with whether it succeeded.
+
+The agent requires an image ID after pulling and rechecks the original by
+its full container ID before stopping it. A rename, restart, changed running
+state or failed inspection ends the attempt. The agent builds the replacement
+from the current configuration and checks its image ID before start. A mismatch
+or unreadable replacement triggers rollback. Restoring the name uses the
+original ID. Delayed cleanup only removes that ID without force after checking
+the backup name, start time, stopped state and replacement health.
 
 Automatic Patrol action admission wired through `internal/api/` is API/action-
 lifecycle authority, not agent enrollment or command authority. Agent command
@@ -5850,9 +5859,17 @@ Agent` secondary handoff against the live setup wizard instead of relying
     coverage must include standalone and Compose-shaped host, shared-service,
     shared-container, bridge, and custom-network plans, generated and explicit
     hostnames, labels, dependencies, mounts, volumes, secondary-network
-    rollback, progress errors, and durable reconnect replay. The opt-in live
-    Docker Compose proof must exercise those network modes against a real
-    daemon; a fake-only sanitizer test is not sufficient lifecycle evidence.
+    rollback, progress errors, and durable reconnect replay. Native Linux x64
+    verification runs `TestIntegrationContainerUpdateComposeNetworkLifecycle`
+    against Docker and a loopback registry. It requires a passing result for
+    a real image change, stopped state, preserved volume contents, a late
+    network client, a missing manifest, an unchanged image, stale review
+    and rollback after failed health. A registered Compose service must
+    move to its approved digest, change its HTTP response, retain the
+    previous source and leave its neighbour and data volume in place.
+    Local runs opt in with `PULSE_RUN_DOCKER_INTEGRATION=1` on a disposable
+    Docker engine with Compose. The Windows installer checks keep this daemon
+    requirement confined to Linux x64.
 21. Keep Proxmox runtime health and bootstrap authority separate. Agent-token
     startup and periodic registration checks must call `/api/auto-register`
     directly; `/api/setup-script-url` remains `settings:write`. Ordinary agent

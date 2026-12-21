@@ -229,6 +229,7 @@ func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testin
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -275,10 +276,10 @@ func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testin
 	if createdPrimary != "primary" || removedID != "replacement-id" {
 		t.Fatalf("primary=%q removed=%q", createdPrimary, removedID)
 	}
-	if len(renameCalls) != 2 || renameCalls[1][0] != result.BackupContainer || renameCalls[1][1] != "app" {
+	if len(renameCalls) != 2 || renameCalls[1][0] != inspect.ID || renameCalls[1][1] != "app" {
 		t.Fatalf("rollback rename calls = %#v", renameCalls)
 	}
-	if !reflect.DeepEqual(startedIDs, []string{"original-id"}) {
+	if !reflect.DeepEqual(startedIDs, []string{inspect.ID}) {
 		t.Fatalf("rollback starts = %v", startedIDs)
 	}
 	if !containsStringFragment(progress, "network secondary") {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import {
   ContainerUpdateBadge,
@@ -108,6 +108,38 @@ describe('ContainerUpdateBadge', () => {
         }),
       ),
     );
+  });
+
+  it('explains a refused plan at the focused button without another activation', async () => {
+    const [entry, setEntry] = createSignal<ReturnType<typeof getContainerUpdateState>>();
+    vi.mocked(getContainerUpdateState).mockImplementation(entry);
+    vi.mocked(markContainerUpdateError).mockImplementationOnce((_, __, message) => {
+      setEntry({ state: 'error', startedAt: Date.now(), message });
+    });
+    vi.mocked(ResourceActionsAPI.planAction).mockRejectedValueOnce(new Error('Review refused'));
+    const TooltipRoot = createTooltipSystem();
+    render(() => (
+      <>
+        <TooltipRoot />
+        <UpdateButton
+          resourceId="resource-1"
+          agentId="agent-1"
+          containerId="web"
+          containerName="web"
+          updateStatus={{ updateAvailable: true, lastChecked: 0 }}
+        />
+      </>
+    ));
+    const trigger = screen.getByRole('button', { name: /update/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(document.querySelector('[data-tooltip="true"]')).toHaveTextContent('Review refused'),
+    );
+    expect(trigger).toHaveFocus();
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(document.querySelector('[data-tooltip="true"]')).toBeNull();
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
   });
 
   it('renders the pinned badge instead of a failure for digest-pinned images', () => {

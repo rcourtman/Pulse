@@ -83,10 +83,14 @@ previously lost state.
 ### Docker network checks run before update backup creation
 
 A direct image update that would disconnect another container is refused
-before Pulse pulls the image or renames the original. The readiness index
+before Pulse pulls the image if visible during preflight, or before the
+stop if the dependency appeared during the pull. The readiness index
 lives only for the current inventory pass. It creates no recovery record,
 backup container or rollback authority. The live check still applies after
 a refresh and is covered by `TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents`.
+The temporary rollback container remains bound to the original ID.
+The cleanup check retains a backup if it was renamed, restarted, or cannot
+be identified. Removing a backup never removes its volumes.
 
 ### Docker-port creation preserves saved checks on stale review
 

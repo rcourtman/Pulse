@@ -14,15 +14,16 @@ import (
 
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rs/zerolog"
 )
 
 func TestIntegrationContainerUpdateComposeNetworkLifecycle(t *testing.T) {
 	if os.Getenv("PULSE_RUN_DOCKER_INTEGRATION") != "1" {
-		t.Skip("set PULSE_RUN_DOCKER_INTEGRATION=1 to run live Docker update lifecycle proof")
+		t.Skip("set PULSE_RUN_DOCKER_INTEGRATION=1 on a disposable Docker engine with Compose")
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker CLI is unavailable")
+		t.Fatal("docker CLI is unavailable")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -45,39 +46,58 @@ func TestIntegrationContainerUpdateComposeNetworkLifecycle(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = rawClient.Close() })
 	if _, err := rawClient.Info(ctx, client.InfoOptions{}); err != nil {
-		t.Skipf("Docker daemon is unavailable: %v", err)
+		t.Fatalf("Docker daemon is unavailable: %v", err)
 	}
 
-	// The services start on an older image carrying the tag the update pulls,
-	// so each update is a real old-to-new image change. Starting on the
-	// image the registry serves would be refused as image_unchanged.
-	for _, ref := range []string{"busybox:1.35", "busybox:1.36"} {
-		pull, err := rawClient.ImagePull(ctx, ref, client.ImagePullOptions{})
+	// A private registry and a unique tag exercise real pulls without
+	// repointing another project's local BusyBox tag. All commands use the
+	// same daemon as the agent, even with a non-default Docker context.
+	t.Setenv("DOCKER_CONTEXT", "")
+	docker := func(t *testing.T, args ...string) string {
+		t.Helper()
+		out, err := exec.CommandContext(ctx, "docker", args...).Output()
 		if err != nil {
-			t.Fatalf("prepare integration image %s: %v", ref, err)
+			if failure, ok := err.(*exec.ExitError); ok {
+				out = failure.Stderr
+			}
+			t.Fatalf("docker %v: %v\n%s", args, err, out)
 		}
-		if err := pull.Wait(ctx); err != nil {
-			t.Fatalf("pull integration image %s: %v", ref, err)
+		return strings.TrimSpace(string(out))
+	}
+	cleanup := func(args ...string) {
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if out, err := exec.CommandContext(cleanupCtx, "docker", args...).CombinedOutput(); err != nil {
+				t.Errorf("cleanup docker %v: %v\n%s", args, err, out)
+			}
+		})
+	}
+	for _, ref := range []string{"busybox:1.35", "busybox:1.36", "registry:2"} {
+		if _, err := rawClient.ImageInspect(ctx, ref); err != nil {
+			docker(t, "pull", ref)
 		}
 	}
-	currentImage, err := rawClient.ImageInspect(ctx, "busybox:1.36")
-	if err != nil {
-		t.Fatalf("inspect integration image: %v", err)
+	registry := project + "-registry"
+	docker(t, "run", "-d", "--name", registry, "-p", "127.0.0.1::5000", "registry:2")
+	cleanup("rm", "-fv", registry)
+	address := docker(t, "port", registry, "5000/tcp")
+	ref := address + "/" + project + ":latest"
+	docker(t, "tag", "busybox:1.36", ref)
+	cleanup("image", "rm", ref)
+	docker(t, "push", ref)
+	docker(t, "tag", "busybox:1.35", ref)
+	oldID := docker(t, "image", "inspect", "--format", "{{.Id}}", "busybox:1.35")
+	newID := docker(t, "image", "inspect", "--format", "{{.Id}}", "busybox:1.36")
+	if oldID == newID {
+		t.Fatal("fixture must contain distinct old and new images")
 	}
-	if _, err := rawClient.ImageTag(ctx, client.ImageTagOptions{Source: "busybox:1.35", Target: "busybox:1.36"}); err != nil {
-		t.Fatalf("point the integration tag at the older image: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cleanupCancel()
-		_, _ = rawClient.ImageTag(cleanupCtx, client.ImageTagOptions{Source: currentImage.ID, Target: "busybox:1.36"})
-	})
 
 	externalOwnerName := project + "-external-owner"
 	externalOwner, err := rawClient.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: externalOwnerName,
 		Config: &containertypes.Config{
-			Image:  "busybox:1.36",
+			Image:  ref,
 			Cmd:    []string{"sleep", "300"},
 			Labels: map[string]string{"pulse.integration.issue1564": suffix},
 		},
@@ -86,10 +106,6 @@ func TestIntegrationContainerUpdateComposeNetworkLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create external namespace owner: %v", err)
 	}
-	if _, err := rawClient.ContainerStart(ctx, externalOwner.ID, client.ContainerStartOptions{}); err != nil {
-		t.Fatalf("start external namespace owner: %v", err)
-	}
-
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cleanupCancel()
@@ -107,26 +123,34 @@ func TestIntegrationContainerUpdateComposeNetworkLifecycle(t *testing.T) {
 		_, _ = rawClient.ContainerRemove(cleanupCtx, externalOwnerName, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 	})
 
+	if _, err := rawClient.ContainerStart(ctx, externalOwner.ID, client.ContainerStartOptions{}); err != nil {
+		t.Fatalf("start external namespace owner: %v", err)
+	}
+
 	composeFile := filepath.Join(t.TempDir(), "compose.yaml")
-	composeYAML := fmt.Sprintf(`services:
+	// A bare sleep as PID 1 ignores SIGTERM. Handle Docker's normal stop
+	// signal so the lifecycle test exercises graceful shutdown on every network.
+	const idle = "trap 'exit 0' TERM; sleep 300 & wait"
+	composeYAML := fmt.Sprintf(`x-command: &idle ["sh", "-c", %q]
+services:
   owner:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     labels:
       pulse.integration.issue1564: %q
     networks:
       - primary
   bridge:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     network_mode: bridge
     labels:
       pulse.integration.issue1564: %q
     volumes:
       - data:/data
   service_shared:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     network_mode: service:owner
     depends_on:
       owner:
@@ -136,24 +160,24 @@ func TestIntegrationContainerUpdateComposeNetworkLifecycle(t *testing.T) {
     volumes:
       - data:/data
   container_shared:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     network_mode: container:%s
     labels:
       pulse.integration.issue1564: %q
     volumes:
       - data:/data
   host:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     network_mode: host
     labels:
       pulse.integration.issue1564: %q
     volumes:
       - data:/data
   custom:
-    image: busybox:1.36
-    command: ["sleep", "300"]
+    image: %s
+    command: *idle
     hostname: explicit-custom-host
     depends_on:
       owner:
@@ -176,7 +200,7 @@ volumes:
 networks:
   primary:
   secondary:
-`, suffix, suffix, suffix, externalOwner.ID, suffix, suffix, suffix)
+`, idle, ref, suffix, ref, suffix, ref, suffix, ref, externalOwner.ID, suffix, ref, suffix, ref, suffix)
 	if err := os.WriteFile(composeFile, []byte(composeYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -185,25 +209,26 @@ networks:
 		command := exec.CommandContext(ctx, "docker", commandArgs...)
 		return command.CombinedOutput()
 	}
-	if output, err := runCompose("up", "-d"); err != nil {
-		t.Fatalf("docker compose up: %v\n%s", err, output)
-	}
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cleanupCancel()
 		command := exec.CommandContext(cleanupCtx, "docker", "compose", "-f", composeFile, "-p", project, "down", "--volumes", "--remove-orphans")
-		_ = command.Run()
+		if out, err := command.CombinedOutput(); err != nil {
+			t.Errorf("compose cleanup: %v\n%s", err, out)
+		}
 	})
+	if output, err := runCompose("up", "-d", "--pull", "never"); err != nil {
+		t.Fatalf("docker compose up: %v\n%s", err, output)
+	}
 
 	moduleClient, err := newMobyDockerClient(client.FromEnv, client.WithAPIVersionNegotiation())
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent := &Agent{docker: moduleClient, logger: zerolog.Nop()}
+	agent := &Agent{docker: moduleClient, runtime: RuntimeDocker, logger: zerolog.Nop()}
 	t.Cleanup(func() { _ = agent.Close() })
-	swap(t, &sleepFn, func(time.Duration) {})
 
-	serviceID := func(service string) string {
+	serviceID := func(t *testing.T, service string) string {
 		t.Helper()
 		output, psErr := runCompose("ps", "-q", service)
 		if psErr != nil {
@@ -215,7 +240,108 @@ networks:
 		}
 		return id
 	}
-	ownerID := serviceID("owner")
+	ownerID := serviceID(t, "owner")
+
+	t.Run("provider refusal", func(t *testing.T) {
+		err := agent.TypedContainerUpdatePreflight(ctx, "docker", ownerID, oldID)
+		if agentexec.ActionPreflightReasonCode(err, "") != agentexec.ActionRefusalDockerNetworkShared || !strings.Contains(err.Error(), "service_shared") {
+			t.Fatalf("expected network owner refusal, got %v", err)
+		}
+	})
+	// Create all standalone targets before the first pull advances the tag.
+	standalone := func(t *testing.T, name, tag string, options ...string) string {
+		t.Helper()
+		args := []string{"run", "--pull", "never", "-d", "--name", project + "-" + name, "--label", testLabel, "--env", "PULSE_MARKER=" + suffix}
+		args = append(args, options...)
+		return docker(t, append(args, tag, "sh", "-c", idle)...)
+	}
+	missing := address + "/" + project + ":absent"
+	docker(t, "tag", oldID, missing)
+	cleanup("image", "rm", missing)
+	denied := standalone(t, "missing", missing)
+	bad := standalone(t, "rollback", ref, "--health-cmd", "busybox | head -1 | grep -q 1.35", "--health-interval", "1s", "--health-retries", "1")
+	plain := standalone(t, "standalone", ref)
+	race := standalone(t, "race", ref)
+	stopped := docker(t, "create", "--name", project+"-stopped", "--label", testLabel, ref, "sleep", "300")
+	t.Run("stale image review", func(t *testing.T) {
+		err := agent.TypedContainerUpdatePreflight(ctx, "docker", plain, newID)
+		if agentexec.ActionPreflightReasonCode(err, "") != agentexec.ActionRefusalTargetPreconditionFailed {
+			t.Fatalf("stale image review was not refused: %v", err)
+		}
+	})
+	t.Run("missing manifest leaves original running", func(t *testing.T) {
+		before := docker(t, "inspect", "-f", "{{.State.StartedAt}}", denied)
+		result, err := agent.TypedContainerUpdate(ctx, "docker", denied, oldID, nil)
+		if err != nil || result.Success || result.BackupCreated || result.ReasonCode != agentexec.ActionRefusalImagePullFailed ||
+			docker(t, "inspect", "-f", "{{.State.Running}} {{.State.StartedAt}}", denied) != "true "+before {
+			t.Fatalf("pull failure: %+v, %v", result, err)
+		}
+	})
+	t.Run("client joins after review", func(t *testing.T) {
+		before := docker(t, "inspect", "-f", "{{.State.StartedAt}}", race)
+		result, err := agent.TypedContainerUpdate(ctx, "docker", race, oldID, func(step string) {
+			if strings.HasPrefix(step, "Pulling image ") {
+				standalone(t, "joined", ref, "--network", "container:"+race)
+			}
+		})
+		if err != nil || result.Success || result.BackupCreated || result.ReasonCode != agentexec.ActionRefusalDockerNetworkShared ||
+			docker(t, "inspect", "-f", "{{.State.Running}} {{.State.StartedAt}}", race) != "true "+before {
+			t.Fatalf("late network client: %+v, %v", result, err)
+		}
+	})
+	t.Run("unhealthy replacement restores original", func(t *testing.T) {
+		deadline := time.Now().Add(15 * time.Second)
+		for docker(t, "inspect", "-f", "{{.State.Health.Status}}", bad) == "starting" && time.Now().Before(deadline) {
+			time.Sleep(250 * time.Millisecond)
+		}
+		if docker(t, "inspect", "-f", "{{.State.Health.Status}}", bad) != "healthy" {
+			t.Fatal("rollback fixture is not healthy before update")
+		}
+		result, err := agent.TypedContainerUpdate(ctx, "docker", bad, oldID, nil)
+		if err != nil || result.Success || !result.RollbackAttempted || !result.RolledBack || !strings.Contains(result.Error, "unhealthy") ||
+			docker(t, "inspect", "-f", "{{.Id}} {{.Image}} {{.State.Running}}", project+"-rollback") != bad+" "+oldID+" true" {
+			t.Fatalf("rollback: %+v, %v", result, err)
+		}
+		if _, err := rawClient.ContainerInspect(ctx, result.NewContainerID, client.ContainerInspectOptions{}); err == nil {
+			t.Fatal("unhealthy replacement survived rollback")
+		}
+	})
+	t.Run("standalone", func(t *testing.T) {
+		result, err := agent.TypedContainerUpdate(ctx, "docker", plain, oldID, nil)
+		if err != nil || !result.Success || result.NewImageDigest != newID || result.OldContainerID != plain || result.NewContainerID == plain ||
+			docker(t, "exec", project+"-standalone", "printenv", "PULSE_MARKER") != suffix ||
+			docker(t, "inspect", "-f", "{{.Config.Image}}", result.NewContainerID) != ref {
+			t.Fatalf("standalone: %+v, %v", result, err)
+		}
+	})
+	t.Run("stopped container stays stopped", func(t *testing.T) {
+		result, err := agent.TypedContainerUpdate(ctx, "docker", stopped, oldID, nil)
+		if err != nil || !result.Success || result.NewImageDigest != newID ||
+			docker(t, "inspect", "-f", "{{.State.Status}}", result.NewContainerID) != "created" {
+			t.Fatalf("stopped replacement: %+v, %v", result, err)
+		}
+	})
+	t.Run("registered Compose service", func(t *testing.T) {
+		// Give the existing source deployment proof two HTTP responses
+		// without depending on a separate public application or a builder.
+		repository := address + "/" + project + "-web"
+		for _, version := range []string{"before", "after"} {
+			tag := repository + ":" + version
+			seed := docker(t, "create", "--label", testLabel, oldID, "sh", "-c",
+				"mkdir -p /www && echo "+version+" > /www/health && exec httpd -f -p 8080 -h /www")
+			docker(t, "commit", seed, tag)
+			docker(t, "rm", seed)
+			cleanup("image", "rm", tag)
+			docker(t, "push", tag)
+		}
+		pushed := docker(t, "image", "inspect", "-f", "{{index .RepoDigests 0}}", repository+":after")
+		digest, ok := strings.CutPrefix(pushed, repository+"@")
+		if !ok {
+			t.Fatalf("missing reviewed image digest in %q", pushed)
+		}
+		verifyReviewedComposeServiceUpdate(t, repository+":before", digest)
+	})
+	docker(t, "exec", serviceID(t, "bridge"), "sh", "-c", "echo "+suffix+" > /data/marker")
 
 	for _, tc := range []struct {
 		service        string
@@ -234,7 +360,7 @@ networks:
 		},
 	} {
 		t.Run(tc.service, func(t *testing.T) {
-			oldID := serviceID(tc.service)
+			oldID := serviceID(t, tc.service)
 			beforeResult, inspectErr := rawClient.ContainerInspect(ctx, oldID, client.ContainerInspectOptions{})
 			if inspectErr != nil {
 				t.Fatal(inspectErr)
@@ -242,11 +368,11 @@ networks:
 			before := beforeResult.Container
 
 			var progress []string
-			result := agent.updateContainerWithProgress(ctx, oldID, func(step string) {
+			result, updateErr := agent.TypedContainerUpdate(ctx, "docker", oldID, before.Image, func(step string) {
 				progress = append(progress, step)
 			})
-			if !result.Success {
-				t.Fatalf("update failed: %+v (progress=%v)", result, progress)
+			if updateErr != nil || !result.Success || result.NewImageDigest != newID {
+				t.Fatalf("update failed: %+v (progress=%v, err=%v)", result, progress, updateErr)
 			}
 			if result.NewContainerID == "" || result.NewContainerID == oldID || !result.BackupCreated {
 				t.Fatalf("update did not recreate with a backup: %+v", result)
@@ -271,7 +397,7 @@ networks:
 			if tc.wantDependency && after.Config.Labels["com.docker.compose.depends_on"] == "" {
 				t.Fatalf("Compose dependency metadata was not preserved: %#v", after.Config.Labels)
 			}
-			if !hasMountTarget(after.Mounts, "/data") {
+			if !hasMountTarget(after.Mounts, "/data") || docker(t, "exec", result.NewContainerID, "cat", "/data/marker") != suffix {
 				t.Fatalf("named volume mount was not preserved: %#v", after.Mounts)
 			}
 			if tc.wantHostname != "" && after.Config.Hostname != tc.wantHostname {
@@ -300,7 +426,7 @@ networks:
 	}
 
 	t.Run("unchanged image", func(t *testing.T) {
-		current := serviceID("bridge")
+		current := docker(t, "inspect", "-f", "{{.Id}}", project+"-bridge-1")
 		beforeResult, inspectErr := rawClient.ContainerInspect(ctx, current, client.ContainerInspectOptions{})
 		if inspectErr != nil {
 			t.Fatal(inspectErr)

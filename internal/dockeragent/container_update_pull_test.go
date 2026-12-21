@@ -107,6 +107,7 @@ func TestUpdateNamesEachStepThatStopsBeforeAChange(t *testing.T) {
 				inspect.State = &containertypes.State{Running: false}
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -128,6 +129,7 @@ func TestUpdateReportsTheRestartAfterARenameFailureAsARollback(t *testing.T) {
 				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 					return baseInspect(), nil
 				},
+				imageInspectWithRawFn: updateTestImage,
 				imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader("{}")), nil
 				},
@@ -151,12 +153,13 @@ func TestUpdateTreatsAStopThatLeftTheContainerDownAsARollback(t *testing.T) {
 		containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 			inspects++
 			inspect := baseInspect()
-			if inspects > 1 {
+			if inspects > 2 {
 				// The stop call timed out, but the daemon had stopped it.
 				inspect.State = &containertypes.State{Running: false}
 			}
 			return inspect, nil
 		},
+		imageInspectWithRawFn: updateTestImage,
 		imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 			return io.NopCloser(strings.NewReader("{}")), nil
 		},
@@ -183,11 +186,12 @@ func TestUpdateRestoresTheNameWhenAFailedRenameHappenedAnyway(t *testing.T) {
 		containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 			inspects++
 			inspect := baseInspect()
-			if inspects > 1 {
+			if inspects > 2 {
 				inspect.Name = "/app" + backupContainerMarker + "20261115_120000"
 			}
 			return inspect, nil
 		},
+		imageInspectWithRawFn: updateTestImage,
 		imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 			return io.NopCloser(strings.NewReader("{}")), nil
 		},
@@ -285,6 +289,69 @@ func TestPullUpdateImageForwardsConfiguredRegistryAuth(t *testing.T) {
 			}
 			if payload.Username != tc.wantUser || payload.Password != tc.wantPass || payload.IdentityToken != tc.wantToken {
 				t.Fatalf("decoded auth = %+v, want user=%q pass=%q token=%q", payload, tc.wantUser, tc.wantPass, tc.wantToken)
+			}
+		})
+	}
+}
+
+func TestUpdateRechecksBeforeStopping(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, reason string }{
+		{"missing image ID", agentexec.ActionRefusalTargetInspectionUnavailable},
+		{"image inspection failed", agentexec.ActionRefusalTargetInspectionUnavailable},
+		{"new client", agentexec.ActionRefusalDockerNetworkShared},
+		{"lost daemon", agentexec.ActionRefusalTargetInspectionUnavailable},
+		{"restarted", agentexec.ActionRefusalTargetStateChanged},
+		{"renamed", agentexec.ActionRefusalTargetStateChanged},
+		{"stopped", agentexec.ActionRefusalTargetStateChanged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stops := 0
+			agent := pullTestAgent("{}", "sha256:new", &stops)
+			client := agent.docker.(*fakeDockerClient)
+			pulled := false
+			client.imagePullFn = func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+				pulled = true
+				return io.NopCloser(strings.NewReader("{}")), nil
+			}
+			client.imageInspectWithRawFn = func(ctx context.Context, ref string) (image.InspectResponse, []byte, error) {
+				if pulled {
+					switch tc.name {
+					case "missing image ID":
+						return image.InspectResponse{}, nil, nil
+					case "image inspection failed":
+						return image.InspectResponse{}, nil, errors.New("image unavailable")
+					}
+				}
+				return updateTestImage(ctx, ref)
+			}
+			client.containerInspectFn = func(context.Context, string) (containertypes.InspectResponse, error) {
+				r := baseInspect()
+				if pulled {
+					switch tc.name {
+					case "lost daemon":
+						return r, errors.New("daemon gone")
+					case "restarted":
+						r.State.StartedAt = "2026-01-01T00:00:00Z"
+					case "renamed":
+						r.Name = "/different"
+					case "stopped":
+						r.State.Running = false
+					}
+				}
+				return r, nil
+			}
+			client.containerListFunc = func(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) {
+				if pulled && tc.name == "new client" {
+					dep := containertypes.Summary{ID: "client", Names: []string{"/client"}}
+					dep.HostConfig.NetworkMode = "container:app"
+					return []containertypes.Summary{dep}, nil
+				}
+				return nil, nil
+			}
+			result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
+			if !pulled || stops != 0 || result.Success || result.BackupCreated || result.RollbackAttempted || result.ReasonCode != tc.reason {
+				t.Fatalf("stops=%d result=%+v, want %s without mutation", stops, result, tc.reason)
 			}
 		})
 	}

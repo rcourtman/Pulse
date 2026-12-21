@@ -568,6 +568,29 @@ jobs:
           ./internal/kubernetesagent
           ./internal/remoteconfig
 
+      - name: Verify Docker container replacement and rollback
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        timeout-minutes: 10
+        env:
+          PULSE_RUN_DOCKER_INTEGRATION: '1'
+        run: |
+          set -euo pipefail
+          # Seed this disposable runner with two distinct fixture images
+          # and a loopback registry. The test only moves its own unique tag.
+          for image in \
+            busybox:1.35@sha256:98ad9d1a2be345201bb0709b0d38655eb1b370145c7d94ca1fe9c421f76e245a \
+            busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 \
+            registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          do
+            docker pull "$image"
+            docker tag "$image" "${image%@*}"
+          done
+          go test -count=1 -timeout 7m ./internal/dockeragent \
+            -run '^TestIntegrationContainerUpdateComposeNetworkLifecycle$' -v \
+            | tee "$RUNNER_TEMP/docker-update-test.log"
+          grep -q '^--- PASS: TestIntegrationContainerUpdateComposeNetworkLifecycle ' \
+            "$RUNNER_TEMP/docker-update-test.log"
+
       # Reuse main's pruned race-instrumented Go build objects on Linux x64
       # read-only so the helper boundary race suite does not recompile the race
       # stdlib and unchanged packages from scratch. Go keys race and non-race

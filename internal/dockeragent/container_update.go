@@ -451,14 +451,19 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		return result
 	}
 
-	oldImage := a.inspectOldContainerImage(ctx, inspect.Image)
-	recreatePlan, err := buildContainerRecreatePlanWithOldImage(inspect, oldImage)
-	if err != nil {
-		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
-		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
-		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Invalid inspect response for container update")
+	if inspect.Config == nil || inspect.HostConfig == nil || inspect.State == nil ||
+		inspect.ID == "" || inspect.Image == "" || inspect.Config.Image == "" || result.ContainerName == "" {
+		result.Error = "Failed to prepare container recreation: incomplete container inspection"
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
 		return result
 	}
+	// A caller can supply a name or short ID. Only the daemon's full ID
+	// identifies the same original across rename, rollback and cleanup.
+	containerID = inspect.ID
+	result.OldContainerID = containerID
+	result.ContainerID = containerID
+	imageName := inspect.Config.Image
+	oldImage := a.inspectOldContainerImage(ctx, inspect.Image)
 
 	if err := a.checkDirectUpdateSafety(ctx, inspect); err != nil {
 		result.Error = err.Error()
@@ -469,12 +474,11 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 
 	a.logger.Info().
 		Str("container", result.ContainerName).
-		Str("image", recreatePlan.config.Image).
+		Str("image", imageName).
 		Bool("wasRunning", wasRunning).
 		Msg("Starting container update")
 
 	// 2. Pull the latest image
-	imageName := recreatePlan.config.Image
 	reportProgress(fmt.Sprintf("Pulling image %s...", imageName))
 	a.logger.Info().Str("image", imageName).Msg("Pulling latest image")
 
@@ -490,10 +494,46 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	// A pull that leaves the tag on the image the container already runs has
 	// nothing to replace. Recreating anyway restarts the service and reports
 	// an update that never happened, so stop here before touching it.
-	if pulledImageID := a.pulledImageID(ctx, imageName); pulledImageID != "" && strings.EqualFold(pulledImageID, strings.TrimSpace(inspect.Image)) {
+	pulledImageID, err := a.pulledImageID(ctx, imageName)
+	if err != nil {
+		result.Error = fmt.Sprintf("Could not verify the pulled image %s: %v", imageName, err)
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		return result
+	}
+	if strings.EqualFold(pulledImageID, strings.TrimSpace(inspect.Image)) {
 		result.Error = fmt.Sprintf("The registry has no newer image for %s; the container already runs it", imageName)
 		result.ReasonCode = agentexec.ActionRefusalImageUnchanged
 		a.logger.Warn().Str("container", result.ContainerName).Str("image", imageName).Msg("Update skipped: pulled image matches the running image")
+		return result
+	}
+
+	// Pulls can take minutes. The original may have restarted or acquired
+	// network clients since review. Use the live configuration for recreation
+	// and refuse a change of identity or lifecycle before the first write.
+	current, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, containerID)
+	})
+	if err != nil || current.State == nil || current.Config == nil || current.HostConfig == nil {
+		result.Error = "Could not verify the original container after the image pull"
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		return result
+	}
+	if current.ID != inspect.ID || current.Name != inspect.Name || current.Image != inspect.Image ||
+		current.Config.Image != imageName || current.State.Running != wasRunning || current.State.StartedAt != inspect.State.StartedAt ||
+		current.State.FinishedAt != inspect.State.FinishedAt || current.State.Restarting || current.State.Paused || current.State.Dead {
+		result.Error = "Container changed during the image pull. Review its current state before retrying."
+		result.ReasonCode = agentexec.ActionRefusalTargetStateChanged
+		return result
+	}
+	if err := a.checkDirectUpdateSafety(ctx, current); err != nil {
+		result.Error = err.Error()
+		result.ReasonCode = agentexec.ActionPreflightReasonCode(err, agentexec.ActionRefusalTargetPreconditionFailed)
+		return result
+	}
+	recreatePlan, err := buildContainerRecreatePlanWithOldImage(current, oldImage)
+	if err != nil {
+		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
 		return result
 	}
 
@@ -575,6 +615,22 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 	}
 
+	// Create with the configured tag so future updates retain it. Check the
+	// immutable image ID before starting anything in case another pull moved
+	// that tag while we were stopping and backing up the original.
+	created, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, newContainerID)
+	})
+	if err != nil || !strings.EqualFold(created.Image, pulledImageID) {
+		result.Error = "Replacement image differs from the image pulled for this update"
+		if err != nil {
+			result.Error = fmt.Sprintf("Could not verify the replacement image: %v", err)
+		}
+		result.RollbackAttempted = true
+		result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, newContainerID, backupName, result.ContainerName, containerID, wasRunning)
+		return result
+	}
+
 	// 7. Start and verify the new container only if the original was running.
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Starting container %s...", result.ContainerName))
@@ -609,6 +665,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		reportProgress("Waiting for container health check...")
 		verifyInspect, err = a.waitForReplacementHealth(ctx, newContainerID, verifyInspect)
 	}
+	if err == nil && verifyInspect.State == nil {
+		err = errors.New("missing replacement state")
+	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to inspect new container")
@@ -620,13 +679,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if wasRunning {
 		// Check if running. Docker keeps Running set while a crashed
 		// container waits to be restarted, so restarting counts as a crash.
-		if verifyInspect.State != nil && (!verifyInspect.State.Running || verifyInspect.State.Restarting) {
-			exitCode := 0
-			stateErr := ""
-			if verifyInspect.State != nil {
-				exitCode = verifyInspect.State.ExitCode
-				stateErr = strings.TrimSpace(verifyInspect.State.Error)
-			}
+		if !verifyInspect.State.Running || verifyInspect.State.Restarting {
+			exitCode := verifyInspect.State.ExitCode
+			stateErr := strings.TrimSpace(verifyInspect.State.Error)
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			result.Error = formatReplacementCrashError(exitCode, stateErr, failureDetail)
 			a.logger.Error().
@@ -641,7 +696,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 
 		// Check health if available
-		if verifyInspect.State != nil && verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
+		if verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			if failureDetail != "" {
 				result.Error = fmt.Sprintf("New container reported unhealthy status (%s)", failureDetail)
@@ -675,7 +730,11 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 				Msg("Retaining backup container because replacement is not verified healthy")
 			return
 		}
-		if err := a.docker.ContainerRemove(asyncCtx, backupName, dockerContainerRemoveOptions{Force: true}); err != nil {
+		if !a.backupReadyForRemoval(asyncCtx, containerID, backupName, inspect.State.StartedAt) {
+			a.logger.Warn().Str("backup", backupName).Msg("Retaining backup because its identity or state changed")
+			return
+		}
+		if err := a.docker.ContainerRemove(asyncCtx, containerID, dockerContainerRemoveOptions{}); err != nil {
 			a.logger.Warn().Err(err).Str("backup", backupName).Msg("Failed to cleanup backup container")
 		} else {
 			a.logger.Info().Str("backup", backupName).Msg("Backup container cleaned up")
@@ -823,18 +882,16 @@ func (a *Agent) inspectOldContainerImage(ctx context.Context, imageID string) *i
 	return &inspected
 }
 
-// pulledImageID resolves the image the tag points at after a pull. It returns
-// "" when the inspect fails, which leaves the update to proceed as before.
-func (a *Agent) pulledImageID(ctx context.Context, imageName string) string {
-	pulled, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (string, error) {
+// A successful pull stream alone does not identify the image to run.
+func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, error) {
+	return dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (string, error) {
 		inspect, _, err := a.docker.ImageInspectWithRaw(callCtx, imageName)
-		return inspect.ID, err
+		id := strings.TrimSpace(inspect.ID)
+		if err == nil && id == "" {
+			err = errors.New("missing image ID")
+		}
+		return id, err
 	})
-	if err != nil {
-		a.logger.Warn().Err(err).Str("image", imageName).Msg("Could not inspect the pulled image; continuing the update")
-		return ""
-	}
-	return strings.TrimSpace(pulled)
 }
 
 const (
@@ -897,7 +954,7 @@ func (a *Agent) rollbackRenameAndRestart(ctx context.Context, backupName, origin
 	rbCtx, cancel := rollbackContext(ctx)
 	defer cancel()
 	restored := true
-	if err := a.docker.ContainerRename(rbCtx, backupName, originalName); err != nil {
+	if err := a.docker.ContainerRename(rbCtx, originalID, originalName); err != nil {
 		restored = false
 		a.logger.Warn().
 			Err(err).
@@ -995,6 +1052,16 @@ func lastNonEmptyLines(lines []string, max int) []string {
 		nonEmpty = nonEmpty[len(nonEmpty)-max:]
 	}
 	return nonEmpty
+}
+
+// Resolve the backup name again, then remove only the original ID without
+// force. A later start, even followed by a stop, belongs to the operator.
+func (a *Agent) backupReadyForRemoval(ctx context.Context, id, name, startedAt string) bool {
+	backup, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, name)
+	})
+	return err == nil && backup.ID == id && strings.TrimPrefix(backup.Name, "/") == name &&
+		backup.State != nil && !backup.State.Running && !backup.State.Restarting && backup.State.StartedAt == startedAt
 }
 
 func (a *Agent) replacementReadyForBackupCleanup(ctx context.Context, newContainerID string, wasRunning bool) bool {

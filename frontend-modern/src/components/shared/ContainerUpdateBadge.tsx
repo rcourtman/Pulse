@@ -297,13 +297,31 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
                 class={`${getUpdateButtonClass(state.currentState(), state.isUpdateUnavailable())} ${PASSIVE_BADGE_FOCUS_CLASS}${
                   props.touchTarget ? UPDATE_TOUCH_TARGET_CLASS : ''
                 }`}
-                onClick={(event) => {
-                  if (state.currentState() === 'error' || state.currentState() === 'success') {
-                    showPressedTooltip(state.buttonTooltip(), event.currentTarget);
+                onClick={async (event) => {
+                  const target = event.currentTarget;
+                  const initial = state.currentState();
+                  const keyboard = event.detail === 0 && document.activeElement === target;
+                  if (initial === 'error' || initial === 'success') {
+                    showPressedTooltip(state.buttonTooltip(), target);
                   } else {
                     hideTooltip();
                   }
-                  void state.handleClick(event);
+                  await state.handleClick(event);
+                  if (
+                    initial !== 'idle' ||
+                    !target.isConnected ||
+                    state.currentState() !== 'error'
+                  ) {
+                    return;
+                  }
+                  // Planning disables the button. Restore lost keyboard focus
+                  // and explain a refusal without requiring a second hover.
+                  if (keyboard && document.activeElement === document.body) {
+                    target.focus({ preventScroll: true });
+                  }
+                  if (keyboard ? document.activeElement === target : target.matches(':hover')) {
+                    showPressedTooltip(state.buttonTooltip(), target);
+                  }
                 }}
                 onMouseDown={(e) => {
                   e.stopPropagation();
