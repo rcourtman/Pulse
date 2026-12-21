@@ -1306,6 +1306,7 @@
         "cmd/pulse-agent/collector_lifecycle.go",
         "cmd/pulse-agent/main.go",
         "cmd/pulse-agent/service_windows.go",
+        "cmd/pulse-gluetun-runtime/main.go",
         "frontend-modern/src/api/agentDeploy.ts",
         "frontend-modern/src/api/agentProfiles.ts",
         "frontend-modern/src/api/nodes.ts",
@@ -1709,6 +1710,7 @@
             "label": "Docker container recreate, rollback, durable result, and live network-mode proof",
             "match_prefixes": [],
             "match_files": [
+              "cmd/pulse-gluetun-runtime/main.go",
               "internal/dockeragent/compose_deploy.go",
               "internal/dockeragent/compose_source.go",
               "internal/dockeragent/container_update.go",
@@ -1721,6 +1723,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
+              "cmd/pulse-gluetun-runtime/main_test.go",
               "internal/dockeragent/compose_deploy_test.go",
               "internal/dockeragent/compose_source_test.go",
               "internal/dockeragent/container_update_contract_test.go",

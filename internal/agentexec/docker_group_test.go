@@ -39,8 +39,41 @@ func TestDockerNetworkUpdateContract(t *testing.T) {
 			t.Fatalf("unsafe or unreported client policy %q admitted", policy)
 		}
 	}
+	group.Members[1].RestartPolicy = "unless-stopped"
+	group.Members[1].StartupRuntime = docker.GluetunRuntime
+	group.Revision = group.Fingerprint()
+	if group.Valid(req.ContainerID) {
+		t.Fatal("wrong provider for host runtime")
+	}
+	group.Members[0].Name = "gluetun"
+	group.Revision = group.Fingerprint()
+	if err := BindDockerContainerUpdatePayload(&req); err != nil {
+		t.Fatal(err)
+	}
+	guarded := group.Clone()
+	guarded.Members[1].StartupRuntime = "another-runtime"
+	guarded.Revision = guarded.Fingerprint()
+	if guarded.Valid(req.ContainerID) {
+		t.Fatal("unrecognized client runtime")
+	}
+	partial := group.Clone()
+	other := partial.Members[1]
+	other.ID = strings.Repeat("f", 64)
+	other.Name = "second"
+	other.StartupRuntime = ""
+	other.RestartPolicy = "no"
+	partial.Members = append(partial.Members, other)
+	partial.Revision = partial.Fingerprint()
+	if partial.Valid(req.ContainerID) {
+		t.Fatal("partly guarded group accepted")
+	}
+	group.Members[1].StartupRuntime = ""
+	group.Members[0].Name = "vpn"
 	group.Members[1].RestartPolicy = "no"
 	group.Revision = group.Fingerprint()
+	if err := BindDockerContainerUpdatePayload(&req); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := json.Marshal(req)
 	if _, err := DecodeDockerContainerUpdatePayload(raw); err != nil {
 		t.Fatal(err)

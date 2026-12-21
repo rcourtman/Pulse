@@ -16,6 +16,7 @@ import (
 
 	ct "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
+	"github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/client"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
@@ -30,11 +31,11 @@ func TestDockerNetworkUpdateInspection(t *testing.T) {
 		HostConfig: &ct.HostConfig{NetworkMode: "bridge"},
 		State:      &ct.State{Running: true},
 		Mounts:     []ct.MountPoint{{Destination: "/data"}, {Destination: "/config"}}}
-	if !vpnProvider(in) {
+	if !docker.GluetunProvider(in) {
 		t.Fatal("unsupported fixture")
 	}
 	in.HostConfig.NetworkMode = "nat"
-	if vpnProvider(in) {
+	if docker.GluetunProvider(in) {
 		t.Fatal("Windows NAT is not the Unraid bridge")
 	}
 	in.HostConfig.NetworkMode = "bridge"
@@ -48,12 +49,12 @@ func TestDockerNetworkUpdateInspection(t *testing.T) {
 		t.Fatal("unstable mount order")
 	}
 	in.Config.Env = []string{"FIREWALL=off"}
-	if vpnProvider(in) {
+	if docker.GluetunProvider(in) {
 		t.Fatal("firewall disabled")
 	}
 	in.Config.Env = nil
 	in.Config.Healthcheck.Test = []string{"CMD", "true"}
-	if vpnProvider(in) {
+	if docker.GluetunProvider(in) {
 		t.Fatal("untrusted probe")
 	}
 	in.Config.Labels["com.docker.compose.project"] = "project"
@@ -321,5 +322,58 @@ func TestIntegrationNetworkGroup(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type startupEngine struct {
+	dockerClient
+	info system.Info
+}
+
+func (e *startupEngine) Info(context.Context) (system.Info, error) { return e.info, nil }
+
+func TestGluetunRuntimeRegistration(t *testing.T) {
+	e := &startupEngine{info: system.Info{OSType: "linux", DefaultRuntime: "runc", Runtimes: map[string]system.RuntimeWithStatus{}}}
+	a := &Agent{docker: e}
+	ctx := context.Background()
+	if a.gluetunRuntimeAvailable(ctx) {
+		t.Fatal("missing registration")
+	}
+	runtime := system.RuntimeWithStatus{}
+	runtime.Path = docker.GluetunRuntimePath
+	e.info.Runtimes[docker.GluetunRuntime] = runtime
+	if !a.gluetunRuntimeAvailable(ctx) {
+		t.Fatal("registration not recognized")
+	}
+	runtime.Args = []string{"unexpected"}
+	e.info.Runtimes[docker.GluetunRuntime] = runtime
+	if a.gluetunRuntimeAvailable(ctx) {
+		t.Fatal("unexpected runtime arguments")
+	}
+	runtime.Args = nil
+	runtime.Path = "/usr/bin/runc"
+	e.info.Runtimes[docker.GluetunRuntime] = runtime
+	if a.gluetunRuntimeAvailable(ctx) {
+		t.Fatal("runtime name alone accepted")
+	}
+}
+
+func TestClientRuntimeAcrossReplacement(t *testing.T) {
+	s := networkSlot{member: docker.NetworkMember{StartupRuntime: docker.GluetunRuntime}, policy: ct.RestartPolicy{Name: ct.RestartPolicyUnlessStopped}}
+	h := &ct.HostConfig{Runtime: docker.GluetunRuntime, RestartPolicy: s.policy}
+	if !s.matchesClient(h, true) || !s.matchesClient(h, false) {
+		t.Fatal("policy not preserved")
+	}
+	h.RestartPolicy.Name = "no"
+	if s.matchesClient(h, true) || !s.matchesClient(h, false) {
+		t.Fatal("only new clients can have temporarily disabled policies")
+	}
+	h.Runtime = "runc"
+	if s.matchesClient(h, false) {
+		t.Fatal("missing guard during activation")
+	}
+	h.RestartPolicy = s.policy
+	if s.matchesClient(h, true) || s.matchesClient(h, false) {
+		t.Fatal("missing guard at readback")
 	}
 }
