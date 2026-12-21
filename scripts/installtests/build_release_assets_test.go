@@ -4436,20 +4436,22 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 	if strings.Contains(shards, "sort") {
 		t.Fatal("internal/api shards must keep go test's run order; sorting splits order-coupled tests")
 	}
-	if !strings.Contains(shards, "if: ${{ !cancelled() && needs.changes.result == 'success' }}") ||
-		strings.Contains(shards, "\n    if: needs.changes.outputs.code") {
-		t.Fatal("internal/api shards must expand for documentation-only changes and compilation failures")
+	if !strings.Contains(shards, "if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' }}") {
+		t.Fatal("internal/api shards must run only for code-affecting changes after Detect changed areas succeeds")
 	}
 
 	verdict := workflowJobBlock(t, workflow, "backend-api-verdict")
 	for _, required := range []string{
 		"name: Backend tests (api)\n",
-		"needs: [changes, backend-api]",
+		"needs: [changes, test-compile, backend-api]",
 		"if: always()",
 		"CHANGE_RESULT: ${{ needs.changes.result }}",
 		"CODE_CHANGED: ${{ needs.changes.outputs.code }}",
+		"COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}",
+		"COMPILE_RESULT: ${{ needs.test-compile.result }}",
 		"API_SHARDS_RESULT: ${{ needs.backend-api.result }}",
-		`if [ "$API_SHARDS_RESULT" != success ]; then`,
+		`success:true:true:success:success|success:true:false:skipped:success`,
+		`success:false:false:skipped:skipped`,
 	} {
 		if !strings.Contains(verdict, required) {
 			t.Fatalf("Backend tests (api) verdict missing %q", required)

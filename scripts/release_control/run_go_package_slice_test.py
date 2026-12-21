@@ -829,7 +829,7 @@ class WorkflowTest(unittest.TestCase):
                          "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
                          "steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' "
                          "&& '3' || '2' }}")
-        self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'backend-api'])
+        self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'test-compile', 'backend-api'])
         self.assertFalse(jobs['backend-api']['strategy']['fail-fast'])
         pr_jobs = [
             (part, command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'], {})

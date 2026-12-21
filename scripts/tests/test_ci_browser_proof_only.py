@@ -695,21 +695,22 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertNotIn("passed", result.stdout)
         for key in ("CHANGE_RESULT", "CODE_CHANGED", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
             self.assertNotEqual(run(frontend, {**env, key: ""}).returncode, 0)
-        for job in ("backend", "backend-api"):
-            command = step_script(job_block(workflow, job), "Require compiled backend tests")
-            admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",
-                        "COMPILE_RESULT": "skipped"}
-            self.assertEqual(run(command, admitted).returncode, 0)
-            for key in ("CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT"):
-                self.assertNotEqual(run(command, {**admitted, key: ""}).returncode, 0)
+        command = step_script(job_block(workflow, "backend"), "Require compiled backend tests")
+        admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",
+                    "COMPILE_RESULT": "skipped"}
+        self.assertEqual(run(command, admitted).returncode, 0)
+        for key in ("CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT"):
+            self.assertNotEqual(run(command, {**admitted, key: ""}).returncode, 0)
         api = step_script(job_block(workflow, "backend-api-verdict"), "Require every internal/api shard")
-        api_env = {**env, "API_SHARDS_RESULT": "success"}
+        api_env = {**env, "COMPILE_REQUIRED": "false", "COMPILE_RESULT": "skipped", "API_SHARDS_RESULT": "skipped"}
         result = run(api, api_env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("no internal/api tests ran", result.stdout)
         self.assertNotIn("passed", result.stdout)
-        for state in ("skipped", "failure", "cancelled", ""):
+        for state in ("success", "failure", "cancelled", ""):
             self.assertNotEqual(run(api, {**api_env, "API_SHARDS_RESULT": state}).returncode, 0)
+        for key in ("CHANGE_RESULT", "CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT", "API_SHARDS_RESULT"):
+            self.assertNotEqual(run(api, {**api_env, key: ""}).returncode, 0)
 
     def test_triage_check_runs_locked_real_tests_without_mutation_or_tolerant_exit(self):
         workflow = BUILD.read_text()

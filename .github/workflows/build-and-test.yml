@@ -1104,11 +1104,10 @@ jobs:
   backend-api:
     name: Backend tests (${{ needs.changes.outputs.rest_shards == '3' && matrix.index == 4 && 'rest-2' || format('api-{0}', matrix.index) }})
     needs: [changes, test-compile]
-    # Expand the unchanged required checks even when compilation fails. A
-    # skipped dependency must not turn a broken source into a green check.
-    if: ${{ !cancelled() && needs.changes.result == 'success' }}
-    # Keep one worker for an explicit no-runtime change so the verdict sees
-    # a checked admission result without waiting for four identical no-ops.
+    # Run only for code-affecting changes. Non-runtime changes skip this matrix
+    # and are verified directly by the required Backend tests (api) verdict job
+    # below, avoiding a redundant serial runner hop on docs/receipt-only PRs.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -1119,16 +1118,6 @@ jobs:
         # Full PRs to main use four API workers and a third rest worker.
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
-        mode: ${{ fromJSON(needs.changes.outputs.code == 'false' && '["verdict-only"]' || '["runtime"]') }}
-        exclude:
-          - mode: verdict-only
-            index: 1
-          - mode: verdict-only
-            index: 2
-          - mode: verdict-only
-            index: 3
-          - mode: verdict-only
-            index: 4
     env:
       API_SHARD_COUNT: 5
 
@@ -1139,19 +1128,15 @@ jobs:
           COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}
           COMPILE_RESULT: ${{ needs.test-compile.result }}
         run: |
-          # Only explicit, consistent classifier/compiler results admit tests
-          # or a deliberate skip. Missing outputs must not look like false.
+          # Only explicit, consistent classifier/compiler results admit runtime
+          # tests. Missing outputs must not look like false.
           case "$CODE_CHANGED:$COMPILE_REQUIRED:$COMPILE_RESULT" in
-            true:true:success|true:false:skipped|false:false:skipped) ;;
+            true:true:success|true:false:skipped) ;;
             *)
               echo "::error::Backend CI admission is incomplete or inconsistent. Inspect Detect changed areas and Compile backend race tests; no runtime tests started."
               exit 1
               ;;
           esac
-
-      - name: Report inapplicable backend runtime
-        if: needs.changes.outputs.code == 'false'
-        run: echo "Application runtime checks are not applicable to this classified change; no backend tests ran in this shard."
 
       - name: Checkout repository
         if: needs.changes.outputs.code == 'true'
@@ -1324,10 +1309,11 @@ jobs:
 
   # Required check name. Branch protection matches `Backend tests (api)`
   # exactly, so this job must keep that name and must fail unless every
-  # internal/api shard succeeded (a skipped or cancelled shard fails it too).
+  # internal/api shard succeeded (or the change was explicitly classified as
+  # non-runtime with both test-compile and backend-api skipped).
   backend-api-verdict:
     name: Backend tests (api)
-    needs: [changes, backend-api]
+    needs: [changes, test-compile, backend-api]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1337,25 +1323,22 @@ jobs:
           COMPONENT_ONLY: ${{ needs.changes.outputs.component_only }}
           CHANGE_RESULT: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          COMPILE_REQUIRED: ${{ needs.changes.outputs.go_compile }}
+          COMPILE_RESULT: ${{ needs.test-compile.result }}
           API_SHARDS_RESULT: ${{ needs.backend-api.result }}
         run: |
-          if [ "$CHANGE_RESULT" != success ]; then
-            echo "::error::Changed-area classification did not pass; backend runtime cannot be verified."
-            exit 1
-          fi
-          if [ "$API_SHARDS_RESULT" != success ]; then
-            echo "::error::A worker in the backend API matrix failed to pass (result: ${API_SHARDS_RESULT})"
-            exit 1
-          fi
-          case "$CODE_CHANGED" in
-            true)
+          case "$CHANGE_RESULT:$CODE_CHANGED:$COMPILE_REQUIRED:$COMPILE_RESULT:$API_SHARDS_RESULT" in
+            success:true:true:success:success|success:true:false:skipped:success)
               if [[ "${COMPONENT_ONLY:-}" == true ]]; then
                 echo "The component-facing API contract passed."
               else
                 echo "Every internal/api runtime shard passed."
               fi ;;
-            false) echo "Application runtime checks are not applicable to this classified change; no internal/api tests ran." ;;
-            *) echo "::error::Missing or invalid changed-area classification; backend runtime cannot be verified."; exit 1 ;;
+            success:false:false:skipped:skipped)
+              echo "Application runtime checks are not applicable to this classified change; no internal/api tests ran." ;;
+            *)
+              echo "::error::Backend API proof is incomplete or failed (changes=${CHANGE_RESULT}, code=${CODE_CHANGED}, go_compile=${COMPILE_REQUIRED}, test-compile=${COMPILE_RESULT}, backend-api=${API_SHARDS_RESULT})."
+              exit 1 ;;
           esac
 
   script-smoke:
