@@ -736,7 +736,6 @@ func processGuestNetworkInterfaces(raw []proxmox.VMNetworkInterface) ([]string, 
 	for _, iface := range raw {
 		ifaceName := strings.TrimSpace(iface.Name)
 		mac := strings.TrimSpace(iface.HardwareAddr)
-		hadRawAddresses := len(iface.IPAddresses) > 0
 
 		addrSet := make(map[string]struct{})
 		addresses := make([]string, 0, len(iface.IPAddresses))
@@ -777,11 +776,8 @@ func processGuestNetworkInterfaces(raw []proxmox.VMNetworkInterface) ([]string, 
 			if ifaceName == "" && mac == "" {
 				continue
 			}
-			if hadRawAddresses {
-				// Preserve the interface identity even when every reported address
-				// was filtered out. Early guest-agent payloads often surface only
-				// link-local addresses first, and hiding the NIC entirely is worse.
-			}
+			// Preserve interface identity even when all reported addresses are filtered
+			// out (e.g. link-local-only early guest-agent payloads).
 		}
 
 		guestIfaces = append(guestIfaces, models.GuestNetworkInterface{

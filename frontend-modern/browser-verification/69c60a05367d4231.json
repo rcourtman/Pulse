@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "d5d782751f6250278e7b794c256ed243842f3b0f",
+  "verified_at": "2026-12-06T10:54:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "51d628826ce9385acef29e957cab825d0f679adc6674eef4a619ab9c9aae7cbe",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "dcaa485d6384463ce2e78d0d5d95c1e8257bb5520f362d4408d03df94d1c6e36",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "818c92248e025cdb7b3d7f61aca2ee226e84d3819ca7159ab2d443fe52de320b",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "82347abcc913c93dc7d88ac1f24ef61384b94cea206d8ac933c028ced0efa300",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "2b6c52a44cb99bd0333e260319e3a5cbce1450098779ae6e6dfe912265ceacca",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "7e3d43e71f57ce015e96603bc0d1a5a46b0dfc0c323ef20ea6f26975a271714c",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "334b4be7d0e523203ea0c0642092983b98ea4969ecc8d6ae4493b8c74b0c3d14",
+    "frontend-modern/src/features/alerts/helpers.ts": "a1987677616a6eae83fb3aab97b960b6b457f1eda15f4ac734b3ab3539a29e52",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "20f109e6cda6b712ec5d78ad7a112bc612c8198b7467d5b37854a2627f551f62",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "8d44f9bc8baac3c3b2074b7b1341f76bc02c1c648e2d1968028608c444b5de7b"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base d5d782751f) vs after production builds on /alerts/notifications across desktop (1440x900) and touch mobile (390x900) in light and dark themes (44 captures total, visually inspected via native image reads, 0 console/page errors, 0px horizontal overflow)",
+    "Email notifications with port 587 and implicit TLS/SSL (tls: true, startTLS: false) and collapsed Advanced options shows prominent inline port-587 STARTTLS mismatch warning with one-click Switch to STARTTLS action and explains disabled Send test email while Email is off",
+    "Webhooks list renders unique accessible per-row labels (Enabled/Disabled, Test, Edit, Delete), displays Enable this webhook to send a test on its own full-width line on mobile above Test/Edit/Delete for disabled webhooks, and guards deletion behind inline Delete \"Backup Gotify\"? confirmation with Cancel and Confirm delete",
+    "Add Webhook form for Pushover marks Application Token and User Key as (required), displays inline guidance naming missing required fields, and keeps Add Webhook and Test disabled until trimmed name, URL, and required custom fields are supplied",
+    "Apprise notifications enabled in CLI mode with empty targets shows inline requirement banner Add at least one delivery target URL to send Apprise notifications",
+    "External watchdog formats a 10h 15m interruption as 10h 15m (unexpected stop) instead of 615 min (unexpected stop) and wraps Last success and Monitor progress in semantic <time datetime title=\"... UTC\"> elements"
+  ],
+  "interactions": [
+    "clicked Show settings on disabled Email notifications card, verified port 587 + implicit TLS warning and disabled-test hint, clicked Switch to STARTTLS to clear the warning, then entered port 465 to verify the port-465 implicit TLS notice",
+    "clicked + Add Webhook, chose Pushover, filled Name and Webhook URL with blank required custom fields, verified (required) markers, guidance text, and disabled Add Webhook/Test buttons",
+    "clicked Delete Backup Gotify, verified zero DELETE requests fired before confirmation and inline Delete \"Backup Gotify\"? confirmation appeared, then clicked Cancel delete Backup Gotify and confirmed zero DELETE requests"
+  ]
+}

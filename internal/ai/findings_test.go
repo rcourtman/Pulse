@@ -11,6 +11,7 @@ import (
 )
 
 func TestFindingObjectiveContextPersistsAndReachesInvestigation(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 8, 14, 1, 2, 3, 0, time.UTC)
 	finding := Finding{
 		ID:           "objective-finding",
@@ -48,6 +49,7 @@ func TestFindingObjectiveContextPersistsAndReachesInvestigation(t *testing.T) {
 }
 
 func TestBuildScopeSectionNamesExactTriggeringObjective(t *testing.T) {
+	t.Parallel()
 	scope := &PatrolScope{
 		Reason: TriggerReasonObjectiveEvidence,
 		Depth:  PatrolDepthQuick,
@@ -71,6 +73,7 @@ func TestBuildScopeSectionNamesExactTriggeringObjective(t *testing.T) {
 }
 
 func TestObjectiveTriggeredAdapterStampsReportedFinding(t *testing.T) {
+	t.Parallel()
 	patrol := NewPatrolService(nil, nil)
 	objective := &aicontracts.PatrolObjectiveContext{
 		ObjectiveID:         "objective-camera",
@@ -110,6 +113,7 @@ func TestObjectiveTriggeredAdapterStampsReportedFinding(t *testing.T) {
 }
 
 func TestFinding_IsActive(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		finding  Finding
@@ -156,6 +160,7 @@ func TestFinding_IsActive(t *testing.T) {
 }
 
 func TestFinding_IsSnoozed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		finding  Finding
@@ -194,6 +199,7 @@ func TestFinding_IsSnoozed(t *testing.T) {
 }
 
 func TestFindingsStore_Snooze(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add a finding
@@ -236,6 +242,7 @@ func TestFindingsStore_Snooze(t *testing.T) {
 }
 
 func TestFindingsStore_Unsnooze(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add and snooze a finding
@@ -279,6 +286,7 @@ func TestFindingsStore_Unsnooze(t *testing.T) {
 }
 
 func TestFindingsStore_Acknowledge(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	finding := &Finding{ID: "f1", Severity: FindingSeverityWarning, ResourceID: "r1", ResourceName: "res1", Title: "Test"}
 	store.Add(finding)
@@ -299,6 +307,7 @@ func TestFindingsStore_Acknowledge(t *testing.T) {
 }
 
 func TestFindingsStore_Dismiss(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	finding := &Finding{ID: "f1", Severity: FindingSeverityWarning, ResourceID: "r1", ResourceName: "res1", Title: "Test", Category: FindingCategoryPerformance}
 	store.Add(finding)
@@ -326,6 +335,7 @@ func TestFindingsStore_Dismiss(t *testing.T) {
 }
 
 func TestFindingsStore_SetUserNote(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	finding := &Finding{ID: "f1", Severity: FindingSeverityWarning, ResourceID: "r1", ResourceName: "res1", Title: "Test"}
 	store.Add(finding)
@@ -341,6 +351,7 @@ func TestFindingsStore_SetUserNote(t *testing.T) {
 }
 
 func TestFindingsStore_Suppression(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add a finding
@@ -405,6 +416,7 @@ func TestFindingsStore_Suppression(t *testing.T) {
 }
 
 func TestFindingsStore_AddSuppressionRule(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	rule := store.AddSuppressionRule("res-1", "Res 1", FindingCategoryCapacity, "Manual suppression")
@@ -431,6 +443,7 @@ func TestFindingsStore_AddSuppressionRule(t *testing.T) {
 }
 
 func TestFindingsStore_Cleanup(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	now := time.Now()
@@ -471,6 +484,7 @@ func TestFindingsStore_Cleanup(t *testing.T) {
 }
 
 func TestFindingsStore_SuppressedPersistsInContextAndCleanup(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	old := time.Now().Add(-60 * 24 * time.Hour)
 
@@ -498,6 +512,7 @@ func TestFindingsStore_SuppressedPersistsInContextAndCleanup(t *testing.T) {
 }
 
 func TestFindingsStore_Cleanup_RemovesOldDismissed(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	old := time.Now().Add(-31 * 24 * time.Hour)
 
@@ -519,6 +534,7 @@ func TestFindingsStore_Cleanup_RemovesOldDismissed(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedForContext(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add dismissed finding
@@ -562,6 +578,7 @@ func TestFindingsStore_GetDismissedForContext(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedForContextForResources(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	inScope := &Finding{
@@ -596,6 +613,7 @@ func TestFindingsStore_GetDismissedForContextForResources(t *testing.T) {
 }
 
 func TestFindingsStore_Persistence(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	mockP := &mockPersistence{}
 
@@ -618,6 +636,7 @@ func TestFindingsStore_Persistence(t *testing.T) {
 }
 
 func TestFindingsStore_Add_UpdateExisting(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add initial finding
@@ -660,6 +679,7 @@ func TestFindingsStore_Add_UpdateExisting(t *testing.T) {
 // the operator-facing "do I trust Patrol?" question. It verifies the bucket
 // boundaries for each finding outcome the summary tracks.
 func TestFindingsStore_GetTrustSummary(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Active finding (no resolution, no dismissal)
@@ -748,6 +768,7 @@ func TestFindingsStore_GetTrustSummary(t *testing.T) {
 // is cleared. Without this capture the next investigation cannot reason about
 // what worked last time.
 func TestFindingsStore_Add_CapturesPreviousResolvedFixOnRegression(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Initial detection
@@ -807,6 +828,7 @@ func TestFindingsStore_Add_CapturesPreviousResolvedFixOnRegression(t *testing.T)
 // so the store must overwrite Impact alongside Description/Recommendation
 // rather than preserve the stale empty value.
 func TestFindingsStore_Add_PropagatesImpactFieldOnUpdate(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	store.Add(&Finding{
@@ -837,6 +859,7 @@ func TestFindingsStore_Add_PropagatesImpactFieldOnUpdate(t *testing.T) {
 }
 
 func TestFindingsStore_Add_SeverityEscalation(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add and dismiss a warning finding
@@ -875,6 +898,7 @@ func TestFindingsStore_Add_SeverityEscalation(t *testing.T) {
 }
 
 func TestFindingsStore_Add_SuppressedExisting(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add and suppress a finding
@@ -925,6 +949,7 @@ func TestFindingsStore_Add_SuppressedExisting(t *testing.T) {
 }
 
 func TestFindingsStore_Add_DismissedSameSeverity(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add and dismiss a finding
@@ -958,6 +983,7 @@ func TestFindingsStore_Add_DismissedSameSeverity(t *testing.T) {
 }
 
 func TestFindingsStore_GetByResource(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add findings for different resources
@@ -1014,6 +1040,7 @@ func TestFindingsStore_GetByResource(t *testing.T) {
 }
 
 func TestFindingsStore_Add_ReactivatesResolved(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	f1 := &Finding{
@@ -1048,6 +1075,7 @@ func TestFindingsStore_Add_ReactivatesResolved(t *testing.T) {
 }
 
 func TestFindingsStore_GetAll(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	now := time.Now()
@@ -1111,6 +1139,7 @@ func (m *mockPersistence) LoadFindings() (map[string]*Finding, error) {
 }
 
 func TestFindingsSummary_HasIssues(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		summary  FindingsSummary
@@ -1148,6 +1177,7 @@ func TestFindingsSummary_HasIssues(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedFindings(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add normal finding
@@ -1202,6 +1232,7 @@ func TestFindingsStore_GetDismissedFindings(t *testing.T) {
 }
 
 func TestFindingsStore_MatchesSuppressionRule(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add a suppression rule for specific resource+category
@@ -1244,6 +1275,7 @@ func timePtr(t time.Time) *time.Time {
 }
 
 func TestFindingsStore_DeleteSuppressionRule_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Try to delete non-existent rule
@@ -1253,6 +1285,7 @@ func TestFindingsStore_DeleteSuppressionRule_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_SetPersistence_Nil(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Setting nil persistence should succeed (disables persistence)
@@ -1263,6 +1296,7 @@ func TestFindingsStore_SetPersistence_Nil(t *testing.T) {
 }
 
 func TestFindingsStore_Acknowledge_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	if store.Acknowledge("nonexistent") {
@@ -1271,6 +1305,7 @@ func TestFindingsStore_Acknowledge_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_Dismiss_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	if store.Dismiss("nonexistent", "reason", "note") {
@@ -1279,6 +1314,7 @@ func TestFindingsStore_Dismiss_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_SetUserNote_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	if store.SetUserNote("nonexistent", "note") {
@@ -1287,6 +1323,7 @@ func TestFindingsStore_SetUserNote_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_Suppress_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	if store.Suppress("nonexistent") {
@@ -1295,6 +1332,7 @@ func TestFindingsStore_Suppress_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_Resolve_NotFound(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	if store.Resolve("nonexistent", false) {
@@ -1303,6 +1341,7 @@ func TestFindingsStore_Resolve_NotFound(t *testing.T) {
 }
 
 func TestFindingsStore_Resolve_AlreadyResolved(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	finding := &Finding{
@@ -1327,6 +1366,7 @@ func TestFindingsStore_Resolve_AlreadyResolved(t *testing.T) {
 }
 
 func TestFindingsStore_GetActive_Empty(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	active := store.GetActive(FindingSeverityInfo)
@@ -1336,6 +1376,7 @@ func TestFindingsStore_GetActive_Empty(t *testing.T) {
 }
 
 func TestFindingsStore_GetSummary(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// Add findings of each severity
@@ -1367,6 +1408,7 @@ func TestFindingsStore_GetSummary(t *testing.T) {
 }
 
 func TestFindingsStore_GetDismissedForContext_Empty(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	ctx := store.GetDismissedForContext()
@@ -1376,6 +1418,7 @@ func TestFindingsStore_GetDismissedForContext_Empty(t *testing.T) {
 }
 
 func TestFinding_Status(t *testing.T) {
+	t.Parallel()
 	// Test IsResolved
 	resolved := Finding{
 		ID:         "resolved",
@@ -1403,6 +1446,7 @@ func TestFinding_Status(t *testing.T) {
 // Note: Add(nil) panics in current implementation - not testing
 
 func TestFindingsStore_Add_EmptyID(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	finding := &Finding{
@@ -1421,6 +1465,7 @@ func TestFindingsStore_Add_EmptyID(t *testing.T) {
 }
 
 func TestFindingsStore_GetSuppressionRules_Empty(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	rules := store.GetSuppressionRules()
@@ -1434,6 +1479,7 @@ func TestFindingsStore_GetSuppressionRules_Empty(t *testing.T) {
 // - "expected_behavior": 30-day snooze (user accepts risk, but re-check later)
 // - "will_fix_later": just marked dismissed, no snooze or suppression
 func TestFindingsStore_Dismiss_DifferentReasons(t *testing.T) {
+	t.Parallel()
 	t.Run("not_an_issue creates permanent suppression", func(t *testing.T) {
 		store := NewFindingsStore()
 		f := &Finding{
@@ -1529,6 +1575,7 @@ func TestFindingsStore_Dismiss_DifferentReasons(t *testing.T) {
 }
 
 func TestFindingsStore_Dismiss_WillFixLater_DefaultsRemindAt(t *testing.T) {
+	t.Parallel()
 	// will_fix_later is meant to be an operational commitment, not a silent
 	// shut-up. Dismiss must populate RemindAt so the finding can wake itself
 	// after the deadline; expected_behavior must NOT populate it (that's
@@ -1595,6 +1642,7 @@ func TestFindingsStore_Dismiss_WillFixLater_DefaultsRemindAt(t *testing.T) {
 }
 
 func TestFindingsStore_Add_WillFixLater_StaysQuietBeforeRemindAt(t *testing.T) {
+	t.Parallel()
 	// While the will_fix_later remind-at is still in the future, re-detection
 	// at same severity must NOT reactivate the finding — the operator's
 	// commitment is still "honored" and Pulse stays quiet.
@@ -1628,6 +1676,7 @@ func TestFindingsStore_Add_WillFixLater_StaysQuietBeforeRemindAt(t *testing.T) {
 }
 
 func TestFindingsStore_Add_WillFixLater_WakesAfterRemindAt(t *testing.T) {
+	t.Parallel()
 	// Once the will_fix_later remind-at has passed, the next re-detection
 	// must clear the dismissal and surface the finding again with a
 	// "reminded" lifecycle event so the operator sees their commitment lapsed.
@@ -1682,6 +1731,7 @@ func TestFindingsStore_Add_WillFixLater_WakesAfterRemindAt(t *testing.T) {
 }
 
 func TestFinding_RemindAt_RoundTripsThroughJSON(t *testing.T) {
+	t.Parallel()
 	// RemindAt must persist across save/load so the operator's commitment
 	// survives a process restart.
 	when := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
@@ -1712,6 +1762,7 @@ func TestFinding_RemindAt_RoundTripsThroughJSON(t *testing.T) {
 }
 
 func TestFindingsStore_AddUsesCurrentOperatorStateProvider(t *testing.T) {
+	t.Parallel()
 	for _, replace := range []bool{false, true} {
 		name := "remove"
 		if replace {
@@ -1790,6 +1841,7 @@ func TestFindingsStore_AddUsesCurrentOperatorStateProvider(t *testing.T) {
 }
 
 func TestFindingsStore_AddRefreshesReboundOperatorResource(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "f1", ResourceID: "vm:100", Title: "Unavailable", Severity: FindingSeverityInfo})
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -1851,6 +1903,7 @@ func TestFindingsStore_AddRefreshesReboundOperatorResource(t *testing.T) {
 }
 
 func TestFindingsStore_Add_AutoAcknowledgesDuringMaintenanceWindow(t *testing.T) {
+	t.Parallel()
 	// When the operator has set a maintenance window covering the
 	// finding's resource, the new-finding path must auto-dismiss the
 	// finding with reason "expected_behavior" and record a lifecycle
@@ -1918,6 +1971,7 @@ func TestFindingsStore_Add_AutoAcknowledgesDuringMaintenanceWindow(t *testing.T)
 // dismisses the finding too, and the note and timeline say the window is the
 // parent's, so the operator does not look for one on the guest.
 func TestFindingsStore_Add_AutoAcknowledgesDuringInheritedMaintenanceWindow(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 	store.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(canonicalID string, queriedAt time.Time) (ResourceOperatorStateProjection, bool) {
@@ -1953,6 +2007,7 @@ func TestFindingsStore_Add_AutoAcknowledgesDuringInheritedMaintenanceWindow(t *t
 }
 
 func TestFindingsStore_Add_DoesNotAutoAcknowledgeOutsideMaintenanceWindow(t *testing.T) {
+	t.Parallel()
 	// A provider that reports no active window must not affect the
 	// new-finding default path — the finding lands as active. Pin this
 	// so the suppression branch can't drift into "always suppress when
@@ -1983,6 +2038,7 @@ func TestFindingsStore_Add_DoesNotAutoAcknowledgeOutsideMaintenanceWindow(t *tes
 }
 
 func TestFindingsStore_Add_AutoAcknowledgesOnIntentionallyOfflineResource(t *testing.T) {
+	t.Parallel()
 	// When the operator has marked a resource as intentionally offline,
 	// a new availability finding raised against it must be auto-dismissed
 	// as expected_behavior with operator_state_cause=intentionally_offline.
@@ -2038,6 +2094,7 @@ func TestFindingsStore_Add_AutoAcknowledgesOnIntentionallyOfflineResource(t *tes
 }
 
 func TestFindingsStore_Add_MaintenanceWindowTakesPriorityOverIntentionallyOffline(t *testing.T) {
+	t.Parallel()
 	// When both signals are active for the same resource, the
 	// maintenance window must win because it's time-bounded — operators
 	// will see the suppression auto-clear when the window ends, which
@@ -2080,6 +2137,7 @@ func TestFindingsStore_Add_MaintenanceWindowTakesPriorityOverIntentionallyOfflin
 }
 
 func TestFindingsStore_Add_OperatorStateSuppressionIsOptIn(t *testing.T) {
+	t.Parallel()
 	// The default store (no provider wired) must behave exactly as
 	// before — the operator-state feature must not regress the
 	// existing new-finding path for any deployment that hasn't opted
@@ -2102,6 +2160,7 @@ func TestFindingsStore_Add_OperatorStateSuppressionIsOptIn(t *testing.T) {
 }
 
 func TestFindingsStore_Add_WakesAfterMaintenanceWindowExpires(t *testing.T) {
+	t.Parallel()
 	// Maintenance windows are time-bounded. A finding auto-dismissed
 	// while a window covered `now` must wake at re-detection once the
 	// window has passed and the underlying condition still trips —
@@ -2171,6 +2230,7 @@ func TestFindingsStore_Add_WakesAfterMaintenanceWindowExpires(t *testing.T) {
 }
 
 func TestFindingsStore_Add_WakesAfterIntentionallyOfflineCleared(t *testing.T) {
+	t.Parallel()
 	// Same shape as the maintenance-window wake, but for the
 	// IntentionallyOffline flag. When the operator clears that flag
 	// (or the provider stops returning it as active), an
@@ -2227,6 +2287,7 @@ func TestFindingsStore_Add_WakesAfterIntentionallyOfflineCleared(t *testing.T) {
 }
 
 func TestFindingsStore_Add_DoesNotWakeManualOperatorDismissalWhenStateClears(t *testing.T) {
+	t.Parallel()
 	// A finding the operator manually dismissed (clicked "Dismiss:
 	// Expected") must NOT wake just because operator-state happens to
 	// have changed for the resource. The manual dismiss is its own
@@ -2274,6 +2335,7 @@ func TestFindingsStore_Add_DoesNotWakeManualOperatorDismissalWhenStateClears(t *
 }
 
 func TestFindOperatorStateDismissCause_PrefersMostRecentDismissEvent(t *testing.T) {
+	t.Parallel()
 	// The helper must scan the lifecycle from newest backwards and
 	// stop at the first "dismissed" event. A manual dismiss that
 	// supersedes an earlier auto-dismiss must NOT report the stale
@@ -2306,6 +2368,7 @@ func TestFindOperatorStateDismissCause_PrefersMostRecentDismissEvent(t *testing.
 }
 
 func TestFindingsStore_OperatorStateSuppressedFindingsDoNotTriggerInvestigation(t *testing.T) {
+	t.Parallel()
 	// Cross-slice contract: when slice 31/32's operator-state suppression
 	// fires (maintenance window or intentionally offline), the resulting
 	// auto-dismissed finding must also be ineligible for autonomous
@@ -2404,6 +2467,7 @@ func TestFindingsStore_OperatorStateSuppressedFindingsDoNotTriggerInvestigation(
 }
 
 func TestToCoreFinding_AttachesOperationalMemoryWhenHistoryExists(t *testing.T) {
+	t.Parallel()
 	// The orchestrator (in pulse-pro) reads OperationalMemory to know
 	// "what we already know" about this finding — regression count,
 	// previous fix that worked, total times raised. Without it, the
@@ -2441,6 +2505,7 @@ func TestToCoreFinding_AttachesOperationalMemoryWhenHistoryExists(t *testing.T) 
 }
 
 func TestToCoreFinding_LeavesOperationalMemoryNilForFreshFindings(t *testing.T) {
+	t.Parallel()
 	// A fresh finding (first detection, no regressions, no prior fix)
 	// must NOT carry an OperationalMemory — the orchestrator's
 	// reasoning should treat absence as "no prior history" rather
@@ -2460,6 +2525,7 @@ func TestToCoreFinding_LeavesOperationalMemoryNilForFreshFindings(t *testing.T) 
 }
 
 func TestFindingsStore_Add_StampsResourceCriticalityFromOperatorState(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	criticality := "high"
 	store.SetResourceOperatorStateProvider(
@@ -2518,6 +2584,7 @@ func findingResourceCriticalityForTest(f *Finding) string {
 }
 
 func TestFindingsStore_OperatorStateProjectionFor_ReturnsFalseWithoutProvider(t *testing.T) {
+	t.Parallel()
 	// Default store with no provider wired must report false so
 	// callers can branch on absence rather than parsing zero-valued
 	// projections.
@@ -2529,6 +2596,7 @@ func TestFindingsStore_OperatorStateProjectionFor_ReturnsFalseWithoutProvider(t 
 }
 
 func TestFindingsStore_OperatorStateProjectionFor_ProxiesProvider(t *testing.T) {
+	t.Parallel()
 	// When a provider is wired, OperatorStateProjectionFor must
 	// surface the same projection the suppression hot path sees.
 	// The investigation runtime relies on this to attach
@@ -2569,6 +2637,7 @@ func TestFindingsStore_OperatorStateProjectionFor_ProxiesProvider(t *testing.T) 
 }
 
 func TestFindingsStore_OperatorStateProjectionFor_RejectsEmptyResourceID(t *testing.T) {
+	t.Parallel()
 	// Defensive: empty resource ID short-circuits to false rather
 	// than calling the provider with a useless query.
 	store := NewFindingsStore()
@@ -2595,6 +2664,7 @@ func newEligibleInvestigationFinding(status InvestigationStatus, outcome Investi
 }
 
 func TestInterruptedAndUnclassifiedInvestigationsStayEligible(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	interrupted := newEligibleInvestigationFinding(InvestigationStatusFailed, InvestigationOutcomeInterrupted, now)
@@ -2640,6 +2710,7 @@ func regressHere(t *testing.T, findings *FindingsStore, id string) time.Time {
 }
 
 func TestStartInvestigationSkipsARunFromAnEarlierOccurrence(t *testing.T) {
+	t.Parallel()
 	findings := NewFindingsStore()
 	for _, id := range []string{"regressed", "unrecorded", "first", "recorded-earlier"} {
 		f := runningInvestigationFinding(id, "", nil)
@@ -2687,6 +2758,7 @@ func TestStartInvestigationSkipsARunFromAnEarlierOccurrence(t *testing.T) {
 }
 
 func TestCompleteInvestigationRecordsOnlyTheRunTheFindingNames(t *testing.T) {
+	t.Parallel()
 	started := time.Now().Add(-time.Minute)
 	findings := NewFindingsStore()
 	findings.Add(runningInvestigationFinding("current", "chat-current", nil))
@@ -2757,6 +2829,7 @@ func TestCompleteInvestigationRecordsOnlyTheRunTheFindingNames(t *testing.T) {
 }
 
 func TestCompleteInvestigationClosesARunFromAnEarlierOccurrenceAsTheSweepWould(t *testing.T) {
+	t.Parallel()
 	ids := []string{"stale", "unrecorded", "settled", "queued", "current"}
 	findings := NewFindingsStore()
 	for _, id := range ids {
@@ -2831,6 +2904,7 @@ func TestCompleteInvestigationClosesARunFromAnEarlierOccurrenceAsTheSweepWould(t
 }
 
 func TestStartInvestigationSkipsARunFromBeforeTheFindingWasRemoved(t *testing.T) {
+	t.Parallel()
 	start := func(findings *FindingsStore, id, sessionID string, runStartedAt time.Time) bool {
 		return findings.StartInvestigation(id, sessionID, runStartedAt, string(InvestigationStatusRunning), "", nil, 1)
 	}

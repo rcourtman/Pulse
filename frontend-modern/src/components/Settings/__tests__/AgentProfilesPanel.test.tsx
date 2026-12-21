@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, cleanup, within } from '@solidjs/testing-library';
-import agentProfilesPanelSource from '../AgentProfilesPanel.tsx?raw';
 import { AgentProfilesPanel } from '../AgentProfilesPanel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { notificationStore } from '@/stores/notifications';
@@ -53,6 +52,7 @@ vi.mock('@/stores/licenseCommercial', () => ({
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesCommercialSurfaces: () => false,
 }));
 
 vi.mock('@/api/agentProfiles', () => ({
@@ -314,9 +314,25 @@ describe('AgentProfilesPanel V6 agent ID handling', () => {
     }
   });
 
-  it('keeps profile row actions touch-sized on phones', () => {
-    expect(agentProfilesPanelSource).toContain(
-      'inline-flex min-h-11 min-w-11 items-center justify-center',
+  it('keeps profile row actions touch-sized on phones', async () => {
+    render(() => <AgentProfilesPanel />);
+
+    const editButtons = await screen.findAllByTitle('Edit profile');
+    expect(editButtons.length).toBeGreaterThan(0);
+    expect(editButtons[0]).toHaveClass(
+      'inline-flex',
+      'min-h-11',
+      'min-w-11',
+      'items-center',
+      'justify-center',
+    );
+    const deleteButtons = screen.getAllByTitle('Delete profile');
+    expect(deleteButtons[0]).toHaveClass(
+      'inline-flex',
+      'min-h-11',
+      'min-w-11',
+      'items-center',
+      'justify-center',
     );
   });
 

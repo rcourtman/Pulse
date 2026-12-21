@@ -14,7 +14,9 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -669,10 +671,21 @@ func (m *Monitor) RemoveHostAgent(hostID string) (models.Host, error) {
 // operator-initiated deletion, this path does not report success until the
 // removal tombstone and any dedicated credential revocation are durable.
 func (m *Monitor) UninstallHostAgent(hostID, tokenID string) (models.Host, error) {
+	return m.UninstallHostAgentForCredential(hostID, tokenID, UninstallCredentialCheck{})
+}
+
+// UninstallHostAgentForCredential removes the exact collector record bound to
+// the admitted credential (tokenID + check), verifying authority and committing
+// durable credential revocation BEFORE persisting the removal tombstone.
+func (m *Monitor) UninstallHostAgentForCredential(hostID, tokenID string, check UninstallCredentialCheck) (models.Host, error) {
 	hostID = strings.TrimSpace(hostID)
 	tokenID = strings.TrimSpace(tokenID)
+	check.ExpectedHash = strings.TrimSpace(check.ExpectedHash)
 	if hostID == "" || tokenID == "" {
 		return models.Host{}, fmt.Errorf("host id and token id are required")
+	}
+	if check.RequireStrictInventories && len(check.AuthInventories) == 0 {
+		return models.Host{}, ErrHostAgentTokenMismatch
 	}
 
 	// Reject unknown hosts and foreign tokens before queueing for the exclusive
@@ -699,10 +712,14 @@ func (m *Monitor) UninstallHostAgent(hostID, tokenID string) (models.Host, error
 
 	m.hostAgentLifecycleMu.Lock()
 	defer m.hostAgentLifecycleMu.Unlock()
-	return m.removeHostAgentLocked(hostID, tokenID, true)
+	return m.removeHostAgentLockedWithCredential(hostID, tokenID, check, true)
 }
 
 func (m *Monitor) removeHostAgentLocked(hostID, requiredTokenID string, requireDurableRevocation bool) (models.Host, error) {
+	return m.removeHostAgentLockedWithCredential(hostID, requiredTokenID, UninstallCredentialCheck{}, requireDurableRevocation)
+}
+
+func (m *Monitor) removeHostAgentLockedWithCredential(hostID, requiredTokenID string, check UninstallCredentialCheck, requireDurableRevocation bool) (models.Host, error) {
 
 	continuity, hasContinuity := config.HostContinuityEntry{}, false
 	if m.hostContinuityStore != nil {
@@ -768,46 +785,96 @@ func (m *Monitor) removeHostAgentLocked(hostID, requiredTokenID string, requireD
 	tokenID := strings.TrimSpace(host.TokenID)
 	hostname := strings.TrimSpace(host.Hostname)
 	tokenStillUsed := m.hostAgentTokenUsedOutsideRemoval(tokenID, hostID, host, tombstone)
-	if m.hostContinuityStore != nil {
-		if err := m.hostContinuityStore.Upsert(tombstone); err != nil {
-			return models.Host{}, fmt.Errorf("persist host agent removal tombstone: %w", err)
-		}
-	}
-
+	// High #1, #3 & Medium #1: For collector self-uninstall:
+	// 1) Require positive TokenHash proof + live owner/scope/org verification BEFORE
+	//    writing any tombstone.
+	// 2) Durably write tombstone scoped to RemovedTokenHash (fsyncing file + dir)
+	//    so a tombstone write failure never strands a host with its token gone, and
+	//    a crash before revocation never blocks a replacement credential (different hash).
+	// 3) Commit durable token revocation bound to the verified inventory generation,
+	//    durably restoring continuity if revocation fails.
 	var tokenRemoved *config.APITokenRecord
-	if tokenID != "" && !tokenStillUsed {
-		if requireDurableRevocation && m.persistence == nil {
-			rollbackErr := m.restoreHostContinuityAfterFailedRemoval(hostID, continuity, hasContinuity)
-			if rollbackErr != nil {
-				return models.Host{}, errors.Join(
-					errors.New("collector credential persistence unavailable"),
-					fmt.Errorf("restore host continuity after unavailable credential persistence: %w", rollbackErr),
-				)
+	if requireDurableRevocation {
+		var (
+			verifiedGen uint64
+			enforceGen  bool
+		)
+		if check.ExpectedHash != "" || check.RequireStrictInventories {
+			boundTokenHash := strings.TrimSpace(host.TokenHash)
+			if boundTokenHash == "" {
+				boundTokenHash = strings.TrimSpace(continuity.TokenHash)
 			}
+			if boundTokenHash == "" || check.ExpectedHash == "" || boundTokenHash != check.ExpectedHash {
+				return models.Host{}, ErrHostAgentTokenMismatch
+			}
+			_, gen, err := m.verifyUninstallCredentialLive(requiredTokenID, check)
+			if err != nil {
+				return models.Host{}, err
+			}
+			verifiedGen = gen
+			enforceGen = true
+			tombstone.RemovedTokenHash = check.ExpectedHash
+		}
+		if tokenID != "" && !tokenStillUsed && m.persistence == nil {
 			return models.Host{}, errors.New("collector credential persistence unavailable")
 		}
-		var err error
-		tokenRemoved, err = m.revokeAPIToken(tokenID)
-		if err != nil && requireDurableRevocation {
-			rollbackErr := m.restoreHostContinuityAfterFailedRemoval(hostID, continuity, hasContinuity)
-			if rollbackErr != nil {
-				return models.Host{}, errors.Join(
-					fmt.Errorf("persist collector credential revocation: %w", err),
-					fmt.Errorf("restore host continuity after failed revocation: %w", rollbackErr),
-				)
+		if m.hostContinuityStore != nil {
+			if err := m.hostContinuityStore.UpsertDurable(tombstone); err != nil {
+				return models.Host{}, fmt.Errorf("persist host agent removal tombstone: %w", err)
 			}
-			return models.Host{}, fmt.Errorf("persist collector credential revocation: %w", err)
 		}
-		if err != nil {
-			log.Warn().Err(err).Str("tokenID", tokenID).Msg("API token revocation rolled back after host agent removal")
-		} else if tokenRemoved != nil {
-			log.Info().Str("tokenID", tokenID).Str("tokenName", host.TokenName).Msg("API token revoked for removed host agent")
+		if tokenID != "" && !tokenStillUsed {
+			var err error
+			if check.ExpectedHash != "" || check.RequireStrictInventories {
+				tokenRemoved, err = m.revokeAPITokenWithCheckAtGen(tokenID, check, verifiedGen, enforceGen)
+			} else {
+				tokenRemoved, err = m.revokeAPIToken(tokenID)
+			}
+			if err != nil {
+				rollbackErr := m.restoreHostContinuityAfterFailedRemovalDurable(hostID, continuity, hasContinuity)
+				if errors.Is(err, ErrHostAgentTokenMismatch) {
+					if rollbackErr != nil {
+						return models.Host{}, errors.Join(err, fmt.Errorf("restore host continuity after credential mismatch: %w", rollbackErr))
+					}
+					return models.Host{}, err
+				}
+				if rollbackErr != nil {
+					return models.Host{}, errors.Join(
+						fmt.Errorf("persist collector credential revocation: %w", err),
+						fmt.Errorf("restore host continuity after failed revocation: %w", rollbackErr),
+					)
+				}
+				return models.Host{}, fmt.Errorf("persist collector credential revocation: %w", err)
+			}
+			if tokenRemoved != nil {
+				log.Info().Str("tokenID", tokenID).Str("tokenName", host.TokenName).Msg("API token revoked for removed host agent")
+			}
+		} else if tokenID != "" && tokenStillUsed {
+			log.Info().
+				Str("tokenID", tokenID).
+				Str("hostID", hostID).
+				Msg("Other agents still use this API token. Skipping revocation during host removal.")
 		}
-	} else if tokenID != "" && tokenStillUsed {
-		log.Info().
-			Str("tokenID", tokenID).
-			Str("hostID", hostID).
-			Msg("API token still used by other agents; skipping revocation during host removal")
+	} else {
+		if m.hostContinuityStore != nil {
+			if err := m.hostContinuityStore.UpsertDurable(tombstone); err != nil {
+				return models.Host{}, fmt.Errorf("persist host agent removal tombstone: %w", err)
+			}
+		}
+		if tokenID != "" && !tokenStillUsed {
+			var err error
+			tokenRemoved, err = m.revokeAPIToken(tokenID)
+			if err != nil {
+				log.Warn().Err(err).Str("tokenID", tokenID).Msg("API token revocation rolled back after host agent removal")
+			} else if tokenRemoved != nil {
+				log.Info().Str("tokenID", tokenID).Str("tokenName", host.TokenName).Msg("API token revoked for removed host agent")
+			}
+		} else if tokenID != "" && tokenStillUsed {
+			log.Info().
+				Str("tokenID", tokenID).
+				Str("hostID", hostID).
+				Msg("Other agents still use this API token. Skipping revocation during host removal.")
+		}
 	}
 
 	host, removed := m.state.RemoveHost(hostID)
@@ -933,18 +1000,18 @@ func (m *Monitor) hostAgentTokenUsedOutsideRemoval(
 	return false
 }
 
-func (m *Monitor) restoreHostContinuityAfterFailedRemoval(
+func (m *Monitor) restoreHostContinuityAfterFailedRemovalDurable(
 	hostID string,
-	previous config.HostContinuityEntry,
-	existed bool,
+	continuity config.HostContinuityEntry,
+	hasContinuity bool,
 ) error {
 	if m == nil || m.hostContinuityStore == nil {
 		return nil
 	}
-	if existed {
-		return m.hostContinuityStore.Upsert(previous)
+	if hasContinuity {
+		return m.hostContinuityStore.UpsertDurable(continuity)
 	}
-	return m.hostContinuityStore.Delete(hostID)
+	return m.hostContinuityStore.DeleteDurable(hostID)
 }
 
 func removedHostContinuityEntry(
@@ -984,6 +1051,7 @@ func removedHostAgentFromContinuity(entry config.HostContinuityEntry) models.Rem
 		Platform:          strings.TrimSpace(entry.Platform),
 		MachineID:         strings.TrimSpace(entry.MachineID),
 		TokenID:           strings.TrimSpace(entry.TokenID),
+		RemovedTokenHash:  strings.TrimSpace(entry.RemovedTokenHash),
 		LinkedVMID:        strings.TrimSpace(entry.LinkedVMID),
 		LinkedContainerID: strings.TrimSpace(entry.LinkedContainerID),
 		RemovedAt:         entry.RemovedAt.UTC(),
@@ -1058,24 +1126,42 @@ func (m *Monitor) allowHostAgentReenrollLocked(
 }
 
 func (m *Monitor) lookupRemovedHostAgent(identifier, hostname, machineID, tokenID string) (models.RemovedHostAgent, bool) {
+	return m.lookupRemovedHostAgentForHash(identifier, hostname, machineID, tokenID, "")
+}
+
+func (m *Monitor) lookupRemovedHostAgentForHash(identifier, hostname, machineID, tokenID, tokenHash string) (models.RemovedHostAgent, bool) {
 	identifier = strings.TrimSpace(identifier)
 	machineID = sanitizeDockerHostSuffix(machineID)
 	tokenID = strings.TrimSpace(tokenID)
+	tokenHash = strings.TrimSpace(tokenHash)
 
+	hashScopedSkip := false
 	for _, entry := range m.state.GetRemovedHostAgents() {
+		if entry.RemovedTokenHash != "" && tokenHash != "" && entry.RemovedTokenHash != tokenHash {
+			if hostAgentIdentifiersMatch(entry.ID, identifier) ||
+				hostAgentIdentifiersMatch(entry.ReportHostID, identifier) ||
+				hostAgentIdentifiersMatch(entry.AgentReportedID, identifier) {
+				// A credential-scoped self-uninstall tombstone only blocks the removed
+				// credential hash, never a replacement credential under the same ID.
+				hashScopedSkip = true
+			}
+			continue
+		}
 		if removedHostAgentMatchesReport(entry, identifier, hostname, machineID, tokenID) {
 			return entry, true
 		}
 	}
 
-	m.mu.RLock()
-	removedAt, wasRemoved := m.removedHostAgents[identifier]
-	m.mu.RUnlock()
-	if wasRemoved {
-		return models.RemovedHostAgent{
-			ID:        identifier,
-			RemovedAt: removedAt,
-		}, true
+	if !hashScopedSkip {
+		m.mu.RLock()
+		removedAt, wasRemoved := m.removedHostAgents[identifier]
+		m.mu.RUnlock()
+		if wasRemoved {
+			return models.RemovedHostAgent{
+				ID:        identifier,
+				RemovedAt: removedAt,
+			}, true
+		}
 	}
 
 	return models.RemovedHostAgent{}, false
@@ -1312,6 +1398,38 @@ type HostAgentConfig struct {
 // GetHostAgentConfig returns the server-side configuration for a host agent.
 // The agent can poll this to apply remote config overrides.
 // Uses in-memory caching to avoid disk I/O on every agent report (refs #1094).
+// GetHostAgentConfigWithOwner returns the host's desired config together with
+// the live/continuity owner snapshot bound to the same ownership revision. If
+// host ownership changed across the config read, ok is false so callers fail closed.
+func (m *Monitor) GetHostAgentConfigWithOwner(hostID string) (HostAgentConfig, models.Host, bool) {
+	hostID = strings.TrimSpace(hostID)
+	if m == nil || hostID == "" {
+		return HostAgentConfig{}, models.Host{}, false
+	}
+	snapshotOwner := func() (models.Host, bool) {
+		if live, ok := m.hostByID(hostID); ok {
+			return live, true
+		}
+		if m.hostContinuityStore != nil {
+			if entry, ok := m.hostContinuityStore.Get(hostID); ok && entry.RemovedAt.IsZero() {
+				return hostFromContinuityEntry(entry), true
+			}
+		}
+		return models.Host{}, false
+	}
+	before, okBefore := snapshotOwner()
+	cfg := m.GetHostAgentConfig(hostID)
+	after, okAfter := snapshotOwner()
+	if !okBefore || !okAfter {
+		return HostAgentConfig{}, models.Host{}, false
+	}
+	if strings.TrimSpace(before.TokenID) != strings.TrimSpace(after.TokenID) ||
+		strings.TrimSpace(before.TokenHash) != strings.TrimSpace(after.TokenHash) {
+		return HostAgentConfig{}, models.Host{}, false
+	}
+	return cfg, after, true
+}
+
 func (m *Monitor) GetHostAgentConfig(hostID string) HostAgentConfig {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
@@ -1320,10 +1438,20 @@ func (m *Monitor) GetHostAgentConfig(hostID string) HostAgentConfig {
 
 	cfg := HostAgentConfig{}
 
-	// 1. Load Host Metadata (CommandsEnabled) - this is already in-memory
+	// 1. Load Host Metadata (CommandsEnabled) - fail closed to disabled if
+	// refreshing current policy from disk fails after another monitor updated it.
 	if m.hostMetadataStore != nil {
-		if meta := m.hostMetadataStore.Get(hostID); meta != nil {
-			cfg.CommandsEnabled = meta.CommandsEnabled
+		meta, err := m.hostMetadataStore.GetChecked(hostID)
+		if err != nil {
+			disabled := false
+			cfg.CommandsEnabled = &disabled
+		} else if meta != nil {
+			if meta.CommandsEnablePendingAuth {
+				disabled := false
+				cfg.CommandsEnabled = &disabled
+			} else {
+				cfg.CommandsEnabled = meta.CommandsEnabled
+			}
 		}
 	}
 
@@ -1431,6 +1559,14 @@ func (m *Monitor) InvalidateAgentProfileCache() {
 // UpdateHostAgentConfig updates the server-side configuration for a host agent.
 // This allows the UI to remotely enable/disable features on agents.
 func (m *Monitor) UpdateHostAgentConfig(hostID string, commandsEnabled *bool) error {
+	return m.UpdateHostAgentConfigPendingAuth(hostID, commandsEnabled, false)
+}
+
+func (m *Monitor) UpdateHostAgentConfigPendingAuth(hostID string, commandsEnabled *bool, pendingAuth bool) error {
+	return m.UpdateHostAgentConfigPendingAuthForToken(hostID, commandsEnabled, pendingAuth, "", "")
+}
+
+func (m *Monitor) UpdateHostAgentConfigPendingAuthForToken(hostID string, commandsEnabled *bool, pendingAuth bool, tokenID, tokenHash string) error {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
 		return fmt.Errorf("host id is required")
@@ -1440,16 +1576,64 @@ func (m *Monitor) UpdateHostAgentConfig(hostID string, commandsEnabled *bool) er
 		return fmt.Errorf("host metadata store not initialized")
 	}
 
-	if err := m.hostMetadataStore.SetCommandsEnabled(hostID, commandsEnabled); err != nil {
+	if err := m.hostMetadataStore.SetCommandsEnabledPendingAuthForToken(hostID, commandsEnabled, pendingAuth, tokenID, tokenHash); err != nil {
 		return fmt.Errorf("failed to save host config: %w", err)
 	}
 
 	log.Info().
 		Str("hostId", hostID).
 		Interface("commandsEnabled", commandsEnabled).
+		Bool("pendingAuth", pendingAuth).
 		Msg("Host agent config updated")
 
 	return nil
+}
+
+func (m *Monitor) FinalizeHostCommandsEnablePendingAuth(hostID, tokenID, tokenHash string, enabled bool) (bool, error) {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" {
+		return false, fmt.Errorf("host id is required")
+	}
+	if m == nil || m.hostMetadataStore == nil {
+		return false, fmt.Errorf("host metadata store not initialized")
+	}
+	return m.hostMetadataStore.FinalizeCommandsEnabledPendingAuth(hostID, tokenID, tokenHash, enabled)
+}
+
+func (m *Monitor) GetHostCommandsEnablePendingAuth(hostID string) (pending bool, tokenID string, tokenHash string) {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" || m == nil || m.hostMetadataStore == nil {
+		return false, "", ""
+	}
+	meta := m.hostMetadataStore.Get(hostID)
+	if meta == nil || !meta.CommandsEnablePendingAuth {
+		return false, "", ""
+	}
+	return true, meta.CommandsEnablePendingTokenID, meta.CommandsEnablePendingTokenHash
+}
+
+func (m *Monitor) IsHostCommandsEnablePendingAuth(hostID string) bool {
+	pending, _, _ := m.GetHostCommandsEnablePendingAuth(hostID)
+	return pending
+}
+
+func (m *Monitor) BeginInstallTokenCommandsEnablePendingAuth(hostID string, enabled bool, tokenID, tokenHash string) (bool, error) {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" {
+		return false, fmt.Errorf("host id is required")
+	}
+	if m == nil || m.hostMetadataStore == nil {
+		return false, fmt.Errorf("host metadata store not initialized")
+	}
+	return m.hostMetadataStore.BeginInstallTokenCommandsEnablePendingAuth(hostID, enabled, tokenID, tokenHash)
+}
+
+func (m *Monitor) IsInstallTokenSupersededForHost(hostID, tokenID, tokenHash string) bool {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" || m == nil || m.hostMetadataStore == nil {
+		return false
+	}
+	return m.hostMetadataStore.IsInstallTokenSuperseded(hostID, tokenID, tokenHash)
 }
 
 // HideDockerHost marks a docker host as hidden without removing it from state.
@@ -1722,6 +1906,28 @@ func (m *Monitor) snapshotBackedAgentLookupReadState() unifiedresources.ReadStat
 	return unifiedresources.NewMonitorAdapterWithStaleThresholds(registry, thresholds)
 }
 
+// previousHostReportView finds the prior agent row that a host report without
+// its own token record inherits token details from. A report that carries a
+// token record never reads that row, so it builds no lookup registry.
+func (m *Monitor) previousHostReportView(
+	identifier string,
+	tokenRecord *config.APITokenRecord,
+) (*unifiedresources.HostView, bool) {
+	if tokenRecord != nil {
+		return nil, false
+	}
+	readState := m.snapshotBackedAgentLookupReadState()
+	if readState == nil {
+		return nil, false
+	}
+	for _, candidate := range readState.Hosts() {
+		if candidate != nil && candidate.AgentID() == identifier {
+			return candidate, true
+		}
+	}
+	return nil, false
+}
+
 func (m *Monitor) hostContinuitySince(now time.Time) time.Time {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -1953,6 +2159,7 @@ func (m *Monitor) MatchHostConfigContinuity(agentID, tokenID string) (models.Hos
 			DisplayName: entry.DisplayName,
 			MachineID:   entry.MachineID,
 			TokenID:     entry.TokenID,
+			TokenHash:   strings.TrimSpace(entry.TokenHash),
 			Platform:    entry.Platform,
 			IsLegacy:    entry.IsLegacy,
 		}, true
@@ -1987,7 +2194,9 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 		DisplayName:          strings.TrimSpace(host.DisplayName),
 		MachineID:            strings.TrimSpace(host.MachineID),
 		TokenID:              strings.TrimSpace(host.TokenID),
+		TokenHash:            strings.TrimSpace(host.TokenHash),
 		AgentVersion:         strings.TrimSpace(host.AgentVersion),
+		APTCheckState:        host.APTCheckState,
 		Platform:             strings.TrimSpace(host.Platform),
 		NodeLinkSource:       host.NodeLinkSource,
 		LinkedNodeID:         persistedNodeLinkTarget(m.hostContinuityStore, host),
@@ -2131,8 +2340,10 @@ func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 		Status:            "online",
 		LastSeen:          entry.LastSeen,
 		AgentVersion:      strings.TrimSpace(entry.AgentVersion),
+		APTCheckState:     entry.APTCheckState,
 		MachineID:         strings.TrimSpace(entry.MachineID),
 		TokenID:           strings.TrimSpace(entry.TokenID),
+		TokenHash:         strings.TrimSpace(entry.TokenHash),
 		Platform:          platformsupport.NormalizeAgentReportedPlatform(entry.Platform),
 		IsLegacy:          entry.IsLegacy,
 		IntervalSeconds:   entry.IntervalSeconds,
@@ -2478,6 +2689,15 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, err := m.applyDockerReport(report, tokenRecord)
+	completed = err == nil
+	return host, err
+}
+
+func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing real containers into the fixture fabric.
@@ -2744,7 +2964,15 @@ func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *con
 			NetworkRXBytes:     payload.NetworkRXBytes,
 			NetworkTXBytes:     payload.NetworkTXBytes,
 		}
+		if payload.NetworkUpdate.Valid(container.ID) && featurerelease.DockerNetworkReporter(report.Agent.Version) && !payload.ComposeSourceRegistered && payload.ComposeUpdate == nil && runtime == "docker" {
+			container.NetworkUpdate = payload.NetworkUpdate.Clone()
+		}
 		container.ComposeSourceRegistered = payload.ComposeSourceRegistered || payload.ComposeUpdate != nil
+		if payload.VPNStart.Valid() && container.State == "exited" && runtime == "docker" &&
+			!container.ComposeSourceRegistered && featurerelease.DockerNetworkReporter(report.Agent.Version) &&
+			strings.HasPrefix(container.NetworkMode, "container:") {
+			container.VPNStart = payload.VPNStart
+		}
 		if payload.ComposeUpdate.Valid() && payload.ComposeUpdate.Project == payload.Labels["com.docker.compose.project"] && payload.ComposeUpdate.Service == payload.Labels["com.docker.compose.service"] {
 			container.ComposeUpdate = payload.ComposeUpdate.Clone()
 		}
@@ -3052,6 +3280,9 @@ func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *con
 	}
 
 	m.state.UpsertDockerHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(dockerConnectionPrefix+host.ID, true)
 	m.supersedeStaleDockerHostDuplicates(host, tokenRecord, dockerHosts)
 
@@ -3537,6 +3768,23 @@ func (m *Monitor) supersedeStaleHostAgentDuplicates(current models.Host, tokenRe
 
 // ApplyHostReport ingests a host agent report into the shared state.
 func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, error) {
+	host, _, err := m.ApplyHostReportWithStatus(report, tokenRecord)
+	return host, err
+}
+
+// ApplyHostReportWithStatus ingests a host agent report and explicitly returns
+// accepted=true ONLY when the live report was accepted and applied (false for
+// mock-mode discards and stale/duplicate ordering rejections).
+func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, accepted, err := m.applyHostReportWithStatus(report, tokenRecord)
+	completed = err == nil
+	return host, accepted, err
+}
+
+func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
 	if mock.IsMockEnabled() {
 		// Mock mode suspends real pull-based collection outright (PVE/PBS/PMG
 		// clients are never built), and push-based agent reports get the same
@@ -3545,7 +3793,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 		// feeds the online/offline sweep, all beside fixture data. The report
 		// is acknowledged rather than rejected so a real agent does not read a
 		// demo server as an outage and retry-storm it.
-		return mockDiscardedHostReportAck(report), nil
+		return mockDiscardedHostReportAck(report), false, nil
 	}
 
 	m.hostAgentLifecycleMu.RLock()
@@ -3556,10 +3804,10 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 
 	hostname := strings.TrimSpace(report.Host.Hostname)
 	if hostname == "" {
-		return models.Host{}, fmt.Errorf("host report missing hostname")
+		return models.Host{}, false, fmt.Errorf("host report missing hostname")
 	}
 	if err := validateHostReportIdentity(report); err != nil {
-		return models.Host{}, err
+		return models.Host{}, false, err
 	}
 
 	baseIdentifier := strings.TrimSpace(report.Host.ID)
@@ -3596,7 +3844,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 	}
 	if persisted, ok := m.matchPersistedHostContinuity(report, tokenRecord); ok {
 		if hostContinuityDeniesToken(persisted, tokenRecord) {
-			return models.Host{}, fmt.Errorf(
+			return models.Host{}, false, fmt.Errorf(
 				"API token %q was explicitly detached from host agent %q during removal and cannot report for that identity",
 				strings.TrimSpace(tokenRecord.ID),
 				strings.TrimSpace(persisted.HostID),
@@ -3605,11 +3853,6 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 		baseIdentifier = strings.TrimSpace(persisted.HostID)
 	}
 
-	readState := m.snapshotBackedAgentLookupReadState()
-	var existingHosts []*unifiedresources.HostView
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
 	existingHostModels := m.state.GetHosts()
 
 	reportMachineID := strings.TrimSpace(report.Host.MachineID)
@@ -3729,10 +3972,15 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 	}
 
 	tokenID := ""
+	tokenHash := ""
 	if tokenRecord != nil {
 		tokenID = strings.TrimSpace(tokenRecord.ID)
+		tokenHash = strings.TrimSpace(tokenRecord.Hash)
 	}
 	blocked, wasRemoved := m.lookupRemovedHostAgent(identifier, hostname, report.Host.MachineID, tokenID)
+	if wasRemoved && blocked.RemovedTokenHash != "" && tokenHash != "" && blocked.RemovedTokenHash != tokenHash {
+		blocked, wasRemoved = m.lookupRemovedHostAgentForHash(identifier, hostname, report.Host.MachineID, tokenID, tokenHash)
+	}
 	if !wasRemoved && identifier != baseIdentifier && !hadPriorHostBinding {
 		// Identity resolution can fork a re-enrolling machine onto a derived
 		// suffix before the removal block is consulted: the fork keys off a
@@ -3745,7 +3993,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 		// A token that already had its own binding was forked previously and is
 		// an established distinct host sharing a hostname/machine ID, so the
 		// removed host's block must not capture it (#1753).
-		if baseBlocked, baseRemoved := m.lookupRemovedHostAgent(baseIdentifier, hostname, report.Host.MachineID, tokenID); baseRemoved {
+		if baseBlocked, baseRemoved := m.lookupRemovedHostAgentForHash(baseIdentifier, hostname, report.Host.MachineID, tokenID, tokenHash); baseRemoved {
 			blocked, wasRemoved = baseBlocked, true
 		}
 	}
@@ -3789,36 +4037,27 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 			Str("hostID", identifier).
 			Time("removedAt", blocked.RemovedAt).
 			Msg("Rejecting report from deliberately removed host agent")
-		return models.Host{}, fmt.Errorf("host agent %q had monitoring stopped at %v and cannot report again. Re-enroll by reinstalling the agent with a newly generated API token, or wait for the block to clear 24 hours after removal", identifier, blocked.RemovedAt.Format(time.RFC3339))
+		return models.Host{}, false, fmt.Errorf("host agent %q had monitoring stopped at %v and cannot report again. Re-enroll by reinstalling the agent with a newly generated API token, or wait for the block to clear 24 hours after removal", identifier, blocked.RemovedAt.Format(time.RFC3339))
 	}
 
 	unlockHostReport := m.lockHostReportApplication(identifier)
 	defer unlockHostReport()
 
 	// Identity resolution happens before taking the per-host lock. Refresh the
-	// shared read model after waiting so token inheritance and previous-state
-	// comparisons use the latest accepted report, not the pre-wait snapshot.
-	readState = m.snapshotBackedAgentLookupReadState()
-	existingHosts = nil
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
+	// host models after waiting so comparisons use the latest accepted report,
+	// not the pre-wait snapshot.
 	existingHostModels = m.state.GetHosts()
 
 	reportOrder, accepted := m.reserveHostReportOrder(identifier, report, receivedAt)
 	if !accepted {
-		return m.applyRejectedHostReportLiveness(identifier, report, receivedAt, reportOrder), nil
+		return m.applyRejectedHostReportLiveness(identifier, report, receivedAt, reportOrder), false, nil
 	}
 
-	var previous *unifiedresources.HostView
-	var hasPrevious bool
-	for _, candidate := range existingHosts {
-		if candidate != nil && candidate.AgentID() == identifier {
-			previous = candidate
-			hasPrevious = true
-			break
-		}
-	}
+	// Only a report without its own token record inherits the prior agent
+	// row's token, and only that needs the snapshot-backed lookup registry.
+	// Building it re-ingests the whole estate, so a token-authenticated report
+	// skips it rather than rebuilding every resource on every report (#1803).
+	previous, hasPrevious := m.previousHostReportView(identifier, tokenRecord)
 
 	displayName := strings.TrimSpace(report.Host.DisplayName)
 	if displayName == "" {
@@ -4066,6 +4305,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 			SMART:              convertAgentSMARTToModels(report.Sensors.SMART),
 		},
 		RAID:                    raid,
+		RAIDInventoryComplete:   report.RAIDInventoryComplete,
 		Unraid:                  unraidData,
 		Ceph:                    cephData,
 		Libvirt:                 libvirtData,
@@ -4085,7 +4325,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 		AgentUpdate:             agentUpdate,
 		AgentModules:            convertAgentModuleStatuses(report.Agent.Modules),
 		AgentPrivilege:          convertAgentPrivilegeStatus(report.Agent.Privilege),
-		PackageUpdates:          convertHostPackageUpdateStatus(report.Host.PackageUpdates, observedAt),
+		PackageUpdates:          convertHostPackageUpdateStatus(&report, observedAt),
 		StorageCleanup:          convertHostStorageCleanupStatus(report.Host.StorageCleanup, observedAt),
 		IsLegacy:                isLegacyAgent(report.Agent.Type),
 		IdentityConflict:        identityConflict,
@@ -4116,6 +4356,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 
 	if tokenRecord != nil {
 		host.TokenID = tokenRecord.ID
+		host.TokenHash = strings.TrimSpace(tokenRecord.Hash)
 		host.TokenName = tokenRecord.Name
 		host.TokenHint = tokenHintFromRecord(tokenRecord)
 		if tokenRecord.LastUsedAt != nil {
@@ -4130,6 +4371,9 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 		host.TokenName = previous.TokenName()
 		host.TokenHint = previous.TokenHint()
 		host.TokenLastUsedAt = previous.TokenLastUsedAt()
+		if priorHost, priorExists := m.hostByID(host.ID); priorExists {
+			host.TokenHash = strings.TrimSpace(priorHost.TokenHash)
+		}
 	}
 
 	prior, exists := m.hostByID(host.ID)
@@ -4138,6 +4382,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 			prior = hostFromContinuityEntry(entry)
 		}
 	}
+	host.APTCheckState = aptCheckState(report, prior)
 	// Link host agent to matching PVE node/VM/container by hostname
 	// This prevents duplication when users install agents on PVE cluster nodes
 	linkedNodeID, linkedVMID, linkedContainerID := m.findLinkedProxmoxEntityFromPrior(
@@ -4258,6 +4503,9 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 	}
 
 	m.state.UpsertHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	// A split recorded since the check above is applied by the state under
 	// its own lock; what follows (the node's back link, the agent's LXC
 	// filesystems, its alert coverage and the persisted continuity) uses the
@@ -4406,7 +4654,7 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 	m.persistHostContinuity(host, report, reportOrder)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
-	return host, nil
+	return host, true, nil
 }
 
 func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
@@ -4455,8 +4703,42 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 	return pools
 }
 
-func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, observedAt time.Time) *models.HostPackageUpdateStatus {
-	if status == nil {
+// Retain only the consent transition across restarts. An old server can
+// supply a previous version but no package history. That proves an upgrade,
+// never that a particular machine previously returned an inventory.
+func aptCheckState(report agentshost.Report, prior models.Host) string {
+	enabled := report.Host.APTChecksEnabled
+	if enabled == nil {
+		status := report.Host.PackageUpdates
+		if status != nil && status.Supported && status.Manager == "apt" && status.Error == "" && !status.CheckedAt.IsZero() {
+			return "automatic"
+		}
+		return ""
+	}
+	if *enabled {
+		return "enabled"
+	}
+	machine := strings.TrimSpace(report.Host.MachineID)
+	if prior.IdentityConflict != nil || (prior.MachineID != "" && machine != prior.MachineID) {
+		return "disabled"
+	}
+	switch prior.APTCheckState {
+	case "automatic", "disabled-after-upgrade":
+		return "disabled-after-upgrade"
+	case "":
+		version := strings.TrimSpace(report.Agent.Version)
+		if strings.TrimSpace(report.Agent.UpdatedFrom) != "" ||
+			(prior.AgentVersion != "" && version != "" && version != prior.AgentVersion) {
+			return "disabled-after-upgrade"
+		}
+	}
+	return "disabled"
+}
+
+func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
+	host := report.Host
+	status := host.PackageUpdates
+	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
 	}
 	packages := make([]models.HostPackageUpdate, len(status.Packages))
@@ -4467,17 +4749,40 @@ func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, obse
 			AvailableVersion: strings.TrimSpace(pkg.AvailableVersion),
 		}
 	}
-	return &models.HostPackageUpdateStatus{
-		Supported:      status.Supported,
-		Manager:        strings.TrimSpace(status.Manager),
-		InventoryHash:  strings.TrimSpace(status.InventoryHash),
-		PendingCount:   max(0, status.PendingCount),
-		Packages:       packages,
-		CheckedAt:      status.CheckedAt.UTC(),
-		ObservedAt:     observedAt.UTC(),
-		RebootRequired: status.RebootRequired,
-		Error:          strings.TrimSpace(status.Error),
+	result := &models.HostPackageUpdateStatus{
+		APTInspectionIssue: report.ValidatedAPTInspectionIssue(),
+		Supported:          status.Supported,
+		Manager:            strings.TrimSpace(status.Manager),
+		InventoryHash:      strings.TrimSpace(status.InventoryHash),
+		PendingCount:       max(0, status.PendingCount),
+		Packages:           packages,
+		CheckedAt:          status.CheckedAt.UTC(),
+		ObservedAt:         observedAt.UTC(),
+		RebootRequired:     status.RebootRequired,
+		Error:              strings.TrimSpace(status.Error),
 	}
+	// Legacy reports keep their package count, never a fabricated refresh.
+	// A stamp observed after the simulation cannot vouch for that snapshot.
+	if report.AllowsAPTMetadata() &&
+		result.Supported && result.Manager == "apt" && result.Error == "" &&
+		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
+		if report.AllowsKernelInventory() {
+			result.KernelInventory = status.KernelInventory.Validated()
+		}
+		// Accept only one form of evidence. Unknown or contradictory reports
+		// cannot establish freshness or supply arbitrary agent text.
+		switch status.APTMetadataIssue {
+		case "":
+			if status.APTRefreshMarkerAt.Unix() > 0 && !status.APTRefreshMarkerAt.After(result.CheckedAt) {
+				result.APTRefreshMarkerAt = status.APTRefreshMarkerAt.UTC()
+			}
+		case agentshost.APTListsMissing, agentshost.APTRefreshUnknown, agentshost.APTMetadataUnverifiable, agentshost.APTScanIncomplete:
+			if status.APTRefreshMarkerAt.IsZero() {
+				result.APTMetadataIssue = status.APTMetadataIssue
+			}
+		}
+	}
+	return result
 }
 
 func convertHostStorageCleanupStatus(status *agentshost.StorageCleanupStatus, observedAt time.Time) *models.HostStorageCleanupStatus {

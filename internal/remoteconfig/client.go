@@ -66,8 +66,6 @@ type Response struct {
 	} `json:"config"`
 }
 
-const maxHTTPErrorBodyBytes = 4096
-
 func decodeLimitedJSONResponse(resp *http.Response, maxBytes int64, destination any) error {
 	if err := securityutil.LimitResponseBody(resp, maxBytes); err != nil {
 		return err

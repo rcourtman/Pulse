@@ -2,7 +2,7 @@ import { apiFetchJSON } from '@/utils/apiClient';
 
 export type AgentFleetDiagnosticStatus = 'healthy' | 'warning' | 'critical' | 'removed';
 
-export interface AgentFleetDiagnosticSummary {
+interface AgentFleetDiagnosticSummary {
   total: number;
   healthy: number;
   warning: number;
@@ -17,7 +17,7 @@ export interface AgentFleetDiagnosticReason {
   evidence?: string[];
 }
 
-export interface AgentFleetDiagnosticRepair {
+interface AgentFleetDiagnosticRepair {
   code: string;
   label: string;
   description: string;
@@ -27,7 +27,7 @@ export interface AgentFleetDiagnosticRepair {
   scope?: string;
 }
 
-export interface AgentFleetDiagnosticUpdate {
+interface AgentFleetDiagnosticUpdate {
   state: string;
   autoUpdate: boolean;
   updatedFrom?: string;
@@ -38,7 +38,7 @@ export interface AgentFleetDiagnosticUpdate {
   lastError?: string;
 }
 
-export interface AgentFleetDiagnosticModule {
+interface AgentFleetDiagnosticModule {
   name: string;
   enabled: boolean;
   state: string;
@@ -48,7 +48,7 @@ export interface AgentFleetDiagnosticModule {
 
 // Agent-reported privilege profile. Descriptive only: a least-privilege
 // install is an intentional hardening choice, never a health defect.
-export interface AgentFleetDiagnosticPrivilege {
+interface AgentFleetDiagnosticPrivilege {
   runningAsRoot: boolean;
   serviceUser?: string;
   commandAuthority?: 'monitoring-only' | 'command-capable' | 'legacy' | string;
@@ -70,13 +70,13 @@ export interface AgentFleetDiagnosticPrivilege {
   actionRunnerDockerObservationProtocol?: number;
 }
 
-export interface ActionRunnerCredentialRequest {
+interface ActionRunnerCredentialRequest {
   agentId: string;
   hostname: string;
   name?: string;
 }
 
-export interface ActionRunnerCredentialResponse {
+interface ActionRunnerCredentialResponse {
   token: string;
   tokenId: string;
   organizationId: string;

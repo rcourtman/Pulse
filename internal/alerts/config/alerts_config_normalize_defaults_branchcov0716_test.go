@@ -244,7 +244,7 @@ func TestBranchCovNormalizePBSDefaults(t *testing.T) {
 }
 
 // TestBranchCovNormalizeSnapshotDefaults covers the day and size clamps: negative
-// to zero, warning>critical clamp-down, zero-critical promotion, and valid no-ops.
+// to zero, warning>critical clamp-down, zero-critical size promotion, and valid no-ops.
 func TestBranchCovNormalizeSnapshotDefaults(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -270,10 +270,10 @@ func TestBranchCovNormalizeSnapshotDefaults(t *testing.T) {
 			wantWarnDays: 5, wantCritDays: 5,
 		},
 		{
-			name:         "zero critical with positive warning promotes critical to warning",
+			name:         "zero critical age stays off with positive warning",
 			warningDays:  7,
 			criticalDays: 0,
-			wantWarnDays: 7, wantCritDays: 7,
+			wantWarnDays: 7, wantCritDays: 0,
 		},
 		{
 			name:         "valid days pair untouched",

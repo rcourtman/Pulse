@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "e8f5628e0e857ee876d64d149353f21236094dc0",
+  "verified_at": "2026-12-01T12:47:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/serviceHealthPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/serviceHealthPresentation.ts": "881ef8bbd25f56453d2a606cfbf42ad6ac194cfbb240d6a016650e972a353f93"
+  },
+  "routes": [
+    "ResourceDetailDrawer \u2192 Overview \u2192 Details \u2192 Service (PBS and PMG in paired local fixture previews)"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Both themes at each viewport: the same unhealthy producer value was green Healthy before and red Unhealthy after. Separate observed Offline state, hostname, version, counts, jobs/mail-flow entry and the existing tabs remained available.",
+    "Unrecognized not healthy text stopped masquerading as Healthy and was displayed neutrally. Explicit healthy and error retained Healthy and Offline, respectively."
+  ],
+  "interactions": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1: interacted with Details and Show/Hide service in 64 fixture states across both builds, services, sizes and themes. Assertions covered text, styling class, hostname, version, no viewport overflow, no page errors or API writes. Inspected all 24 matched captures using the native image tool."
+  ]
+}

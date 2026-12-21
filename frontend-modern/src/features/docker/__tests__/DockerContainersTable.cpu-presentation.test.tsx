@@ -1,6 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import { ChartsAPI } from '@/api/charts';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import type { Resource } from '@/types/resource';

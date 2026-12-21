@@ -22,6 +22,7 @@ import (
 // Run the public typed command against a real, disposable Git remote. The
 // agent must leave main, the checkout, the normal index and Docker untouched.
 func TestComposeGitProposalPreservesBaseAndWorkingTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	repo := filepath.Join(dir, "checkout")
 	remote := filepath.Join(dir, "origin.git")
@@ -118,11 +119,17 @@ func TestComposeGitProposalPreservesBaseAndWorkingTree(t *testing.T) {
 // test creates one unique project, a loopback port and one volume. Its cleanup
 // addresses just that project on the selected daemon.
 func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
+	t.Parallel()
 	ref := os.Getenv("PULSE_COMPOSE_TEST_BEFORE")
 	digest := os.Getenv("PULSE_COMPOSE_TEST_DIGEST")
 	if ref == "" || digest == "" {
 		t.Skip("requires a private Docker registry with two HTTP fixture manifests")
 	}
+	verifyReviewedComposeServiceUpdate(t, ref, digest)
+}
+
+func verifyReviewedComposeServiceUpdate(t *testing.T, ref, digest string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	dir := t.TempDir()
@@ -204,6 +211,9 @@ func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
 	if err := a.TypedComposeUpdatePreflight(ctx, req); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.TypedContainerUpdatePreflight(ctx, "docker", oldID, before.Image); err == nil {
+		t.Fatal("registered service also admitted an unmanaged replacement")
+	}
 	out, err := a.TypedComposeUpdate(ctx, req)
 	if err != nil || !out.Success || out.NewImageDigest != digest {
 		t.Fatalf("update %#v %v", out, err)
@@ -231,6 +241,7 @@ func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
 }
 
 func TestInstallReviewedComposeSourceKeepsRecoveryBesideRegisteredFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	source := filepath.Join(dir, "compose.yaml")
 	staged := filepath.Join(dir, "staged.yaml")

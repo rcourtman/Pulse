@@ -161,6 +161,7 @@ describe('Resource Type Guards', () => {
           inventoryHash: `sha256:${'a'.repeat(64)}`,
           pendingCount: 2,
           checkedAt: '2026-07-11T00:00:00Z',
+          aptRefreshMarkerAt: '2026-07-10T23:00:00Z',
           rebootRequired: false,
         },
         storageCleanup: {
@@ -174,7 +175,11 @@ describe('Resource Type Guards', () => {
     });
 
     expect(resource.agent?.packageUpdates).toEqual(
-      expect.objectContaining({ manager: 'apt', pendingCount: 2 }),
+      expect.objectContaining({
+        manager: 'apt',
+        pendingCount: 2,
+        aptRefreshMarkerAt: '2026-07-10T23:00:00Z',
+      }),
     );
     expect(resource.agent?.storageCleanup).toEqual(
       expect.objectContaining({ provider: 'apt-package-cache', reclaimableBytes: 536_870_912 }),

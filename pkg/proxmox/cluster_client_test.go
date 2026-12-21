@@ -13,6 +13,7 @@ import (
 )
 
 func TestClusterClientHandlesRateLimitWithoutMarkingUnhealthy(t *testing.T) {
+	t.Parallel()
 	var requestCount int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +121,7 @@ func TestClusterClientIgnoresGuestAgentTimeoutForHealth(t *testing.T) {
 }
 
 func TestExtractStatusCode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		errStr   string
@@ -151,6 +153,7 @@ func TestExtractStatusCode(t *testing.T) {
 }
 
 func TestIsTransientRateLimitError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		err           error
@@ -190,6 +193,7 @@ func TestIsTransientRateLimitError(t *testing.T) {
 }
 
 func TestIsNotImplementedError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		errStr   string
@@ -228,6 +232,7 @@ func TestIsNotImplementedError(t *testing.T) {
 }
 
 func TestIsEndpointConnectivityError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		err      error
@@ -319,6 +324,7 @@ func TestClusterClientIgnoresPlainGuestAgent500ForHealth(t *testing.T) {
 }
 
 func TestSanitizeEndpointError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		errMsg   string
@@ -359,6 +365,7 @@ func TestSanitizeEndpointError(t *testing.T) {
 }
 
 func TestCalculateRateLimitBackoff(t *testing.T) {
+	t.Parallel()
 	// Test that backoff increases with attempt number
 	prev := time.Duration(0)
 	for attempt := 0; attempt < 5; attempt++ {
@@ -401,6 +408,7 @@ func TestCalculateRateLimitBackoff(t *testing.T) {
 }
 
 func TestIsAuthError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		err      error
@@ -433,6 +441,7 @@ func TestIsAuthError(t *testing.T) {
 }
 
 func TestClusterClient_GetNodes_PermanentFailure(t *testing.T) {
+	t.Parallel()
 	// Server that always returns auth error - not retryable
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -464,6 +473,7 @@ func TestClusterClient_GetNodes_PermanentFailure(t *testing.T) {
 }
 
 func TestRecoverUnhealthyNodesRecordsFailureReasons(t *testing.T) {
+	t.Parallel()
 	// Server that always rejects with an auth error so recovery cannot succeed.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "b37eb6c8731e5253047ae1b95b4fe9ae7a2122de",
+  "verified_at": "2026-12-01T11:19:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "b7307e04cf60981198ff47a9344bfea2dcc3ad7b2c139f9218968f974737ff91"
+  },
+  "routes": [
+    "Notifications / External watchdog: fixture mounts the production section and its real AlertsAPI reader"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light and phone dark: identical input snapshots on main and candidate. A heartbeat beyond grace shows No recent heartbeat before either refresh.",
+    "After status 503, both show Status unavailable. Only candidate makes clear that the historical heartbeat was healthy when reported and is no longer recent. Last success, Monitor progress, failures and Last interruption remain visible; phone text wraps without overflow.",
+    "A successful refresh carrying a newer heartbeat restores Heartbeat healthy and clears fallback text on both. All twelve comparable screenshots inspected with the native image tool."
+  ],
+  "interactions": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1. Focus Refresh and press Enter on desktop; tap Refresh on the phone. Exactly three synthetic status GETs in each run, no page exceptions, unexpected requests, writes or real watchdog pings."
+  ]
+}

@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RECEIPT_ENV = ("PULSE_SCRIPT_TEST_RECEIPT", "PULSE_SCRIPT_TEST_SOURCE_SHA")
 STOP_GRACE_SECONDS = 2
 MAX_WORKERS = 16
+INTERRUPTED_STREAM_BYTES = 64 * 1024
 
 
 class Interruption:
@@ -240,6 +241,24 @@ def _replay_stream(path: Path, destination) -> None:
     destination.flush()
 
 
+def _replay_interrupted_stream(path: Path, destination) -> None:
+    """Retain a bounded tail, not an EOF wait on an unverified descendant.
+
+    Freeze the size before reading: even if group cleanup was refused and a
+    writer survives, cancellation cannot chase its growing output indefinitely.
+    This diagnostic snapshot is not complete output or a cleanup verdict.
+    """
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        start = max(0, size - INTERRUPTED_STREAM_BYTES)
+        stream.seek(start)
+        if start:
+            print(f"[interrupted output truncated: last {size - start} of {size} bytes]",
+                  file=destination)
+        destination.write(stream.read(size - start).decode("utf-8", errors="replace"))
+    destination.flush()
+
+
 def stop_suites(active: dict[int, dict], number: int) -> dict[int, dict]:
     """Stop every active suite's owned process group within one shared grace window."""
     stops: dict[int, dict] = {}
@@ -344,6 +363,7 @@ def _run_concurrent(
         snapshot(path, receipt)
 
     def finish_interruption() -> int:
+        interrupted_entries = sorted(active.items())
         if active:
             stops = stop_suites(active, interruption.received_signal)
             for idx in sorted(active):
@@ -369,6 +389,14 @@ def _run_concurrent(
         if receipt is not None and path is not None:
             receipt["interruption_signal"] = interruption.received_signal
             publish(complete=False)
+        # Save terminal facts first. The temporary logs would otherwise be
+        # deleted on cancellation, unlike the sequential runner's live output.
+        for idx, entry in interrupted_entries:
+            heading = f"==> {names[idx]} (interrupted; diagnostic snapshot)"
+            print(heading, flush=True)
+            print(heading, file=sys.stderr, flush=True)
+            _replay_interrupted_stream(entry["stdout_path"], sys.stdout)
+            _replay_interrupted_stream(entry["stderr_path"], sys.stderr)
         print(f"Script suites interrupted (signal {interruption.received_signal}); "
               "no passing verdict or remaining-suite execution.", file=sys.stderr, flush=True)
         return 128 + interruption.received_signal

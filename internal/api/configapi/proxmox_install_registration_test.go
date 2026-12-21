@@ -28,7 +28,7 @@ func runAgentAutoRegister(t *testing.T, handler *ConfigHandlers, rawToken string
 }
 
 func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
@@ -36,6 +36,7 @@ func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	installReq := httptest.NewRequest(
 		http.MethodPost,
 		"/api/agent-install-command",
@@ -85,6 +86,7 @@ func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
 		APITokens: persistedTokens,
 	}
 	restartedHandler := newTestConfigHandlers(t, restartedCfg)
+	stubHandlerAutoRegisterNetworkDeps(restartedHandler)
 	reuseRec := runAgentAutoRegister(t, restartedHandler, install.Token, AutoRegisterRequest{
 		Type:       "pve",
 		Host:       "https://pve-after-restart.local:8006",
@@ -99,6 +101,7 @@ func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenExistingSourceCheckConsumesGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "install-existing-pve.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -137,6 +140,7 @@ func TestProxmoxInstallTokenExistingSourceCheckConsumesGrant(t *testing.T) {
 }
 
 func TestOrdinaryAgentRegistrationCheckCannotCreateMissingSource(t *testing.T) {
+	t.Parallel()
 	rawToken := "ordinary-agent-registration-check.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, nil)
 	cfg := &config.Config{
@@ -165,7 +169,7 @@ func TestOrdinaryAgentRegistrationCheckCannotCreateMissingSource(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	for _, nodeType := range []string{"pve", "pbs"} {
 		t.Run(nodeType, func(t *testing.T) {
@@ -179,6 +183,7 @@ func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
 				APITokens: []config.APITokenRecord{record},
 			}
 			handler := newTestConfigHandlers(t, cfg)
+			stubHandlerAutoRegisterNetworkDeps(handler)
 			host := fmt.Sprintf("https://%s-node.local:%d", nodeType, map[string]int{"pve": 8006, "pbs": 8007}[nodeType])
 			payload := AutoRegisterRequest{
 				Type:       nodeType,
@@ -237,7 +242,7 @@ func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "install-pve-wrong-type.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -249,6 +254,7 @@ func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type:       "pbs",
 		Host:       "https://pbs-node.local:8007",
@@ -263,6 +269,7 @@ func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenMalformedRequestDoesNotBindGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "install-pve-malformed.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -291,7 +298,7 @@ func TestProxmoxInstallTokenMalformedRequestDoesNotBindGrant(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "install-pve-race.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -303,6 +310,13 @@ func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
+
+	// With a persisted inventory, successful completion replaces the live
+	// token slice rather than only updating the in-memory record.
+	if err := handler.defaultPersistence.SaveAPITokens(cfg.APITokens); err != nil {
+		t.Fatalf("seed persisted install token: %v", err)
+	}
 
 	start := make(chan struct{})
 	statuses := make(chan int, 2)
@@ -337,5 +351,18 @@ func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
 	}
 	if len(cfg.PVEInstances) != 1 {
 		t.Fatalf("PVE instances = %d, want one successful bootstrap", len(cfg.PVEInstances))
+	}
+	persisted, err := handler.defaultPersistence.LoadAPITokens()
+	if err != nil {
+		t.Fatalf("load persisted install token: %v", err)
+	}
+	if len(persisted) != 1 || persisted[0].ID != record.ID {
+		t.Fatal("expected exactly the original install token in the persisted inventory")
+	}
+	metadata := persisted[0].Metadata
+	if metadata[proxmoxInstallRegistrationCompletedKey] != "true" ||
+		metadata[proxmoxInstallRegistrationTypeKey] != "pve" ||
+		metadata[proxmoxInstallRegistrationHostKey] != cfg.PVEInstances[0].Host {
+		t.Fatal("persisted grant consumption does not match the registered PVE source")
 	}
 }

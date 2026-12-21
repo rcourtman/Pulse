@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts/tests/run.sh"
 SHARD_COUNT = 4
 STOP_GRACE_SECONDS = 3
+LOG_CHUNK_CHARS = 64 * 1024
 
 
 class Interruption:
@@ -130,6 +131,20 @@ def format_status(returncode: int | None, start_error: int | None) -> str:
     return f"exit {returncode}"
 
 
+def replay_log(path: Path) -> None:
+    """Preserve diagnostics without allocating a whole shard's output at once."""
+    last = ""
+    # TextIO retains incremental decoding across chunk boundaries, including
+    # replacement of invalid UTF-8, just like the former whole-file reader.
+    with path.open("r", encoding="utf-8", errors="replace") as stream:
+        while chunk := stream.read(LOG_CHUNK_CHARS):
+            sys.stdout.write(chunk)
+            last = chunk[-1]
+    if last and last != "\n":
+        sys.stdout.write("\n")
+    sys.stdout.flush()
+
+
 def run_all_shards(interruption: Interruption) -> int:
     if not RUNNER.is_file() or RUNNER.is_symlink():
         print(f"Documentation shard runner is missing or not a regular file: {RUNNER}",
@@ -202,12 +217,7 @@ def run_all_shards(interruption: Interruption) -> int:
                   flush=True)
             log_path = log_files.get(shard)
             if log_path is not None and log_path.is_file():
-                text = log_path.read_text(encoding="utf-8", errors="replace")
-                if text:
-                    sys.stdout.write(text)
-                    if not text.endswith("\n"):
-                        sys.stdout.write("\n")
-                    sys.stdout.flush()
+                replay_log(log_path)
 
     if interruption.received_signal is not None:
         print(

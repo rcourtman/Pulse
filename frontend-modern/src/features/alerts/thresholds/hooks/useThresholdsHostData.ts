@@ -109,6 +109,8 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const idCandidates = hostOverrideIdCandidates(agentResource);
       const override = findOverrideByCandidates(overridesMap, idCandidates);
       const resourceId = override?.id || idCandidates[0] || agentResource.id;
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(
         override,
         props.agentDefaults as Record<string, number | undefined>,
@@ -141,12 +143,14 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         status: agentResource.status,
         hasOverride:
           hasCustomThresholds ||
+          hasNote ||
           Boolean(override?.disabled) ||
           Boolean(override?.disableConnectivity),
         disabled: override?.disabled || false,
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.agentDefaults,
+        note,
       } satisfies TableResource;
     });
 
@@ -169,6 +173,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           disableConnectivity: override.disableConnectivity || false,
           thresholds: override.thresholds || {},
           defaults: props.agentDefaults,
+          note: typeof override.note === 'string' ? override.note : undefined,
         } satisfies TableResource);
       });
 
@@ -177,12 +182,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       : agents;
   }, []);
 
-  const agentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     const seen = new Set<string>();
     const disks: TableResource[] = [];
@@ -220,6 +224,8 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         const resourceId = override?.id || resourceIdCandidates[0];
         if (!resourceId) return;
 
+        const note = typeof override?.note === 'string' ? override.note : undefined;
+        const hasNote = Boolean(note && note.trim().length > 0);
         const hasCustomThresholds = hasThresholdDiff(override, {
           disk: props.agentDefaults.disk,
         });
@@ -237,10 +243,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           node: agentDisplayName,
           instance: disk.type || '',
           status: agentResource.status,
-          hasOverride: hasCustomThresholds || Boolean(override?.disabled),
+          hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disabled),
           disabled: override?.disabled || false,
           thresholds: override?.thresholds || {},
           defaults: { disk: props.agentDefaults.disk },
+          note,
           subtitle: `${((disk.used || 0) / 1024 / 1024 / 1024).toFixed(1)} / ${((disk.total || 0) / 1024 / 1024 / 1024).toFixed(1)} GB`,
         } satisfies TableResource);
       });
@@ -265,9 +272,21 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           disabled: override.disabled || false,
           thresholds: override.thresholds || {},
           defaults: { disk: props.agentDefaults.disk },
+          note: typeof override.note === 'string' ? override.note : undefined,
         });
       });
 
+    return disks;
+  }, []);
+
+  const agentDisksTotal = createMemo(() => allAgentDisksWithOverrides().length);
+
+  const agentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+    if (editingId()) {
+      return prev;
+    }
+    const search = searchTerm().toLowerCase();
+    const disks = allAgentDisksWithOverrides();
     return search
       ? disks.filter(
           (disk) =>
@@ -298,12 +317,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   // removable while it reads invalid, has gone missing or its machine is
   // offline. Sensors have no global default: the presentation default of 0
   // makes an unconfigured row read Off, which is what the alert engine does.
-  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     // Configured sensor IDs parsed once, by host, so each machine reads only
     // its own entries.
@@ -413,6 +431,17 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         } satisfies TableResource);
       });
 
+    return sensors;
+  }, []);
+
+  const agentSensorsTotal = createMemo(() => allAgentSensorsWithOverrides().length);
+
+  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+    if (editingId()) {
+      return prev;
+    }
+    const search = searchTerm().toLowerCase();
+    const sensors = allAgentSensorsWithOverrides();
     return search
       ? sensors.filter(
           (sensor) =>
@@ -454,8 +483,10 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   return {
     nodesWithOverrides,
     agentsWithOverrides,
+    agentDisksTotal,
     agentDisksWithOverrides,
     agentDisksGroupedByAgent,
+    agentSensorsTotal,
     agentSensorsWithOverrides,
     agentSensorsGroupedByAgent,
     agentGroupHeaderMeta,

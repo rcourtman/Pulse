@@ -42,6 +42,7 @@ func cleanlyExited(id, name, restartPolicy string, ran time.Duration) models.Doc
 // has on it, so the adapter keeps it instead of answering that an alert owns
 // the stopped state.
 func TestPatrolFindingAdapterKeepsStoppedReportWhenNoAlertWillFire(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
@@ -87,6 +88,7 @@ func TestPatrolFindingAdapterKeepsStoppedReportWhenNoAlertWillFire(t *testing.T)
 // ID the alert subsystem gives the container, so the same two containers get
 // the same two answers there.
 func TestPatrolFindingAdapterFinishedJobAnswerSurvivesTheUnifiedView(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
@@ -150,6 +152,7 @@ func TestPatrolFindingAdapterFinishedJobAnswerSurvivesTheUnifiedView(t *testing.
 // and its seed row says no alert exists. Containers the alert subsystem does
 // cover get no such flag.
 func TestTriageFlagsStoppedContainersNoAlertCovers(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
 			ID: "docker-host-1",
@@ -193,6 +196,7 @@ func TestTriageFlagsStoppedContainersNoAlertCovers(t *testing.T) {
 // A host that keeps dozens of exited init containers must not turn every run
 // into a review of all of them.
 func TestTriageBoundsStoppedContainersNoAlertCovers(t *testing.T) {
+	t.Parallel()
 	containers := make([]models.DockerContainer, 0, 30)
 	for i := 0; i < 30; i++ {
 		id := fmt.Sprintf("init-%02d", i)
@@ -215,6 +219,7 @@ func TestTriageBoundsStoppedContainersNoAlertCovers(t *testing.T) {
 // ownership gate would otherwise drop, so that keeping the finding is the
 // gate's decision about this container and not an accident of wording.
 func TestNoAlertExceptionKeyIsOneTheGateDecides(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(tools.PatrolUnalertedStoppedContainerRule, tools.PatrolUnalertedStoppedServiceKey) {
 		t.Fatal("the exception does not name the key the gate keeps")
 	}
@@ -238,6 +243,7 @@ func TestNoAlertExceptionKeyIsOneTheGateDecides(t *testing.T) {
 // each exit once; a run the operator scoped to the container always asks; a
 // job that runs again is a new exit.
 func TestTriageAsksAboutEachUnalertedStopOnce(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	job := cleanlyExited("job", "db-migrate", "no", 3*time.Second)
 	stateOf := func(containers ...models.DockerContainer) patrolRuntimeState {

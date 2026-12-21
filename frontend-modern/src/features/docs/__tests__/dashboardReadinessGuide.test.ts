@@ -1,14 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), '..', file), 'utf8');
 const anchor = 'health-is-green-but-the-dashboard-is-stalled';
 const guide = (name: string) => read(`docs/${name}.md`);
 const article = (markdown: string, name: string) => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(markdown, name);
+  const element = renderSharedGuideArticle(name, markdown);
   return element;
 };
 // Render the real section, not an invented diagnostic page or source-code spelling.
@@ -57,7 +56,7 @@ describe('dashboard readiness guidance', () => {
   it('keeps connection, authentication, initial state and advancing readings distinct', () => {
     const rendered = stalled();
     const rows = [...rendered.querySelectorAll('tbody tr')];
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     expect(text(rows[0])).toMatch(/page does not open.*another address, proxy or earlier time/);
     expect(text(rows[1])).toMatch(
       /Sign-in succeeds.*Authentication worked.*does not establish receipt of initial state/,
@@ -67,6 +66,14 @@ describe('dashboard readiness guidance', () => {
     );
     expect(text(rows[2])).toMatch(/readings stop advancing.*collection or delivery continues/);
     expect(text(rows[2])).toMatch(/current value.*retained value.*stored History/);
+    // Clock skew is a separate observation: an offset age on one browser or
+    // behind a proxy is not evidence that collection stopped.
+    expect(text(rows[3])).toMatch(/Stale.*offset.*one browser or behind a reverse proxy/);
+    expect(text(rows[3])).toMatch(/clock skew rather than stopped collection/);
+    expect(
+      rows[3].querySelector('a[href="/docs/UNIFIED_RESOURCES#stale-workload-telemetry"]'),
+    ).not.toBeNull();
+    expect(rows[3].querySelector('a[href="/docs/REVERSE_PROXY#other-issues"]')).not.toBeNull();
     expect(rendered.querySelector('a[href="/docs/FAQ#no-data-showing"]')).not.toBeNull();
     expect(
       rendered.querySelector('a[href="/docs/INSTALL#installation-did-not-reach-a-usable-server"]'),
@@ -109,6 +116,51 @@ describe('dashboard readiness guidance', () => {
     );
   });
 
+  it('documents the Updates stalled and Waiting for data header badges across Help guides', () => {
+    const health = text(section('API', 'System Health'));
+    expect(health).toMatch(
+      /poll GET \/api\/health \(cache: 'no-store'\) every 30 seconds while connected with initial data \(15 seconds while waiting for the first snapshot or disconnected, 5 seconds while reconnecting\)/,
+    );
+    expect(health).toMatch(
+      /replaces Connected \(or Waiting for data, Sync reconnecting, or Backend healthy\) with an amber Updates stalled badge \(Backend is reachable, but live dashboard state updates are stalled\.\)/,
+    );
+    expect(health).toMatch(/clearing automatically once the flag clears/);
+    expect(health).toMatch(
+      /green Connected badge \(Live updates are connected\. Source readings may be older\.\) still does not prove fresh polling, applied agent reports, or alert evaluation/,
+    );
+
+    const proxy = text(section('REVERSE_PROXY', 'Other Issues'));
+    expect(proxy).toMatch(/"Waiting for data", "Updates stalled"/);
+    expect(proxy).toMatch(
+      /Waiting for data means the WebSocket connected before the first dashboard snapshot arrived/,
+    );
+    expect(proxy).toMatch(
+      /amber Updates stalled badge means GET \/api\/health reported websocketStateStalled: true \(Backend is reachable, but live dashboard state updates are stalled\.\)/,
+    );
+    expect(proxy).toMatch(/Neither is fixed by changing proxy headers/);
+
+    const upgradeSection = guide('UPGRADE_v6')
+      .split('## Post-Upgrade Checklist\n')[1]
+      ?.split('\n### ')[0];
+    expect(upgradeSection).toBeDefined();
+    const upgrade = text(article(`## Post-Upgrade Checklist\n${upgradeSection}`, 'UPGRADE_v6'));
+    expect(upgrade).toMatch(
+      /amber Updates stalled badge in the header means GET \/api\/health reported websocketStateStalled: true on a standalone server/,
+    );
+    expect(upgrade).toMatch(
+      /Waiting for data means the WebSocket connected before the first snapshot arrived/,
+    );
+
+    const alertingSection = guide('ALERTING').split('## Detect an outage of Pulse itself\n')[1];
+    expect(alertingSection).toBeDefined();
+    const alerting = text(
+      article(`## Detect an outage of Pulse itself\n${alertingSection}`, 'ALERTING'),
+    );
+    expect(alerting).toMatch(
+      /\/api\/health can also report websocketStateStalled: true \(which surfaces an amber Updates stalled warning in the dashboard header\)/,
+    );
+  });
+
   it('uses existing evidence without extra probes, reset advice or credential-bearing exports', () => {
     const rendered = stalled();
     const copy = text(rendered);
@@ -129,7 +181,7 @@ describe('dashboard readiness guidance', () => {
     expect(copy).toMatch(/Preserve existing configuration, credentials and logs/);
     expect(copy).toMatch(/guidance is not a runtime fix/);
     expect(rendered.querySelector('a[href="#-getting-help"]')).not.toBeNull();
-    for (const name of ['API', 'TROUBLESHOOTING']) {
+    for (const name of ['API', 'TROUBLESHOOTING', 'FAQ', 'UPGRADE_v6', 'ALERTING']) {
       expect(read(`frontend-modern/public/docs/${name}.md`)).toBe(guide(name));
     }
   });

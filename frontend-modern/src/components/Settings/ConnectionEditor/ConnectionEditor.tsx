@@ -12,9 +12,9 @@ import {
 } from '@/utils/infrastructureOnboardingPresentation';
 import { Button } from '@/components/shared/Button';
 
-export type ConnectionEditorMode = 'add' | 'edit';
+type ConnectionEditorMode = 'add' | 'edit';
 
-export interface ConnectionEditorSlotContext {
+interface ConnectionEditorSlotContext {
   mode: ConnectionEditorMode;
   type: ConnectionType;
   candidate: ProbeCandidate | null;
@@ -22,9 +22,9 @@ export interface ConnectionEditorSlotContext {
   onSaved: () => void;
 }
 
-export type CredentialSlotRenderer = (context: ConnectionEditorSlotContext) => JSX.Element;
+type CredentialSlotRenderer = (context: ConnectionEditorSlotContext) => JSX.Element;
 
-export interface ConnectionEditorProps {
+interface ConnectionEditorProps {
   mode?: ConnectionEditorMode;
   initialType?: ConnectionType;
   initialAddress?: string;

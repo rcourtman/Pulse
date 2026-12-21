@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "2fab96fcb1c8e415056fb4048b76d047cef74e1d",
+  "verified_at": "2026-12-09T11:33:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Toast/Toast.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Toast/Toast.tsx": "c77d08ada74bd2f9cb863e1f300b731077072b4d9aa8c16c3a2ba88a81eabbe3",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "2e0086aa10c1187b8fce454768282ce206a53a631410adfebee342a525cfb5f5"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 568
+    }
+  ],
+  "states": [
+    "Firefox 142 desktop 1440x900 dark /map with desktop zoom controls visible and summary pills inline",
+    "Firefox 142 and WebKit 26 mobile 390x844 dark /map with zoom controls hidden, single-row summary strip, Live traffic + Hide names + Save image on one row, 0px horizontal overflow, and three rows of Ways in tiles visible above the fold",
+    "Firefox 142 and WebKit 26 mobile 390x844 and 320x568 with Map image saved toast sitting 12px above the 45px bottom navigation bar and within viewport margins (left 12px, right 378px on 390px and 308px on 320px)"
+  ],
+  "interactions": [
+    "Loaded /map in Firefox 142 desktop and mobile and WebKit 26 mobile touch against freshly built mock Pulse server",
+    "Verified Map zoom group visibility on 1440x900 and hidden state below 768px",
+    "Clicked Save image on 390x844 and 320x568 in both Firefox and WebKit to verify toast bounding box clearance above the bottom mobile navigation bar"
+  ]
+}

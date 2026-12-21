@@ -142,9 +142,17 @@ func referenceBuildClientStateDelta(previous, current *clientStateSnapshot) (map
 		}
 	}
 
+	prevRaw, err := previous.ensureRawResources()
+	if err != nil {
+		return nil, err
+	}
+	currRaw, err := current.ensureRawResources()
+	if err != nil {
+		return nil, err
+	}
 	resourceDelta, err := referenceBuildKeyedArrayDelta(
-		previous.resources,
-		current.resources,
+		prevRaw,
+		currRaw,
 		previous.resourceOrder,
 		current.resourceOrder,
 		"resource",

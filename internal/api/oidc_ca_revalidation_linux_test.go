@@ -18,6 +18,7 @@ import (
 // A subprocess bounds the regression: reverting to os.ReadFile must fail this
 // test promptly, not leave a blocked FIFO reader in the package's process.
 func TestOIDCCABundleRevalidationRefusesFIFO(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "trust.pipe")
 	if err := syscall.Mkfifo(path, 0600); err != nil {
 		t.Fatal(err)
@@ -36,6 +37,7 @@ func TestOIDCCABundleRevalidationRefusesFIFO(t *testing.T) {
 }
 
 func TestOIDCCABundleRevalidationFIFOChild(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("PULSE_TEST_OIDC_CA_FIFO")
 	if path == "" {
 		t.Skip("only executed by the bounded FIFO subprocess")

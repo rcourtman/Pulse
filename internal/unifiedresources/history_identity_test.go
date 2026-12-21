@@ -11,6 +11,7 @@ import (
 )
 
 func TestHistoryIdentityLegacyDockerReference(t *testing.T) {
+	t.Parallel()
 	container := strings.Repeat("a", 64)
 	for _, ref := range []string{"docker:host/" + container, "docker:container/" + container} {
 		source, id, ok := legacyDockerHistoryIdentity(ref)
@@ -51,6 +52,7 @@ func BenchmarkHistoryIdentityQuery(b *testing.B) {
 }
 
 func TestHistoryIdentityMigrationPreservesEventsAndAuthority(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	require.NoError(t, err)
@@ -97,6 +99,7 @@ func TestHistoryIdentityMigrationPreservesEventsAndAuthority(t *testing.T) {
 }
 
 func TestHistoryIdentitySeparateHandlesSeeBindingAndReplay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writer, err := NewSQLiteResourceStore(dir, "default")
 	require.NoError(t, err)
@@ -133,6 +136,7 @@ func TestHistoryIdentitySeparateHandlesSeeBindingAndReplay(t *testing.T) {
 }
 
 func TestHistoryIdentityMonitorAdapterUsesExactContainerIdentity(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	container := strings.Repeat("d", 64)
 	host := models.DockerHost{ID: "tower", Hostname: "tower", LastSeen: time.Now(), Containers: []models.DockerContainer{{ID: container, Name: "worker", State: "running"}}}
@@ -159,6 +163,7 @@ func TestHistoryIdentityMonitorAdapterUsesExactContainerIdentity(t *testing.T) {
 }
 
 func TestHistoryIdentityRetentionAndUnavailableLookup(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -197,6 +202,7 @@ func historyIdentityResourceID(t *testing.T, registry *ResourceRegistry, resourc
 // Proxmox alerts carry the source-native node and guest IDs. Their lifecycle
 // must land in the history the drawer, facets and assistant read by canonical ID.
 func TestHistoryIdentityMonitorAdapterResolvesProxmoxAlertReferences(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -277,6 +283,7 @@ func TestHistoryIdentityMonitorAdapterResolvesProxmoxAlertReferences(t *testing.
 // journaled before this process started, and rows written before inventory
 // knew the resource. The rows themselves are never rewritten.
 func TestHistoryIdentityBindsLegacyAlertRowsFromRegistryGenerations(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -374,6 +381,7 @@ func requireHistoryReferenceBindings(t *testing.T, store *SQLiteResourceStore, b
 // even to the history of what they name, and a cluster with a service that
 // lacks an ID, whose alerts carry its normalized name, binds no service.
 func TestHistoryIdentityMonitorAdapterResolvesDockerHostAndServiceReferences(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -492,6 +500,7 @@ func TestHistoryIdentityMonitorAdapterResolvesDockerHostAndServiceReferences(t *
 // storage, the host, or the Unraid array storage. Device labels never bind a
 // physical disk, and an owner of the wrong type or a name binds nothing.
 func TestHistoryIdentityMonitorAdapterResolvesSubResourceReferences(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -595,6 +604,7 @@ func TestHistoryIdentityMonitorAdapterResolvesSubResourceReferences(t *testing.T
 // live row goes to the disk its recorded hardware identity names; a row
 // journaled under the reference before stays there, unrewritten.
 func TestHistoryIdentityNeverBindsProxmoxDiskAlertReferences(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -666,6 +676,7 @@ func pveDiskHistoryIDs(rows map[string]ResourceChange) []string {
 // claim another disk's history. Reads by the path reference still return
 // every row raised under it.
 func TestProxmoxDiskAlertRowsFollowRecordedHardwareIdentity(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []string{"sqlite", "memory"} {
 		t.Run(backend, func(t *testing.T) {
 			var store ResourceStore = NewMemoryStore()
@@ -761,6 +772,7 @@ func TestProxmoxDiskAlertRowsFollowRecordedHardwareIdentity(t *testing.T) {
 // them, the path never breaks a tie, and a row without usable identity names
 // only the one identity-less disk at its path.
 func TestProxmoxDiskAlertOwnerDecisions(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	disk := func(id, node, device, serial, wwn string) {
 		registry.resources[id] = &Resource{ID: id, Type: ResourceTypePhysicalDisk,
@@ -823,6 +835,7 @@ func TestProxmoxDiskAlertOwnerDecisions(t *testing.T) {
 // A read by a PVE disk alert reference reaches the rows owned away from it
 // through the alert identity index, not a journal scan.
 func TestProxmoxDiskAlertReferenceReadUsesIndexes(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	defer store.Close()
@@ -852,6 +865,7 @@ func TestProxmoxDiskAlertReferenceReadUsesIndexes(t *testing.T) {
 }
 
 func TestProxmoxPhysicalDiskAlertReferenceShape(t *testing.T) {
+	t.Parallel()
 	for _, ref := range []string{
 		ProxmoxPhysicalDiskAlertResourceID("lab", "pve1", "/dev/sda"),
 		ProxmoxPhysicalDiskAlertResourceID("Production West", "pve5", "/dev/disk/by-id/ATA_DISK"),
@@ -874,6 +888,7 @@ func TestProxmoxPhysicalDiskAlertReferenceShape(t *testing.T) {
 // own. It binds to the guest, VM or system container, so the alert's events
 // join the guest's history and Patrol can scope a run to the guest.
 func TestHistoryIdentityBindsGuestFilesystemAlertsToTheirGuest(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -943,6 +958,7 @@ func TestHistoryIdentityBindsGuestFilesystemAlertsToTheirGuest(t *testing.T) {
 }
 
 func TestAlertResourceReferenceRequiresCurrentDurableOwner(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{Hosts: []models.Host{{ID: "host-source", Hostname: "display-name", MachineID: "machine"}}}
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(snapshot)
@@ -974,6 +990,7 @@ func TestAlertResourceReferenceRequiresCurrentDurableOwner(t *testing.T) {
 // carry. Shortened IDs, names, another host and a removed container bind
 // nothing.
 func TestAlertResourceReferenceBindsCollectedDockerContainer(t *testing.T) {
+	t.Parallel()
 	container := strings.Repeat("ab12", 16)
 	now := time.Now()
 	snapshot := models.StateSnapshot{DockerHosts: []models.DockerHost{
@@ -1025,6 +1042,7 @@ func TestAlertResourceReferenceBindsCollectedDockerContainer(t *testing.T) {
 // itself does not. Resolution reads source targets from the view cache, which
 // the first lookup builds, instead of scanning every mapping per reference.
 func TestAlertResourceReferenceMarksComponentOwners(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	container := strings.Repeat("cd34", 16)
 	registry := NewRegistry(nil)
@@ -1066,6 +1084,7 @@ func TestAlertResourceReferenceMarksComponentOwners(t *testing.T) {
 }
 
 func TestHistoryIdentityLinkedAgentDiskUsesCanonicalOwner(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{{ID: "host-source", MachineID: "machine"}},
@@ -1094,6 +1113,7 @@ func TestHistoryIdentityLinkedAgentDiskUsesCanonicalOwner(t *testing.T) {
 // RecordLiveChange under their resolved canonical ID. RecordChange, the path
 // replayed and imported history takes, stays silent.
 func TestMonitorAdapterChangeObserverHearsOnlyRecordedLiveChanges(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -1153,6 +1173,7 @@ func TestMonitorAdapterChangeObserverHearsOnlyRecordedLiveChanges(t *testing.T) 
 // entry per resource whenever Pulse restarted or updated. The first
 // appearance is compared with the last recorded state instead.
 func TestMonitorAdapterRestartDoesNotRediscoverKnownResources(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		store func(t *testing.T) ResourceStore
@@ -1281,6 +1302,7 @@ func pbsInstanceWithDatastores(id, name string, now time.Time, datastores ...str
 // that datastore, or every consumer of the alert's resource, Patrol among
 // them, finds nothing.
 func TestPBSDatastoreStorageAlertResolvesToTheDatastore(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(pbsDatastoreSnapshot(now, pbsInstanceWithDatastores("pbs-pbs-docker", "pbs-docker", now, "main")))
@@ -1304,6 +1326,7 @@ func TestPBSDatastoreStorageAlertResolvesToTheDatastore(t *testing.T) {
 // "pbs-a-b-c" names datastore "b-c" on instance "a" and datastore "c" on
 // instance "a-b". It must not pick either.
 func TestAmbiguousPBSDatastoreStorageAlertStaysUnresolved(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(pbsDatastoreSnapshot(now,
@@ -1321,6 +1344,7 @@ func TestAmbiguousPBSDatastoreStorageAlertStaysUnresolved(t *testing.T) {
 // an event recorded for a removed resource whose source ID reads like a PBS
 // datastore's storage ID keeps the binding it recorded.
 func TestPBSDatastoreStorageSubjectDoesNotBindHistory(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(pbsDatastoreSnapshot(now, pbsInstanceWithDatastores("pbs-pbs-docker", "pbs-docker", now, "main")))
@@ -1332,6 +1356,7 @@ func TestPBSDatastoreStorageSubjectDoesNotBindHistory(t *testing.T) {
 
 // A resource that answers to the reference itself wins over the PBS rule.
 func TestPresentResourceOutranksPBSDatastoreStorageSubject(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	snapshot := pbsDatastoreSnapshot(now, pbsInstanceWithDatastores("pbs-pbs-docker", "pbs-docker", now, "main"))
 	snapshot.Nodes = []models.Node{{ID: "pve1-node1", Name: "node1", Instance: "pve1", Status: "online", LastSeen: now}}

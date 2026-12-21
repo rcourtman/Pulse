@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "09386d8ca59f63e4383eeed6ccef16421b48b6ae",
+  "verified_at": "2026-12-09T14:05:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/WhatsNewContent.tsx",
+    "frontend-modern/src/components/whatsNewModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/WhatsNewContent.tsx": "f968b6687f9c01183fe3a41b31459c42f706aa1cba77ce0f65cd539ac56b02cd",
+    "frontend-modern/src/components/whatsNewModel.ts": "dab71d95056862a4d2f807a211a500fcd151b21bcef93a4a07a01194ac8e75a3"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "visual highlights leading at top of What's New dialog in dark mode, light mode, and mobile",
+    "recessed bg-page framing around screenshots with crisp ring separation",
+    "interactive Before/Now split comparison stage with Split, Before, and Now toggles",
+    "collapsed All changes dropdown rows displaying bold-lead teaser subtitles",
+    "expanded All changes dropdown hiding teaser subtitle and showing clickable screenshot thumbnail",
+    "in-app screenshot lightbox with navigation and Before/Now toggle"
+  ],
+  "interactions": [
+    "click See what's new on floating notice",
+    "scrub Before/Now split comparison slider from 50% to 30%",
+    "toggle comparison card between Split and Before modes",
+    "expand Alerts and notifications dropdown from teaser row",
+    "open lightbox from dropdown screenshot thumbnail",
+    "navigate between screenshots with Next",
+    "toggle Before/Now comparison inside lightbox",
+    "press Escape to close only the lightbox while keeping What's New open",
+    "click Got it to close What's New modal"
+  ],
+  "notes": "Verified against a freshly built mock-mode Pulse server across dark desktop (1440x900), light desktop (1440x900), and dark mobile (390x844) with zero console/page errors and zero horizontal overflow."
+}

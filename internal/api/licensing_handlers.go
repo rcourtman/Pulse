@@ -784,7 +784,13 @@ func (h *LicenseHandlers) ensureEvaluatorForOrg(orgID string, service *licenseSe
 }
 
 func (h *LicenseHandlers) getPersistenceForOrg(orgID string) (*licensePersistence, error) {
-	configPersistence, err := h.mtPersistence.GetPersistence(orgID)
+	// A late feature check must not provision a tenant that was deleted
+	// after middleware admitted its ID. Only the installation bootstraps here.
+	resolve := h.mtPersistence.GetPersistenceReadOnly
+	if orgID == "default" {
+		resolve = h.mtPersistence.GetPersistence
+	}
+	configPersistence, err := resolve(orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -838,6 +844,22 @@ func (h *LicenseHandlers) setCommercialMigrationState(orgID string, status *comm
 func (h *LicenseHandlers) Service(ctx context.Context) *licenseService {
 	svc, _, _ := h.getTenantComponents(ctx)
 	return svc
+}
+
+// LoadedService returns the already-loaded license service for the request's
+// organization without touching disk persistence, key permissions, or
+// background refresh loops.
+func (h *LicenseHandlers) LoadedService(ctx context.Context) *licenseService {
+	if h == nil {
+		return nil
+	}
+	orgID := GetOrgID(ctx)
+	if v, ok := h.services.Load(orgID); ok {
+		if svc, ok := v.(*licenseService); ok {
+			return svc
+		}
+	}
+	return nil
 }
 
 // FeatureService resolves a request-scoped feature checker.
@@ -979,6 +1001,23 @@ func userFriendlyActivationError(err error) string {
 	return "License activation failed. Please try again or contact support if the problem persists."
 }
 
+// settleNativeActivation is the shared bookkeeping for an interactive native
+// activation (license key, checkout return or Cloud Companion trial). The
+// hosted refresh and legacy-exchange retry loops stop, the persisted v5
+// commercial-migration notice is cleared because an active native grant now
+// supersedes it, and the grant refresh and installation status loops start.
+// Keeping every interactive path on this helper stops one of them from
+// leaving a stale "migration pending" banner over an active license.
+func (h *LicenseHandlers) settleNativeActivation(orgID string, service *licenseService) {
+	h.stopHostedEntitlementRefreshLoop(orgID)
+	h.stopLegacyExchangeRetry(orgID)
+	if clearErr := h.setCommercialMigrationState(orgID, nil); clearErr != nil {
+		log.Warn().Err(clearErr).Str("org_id", orgID).Msg("Failed to clear commercial migration state after activation")
+	}
+	service.StartGrantRefresh(context.Background())
+	service.StartInstallationStatusPoll(context.Background())
+}
+
 // HandleActivateLicense handles POST /api/license/activate
 // Validates and activates a license key.
 func (h *LicenseHandlers) activateLicenseKey(ctx context.Context, licenseKey string) (ActivateLicenseResponse, error) {
@@ -997,14 +1036,9 @@ func (h *LicenseHandlers) activateLicenseKey(ctx context.Context, licenseKey str
 	}
 
 	if service.IsActivated() {
-		h.stopHostedEntitlementRefreshLoop(orgID)
-		h.stopLegacyExchangeRetry(orgID)
-		if clearErr := h.setCommercialMigrationState(orgID, nil); clearErr != nil {
-			log.Warn().Err(clearErr).Str("org_id", orgID).Msg("Failed to clear commercial migration state after activation")
-		}
-		// Activation state is already persisted by ActivateWithKey, but start the refresh loop.
-		service.StartGrantRefresh(context.Background())
-		service.StartInstallationStatusPoll(context.Background())
+		// Activation state is already persisted by ActivateWithKey; settle the
+		// shared post-activation state and start the refresh loops.
+		h.settleNativeActivation(orgID, service)
 		if persistence != nil {
 			if strings.HasPrefix(trimmedKey, activationKeyPrefixValue) {
 				_ = persistence.Delete()
@@ -1079,6 +1113,175 @@ func (h *LicenseHandlers) HandleActivateLicense(w http.ResponseWriter, r *http.R
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
+}
+
+// CompanionTrialRequestBody is the admin request to send a 14-day Cloud Companion trial code.
+type CompanionTrialRequestBody struct {
+	Email string `json:"email"`
+}
+
+// CompanionTrialConfirmBody is the admin request to confirm and activate a 14-day Cloud Companion trial.
+type CompanionTrialConfirmBody struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
+
+// HandleRequestCompanionTrial handles POST /api/license/trials/companion/request.
+func (h *LicenseHandlers) HandleRequestCompanionTrial(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.hostedMode {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Self-hosted Cloud Companion trials are not available on hosted workspaces",
+		})
+		return
+	}
+
+	var req CompanionTrialRequestBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Invalid request body",
+		})
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Email address is required",
+		})
+		return
+	}
+
+	service, _, err := h.getTenantComponents(r.Context())
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Licensing service is unavailable",
+		})
+		return
+	}
+
+	result, err := service.RequestCompanionTrial(r.Context(), req.Email)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to request Cloud Companion trial")
+		statusCode := http.StatusBadRequest
+		var serverErr *licenseServerErrorModel
+		if errors.As(err, &serverErr) && serverErr.StatusCode >= 400 && serverErr.StatusCode < 600 && serverErr.StatusCode != http.StatusUnauthorized {
+			statusCode = serverErr.StatusCode
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": userFriendlyActivationError(err),
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"success":            true,
+		"status":             result.Status,
+		"message":            result.Message,
+		"expires_in_seconds": result.ExpiresInSeconds,
+	})
+}
+
+// HandleConfirmCompanionTrial handles POST /api/license/trials/companion/confirm.
+func (h *LicenseHandlers) HandleConfirmCompanionTrial(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.hostedMode {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Self-hosted Cloud Companion trials are not available on hosted workspaces",
+		})
+		return
+	}
+
+	var req CompanionTrialConfirmBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Invalid request body",
+		})
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" || strings.TrimSpace(req.Code) == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Email address and verification code are required",
+		})
+		return
+	}
+
+	service, persistence, err := h.getTenantComponents(r.Context())
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Licensing service is unavailable",
+		})
+		return
+	}
+
+	orgID := GetOrgID(r.Context())
+	lic, err := service.ConfirmCompanionTrial(r.Context(), req.Email, req.Code)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to confirm Cloud Companion trial")
+		statusCode := http.StatusBadRequest
+		var serverErr *licenseServerErrorModel
+		if errors.As(err, &serverErr) && serverErr.StatusCode >= 400 && serverErr.StatusCode < 600 && serverErr.StatusCode != http.StatusUnauthorized {
+			statusCode = serverErr.StatusCode
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: userFriendlyActivationError(err),
+		})
+		return
+	}
+
+	if service.IsActivated() {
+		h.settleNativeActivation(orgID, service)
+		if persistence != nil {
+			_ = persistence.Delete()
+		}
+		log.Info().
+			Str("tier", string(lic.Claims.Tier)).
+			Msg("Cloud Companion 14-day trial activated")
+	}
+
+	h.syncReleaseDemoFixtureRuntime(orgID, service)
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+		Success: true,
+		Message: "Cloud Companion 14-day trial activated",
+		Status:  service.Status(),
+	})
 }
 
 // HandleCheckoutStart handles GET /auth/license-purchase-start.

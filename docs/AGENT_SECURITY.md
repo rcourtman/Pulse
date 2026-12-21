@@ -52,6 +52,21 @@ capacity monitoring, for example a log2ram `/var/log` mount. This reports
 filesystem capacity and usage metadata. It does not read or transmit file
 contents. Local `--disk-exclude` rules still take precedence.
 
+On a Linux Proxmox VE cluster host with `--enable-proxmox`, the root agent also
+discovers online sibling cluster nodes through `pvesh get /cluster/status` and
+runs `sensors -j` on those peers using Proxmox's inter-node root SSH keys
+(each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists, with
+`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`, bounded to 8
+seconds per peer and 15 seconds total). Peer failure warnings name the peer,
+key paths, and failure reason but never log the peer's output. Set `--disable-cluster-peer-sensors` or
+`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent to disable peer
+discovery and inter-node SSH while keeping local host, SMART, Ceph, and Proxmox
+reporting active. Centralized agent profiles cannot override that local opt-out,
+and the Pulse server only applies sibling readings from a linked reporter in the
+same Proxmox connection (or a fingerprint-proven view of the same node) inside
+that reporter's lease. See
+[Proxmox cluster peer sensor collection](TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
+
 Passive host network and accelerator telemetry stays bounded to endpoint and
 device metadata. On Linux, routing and resolver reads inspect `/proc/net/route`,
 `/etc/resolv.conf` (and `/run/systemd/resolve/resolv.conf` when only loopback
@@ -97,16 +112,28 @@ and Windows service runtimes, rejecting legacy `update_container` and
 `update_all` commands in server report responses regardless of server settings.
 On Windows services, the local `CommandAuthorityProfile`,
 `DisableUpdateChecks`, and `DisableRegistryCredentials` settings are forwarded
-to match foreground behavior. When signed remote configuration is required
+to match foreground behavior. By default (when `DisableRegistryCredentials` /
+`--disable-registry-credentials` / `PULSE_DISABLE_REGISTRY_CREDENTIALS` is off),
+the Docker agent module resolves host Docker/Podman registry credentials locally
+both for image update checks and to pass Docker's `X-Registry-Auth` header to
+the local daemon during governed container `ImagePull` updates (introduced in
+v6.11.0-beta.3). Those host credentials stay on the agent host and are never
+sent to the Pulse server, and enabling `DisableRegistryCredentials` disables
+host credential reads for both update checks and pulls. Image-update registry
+lookups share a bounded 2-minute per-cycle budget (at most 60 seconds per
+lookup), and an incomplete cycle fails rather than sending a partial container
+list so a slow or unreachable registry does not drop containers from the host. When signed remote configuration is required
 (`PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=true`), an unsigned `commandsEnabled`
 flag in a host report acknowledgement can still turn command execution off, but
 cannot enable it. Enabling commands then waits for a verified response from the
 signed remote configuration endpoint. Selecting **Allow Pulse to run commands on this host** at install time (the combined
 command profile) adds `--enable-commands`, records `command-capable`, and issues an execution-
 scoped credential. The root monitoring process can then also accept server
-command requests through the existing policy and approval surfaces. Existing unmarked services upgrade as `legacy` during the migration window so upgrades do not silently revoke an operator's prior command choice. Agent Doctor shows the process privilege, local authority ceiling, and credential execution scope separately and warns about mismatches.
+command requests through the existing policy and approval surfaces. Existing unmarked services upgrade as `legacy` during the migration window so upgrades do not silently revoke an operator's prior command choice. Agent Doctor shows the process privilege, local authority ceiling, and credential execution scope separately and warns about mismatches. Both Agent Doctor and the Connections table anchor agent and connection activity ages to live server wall time rather than the browser's local clock, so a skewed workstation clock does not misreport active agents as stale.
 
-On a monitoring-only host, an administrator who clicks a locked container **Update** pill (in Docker Overview, the container detail drawer, or Workloads), a disabled container **Start**, **Stop**, or **Restart** control, or **Enable remote commands** inside **Settings → Infrastructure → Manage** opens the **Enable remote commands** dialog directly. That dialog keeps the host-side trust boundary intact: it mints a host-scoped command-capable token only when the administrator clicks **Generate command**, caches that in-flight token in tab memory for the host until commands reconnect so accidental closes do not mint duplicate tokens, keeps the shell script collapsed behind **View command** beside **Copy command**, offers a collapsible **Self-signed HTTPS certificate?** disclosure (with a custom CA certificate path or explicit `--insecure` opt-in) when Pulse uses HTTPS, and still requires running the update command on the host itself. For a least-privilege (`typed-helper-summary`) host, the dialog does not mint a root command token and instead points to **Open Agent Doctor** to issue and install a separate action-runner credential. Read-only and non-admin sessions stay passive with no token generation triggers.
+On a monitoring-only host, a non-read-only administrator or organization manager session with `settings:write` access that clicks a locked container **Update** pill (in Docker Overview, the container detail drawer, or Workloads) or a disabled container **Start**, **Stop**, or **Restart** control, or a non-read-only session clicking **Enable remote commands** inside **Settings → Infrastructure → Manage**, opens the **Enable remote commands** dialog directly. That dialog keeps the host-side trust boundary intact: it mints a host-scoped command-capable token only when an authorized session with `settings:write` access clicks **Generate command** (matching `POST /api/agent-install-command`), caches that in-flight token in tab memory for the host until commands reconnect so accidental closes do not mint duplicate tokens, keeps the shell script collapsed behind **View command** beside **Copy command**, offers a collapsible **Self-signed HTTPS certificate?** disclosure (with a custom CA certificate path or explicit `--insecure` opt-in) when Pulse uses HTTPS, and still requires running the update command on the host itself. For a least-privilege (`typed-helper-summary`) host, the dialog does not mint a root command token and instead points to **Open Agent Doctor** (when the session can read infrastructure settings) to issue and install a separate action-runner credential. Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive with no token-generation triggers, and hide **Generate command** if the dialog is opened from **Settings → Infrastructure → Manage**. In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.
+
+When remote commands are already enabled on the host but its command channel is offline (`command_agent_disconnected`), the locked amber **Update** pill does not open the **Enable remote commands** dialog or mint a new token. Instead, it links directly to [Command agent is not connected](DOCKER.md#command-agent-is-not-connected) with tooltip and accessible label `Update available. Command channel to <host> is offline. Open Help for the connection checks.` so you can inspect the command connection rather than reinstalling the agent or retrying blindly. Other update refusals, including when host command access is unknown, stay on the passive locked **Update** badge displaying the refusal reason.
 
 Custom numeric sensors are a separate, local configuration boundary. Enabling
 them with `--custom-sensors-file` does not enable remote commands and
@@ -126,7 +153,82 @@ mints them before the installer knows the final hostname, Pulse binds them to
 the first command agent that registers with that token. Those tokens also carry
 the operator's command-policy choice into the first accepted report so a stale
 policy from an earlier installation cannot immediately disable the replacement
-agent. Generic unbound `agent:exec` tokens still fail closed.
+agent. Generic unbound `agent:exec` tokens still fail closed. First-use
+install-token bindings, legacy migrations, and ID backfills are refused when
+another unexpired token in the same organization already holds the live command
+session, the live host record, or a durable token binding for that agent ID,
+leaving the refused token unbound. Exclusive ownership is also enforced on
+already-bound command registrations: if you reinstall a commands-enabled agent
+with a fresh install token while an older unexpired token in the same
+organization remains bound to that host's agent ID, subsequent command-channel
+registrations fail closed. Generating another install command only mints another
+token and repeats the refusal. The server refusal warning logs the conflicting
+token IDs and names (`bound_by_token_ids` and `bound_by_token_names`) so you can
+identify the exact superseded token. Instead, open **Settings → Security → API
+Access**, revoke the older superseded token bound to that host, and let the
+running agent reconnect its command channel. Command sessions are scoped to a single
+organization (default or the token's single bound organization), reject control
+characters in agent IDs, and enforce a **10-second** write deadline on
+WebSocket text writes so a stalled agent connection is closed instead of
+pinning action dispatch.
+
+On command-capable hosts, default read-only auto-approval also confines log and
+inspection arguments:
+
+- Host log reads (`cat`, `head`, `tail`, and `grep`) under `/var/log` are
+  opened directly by the host agent beneath `/var/log` (symlink-safe, up to
+  `256` files per command) and passed to the program through `/dev/fd`
+  descriptors rather than raw path names. Because guest commands run inside
+  `pct exec` or `qm guest exec` where host `/var/log` confinement does not
+  apply, container and VM log reads require explicit approval rather than
+  auto-approval.
+- Auto-approved `pvesh get` commands are limited to listed non-credential API
+  subtrees (`version`, `nodes`, `storage`, `pools`, and selected `cluster/*`
+  read paths) and refuse `file-read`, `file-restore`, `extractconfig`,
+  `cloudinit`, `report`, and `subscription` segments.
+- Auto-approved `docker` and `podman` `--format` templates allow only direct
+  field selections (such as `{{.State.Status}}` or `{{json .Mounts}}`) and
+  refuse functions, loops, pipelines, or credential-named fields that could
+  strip output masking. Other read-only inspection commands similarly require
+  approval when passed state-changing or arbitrary-file-reading options (such
+  as `lsblk --sysroot`, `ss -K`, `-D`, or `-F`, or `journalctl --vacuum-*`,
+  `--file`, or `--root`).
+
+### Read-Only Outbound Proxmox and PBS API Proxy
+
+Monitoring-only `--enable-proxmox` agents on Proxmox VE or Proxmox Backup Server
+hosts behind NAT or firewalls can serve strictly read-only `GET /api2/json/...`
+Proxmox API polls over an outbound WebSocket without enabling `--enable-commands`,
+granting `agent:exec`, opening inbound firewall ports, or running a VPN:
+
+- **Dedicated read-only channel:** The monitoring-only proxy client connects to
+  `/api/agent/proxmox-proxy/ws`, opens no `operation-receipts.db`, and rejects
+  every server frame except `pong` and `proxmox_api_proxy`. On the server,
+  admitted proxy sessions are stored in a separate `proxmoxProxyAgents` table
+  that is never visible to `ExecuteCommand`, `ReadFile`, host updates, Docker
+  actions, or guest lifecycle operations. `/api/agent/ws` continues to reject
+  `monitoring_collector` tokens unchanged.
+- **Token and identity binding:** `/api/agent/proxmox-proxy/ws` requires a
+  non-expired API token with `agent:report` scope bound to at most one
+  organization (multi-organization tokens are rejected) and enforces existing
+  `bound_agent_id`, `bound_hostname`, and token-identity ownership checks.
+- **Read-only schema and response bounds:** Proxy requests allow only closed
+  targets (`pve` or `pbs`) and `/api2/json/` paths with no HTTP method or body
+  fields, reject path traversal (`..`), query/fragment/backslash delimiters, and
+  control characters, and enforce a **30-second** default (**60-second** max)
+  timeout, an **8 MiB** uncompressed response cap, and a **768 KiB**
+  base64-gzipped frame cap.
+- **Local credentials and loopback TLS pinning:** The agent keeps its local
+  read-only Proxmox API token on disk with mode `0600`
+  (`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json` in the agent state
+  directory) rather than sending Proxmox credentials to Pulse, dials only local
+  loopback (`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS),
+  and pins the local daemon's leaf certificate when readable
+  (`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS).
+- **Direct API-only remains preferred when reachable:** Use direct API-only
+  connections when Pulse can reach PVE or PBS over your LAN or VPN. Note also
+  that split-port agent ingest currently routes `/api/agent/ws` and
+  `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
 
 ## Proxmox Deployment Choices
 
@@ -145,6 +247,7 @@ manual probes during a freeze or thaw.
 | Goal | Recommended path | Host privilege needed? |
 |---|---|---|
 | PVE/PBS/PMG inventory, node status, VM/container status, storage usage, and normal Proxmox API metrics | Add the Proxmox connection with a read-only or narrowly scoped API token | No |
+| PVE or PBS behind NAT/firewalls without opening inbound API ports or a VPN | Install the monitoring-only agent with `--enable-proxmox` (`proxyAgentId` on the node) so read-only `GET /api2/json/...` runs over `/api/agent/proxmox-proxy/ws` without `--enable-commands` or `agent:exec` (see [Read-Only Outbound Proxmox and PBS API Proxy](#read-only-outbound-proxmox-and-pbs-api-proxy)) | Yes (host agent on the PVE/PBS node, while direct API-only stays preferred when reachable directly) |
 | VM filesystem usage and guest information through QEMU Guest Agent | On PVE 9+, use `VM.GuestAgent.Audit` for intended guests; PVE 8 uses the legacy `VM.Monitor` privilege | No host agent for the Proxmox node |
 | Linux guest-memory detail by reading `/proc/meminfo` through QEMU Guest Agent | On PVE 9+, this separate read also needs `VM.GuestAgent.FileRead`; PVE 8 uses `VM.Monitor`. Leave file reads denied if they are not intended — Pulse setup does not grant file-read access automatically | No host agent for the Proxmox node |
 | Configured LXC filesystem capacities and usage | Install the Unified Agent on the owning PVE node; the safe profile uses [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper) | Yes, but the safe profile confines it to the root helper rather than a root collector |
@@ -222,7 +325,10 @@ steady-state monitoring uses the Proxmox API rather than a root Pulse agent.
 For PVE, the generated script creates a privilege-separated API token and
 mirrors the generated read/monitoring ACLs onto both the service user and the
 token. For PBS, the generated script grants the `Audit` ACL to both the service
-user and token.
+user and token. When generating a Proxmox setup command, the browser validates
+the setup token's expiry against live server wall time rather than the local
+workstation clock so a fast or DST-skewed browser clock does not reject a valid
+setup token.
 
 ## Least-Privilege Agent Profile
 
@@ -503,11 +609,18 @@ by installing the collector with command execution.
 - **What does not.** Stop, shutdown and reboot. The server refuses to send
   them on this path and the collector refuses to run them. They still need the
   action runner. The collector's typed catalog is the containment probe, a
-  status read and a start. Package commands stay with the runner. Read-only
-  Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
+  status read and a start. Package commands stay with the runner.
+  The APT check requires a local opt-in on each machine, including after
+  upgrading from an agent that checked automatically. The server cannot turn it on.
+  Open **Settings > Infrastructure > Package update checks (APT)** for
+  the last reported state and local instructions. Only a change on the
+  machine can grant or revoke this permission.
+  Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
   upgrade`) is a local monitoring read that runs in the collector without an
   action runner or privilege gain. Package installation and upgrade mutations
-  remain runner-only and are refused on the collector command client.
+  remain runner-only and are refused on the collector command client. See
+  [local permission for APT checks](UNIFIED_AGENT.md) for the data sent to
+  each destination and how to revoke permission.
 - **Who decides.** An admin approves every start. There is no automatic
   authorization for it. Pulse's own Proxmox API read decides whether the guest
   is running afterwards. The collector's word is kept as evidence and does not
@@ -602,7 +715,10 @@ For the server installer, avoid `latest` when you want a tighter change-control
 boundary. Download a specific release tag, verify the `install.sh.sshsig`
 signature, and pass that same tag to `bash install.sh --version`. Agent
 self-updates still verify checksum headers, and release builds require
-signatures when a trusted update key is embedded.
+signatures when a trusted update key is embedded. When upgrading a Pulse v5
+server in place, use `install.sh` from `v6.11.0-beta.3` or later because
+v6.9.0–v6.10.0 installers do not recognise v5's `pulse version v5.x.y` output.
+See [Upgrading Pulse v5](UPGRADE_v6.md#do-i-need-to-uninstall-pulse-v5-first).
 
 The first automatic hop from an already-installed v5 `pulse-agent` to v6 is
 performed by the v5 updater. That updater verifies TLS by default, requires the
@@ -611,7 +727,13 @@ limit, and swaps atomically, but it does not yet have the v6 Ed25519 signature
 requirement or downloaded-binary `--self-test`. For that migration hop, use
 HTTPS or a trusted local network. In high-assurance environments, reinstall the
 v6 `pulse-agent` through the signed installer path instead of relying on the
-automatic v5-to-v6 first hop over plain HTTP.
+automatic v5-to-v6 first hop over plain HTTP. If the server is running
+v6.4.5–v6.10.0, running the generated v6 agent installer directly over an
+existing v5 binary hangs at `collector-read-token` and rejects recovered legacy
+non-hex tokens. `v6.11.0-beta.3` and later check whether the installed binary
+supports those subcommands before running them and read saved token and agent ID
+files directly. On earlier v6 servers, follow
+[the v5 agent recovery steps](UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first).
 
 ## Self-Update Security
 

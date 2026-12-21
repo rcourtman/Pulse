@@ -67,6 +67,7 @@ func FuzzExtractKeyedEntriesMatchesPerEntryDecoding(f *testing.F) {
 }
 
 func TestExtractKeyedEntriesOwnsEncodedBuffers(t *testing.T) {
+	t.Parallel()
 	encoded := []byte(`[{"id":"r-1","name":"alpha"},{"id":"r-2","name":"beta"}]`)
 	entries, order, err := extractKeyedEntries(encoded, "resource")
 	if err != nil {
@@ -95,6 +96,7 @@ type encodedStateFixture struct{ encoded json.RawMessage }
 func (s encodedStateFixture) MarshalJSON() ([]byte, error) { return s.encoded, nil }
 
 func TestSnapshotDeltaUsesEveryEncodedTailIdentity(t *testing.T) {
+	t.Parallel()
 	previous, err := buildClientStateSnapshot(encodedStateFixture{json.RawMessage(`{
 		"resources":[{"id":"r-1"},{"id":"r-2"}],
 		"connectedInfrastructure":[{"id":"i-1"},{"id":"i-2"}],
@@ -128,6 +130,7 @@ func TestSnapshotDeltaUsesEveryEncodedTailIdentity(t *testing.T) {
 }
 
 func TestFrontendSnapshotValuePointerAndGenericEncodingAgree(t *testing.T) {
+	t.Parallel()
 	state := benchmarkFrontendState(100)
 	state.Resources[99].ID = "尾<&\"\\\n"
 	state.ConnectedInfrastructure = []models.ConnectedInfrastructureItemFrontend{{ID: "i-1"}, {ID: "i-2"}}
@@ -149,6 +152,7 @@ func TestFrontendSnapshotValuePointerAndGenericEncodingAgree(t *testing.T) {
 }
 
 func TestClientStateDeltaOmitsUnchangedResourcePayload(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.LastUpdate = 100
 	previousState.Resources = []models.ResourceFrontend{{
@@ -195,6 +199,7 @@ func TestClientStateDeltaOmitsUnchangedResourcePayload(t *testing.T) {
 }
 
 func TestClientStateDeltaTracksResourceRemovalAndOrder(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.Resources = []models.ResourceFrontend{
 		{ID: "a", Type: "agent", Name: "a", DisplayName: "a"},
@@ -234,6 +239,7 @@ func TestClientStateDeltaTracksResourceRemovalAndOrder(t *testing.T) {
 }
 
 func TestClientStateDeltaShipsInfrastructureAsKeyedPatches(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.ConnectedInfrastructure = []models.ConnectedInfrastructureItemFrontend{
 		{
@@ -286,6 +292,7 @@ func TestClientStateDeltaShipsInfrastructureAsKeyedPatches(t *testing.T) {
 }
 
 func TestClientStateDeltaTracksInfrastructureRemovalAndOrder(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.ConnectedInfrastructure = []models.ConnectedInfrastructureItemFrontend{
 		{ID: "a", Name: "a", Status: "online"},
@@ -325,6 +332,7 @@ func TestClientStateDeltaTracksInfrastructureRemovalAndOrder(t *testing.T) {
 }
 
 func TestClientStateDeltaFallsBackToFullInfrastructureWhenUnkeyed(t *testing.T) {
+	t.Parallel()
 	// An entry without an id cannot key: the projection must fall back to the
 	// plain whole-field diff instead of corrupting the keyed path.
 	previousState := models.EmptyStateFrontend()
@@ -361,6 +369,7 @@ func TestClientStateDeltaFallsBackToFullInfrastructureWhenUnkeyed(t *testing.T) 
 }
 
 func TestClientStateDeltaShipsFullInfrastructureWhenBaselineWasUnkeyed(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.ConnectedInfrastructure = []models.ConnectedInfrastructureItemFrontend{
 		{Name: "anonymous", Status: "online"},
@@ -392,6 +401,7 @@ func TestClientStateDeltaShipsFullInfrastructureWhenBaselineWasUnkeyed(t *testin
 }
 
 func TestClientStateDeltaShipsActiveAlertsAsKeyedPatches(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.ActiveAlerts = []models.Alert{
 		{
@@ -440,6 +450,7 @@ func TestClientStateDeltaShipsActiveAlertsAsKeyedPatches(t *testing.T) {
 }
 
 func TestClientStateDeltaTracksResolvedAlertRemoval(t *testing.T) {
+	t.Parallel()
 	previousState := models.EmptyStateFrontend()
 	previousState.ActiveAlerts = []models.Alert{
 		{ID: "alert-1", Type: "cpu", Level: "warning", ResourceID: "vm-1"},
@@ -475,6 +486,7 @@ func TestClientStateDeltaTracksResolvedAlertRemoval(t *testing.T) {
 }
 
 func TestClientStateBaselineAdvancesOnlyAfterDeltaIsQueued(t *testing.T) {
+	t.Parallel()
 	initial := models.EmptyStateFrontend()
 	initial.LastUpdate = 100
 	initial.Resources = []models.ResourceFrontend{{
@@ -515,6 +527,7 @@ func TestClientStateBaselineAdvancesOnlyAfterDeltaIsQueued(t *testing.T) {
 // A receiver retains an unchanged breach date across held/recovery patches,
 // advances it only with a new breach, and drops it when the producer has none.
 func TestMetricBreachTimeStateDeltasPreserveAndWithdraw(t *testing.T) {
+	t.Parallel()
 	state := models.EmptyStateFrontend()
 	state.ActiveAlerts = []models.Alert{{ID: "alert-temperature", Type: "temperature", Value: 85}}
 	setStatus := func(t *testing.T, body string) {
@@ -610,4 +623,77 @@ func applyMetricBreachTimeMergePatch(previous, patch map[string]any) map[string]
 		}
 	}
 	return out
+}
+
+func TestBuildFrontendStateSnapshotMatchesGenericBytes(t *testing.T) {
+	state := models.StateFrontend{
+		Resources: []models.ResourceFrontend{
+			{
+				ID:          "node-1",
+				Type:        "node",
+				Name:        "pve & <alpha>",
+				DisplayName: "Node <1>",
+				Status:      "online",
+				Tags:        []string{"prod", "edge"},
+			},
+			{
+				ID:          "vm-100",
+				Type:        "vm",
+				Name:        "app > db",
+				DisplayName: "VM 100",
+				Status:      "running",
+			},
+		},
+		ConnectionHealth: map[string]bool{"pve": true},
+	}
+	fastSnap, err := buildFrontendStateSnapshot(state)
+	if err != nil {
+		t.Fatalf("buildFrontendStateSnapshot failed: %v", err)
+	}
+	genericSnap, err := buildGenericClientStateSnapshot(state)
+	if err != nil {
+		t.Fatalf("buildGenericClientStateSnapshot failed: %v", err)
+	}
+	if !reflect.DeepEqual(fastSnap.resourceOrder, genericSnap.resourceOrder) {
+		t.Fatalf("resourceOrder mismatch: got %v, want %v", fastSnap.resourceOrder, genericSnap.resourceOrder)
+	}
+	if !reflect.DeepEqual(fastSnap.fields, genericSnap.fields) {
+		t.Fatalf("fields mismatch: got %+v, want %+v", fastSnap.fields, genericSnap.fields)
+	}
+	wantByID := make(map[string][]byte, len(genericSnap.resourceOrder))
+	for _, id := range genericSnap.resourceOrder {
+		if !bytes.Equal(fastSnap.resources[id], genericSnap.resources[id]) {
+			t.Fatalf("resource %q bytes mismatch:\ngot:  %s\nwant: %s", id, fastSnap.resources[id], genericSnap.resources[id])
+		}
+		wantByID[id] = append([]byte(nil), genericSnap.resources[id]...)
+	}
+
+	// Reuse the scratch pool with completely different resources and verify the
+	// first snapshot's retained RawMessage slices remain isolated and unchanged.
+	secondState := models.StateFrontend{
+		Resources: []models.ResourceFrontend{
+			{
+				ID:          "other-node",
+				Type:        "node",
+				Name:        "pve-beta",
+				DisplayName: "Other Node",
+				Status:      "offline",
+			},
+			{
+				ID:          "other-ct",
+				Type:        "lxc",
+				Name:        "cache",
+				DisplayName: "Cache CT",
+				Status:      "stopped",
+			},
+		},
+	}
+	if _, err := buildFrontendStateSnapshot(secondState); err != nil {
+		t.Fatalf("second buildFrontendStateSnapshot failed: %v", err)
+	}
+	for id, want := range wantByID {
+		if !bytes.Equal(fastSnap.resources[id], want) {
+			t.Fatalf("resource %q mutated after pool reuse:\ngot:  %s\nwant: %s", id, fastSnap.resources[id], want)
+		}
+	}
 }

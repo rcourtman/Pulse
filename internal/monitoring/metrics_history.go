@@ -867,6 +867,100 @@ func (mh *MetricsHistory) GetAllGuestMetrics(guestID string, duration time.Durat
 	return result
 }
 
+var allGuestMetricTypes = [...]string{
+	"cpu",
+	"memory",
+	"memoryused",
+	"disk",
+	"gpu",
+	"gpu_memory",
+	"gpu_temperature",
+	"diskread",
+	"diskwrite",
+	"netin",
+	"netout",
+	"temperature",
+}
+
+// GetGuestMetricsFiltered returns only the requested guest metric series within duration.
+func (mh *MetricsHistory) GetGuestMetricsFiltered(guestID string, metricTypes []string, duration time.Duration) map[string][]MetricPoint {
+	if len(metricTypes) == 0 {
+		return mh.GetAllGuestMetrics(guestID, duration)
+	}
+	if mh == nil {
+		return map[string][]MetricPoint{}
+	}
+
+	mh.mu.RLock()
+	defer mh.mu.RUnlock()
+
+	metrics, exists := mh.guestMetrics[guestID]
+	if !exists {
+		return map[string][]MetricPoint{}
+	}
+
+	cutoffTime := time.Now().Add(-duration)
+	result := make(map[string][]MetricPoint, len(metricTypes))
+	for _, metricType := range metricTypes {
+		result[metricType] = filterMetricsByTime(guestMetricSeries(metrics, metricType), cutoffTime)
+	}
+	return result
+}
+
+// VisitGuestMetricsIfCovered invokes visit for each requested metric series inside
+// one read lock, passing a direct tail slice when retained samples are chronological
+// so callers that convert points immediately avoid copying MetricPoint slices.
+func (mh *MetricsHistory) VisitGuestMetricsIfCovered(
+	guestID string,
+	metricTypes []string,
+	duration time.Duration,
+	requireCoverage bool,
+	visit func(metricType string, points []MetricPoint),
+) bool {
+	if mh == nil || visit == nil {
+		return false
+	}
+
+	mh.mu.RLock()
+	defer mh.mu.RUnlock()
+
+	metrics := mh.guestMetrics[guestID]
+	cutoffTime := time.Now().Add(-duration)
+	if requireCoverage && (metrics == nil || guestMetricsCoverageSpan(metrics, metricTypes, cutoffTime) < chartCoverageRequiredSpan(duration)) {
+		return false
+	}
+	if metrics == nil {
+		return true
+	}
+
+	targetMetrics := metricTypes
+	if len(targetMetrics) == 0 {
+		targetMetrics = allGuestMetricTypes[:]
+	}
+
+	for _, metricType := range targetMetrics {
+		data := guestMetricSeries(metrics, metricType)
+		first := 0
+		for first < len(data) && !data[first].Timestamp.After(cutoffTime) {
+			first++
+		}
+		tail := data[first:]
+		allAfter := true
+		for i := range tail {
+			if !tail[i].Timestamp.After(cutoffTime) {
+				allAfter = false
+				break
+			}
+		}
+		if allAfter {
+			visit(metricType, tail)
+		} else {
+			visit(metricType, filterMetricsByTime(tail, cutoffTime))
+		}
+	}
+	return true
+}
+
 // AddStorageMetric adds a metric value for storage
 func (mh *MetricsHistory) AddStorageMetric(storageID string, metricType string, value float64, timestamp time.Time) {
 	mh.mu.Lock()
@@ -969,7 +1063,6 @@ func (mh *MetricsHistory) GetDiskMetrics(resourceID string, metricType string, d
 // This prevents unbounded memory growth when containers/VMs are deleted.
 func (mh *MetricsHistory) Cleanup() {
 	mh.mu.Lock()
-	defer mh.mu.Unlock()
 
 	cutoffTime := time.Now().Add(-mh.retentionTime)
 	var guestsRemoved, nodesRemoved, storageRemoved, disksRemoved int
@@ -1046,19 +1139,26 @@ func (mh *MetricsHistory) Cleanup() {
 		}
 	}
 
-	// Log cleanup activity at debug level
-	if guestsRemoved > 0 || nodesRemoved > 0 || storageRemoved > 0 || disksRemoved > 0 {
-		log.Debug().
-			Int("guestsRemoved", guestsRemoved).
-			Int("nodesRemoved", nodesRemoved).
-			Int("storageRemoved", storageRemoved).
-			Int("disksRemoved", disksRemoved).
-			Int("guestsRemaining", len(mh.guestMetrics)).
-			Int("nodesRemaining", len(mh.nodeMetrics)).
-			Int("storageRemaining", len(mh.storageMetrics)).
-			Int("disksRemaining", len(mh.diskMetrics)).
-			Msg("Cleaned up stale metrics history entries")
+	if guestsRemoved == 0 && nodesRemoved == 0 && storageRemoved == 0 && disksRemoved == 0 {
+		mh.mu.Unlock()
+		return
 	}
+
+	// Report counts from the completed sweep, without making chart readers
+	// or poll writers wait for a slow diagnostic sink.
+	guestsRemaining, nodesRemaining := len(mh.guestMetrics), len(mh.nodeMetrics)
+	storageRemaining, disksRemaining := len(mh.storageMetrics), len(mh.diskMetrics)
+	mh.mu.Unlock()
+	log.Debug().
+		Int("guestsRemoved", guestsRemoved).
+		Int("nodesRemoved", nodesRemoved).
+		Int("storageRemoved", storageRemoved).
+		Int("disksRemoved", disksRemoved).
+		Int("guestsRemaining", guestsRemaining).
+		Int("nodesRemaining", nodesRemaining).
+		Int("storageRemaining", storageRemaining).
+		Int("disksRemaining", disksRemaining).
+		Msg("Cleaned up stale metrics history entries")
 }
 
 // cleanupMetrics removes points older than cutoff time.

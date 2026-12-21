@@ -37,7 +37,7 @@ describe('AlertAppriseDestinationsSection', () => {
     cleanup();
   });
 
-  it('associates visible labels with CLI mode fields', () => {
+  it('associates visible labels with CLI mode fields and omits the unsupported CLI path input', () => {
     renderSection(makeConfig({ mode: 'cli' }));
 
     expect(screen.getByRole('button', { name: 'Apprise notifications Enabled' })).toHaveAttribute(
@@ -46,34 +46,43 @@ describe('AlertAppriseDestinationsSection', () => {
     );
     expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'CLI path' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'CLI path' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Pulse runs the apprise executable from the server PATH/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Timeout (seconds)' })).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: 'Warnings and critical alerts' }),
     ).toBeInTheDocument();
   });
 
-  it('associates visible labels with HTTP mode fields', () => {
+  it('associates visible labels with HTTP mode fields and touch-sizes the TLS checkbox', () => {
     renderSection(makeConfig({ mode: 'http' }));
 
     expect(screen.getByRole('textbox', { name: 'Server URL' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Config key (optional)' })).toBeInTheDocument();
     expect(screen.getByLabelText('API key')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('textbox', { name: 'API key header' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('checkbox', { name: 'Allow self-signed certificates' }),
-    ).toBeInTheDocument();
+    const tlsCheckbox = screen.getByRole('checkbox', { name: 'Allow self-signed certificates' });
+    expect(tlsCheckbox).toBeInTheDocument();
+    expect(tlsCheckbox.className).toContain('focus-visible:ring-2');
+    expect(tlsCheckbox.closest('label')?.className).toContain('min-h-11');
   });
 
   // The API never returns the stored key, so the field renders empty; the
-  // placeholder is the only signal that a key is already saved.
-  it('tells the user a saved API key is kept when the field is left blank', () => {
+  // placeholder and help copy explain that the key is kept unless origin/TLS changes.
+  it('tells the user a saved API key is kept and must be re-entered on server or TLS changes', () => {
     renderSection(makeConfig({ mode: 'http', apiKey: '', hasApiKey: true }));
 
     expect(screen.getByLabelText('API key')).toHaveAttribute(
       'placeholder',
       'Saved. Leave blank to keep the current key',
     );
+    expect(
+      screen.getByText(
+        'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers the optional-key placeholder when no key is saved', () => {
@@ -83,7 +92,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('warns, with the fix, while self-signed certificates are allowed', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: true }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: true,
+      }),
+    );
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('TLS verification disabled.');
@@ -94,7 +109,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('shows no TLS warning while certificates are verified', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: false }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: false,
+      }),
+    );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -108,5 +129,224 @@ describe('AlertAppriseDestinationsSection', () => {
     const testButton = screen.getByRole('button', { name: /send test/i });
     expect(testButton).toBeInTheDocument();
     expect(testButton).toBeDisabled();
+    expect(testButton.className).toContain('focus-visible:ring-2');
+  });
+
+  it('gives the off-state Show settings button a visible keyboard focus ring', () => {
+    renderSection(makeConfig({ enabled: false }));
+
+    const showSettings = screen.getByRole('button', { name: /show settings/i });
+    expect(showSettings.className).toContain('focus-visible:ring-2');
+  });
+
+  it('explains disabled test button when settings are revealed while off and sets aria-busy while testing', () => {
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={true}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /show settings/i }));
+    expect(screen.getByText('Enable Apprise notifications to send a test.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /testing/i })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('shows inline requirement guidance when enabled CLI or HTTP settings are incomplete or invalid', () => {
+    renderSection(makeConfig({ enabled: true, mode: 'cli', targetsText: '   ' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Add at least one delivery target URL to send Apprise notifications.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    cleanup();
+
+    renderSection(makeConfig({ enabled: true, mode: 'cli', targetsText: '--attach=/etc/passwd' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'cli',
+        targetsText: 'mailto://user:pass@gmail.com\n--verbose',
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Targets starting with "-" are discarded by Pulse for CLI security and will not receive alerts.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).not.toHaveAttribute(
+      'aria-invalid',
+    );
+    cleanup();
+
+    renderSection(makeConfig({ enabled: true, mode: 'http', serverUrl: '   ' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter an Apprise server URL to send HTTP notifications.',
+    );
+    const emptyServerInput = screen.getByRole('textbox', { name: 'Server URL' });
+    expect(emptyServerInput).toHaveAttribute('aria-invalid', 'true');
+    expect(emptyServerInput).toHaveAccessibleDescription(
+      /Enter an Apprise server URL to send HTTP notifications\./,
+    );
+    expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
+    cleanup();
+
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: true, mode: 'http', serverUrl: 'apprise.internal:8000' })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Apprise server URL must start with http:// or https://.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add https://' }));
+    expect(updateApprise).toHaveBeenCalledWith({ serverUrl: 'https://apprise.internal:8000' });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+    cleanup();
+
+    renderSection(
+      makeConfig({ enabled: true, mode: 'cli', targetsText: 'mailto://user:pass@gmail.com' }),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers one-click base URL cleanup for /notify paths and warns on HTTPS IP addresses', () => {
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000/notify',
+        })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Use the base Apprise server URL without /notify.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(updateApprise).toHaveBeenCalledWith({ serverUrl: 'https://apprise.internal:8000' });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://192.168.1.50:8000',
+        skipTlsVerify: false,
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Using https:\/\/ with an IP address will fail TLS verification/,
+    );
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://192.168.1.50:8000',
+        skipTlsVerify: true,
+      }),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('warns inline and disables Send test when a saved API key must be re-entered', () => {
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://apprise-new.internal:8000',
+        savedServerUrl: 'https://apprise.internal:8000',
+        savedSkipTlsVerify: false,
+        skipTlsVerify: false,
+        hasApiKey: true,
+        apiKey: '',
+      }),
+    );
+
+    const apiKeyInput = screen.getByLabelText('API key');
+    expect(apiKeyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(apiKeyInput).toHaveAccessibleDescription(
+      /Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again\./,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+    );
+    expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
+  });
+
+  it('allows typing multi-digit timeout values without clamping on keystroke and clamps on blur', () => {
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: true, mode: 'cli', timeoutSeconds: 15 })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+
+    const timeoutInput = screen.getByRole('spinbutton', {
+      name: 'Timeout (seconds)',
+    }) as HTMLInputElement;
+    timeoutInput.focus();
+
+    fireEvent.input(timeoutInput, { target: { value: '' } });
+    expect(timeoutInput.value).toBe('');
+    expect(updateApprise).not.toHaveBeenCalled();
+
+    fireEvent.input(timeoutInput, { target: { value: '3' } });
+    expect(timeoutInput.value).toBe('3');
+    expect(updateApprise).not.toHaveBeenCalled();
+
+    fireEvent.input(timeoutInput, { target: { value: '30' } });
+    expect(timeoutInput.value).toBe('30');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 30 });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+
+    // Out-of-range values clamp to [5, 120] on blur.
+    fireEvent.input(timeoutInput, { target: { value: '2' } });
+    fireEvent.blur(timeoutInput, { target: { value: '2' } });
+    expect(timeoutInput.value).toBe('5');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 5 });
+
+    fireEvent.input(timeoutInput, { target: { value: '300' } });
+    fireEvent.blur(timeoutInput, { target: { value: '300' } });
+    expect(timeoutInput.value).toBe('120');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 120 });
   });
 });

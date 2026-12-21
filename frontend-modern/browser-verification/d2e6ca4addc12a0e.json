@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "base_sha": "0539a6832de48dcd44f97c8fc09e3090bd53a17e",
+  "verified_at": "2026-12-09T13:42:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Storage/DiskDrawer.tsx",
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDrawer.tsx",
+    "frontend-modern/src/components/Workloads/DrawerExceptionList.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistoryRangeSelect.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx",
+    "frontend-modern/src/components/shared/InlineDetailTableRow.tsx",
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx",
+    "frontend-modern/src/components/shared/Subtabs.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "cfcfb57866c791f138b7890b3f545f8887c23c0cd15dcb6cd1fdd52b8a732179",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "c54111493ed4626208d67af3a34b30d1561a30346371dd71775e86207fcd97e3",
+    "frontend-modern/src/components/Storage/DiskDrawer.tsx": "0440a1e99360c2b5aa47b835cb680d9c69a8f9e12f07d5bcdc10f8ab85002c5a",
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx": "de3ed59fb5c4263f2ed7ad3779f69a7c552e02a56b31a5bd86695b856ac505a1",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "576ab08a9040154c1bb950cd918b07595f577ca296ad65c4ef84360c95ed2e9a",
+    "frontend-modern/src/components/Storage/StoragePoolDrawer.tsx": "10b1ffe649f5a197b25501f911900cc4a0a4421ef60cb474427858b952ab8803",
+    "frontend-modern/src/components/Workloads/DrawerExceptionList.tsx": "658f17c05c88b66f2426d51bbda8fdafa5d7c04929b2b38dca73cae778fae336",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "0621f9027ea3b237c6cec50e818a6fb769e0dd063a89b5e4793e9a27687329ee",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "88b95037a19f82586cad99598c52b29f1c92a44affd76eddaca144f4dcc06c87",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistoryRangeSelect.tsx": "8d17025d240b96219464c47c7dcb7de5e9c7b48b2f2e68c086d3896a81415e1b",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx": "4a54ac3cb26eb55d5069c9313ef1a9d43b75e78da880a407eef3524d2f5d8018",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "926e88a9351b93665c442d1bf8c2aa66314c7caf785fb7c27ddd75d1542a92e7",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "0af687be74052bf0d75f36cc11a7778754e264d2fe7de6387e837bd1b977fe5f",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx": "35b0a5aa07047777f06f9685e546b0b032f00b7c73caab1bc3664a9262f4ce1a",
+    "frontend-modern/src/components/shared/InlineDetailTableRow.tsx": "96f23f1736950394f2a65a7f05ae31c5bc001155473f04781e053fca6885bbfa",
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx": "0ecee52d316ca3b647640471490fe5b2d5ff01328f8aec68a505b177345b4a1b",
+    "frontend-modern/src/components/shared/Subtabs.tsx": "a5d8dace58b2e158e80c63d5b5c3d33271c965fd849499ba7891f9679dc59ba6",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx": "50e312f0385a67a7c0dfc1b1efbe4755791d283f36e7b6ef17805720695d83c5",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "0297d551814c5c408626303852405206b54b37740bbada5f60a5c5a371bbc5f3",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "4cce6054512f1e3bdd8013f407f563c39dd683b3284954747be8c1afd73c94a8"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox node drawer healthy light and dark themes (charts visible at 62px from drawer top)",
+    "Proxmox guest drawer with single-row Worth checking backup strip on desktop and mobile",
+    "Docker host drawer with multiple active Needs attention alerts",
+    "Docker container drawer with CPU scale note moved below charts",
+    "Proxmox storage drawer with active alert and deduplicated State Worth checking row"
+  ],
+  "interactions": [
+    "Expand and collapse inline drawers via the unified drawer bar collapse button",
+    "Open custom time window editor from the header calendar trigger and close via Escape",
+    "Switch between Overview and Manage tabs verifying range controls hide on Manage",
+    "Verify zero console errors, zero page errors, and zero horizontal overflow across viewports"
+  ]
+}

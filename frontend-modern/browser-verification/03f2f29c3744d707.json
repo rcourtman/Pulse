@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "02fa9d88a8c096af4716d7df8046355fca586363",
+  "verified_at": "2026-12-20T23:36:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "1757b9ee7a4e864295476dd798fd3caf142537d58f8fcb7a82d96e0c71fef354"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "width": 768,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Eight demo clusters with monitor and OSD ratios, service totals and stored pool sizes on desktop",
+    "Compact and phone metrics, closed and expanded rows, empty filtered table and restored results"
+  ],
+  "interactions": [
+    "Inspected desktop hover and keyboard focus, expanded and collapsed a row with Enter and Space, then opened and closed the phone row by its tappable surface",
+    "Checked the monitor and service labels, stored capacity and responsive OSD text. Searched for a missing cluster and cleared the search to restore the list."
+  ]
+}

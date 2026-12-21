@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "64a19f339344c397fb3414f1b1e9e7166e62f43b",
+  "verified_at": "2026-12-15T07:15:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/monitoring.ts",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts",
+    "frontend-modern/src/features/storageBackups/cephSummaryPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/monitoring.ts": "b4194ea4beed9df07a6679b653dc5377ad99f877dc995e2637b9749f78f65fa4",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "5efc9ca3174581292149130f2db346a0d15d611d08ebe3c4cf96ea833d4538e7",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "bb07c8703107a333c434bd044b1a0dc84c6f91f29c93eeb723c1640df40fb1f5",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "ffff19345fb8d91e94fe565011ca63052639eb0bfd5c6de652622a3bd1f1d594",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "76d2271f29118744e270ff10b76003a68b778d000ac10b7ffc355f285d43f5ab",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "ccf02fdeee349aad2ca9f6264c7168765b1c8427d71214ce355743c040bb24ba",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx": "6619057864241e7eebbcd9ed0b97c68e7bf9bd7dcf16c09202163af19a42b52b",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts": "91b8d74099ef1879599e165571624af8b00fba3deb61091244c94e0cbb479fa1",
+    "frontend-modern/src/features/storageBackups/cephSummaryPresentation.ts": "17ed92d7910161f98737e4f812a2c1e07797db9665112dbd53f26181c3e2cfc9",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "86f59c40a7b106d1922389bb3b436bc1a2c36e7309c80fba48fce40681defb5f"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 64a19f3393 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 6 after scenarios (12 captured PNGs / 6 before-after pairs directly pixel-inspected)",
+    "/alerts/notifications External Watchdog card under -1h slow browser clock (17:49:00Z vs HTTP Date 18:49:00Z) at 1440x900 light, 1440x900 dark, and 390x844 light: before locked on amber Status read overdue with Last known status: Heartbeat healthy. despite Last success 31s ago and Monitor progress 16s ago; after renders emerald Heartbeat healthy with Last success 30s ago and Monitor progress 15s ago",
+    "/proxmox/overview Guest Drawer History custom window Apply under -1h slow browser clock at 1440x900 light and 390x844 dark: before rejected the server-returned 24h window with End time cannot be in the future. and left Reset zoom absent; after accepts the window (14 Dec, 18:49 to 15 Dec, 18:49) and shows Reset zoom",
+    "/proxmox/overview Guest Drawer Manage Schedule window under -1h slow browser clock at 1440x900 light: before pre-filled 2026-12-15 17:49 to 18:49 (already expired at server time 18:49Z); after pre-fills 2026-12-15T18:49 to 2026-12-15T19:49"
+  ],
+  "interactions": [
+    "Loaded /alerts/notifications at 1440x900 (light and dark) and 390x844 (light) with browser clock shifted -1h behind HTTP Date and inspected the External Watchdog status badge and metrics grid",
+    "Opened app-db-01 Guest Drawer on /proxmox/overview at 1440x900 light and 390x844 dark under -1h slow clock, clicked Select time window and Apply, and verified validation clearance and Reset zoom transition",
+    "Switched to the Manage tab inside app-db-01 Guest Drawer at 1440x900 light under -1h slow clock, clicked Schedule window, and verified server-aligned start and end datetime-local values"
+  ]
+}

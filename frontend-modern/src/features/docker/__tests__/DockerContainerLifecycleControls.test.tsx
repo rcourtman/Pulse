@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { DockerContainerLifecycleControls } from '../DockerContainerLifecycleControls';
 
@@ -66,6 +68,45 @@ afterEach(() => {
 });
 
 describe('DockerContainerLifecycleControls without hover', () => {
+  it('only plans a fresh start for the recovered client, after an explicit retry', async () => {
+    const row = refusedContainer();
+    row.status = 'stopped';
+    row.docker = { ...row.docker, containerState: 'exited', vpnStart: 'ready' };
+    row.capabilities = [{ name: 'start', platform: 'docker' }] as Resource['capabilities'];
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: false,
+      message: 'Changed',
+    } as Awaited<ReturnType<typeof ResourceActionsAPI.planAction>>);
+    useTouchScreen();
+    const TooltipRoot = createTooltipSystem();
+    const [client, setClient] = createSignal<Resource>({
+      ...row,
+      docker: { ...row.docker, vpnStart: 'waiting' },
+      capabilities: [],
+    });
+    render(() => (
+      <>
+        <TooltipRoot />
+        <DockerContainerLifecycleControls resource={client()} />
+      </>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /Retry start unavailable/ }));
+    expect(tooltipText()).toContain('Gluetun was not ready');
+    setClient(row);
+    expect(tooltipText()).toBeNull();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Retry start for web/ }));
+    await waitFor(() => expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1));
+    expect(ResourceActionsAPI.planAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceId: row.id,
+        capabilityName: 'start',
+        params: {},
+        reason: expect.stringContaining('Only this container'),
+      }),
+    );
+    expect(ResourceActionsAPI.getAction).not.toHaveBeenCalled();
+  });
   it('shows each reason once in the row menu', () => {
     render(() => <DockerContainerLifecycleControls resource={refusedContainer()} collapsed />);
 
@@ -192,5 +233,107 @@ describe('DockerContainerLifecycleControls without hover', () => {
     expect(
       await screen.findByRole('heading', { name: 'Enable remote commands on Tower' }),
     ).toBeInTheDocument();
+  });
+
+  it('hides lifecycle mutation controls in read-only sessions across table and drawer surfaces', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    try {
+      const runnable = { ...refusedContainer(), actionReadiness: [] } as Resource;
+
+      const { container, unmount } = render(() => (
+        <DockerContainerLifecycleControls resource={runnable} />
+      ));
+
+      expect(container.querySelector('[data-docker-lifecycle-readonly="true"]')).toHaveTextContent(
+        '—',
+      );
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+
+      unmount();
+
+      const drawerView = render(() => (
+        <DockerContainerLifecycleControls resource={runnable} surface="resource-detail" />
+      ));
+      expect(drawerView.container.textContent).toBe('');
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
+  });
+
+  it('hides Enable remote commands triggers for settings:read-only tokens without settings:write', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+
+    try {
+      const host = {
+        id: 'agent:tower-1',
+        type: 'agent',
+        name: 'tower',
+        displayName: 'Tower',
+        agent: {
+          agentId: 'tower-1',
+          hostname: 'tower',
+          platform: 'linux',
+          hostProfile: 'unraid',
+          commandsEnabled: false,
+        },
+      } as unknown as Resource;
+      const container = {
+        ...refusedContainer(),
+        parentId: 'agent:tower-1',
+        actionReadiness: [
+          {
+            name: 'stop',
+            available: false,
+            reasonCode: 'host_commands_disabled',
+            reason: 'Commands are not enabled on the Pulse agent on Tower.',
+          },
+          {
+            name: 'restart',
+            available: false,
+            reasonCode: 'host_commands_disabled',
+            reason: 'Commands are not enabled on the Pulse agent on Tower.',
+          },
+        ],
+      } as Resource;
+
+      const { unmount } = render(() => (
+        <DockerContainerLifecycleControls resource={container} host={host} />
+      ));
+
+      const restart = screen.getByRole('button', {
+        name: 'Restart unavailable: Remote commands are off on Tower.',
+      });
+      expect(restart).toHaveAttribute('aria-disabled', 'true');
+      expect(restart).not.toHaveAttribute('aria-haspopup', 'dialog');
+      unmount();
+
+      render(() => <DockerContainerLifecycleControls resource={container} host={host} collapsed />);
+      fireEvent.click(screen.getByRole('button', { name: 'Container actions for web' }));
+      const menu = screen.getByRole('menu', { name: 'Container actions for web' });
+      expect(
+        within(menu).queryByRole('menuitem', { name: 'Enable remote commands' }),
+      ).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
   });
 });

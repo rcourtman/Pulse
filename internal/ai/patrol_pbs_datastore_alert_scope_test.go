@@ -20,6 +20,7 @@ import (
 // the datastore and is given the same facts as a Proxmox storage that holds
 // backups.
 func TestSustainedCheckOnAFullPBSDatastoreResolvesAndIsToldWhereToLook(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	pbs := models.PBSInstance{ID: "pbs-pbs1", Name: "pbs1", Host: "https://pbs1.lan:8007", Status: "online", LastSeen: now,
 		Datastores: []models.PBSDatastore{{Name: "store1", Total: 1000, Used: 910, Free: 90, Usage: 91, Status: "available"}}}

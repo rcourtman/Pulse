@@ -25,6 +25,7 @@ import (
 // to make an IdP compatible. The boundary is exercised without generating an
 // oversized private key or doing an expensive RSA verification.
 func TestOIDCJOSEJWKModulusBound(t *testing.T) {
+	t.Parallel()
 	if jose.MaxRSAModulusBits != 4096 {
 		t.Fatalf("RSA JWK modulus limit = %d, want upstream default 4096", jose.MaxRSAModulusBits)
 	}
@@ -61,6 +62,7 @@ func TestOIDCJOSEJWKModulusBound(t *testing.T) {
 // Exercise Pulse's real discovery and remote-JWKS consumer, not just jose's API.
 // No verifier skips, algorithm overrides or global library settings are used.
 func TestOIDCServiceJOSECompatibilityAndRejection(t *testing.T) {
+	t.Parallel()
 	rsa2048, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)

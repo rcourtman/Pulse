@@ -10,6 +10,8 @@ import (
 )
 
 func TestClientFetchRejectsUndeclaredOversizedResponse(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/agents/agent/agent-1/config" {
 			http.NotFound(w, r)
@@ -36,6 +38,8 @@ func TestClientFetchRejectsUndeclaredOversizedResponse(t *testing.T) {
 }
 
 func TestClientResolveAgentIDRejectsUndeclaredOversizedResponse(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != agentLookupPath {
 			http.NotFound(w, r)

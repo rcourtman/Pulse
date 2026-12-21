@@ -4,30 +4,34 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { createGuideFixture } from '@/features/docs/__tests__/guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string): string => readFileSync(path.join(repoRoot, relative), 'utf8');
-const article = (name: string): HTMLElement => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
-  return element;
-};
+const article = createGuideFixture((name: string) => read(`docs/${name}.md`));
 const text = (element: Element): string => element.textContent!.replace(/\s+/g, ' ').trim();
+let cachedRetryText: string | null = null;
 const retryText = (): string => {
-  const start = read('docs/WEBHOOKS.md').indexOf('**Retries');
-  const end = read('docs/WEBHOOKS.md').indexOf('**Correlation header.**');
+  if (cachedRetryText !== null) return cachedRetryText;
+  const webhooksDoc = read('docs/WEBHOOKS.md');
+  const start = webhooksDoc.indexOf('**Retries');
+  const end = webhooksDoc.indexOf('**Correlation header.**');
   const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read('docs/WEBHOOKS.md').slice(start, end), 'WEBHOOKS');
-  return text(element);
+  element.innerHTML = renderDocMarkdown(webhooksDoc.slice(start, end), 'WEBHOOKS');
+  cachedRetryText = text(element);
+  return cachedRetryText;
 };
+let cachedRecoveryText: string | null = null;
 const recoveryText = (): string => {
+  if (cachedRecoveryText !== null) return cachedRecoveryText;
   const guide = read('docs/TROUBLESHOOTING.md');
   const element = document.createElement('article');
   element.innerHTML = renderDocMarkdown(
     guide.split('#### Recover retained delivery failures')[1].split('#### Emails not sending')[0],
     'TROUBLESHOOTING',
   );
-  return text(element);
+  cachedRecoveryText = text(element);
+  return cachedRecoveryText;
 };
 
 describe('webhook retry help', () => {
@@ -115,10 +119,10 @@ describe('webhook retry help', () => {
 
   it('explains an unused retry budget at the recovery entry point', () => {
     expect(recoveryText()).toContain(
-      'Authentication, configuration and rejected failures stop automatic retries as soon as they are classified, even with attempts left',
+      'Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left',
     );
     expect(recoveryText()).toContain(
-      'A terminal failure can therefore appear without exhausting the retry budget; waiting alone will not resend it',
+      'A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it',
     );
     // Preserve the existing operator safety constraints rather than suggesting
     // that changing a credential silently rewrites an old delivery.

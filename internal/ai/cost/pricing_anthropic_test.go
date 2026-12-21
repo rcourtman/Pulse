@@ -124,3 +124,78 @@ func TestEstimateUsageUSDFallsBackToInputRateWithoutCachePrices(t *testing.T) {
 		t.Fatalf("EstimateUSD %f != EstimateUsageUSD %f", a, b)
 	}
 }
+
+func TestLookupPriceUsesCurrentAnthropicGeneration55PricingAndCacheRates(t *testing.T) {
+	tests := []struct {
+		model      string
+		promptToks int64
+		input      float64
+		output     float64
+		cacheWrite float64
+		cacheRead  float64
+		asOf       string
+	}{
+		{model: "claude-opus-5-5", promptToks: 50_000, input: 4.00, output: 20.00, cacheWrite: 5.00, cacheRead: 0.20, asOf: "2026-12-02"},
+		{model: "claude-opus-5-5-20261101", promptToks: 250_000, input: 4.00, output: 20.00, cacheWrite: 5.00, cacheRead: 0.20, asOf: "2026-12-02"},
+		{model: "claude-sonnet-5-5", promptToks: 50_000, input: 2.00, output: 10.00, cacheWrite: 2.50, cacheRead: 0.10, asOf: "2026-12-02"},
+		{model: "claude-sonnet-5-5-20261101", promptToks: 50_000, input: 2.00, output: 10.00, cacheWrite: 2.50, cacheRead: 0.10, asOf: "2026-12-02"},
+		{model: "claude-haiku-5-5", promptToks: 100_000, input: 0.10, output: 0.50, cacheWrite: 0.125, cacheRead: 0.01, asOf: "2026-12-02"},
+		{model: "claude-haiku-5-5-20261101", promptToks: 100_001, input: 0.50, output: 2.50, cacheWrite: 0.625, cacheRead: 0.05, asOf: "2026-12-02"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.model, func(t *testing.T) {
+			price, ok := lookupPrice("anthropic", tt.model, tt.promptToks)
+			if !ok {
+				t.Fatalf("expected pricing to resolve for %s", tt.model)
+			}
+			if price.InputUSDPerMTok != tt.input || price.OutputUSDPerMTok != tt.output {
+				t.Fatalf("base price = (%v, %v), want (%v, %v)", price.InputUSDPerMTok, price.OutputUSDPerMTok, tt.input, tt.output)
+			}
+			if price.CacheWriteUSDPerMTok != tt.cacheWrite || price.CacheReadUSDPerMTok != tt.cacheRead {
+				t.Fatalf("cache price = (%v, %v), want (%v, %v)", price.CacheWriteUSDPerMTok, price.CacheReadUSDPerMTok, tt.cacheWrite, tt.cacheRead)
+			}
+			if price.AsOf != tt.asOf {
+				t.Fatalf("AsOf = %q, want %q", price.AsOf, tt.asOf)
+			}
+		})
+	}
+}
+
+func TestEstimateUsageUSDUsesModelSpecificOpus55AndHaiku55CacheRates(t *testing.T) {
+	usage := TokenUsage{
+		InputTokens:              100_000,
+		OutputTokens:             10_000,
+		CacheCreationInputTokens: 200_000,
+		CacheReadInputTokens:     1_000_000,
+	}
+	usd, ok, price := EstimateUsageUSD("anthropic", "claude-opus-5-5", usage)
+	if !ok {
+		t.Fatal("expected known pricing for claude-opus-5-5")
+	}
+	if price.CacheReadUSDPerMTok != 0.20 {
+		t.Fatalf("opus 5.5 cache read = %v, want 0.20", price.CacheReadUSDPerMTok)
+	}
+	want := 0.1*4.00 + 0.01*20.00 + 0.2*5.00 + 1.0*0.20
+	if math.Abs(usd-want) > 1e-9 {
+		t.Fatalf("opus 5.5 usd = %f, want %f", usd, want)
+	}
+
+	// Haiku 5.5 long-context tier switches when cached+uncached prompt tokens > 100k.
+	haikuLong := TokenUsage{
+		InputTokens:          20_000,
+		OutputTokens:         10_000,
+		CacheReadInputTokens: 90_000, // total prompt = 110_000 -> >100k tier
+	}
+	haikuUSD, ok, haikuPrice := EstimateUsageUSD("anthropic", "claude-haiku-5-5", haikuLong)
+	if !ok {
+		t.Fatal("expected known pricing for claude-haiku-5-5")
+	}
+	if haikuPrice.InputUSDPerMTok != 0.50 || haikuPrice.CacheReadUSDPerMTok != 0.05 {
+		t.Fatalf("unexpected haiku 5.5 long-context price: %+v", haikuPrice)
+	}
+	wantHaiku := 0.02*0.50 + 0.01*2.50 + 0.09*0.05
+	if math.Abs(haikuUSD-wantHaiku) > 1e-9 {
+		t.Fatalf("haiku 5.5 usd = %f, want %f", haikuUSD, wantHaiku)
+	}
+}

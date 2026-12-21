@@ -7,6 +7,7 @@ import (
 )
 
 func TestMockPackageDoesNotReintroduceLegacySnapshotExports(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 
 	files := []string{

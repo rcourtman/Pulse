@@ -32,6 +32,7 @@ func storeWiringProvider(sourceID string) *testMonitorSupplementalProvider {
 // alert pass over every resource, so startup, which wires a store and one
 // provider per supplemental source, must publish once, not once per source.
 func TestSetResourceStoreAndProvidersPublishesOnce(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState()}
 
@@ -59,6 +60,7 @@ func TestSetResourceStoreAndProvidersPublishesOnce(t *testing.T) {
 // SetMonitor and SetMultiTenantMonitor). The same store and providers must not
 // repopulate the registry again; a different provider or store must.
 func TestSetResourceStoreAndProvidersPublishesOnlyWhenWiringChanged(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState()}
 	trueNAS := storeWiringProvider("tn-host-1")
@@ -105,6 +107,7 @@ func (uncomparableWiringProvider) SupplementalRecords(*Monitor, string) []unifie
 }
 
 func TestSetResourceStoreAndProvidersTreatsUncomparableProvidersAsChanged(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState()}
 	providers := map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider{
@@ -120,6 +123,7 @@ func TestSetResourceStoreAndProvidersTreatsUncomparableProvidersAsChanged(t *tes
 }
 
 func TestSetSupplementalRecordsProvidersPublishesOnce(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState(), resourceStore: store}
 
@@ -137,6 +141,7 @@ func TestSetSupplementalRecordsProvidersPublishesOnce(t *testing.T) {
 }
 
 func TestSetSupplementalRecordsProvidersNormalizesRemovesAndSkipsEmpty(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState(), resourceStore: store}
 
@@ -174,6 +179,7 @@ func TestSetSupplementalRecordsProvidersNormalizesRemovesAndSkipsEmpty(t *testin
 // The single-source setters keep publishing, so a caller that wires one piece
 // at a time still ends with a populated registry.
 func TestSingleWiringSettersStillPublish(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	monitor := &Monitor{state: models.NewState()}
 
@@ -242,6 +248,7 @@ func wiringRecords(name string) []unifiedresources.IngestRecord {
 // Registration owns a new refresh. A delayed collector is refused before it
 // can publish old rows, not repaired by publishing them and repeating a pass.
 func TestResourceWiringRefusesCollectedReplacedOrWithdrawnProviders(t *testing.T) {
+	t.Parallel()
 	for _, withdraw := range []bool{false, true} {
 		name := "replace"
 		if withdraw {
@@ -292,6 +299,7 @@ func TestResourceWiringRefusesCollectedReplacedOrWithdrawnProviders(t *testing.T
 // A registration that changes during a store write queues its latest publish
 // after that write. It cannot finish and then be overwritten by the old pass.
 func TestResourceWiringOrdersChangesDuringPublication(t *testing.T) {
+	t.Parallel()
 	store := newWiringPublicationStore()
 	m := &Monitor{state: models.NewState(), resourceStore: store}
 	m.supplementalProviders = map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider{
@@ -331,6 +339,7 @@ func TestResourceWiringOrdersChangesDuringPublication(t *testing.T) {
 }
 
 func TestResourceWiringProviderCanReenterWithoutPublishingItsOldRecords(t *testing.T) {
+	t.Parallel()
 	store := newWiringPublicationStore()
 	m := &Monitor{state: models.NewState(), resourceStore: store}
 	m.supplementalProviders = map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider{
@@ -348,6 +357,7 @@ func TestResourceWiringProviderCanReenterWithoutPublishingItsOldRecords(t *testi
 }
 
 func TestResourceWiringJoinsAdmittedChecksAndRefusesOldScopes(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 	old := m.mockModeFence.begin()
 	entered, release, checkDone, wiringDone := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -379,6 +389,7 @@ func TestResourceWiringJoinsAdmittedChecksAndRefusesOldScopes(t *testing.T) {
 
 // Store changes must invalidate a collector too, even with identical providers.
 func TestResourceWiringRefusesCollectedRecordsForAReplacedStore(t *testing.T) {
+	t.Parallel()
 	oldStore, newStore := newWiringPublicationStore(), newWiringPublicationStore()
 	m := &Monitor{state: models.NewState(), resourceStore: oldStore}
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -436,6 +447,7 @@ func TestResourceWiringModeBoundProvidersDoNotCrossTheSwitchHookGap(t *testing.T
 }
 
 func TestResourceWiringDoesNotClearExistingSystemAlerts(t *testing.T) {
+	t.Parallel()
 	manager := newMockHostAlertTestManager(t)
 	if !manager.RaiseSystemAlert(alerts.SystemAlertInput{Type: alerts.BackupEvaluationAlertType, Level: alerts.AlertLevelWarning, Message: "existing condition"}) {
 		t.Fatal("control did not create system alert")
@@ -449,6 +461,7 @@ func TestResourceWiringDoesNotClearExistingSystemAlerts(t *testing.T) {
 }
 
 func TestResourceWiringSingleProviderPublishesWithoutLegacyState(t *testing.T) {
+	t.Parallel()
 	store := newWiringPublicationStore()
 	m := &Monitor{resourceStore: store}
 	m.SetSupplementalRecordsProvider(unifiedresources.SourceTrueNAS, storeWiringProvider("native-host"))

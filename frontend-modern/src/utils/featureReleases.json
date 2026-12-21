@@ -1,19 +1,40 @@
 {
+  "dockerNetworkUpdate": {
+    "name": "Update together",
+    "stage": "build",
+    "guides": []
+  },
+  "softwareUpdates": {
+    "name": "Software updates",
+    "stage": "build",
+    "guides": []
+  },
+  "backupAvailability": {
+    "name": "Backup availability comparison",
+    "stage": "build",
+    "guides": []
+  },
   "infrastructureMap": {
     "name": "Map",
-    "stage": "preview",
-    "approval": "Richard, 2026-11-24: \"happy to go with your recommendation\"",
+    "stage": "released",
+    "approval": "Richard, 2026-12-02: \"Promote infrastructureMap and standaloneVms to Stage 5 released on main (so they enter v6.11.0-beta.1 ready for v6.11.0 stable, keeping cloudCompanion in Preview)\"",
     "guides": ["MAP.md"]
   },
   "standaloneVms": {
     "name": "Machines VMs",
-    "stage": "preview",
-    "approval": "Richard, 2026-11-24: \"happy to go with your recommendation\"",
+    "stage": "released",
+    "approval": "Richard, 2026-12-02: \"Promote infrastructureMap and standaloneVms to Stage 5 released on main (so they enter v6.11.0-beta.1 ready for v6.11.0 stable, keeping cloudCompanion in Preview)\"",
     "guides": []
   },
   "availabilityPushChecks": {
     "name": "Push checks",
     "stage": "build",
     "guides": []
+  },
+  "cloudCompanion": {
+    "name": "Cloud Companion",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-02: \"you decide\"",
+    "guides": ["CLOUD_COMPANION.md"]
   }
 }

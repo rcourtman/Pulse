@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "d79ebb0043f3ec966739a8e6b13e7ceff365f37a",
+  "verified_at": "2026-12-10T14:38:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "99259b954f4f3f3086ef57021c22a74c822b616d1da3fff30da3f7105ca6b6ff",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "ce490da4c9637000018a9a472c05af5b5a167350addfda36a1d3120c8636a118",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "9f76d89bfb85960befc8e8b7331463e832c241b8d215cc9a3922897bd1138806",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "fbbc8e9667f959a1d432c06b816c4200b1343266534f86eb50edf8747d44ef95",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "81e149ece5b24bff122756e51fc25f9b96f43526345348f9d4625534bc935bde",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "90b2b32428f775535abf031e7877f31cfa8920eac76b6e10a6f2cfef55c9f1a3",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "cda298609cf3a370378d2a415e71fbe3f2e57f61ecf3d1538d89252c109088d4"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "By host Compact dark theme with Unraid host (Tower) warning pill, macOS host badge, VMS/DOCKER/LXCS/STORAGE sections",
+    "By host Detailed dark theme with Docker and VM badges and Unraid 7.0 OS spec row",
+    "Hide names anonymized mode showing Unraid 1 without redundant badge and redacting Tower Array",
+    "Desktop light theme with docked Tower warning inspector drawer",
+    "Mobile 390x844 dark theme responsive map view"
+  ],
+  "interactions": [
+    "Hovered Tower host header to verify bottom inspector shows exact storage warning reason and click hint",
+    "Clicked Tower host header to open docked host inspector drawer showing Why this host needs attention callout, View alerts link, Open host link, and both standalone VM and Docker container entries",
+    "Closed drawer, switched between Compact and Detailed views, and toggled Hide names"
+  ]
+}

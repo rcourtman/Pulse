@@ -68,6 +68,7 @@ func pbsFacets(t *testing.T, resources []Resource) (*PBSData, *StorageMeta) {
 
 // The rollups name exactly the guests the guest backup badge credits.
 func TestPBSRollupsNameTheGuestsOfTheAttributionRule(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := pbsCollisionState(now)
 	snapshot := state.GetSnapshot()
@@ -116,6 +117,7 @@ func TestPBSRollupsNameTheGuestsOfTheAttributionRule(t *testing.T) {
 }
 
 func TestPBSRollupsFollowAWithdrawnStorageView(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := pbsCollisionState(now)
 	state.UpdatePBSGuestConfirmationsForInstance("charlie", nil)
@@ -132,6 +134,7 @@ func TestPBSRollupsFollowAWithdrawnStorageView(t *testing.T) {
 // clears the rollups. A registry seeded from resources never saw backups, so the
 // rollups it was given are the only answer it has.
 func TestPBSRollupsKeepTheSeedOnlyWithoutABackupRead(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := pbsCollisionState(now)
 	adapter := NewMonitorAdapter(NewRegistry(nil))
@@ -165,6 +168,7 @@ func TestPBSRollupsKeepTheSeedOnlyWithoutABackupRead(t *testing.T) {
 // count there rather than vanish with the folded row. The holder has no settled
 // snapshot of its own, so both rollups can only have got this from the fold.
 func TestPBSRollupsFollowAGuestFoldedIntoAnother(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := pbsCollisionState(now)
 	holderID := ProxmoxGuestCanonicalID(ResourceTypeVM, "alpha", 110)
@@ -189,6 +193,7 @@ func TestPBSRollupsFollowAGuestFoldedIntoAnother(t *testing.T) {
 }
 
 func TestPBSGuestBackupsAggregatesRepeatedSnapshotsWithExactCounts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := models.NewState()
 	state.UpdateNodesForInstance("pve1", []models.Node{{ID: "pve1-node1", Name: "node1", Instance: "pve1", Status: "online"}})

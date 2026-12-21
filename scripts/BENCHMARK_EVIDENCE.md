@@ -26,7 +26,11 @@ instructions alone do not prove equivalent timing. Do not waive the gate from
 an unrelated diff, a single passing repeat or an unverified noise hypothesis.
 
 Each measured Go test executable is now SHA-256 hashed immediately before
-execution through Go's `-exec` wrapper. Metadata `binary=label,round,name,sha256`
+execution through the binary wrapper. Paired runs precompile each selected
+package's test binary once per tree (`go test -c`) and reuse that exact binary
+for split-package benchmark listing, warmups and all ten alternating rounds,
+avoiding repeated `go test` driver overhead; unpaired runs invoke the same
+wrapper through Go's `-exec` flag. Metadata `binary=label,round,name,sha256`
 records bind each paired ordinal to the executed bytes; unpaired runs use
 `unpaired` because Go performs all counts in one invocation. Warmups are not
 recorded. Hashing is outside the benchmark timer, but it touches executable
@@ -45,16 +49,19 @@ differs between the two HEADs. A changed `_test.go` file selects only its own
 package, since no other test binary compiles it; any other file selects every
 package whose closure holds its directory or a parent of it, which covers
 embeds and testdata. Module or workspace files, trees that are not both clean
-Git roots, or an unreadable package graph select every package. Metadata `selection=` names the rule applied and
-`packages=` the packages sampled; an empty list leaves empty timing files and
+Git roots, or an unreadable assigned package graph select every package in the
+current shard (or the full inventory for an unsharded run). Metadata
+`selection=` names the rule applied and `packages=` the packages sampled; an empty list leaves empty timing files and
 nothing to compare. CI's comparison step passes on that declaration alone,
 `selection=affected` with an empty `packages=` and both timing files empty, and
 says nothing about the skipped packages. Every other empty comparison is
 refused. A benchmark reading files outside that closure at run time
-escapes selection. Unpaired runs select every package before sharding.
+escapes selection. Unpaired runs use the entire assigned inventory without
+reading dependency closures.
 
 CI now partitions that inventory across three isolated hosted jobs using
-`PULSE_BENCH_SHARD=0`, `1` and `2`. The two heaviest packages,
+`PULSE_BENCH_SHARD=0`, `1` and `2`. Each shard reads dependency closures
+only for the packages it can sample. The two heaviest packages,
 `./internal/monitoring/` (shards `0` and `2`) and `./internal/unifiedresources/`
 (shards `0` and `1`), split their discovered top-level `Benchmark*` union
 deterministically across two shards using measured per-sample weights while the

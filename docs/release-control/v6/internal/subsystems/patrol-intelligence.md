@@ -15,6 +15,15 @@
 
 ## Purpose
 
+### Filesystem observations without an open finding
+
+The Inbox and check history show the measured host, mount, and usage when a run records a filesystem observation without filing a finding. The run detail retains the coverage count. An observation alone offers no provider-settings action.
+
+### Patrol setup stays interactive while off and empty Inbox never claims unverified health (2 December 2026)
+
+When Patrol requires setup, the setup card on the Inbox tab stays interactive even while Patrol is turned off, so operators can connect a provider and run the model check without implicitly enabling scheduled background scans. The independent operational Inbox remains available alongside setup for alert-backed items, and its empty state distinguishes Patrol readiness (`setup_required`, `off`, `pending_first_check`, `checking`, `failed`, `stale`, `uncovered`, and `ready`): it only shows the green calm reassurance after Patrol is ready and has completed a fresh healthy check with positive resource coverage. Protection posture metadata appears in the Inbox detail strip only when the item carries a protection posture.
+
+
 ### A stopped container no alert covers is Patrol's to judge (12 November 2026)
 
 Pulse raises no alert for a container it reads as a finished job. Patrol used
@@ -235,7 +244,6 @@ sources, and retains the note as operator context.
 16. `frontend-modern/src/utils/aiFindingPresentation.ts`
 17. `frontend-modern/src/utils/approvalRiskPresentation.ts`
 18. `frontend-modern/src/utils/approvalState.ts`
-19. `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`
 20. `frontend-modern/src/utils/findingAlertIdentity.ts`
 21. `frontend-modern/src/utils/remediationPresentation.ts`
 22. `frontend-modern/src/utils/patrolEmptyStatePresentation.ts`
@@ -884,10 +892,18 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    Plan-gated Patrol capabilities share that one availability presentation:
    `patrolAutonomyAvailability.ts` owns the precedence (hidden commercial
    surfaces, then runtime lock, then plan lock) and the only action labels
-   (`Open Pro downloads`, `Plans & Billing`), while each capability supplies
-   its lock state and copy. Hidden commercial surfaces win over the runtime
+   (`Switch to Pulse Pro`, `Plans & Billing`), while each capability supplies
+   its lock state and copy. A runtime lock only exists for a capability the
+   licence already grants, so its action opens the Plan tab
+   (`PRO_RUNTIME_SWITCH_HREF`), which owns the in-place switch, the Docker
+   commands and the downloads link, and never the download page directly.
+   On the Patrol page that notice renders in the header itself, outside the
+   collapsed `Mode and automation` section, so a licensed install on the
+   Community runtime sees why it reads Watch only without opening anything.
+   The page says it once: `PatrolIntelligenceBanners.tsx` does not repeat it.
+   Hidden commercial surfaces win over the runtime
    lock, so demo and white-label sessions never see Pulse Pro runtime wording,
-   and every caller (the Patrol header, the Patrol banners and Patrol
+   and every caller (the Patrol header and Patrol
    settings) passes the session's real `presentationPolicyHidesCommercialSurfaces()`
    and `presentationPolicyHidesUpgradePrompts()` values instead of a constant.
    The Patrol settings Container update risk trigger (`ai_alerts`) uses
@@ -896,7 +912,7 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    license plan, a missing Pulse Pro runtime, or, when commercial surfaces are
    hidden, a neutral not-available line with no plan or Pro wording. Actions
    appear only when upgrade prompts are allowed.
-5. Add or change Patrol header schedule and runtime presentation through `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx`, `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`, and `frontend-modern/src/utils/patrolRuntimePresentation.ts`.
+5. Add or change Patrol header schedule and runtime presentation through `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx` and `frontend-modern/src/utils/patrolRuntimePresentation.ts`.
    Patrol must not surface retired hosted-model credit badges or trial-like activation prompts in the normal self-hosted GA app, even when legacy transport fields are still present.
 6. Keep Patrol and chat identifier-label presentation aligned through the shared `frontend-modern/src/utils/textPresentation.ts`
 8. Keep Patrol transport and payload changes aligned through the governed AI runtime and API contract transport surfaces
@@ -1671,6 +1687,12 @@ builds the model-only `[Patrol Run Context]` block and scoped resource
 references from the run ID. The row must not create a second
 prompt-only Assistant shortcut or imply that Assistant can retry Patrol,
 change provider configuration, or execute remediation from run-history context.
+An expanded failed run's runtime-error box keeps its summary and detail visible
+to every viewer, but its `Check Patrol model` settings link renders only when
+`sessionCanOpenPatrolSettingsLinks()` allows it, the same gate the selected-run
+banner in `PatrolIntelligenceWorkspace.tsx` applies. Read-only sessions and
+sessions without `pulseIntelligenceRead` see the error without a link to a
+settings page they cannot use; `RunHistoryEntry.test.tsx` covers both.
 That active-runtime label must stay operational rather than verdict-like: the
 header chip should communicate that Patrol is enabled or available, not imply
 that infrastructure health is currently good merely because the runtime is on.
@@ -2168,9 +2190,8 @@ still `healthy`, so run history and header activity surfaces do not present a
 false green outcome for an incomplete Patrol execution.
 hook-local fallback logic.
 The Patrol header now also has explicit helper ownership for schedule and
-runtime presentation. `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`
-and `frontend-modern/src/utils/patrolRuntimePresentation.ts` are the canonical
-owners for Patrol interval option labeling and runtime-state wording used by
+runtime presentation. `frontend-modern/src/utils/patrolRuntimePresentation.ts` is the canonical
+owner for Patrol runtime-state wording used by
 `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx`; future
 Patrol header work should extend those helpers instead of rebuilding schedule
 labels, runtime copy, or retired managed-credit badges inline in the header

@@ -393,4 +393,49 @@ describe('ActionDecisionPacket', () => {
     expect(screen.queryByRole('button', { name: /reboot/i })).toBeNull();
     expect(screen.queryByText('APT package updates:', { exact: false })).toBeNull();
   });
+
+  it('places the recorded outcome and plain-spoken rollback headline above the action plan', () => {
+    const rolledBackAudit: ActionAuditRecord = {
+      ...audit,
+      state: 'failed',
+      result: {
+        success: false,
+        actionResultV2: {
+          version: 2,
+          execution: {
+            status: 'failed',
+            reasonCode: 'update_failed_rolled_back',
+            summary:
+              'The update failed and the agent rolled back to the original container. Agent said: New container crashed immediately (exit code 1): OPENVPN_VERSION=2.6 is not valid.',
+          },
+          verification: {
+            status: 'inconclusive',
+            evidenceClass: 'none',
+            reasonCode: 'agent_readback_unavailable',
+          },
+          compensation: {
+            support: 'declared',
+            strategy: 'backup_rename_restore',
+            status: 'succeeded',
+            summary:
+              'The update failed and Pulse confirmed the original container was restored and is running and healthy.',
+          },
+        },
+      },
+    };
+
+    render(() => <ActionDecisionPacket audit={rolledBackAudit} />);
+
+    const headline = screen.getByTestId('action-outcome-headline');
+    expect(headline).toHaveTextContent(
+      'Action failed, and Pulse confirmed the previous state was restored.',
+    );
+    expect(headline).toHaveTextContent('OPENVPN_VERSION=2.6 is not valid');
+
+    const outcomeHeading = screen.getByRole('heading', { name: 'Recorded outcome' });
+    const planHeading = screen.getByRole('heading', { name: 'Action plan' });
+    expect(
+      outcomeHeading.compareDocumentPosition(planHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

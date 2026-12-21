@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "4b4abb421caf3079c95aad709984985aa9135167",
+  "verified_at": "2026-11-29T02:20:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/TableCardHeader.tsx",
+    "frontend-modern/src/features/platformPage/PlatformHostScope.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/TableCardHeader.tsx": "a2ca29f4b2df101a179b1b9e92ae0900c278a2e8506f839877503d9c0c04e09a",
+    "frontend-modern/src/features/platformPage/PlatformHostScope.tsx": "e7433195ec5c2eea28df047d8ca608c7914ded80c8ea61d5dfc49cc07e614cfb",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "c7a8957e60e4c8aaeb4d99d74e6b03fd173e6d4b8fa070332f1d46560d9566ee",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "86b1f726978c283ec9fada488fbe4ac3531a77bdd1f6af7d3cb04967264f447f"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/standalone",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production builds (before 4b4abb421c vs after) served locally and verified via pulse-worker-browser in Chromium desktop (1440x940 dark/light) and WebKit mobile (360x820 dark/light) with reducedMotion=reduce.",
+    "ProxmoxCoverageTable (/proxmox/backups/coverage): expanded workload detail pagination controls (Show 4 more possible latest tasks and Show 5 more restore points) changed from plain body foreground rgb(241, 245, 249) dark / rgb(15, 23, 42) light and near-invisible dark focus outline rgb(16, 16, 16) to WCAG AA interactive blue rgb(96, 165, 250) dark / rgb(37, 99, 235) light with crisp 2px blue focus outline rgb(59, 130, 246), uniform 40px touch targets (up from 24px on restore points), and muted text-muted/cursor-default exhausted state.",
+    "AgentsMachinesTable (/standalone): desktop 2 VMs link pill gained subtle bg-surface-alt fill (rgb(30, 41, 59) dark / rgb(241, 245, 249) light), vivid blue hover styling (rgb(147, 197, 253) on rgba(30, 58, 138, 0.25) with rgb(96, 165, 250) border dark; rgb(29, 78, 216) on rgb(239, 246, 255) with rgb(59, 130, 246) border light), and explicit blue focus-visible:ring-blue-500/60.",
+    "TableCardHeader and PlatformHostScope (/standalone/vms?host=agent:tower): keyboard-focused Show all hosts clear button eliminated the bright white 1px ring-offset halo in dark mode (rgb(255, 255, 255) before -> rgb(30, 41, 59) surface offset after) and both controls render explicit focus-visible:ring-blue-500/60.",
+    "All 32 paired before/after PNG captures copied to the lane output directory and inspected pixel-by-pixel with zero page errors, zero console errors, and 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Expanded checkout-web-02 coverage detail on /proxmox/backups/coverage, opened Show more details, keyboard-focused Show 4 more possible latest tasks and Show 5 more restore points, and clicked Show 5 more restore points to verify exhausted All 13 restore points shown state.",
+    "Hovered and keyboard-focused the 2 VMs link pill on Tower in /standalone, then clicked it to navigate to host-scoped /standalone/vms?host=agent:tower.",
+    "Keyboard-focused Show all hosts and the Virtual Machines on Tower heading on /standalone/vms?host=agent:tower, then clicked Show all hosts to clear host scope back to unfiltered Virtual Machines."
+  ]
+}

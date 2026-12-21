@@ -1,8 +1,11 @@
 package memory
 
 import (
-	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
 func TestProviderIncidentSummaryDoesNotInventThreshold(t *testing.T) {
@@ -30,6 +33,33 @@ func TestIncidentSummaryUsesSourceConditionWithoutInventingComparison(t *testing
 		}}
 		if got := incidentEventSummaryFromChange(change, IncidentEventAlertFired); got != message {
 			t.Fatalf("got %q, want recorded condition %q", got, message)
+		}
+	}
+}
+
+func TestPackageRecoveryTimeline(t *testing.T) {
+	const message = "library has 42 package updates pending, below the minimum of 43"
+	for _, value := range []float64{0, 42, 43, 44} {
+		want := "Alert resolved"
+		if featurerelease.SoftwareUpdates() && value < 43 {
+			want = message
+		}
+		a := &alerts.Alert{Type: "package-updates", Value: value, Threshold: 43, Message: message}
+		if got := alertResolvedEventSummary(a); got != want {
+			t.Fatalf("stored event for %v: %s, want %s", value, got, want)
+		}
+		change := unifiedresources.ResourceChange{Metadata: map[string]any{
+			unifiedresources.MetadataAlertType:      a.Type,
+			unifiedresources.MetadataAlertValue:     a.Value,
+			unifiedresources.MetadataAlertThreshold: a.Threshold,
+			unifiedresources.MetadataAlertMessage:   a.Message,
+		}}
+		if got := incidentEventSummaryFromChange(change, IncidentEventAlertResolved); got != want {
+			t.Fatalf("timeline for %v: %s, want %s", value, got, want)
+		}
+		delete(change.Metadata, unifiedresources.MetadataAlertValue)
+		if got := incidentEventSummaryFromChange(change, IncidentEventAlertResolved); got != "Alert resolved" {
+			t.Fatal("missing count became a recovery message")
 		}
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
@@ -64,6 +65,8 @@ type Config struct {
 
 	// Security options
 	EnableCommands          bool                    // If true, enables the command execution feature (AI auto-fix)
+	EnableAPTUpdateChecks   bool                    // Machine-local opt-in for the fixed APT report simulation only.
+	EnableKernelInventory   bool                    // Separate local permission for read-only dpkg queries.
 	CommandAuthorityProfile CommandAuthorityProfile // Immutable local ceiling; empty preserves legacy update continuity.
 
 	// Enrollment
@@ -191,6 +194,7 @@ type Agent struct {
 	observerReporters      []*observerReporter
 	commandClient          *CommandClient
 	commandClientMu        sync.Mutex
+	clusterPeerFailures    clusterPeerFailureLog
 	commandClientRunCancel context.CancelFunc
 	commandClientParentCtx context.Context
 	// commandClientRunCtx holds Run's context until the first acknowledged
@@ -215,6 +219,9 @@ type Agent struct {
 	runCommandClient            func(*CommandClient, context.Context) error
 	packageUpdates              packageUpdateReporter
 	storageCleanup              *storageCleanupManager
+	packageUpdateReport         reportInspection[agentexec.HostPackageUpdateSnapshot]
+	storageCleanupReport        reportInspection[agentexec.HostStorageCleanupSnapshot]
+	reportInspectionWait        time.Duration // test override for the report's inspection wait
 	customSensors               *customSensorRuntime
 	availability                *availabilityProbeModule
 	reportStreamID              string
@@ -424,7 +431,13 @@ func New(cfg Config) (*Agent, error) {
 			Msg("Agent was auto-updated")
 	}
 
-	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.packageUpdates, cfg.storageCleanup)
+	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
+	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
+		inspector.manager.aptMetadata = localAPTMetadata
+		if cfg.EnableKernelInventory && DevelopmentPackageInspection(agentVersion) {
+			inspector.manager.kernelInventory = inspectInstalledKernels
+		}
+	}
 	// The collector's command client does not own package remediation. Its
 	// report-only inspector must not make legacy host_update calls feasible.
 	// NewActionRunnerClient supplies its own separately contained manager.
@@ -675,6 +688,30 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.cfg.EnableProxmox {
 		a.runProxmoxSetup(ctx)
 		go a.runProxmoxHealthCheckLoop(ctx)
+
+		// Maintain a dedicated strictly read-only outbound proxy WebSocket on
+		// /api/agent/proxmox-proxy/ws so NATted Proxmox VE and PBS hosts can be
+		// polled by Pulse without VPNs or --enable-commands.
+		a.configMu.RLock()
+		proxyCfg := a.cfg
+		a.configMu.RUnlock()
+		a.commandClientMu.Lock()
+		proxyIdentity := a.commandRegistrationIdentityLocked()
+		a.commandClientMu.Unlock()
+		proxyClient := NewProxmoxProxyClient(proxyCfg, proxyIdentity, a.hostname, a.platform, a.agentVersion)
+		proxyCtx, proxyCancel := context.WithCancel(ctx)
+		proxyDone := make(chan struct{})
+		go func() {
+			defer close(proxyDone)
+			if err := proxyClient.Run(proxyCtx); err != nil && !errors.Is(err, context.Canceled) {
+				a.logger.Debug().Err(err).Msg("Proxmox read-only proxy client stopped")
+			}
+		}()
+		defer func() {
+			proxyCancel()
+			_ = proxyClient.Close()
+			<-proxyDone
+		}()
 	}
 
 	// Stage the command client for AI command execution. It starts once the
@@ -696,7 +733,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer a.persistBuffer()
 	defer a.persistObserverBuffers()
 
-	if err := a.process(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	if err := a.process(withFirstReportWitness(ctx)); err != nil && !errors.Is(err, context.Canceled) {
 		a.logger.Error().
 			Err(err).
 			Str("hostname", a.hostname).
@@ -960,7 +997,9 @@ func (a *Agent) runOnce(ctx context.Context) error {
 }
 
 func (a *Agent) process(ctx context.Context) error {
+	markFirstReportPhase(ctx, firstReportAssemblyEnter)
 	report, err := a.buildReport(ctx)
+	markFirstReportPhase(ctx, firstReportAssemblyReturn)
 	if err != nil {
 		return fmt.Errorf("build report: %w", err)
 	}
@@ -1290,6 +1329,33 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 	}
 
 	for _, item := range items {
+		// A restart can revoke consent or upgrade an older, automatic collector.
+		// Neither the primary nor an observer may replay its queued inventory.
+		if !a.cfg.EnableAPTUpdateChecks {
+			item.Host.PackageUpdates = nil
+			// Redact legacy inventory without retroactively attributing a
+			// permission choice to a version that couldn't report one.
+			if item.Host.APTChecksEnabled != nil {
+				item.Host.APTChecksEnabled = new(false)
+			}
+		} else if status := item.Host.PackageUpdates; status != nil &&
+			(!allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks) || !item.AllowsAPTMetadata()) {
+			status.APTRefreshMarkerAt = time.Time{}
+			status.APTMetadataIssue = ""
+			status.APTInspectionIssue = ""
+		} else if status != nil {
+			status.APTInspectionIssue = item.ValidatedAPTInspectionIssue()
+		}
+		// Replaying to either destination requires both the original and
+		// current permissions, including the development build gate.
+		item.Host.KernelInventoryEnabled = a.kernelInventoryEnabled() && item.AllowsKernelInventory()
+		if status := item.Host.PackageUpdates; status != nil {
+			if !item.Host.KernelInventoryEnabled {
+				status.KernelInventory = nil
+			} else {
+				status.KernelInventory = status.KernelInventory.Validated()
+			}
+		}
 		queue.Push(item)
 	}
 
@@ -1304,6 +1370,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	unraidData := a.collectUnraidStorage(unraidCtx)
 	cancelUnraid()
 
+	markFirstReportAssemblyStep(ctx, firstReportMetrics)
 	collectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
@@ -1318,11 +1385,12 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	}
 
 	// Collect temperature data (best effort - don't fail if unavailable)
+	markFirstReportAssemblyStep(ctx, firstReportLocalSensors)
 	sensorData := a.collectTemperatures(collectCtx)
 	sensorData.Custom = a.customSensors.collect(collectCtx)
 
 	// Collect RAID array data (best effort - don't fail if unavailable)
-	raidData := a.collectRAIDArrays(collectCtx)
+	raidData, raidInventoryComplete := a.collectRAIDArrays(collectCtx)
 
 	// Collect Ceph cluster data (best effort - only on Ceph nodes)
 	cephData := a.collectCephStatus(collectCtx, runtimeConfig.disableCeph)
@@ -1330,6 +1398,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect local libvirt domain inventory on KVM-capable Linux hosts.
 	// The collector uses a read-only connection and its own bounded deadline so
 	// an unavailable hypervisor cannot delay the rest of the host report.
+	markFirstReportAssemblyStep(ctx, firstReportTopology)
 	libvirtData := a.collectLibvirtInventory(ctx)
 
 	// XCP-ng exposes pool inventory through the local, read-only xe CLI. It has
@@ -1344,6 +1413,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect S.M.A.R.T. disk data after topology owners. Enumeration and each
 	// device probe have their own deadlines; a single shared 10-second budget
 	// caused later disks on larger arrays to be cancelled before their probe.
+	markFirstReportAssemblyStep(ctx, firstReportSMART)
 	smartData := a.collectSMARTData(ctx, runtimeConfig.diskExclude, unraidData)
 	if len(smartData) > 0 {
 		annotateSMARTWithDiskIO(smartData, snapshot.DiskIO)
@@ -1353,17 +1423,26 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect temperature data from Proxmox cluster peers via SSH (best effort).
 	// Uses parent ctx, not collectCtx — cluster SSH has its own 15s budget that
 	// would be capped by collectCtx's 10s timeout.
+	markFirstReportAssemblyStep(ctx, firstReportPeerSensors)
 	clusterSensors := a.collectClusterSensors(ctx)
 
-	packageUpdateCtx, cancelPackageUpdates := context.WithTimeout(ctx, 20*time.Second)
-	packageUpdates := a.currentPackageUpdateStatus(packageUpdateCtx)
-	cancelPackageUpdates()
-	storageCleanupCtx, cancelStorageCleanup := context.WithTimeout(ctx, 20*time.Second)
-	storageCleanup := a.currentStorageCleanupStatus(storageCleanupCtx)
-	cancelStorageCleanup()
+	// Package-manager inspection runs in the background on the agent's
+	// lifetime context (see report_inspection.go). Both refreshes start before
+	// either wait so they share one short budget, and the report carries the
+	// latest completed observations instead of waiting up to 20s for APT.
+	markFirstReportAssemblyStep(ctx, firstReportPackages)
+	inspectionDeadline := time.Now().Add(a.reportInspectionBudget())
+	packageUpdatesDone := a.beginPackageUpdateInspection(ctx)
+	storageCleanupDone := a.beginStorageCleanupInspection(ctx)
+	waitForReportInspection(ctx, inspectionDeadline, packageUpdatesDone)
+	packageUpdates := a.reportedPackageUpdateStatus()
+	markFirstReportAssemblyStep(ctx, firstReportCleanup)
+	waitForReportInspection(ctx, inspectionDeadline, storageCleanupDone)
+	storageCleanup := a.reportedStorageCleanupStatus()
 
 	// Carry updated_from on the first freshly built v6 report only. If that
 	// report is buffered, the buffered copy still retains the field for retry.
+	markFirstReportAssemblyStep(ctx, firstReportFinalize)
 	updatedFrom := a.updatedFrom
 	if updatedFrom != "" {
 		a.updatedFrom = ""
@@ -1411,22 +1490,24 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 			Privilege:               collectPrivilegeStatus(a.commandAuthorityProfile),
 		},
 		Host: agentshost.HostInfo{
-			ID:             a.machineID,
-			Hostname:       a.hostname,
-			DisplayName:    a.displayName,
-			MachineID:      a.machineID,
-			Platform:       a.platform,
-			OSName:         a.osName,
-			OSVersion:      a.osVersion,
-			KernelVersion:  a.kernelVersion,
-			Architecture:   a.architecture,
-			CPUModel:       "",
-			CPUCount:       snapshot.CPUCount,
-			UptimeSeconds:  int64(uptime),
-			LoadAverage:    append([]float64(nil), snapshot.LoadAverage...),
-			ReportIP:       runtimeConfig.reportIP,
-			PackageUpdates: packageUpdates,
-			StorageCleanup: storageCleanup,
+			ID:                     a.machineID,
+			Hostname:               a.hostname,
+			DisplayName:            a.displayName,
+			MachineID:              a.machineID,
+			Platform:               a.platform,
+			OSName:                 a.osName,
+			OSVersion:              a.osVersion,
+			KernelVersion:          a.kernelVersion,
+			Architecture:           a.architecture,
+			CPUModel:               "",
+			CPUCount:               snapshot.CPUCount,
+			UptimeSeconds:          int64(uptime),
+			LoadAverage:            append([]float64(nil), snapshot.LoadAverage...),
+			ReportIP:               runtimeConfig.reportIP,
+			APTChecksEnabled:       new(a.cfg.EnableAPTUpdateChecks),
+			KernelInventoryEnabled: a.kernelInventoryEnabled(),
+			PackageUpdates:         packageUpdates,
+			StorageCleanup:         storageCleanup,
 		},
 		Metrics: agentshost.Metrics{
 			CPUUsagePercent: snapshot.CPUUsagePercent,
@@ -1454,6 +1535,9 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 		// The counters were read inside the metrics snapshot, before the
 		// optional collectors above; Timestamp only marks the report's end.
 		IOCountersCollectedAt: snapshotIOCountersCollectedAt(snapshot),
+		// An empty RAID list only means "no arrays" when the md inventory
+		// was actually read (#7015).
+		RAIDInventoryComplete: raidInventoryComplete,
 	}
 
 	return report, nil
@@ -1463,7 +1547,14 @@ func (a *Agent) currentPackageUpdateStatus(ctx context.Context) *agentshost.Pack
 	if a == nil || a.packageUpdates == nil {
 		return nil
 	}
-	snapshot := a.packageUpdates.Snapshot(ctx, false)
+	return packageUpdateStatusFromSnapshot(a.packageUpdates.Snapshot(ctx, false))
+}
+
+func (a *Agent) kernelInventoryEnabled() bool {
+	return a.cfg.EnableKernelInventory && a.cfg.EnableAPTUpdateChecks && DevelopmentPackageInspection(a.agentVersion)
+}
+
+func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) *agentshost.PackageUpdateStatus {
 	packages := make([]agentshost.PackageUpdate, len(snapshot.Packages))
 	for i, pkg := range snapshot.Packages {
 		packages[i] = agentshost.PackageUpdate{
@@ -1473,22 +1564,22 @@ func (a *Agent) currentPackageUpdateStatus(ctx context.Context) *agentshost.Pack
 		}
 	}
 	return &agentshost.PackageUpdateStatus{
-		Supported:      snapshot.Supported,
-		Manager:        snapshot.Manager,
-		InventoryHash:  snapshot.InventoryHash,
-		PendingCount:   snapshot.PendingCount,
-		Packages:       packages,
-		CheckedAt:      snapshot.CheckedAt,
-		RebootRequired: snapshot.RebootRequired,
-		Error:          snapshot.Error,
+		Supported:          snapshot.Supported,
+		Manager:            snapshot.Manager,
+		InventoryHash:      snapshot.InventoryHash,
+		PendingCount:       snapshot.PendingCount,
+		Packages:           packages,
+		APTRefreshMarkerAt: snapshot.APTRefreshMarkerAt,
+		APTMetadataIssue:   snapshot.APTMetadataIssue,
+		APTInspectionIssue: snapshot.APTInspectionIssue,
+		KernelInventory:    snapshot.KernelInventory.Clone(),
+		CheckedAt:          snapshot.CheckedAt,
+		RebootRequired:     snapshot.RebootRequired,
+		Error:              snapshot.Error,
 	}
 }
 
-func (a *Agent) currentStorageCleanupStatus(ctx context.Context) *agentshost.StorageCleanupStatus {
-	if a == nil || a.storageCleanup == nil {
-		return nil
-	}
-	snapshot := a.storageCleanup.Snapshot(ctx, false)
+func storageCleanupStatusFromSnapshot(snapshot agentexec.HostStorageCleanupSnapshot) *agentshost.StorageCleanupStatus {
 	return &agentshost.StorageCleanupStatus{
 		Supported:        snapshot.Supported,
 		Provider:         snapshot.Provider,
@@ -1529,6 +1620,9 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 	}
 	req.Header.Set("User-Agent", "pulse-agent/"+Version)
 
+	if authoritative {
+		markFirstReportPhase(ctx, firstReportTransportEnter)
+	}
 	resp, err := securityutil.DoAgentControlPlaneRequest(client, req)
 	if err != nil {
 		return fmt.Errorf("send request: %w", err)
@@ -2248,18 +2342,21 @@ func parseFreeBSDSysctlTemperatures(sysctlOutput string) agentshost.Sensors {
 	return result
 }
 
-// collectRAIDArrays attempts to collect mdadm RAID array information.
-// Returns an empty slice if collection fails (best-effort).
-func (a *Agent) collectRAIDArrays(ctx context.Context) []agentshost.RAIDArray {
+// collectRAIDArrays attempts to collect mdadm RAID array information
+// (best-effort). complete is true only when the kernel's md inventory was
+// read, so the returned list (possibly empty) is every array the host has.
+// A failed read returns nil, false: the server must not treat it as the
+// arrays having gone away.
+func (a *Agent) collectRAIDArrays(ctx context.Context) (arrays []agentshost.RAIDArray, complete bool) {
 	// Only collect on Linux (mdadm is Linux-specific)
 	if a.collector.GOOS() != "linux" {
-		return nil
+		return nil, false
 	}
 
 	arrays, err := a.collector.RAIDArrays(ctx)
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to collect RAID array data (mdadm may not be installed)")
-		return nil
+		return nil, false
 	}
 
 	if len(arrays) > 0 {
@@ -2268,7 +2365,7 @@ func (a *Agent) collectRAIDArrays(ctx context.Context) []agentshost.RAIDArray {
 			Msg("Collected RAID array data")
 	}
 
-	return arrays
+	return arrays, true
 }
 
 // collectUnraidStorage attempts to collect Unraid array topology.
@@ -2609,7 +2706,8 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 	destinations := []proxmoxDestination{{
 		name: "primary",
 		setup: NewProxmoxSetup(a.logger, a.httpClient, a.collector, a.trimmedPulseURL, a.cfg.APIToken,
-			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify),
+			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify).
+			WithAgentID(a.agentID),
 	}}
 	for _, observer := range a.observerReporters {
 		if !observer.target.ProvisionProxmox {

@@ -627,7 +627,7 @@ func resourcePolicyRedactionCandidates(resource Resource) []resourcePolicyRedact
 		}
 	}
 
-	add(ResourceRedactionHostname, resource.Name, canonicalHostname(resource))
+	add(ResourceRedactionHostname, resource.Name, canonicalHostname(&resource))
 	add(ResourceRedactionHostname, resource.Identity.Hostnames...)
 	add(ResourceRedactionIPAddress, resource.Identity.IPAddresses...)
 
@@ -637,7 +637,7 @@ func resourcePolicyRedactionCandidates(resource Resource) []resourcePolicyRedact
 		add(ResourceRedactionAlias, resource.Canonical.Aliases...)
 	}
 
-	add(ResourceRedactionPlatformID, canonicalPlatformID(resource), resource.ID)
+	add(ResourceRedactionPlatformID, canonicalPlatformID(&resource), resource.ID)
 	add(ResourceRedactionAlias, resource.Identity.ClusterName)
 
 	if resource.Proxmox != nil {

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "3ef0fa8cde9bba855461ef7d40c365019490a770",
+  "verified_at": "2026-12-15T11:25:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "7c1cb170699f2755a772a654540cc7b6ba2f38bcaea7142b036f00812d39dd5f",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "54025bd7dda1419a69797c96435bd0fac46c5b7942450b2c5a87195cde5d0b41"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "degraded notification delivery health card Failure causes (last 7 days) list at 1440x900 light and 390x844 light/dark showing compact min-h-7 cause buttons (+28.0px vs +92.0px) keeping Recent delivery activity visible below",
+    "recent delivery activity default All view and Failures & retries view at 1440x900 light and 390x844 light showing compact Cause (recent list): chip bar (92px vs 144px) with all 5 chips visible and 3+ full delivery rows on the phone first screen",
+    "synchronized Authentication failure cause filter active at 1440x900 light and 390x844 light/dark showing 7-day health count (2) vs Cause (recent list) count (1) and filtered Ops Discord row with leading [Not retried] badge and unbroken Authentication failure: HTTP 401 text",
+    "inline Retry retained deliveries confirmation box at 1440x900 dark showing saved-at-queue-time Not retried and rate-limited warnings"
+  ],
+  "interactions": [
+    "paired before (45295c5ddb) vs after Chromium captures across 10 desktop and 390x844 light/dark scenarios via pulse-worker-browser with 0 console errors, 0 page errors, and 0 px horizontal overflow",
+    "clicked Failures & retries in Recent delivery activity at 390x844 to verify compact Cause (recent list): chip bar wrapping and above-the-fold delivery row visibility",
+    "clicked Authentication failure in AlertDeliveryHealthCard at 1440x900 and 390x844 (light and dark) to filter Recent delivery activity to the matching Ops Discord row",
+    "clicked Retry retained deliveries in dark mode to verify cause-aware inline confirmation copy"
+  ]
+}

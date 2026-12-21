@@ -71,6 +71,41 @@ describe('useWorkloadsControlsState', () => {
     }
   });
 
+  it('defaults workloadIOColorByRate to false, persists true, and ignores invalid stored values', async () => {
+    localStorage.setItem('workloadsIOColorByRate', 'unexpected');
+    const dispose = createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(false);
+      const state = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+      });
+
+      expect(state.workloadIOColorByRate()).toBe(false);
+      state.setWorkloadIOColorByRate(true);
+      expect(state.workloadIOColorByRate()).toBe(true);
+      return dispose;
+    });
+
+    try {
+      await Promise.resolve();
+      expect(localStorage.getItem('workloadsIOColorByRate')).toBe('true');
+    } finally {
+      dispose();
+    }
+
+    createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(false);
+      const restored = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+      });
+      expect(restored.workloadIOColorByRate()).toBe(true);
+      dispose();
+    });
+  });
+
   // Platform pages show several workload tables under one toggle, so the page owns
   // the choice: the table follows it and reports changes instead of saving its own.
   it('follows the page-owned display mode and history range and reports changes to the page', () => {
@@ -511,6 +546,74 @@ describe('useWorkloadsControlsState', () => {
           setShowFilters,
         });
         expect(state.visibleColumns().map((column) => column.id)).toContain('availability');
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  // #5267: the QEMU guest-agent version column is opt-in, and only offered
+  // where some VM reports a version.
+  it('offers the QEMU agent column hidden by default and only while a VM reports a version', () => {
+    createRoot((dispose) => {
+      try {
+        const [showFilters, setShowFilters] = createSignal(false);
+        const [reported, setReported] = createSignal(false);
+        const state = useWorkloadsControlsState({
+          viewMode: () => 'vm' as ViewMode,
+          showFilters,
+          setShowFilters,
+          hasQemuAgentVersionData: reported,
+        });
+        const toggleIds = () => state.columnVisibility.availableToggles().map((c) => c.id);
+        const visibleIds = () => state.visibleColumns().map((c) => c.id);
+
+        expect(toggleIds()).not.toContain('qemuAgentVersion');
+        setReported(true);
+        expect(toggleIds()).toContain('qemuAgentVersion');
+        expect(visibleIds()).not.toContain('qemuAgentVersion');
+
+        state.columnVisibility.show('qemuAgentVersion');
+        expect(visibleIds()).toContain('qemuAgentVersion');
+        // Losing the data drops the column without overwriting the choice.
+        setReported(false);
+        expect(visibleIds()).not.toContain('qemuAgentVersion');
+        expect(state.columnVisibility.hiddenColumns()).not.toContain('qemuAgentVersion');
+        setReported(true);
+        expect(visibleIds()).toContain('qemuAgentVersion');
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  it('keeps the QEMU agent column hidden for a saved preference that predates it, once', async () => {
+    localStorage.setItem('workloadsHiddenColumns', JSON.stringify(['os', 'ip']));
+    const disposeFirst = createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(false);
+      const state = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+        hasQemuAgentVersionData: () => true,
+      });
+      expect(state.visibleColumns().map((column) => column.id)).not.toContain('qemuAgentVersion');
+      state.columnVisibility.show('qemuAgentVersion');
+      return dispose;
+    });
+    await Promise.resolve();
+    disposeFirst();
+
+    createRoot((dispose) => {
+      try {
+        const [showFilters, setShowFilters] = createSignal(false);
+        const state = useWorkloadsControlsState({
+          viewMode: () => 'all' as ViewMode,
+          showFilters,
+          setShowFilters,
+          hasQemuAgentVersionData: () => true,
+        });
+        expect(state.visibleColumns().map((column) => column.id)).toContain('qemuAgentVersion');
       } finally {
         dispose();
       }

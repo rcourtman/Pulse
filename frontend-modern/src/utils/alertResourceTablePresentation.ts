@@ -20,11 +20,11 @@ export const ALERT_RESOURCE_TABLE_ENABLE_METRIC_TITLE = 'Click to enable this me
 export const ALERT_RESOURCE_TABLE_DISABLE_METRIC_TITLE =
   'Use the Off control to disable alerts for this metric';
 export const ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE = 'Click to edit this metric';
-export const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_ON = 'On';
-export const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_OFF = 'Off';
-export const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_ON =
+const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_ON = 'On';
+const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_OFF = 'Off';
+const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_ON =
   'Alerts enabled for this metric. Click to turn off.';
-export const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_OFF =
+const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_OFF =
   'Alerts turned off for this metric. Click to re-enable.';
 
 export function getAlertResourceTableEmptyState(emptyMessage?: string) {

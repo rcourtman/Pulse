@@ -52,6 +52,7 @@ func newFindingDecisionTestLoop(provider *stubStreamingProvider, prompt string) 
 // records nothing is asked once, in the same conversation, to record what it
 // described or to decline. The turn that answers has the decision tools only.
 func TestAgenticLoop_WatchRunWithoutAFindingDecisionIsAskedOnce(t *testing.T) {
+	t.Parallel()
 	t.Run("the model declines", func(t *testing.T) {
 		provider := &stubStreamingProvider{}
 		loop, creator := newFindingDecisionTestLoop(provider, findingDecisionTestPrompt)
@@ -156,6 +157,7 @@ func TestAgenticLoop_WatchRunWithoutAFindingDecisionIsAskedOnce(t *testing.T) {
 // finding, a run Patrol did not ask it for, and a profile other than Watch
 // end as before.
 func TestAgenticLoop_FindingDecisionQuestionIsNotAskedWhenItDoesNotApply(t *testing.T) {
+	t.Parallel()
 	t.Run("the run already recorded a finding", func(t *testing.T) {
 		provider := &stubStreamingProvider{}
 		loop, creator := newFindingDecisionTestLoop(provider, findingDecisionTestPrompt)
@@ -220,6 +222,7 @@ func TestAgenticLoop_FindingDecisionQuestionIsNotAskedWhenItDoesNotApply(t *test
 // resource. It must carry the exception too, or the model's last word on a
 // container Pulse raised no alert for is that an alert covers it.
 func TestFinalFindingDecisionPromptCarriesTheNoAlertException(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(patrolFinalFindingDecisionSystemPrompt, "owned by real-time alerts") {
 		t.Fatal("the final decision prompt no longer states the stopped-resource rule this exception belongs to")
 	}

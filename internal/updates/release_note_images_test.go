@@ -16,6 +16,8 @@ import (
 )
 
 func TestGetReleaseNoteImage(t *testing.T) {
+	t.Parallel()
+
 	const name = "release-note-backups-now.png"
 	const target = "https://github.com/rcourtman/Pulse/releases/download/v6.6.0/" + name
 	var picture bytes.Buffer
@@ -70,6 +72,8 @@ func TestGetReleaseNoteImage(t *testing.T) {
 }
 
 func TestReleaseNoteImageRedirects(t *testing.T) {
+	t.Parallel()
+
 	client := releaseNoteImageClient()
 	for _, target := range []string{"http://github.com/image", "https://127.0.0.1/private", "https://example.com/image", "https://user:pass@github.com/image"} {
 		parsed, _ := url.Parse(target)
@@ -87,6 +91,8 @@ func TestReleaseNoteImageRedirects(t *testing.T) {
 }
 
 func TestGetReleaseNoteImageMissingRelease(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{})
 	manager.cacheReleaseNotes("v6.6.0", nil)
 	_, err := manager.GetReleaseNoteImage(context.Background(), "6.6.0", "release-note-backups-now.png")

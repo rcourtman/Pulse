@@ -113,6 +113,7 @@ func unsafeAgentRunFixtures(source []byte) ([]int, error) {
 }
 
 func TestAgentRunFixturesOwnTheirState(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*_test.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("discover agent test fixtures: %v", err)

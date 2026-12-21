@@ -19,6 +19,7 @@ func platformConnectionSnapshot(id, name string, state ConnectionState) Connecti
 }
 
 func TestCheckConnection(t *testing.T) {
+	t.Parallel()
 	t.Run("active state never fires", func(t *testing.T) {
 		m := newTestManager(t)
 		snap := platformConnectionSnapshot("conn-1", "Delly PVE", ConnectionStateActive)
@@ -180,6 +181,7 @@ func TestCheckConnection(t *testing.T) {
 }
 
 func TestCheckConnectionHonorsOwningResourceAvailabilityPolicy(t *testing.T) {
+	t.Parallel()
 	pbs, adapter, canonicalID := newPBSOfflinePolicyFixture(t)
 	connectionID := "pbs:" + pbs.Name
 	resolvedPolicyID, ok := adapter.ResolveCanonicalResourceID(pbs.ID)
@@ -310,6 +312,7 @@ func TestCheckConnectionHonorsOwningResourceAvailabilityPolicy(t *testing.T) {
 }
 
 func TestConnectionDegradedUsesOfflineNotificationPolicy(t *testing.T) {
+	t.Parallel()
 	alert := &Alert{Type: connectionDegradedAlertType}
 	if got := quietHoursCategoryForAlert(alert); got != "offline" {
 		t.Fatalf("connection-degraded quiet-hours category = %q, want offline", got)
@@ -317,6 +320,7 @@ func TestConnectionDegradedUsesOfflineNotificationPolicy(t *testing.T) {
 }
 
 func TestConnectionDegradedPolicyUsesEveryPlatformResourceOverride(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		connectionType ConnectionType
@@ -358,6 +362,7 @@ func TestConnectionDegradedPolicyUsesEveryPlatformResourceOverride(t *testing.T)
 }
 
 func TestClearConnectionDegradedAlert(t *testing.T) {
+	t.Parallel()
 	t.Run("clears an active alert after the recovery confirmation gate", func(t *testing.T) {
 		m := newTestManager(t)
 		resolvedCh := make(chan struct{}, 1)
@@ -464,6 +469,7 @@ func TestClearConnectionDegradedAlert(t *testing.T) {
 }
 
 func TestConnectionAlertReFireCooldown(t *testing.T) {
+	t.Parallel()
 	t.Run("re-fire within cooldown does not create duplicate history entry", func(t *testing.T) {
 		m := newTestManager(t)
 		snap := platformConnectionSnapshot("conn-cooldown", "Delly PVE", ConnectionStateUnreachable)

@@ -5,6 +5,7 @@ import (
 )
 
 func TestSemanticSimilarity(t *testing.T) {
+	t.Parallel()
 	// Base finding
 	f1 := &Finding{
 		ResourceID:  "res-1",
@@ -104,6 +105,7 @@ func TestSemanticSimilarity(t *testing.T) {
 }
 
 func TestFindingsStore_SemanticDeduplication(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	f1 := &Finding{
@@ -172,6 +174,7 @@ func TestFindingsStore_SemanticDeduplication(t *testing.T) {
 }
 
 func TestFindingsStore_FindSimilarFindings(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	store.Add(&Finding{

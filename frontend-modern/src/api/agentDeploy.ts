@@ -8,7 +8,7 @@ import { apiFetchJSON } from '@/utils/apiClient';
  * reused across operators or hosts.
  */
 
-export type ClusterDeployCandidateReason = 'already_agent' | 'no_address' | (string & {});
+type ClusterDeployCandidateReason = 'already_agent' | 'no_address' | (string & {});
 
 export interface ClusterDeployCandidateNode {
   nodeId: string;
@@ -19,7 +19,7 @@ export interface ClusterDeployCandidateNode {
   reason?: ClusterDeployCandidateReason;
 }
 
-export interface ClusterDeploySourceAgent {
+interface ClusterDeploySourceAgent {
   agentId: string;
   nodeId: string;
   online: boolean;
@@ -32,7 +32,7 @@ export interface ClusterDeployCandidates {
   nodes: ClusterDeployCandidateNode[] | null;
 }
 
-export type ClusterDeployJobStatus =
+type ClusterDeployJobStatus =
   | 'queued'
   | 'waiting_source'
   | 'running'
@@ -55,7 +55,7 @@ export type ClusterDeployTargetStatus =
   | 'skipped_already_agent'
   | 'canceled';
 
-export interface ClusterDeployTarget {
+interface ClusterDeployTarget {
   id: string;
   nodeId: string;
   nodeName: string;
@@ -71,12 +71,12 @@ export interface ClusterDeployJob {
   targets?: ClusterDeployTarget[] | null;
 }
 
-export interface ClusterDeployPreflightCreated {
+interface ClusterDeployPreflightCreated {
   preflightId: string;
   status: ClusterDeployJobStatus;
 }
 
-export interface ClusterDeployJobCreated {
+interface ClusterDeployJobCreated {
   jobId: string;
   acceptedTargets: string[] | null;
   skippedTargets: { nodeId: string; reason: string }[] | null;

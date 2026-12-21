@@ -293,7 +293,9 @@ function check() {
   console.log('index.html preload posture');
   console.log('==========================');
   if (postureErrors.length === 0) {
-    console.log('ok: modulepreload limited to entry static imports; importmap, entry and preload integrity match JS asset bytes.');
+    console.log(
+      'ok: modulepreload limited to entry static imports; importmap, entry, preload and stylesheet integrity match JS and CSS asset bytes.',
+    );
   } else {
     for (const message of postureErrors) {
       console.log(`  ${message}`);
@@ -316,8 +318,11 @@ function check() {
           `  ${v.name}: MISSING — tracked chunk not found in build (expected ~${fmtKB(v.baseline)}). Hash format may have changed; run --update-baseline.`,
         );
       } else {
+        // Exact gzip bytes: the two-decimal kB columns can round an
+        // over-budget chunk to the same value as its max ("over by 0.00 kB").
         console.log(
-          `  ${v.name}: ${fmtKB(v.actual)} exceeds max ${fmtKB(v.max)} (baseline ${fmtKB(v.baseline)}, over by ${fmtKB(v.overBy)})`,
+          `  ${v.name}: ${fmtKB(v.actual)} exceeds max ${fmtKB(v.max)} (baseline ${fmtKB(v.baseline)}); ` +
+            `gzip ${v.actual} B vs max ${v.max} B, over by ${v.overBy} B`,
         );
       }
     }

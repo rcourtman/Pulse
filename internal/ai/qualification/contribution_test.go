@@ -10,6 +10,8 @@ import (
 )
 
 func TestContributionExportIsAllowlistOnlyAndLocal(t *testing.T) {
+	t.Parallel()
+
 	const privateMarker = "PRIVATE-CANARY-tower.internal-10.0.0.42"
 	manifest := validTestManifest()
 	manifest.Description = privateMarker
@@ -109,6 +111,8 @@ func TestContributionExportIsAllowlistOnlyAndLocal(t *testing.T) {
 }
 
 func TestContributionChallengeValidation(t *testing.T) {
+	t.Parallel()
+
 	for _, valid := range []string{"", "challenge-1234567890", "ABC_def.123456789"} {
 		if err := ValidateContributionChallenge(valid); err != nil {
 			t.Fatalf("valid challenge %q rejected: %v", valid, err)
@@ -122,6 +126,8 @@ func TestContributionChallengeValidation(t *testing.T) {
 }
 
 func TestContributionExportRejectsSecretShapedAllowlistedIdentity(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Repeat = RepeatSpec{Development: 1, Nightly: 1, Qualification: 22}
 	report := RunReport{
@@ -149,6 +155,8 @@ func TestContributionExportRejectsSecretShapedAllowlistedIdentity(t *testing.T) 
 }
 
 func TestContributionIdentityRejectsPreviouslyRedactedProvenance(t *testing.T) {
+	t.Parallel()
+
 	if err := validateContributionIdentity("model", "[REDACTED]"); err == nil {
 		t.Fatal("redacted identity must not be accepted as usable provenance")
 	}

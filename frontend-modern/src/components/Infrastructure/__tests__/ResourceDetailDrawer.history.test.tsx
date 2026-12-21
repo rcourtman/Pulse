@@ -1,4 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import {
   fireEvent,
   render as solidRender,
@@ -718,6 +724,51 @@ describe('ResourceDetailDrawer change history section', () => {
 
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
     expect(screen.getByTestId('resource-technical-details')).toBeInTheDocument();
+  });
+
+  it('loads vSphere host changes on expansion and action evidence only on Manage', async () => {
+    facetBundleMock.getFacetBundle.mockClear();
+    aiIntelligenceMock.getResourceIntelligence.mockClear();
+    actionAuditMock.listActionAudits.mockClear();
+
+    render(() => (
+      <ResourceDetailDrawer
+        resource={baseResource({ id: 'esxi-1', platformType: 'vmware-vsphere' })}
+        presentation="table-row"
+      />
+    ));
+
+    await waitFor(() =>
+      expect(facetBundleMock.getFacetBundle).toHaveBeenCalledWith('esxi-1', { limit: 25 }),
+    );
+    expect(actionAuditMock.listActionAudits).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Manage' }));
+    await waitFor(() =>
+      expect(actionAuditMock.listActionAudits).toHaveBeenCalledWith({
+        resourceId: 'esxi-1',
+        limit: 5,
+      }),
+    );
+    expect(aiIntelligenceMock.getResourceIntelligence).not.toHaveBeenCalled();
+  });
+
+  it('keeps one vSphere host change history request across replacement snapshots', async () => {
+    resetCreateNonSuspendingQueryCacheForTest();
+    facetBundleMock.getFacetBundle.mockClear();
+    const [resource, setResource] = createSignal(
+      baseResource({ id: 'esxi-1', platformType: 'vmware-vsphere' }),
+    );
+
+    render(() => <ResourceDetailDrawer resource={resource()} presentation="table-row" />);
+
+    await waitFor(() => expect(facetBundleMock.getFacetBundle).toHaveBeenCalledTimes(1));
+    // A live refresh replaces the row's snapshot without changing its identity.
+    setResource({ ...resource(), cpu: { current: 50 } });
+    setResource({ ...resource(), cpu: { current: 51 } });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(facetBundleMock.getFacetBundle).toHaveBeenCalledTimes(1);
   });
 
   it('keeps table-row presentation focused on local resource details', async () => {

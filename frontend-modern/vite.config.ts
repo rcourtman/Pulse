@@ -1,11 +1,17 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type PluginOption } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import solid from 'vite-plugin-solid';
 import sri from 'vite-plugin-sri-gen';
 import path from 'path';
 import { URL } from 'node:url';
 import { configDefaults } from 'vitest/config';
-import { partitionVitestFiles } from './vitest.projects';
+import { createLucideTestPlugin } from './vitest.lucide';
+import {
+  enableVitestCompileCache,
+  partitionVitestFiles,
+  stripSolidAutoJestDom,
+  type SolidConfigPluginLike,
+} from './vitest.projects';
 
 const frontendDevHost = process.env.FRONTEND_DEV_HOST ?? '127.0.0.1';
 const frontendDevPort = Number(
@@ -42,6 +48,26 @@ const proxyOriginOverride = process.env.PULSE_DEV_PROXY_ORIGIN ?? '';
 
 const srcAlias = path.resolve(__dirname, './src');
 
+// In Vitest mode, vite-plugin-solid defaults to enabling solid-refresh HMR
+// transforms and unconditionally injects @testing-library/jest-dom/vitest into
+// test.setupFiles whenever no setup filename contains "jest-dom". Disable HMR
+// transforms in unit tests and strip that auto-injected setup entry so
+// vitest.setup.ts owns conditional jest-dom loading for DOM tests only.
+function createTestSolidPlugin(): PluginOption {
+  return stripSolidAutoJestDom(solid({ hot: false }) as SolidConfigPluginLike) as PluginOption;
+}
+
+function createTestPlugins(): PluginOption[] {
+  return [createLucideTestPlugin(__dirname), createTestSolidPlugin()];
+}
+
+const testResolve = {
+  alias: {
+    '@': srcAlias,
+  },
+  conditions: ['import', 'browser', 'default'],
+};
+
 export default defineConfig(({ mode }) => ({
   // preloadDynamicChunks would modulepreload every lazy chunk (~3.1MB raw,
   // the whole app incl. all Settings panels and every locale) at cold start,
@@ -52,14 +78,9 @@ export default defineConfig(({ mode }) => ({
   // import overhead without altering dev or production builds.
   plugins:
     mode === 'test'
-      ? [solid()]
+      ? createTestPlugins()
       : [tailwindcss(), solid(), sri({ algorithm: 'sha384', preloadDynamicChunks: false })],
-  resolve: {
-    alias: {
-      '@': srcAlias,
-    },
-    conditions: ['import', 'browser', 'default'],
-  },
+  resolve: testResolve,
   server: {
     port: frontendDevPort,
     host: frontendDevHost,
@@ -313,34 +334,103 @@ export default defineConfig(({ mode }) => ({
     if (mode !== 'test') {
       return shared;
     }
-    const { nodeFiles } = partitionVitestFiles(__dirname);
-    if (nodeFiles.length === 0) {
+    enableVitestCompileCache();
+    const {
+      nodeFiles,
+      nodeSharedFiles,
+      nodeIsolatedFiles,
+      jsdomSharedFiles,
+      jsdomSolidSharedFiles,
+    } = partitionVitestFiles(__dirname);
+    if (
+      nodeFiles.length === 0 &&
+      jsdomSharedFiles.length === 0 &&
+      jsdomSolidSharedFiles.length === 0
+    ) {
       return shared;
     }
+    // Pass shared test plugins, resolve, and Vitest options directly to each
+    // inline project instead of `extends: true`. In Vitest 4, `extends: true`
+    // re-loads and re-executes `vite.config.ts` once per project (6x total),
+    // repeating `partitionVitestFiles(__dirname)` AST scans five extra times
+    // before any test starts.
+    const makeProject = (
+      projectTest: Omit<typeof shared, 'environment'> & {
+        name: string;
+        environment: 'node' | 'jsdom';
+        isolate?: boolean;
+        include: string[];
+      },
+    ) => ({
+      plugins: createTestPlugins(),
+      resolve: testResolve,
+      test: projectTest,
+    });
+    const projects = [];
+    if (nodeSharedFiles.length > 0) {
+      projects.push(
+        makeProject({
+          ...shared,
+          name: 'node-shared',
+          environment: 'node',
+          isolate: false,
+          include: nodeSharedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.shared-reset.ts'],
+        }),
+      );
+    }
+    if (nodeIsolatedFiles.length > 0) {
+      projects.push(
+        makeProject({
+          ...shared,
+          name: 'node',
+          environment: 'node',
+          include: nodeIsolatedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts'],
+        }),
+      );
+    }
+    if (jsdomSharedFiles.length > 0) {
+      projects.push(
+        makeProject({
+          ...shared,
+          name: 'jsdom-shared',
+          environment: 'jsdom',
+          isolate: false,
+          include: jsdomSharedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.shared-reset.ts'],
+        }),
+      );
+    }
+    if (jsdomSolidSharedFiles.length > 0) {
+      projects.push(
+        makeProject({
+          ...shared,
+          name: 'jsdom-solid-shared',
+          environment: 'jsdom',
+          isolate: false,
+          include: jsdomSolidSharedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.solid-shared.ts'],
+        }),
+      );
+    }
+    projects.push(
+      makeProject({
+        ...shared,
+        name: 'jsdom',
+        environment: 'jsdom',
+        include: configDefaults.include,
+        exclude: [...baseExclude, ...nodeFiles, ...jsdomSharedFiles, ...jsdomSolidSharedFiles],
+        setupFiles: ['./vitest.setup.ts'],
+      }),
+    );
     return {
       ...shared,
-      projects: [
-        {
-          extends: true,
-          test: {
-            name: 'node',
-            environment: 'node' as const,
-            include: nodeFiles,
-            exclude: baseExclude,
-            setupFiles: ['./vitest.setup.ts'],
-          },
-        },
-        {
-          extends: true,
-          test: {
-            name: 'jsdom',
-            environment: 'jsdom' as const,
-            include: configDefaults.include,
-            exclude: [...baseExclude, ...nodeFiles],
-            setupFiles: ['./vitest.setup.ts'],
-          },
-        },
-      ],
+      projects,
     };
   })(),
 }));

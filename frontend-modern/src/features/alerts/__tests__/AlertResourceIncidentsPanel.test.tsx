@@ -113,7 +113,10 @@ describe('AlertResourceIncidentsPanel', () => {
         }
       />
     ));
-    expect(screen.getByRole('alert').textContent).toContain('Use Refresh');
+    const errorAlert = screen.getByRole('alert');
+    expect(errorAlert.textContent).toContain('Use Refresh');
+    expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-400');
+    expect(errorAlert).not.toHaveClass('text-error');
     expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
     setFailed(false);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -347,17 +350,228 @@ describe('AlertResourceIncidentsPanel', () => {
 
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Events (2)' }));
+    const eventsToggle = screen.getByRole('button', { name: 'Events (2)' });
+    expect(eventsToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(eventsToggle).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    await fireEvent.click(eventsToggle);
 
     expect(toggleResourceIncidentDetails).toHaveBeenCalledWith('incident-1');
-    expect(screen.getByRole('button', { name: 'Hide events' })).toBeInTheDocument();
+    const hideToggle = screen.getByRole('button', { name: 'Hide events' });
+    expect(hideToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Connectivity incident opened')).toBeVisible();
 
     setEventFilters(new Set<string>(['resolved']));
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
     expect(screen.getByText('Connectivity restored')).toBeVisible();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Hide events' }));
+    await fireEvent.click(hideToggle);
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
+  });
+
+  it('omits Go zero-time and invalid closedAt timestamps instead of rendering year 1 or Invalid Date', () => {
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({ resourceId: 'node-1', resourceName: 'Node 1' }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'incident-zero',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'resolved',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  closedAt: '0001-01-01T00:00:00Z',
+                  message: 'Zero close timestamp',
+                  events: [],
+                },
+                {
+                  id: 'incident-invalid',
+                  alertType: 'memory',
+                  level: 'warning',
+                  status: 'resolved',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  closedAt: 'not-a-date',
+                  message: 'Invalid close timestamp',
+                  events: [],
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({ 'node-1': false }),
+            expandedResourceIncidentIds: () => new Set<string>(),
+            resourceIncidentEventFilters: () => new Set<string>(),
+            setResourceIncidentEventFilters: vi.fn(),
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: vi.fn(),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByText('Zero close timestamp')).toBeVisible();
+    expect(screen.getByText('Invalid close timestamp')).toBeVisible();
+    expect(screen.queryByText(/^closed /)).toBeNull();
+    expect(screen.queryByText(/Invalid Date/)).toBeNull();
+  });
+
+  it('formats alert types and severities, links aria-controls, provides inline Retry, and expands beyond 6 events', async () => {
+    const [expandedIncidentIds, setExpandedIncidentIds] = createSignal(new Set<string>(['inc-8']));
+    const refreshResourceIncidentPanel = vi.fn();
+    const events = Array.from({ length: 8 }, (_, idx) => ({
+      id: `ev-${idx + 1}`,
+      type: 'note',
+      timestamp: `2026-08-21T09:0${idx}:00Z`,
+      summary: `Incident event #${idx + 1}`,
+    }));
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({
+              resourceId: 'node-1',
+              resourceName: 'Node 1',
+              rowKey: 'row-1',
+            }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'inc-8',
+                  alertIdentifier: 'node-1::disk_temperature',
+                  alertType: 'disk_temperature',
+                  level: 'critical',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  message: 'Disk hot',
+                  events,
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({ 'node-1': true }),
+            resourceIncidentLoading: () => ({ 'node-1': false }),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: () => new Set<string>(['note']),
+            setResourceIncidentEventFilters: vi.fn(),
+            refreshResourceIncidentPanel,
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: (id: string) =>
+              setExpandedIncidentIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              }),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByText('Temperature')).toBeVisible();
+    expect(screen.getByText('Critical')).toBeVisible();
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retryBtn);
+    expect(refreshResourceIncidentPanel).toHaveBeenCalledOnce();
+
+    const toggleBtn = screen.getByRole('button', { name: 'Hide events' });
+    const controlsId = toggleBtn.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+    expect(document.getElementById(controlsId!)).toBeInTheDocument();
+
+    expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
+    expect(screen.getByText('Incident event #8')).toBeVisible();
+
+    const showAllBtn = screen.getByRole('button', { name: 'Show all 8 events' });
+    expect(showAllBtn).toHaveClass('text-blue-700', 'dark:text-blue-300');
+    fireEvent.click(showAllBtn);
+    expect(screen.getByText('Incident event #1')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show last 6 events' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show last 6 events' }));
+    expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
+  });
+
+  it('shows a single filtered empty state with inline Show all events recovery and marks Refresh aria-busy', () => {
+    const [expandedIncidentIds, setExpandedIncidentIds] = createSignal(new Set<string>());
+    const [eventFilters, setEventFilters] = createSignal(new Set<string>());
+    const [loading, setLoading] = createSignal(false);
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({
+              resourceId: 'node-1',
+              resourceName: 'Node 1',
+              rowKey: 'row-1',
+            }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'inc-empty-filter',
+                  alertIdentifier: 'node-1::cpu',
+                  alertType: 'cpu',
+                  level: 'critical',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  message: 'CPU high',
+                  events: [
+                    {
+                      id: 'ev-1',
+                      type: 'opened',
+                      timestamp: '2026-08-21T09:00:00Z',
+                      summary: 'CPU threshold exceeded',
+                    },
+                  ],
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({ 'node-1': loading() }),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: eventFilters,
+            setResourceIncidentEventFilters: setEventFilters,
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: (id: string) =>
+              setExpandedIncidentIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              }),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Show all events' })).toBeVisible();
+
+    // Expanding must not duplicate the empty-state text
+    fireEvent.click(screen.getByRole('button', { name: 'Events (0/1)' }));
+    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
+    expect(screen.getByText('0/1 events')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+    expect(screen.getByText('CPU threshold exceeded')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show all events' })).toBeNull();
+
+    setLoading(true);
+    expect(screen.getByRole('button', { name: 'Refreshing...' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 });

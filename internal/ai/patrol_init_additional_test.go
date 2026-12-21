@@ -53,6 +53,7 @@ func (s *stubInvestigationOrchestrator) SetInvestigationExecutionLimits(maxTurns
 }
 
 func TestApplyPatrolAutonomyConfigPublishesInvestigationExecutionLimits(t *testing.T) {
+	t.Parallel()
 	orchestrator := &stubInvestigationOrchestrator{}
 	patrol := &PatrolService{investigationOrchestrator: orchestrator}
 	service := &Service{
@@ -76,6 +77,7 @@ func TestApplyPatrolAutonomyConfigPublishesInvestigationExecutionLimits(t *testi
 }
 
 func TestPatrolService_Setters(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ks := &knowledge.Store{}
@@ -110,6 +112,7 @@ func TestPatrolService_Setters(t *testing.T) {
 }
 
 func TestPatrolService_AdditionalSetters(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	breaker := circuit.NewBreaker("test", circuit.Config{})

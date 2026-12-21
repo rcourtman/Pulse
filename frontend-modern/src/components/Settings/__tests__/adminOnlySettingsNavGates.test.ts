@@ -30,12 +30,7 @@ const createContext = (
   ...overrides,
 });
 
-const PAID_FEATURE_TABS: readonly SettingsTab[] = [
-  'support-reporting',
-  'security-roles',
-  'security-users',
-  'security-audit',
-  'security-webhooks',
+const HIDDEN_PAID_FEATURE_TABS: readonly SettingsTab[] = [
   'system-relay',
   'organization-overview',
   'organization-access',
@@ -44,13 +39,47 @@ const PAID_FEATURE_TABS: readonly SettingsTab[] = [
   'organization-billing-admin',
 ];
 
-describe('paid-feature settings nav gates', () => {
-  it.each(PAID_FEATURE_TABS)('%s is hidden without its paid feature and shown with it', (tab) => {
-    const context = createContext({ hostedModeEnabled: true });
+const WORKPLACE_PREVIEW_PAID_TABS: readonly SettingsTab[] = [
+  'support-reporting',
+  'security-roles',
+  'security-users',
+  'security-audit',
+  'security-webhooks',
+];
 
-    expect(shouldHideSettingsNavItem(tab, { ...context, hasFeature: () => false })).toBe(true);
-    expect(shouldHideSettingsNavItem(tab, { ...context, hasFeature: () => true })).toBe(false);
-  });
+describe('paid-feature settings nav gates', () => {
+  it.each(HIDDEN_PAID_FEATURE_TABS)(
+    '%s is hidden without its paid feature and shown with it',
+    (tab) => {
+      const context = createContext({ hostedModeEnabled: true });
+
+      expect(shouldHideSettingsNavItem(tab, { ...context, hasFeature: () => false })).toBe(true);
+      expect(shouldHideSettingsNavItem(tab, { ...context, hasFeature: () => true })).toBe(false);
+    },
+  );
+
+  it.each(WORKPLACE_PREVIEW_PAID_TABS)(
+    '%s stays visible as a locked preview when commercial surfaces are allowed and hides when commercial surfaces are hidden',
+    (tab) => {
+      const context = createContext({ hostedModeEnabled: true });
+
+      expect(shouldHideSettingsNavItem(tab, { ...context, hasFeature: () => false })).toBe(false);
+      expect(
+        shouldHideSettingsNavItem(tab, {
+          ...context,
+          hasFeature: () => false,
+          presentationPolicyHidesCommercial: true,
+        }),
+      ).toBe(true);
+      expect(
+        shouldHideSettingsNavItem(tab, {
+          ...context,
+          hasFeature: () => true,
+          presentationPolicyHidesCommercial: true,
+        }),
+      ).toBe(false);
+    },
+  );
 });
 
 describe('admin-only settings nav gates', () => {

@@ -58,24 +58,58 @@ describe('describeAlertDeliveryStatus', () => {
     expect(line?.label).not.toContain('next');
   });
 
-  it.each([undefined, '', 'invalid'])(
-    'does not invent dispatch for timestamp %s',
-    (lastNotified) => {
-      expect(describeAlertDeliveryStatus(baseDiagnosis({ lastNotified }), false)?.label).toBe(
-        'Notification pending',
-      );
-      expect(
-        describeAlertDeliveryStatus(
-          baseDiagnosis({
-            status: 'suppressed',
-            reason: 'cooldown',
-            lastNotified,
-          }),
-          false,
-        )?.label,
-      ).toBe('Waiting for cooldown');
-    },
-  );
+  it.each([
+    undefined,
+    '',
+    'invalid',
+    '0001-01-01T00:00:00Z',
+    '0001-01-01T00:00:00.000000000+00:00',
+  ])('does not invent dispatch for timestamp %s', (lastNotified) => {
+    expect(describeAlertDeliveryStatus(baseDiagnosis({ lastNotified }), false)?.label).toBe(
+      'Notification pending',
+    );
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'cooldown',
+          lastNotified,
+          nextEligibleAt: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Waiting for cooldown');
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'suppression_window',
+          suppressedUntil: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Notifications paused');
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'flapping',
+          suppressedUntil: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Flapping: notifications paused');
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'snoozed',
+          suppressedUntil: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Snoozed: notifications paused');
+  });
 
   it('shows pending when eligible but never notified', () => {
     const line = describeAlertDeliveryStatus(baseDiagnosis({}), false);
@@ -108,11 +142,47 @@ describe('describeAlertDeliveryStatus', () => {
   it.each([
     ['rate_limited', 'Hourly notification limit reached'],
     ['flapping', 'Flapping: notifications paused'],
+    ['awaiting_backup_evaluation', 'Awaiting backup evaluation'],
     ['notifications_disabled', 'Notifications are turned off'],
     ['notifications_inactive', 'Notification delivery not turned on'],
   ] as const)('marks %s with the attention tone', (reason, label) => {
     const diagnosis = baseDiagnosis({ status: 'suppressed', reason });
     expect(describeAlertDeliveryStatus(diagnosis, false)).toEqual({ label, tone: 'attention' });
+  });
+
+  it.each([
+    ['correlated_primary', 'Grouped: primary alert notifies'],
+    ['operator_maintenance', 'Maintenance window: notifications paused'],
+    ['operator_muted', 'Resource muted: no notifications'],
+    ['operator_retired', 'Resource retired: no notifications'],
+    ['operator_expected_offline', 'Expected offline: no notifications'],
+    ['docker_runtime_container_mute', 'Container runtime muted: no notifications'],
+  ] as const)('marks %s with the muted tone', (reason, label) => {
+    const diagnosis = baseDiagnosis({ status: 'suppressed', reason });
+    expect(describeAlertDeliveryStatus(diagnosis, false)).toEqual({ label, tone: 'muted' });
+  });
+
+  it('shows the pause end time for flapping suppression when provided', () => {
+    const diagnosis = baseDiagnosis({
+      status: 'suppressed',
+      reason: 'flapping',
+      suppressedUntil: '2026-08-26T11:00:00Z',
+    });
+    const line = describeAlertDeliveryStatus(diagnosis, false);
+    expect(line?.tone).toBe('attention');
+    expect(line?.label).toMatch(/^Flapping: notifications paused until /);
+  });
+
+  it('shows snooze diagnosis only when the card does not already display snooze state', () => {
+    const diagnosis = baseDiagnosis({
+      status: 'suppressed',
+      reason: 'snoozed',
+      suppressedUntil: '2026-08-26T11:00:00Z',
+    });
+    const line = describeAlertDeliveryStatus(diagnosis, false, false);
+    expect(line?.tone).toBe('muted');
+    expect(line?.label).toMatch(/^Snoozed until /);
+    expect(describeAlertDeliveryStatus(diagnosis, false, true)).toBeNull();
   });
 
   it('shows the pause end time for suppression windows', () => {
@@ -136,6 +206,14 @@ describe('describeAlertDeliveryStatus', () => {
 describe('current holds take precedence over historic dispatch', () => {
   it.each([
     ['monitor_only', 'Monitor-only: no notifications', 'muted'],
+    ['snoozed', 'Snoozed: notifications paused', 'muted'],
+    ['correlated_primary', 'Grouped: primary alert notifies', 'muted'],
+    ['awaiting_backup_evaluation', 'Awaiting backup evaluation', 'attention'],
+    ['operator_maintenance', 'Maintenance window: notifications paused', 'muted'],
+    ['operator_muted', 'Resource muted: no notifications', 'muted'],
+    ['operator_retired', 'Resource retired: no notifications', 'muted'],
+    ['operator_expected_offline', 'Expected offline: no notifications', 'muted'],
+    ['docker_runtime_container_mute', 'Container runtime muted: no notifications', 'muted'],
     ['notifications_disabled', 'Notifications are turned off', 'attention'],
     ['notifications_inactive', 'Notification delivery not turned on', 'attention'],
     ['rate_limited', 'Hourly notification limit reached', 'attention'],
@@ -154,7 +232,7 @@ describe('current holds take precedence over historic dispatch', () => {
     ).toEqual({ label, tone });
   });
 
-  it.each([undefined, '', 'invalid'])(
+  it.each([undefined, '', 'invalid', '0001-01-01T00:00:00Z'])(
     'keeps quiet hours visible without a valid replay time (%s)',
     (quietHoursReplayAt) => {
       expect(
@@ -188,6 +266,14 @@ describe('current holds take precedence over historic dispatch', () => {
 describe('describeAlertEventReason', () => {
   it.each([
     ['acknowledged', 'Acknowledged'],
+    ['snoozed', 'Snoozed'],
+    ['correlated_primary', 'Grouped under primary alert'],
+    ['awaiting_backup_evaluation', 'Awaiting backup check'],
+    ['operator_maintenance', 'Maintenance window'],
+    ['operator_muted', 'Resource muted'],
+    ['operator_retired', 'Resource retired'],
+    ['operator_expected_offline', 'Expected offline'],
+    ['docker_runtime_container_mute', 'Container runtime muted'],
     ['flapping', 'Flapping'],
     ['notifications_inactive', 'Delivery not turned on'],
     ['notifications_disabled', 'Notifications off'],

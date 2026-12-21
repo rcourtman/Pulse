@@ -79,7 +79,8 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
         for phrase in ("inside the container, not on the Proxmox host",
                        "original Compose project", "Persist the exact target",
                        "pulling a different tag alone does not change the configured image",
-                       "Paid Pro installs must keep their private image",
+                       "Paid Pro and Business installs must keep their private image",
+                       "Do not let a default Community image replace a paid Pro or Business runtime.",
                        "only the Pulse service, stopping if the pull fails",
                        "no need to restart unrelated Compose services",
                        "existing Helm release and namespace", "chosen chart version",
@@ -201,6 +202,51 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
                 self.assertNotIn("Access is request-assisted while MSP is staged for rollout", doc_text)
         msp = " ".join(guide("MSP").split())
         self.assertIn("60-day, two-workspace evaluation and every paid plan are self-service", msp)
+        self.assertIn(
+            "Scale, at 40 client workspaces, is the largest plan across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
+            msp,
+        )
+        self.assertNotIn("there is no larger or Pulse-hosted MSP plan today", msp)
+        for doc_name, root_path, mirror_path in (
+            ("PULSE_PRO.md", ROOT / "docs/PULSE_PRO.md", ROOT / "frontend-modern/public/docs/PULSE_PRO.md"),
+            ("DEPLOYMENT_MODELS.md", ROOT / "docs/DEPLOYMENT_MODELS.md", ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md"),
+            ("ARCHITECTURE.md", ROOT / "ARCHITECTURE.md", ROOT / "frontend-modern/public/docs/ARCHITECTURE.md"),
+        ):
+            with self.subTest(msp_ceiling_doc=doc_name):
+                raw = root_path.read_text(encoding="utf-8")
+                self.assertEqual(raw, mirror_path.read_text(encoding="utf-8"))
+                norm = " ".join(raw.split())
+                self.assertIn("40 client workspaces", norm)
+                self.assertIn("Pulse Cloud hosted MSP", norm)
+                self.assertIn("cloud.pulserelay.pro/cloud/msp/signup", norm)
+                self.assertNotIn("no larger or Pulse-hosted MSP plan today", norm)
+                self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service today", norm)
+                self.assertNotIn("optional request-assisted Pulse-hosted MSP", norm)
+                self.assertNotIn("optional Pulse-hosted MSP", norm)
+                self.assertNotIn("custom terms available for larger deployments", norm)
+                self.assertNotIn("Enterprise/custom terms for higher client counts", norm)
+
+    def test_deployment_models_documents_hosted_msp_outbound_boundary_and_portal_stale_health(self):
+        doc_path = ROOT / "docs/DEPLOYMENT_MODELS.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        norm = " ".join(doc_path.read_text(encoding="utf-8").split())
+        for phrase in (
+            "shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`)",
+            "continuing to refuse every cloud metadata and credential endpoint ahead of all outbound allow options",
+            "`last_health_check` is older than 5 minutes are flagged `Stale · <age>`",
+            "`last_agent_seen_at`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        portal_ts = (
+            ROOT / "internal/cloudcp/portal/frontend/src/workspace_presentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("isWorkspaceHealthCheckStale", portal_ts)
+        self.assertIn("workspace.last_health_check", portal_ts)
+        self.assertIn("workspace.last_agent_seen_at", portal_ts)
 
 
 if __name__ == "__main__":

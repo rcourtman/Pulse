@@ -8,6 +8,7 @@ import (
 )
 
 func TestSendAppriseViaCLINoTargets(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -21,6 +22,7 @@ func TestSendAppriseViaCLINoTargets(t *testing.T) {
 }
 
 func TestSendAppriseViaCLIExecError(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -39,6 +41,7 @@ func TestSendAppriseViaCLIExecError(t *testing.T) {
 }
 
 func TestSendAppriseViaCLISuccess(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -57,6 +60,7 @@ func TestSendAppriseViaCLISuccess(t *testing.T) {
 }
 
 func TestSendAppriseViaCLISuccessNoOutput(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -75,6 +79,7 @@ func TestSendAppriseViaCLISuccessNoOutput(t *testing.T) {
 }
 
 func TestSendAppriseViaCLIPreservesTelegramTopicTarget(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 

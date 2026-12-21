@@ -6,6 +6,7 @@ import (
 )
 
 func TestActionRequestIdentityAcrossStores(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"memory", "sqlite"} {
 		t.Run(kind, func(t *testing.T) {
 			var store ResourceStore = NewMemoryStore()
@@ -54,6 +55,7 @@ func TestActionRequestIdentityAcrossStores(t *testing.T) {
 }
 
 func TestActionRequestIdentityConcurrentSQLiteInstancesAndReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -111,6 +113,7 @@ func TestActionRequestIdentityConcurrentSQLiteInstancesAndReopen(t *testing.T) {
 // Existing databases can contain several action IDs for a single caller key.
 // Do not arbitrarily select one, delete history, or add a third accepted plan.
 func TestActionRequestIdentityLegacyDuplicatesRefuse(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +146,7 @@ func TestActionRequestIdentityLegacyDuplicatesRefuse(t *testing.T) {
 }
 
 func TestActionRequestIdentityDoesNotEquateRedactedInputs(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"memory", "sqlite"} {
 		t.Run(kind, func(t *testing.T) {
 			var store ResourceStore = NewMemoryStore()

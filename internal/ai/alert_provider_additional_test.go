@@ -39,6 +39,7 @@ func (s *stubAlertManagerClear) ClearAlert(alertID string) bool {
 }
 
 func TestSetAlertResolverAndResolve(t *testing.T) {
+	t.Parallel()
 	resolver := &stubAlertResolver{}
 	service := &Service{
 		patrolService: &PatrolService{},

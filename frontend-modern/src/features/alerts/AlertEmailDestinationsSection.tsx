@@ -10,6 +10,7 @@ import {
   ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   getAlertDestinationsStatusLabel,
+  type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
 interface AlertEmailDestinationsSectionProps {
@@ -18,9 +19,13 @@ interface AlertEmailDestinationsSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  testResult?: AlertDestinationTestResult | null;
+  onDismissTestResult?: () => void;
+  canWrite?: boolean;
 }
 
 export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSectionProps) {
+  const canWrite = () => props.canWrite !== false;
   const titleId = `alert-email-destinations-${createUniqueId()}-title`;
   const [showSettings, setShowSettings] = createSignal(false);
   let settingsRegion: HTMLDivElement | undefined;
@@ -33,13 +38,16 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
 
   return (
     <SettingsPanel
+      id="email-notifications"
       titleId={titleId}
       title={ALERT_DESTINATIONS_EMAIL_PANEL_TITLE}
       description={ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION}
       action={
         <Toggle
           checked={props.config.enabled}
+          disabled={!canWrite()}
           onChange={(event) => {
+            if (!canWrite()) return;
             props.setConfig({
               ...props.config,
               enabled: event.currentTarget.checked,
@@ -55,7 +63,7 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
           }
         />
       }
-      class="min-w-0"
+      class="min-w-0 scroll-mt-24"
       bodyClass=""
     >
       <Show
@@ -70,12 +78,16 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
         <div ref={settingsRegion}>
           <EmailProviderSelect
             config={props.config}
+            canWrite={canWrite()}
             onChange={(config) => {
+              if (!canWrite()) return;
               props.setConfig(config);
               props.setHasUnsavedChanges(true);
             }}
             onTest={props.onTest}
             testing={props.testing}
+            testResult={props.testResult}
+            onDismissTestResult={props.onDismissTestResult}
           />
         </div>
       </Show>

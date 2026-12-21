@@ -10,6 +10,8 @@ import (
 )
 
 func TestCPSecurityHeaders_SetsCSPWithNonce(t *testing.T) {
+	t.Parallel()
+
 	var capturedNonce string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		capturedNonce = cpsec.NonceFromContext(r.Context())
@@ -41,6 +43,8 @@ func TestCPSecurityHeaders_SetsCSPWithNonce(t *testing.T) {
 }
 
 func TestCPSecurityHeaders_CSPDirectives(t *testing.T) {
+	t.Parallel()
+
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -70,6 +74,8 @@ func TestCPSecurityHeaders_CSPDirectives(t *testing.T) {
 }
 
 func TestCPSecurityHeaders_SetsOtherHeaders(t *testing.T) {
+	t.Parallel()
+
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -98,6 +104,8 @@ func TestCPSecurityHeaders_SetsOtherHeaders(t *testing.T) {
 }
 
 func TestCPSecurityHeaders_UniqueNoncePerRequest(t *testing.T) {
+	t.Parallel()
+
 	var nonces []string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nonces = append(nonces, cpsec.NonceFromContext(r.Context()))
@@ -124,6 +132,8 @@ func TestCPSecurityHeaders_UniqueNoncePerRequest(t *testing.T) {
 }
 
 func TestCPCSPNonce_ContextRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	// Verify the cpsec package round-trips correctly.
 	ctx := cpsec.WithNonce(t.Context(), "test-nonce-123")
 	if got := cpsec.NonceFromContext(ctx); got != "test-nonce-123" {
@@ -132,6 +142,8 @@ func TestCPCSPNonce_ContextRoundTrip(t *testing.T) {
 }
 
 func TestCPCSPNonce_EmptyContext(t *testing.T) {
+	t.Parallel()
+
 	if got := cpsec.NonceFromContext(t.Context()); got != "" {
 		t.Fatalf("NonceFromContext on bare context = %q, want empty", got)
 	}

@@ -7,6 +7,7 @@ import (
 )
 
 func TestPruneOldRecords_DeletesOldResourceChanges(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -48,6 +49,7 @@ func TestPruneOldRecords_DeletesOldResourceChanges(t *testing.T) {
 }
 
 func TestPruneOldRecords_DeletesOldActionAudits(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -78,6 +80,7 @@ func TestPruneOldRecords_DeletesOldActionAudits(t *testing.T) {
 }
 
 func TestPruneOldRecords_DeletesOldActionLifecycleEvents(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -108,6 +111,7 @@ func TestPruneOldRecords_DeletesOldActionLifecycleEvents(t *testing.T) {
 }
 
 func TestPruneOldRecords_DeletesOldExportAudits(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -138,6 +142,7 @@ func TestPruneOldRecords_DeletesOldExportAudits(t *testing.T) {
 }
 
 func TestPruneOldRecords_DeletesOldLoopReports(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -168,6 +173,7 @@ func TestPruneOldRecords_DeletesOldLoopReports(t *testing.T) {
 }
 
 func TestMigrateAutoVacuum_SetsIncrementalMode(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	var mode int
@@ -181,6 +187,7 @@ func TestMigrateAutoVacuum_SetsIncrementalMode(t *testing.T) {
 }
 
 func TestReclaimFreePages_ReducesFreelistAfterPrune(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -220,6 +227,10 @@ func TestReclaimFreePages_ReducesFreelistAfterPrune(t *testing.T) {
 }
 
 func TestRetentionLoop_RunsInitialPrune(t *testing.T) {
+	t.Parallel()
+	if initialRetentionDelay <= 0 || retentionInterval <= 0 {
+		t.Fatalf("expected positive retention delays, got initial=%v interval=%v", initialRetentionDelay, retentionInterval)
+	}
 	store := newTestStore(t)
 
 	now := time.Now().UTC()
@@ -239,13 +250,13 @@ func TestRetentionLoop_RunsInitialPrune(t *testing.T) {
 		t.Fatalf("RecordChange: %v", err)
 	}
 
-	stop, done := store.startRetentionLoop()
+	stop, done := store.startRetentionLoopWithDelays(25*time.Millisecond, time.Hour)
 	defer func() {
 		close(stop)
 		<-done
 	}()
 
-	deadline := time.Now().Add(initialRetentionDelay + 10*time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		results, err := store.GetRecentChanges("vm:100", now.Add(-resourceChangesRetention*2), 100)
 		if err != nil {
@@ -254,13 +265,14 @@ func TestRetentionLoop_RunsInitialPrune(t *testing.T) {
 		if len(results) == 0 {
 			return
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 
 	t.Fatal("initial prune did not run within expected time")
 }
 
 func TestPruneOldRecords_NoErrorOnEmptyTables(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	store.pruneOldRecords()

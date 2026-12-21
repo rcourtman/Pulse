@@ -24,6 +24,8 @@ func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestResolveChannel(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{UpdateChannel: "stable"})
 
 	if got := manager.resolveChannel("rc", nil); got != "rc" {
@@ -54,6 +56,8 @@ func TestResolveChannel(t *testing.T) {
 }
 
 func TestValidateApplyTargetVersion(t *testing.T) {
+	t.Parallel()
+
 	target, err := ValidateApplyTargetVersion("stable", "https://github.com/rcourtman/Pulse/releases/download/v6.0.0/pulse-v6.0.0-linux-amd64.tar.gz")
 	if err != nil {
 		t.Fatalf("stable release should be accepted, got %v", err)
@@ -127,6 +131,8 @@ func TestUpdateReleaseHelpersUseConfiguredRepo(t *testing.T) {
 }
 
 func TestGetCachedUpdateInfo(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{UpdateChannel: "stable"})
 	expected := &UpdateInfo{Available: true, LatestVersion: "v1.2.3"}
 	manager.statusMu.Lock()
@@ -140,6 +146,8 @@ func TestGetCachedUpdateInfo(t *testing.T) {
 }
 
 func TestManagerUpdateStatus(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{})
 
 	manager.updateStatus("checking", 12, "progress", errors.New("boom"))
@@ -184,6 +192,8 @@ func TestConfiguredStageDelay(t *testing.T) {
 }
 
 func TestManagerCloseIsIdempotentAndUpdateStatusAfterCloseIsSafe(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{})
 
 	manager.Close()
@@ -270,6 +280,8 @@ func TestGetLatestReleaseFromFeedMocked_OversizedFeed(t *testing.T) {
 }
 
 func TestManagerDownloadFile(t *testing.T) {
+	t.Parallel()
+
 	content := "payload"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -297,6 +309,8 @@ func TestManagerDownloadFile(t *testing.T) {
 }
 
 func TestManagerDownloadFileRejectsOversizedContentLength(t *testing.T) {
+	t.Parallel()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt(maxUpdateDownloadBytes+1, 10))
 		w.WriteHeader(http.StatusOK)

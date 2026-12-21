@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "144d87e3349ac0893df173e59c21be3037bed60d",
+  "verified_at": "2026-12-02T17:34:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "877d31a94ef695cfed3601878b6b3a8402f6a75e2dbd489ec5d2f42cc108c9f7",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "9553d6afe357dfaa968d0d51f197bf1e10453fe808199d1c9bfb9d2b42d41caa",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "6b05bb35da8e5d0df2e96d25f4f3b3e83912394a3fd2dc54880b11c7fd2600d1"
+  },
+  "routes": [
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "desktop-light-datastores-stale (before b0af0cb322 vs after 144d87e334 paired: amber stale banner displays updated semicolon-free sentence copy above toolbar while preserving capacity bars, Stale data cues, and inaccessible danger health)",
+    "desktop-light-datastores-filtered (before/after paired: searching nvme-west narrows to current-only datastore and hides stale banner cleanly)",
+    "desktop-light-datastores-recovered (before/after paired: live REST/WS recovery clears stale banner and row Stale data cues while keeping archive-nfs inaccessible)",
+    "desktop-light-networks-stale (before/after paired: amber stale banner displays updated semicolon-free sentence copy above Networks toolbar while preserving offline danger health and row cues)",
+    "desktop-light-activity-stale (before/after paired: amber stale banner displays updated semicolon-free sentence copy above Activity toolbar)",
+    "desktop-light-activity-recovered (before/after paired: after Events->All filter toggle, live recovery clears stale banner and row cues cleanly)",
+    "phone-dark-datastores-stale (before/after paired: dark-mode amber banner wraps cleanly above search and Filters button with 0px horizontal overflow)",
+    "phone-dark-datastores-recovered (before/after paired: live recovery clears banner and restores current row states on phone dark)",
+    "phone-dark-networks-stale (before/after paired: dark-mode amber banner wraps cleanly above Networks toolbar with 0px horizontal overflow)",
+    "phone-dark-activity-stale (before/after paired: dark-mode amber banner wraps cleanly above Activity toolbar with 0px horizontal overflow and clears on live recovery)"
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Built paired production Vite bundles for base b0af0cb322 and fixed commit 144d87e334 and served them over loopback HTTP + RFC 6455 WebSocket inside pulse-worker-browser",
+    "Verified Datastores (/vmware/storage), Networks (/vmware/networks), and Activity (/vmware/activity) at 1440x900 light and 390x900 dark with identical fixture state",
+    "Exercised search filtering to current-only rows (nvme-west, VM Network), Activity Events->All status filter toggling, and live WS/REST recovery across all three tabs",
+    "Confirmed 0 console errors, 0 page errors, 0 HTTP >= 400 responses, 0px horizontal overflow, and natively inspected all 20 paired before/after PNGs"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

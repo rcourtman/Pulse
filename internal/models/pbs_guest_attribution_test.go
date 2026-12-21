@@ -446,15 +446,34 @@ func TestAttributedPBSBackupGuest(t *testing.T) {
 
 func TestStateSnapshotPBSBackupGuestsLineUpWithItsRows(t *testing.T) {
 	snapshot := StateSnapshot{
-		VMs: []VM{{VMID: 200, Instance: "home", Node: "pmx2", Name: "web"}},
+		VMs:        []VM{{VMID: 200, Instance: "home", Node: "pmx2", Name: "web"}},
+		Containers: []Container{{VMID: 200, Instance: "other", Node: "pmx2", Name: "db"}},
 		PBSBackups: []PBSBackup{
 			pbsAttributionBackup("nobody", "999", PBSBackup{}),
 			pbsAttributionBackup("web", "200", PBSBackup{}),
+			{ID: "host", BackupType: "host", VMID: "200"},
+			{ID: "db", BackupType: "ct", VMID: "200"},
 		},
 	}
-	guests := snapshot.PBSBackupGuests()
-	if len(guests) != 2 || guests[0] != (PBSGuestRef{}) || guests[1] != (PBSGuestRef{Instance: "home", BackupType: "vm", VMID: 200}) {
-		t.Fatalf("guests = %+v", guests)
+
+	var rows []int
+	var guests []PBSGuestRef
+	for i, guest := range snapshot.PBSBackupGuests {
+		rows = append(rows, i)
+		guests = append(guests, guest)
+	}
+	wantGuests := []PBSGuestRef{
+		{Instance: "home", BackupType: "vm", VMID: 200},
+		{Instance: "other", BackupType: "ct", VMID: 200},
+	}
+	if !slices.Equal(rows, []int{1, 3}) || !slices.Equal(guests, wantGuests) {
+		t.Fatalf("rows %v yielded guests %+v, want rows [1 3] with %+v", rows, guests, wantGuests)
+	}
+	for i, guest := range snapshot.PBSBackupGuests {
+		if i != rows[0] || guest != guests[0] {
+			t.Fatalf("early stop did not return the first settled guest: %d %+v", i, guest)
+		}
+		break
 	}
 }
 

@@ -1,11 +1,11 @@
 import { t } from '@/i18n';
 
-export interface AlertActivationPresentationOptions {
+interface AlertActivationPresentationOptions {
   isActive: boolean;
   isBusy?: boolean;
 }
 
-export interface AlertActivationPresentation {
+interface AlertActivationPresentation {
   label: string;
   trackClass: string;
   thumbClass: string;

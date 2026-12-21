@@ -15,6 +15,7 @@ import (
 )
 
 func TestEnhancedWebhook(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -40,6 +41,7 @@ func TestEnhancedWebhook(t *testing.T) {
 }
 
 func TestGotifyPresetTestDelivery(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.example")
 	require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1"))
 
@@ -79,6 +81,7 @@ func TestGotifyPresetTestDelivery(t *testing.T) {
 }
 
 func TestShouldSendWebhook(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 
 	tests := []struct {
@@ -208,6 +211,7 @@ func TestShouldSendWebhook(t *testing.T) {
 }
 
 func TestParseRetryAfterBackoff(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.March, 13, 19, 0, 0, 0, time.UTC)
 
 	tests := []struct {
@@ -295,6 +299,7 @@ func TestParseRetryAfterBackoff(t *testing.T) {
 
 // Even repeated valid zero-delay hints must not reset the transport retry budget.
 func TestSendWebhookWithRetry_RateLimitExhaustion(t *testing.T) {
+	t.Parallel()
 	for _, retries := range []int{1, 2, 0, -1} {
 		t.Run(fmt.Sprint(retries), func(t *testing.T) {
 			nm := NewNotificationManager("http://pulse.local")
@@ -339,6 +344,7 @@ func TestSendWebhookWithRetry_RateLimitExhaustion(t *testing.T) {
 // A 503 may advertise a recovery delay longer than our initial backoff.
 // Observe request spacing, not merely eventual success, to detect ignored hints.
 func TestSendWebhookWithRetry_ServiceUnavailableRetryAfter(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		header  string
@@ -348,6 +354,7 @@ func TestSendWebhookWithRetry_ServiceUnavailableRetryAfter(t *testing.T) {
 		{"invalid", "not-a-number", WebhookInitialBackoff},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			nm := NewNotificationManager("http://pulse.local")
 			t.Cleanup(nm.Stop)
 			require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1"))
@@ -378,6 +385,7 @@ func TestSendWebhookWithRetry_ServiceUnavailableRetryAfter(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_429RetryAfter(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -408,6 +416,7 @@ func TestSendWebhookWithRetry_429RetryAfter(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_InvalidRetryAfterFallsBackToExponentialBackoff(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -446,6 +455,7 @@ func TestSendWebhookWithRetry_InvalidRetryAfterFallsBackToExponentialBackoff(t *
 }
 
 func TestSendWebhookWithRetry_RetriesRequestTimeoutResponses(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -475,6 +485,7 @@ func TestSendWebhookWithRetry_RetriesRequestTimeoutResponses(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_RetriesMisdirectedRequestResponses(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -504,6 +515,7 @@ func TestSendWebhookWithRetry_RetriesMisdirectedRequestResponses(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_RetriesLockedResponses(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -533,6 +545,7 @@ func TestSendWebhookWithRetry_RetriesLockedResponses(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_RetriesTooEarlyResponses(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -562,6 +575,7 @@ func TestSendWebhookWithRetry_RetriesTooEarlyResponses(t *testing.T) {
 }
 
 func TestSendWebhookWithRetry_StopsOnNonRetryableErrorAfterRetryable(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -598,6 +612,7 @@ func TestSendWebhookWithRetry_StopsOnNonRetryableErrorAfterRetryable(t *testing.
 }
 
 func TestSendWebhookWithRetry_PreservesSuccessfulStatusCodeInHistory(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -627,6 +642,7 @@ func TestSendWebhookWithRetry_PreservesSuccessfulStatusCodeInHistory(t *testing.
 }
 
 func TestSendWebhookWithRetry_PreservesFailedStatusCodeInHistory(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -658,6 +674,7 @@ func TestSendWebhookWithRetry_PreservesFailedStatusCodeInHistory(t *testing.T) {
 }
 
 func TestSendEnhancedWebhook_TemplateRendering(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -689,6 +706,7 @@ func TestSendEnhancedWebhook_TemplateRendering(t *testing.T) {
 }
 
 func TestSendEnhancedWebhook_SpecialServices(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -729,6 +747,7 @@ func TestSendEnhancedWebhook_SpecialServices(t *testing.T) {
 }
 
 func TestEnhancedWebhook_ntfy(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -756,6 +775,7 @@ func TestEnhancedWebhook_ntfy(t *testing.T) {
 }
 
 func TestPrepareEnhancedWebhookExecution_UsesCanonicalDeliveryContext(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 
 	webhook := EnhancedWebhookConfig{
@@ -779,6 +799,7 @@ func TestPrepareEnhancedWebhookExecution_UsesCanonicalDeliveryContext(t *testing
 }
 
 func TestPrepareEnhancedWebhookExecution_NtfyPreservesPlainTextPayload(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 
 	webhook := EnhancedWebhookConfig{
@@ -802,6 +823,7 @@ func TestPrepareEnhancedWebhookExecution_NtfyPreservesPlainTextPayload(t *testin
 }
 
 func TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 
 	var preset *WebhookTemplate
@@ -842,6 +864,7 @@ func TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate(t *tes
 }
 
 func TestBuildEnhancedWebhookTestConfig_UsesServiceTemplateOwnership(t *testing.T) {
+	t.Parallel()
 	basic := WebhookConfig{
 		Name: "Discord test",
 		URL:  "https://example.com/hook",
@@ -859,6 +882,7 @@ func TestBuildEnhancedWebhookTestConfig_UsesServiceTemplateOwnership(t *testing.
 }
 
 func TestBuildEnhancedWebhookTestConfig_FallsBackToGenericTemplate(t *testing.T) {
+	t.Parallel()
 	basic := WebhookConfig{
 		Name: "Unknown service test",
 		URL:  "https://example.com/hook",
@@ -872,6 +896,7 @@ func TestBuildEnhancedWebhookTestConfig_FallsBackToGenericTemplate(t *testing.T)
 }
 
 func TestEnhancedWebhook_UsesCanonicalTransportSanitization(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -908,6 +933,7 @@ func TestEnhancedWebhook_UsesCanonicalTransportSanitization(t *testing.T) {
 }
 
 func TestIsRetryableWebhookErrorEnhanced(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		err      string
 		expected bool
@@ -932,6 +958,7 @@ func TestIsRetryableWebhookErrorEnhanced(t *testing.T) {
 
 // A response-specific zero delay must not erase backoff for later failures.
 func TestSendWebhookWithRetry_ZeroRetryAfterPreservesLaterBackoff(t *testing.T) {
+	t.Parallel()
 	for _, firstStatus := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
 			t.Run(fmt.Sprintf("%d_then_%d", firstStatus, status), func(t *testing.T) {

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "6025cf88fe15d4b14da7393b66c72a054970b002",
+  "verified_at": "2026-12-13T00:11:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "55008e632fcac94d60dba11d3203d11d01a19e6416857e8f383f3c4ad44a07cc",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "1aeab5677e6bce97c505aa42bf9fa199bb24d23cc0b4a697c95b6c1cd954306a",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "a2392c1670122f0e8866447d4110180f8abaf5ab1c21946a89610cd8aa453a0d"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes",
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired before/after on /kubernetes/overview (1440x900 light, 390x844 light and dark): prod-fail cluster dot and inline cue show Collection error · 18m with Last Kubernetes report: 18m ago. in the open drawer; staging-deg shows Collection degraded · 25m; auth-unaged keeps unaged Collection error without leaking unrelated 55m telemetry_stale age; edge-stale keeps Stale data · 30m.",
+    "Paired before/after on /kubernetes/nodes (1440x900 light, 390x844 light and dark): worker-err-01 and worker-deg-01 replace generic Degraded plus duplicate inline cues with single Collection error · 18m and Collection degraded · 25m status indicators wrapping cleanly on desktop pills and 390px phone lines; worker-notready-err preserves NotReady with inline Collection error · 18m cue; worker-stale-01 keeps Stale data · 30m; worker-ok-01 keeps Ready.",
+    "Paired before/after on /kubernetes/workloads (1440x900 light and 390x844 light): payments-api-7f8c-x9k2m and metrics-ingester-9d2a-b4q7n replace Degraded plus duplicate cues with Collection error · 18m and Collection degraded · 25m; worker-crash-5a1b-z8p1q preserves CrashLoopBackOff with inline Collection error · 18m cue; Deployments show Collection error · 18m and Collection degraded · 25m. All 16 paired PNG captures visually inspected with read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served clean baseline (6025cf88fe) and candidate Vite production builds in offline Chromium via pulse-worker-browser against matching synthetic Kubernetes REST fixtures.",
+    "Expanded cluster, node, and pod drawers on Overview, Nodes, and Workloads routes to verify live-aged Collection error notice text (Last Kubernetes report: 18m ago.) and absence of unrelated 55m age leakage.",
+    "Measured 0px horizontal document overflow and zero clipped visible status badges/cues across all 16 before/after desktop and 390px phone captures in light and dark themes."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

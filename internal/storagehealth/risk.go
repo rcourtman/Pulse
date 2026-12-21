@@ -2,6 +2,7 @@ package storagehealth
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -180,7 +181,13 @@ func AssessSampleWithThresholds(sample Sample, thresholds SMARTThresholds) Asses
 		addReason("offline_uncorrectable", RiskCritical, fmt.Sprintf("Offline uncorrectable sectors detected (%d)", sample.OfflineUncorrectable))
 	}
 	if thresholds.MediaErrors > 0 && sample.MediaErrors >= thresholds.MediaErrors {
-		addReason("media_errors", RiskCritical, fmt.Sprintf("Media errors detected (%d)", sample.MediaErrors))
+		summary := fmt.Sprintf("Media errors detected (%d)", sample.MediaErrors)
+		if sample.MediaErrors == math.MaxInt64 {
+			// The agent saturates wide NVMe counters at the report limit.
+			// Qualify this value rather than claiming it is the exact count.
+			summary = "Media errors detected (count at or above reporting limit)"
+		}
+		addReason("media_errors", RiskCritical, summary)
 	}
 	if thresholds.LifeCritical > 0 && (sample.WearoutKnown || sample.Wearout > 0) && sample.Wearout >= 0 && sample.Wearout <= thresholds.LifeCritical {
 		addReason("wearout_low", RiskCritical, fmt.Sprintf("SSD life remaining is %d%%", sample.Wearout))

@@ -29,16 +29,19 @@ import {
 } from '@/components/shared/historyChartModel';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { formatCompactSpeed } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import {
   GUEST_DRAWER_HISTORY_GROUPS,
   buildGuestDrawerHistoryBandPath,
   buildGuestDrawerHistoryPath,
+  getEffectiveHiddenHistoryMetrics,
   getGuestDrawerHistoryRangeBounds,
   getGuestDrawerHistoryScale,
   getGuestDrawerHistorySegments,
   getGuestDrawerHistoryValueLabel,
   normalizeGuestDrawerHistoryPoints,
+  toggleGuestDrawerHistorySeriesVisibility,
   type GuestDrawerHistoryGroupConfig,
   type GuestDrawerHistoryDeferredMetric,
   type GuestDrawerHistoryTarget,
@@ -48,12 +51,15 @@ import {
   createGuestDrawerHistoryQuery,
   createGuestDrawerHistorySource,
 } from './guestDrawerHistoryQuery';
-import { GuestDrawerHistoryRangeSelect } from './GuestDrawerHistoryRangeSelect';
+import {
+  GuestDrawerHistoryRangeSelect,
+  type HistoryWindowControl,
+} from './GuestDrawerHistoryRangeSelect';
 
 export { GuestDrawerHistoryRangeSelect };
 
 /** An active alert on one charted metric; a numeric trigger draws a dashed line. */
-export interface GuestDrawerHistoryAlert {
+interface GuestDrawerHistoryAlert {
   severity: 'warning' | 'critical';
   value?: number;
 }
@@ -68,6 +74,13 @@ interface GuestDrawerHistoryProps {
   target: GuestDrawerHistoryTarget | null;
   /** Shows the range picker beside the charts, for hosts without a tab strip slot. */
   onRangeChange?: (range: HistoryTimeRange) => void;
+  /**
+   * Optional shared control when the parent drawer places the "Select time
+   * window" button next to the range selector on its top bar. When supplied,
+   * the chart region suppresses its redundant standalone toolbar row unless
+   * zoomed or displaying a refresh error.
+   */
+  windowControl?: HistoryWindowControl;
   /** False while the charts are hidden (another drawer tab), so they do not poll. */
   enabled?: boolean;
   alerts?: Record<string, GuestDrawerHistoryAlert | undefined>;
@@ -91,15 +104,20 @@ interface GuestDrawerHistoryGroupChartProps {
   currentMetrics?: Record<string, number | null | undefined>;
   deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
   group: GuestDrawerHistoryGroupConfig;
+  hiddenMetrics: ReadonlySet<string>;
   loading: boolean;
   metrics: Record<string, AggregatedMetricPoint[] | undefined>;
+  /** Per-metric origin when a reply mixes store, memory, and native readings. */
+  metricSources?: Record<string, HistoryReadoutSource>;
   onBrushPreviewChange: (preview: HistoryBrushPreview | null) => void;
   onCommitZoom: (window: GuestDrawerHistoryTimeBounds) => void;
+  onHiddenMetricsChange: (next: ReadonlySet<string>) => void;
   onResetZoom: () => void;
   range: HistoryTimeRange;
   /** Where the reply's readings came from; names the readout's time. */
   source?: HistoryReadoutSource;
   sourceKey: string;
+  targetKey: string;
   timeBounds: GuestDrawerHistoryTimeBounds | null;
   touchInspection: boolean;
 }
@@ -197,11 +215,18 @@ const getAxisLabel = (
   return `${Math.round(value)}`;
 };
 
-const alertToneClass = (severity: GuestDrawerHistoryAlert['severity'] | undefined) =>
+const alertToneClass = (
+  severity: GuestDrawerHistoryAlert['severity'] | undefined,
+  muted = false,
+) =>
   severity === 'critical'
-    ? 'font-semibold text-red-700 dark:text-red-300'
+    ? muted
+      ? 'font-semibold text-muted'
+      : 'font-semibold text-red-700 dark:text-red-300'
     : severity === 'warning'
-      ? 'font-semibold text-amber-700 dark:text-amber-300'
+      ? muted
+        ? 'font-semibold text-muted'
+        : 'font-semibold text-amber-700 dark:text-amber-300'
       : '';
 
 const clampNumber = (value: number, min: number, max: number): number =>
@@ -421,10 +446,57 @@ const GuestDrawerLiveReadings: Component<GuestDrawerLiveReadingsProps> = (props)
   );
 };
 
+const resolveHistoryReadoutSource = (
+  metrics: readonly string[],
+  fallbackSource: HistoryReadoutSource | undefined,
+  metricSources: Record<string, HistoryReadoutSource> | undefined,
+): HistoryReadoutSource | undefined => {
+  if (!metricSources) return fallbackSource;
+  const origins = new Set(metrics.map((metric) => metricSources[metric]).filter(Boolean));
+  if (origins.size === 0) return fallbackSource ?? 'mixed';
+  // The time readout belongs to the plotted series. Don't call it stored if
+  // the visible series disagree on origin.
+  return origins.size === 1 ? origins.values().next().value : 'mixed';
+};
+
+const formatSeriesLabelList = (labels: readonly string[]): string => {
+  if (labels.length <= 1) return labels[0] ?? '';
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+};
+
+const EMPTY_HIDDEN_METRICS: ReadonlySet<string> = new Set();
+
+const getLegendSeriesTitle = (
+  label: string,
+  visible: boolean,
+  isolated: boolean,
+  filtered: boolean,
+  compareMode: boolean,
+): string => {
+  if (compareMode) {
+    if (!visible) return `${label} hidden. Click to add ${label}.`;
+    return isolated ? 'Click to show all series.' : `Click to hide ${label}.`;
+  }
+  if (!visible) {
+    return `${label} hidden. Click to show only ${label}, or Ctrl/Cmd+click to add.`;
+  }
+  if (isolated) {
+    return `Showing only ${label}. Click to show all series, or Ctrl/Cmd+click another to compare.`;
+  }
+  if (filtered) {
+    return `Click to show only ${label}, or Ctrl/Cmd+click to hide.`;
+  }
+  return `Click to show only ${label}, or Ctrl/Cmd+click to toggle.`;
+};
+
 const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps> = (props) => {
   const [hoverTimestamp, setHoverTimestamp] = createSignal<number | null>(null);
   const [selectedTimestamp, setSelectedTimestamp] = createSignal<number | null>(null);
+  const [compareMode, setCompareMode] = createSignal(false);
+  const [seriesAnnouncement, setSeriesAnnouncement] = createSignal('');
   const inspectionId = `history-inspection-${createUniqueId()}`;
+  let firstLegendButtonRef: HTMLButtonElement | undefined;
   createEffect(
     on(
       () => props.touchInspection,
@@ -446,18 +518,95 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       },
     ),
   );
+  createEffect(
+    on(
+      () => props.targetKey,
+      () => {
+        setCompareMode(false);
+        setSeriesAnnouncement('');
+      },
+    ),
+  );
   const series = createMemo(() =>
     props.group.series.map((config) => ({
       ...config,
       points: normalizeGuestDrawerHistoryPoints(props.metrics[config.metric], config.unit),
     })),
   );
-  // Step through actual stored times, not synthetic points between samples.
-  // Keep the selected time across polls even if its ordinal index changes.
-  const observationTimes = createMemo(() =>
+  const allMetrics = createMemo(() => props.group.series.map((config) => config.metric));
+  const isInteractiveLegend = createMemo(() => props.group.series.length > 1);
+  const supportsCompareMode = createMemo(() => props.group.series.length > 2);
+  const effectiveHiddenMetrics = createMemo(() =>
+    getEffectiveHiddenHistoryMetrics(allMetrics(), props.hiddenMetrics),
+  );
+  const isSeriesFiltered = createMemo(() => effectiveHiddenMetrics().size > 0);
+  const isCompareActive = createMemo(
+    () => supportsCompareMode() && isSeriesFiltered() && compareMode(),
+  );
+  const visibleSeries = createMemo(() => {
+    const hidden = effectiveHiddenMetrics();
+    return hidden.size === 0 ? series() : series().filter((item) => !hidden.has(item.metric));
+  });
+  const effectiveSource = createMemo(() =>
+    resolveHistoryReadoutSource(
+      visibleSeries().map((item) => item.metric),
+      props.source,
+      props.metricSources,
+    ),
+  );
+  const visibleSeriesLabels = createMemo(() =>
+    formatSeriesLabelList(visibleSeries().map((item) => item.label)),
+  );
+  const handleSeriesToggle = (metric: string, event: MouseEvent) => {
+    const multiSelect = isCompareActive() || event.ctrlKey || event.metaKey || event.shiftKey;
+    const nextHidden = toggleGuestDrawerHistorySeriesVisibility(
+      allMetrics(),
+      effectiveHiddenMetrics(),
+      metric,
+      multiSelect,
+    );
+    props.onHiddenMetricsChange(nextHidden);
+    if (nextHidden.size === 0) {
+      setCompareMode(false);
+      setSeriesAnnouncement(`${props.group.label}: showing all series.`);
+    } else {
+      const nextLabels = props.group.series
+        .filter((config) => !nextHidden.has(config.metric))
+        .map((config) => config.label);
+      setSeriesAnnouncement(
+        `${props.group.label}: showing ${formatSeriesLabelList(nextLabels)} only.`,
+      );
+    }
+  };
+  const handleToggleCompareMode = () => {
+    const next = !isCompareActive();
+    setCompareMode(next);
+    setSeriesAnnouncement(
+      next
+        ? `${props.group.label}: compare mode on. Select series to add or remove.`
+        : `${props.group.label}: compare mode off.`,
+    );
+  };
+  const handleShowAllSeries = () => {
+    setCompareMode(false);
+    props.onHiddenMetricsChange(EMPTY_HIDDEN_METRICS);
+    setSeriesAnnouncement(`${props.group.label}: showing all series.`);
+    firstLegendButtonRef?.focus();
+  };
+  // Full-panel observation times preserve gap detection and width reserves
+  // even while individual series are hidden.
+  const panelObservationTimes = createMemo(() =>
     [...new Set(series().flatMap((item) => item.points.map((point) => point.timestamp)))].sort(
       (a, b) => a - b,
     ),
+  );
+  // Step through actual stored times for the visible series, not synthetic
+  // points between samples. Keep the selected time across polls even if its
+  // ordinal index changes.
+  const observationTimes = createMemo(() =>
+    [
+      ...new Set(visibleSeries().flatMap((item) => item.points.map((point) => point.timestamp))),
+    ].sort((a, b) => a - b),
   );
   const selectedIndex = createMemo(() => {
     const times = observationTimes();
@@ -469,7 +618,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
   const inspectionTimestamp = createMemo(() =>
     selectedTimestamp() === null ? null : (observationTimes()[selectedIndex()] ?? null),
   );
-  // Resolve the pointer to one real time across the whole group. Independent
+  // Resolve the pointer to one real time across the visible series. Independent
   // nearest-series reads would attribute values from different times to the
   // first metric's timestamp, and can even borrow a live fallback reading.
   const activeTimestamp = createMemo(() => {
@@ -484,9 +633,16 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
   // values would combine different times (or a live fallback) into a tuple
   // which never existed, disagreeing with the chart's accessible description.
   const readoutTimestamp = createMemo(() => activeTimestamp() ?? observationTimes().at(-1) ?? null);
+  const bounds = () => props.timeBounds;
+  const hasStoredData = createMemo(() => panelObservationTimes().length > 0 && bounds() !== null);
+  const hasVisibleStoredData = createMemo(() => observationTimes().length > 0 && bounds() !== null);
   const observationValueText = (timestamp: number | undefined): string => {
-    if (timestamp === undefined) return 'No stored history observations.';
-    const values = series().map((item) => {
+    if (timestamp === undefined) {
+      return isSeriesFiltered() && hasStoredData()
+        ? `No stored history observations for ${visibleSeriesLabels()}.`
+        : 'No stored history observations.';
+    }
+    const values = visibleSeries().map((item) => {
       const point = item.points.find((point) => point.timestamp === timestamp);
       if (!point) return `${item.label} no observation`;
       const value = formatHistoryChartTooltipValue(point.value, item.unit);
@@ -503,28 +659,32 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
   );
   const chartDescription = createMemo(() => {
     if (props.loading) return 'Loading history.';
+    const scopePrefix = isSeriesFiltered() ? `Showing ${visibleSeriesLabels()} only. ` : '';
     const timestamp = activeTimestamp();
-    if (timestamp !== null) return observationValueText(timestamp);
+    if (timestamp !== null) return `${scopePrefix}${observationValueText(timestamp)}`;
     const count = observationTimes().length;
-    if (count === 0) return inspectionValueText();
+    if (count === 0) return `${scopePrefix}${inspectionValueText()}`;
     const origin =
-      props.source === 'native'
+      effectiveSource() === 'native'
         ? 'device'
-        : props.source === 'mixed' || props.source === 'memory'
+        : effectiveSource() === 'mixed' || effectiveSource() === 'memory'
           ? 'recorded'
           : 'stored';
-    return `${count} ${origin} observation ${count === 1 ? 'time' : 'times'}. ${inspectionValueText()}`;
+    return `${scopePrefix}${count} ${origin} observation ${count === 1 ? 'time' : 'times'}. ${inspectionValueText()}`;
   });
   const segmentedSeries = createMemo(() =>
-    series().map((item) => ({
+    visibleSeries().map((item) => ({
       ...item,
-      segments: getGuestDrawerHistorySegments(item.points, observationTimes()),
+      segments: getGuestDrawerHistorySegments(item.points, panelObservationTimes()),
     })),
   );
-  const gapMessage = createMemo(() => {
-    const labels = segmentedSeries()
+  const gapLabels = createMemo(() =>
+    segmentedSeries()
       .filter((item) => item.segments.length > 1)
-      .map((item) => item.label);
+      .map((item) => item.label),
+  );
+  const gapMessage = createMemo(() => {
+    const labels = gapLabels();
     return labels.length > 0
       ? `Missing observations: ${labels.join(', ')}. Lines break where a reading is missing.`
       : null;
@@ -543,15 +703,22 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     observationTimes().length === 1 ? { timestamp: observationTimes()[0] } : null,
   );
   const thresholds = createMemo(() =>
-    series().flatMap((item) => {
+    visibleSeries().flatMap((item) => {
       const alert = props.alerts?.[item.metric];
       return alert && typeof alert.value === 'number' && Number.isFinite(alert.value)
-        ? [{ metric: item.metric, label: item.label, severity: alert.severity, value: alert.value }]
+        ? [
+            {
+              metric: item.metric,
+              label: item.label,
+              severity: alert.severity,
+              value: alert.value,
+            },
+          ]
         : [];
     }),
   );
   const alertDescription = createMemo(() =>
-    series()
+    visibleSeries()
       .flatMap((item) => {
         const alert = props.alerts?.[item.metric];
         if (!alert) return [];
@@ -568,7 +735,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
   const scale = createMemo(() =>
     getGuestDrawerHistoryScale(
       [
-        ...series(),
+        ...visibleSeries(),
         ...(observationTimes().length > 0
           ? thresholds().map((threshold) => ({
               points: [
@@ -591,14 +758,12 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       [0, 0.5, 1].map((tick) => getAxisLabel(props.group.unit, tick, scale())),
     ),
   );
-  const bounds = () => props.timeBounds;
-  const hasStoredData = createMemo(() => observationTimes().length > 0 && bounds() !== null);
   const hoveredSeries = createMemo(() => {
     const timestamp = activeTimestamp();
     const rangeBounds = bounds();
     if (timestamp === null || !rangeBounds) return [];
 
-    return series()
+    return visibleSeries()
       .map((item) => {
         const point = item.points.find((point) => point.timestamp === timestamp);
         if (!point) return null;
@@ -666,7 +831,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           return [
             item.metric,
             getReservedTextShapes(
-              observationTimes().map((timestamp) => labels.get(timestamp) ?? 'no reading'),
+              panelObservationTimes().map((timestamp) => labels.get(timestamp) ?? 'no reading'),
             ),
           ] as const;
         }),
@@ -694,20 +859,32 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     }
     return formatHistoryChartTimeLabel(timestamp, props.range);
   };
-  const timeReserve = createMemo(() =>
-    getReservedTextShapes(
-      observationTimes().flatMap((timestamp) => {
+  const timeReserve = createMemo(() => {
+    const possibleSources = new Set<HistoryReadoutSource | undefined>([
+      effectiveSource(),
+      resolveHistoryReadoutSource(allMetrics(), props.source, props.metricSources),
+      ...allMetrics().map((metric) =>
+        resolveHistoryReadoutSource([metric], props.source, props.metricSources),
+      ),
+    ]);
+    return getReservedTextShapes(
+      panelObservationTimes().flatMap((timestamp) => {
         const time = formatObservationTime(timestamp);
-        return [false, true].map(
-          (inspected) => `${getHistoryReadoutLabel(props.source, inspected)} · ${time}`,
+        return [...possibleSources].flatMap((source) =>
+          [false, true].map(
+            (inspected) => `${getHistoryReadoutLabel(source, inspected)} · ${time}`,
+          ),
         );
       }),
-    ),
-  );
+    );
+  });
   const effectiveCurrentMetrics = () => (props.isZoomed ? undefined : props.currentMetrics);
   const effectiveDeferredMetrics = () => (props.isZoomed ? undefined : props.deferredMetrics);
-  const displaySeries = createMemo(() =>
-    series().map((item, index) => {
+  const displaySeries = createMemo(() => {
+    const hidden = effectiveHiddenMetrics();
+    const visibleCount = visibleSeries().length;
+    const panelHasStored = hasStoredData();
+    return series().map((item, index) => {
       const timestamp = readoutTimestamp();
       const point = item.points.find((point) => point.timestamp === timestamp);
       const reading = getLiveReading(
@@ -715,10 +892,14 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         effectiveCurrentMetrics(),
         effectiveDeferredMetrics(),
       );
-      const isFallback = !props.isZoomed && timestamp === null && reading.value !== undefined;
+      const isFallback =
+        !props.isZoomed && timestamp === null && !panelHasStored && reading.value !== undefined;
       const alert = props.alerts?.[item.metric];
+      const visible = !hidden.has(item.metric);
       return {
         ...item,
+        visible,
+        isolated: hidden.size > 0 && visible && visibleCount === 1,
         // Names the dashed line: its metric's reading carries the trigger.
         alertLabel:
           alert && typeof alert.value === 'number' && Number.isFinite(alert.value)
@@ -735,13 +916,16 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           : // A stored time where this series has no reading says so in place,
             // rather than through a note that appears and disappears (and moves
             // the chart) as the inspected time changes.
-            timestamp !== null
+            timestamp !== null || panelHasStored
             ? 'no reading'
             : reading.value !== undefined
               ? formatHistoryChartTooltipValue(reading.value, item.unit)
               : '-',
       };
-    }),
+    });
+  });
+  const displaySeriesByMetric = createMemo(
+    () => new Map(displaySeries().map((item) => [item.metric, item])),
   );
   const readoutTime = createMemo(() => {
     const timestamp = readoutTimestamp();
@@ -857,7 +1041,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       event.button !== 0 ||
       event.isPrimary === false ||
       props.loading ||
-      !hasStoredData()
+      !hasVisibleStoredData()
     ) {
       return;
     }
@@ -872,13 +1056,19 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     event.preventDefault();
     cancelDrag();
     const clampBounds = props.clampWindow
-      ? { startTime: props.clampWindow.startTime, endTime: props.clampWindow.endTime }
+      ? {
+          startTime: props.clampWindow.startTime,
+          endTime: props.clampWindow.endTime,
+        }
       : { startTime: rangeBounds.startTime, endTime: rangeBounds.endTime };
     activeDrag = {
       pointerId: event.pointerId,
       startClientX: event.clientX,
       startSvgX,
-      bounds: { startTime: rangeBounds.startTime, endTime: rangeBounds.endTime },
+      bounds: {
+        startTime: rangeBounds.startTime,
+        endTime: rangeBounds.endTime,
+      },
       clampBounds,
       active: false,
     };
@@ -979,95 +1169,161 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
 
   return (
     <section
-      class={`flex min-h-[154px] flex-col rounded-xs border border-border bg-surface p-2.5 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
+      class={`flex min-h-[142px] flex-col rounded-xs border border-border bg-surface px-2.5 py-2 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
       data-testid="guest-history-group-chart"
       data-phone-collapsed={props.hiddenOnPhone ? 'true' : undefined}
       data-history-group={props.group.id}
     >
-      <div class="mb-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
+        <div class="flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <h4 class="text-[11px] font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
           </h4>
-          <Show when={readoutTime()}>
-            {(time) => (
-              <span
-                class={`${RESERVED_TEXT_CLASS} text-[10px] text-muted`}
-                data-reserve-a={timeReserve()[0]}
-                data-reserve-b={timeReserve()[1]}
-              >
-                <time
-                  class="[grid-area:1/1]"
-                  data-testid="guest-history-hover-time"
-                  dateTime={time().dateTime}
-                  title={time().fullLabel}
-                  aria-label={`${getHistoryReadoutLabel(props.source, true)} observation: ${time().fullLabel}`}
+          <Show when={isSeriesFiltered()}>
+            <div class="inline-flex flex-wrap items-center gap-1.5">
+              <Show when={supportsCompareMode()}>
+                <button
+                  type="button"
+                  data-testid="guest-history-compare-toggle"
+                  aria-pressed={isCompareActive()}
+                  aria-label={`Compare ${props.group.label} series`}
+                  title={
+                    isCompareActive()
+                      ? 'Compare mode on. Tap series to add or remove.'
+                      : 'Select multiple series by tapping.'
+                  }
+                  class={`inline-flex min-h-6 cursor-pointer items-center rounded-xs px-1.5 text-[10px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
+                    isCompareActive()
+                      ? 'bg-surface-hover text-base-content ring-1 ring-inset ring-border'
+                      : 'text-muted underline decoration-border underline-offset-2 hover:bg-surface-hover/70 hover:text-base-content'
+                  }`}
+                  onClick={handleToggleCompareMode}
                 >
-                  {getHistoryReadoutLabel(props.source, activeTimestamp() !== null)}
-                  {' · '}
-                  {time().label}
-                </time>
-              </span>
-            )}
+                  Compare
+                </button>
+              </Show>
+              <button
+                type="button"
+                data-testid="guest-history-show-all"
+                aria-label={`Show all ${props.group.label} series`}
+                class="inline-flex min-h-6 cursor-pointer items-center rounded-xs px-1.5 text-[10px] font-medium text-muted underline decoration-border underline-offset-2 transition-colors hover:bg-surface-hover/70 hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500"
+                onClick={handleShowAllSeries}
+              >
+                Show all
+              </button>
+            </div>
           </Show>
         </div>
-        <div class="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs text-muted">
-          <For each={displaySeries()}>
-            {(item) => (
-              <span
-                class="inline-flex items-center gap-1"
-                data-history-current={item.isCurrent ? item.metric : undefined}
-                data-history-last-known={item.isLastKnown ? item.metric : undefined}
-                data-history-unknown={item.isUnknown ? item.metric : undefined}
-                aria-describedby={item.deferred ? item.descriptionId : undefined}
-              >
-                <svg aria-hidden="true" class="h-2.5 w-2.5 shrink-0" viewBox="0 0 10 10">
-                  <circle cx="5" cy="5" r="4" fill={item.color} />
-                </svg>
-                <span class="font-medium text-base-content">{item.label}</span>
-                <span
-                  class={`${RESERVED_TEXT_CLASS} ${alertToneClass(props.alerts?.[item.metric]?.severity)}`}
-                  data-reserve-a={item.reserve[0]}
-                  data-reserve-b={item.reserve[1]}
-                >
-                  <span class="[grid-area:1/1]">{item.valueLabel}</span>
-                </span>
-                <Show when={item.alertLabel}>
-                  {(label) => (
-                    <span
-                      data-history-alert-label={item.metric}
-                      class={alertToneClass(props.alerts?.[item.metric]?.severity)}
+        <div class="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+          <For each={allMetrics()}>
+            {(metric, index) => {
+              const item = () => displaySeriesByMetric().get(metric)!;
+              const renderContent = () => (
+                <>
+                  <svg aria-hidden="true" class="h-2 w-2 shrink-0" viewBox="0 0 10 10">
+                    <Show
+                      when={item().visible}
+                      fallback={
+                        <circle
+                          cx="5"
+                          cy="5"
+                          r="3.25"
+                          fill="none"
+                          stroke={item().color}
+                          stroke-width="1.75"
+                        />
+                      }
                     >
-                      {label()}
+                      <circle cx="5" cy="5" r="4" fill={item().color} />
+                    </Show>
+                  </svg>
+                  <span
+                    class={`font-medium ${item().visible ? 'text-base-content' : 'text-muted'}`}
+                  >
+                    {item().label}
+                  </span>
+                  <span
+                    class={`${RESERVED_TEXT_CLASS} ${alertToneClass(props.alerts?.[metric]?.severity, !item().visible)}`}
+                    data-reserve-a={item().reserve[0]}
+                    data-reserve-b={item().reserve[1]}
+                  >
+                    <span class="[grid-area:1/1]">{item().valueLabel}</span>
+                  </span>
+                  <Show when={item().alertLabel}>
+                    {(label) => (
+                      <span
+                        data-history-alert-label={metric}
+                        class={alertToneClass(props.alerts?.[metric]?.severity, !item().visible)}
+                      >
+                        {label()}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={item().isCurrent}>
+                    <span>current</span>
+                  </Show>
+                  <Show when={item().isUnknown}>
+                    <span>freshness unknown</span>
+                  </Show>
+                  <Show when={item().isLastKnown}>
+                    <span>last known</span>
+                  </Show>
+                </>
+              );
+
+              return (
+                <Show
+                  when={isInteractiveLegend()}
+                  fallback={
+                    <span
+                      class="inline-flex min-h-5 items-center gap-1"
+                      data-history-current={item().isCurrent ? metric : undefined}
+                      data-history-last-known={item().isLastKnown ? metric : undefined}
+                      data-history-unknown={item().isUnknown ? metric : undefined}
+                      aria-describedby={item().deferred ? item().descriptionId : undefined}
+                    >
+                      {renderContent()}
                     </span>
-                  )}
+                  }
+                >
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      if (index() === 0) firstLegendButtonRef = el;
+                    }}
+                    class={`inline-flex min-h-5 cursor-pointer items-center gap-1 rounded-xs px-0.5 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
+                      item().visible
+                        ? isSeriesFiltered()
+                          ? 'bg-surface-hover/60 ring-1 ring-inset ring-border/70'
+                          : ''
+                        : 'text-muted hover:text-base-content'
+                    }`}
+                    aria-pressed={item().visible}
+                    data-history-legend-series={metric}
+                    data-history-series-state={
+                      !item().visible ? 'hidden' : item().isolated ? 'isolated' : 'visible'
+                    }
+                    data-history-current={item().isCurrent ? metric : undefined}
+                    data-history-last-known={item().isLastKnown ? metric : undefined}
+                    data-history-unknown={item().isUnknown ? metric : undefined}
+                    aria-describedby={item().deferred ? item().descriptionId : undefined}
+                    title={getLegendSeriesTitle(
+                      item().label,
+                      item().visible,
+                      item().isolated,
+                      isSeriesFiltered(),
+                      isCompareActive(),
+                    )}
+                    onClick={(event) => handleSeriesToggle(metric, event)}
+                  >
+                    {renderContent()}
+                  </button>
                 </Show>
-                <Show when={item.isCurrent}>
-                  <span>current</span>
-                </Show>
-                <Show when={item.isUnknown}>
-                  <span>freshness unknown</span>
-                </Show>
-                <Show when={item.isLastKnown}>
-                  <span>last known</span>
-                </Show>
-              </span>
-            )}
+              );
+            }}
           </For>
         </div>
       </div>
-
-      <For each={displaySeries().filter((item) => item.deferred)}>
-        {(item) => (
-          <p
-            id={item.descriptionId}
-            class="mb-2 text-xs leading-relaxed text-muted"
-            data-history-deferred={item.metric}
-          >
-            {item.label} reading: {item.deferred?.message}
-          </p>
-        )}
-      </For>
 
       <div class="relative min-h-24 flex-1">
         <For each={[0, 0.5, 1]}>
@@ -1126,7 +1382,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           </For>
           {/* Before any history the scale is a placeholder, so a trigger line
               would sit at an arbitrary height (an I/O trigger clamps to the top). */}
-          <For each={hasStoredData() ? thresholds() : []}>
+          <For each={hasVisibleStoredData() ? thresholds() : []}>
             {(threshold) => (
               <line
                 data-history-threshold={threshold.metric}
@@ -1311,8 +1567,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           )}
         </For>
         <Show when={!hasStoredData() && !props.loading}>
-          <div class="pointer-events-none absolute inset-x-8 inset-y-2 flex items-center justify-center rounded-xs text-xs text-muted">
+          <div class="pointer-events-none absolute inset-x-8 inset-y-2 flex items-center justify-center rounded-xs text-center text-xs text-muted">
             No stored history in this range
+          </div>
+        </Show>
+        <Show when={hasStoredData() && !hasVisibleStoredData() && !props.loading}>
+          <div class="pointer-events-none absolute inset-x-8 inset-y-2 flex items-center justify-center rounded-xs text-center text-xs text-muted">
+            {`No stored history for ${visibleSeriesLabels()} in this range`}
           </div>
         </Show>
         <Show when={props.loading}>
@@ -1321,46 +1582,118 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           </div>
         </Show>
       </div>
-      <Show when={bounds()}>
-        {(window) => (
-          <div
-            class="ml-[34px] mr-2 mt-1 flex justify-between gap-2 text-[10px] tabular-nums text-muted"
-            data-testid="guest-history-time-window"
-          >
-            <For
-              each={[
-                { label: 'Window start', timestamp: window().startTime },
-                { label: 'Window end', timestamp: window().endTime },
-              ]}
-            >
-              {(endpoint) => (
-                <time
-                  dateTime={new Date(endpoint.timestamp).toISOString()}
-                  aria-label={`${endpoint.label}: ${new Date(endpoint.timestamp).toLocaleString()}`}
-                  title={new Date(endpoint.timestamp).toLocaleString()}
-                >
-                  {formatHistoryWindowEndpointLabel(
-                    endpoint.timestamp,
-                    props.isZoomed &&
-                      window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
-                  )}
-                </time>
+      <Show when={bounds() || readoutTime()}>
+        <div class="@container ml-[34px] mr-2 mt-1 text-[10px] leading-tight tabular-nums text-muted">
+          <div class="grid grid-cols-2 items-center gap-x-2 gap-y-0.5 @[19rem]:grid-cols-[auto_1fr_auto]">
+            <Show when={bounds()}>
+              {(window) => (
+                <div class="contents" data-testid="guest-history-time-window">
+                  <time
+                    class="justify-self-start whitespace-nowrap @[19rem]:order-1"
+                    dateTime={new Date(window().startTime).toISOString()}
+                    aria-label={`Window start: ${new Date(window().startTime).toLocaleString()}`}
+                    title={new Date(window().startTime).toLocaleString()}
+                  >
+                    {formatHistoryWindowEndpointLabel(
+                      window().startTime,
+                      props.isZoomed &&
+                        window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
+                    )}
+                  </time>
+                  <time
+                    class="justify-self-end whitespace-nowrap @[19rem]:order-3"
+                    dateTime={new Date(window().endTime).toISOString()}
+                    aria-label={`Window end: ${new Date(window().endTime).toLocaleString()}`}
+                    title={new Date(window().endTime).toLocaleString()}
+                  >
+                    {formatHistoryWindowEndpointLabel(
+                      window().endTime,
+                      props.isZoomed &&
+                        window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
+                    )}
+                  </time>
+                </div>
               )}
-            </For>
+            </Show>
+            <Show when={readoutTime()}>
+              {(time) => (
+                <span
+                  class={`${RESERVED_TEXT_CLASS} text-[10px] text-muted ${
+                    bounds()
+                      ? 'col-span-2 justify-self-center @[19rem]:order-2 @[19rem]:col-span-1'
+                      : 'col-span-2 justify-self-end @[19rem]:col-span-3'
+                  }`}
+                  data-reserve-a={timeReserve()[0]}
+                  data-reserve-b={timeReserve()[1]}
+                >
+                  <time
+                    class="[grid-area:1/1]"
+                    data-testid="guest-history-hover-time"
+                    dateTime={time().dateTime}
+                    title={time().fullLabel}
+                    aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
+                  >
+                    {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
+                    {' · '}
+                    {time().label}
+                  </time>
+                </span>
+              )}
+            </Show>
           </div>
-        )}
+        </div>
       </Show>
       <p id={`${inspectionId}-description`} class="sr-only">
         {chartDescription()}
         {alertDescription() ? ` ${alertDescription()}` : ''}
       </p>
+      <p
+        class="sr-only"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="guest-history-series-status"
+      >
+        {seriesAnnouncement()}
+      </p>
       <Show when={gapMessage()}>
         {(message) => (
-          <p id={`${inspectionId}-gaps`} class="mt-2 text-xs text-muted" data-history-gaps>
-            {message()}
+          <p
+            id={`${inspectionId}-gaps`}
+            class="mt-1 truncate text-[10px] leading-tight text-muted"
+            title={message()}
+            data-history-gaps
+          >
+            <span>Missing observations: {gapLabels().join(', ')}.</span>
+            <span class="sr-only"> Lines break where a reading is missing.</span>
           </p>
         )}
       </Show>
+      <For each={allMetrics()}>
+        {(metric) => {
+          const item = () => displaySeriesByMetric().get(metric)!;
+          return (
+            <Show when={item().deferred}>
+              {(deferred) => {
+                const fullText = () => `${item().label} reading: ${deferred().message}`;
+                return (
+                  <p
+                    id={item().descriptionId}
+                    class={
+                      item().visible
+                        ? 'mt-1 truncate text-[10px] leading-tight text-muted'
+                        : 'sr-only'
+                    }
+                    title={fullText()}
+                    data-history-deferred={metric}
+                  >
+                    {fullText()}
+                  </p>
+                );
+              }}
+            </Show>
+          );
+        }}
+      </For>
       <Show when={!props.loading && singleObservation()}>
         {(observation) => (
           <p class="mt-2 text-[10px] text-muted">
@@ -1410,7 +1743,9 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           />
           <p id={`${inspectionId}-help`} class="sr-only">
             Use arrow keys, Home or End to inspect{' '}
-            {props.source === 'native' || props.source === 'mixed' || props.source === 'memory'
+            {effectiveSource() === 'native' ||
+            effectiveSource() === 'mixed' ||
+            effectiveSource() === 'memory'
               ? 'readings'
               : 'stored observations'}
             .
@@ -1456,7 +1791,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
   } | null>(null);
   const [windowDraftError, setWindowDraftError] = createSignal<string | null>(null);
   const gridId = `history-groups-${createUniqueId()}`;
-  const windowEditorId = `history-window-editor-${createUniqueId()}`;
+  const fallbackWindowEditorId = `history-window-editor-${createUniqueId()}`;
+  const windowEditorId = () => props.windowControl?.editorId ?? fallbackWindowEditorId;
   const windowStartInputId = `history-window-start-${createUniqueId()}`;
   const windowEndInputId = `history-window-end-${createUniqueId()}`;
   const historySource = createGuestDrawerHistorySource(
@@ -1532,18 +1868,6 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
 
   const metrics = createMemo(() => historyQuery.value().metrics ?? {});
   const groups = createMemo(() => props.groups ?? GUEST_DRAWER_HISTORY_GROUPS);
-  const sourceForGroup = (
-    group: GuestDrawerHistoryGroupConfig,
-  ): HistoryReadoutSource | undefined => {
-    const { source, metricSources } = historyQuery.value();
-    if (!metricSources) return source;
-    const origins = new Set(
-      group.series.map(({ metric }) => metricSources[metric]).filter(Boolean),
-    );
-    // The time readout belongs to the whole chart, including all of its
-    // directions. Don't call it stored if the plotted series disagree.
-    return origins.size === 1 ? origins.values().next().value : 'mixed';
-  };
   const sourceNotice = () => {
     const { source, metricSources } = historyQuery.value();
     if (!metricSources) return getHistorySourceNotice(source)?.detail;
@@ -1557,6 +1881,15 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
     }
     return hasMemory ? 'This view includes readings from memory.' : undefined;
   };
+  const targetKey = () => `${props.target?.resourceType ?? ''}:${props.target?.resourceId ?? ''}`;
+  const [hiddenMetricsByGroup, setHiddenMetricsByGroup] = createSignal<
+    Record<string, ReadonlySet<string>>
+  >({});
+  createEffect(
+    on(targetKey, () => {
+      setHiddenMetricsByGroup({});
+    }),
+  );
   const sourceKey = () => {
     const zoom = zoomWindow();
     return zoom
@@ -1637,13 +1970,21 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
 
   const openWindowEditor = () => {
     const activeBounds = zoomWindow() ?? replyWindow() ?? timeBounds();
-    const startMs = activeBounds ? activeBounds.startTime : Date.now() - 3_600_000;
-    const endMs = activeBounds ? activeBounds.endTime : Date.now();
+    const serverNow = getServerNow();
+    const startMs = activeBounds ? activeBounds.startTime : serverNow - 3_600_000;
+    const endMs = activeBounds ? activeBounds.endTime : serverNow;
     const startText = toDatetimeLocalInputValue(startMs);
     const endText = toDatetimeLocalInputValue(endMs);
     const startOffset = formatUtcOffsetLabel(startMs);
     const endOffset = formatUtcOffsetLabel(endMs);
-    setWindowInitialBounds({ startMs, endMs, startText, endText, startOffset, endOffset });
+    setWindowInitialBounds({
+      startMs,
+      endMs,
+      startText,
+      endText,
+      startOffset,
+      endOffset,
+    });
     setWindowDraftStart(startText);
     setWindowDraftEnd(endText);
     setWindowStartOffset(startOffset);
@@ -1688,7 +2029,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
       setWindowDraftError('Window cannot exceed 365 days.');
       return;
     }
-    if (endMs > Date.now()) {
+    if (endMs > getServerNow()) {
       setWindowDraftError('End time cannot be in the future.');
       return;
     }
@@ -1696,10 +2037,11 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
     // Closing the form removes the focused Apply button. Move keyboard focus
     // onto Reset zoom (or back to Select time window) rather than document.body.
     queueMicrotask(() => {
+      const windowTrigger = props.windowControl?.triggerRef ?? selectWindowRef;
       if (resetZoomRef?.isConnected) {
         resetZoomRef.focus();
-      } else if (selectWindowRef?.isConnected) {
-        selectWindowRef.focus();
+      } else if (windowTrigger?.isConnected) {
+        windowTrigger.focus();
       } else {
         regionRef?.focus();
       }
@@ -1787,11 +2129,41 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
   const canSelectWindow = createMemo(
     () => Boolean(props.target) && !getAPIReadAccessErrorMessage(historyQuery.error()),
   );
+  const focusWindowTrigger = () => {
+    const trigger = props.windowControl?.triggerRef ?? selectWindowRef;
+    trigger?.focus();
+  };
+  createEffect(() => {
+    props.windowControl?.setEditorOpen(windowEditorOpen());
+  });
+  createEffect(() => {
+    props.windowControl?.setCanSelect(canSelectWindow());
+  });
+  createEffect(
+    on(
+      () => props.windowControl?.toggleCount(),
+      () => {
+        if (!props.windowControl) return;
+        if (windowEditorOpen()) {
+          setWindowEditorOpen(false);
+          setWindowDraftError(null);
+        } else if (canSelectWindow()) {
+          openWindowEditor();
+        }
+      },
+      { defer: true },
+    ),
+  );
   const isInitialLoading = createMemo(() => historyQuery.loading() && !historyQuery.resolvedOnce());
   const isEnabled = createMemo(() => props.enabled !== false);
   const isZoomed = createMemo(() => zoomWindow() !== null);
   const showToolbar = () =>
-    Boolean(props.onRangeChange || historyQuery.error() || isZoomed() || canSelectWindow());
+    Boolean(
+      props.onRangeChange ||
+      historyQuery.error() ||
+      isZoomed() ||
+      (!props.windowControl && canSelectWindow()),
+    );
 
   return (
     <Show
@@ -1867,14 +2239,14 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               );
             }}
           </Show>
-          <Show when={canSelectWindow()}>
+          <Show when={!props.windowControl && canSelectWindow()}>
             <Button
               ref={selectWindowRef}
               size="sm"
               variant="ghost"
               class="min-h-11 shrink-0 text-[11px] text-muted hover:text-base-content sm:min-h-7 sm:py-0"
               aria-expanded={windowEditorOpen()}
-              aria-controls={windowEditorId}
+              aria-controls={windowEditorId()}
               data-testid="guest-history-select-window"
               onClick={() => {
                 if (windowEditorOpen()) {
@@ -1924,8 +2296,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
         </div>
         <Show when={windowEditorOpen()}>
           <form
-            id={windowEditorId}
-            class="mb-3 rounded-xs border border-border bg-surface p-2.5"
+            id={windowEditorId()}
+            class="mb-2.5 rounded-xs border border-border bg-surface p-2.5"
             data-testid="guest-history-window-editor"
             onSubmit={applyWindowEditor}
             onKeyDown={(event) => {
@@ -1934,7 +2306,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                 event.stopPropagation();
                 setWindowEditorOpen(false);
                 setWindowDraftError(null);
-                selectWindowRef?.focus();
+                focusWindowTrigger();
               }
             }}
           >
@@ -2046,7 +2418,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                   onClick={() => {
                     setWindowEditorOpen(false);
                     setWindowDraftError(null);
-                    selectWindowRef?.focus();
+                    focusWindowTrigger();
                   }}
                 >
                   Cancel
@@ -2057,7 +2429,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               {(message) => (
                 <p
                   role="alert"
-                  class="mt-2 text-xs text-red-600 dark:text-red-400"
+                  class="mt-2 text-xs text-red-700 dark:text-red-300"
                   data-testid="guest-history-window-error"
                 >
                   {message()}
@@ -2066,18 +2438,19 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
             </Show>
           </form>
         </Show>
-        <div class="space-y-3">
+        <div class="space-y-2">
           <Show when={!historyQuery.error() || hasHistoryPoints()} fallback={liveReadings()}>
-            <Show when={hasHistoryPoints() && sourceNotice()}>
-              {(notice) => (
-                <p class="text-xs text-muted" data-testid="history-source-notice">
-                  {notice()}
-                </p>
-              )}
-            </Show>
             <div
               id={gridId}
-              class={`grid gap-3 md:grid-cols-2 ${groups().length > 3 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}
+              class={`grid gap-3 ${
+                groups().length === 1
+                  ? 'grid-cols-1 max-w-3xl'
+                  : groups().length === 2
+                    ? 'md:grid-cols-2'
+                    : groups().length > 3
+                      ? 'md:grid-cols-2 xl:grid-cols-4'
+                      : 'md:grid-cols-2 xl:grid-cols-3'
+              }`}
             >
               <For each={groups()}>
                 {(group) => (
@@ -2089,16 +2462,25 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                     hiddenOnPhone={!showAllOnPhone() && phoneCollapsedGroups().includes(group)}
                     isZoomed={isZoomed()}
                     group={group}
+                    hiddenMetrics={hiddenMetricsByGroup()[group.id] ?? EMPTY_HIDDEN_METRICS}
                     loading={isInitialLoading()}
                     metrics={metrics()}
+                    metricSources={historyQuery.value().metricSources}
                     onBrushPreviewChange={setBrushPreview}
                     onCommitZoom={commitZoom}
+                    onHiddenMetricsChange={(next) =>
+                      setHiddenMetricsByGroup((previous) => ({
+                        ...previous,
+                        [group.id]: next,
+                      }))
+                    }
                     onResetZoom={resetZoom}
                     currentMetrics={liveCurrentMetrics()}
                     deferredMetrics={props.deferredMetrics}
                     range={props.range}
-                    source={sourceForGroup(group)}
+                    source={historyQuery.value().source}
                     sourceKey={sourceKey()}
+                    targetKey={targetKey()}
                     timeBounds={timeBounds()}
                     touchInspection={touchInspection()}
                   />
@@ -2113,6 +2495,13 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               onToggle={() => setShowAllOnPhone((open) => !open)}
               controls={gridId}
             />
+            <Show when={hasHistoryPoints() && sourceNotice()}>
+              {(notice) => (
+                <p class="text-[11px] text-muted" data-testid="history-source-notice">
+                  {notice()}
+                </p>
+              )}
+            </Show>
           </Show>
         </div>
       </div>

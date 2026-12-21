@@ -2,19 +2,19 @@ import type { Resource } from '@/types/resource';
 import type { KubernetesMetricCapabilities, PlatformData } from './resourceDetailMappers';
 import { buildServiceDetailLinks, type ServiceDetailLink } from './serviceDetailLinks';
 
-export type ResourceDetailDrawerOperationalBadge = {
+type ResourceDetailDrawerOperationalBadge = {
   label: string;
   classes: string;
   title: string;
 };
 
-export type ResourceDetailDrawerSummary = {
+type ResourceDetailDrawerSummary = {
   label: string;
   className: string;
   title: string;
 };
 
-export type ResourceDetailDrawerOperationalLink = ServiceDetailLink;
+type ResourceDetailDrawerOperationalLink = ServiceDetailLink;
 
 type SourceStatusMap = NonNullable<PlatformData['sourceStatus']>;
 
@@ -57,6 +57,10 @@ export const buildKubernetesCapabilityBadges = (
       }))
     : [];
 
+const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const WARNING_SOURCE_STATUSES = new Set(['degraded', 'warning', 'stale']);
+const QUIET_SOURCE_STATUSES = new Set(['pending', 'unknown']);
+
 export const buildSourceHealthSummary = (
   sourceStatus: SourceStatusMap,
 ): ResourceDetailDrawerSummary | null => {
@@ -66,8 +70,18 @@ export const buildSourceHealthSummary = (
   let unhealthy = 0;
   const parts = entries.map(([source, status]) => {
     const normalized = (status?.status || '').trim().toLowerCase();
-    if (/^(degraded|warning|stale)$/.test(normalized)) warning += 1;
-    else if (!/^(online|running|healthy|connected|ok)$/.test(normalized)) unhealthy += 1;
+    const hasError = Boolean(status?.error?.trim());
+    if (WARNING_SOURCE_STATUSES.has(normalized)) {
+      warning += 1;
+    } else if (hasError) {
+      unhealthy += 1;
+    } else if (
+      normalized &&
+      !CONNECTED_SOURCE_STATUSES.has(normalized) &&
+      !QUIET_SOURCE_STATUSES.has(normalized)
+    ) {
+      unhealthy += 1;
+    }
     return `${source}:${normalized || 'unknown'}`;
   });
   if (unhealthy > 0) {

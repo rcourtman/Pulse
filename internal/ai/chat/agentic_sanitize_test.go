@@ -6,6 +6,7 @@ import (
 )
 
 func TestCleanToolCallArtifacts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -133,6 +134,7 @@ func TestCleanToolCallArtifacts(t *testing.T) {
 }
 
 func TestCleanToolCallArtifactsCleansDecorativeOperationalSymbols(t *testing.T) {
+	t.Parallel()
 	input := "### 🔴 Critical Alerts\n###⚠️Warnings\n- ⚠️ Active AI Patrol Finding\n- 🤖 AI Patrol Finding\n3.✅ Backup is healthy\nCheck ⚠️ the alert, then ✅ the backup.\nNext Steps:✅Would you like me to investigate?\nTemperature is 58°C.\n\n```text\n⚠️ literal status stays inside code\n```\n"
 	expected := "### Critical Alerts\n### Warnings\n- Active AI Patrol Finding\n- AI Patrol Finding\n3. Backup is healthy\nCheck the alert, then the backup.\nNext Steps: Would you like me to investigate?\nTemperature is 58°C.\n\n```text\n⚠️ literal status stays inside code\n```\n"
 
@@ -143,6 +145,7 @@ func TestCleanToolCallArtifactsCleansDecorativeOperationalSymbols(t *testing.T) 
 }
 
 func TestContainsToolCallMarker(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -191,6 +194,7 @@ func TestContainsToolCallMarker(t *testing.T) {
 }
 
 func TestAppendVisibleContentBeforeToolLeak(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	var pending string
 	delta, leakFound := appendVisibleContentBeforeToolLeak(&builder, &pending, "Let me check. pu")
@@ -218,6 +222,7 @@ func TestAppendVisibleContentBeforeToolLeak(t *testing.T) {
 }
 
 func TestSplitTrailingPotentialToolNamePrefixUsesAssistantProviderCatalog(t *testing.T) {
+	t.Parallel()
 	visible, held := splitTrailingPotentialToolNamePrefix("I need to clarify. pulse_quest")
 	if visible != "I need to clarify. " || held != "pulse_quest" {
 		t.Fatalf("splitTrailingPotentialToolNamePrefix() = (%q, %q), want Assistant-native pulse_question prefix held", visible, held)
@@ -225,6 +230,7 @@ func TestSplitTrailingPotentialToolNamePrefixUsesAssistantProviderCatalog(t *tes
 }
 
 func TestAppendVisibleContentBeforeToolLeak_DropsCompactedPrelude(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	var pending string
 
@@ -242,6 +248,7 @@ func TestAppendVisibleContentBeforeToolLeak_DropsCompactedPrelude(t *testing.T) 
 }
 
 func TestAppendVisibleContentBeforeToolLeak_ClearsCompactedPreludeWhenSplit(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	var pending string
 
@@ -268,6 +275,7 @@ func TestAppendVisibleContentBeforeToolLeak_ClearsCompactedPreludeWhenSplit(t *t
 }
 
 func TestFlushPendingVisibleContent_DropsCompactedPrelude(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	pending := "Thisisbadmodelspacingbutitistheactualanswerbecauseitneverturnsintoatoolcall."
 
@@ -280,6 +288,7 @@ func TestFlushPendingVisibleContent_DropsCompactedPrelude(t *testing.T) {
 }
 
 func TestAppendVisibleContentBeforeToolLeak_CleansDecorativeSymbolsAcrossChunks(t *testing.T) {
+	t.Parallel()
 	var builder strings.Builder
 	var pending string
 

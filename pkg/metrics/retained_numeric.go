@@ -44,3 +44,40 @@ func (n *retainedFloat64) Scan(src any) error {
 	*n = retainedFloat64(compatible.Float64)
 	return nil
 }
+
+type retainedPackedSample struct {
+	packed   int64
+	custom   string
+	isCustom bool
+}
+
+func (s *retainedPackedSample) Scan(src any) error {
+	switch value := src.(type) {
+	case int64:
+		s.packed = value
+		s.custom = ""
+		s.isCustom = false
+		return nil
+	case string:
+		s.packed = 0
+		s.custom = value
+		s.isCustom = true
+		return nil
+	case []byte:
+		s.packed = 0
+		s.custom = string(value)
+		s.isCustom = true
+		return nil
+	}
+	var compatible sql.NullString
+	if err := compatible.Scan(src); err != nil {
+		return err
+	}
+	if !compatible.Valid {
+		return fmt.Errorf("converting NULL to packed sample is unsupported")
+	}
+	s.packed = 0
+	s.custom = compatible.String
+	s.isCustom = true
+	return nil
+}

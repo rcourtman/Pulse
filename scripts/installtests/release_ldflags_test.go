@@ -14,6 +14,7 @@ import (
 )
 
 func TestReleaseLdflagsServerIncludesCanonicalBuildMetadata(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(repoFile("scripts", "release_ldflags.sh"),
 		"server",
 		"--version", "6.0.0-rc.1",
@@ -34,6 +35,7 @@ func TestReleaseLdflagsServerIncludesCanonicalBuildMetadata(t *testing.T) {
 		"-X main.BuildTime=2026-03-15T20:00:00Z",
 		"-X main.GitCommit=abcdef1",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/updates.BuildVersion=v6.0.0-rc.1",
+		"-X github.com/rcourtman/pulse-go-rewrite/internal/featurerelease.serverVersion=v6.0.0-rc.1",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/dockeragent.Version=v6.0.0-rc.1",
 		"-X github.com/rcourtman/pulse-go-rewrite/pkg/licensing.EmbeddedPublicKey=ZmFrZS1saWNlbnNlLWtleQ==",
 		"-X github.com/rcourtman/pulse-go-rewrite/internal/license.EmbeddedPublicKey=ZmFrZS1saWNlbnNlLWtleQ==",
@@ -47,6 +49,7 @@ func TestReleaseLdflagsServerIncludesCanonicalBuildMetadata(t *testing.T) {
 }
 
 func TestReleaseLdflagsAgentNormalizesVersionWithoutServerFields(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command(repoFile("scripts", "release_ldflags.sh"),
 		"agent",
 		"--version", "6.0.0",
@@ -82,6 +85,7 @@ func TestReleaseLdflagsAgentNormalizesVersionWithoutServerFields(t *testing.T) {
 }
 
 func TestReleaseLdflagsAgentVersionGrammar(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"6.2.1", "v6.2.1+git.123", "6.2.0-rc.8", "0.0.0-rootful.v1.gabcdef123456", "rootful-v1.abcdef123456", "6.2", "01.2.3", strings.Repeat("1", 128) + ".2.3"} {
 		_, runtimeErr := agentidentity.Version(version)
 		out, err := exec.Command(repoFile("scripts", "release_ldflags.sh"), "agent", "--version", version).CombinedOutput()
@@ -92,6 +96,7 @@ func TestReleaseLdflagsAgentVersionGrammar(t *testing.T) {
 }
 
 func TestReleaseLdflagsQualificationVersionsUseRuntimeGrammar(t *testing.T) {
+	t.Parallel()
 	pattern := regexp.MustCompile(`qualification_version="([^"]+)"`)
 	for _, profile := range []string{"rootful", "rootless"} {
 		source, err := os.ReadFile(repoFile("scripts", "run-secure-runtime-"+profile+"-qualification.sh"))
@@ -113,6 +118,7 @@ func TestReleaseLdflagsQualificationVersionsUseRuntimeGrammar(t *testing.T) {
 }
 
 func TestReleaseLdflagsVersionGrammarIsSealed(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"secure_runtime_source_manifest_v6.json", "secure_runtime_source_manifest_v7.json", "secure_runtime_rootful_source_manifest_v1.json", "secure_runtime_rootless_source_manifest_v1.json"} {
 		data, err := os.ReadFile(repoFile("scripts", "release_control", name))
 		if err != nil {
@@ -142,6 +148,7 @@ func TestReleaseLdflagsVersionGrammarIsSealed(t *testing.T) {
 }
 
 func TestReleaseLdflagsRequiresNonemptyGrammar(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	scripts := filepath.Join(root, "scripts")
 	grammarDir := filepath.Join(root, "internal", "agentidentity")

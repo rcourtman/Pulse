@@ -67,6 +67,7 @@ func (r *alertRunRig) sustainedScope() PatrolScope {
 // the rule that check is given, so Pulse opens the finding when the model
 // files none.
 func TestSustainedWarningOnAFailedContainerOpensTheFinding(t *testing.T) {
+	t.Parallel()
 	yes := true
 	for _, tc := range []struct {
 		name  string
@@ -117,6 +118,7 @@ func TestSustainedWarningOnAFailedContainerOpensTheFinding(t *testing.T) {
 // model's judgment. So does every mode that does not investigate, and a run
 // where the model filed its own finding.
 func TestSustainedWarningKeepsTheModelsJudgmentWherePulseSeesNoFault(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		exit int
@@ -174,6 +176,7 @@ func TestSustainedWarningKeepsTheModelsJudgmentWherePulseSeesNoFault(t *testing.
 // investigation reads what fills the disk. Where Pulse cannot read, the
 // finding would only repeat the alert, so the model keeps its judgment.
 func TestSustainedDiskWarningOpensTheFindingOnlyWherePulseCanRead(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		catalog func(hostID string) aicontracts.ActionCapabilityCatalog

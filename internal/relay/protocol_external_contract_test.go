@@ -34,6 +34,7 @@ type protocolField struct {
 }
 
 func TestProtocolPayloadSchemaMatchesRelayServer(t *testing.T) {
+	t.Parallel()
 	localPath, referencePath := protocolPathsForComparison(t)
 
 	localSchema := extractProtocolSchema(t, localPath)
@@ -260,6 +261,7 @@ var protocolContractConstants = []string{
 // If the files ever diverge in expression style (e.g. 64*1024 vs 65536),
 // this test intentionally fails to force manual review.
 func TestProtocolConstantsMatchRelayServer(t *testing.T) {
+	t.Parallel()
 	localPath, referencePath := protocolPathsForComparison(t)
 
 	localConsts := extractConstants(t, localPath)

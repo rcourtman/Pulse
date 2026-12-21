@@ -81,7 +81,7 @@ export const PlatformHostScopedTableTitle: Component<{
       ref={props.headingRef}
       id={props.headingId}
       tabIndex={-1}
-      class="inline-flex flex-wrap items-center gap-1.5 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40"
+      class="inline-flex flex-wrap items-center gap-1.5 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60"
     >
       {props.hostLabel ? `${props.noun} on ${props.hostLabel}` : props.noun}
       <Show when={typeof props.count === 'number'}>

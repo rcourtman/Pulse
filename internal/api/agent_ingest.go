@@ -40,6 +40,7 @@ var configSigningState struct {
 // UnifiedAgentHandlers manages ingest from the runtime-side Unified Agent module of pulse-agent.
 type UnifiedAgentHandlers struct {
 	baseAgentHandlers
+	rootConfig *config.Config
 
 	// serverVersion is echoed on report acknowledgements so agents can spot a
 	// server upgrade on their next report instead of their next hourly update
@@ -48,7 +49,8 @@ type UnifiedAgentHandlers struct {
 
 	// recordReportedIdentity records a report's server-resolved identity on
 	// its hostname-bound token. Nil (the default) records nothing.
-	recordReportedIdentity func(organizationID, tokenID, presentedID, hostID, hostname string)
+	recordReportedIdentity         func(organizationID, tokenID, presentedID, hostID, hostname string)
+	recordReportedIdentityForToken func(req *http.Request, monitor *monitoring.Monitor, organizationID string, admitted *config.APITokenRecord, presentedID, hostID, hostname string)
 
 	configFetchAudits *agentConfigFetchAuditTracker
 }
@@ -66,6 +68,10 @@ func (h *UnifiedAgentHandlers) SetReportedIdentityRecorder(record func(organizat
 	h.recordReportedIdentity = record
 }
 
+func (h *UnifiedAgentHandlers) SetReportedIdentityTokenRecorder(record func(req *http.Request, monitor *monitoring.Monitor, organizationID string, admitted *config.APITokenRecord, presentedID, hostID, hostname string)) {
+	h.recordReportedIdentityForToken = record
+}
+
 func trimUnifiedAgentRoutePath(path string) string {
 	for _, prefix := range []string{agentRoutePrefix, legacyHostRoutePrefix} {
 		if strings.HasPrefix(path, prefix) {
@@ -76,6 +82,13 @@ func trimUnifiedAgentRoutePath(path string) string {
 }
 
 // NewUnifiedAgentHandlers constructs a new handler set for Pulse Unified Agent ingest.
+func (h *UnifiedAgentHandlers) SetRootConfig(cfg *config.Config) {
+	if h == nil {
+		return
+	}
+	h.rootConfig = cfg
+}
+
 func NewUnifiedAgentHandlers(mtm *monitoring.MultiTenantMonitor, m *monitoring.Monitor, hub *websocket.Hub) *UnifiedAgentHandlers {
 	return &UnifiedAgentHandlers{
 		baseAgentHandlers: newBaseAgentHandlers(mtm, m, hub),
@@ -106,7 +119,7 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	tokenRecord := getAPITokenRecordFromRequest(r)
-	host, err := monitor.ApplyHostReport(report, tokenRecord)
+	host, reportAccepted, err := monitor.ApplyHostReportWithStatus(report, tokenRecord)
 	if err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_report", err.Error(), nil)
 		return
@@ -124,9 +137,13 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 	// qualify without taking the exclusive token lock on every report; the
 	// recorder decides again on the live record.
 	reportedHostname := strings.TrimSpace(report.Host.Hostname)
-	if h.recordReportedIdentity != nil && tokenRecord != nil && host.TokenID == tokenRecord.ID &&
+	if tokenRecord != nil && host.TokenID == tokenRecord.ID &&
 		agentbinding.EvaluateReportedIdentity(tokenRecord, report.Agent.ID, host.ID, reportedHostname) {
-		h.recordReportedIdentity(GetOrgID(r.Context()), tokenRecord.ID, report.Agent.ID, host.ID, reportedHostname)
+		if h.recordReportedIdentityForToken != nil {
+			h.recordReportedIdentityForToken(r, monitor, GetOrgID(r.Context()), tokenRecord, report.Agent.ID, host.ID, reportedHostname)
+		} else if h.recordReportedIdentity != nil {
+			h.recordReportedIdentity(GetOrgID(r.Context()), tokenRecord.ID, report.Agent.ID, host.ID, reportedHostname)
+		}
 	}
 
 	// A freshly generated install token is the server's durable record of the
@@ -134,12 +151,36 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 	// identity before returning remote config, otherwise an old false override
 	// survives remove/reinstall and immediately shuts down an agent launched
 	// with --enable-commands (#1728).
-	if err := reconcileInstallTokenCommandPolicy(monitor, tokenRecord, host); err != nil {
-		log.Error().Err(err).
-			Str("agent_id", host.ID).
-			Str("token_id", tokenID(tokenRecord)).
-			Msg("Failed to reconcile install-token command policy")
+	orgID := GetOrgID(r.Context())
+	var (
+		liveToken    *config.APITokenRecord
+		withdrawn    bool
+		reconcileErr error
+	)
+	// Medium #2 + R30 Medium #5: Only reconcile install-token command policy
+	// for an accepted, token-owned live host report (never for mock-mode
+	// discards or stale/duplicate rejected reports).
+	if reportAccepted && tokenRecord != nil && host.TokenID == tokenRecord.ID {
+		liveToken, withdrawn, reconcileErr = reconcileInstallTokenCommandPolicyForRequest(r, monitor, tokenRecord, host)
+		if reconcileErr != nil {
+			log.Error().Err(reconcileErr).
+				Str("agent_id", host.ID).
+				Str("token_id", tokenID(tokenRecord)).
+				Msg("Failed to reconcile install-token command policy")
+		}
+	} else if tokenRecord != nil {
+		liveToken, withdrawn = lookupLiveInstallTokenReadOnly(r, monitor, tokenRecord, orgID)
 	}
+	// High #3: Decide response command eligibility from the live token record
+	// (when token-authenticated) on every exit, never stale admission state.
+	effectiveToken := tokenRecord
+	if tokenRecord != nil {
+		effectiveToken = liveToken
+	}
+	withholdCommands := withdrawn || reconcileErr != nil ||
+		hasPendingCommandPolicyRevert(orgID, host.ID) ||
+		monitor.IsHostCommandsEnablePendingAuth(host.ID) ||
+		(tokenRecord != nil && liveToken == nil)
 
 	log.Debug().
 		Str("agentId", host.ID).
@@ -151,7 +192,11 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 
 	// Include any server-side config overrides in the response
 	serverConfig := monitor.GetHostAgentConfig(host.ID)
-	serverConfig = sanitizeHostAgentConfigForToken(serverConfig, tokenRecord, host)
+	serverConfig = sanitizeHostAgentConfigForToken(serverConfig, effectiveToken, host)
+	if withholdCommands {
+		disabled := false
+		serverConfig.CommandsEnabled = &disabled
+	}
 
 	resp := map[string]any{
 		"success":   true,
@@ -168,10 +213,10 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 	// a host the monitor resolved and holds under this token, judged for the
 	// hostname this report presents, as its registration will. Mock mode's
 	// discard acknowledgement carries no token ID, so it names nothing.
-	if tokenRecord != nil && host.TokenID == tokenRecord.ID {
+	if !withholdCommands && effectiveToken != nil && host.TokenID == effectiveToken.ID {
 		commandHost := host
 		commandHost.Hostname = reportedHostname
-		if commandAgentID := commandIdentityForToken(tokenRecord, commandHost); commandAgentID != "" {
+		if commandAgentID := commandIdentityForToken(effectiveToken, commandHost); commandAgentID != "" {
 			resp["commandAgentId"] = commandAgentID
 		}
 	}
@@ -188,73 +233,663 @@ func (h *UnifiedAgentHandlers) HandleReport(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+type pendingCommandPolicyRevert struct {
+	tokenID   string
+	tokenHash string
+}
+
+type refCountedCommandPolicyMutex struct {
+	mu   sync.Mutex
+	refs int
+}
+
+var (
+	pendingCommandPolicyRevertsMu sync.Mutex
+	pendingCommandPolicyReverts   = make(map[string]pendingCommandPolicyRevert)
+
+	hostCommandPolicyLocksMu sync.Mutex
+	hostCommandPolicyLocks   = make(map[string]*refCountedCommandPolicyMutex)
+)
+
+func commandPolicyRevertKey(orgID, hostID string) string {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		orgID = "default"
+	}
+	return orgID + "\x00" + strings.TrimSpace(hostID)
+}
+
+// lockHostCommandPolicy acquires a per-(orgID, hostID) reconciliation lock
+// using a reference-counted map entry so completed/removed hosts never leak
+// mutexes for the lifetime of the process (Low #2).
+func lockHostCommandPolicy(orgID, hostID string) func() {
+	key := commandPolicyRevertKey(orgID, hostID)
+	hostCommandPolicyLocksMu.Lock()
+	entry := hostCommandPolicyLocks[key]
+	if entry == nil {
+		entry = &refCountedCommandPolicyMutex{}
+		hostCommandPolicyLocks[key] = entry
+	}
+	entry.refs++
+	hostCommandPolicyLocksMu.Unlock()
+
+	entry.mu.Lock()
+	return func() {
+		entry.mu.Unlock()
+		hostCommandPolicyLocksMu.Lock()
+		entry.refs--
+		if entry.refs == 0 && hostCommandPolicyLocks[key] == entry {
+			delete(hostCommandPolicyLocks, key)
+		}
+		hostCommandPolicyLocksMu.Unlock()
+	}
+}
+
+func getPendingCommandPolicyRevert(orgID, hostID string) (pendingCommandPolicyRevert, bool) {
+	pendingCommandPolicyRevertsMu.Lock()
+	rev, ok := pendingCommandPolicyReverts[commandPolicyRevertKey(orgID, hostID)]
+	pendingCommandPolicyRevertsMu.Unlock()
+	return rev, ok
+}
+
+func setPendingCommandPolicyRevert(orgID, hostID, tokenID, tokenHash string) {
+	pendingCommandPolicyRevertsMu.Lock()
+	pendingCommandPolicyReverts[commandPolicyRevertKey(orgID, hostID)] = pendingCommandPolicyRevert{
+		tokenID:   strings.TrimSpace(tokenID),
+		tokenHash: strings.TrimSpace(tokenHash),
+	}
+	pendingCommandPolicyRevertsMu.Unlock()
+}
+
+func clearPendingCommandPolicyRevert(orgID, hostID string, expected pendingCommandPolicyRevert) {
+	key := commandPolicyRevertKey(orgID, hostID)
+	pendingCommandPolicyRevertsMu.Lock()
+	if cur, ok := pendingCommandPolicyReverts[key]; ok &&
+		cur.tokenID == expected.tokenID &&
+		constantTimeStringEqual(cur.tokenHash, expected.tokenHash) {
+		delete(pendingCommandPolicyReverts, key)
+	}
+	pendingCommandPolicyRevertsMu.Unlock()
+}
+
+func hasPendingCommandPolicyRevert(orgID, hostID string) bool {
+	_, ok := getPendingCommandPolicyRevert(orgID, hostID)
+	return ok
+}
+
+func matchesAdmittedInstallToken(live, admitted *config.APITokenRecord) bool {
+	if live == nil || admitted == nil || live.ID != admitted.ID {
+		return false
+	}
+	if admitted.Hash != "" && !constantTimeStringEqual(live.Hash, admitted.Hash) {
+		return false
+	}
+	if apiTokenAuthenticatedUser(live) != apiTokenAuthenticatedUser(admitted) {
+		return false
+	}
+	return true
+}
+
 func reconcileInstallTokenCommandPolicy(monitor *monitoring.Monitor, requestRecord *config.APITokenRecord, host models.Host) error {
-	if monitor == nil || requestRecord == nil || strings.TrimSpace(requestRecord.ID) == "" || strings.TrimSpace(host.ID) == "" {
-		return nil
-	}
+	_, _, err := reconcileInstallTokenCommandPolicyForRequest(nil, monitor, requestRecord, host)
+	return err
+}
 
-	// Authentication stores a clone in the request context. Re-read the live
-	// record so concurrent scope changes and an already-consumed intent marker
-	// are authoritative. A tenant org's install tokens live in the instance
-	// inventory, so search every inventory the monitor's agents use.
+func resolveAuthenticatingInventories(req *http.Request, monitor *monitoring.Monitor) []monitoring.APITokenInventory {
 	inventories := monitor.APITokenInventories()
-	var record *config.APITokenRecord
-	config.Mu.RLock()
-	if live, _, found := monitoring.FindAPITokenLocked(inventories, requestRecord.ID); found {
-		clone := live.Clone()
-		record = &clone
+	if req == nil {
+		return inventories
 	}
-	config.Mu.RUnlock()
-	if record == nil {
-		return nil
-	}
-
-	requestedEnabled, hasIntent := agenttokens.ParseCommandPolicyIntent(record)
-	if !hasIntent || strings.TrimSpace(record.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey]) != "" {
-		return nil
-	}
-	if !evaluateAgentExecBinding(record, host.ID, host.Hostname).admit {
-		// Intent metadata is useful only on a Pulse-minted install token whose
-		// binding policy admits this identity. Hand-created API tokens remain
-		// unable to turn themselves into command credentials.
-		return nil
-	}
-
-	// Scope removal always wins over the original enabled intent. Conversely,
-	// adding agent:exec later does not rewrite a deliberately disabled install
-	// intent; the explicit token-scope editor and desired policy remain separate
-	// controls.
-	effectiveEnabled := requestedEnabled && record.HasScope(config.ScopeAgentExec)
-	if err := monitor.UpdateHostAgentConfig(host.ID, &effectiveEnabled); err != nil {
-		return fmt.Errorf("persist desired command policy: %w", err)
-	}
-
-	config.Mu.Lock()
-	defer config.Mu.Unlock()
-	if live, inventory, found := monitoring.FindAPITokenLocked(inventories, requestRecord.ID); found {
-		if strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey]) != "" {
-			return nil
-		}
-		if live.Metadata == nil {
-			live.Metadata = make(map[string]string)
-		}
-		live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey] = host.ID
-		if inventory.Persistence != nil {
-			if err := inventory.Persistence.SaveAPITokens(inventory.Config.APITokens); err != nil {
-				delete(live.Metadata, agenttokens.CommandPolicyAppliedAgentIDMetadataKey)
-				return fmt.Errorf("persist install-token command-policy marker: %w", err)
+	if source, ok := req.Context().Value(tenantTokenSourceContextKey).(tenantTokenSource); ok && source.orgID != "" && source.orgID != "default" {
+		config.Mu.RLock()
+		requiredTenantCfg := tenantTokenConfigForRequest(req)
+		config.Mu.RUnlock()
+		filtered := make([]monitoring.APITokenInventory, 0, 1)
+		for _, inv := range inventories {
+			if inv.Config != nil && inv.Config == requiredTenantCfg {
+				filtered = append(filtered, inv)
 			}
 		}
+		return filtered
+	}
+	if len(inventories) > 1 {
+		// Root-authenticated request serving a tenant org: pin strictly to instance inventory.
+		return inventories[len(inventories)-1:]
+	}
+	return inventories
+}
+
+func lookupLiveInstallTokenReadOnly(req *http.Request, monitor *monitoring.Monitor, requestRecord *config.APITokenRecord, orgID string) (*config.APITokenRecord, bool) {
+	if monitor == nil || requestRecord == nil || strings.TrimSpace(requestRecord.ID) == "" {
+		return requestRecord, false
+	}
+	inventories := resolveAuthenticatingInventories(req, monitor)
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	for _, inventory := range inventories {
+		if inventory.Config == nil {
+			continue
+		}
+		if config.HasPendingRootTokensImportForConfig(inventory.Config) {
+			return nil, true
+		}
+		live := findAuthoritativeInstallTokenReadOnly(inventory.Config.APITokens, inventory, requestRecord)
+		if live == nil {
+			continue
+		}
+		// High #5: Enforce the same live ScopeAgentReport and org authorization
+		// check on rejected/mock reports before granting command eligibility.
+		if !liveInstallTokenAuthorizedForOrgReport(live, requestRecord, orgID) {
+			return nil, true
+		}
+		clone := live.Clone()
+		return &clone, false
+	}
+	return nil, true
+}
+
+// findAuthoritativeInstallTokenInSlice mirrors authentication's first-matching-hash
+// rule: stop at the first record whose hash matches admitted, and accept it only
+// if its ID, inventory ownership, and admitted identity match.
+// findAuthoritativeInstallTokenReadOnly evaluates first-matching-hash
+// semantics against a sorted copy so RLock callers never mutate APITokens and
+// never accept a shadowed record even if APITokens was mutated out of order.
+func findAuthoritativeInstallTokenReadOnly(tokens []config.APITokenRecord, inventory monitoring.APITokenInventory, admitted *config.APITokenRecord) *config.APITokenRecord {
+	if admitted == nil || len(tokens) == 0 {
+		return nil
+	}
+	copied := make([]config.APITokenRecord, len(tokens))
+	copy(copied, tokens)
+	config.SortAPITokens(copied)
+	return findAuthoritativeInstallTokenInSlice(copied, inventory, admitted)
+}
+
+func findAuthoritativeInstallTokenInSlice(tokens []config.APITokenRecord, inventory monitoring.APITokenInventory, admitted *config.APITokenRecord) *config.APITokenRecord {
+	if admitted == nil {
+		return nil
+	}
+	for i := range tokens {
+		candidate := &tokens[i]
+		if !constantTimeStringEqual(candidate.Hash, admitted.Hash) {
+			continue
+		}
+		if candidate.ID != admitted.ID || !inventory.Owns(candidate) || !matchesAdmittedInstallToken(candidate, admitted) {
+			return nil
+		}
+		return candidate
+	}
+	return nil
+}
+
+func isInstallTokenAuthorizedForPendingPromotion(live, admitted *config.APITokenRecord, orgID string, host models.Host) bool {
+	if live == nil || !liveInstallTokenAuthorizedForOrgReport(live, admitted, orgID) ||
+		!evaluateAgentExecBinding(live, host.ID, host.Hostname).admit {
+		return false
+	}
+	curIntent, curHasIntent := agenttokens.ParseCommandPolicyIntent(live)
+	if !curHasIntent || !curIntent || !live.HasScope(config.ScopeAgentExec) {
+		return false
+	}
+	return strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey]) == host.ID
+}
+
+func liveInstallTokenAuthorizedForOrgReport(live, admitted *config.APITokenRecord, orgID string) bool {
+	if live == nil || live.IsExpired() {
+		return false
+	}
+	if !live.HasScope(config.ScopeAgentReport) {
+		return false
+	}
+	normOrg := strings.TrimSpace(orgID)
+	if normOrg == "" {
+		normOrg = "default"
+	}
+	if len(live.GetBoundOrgs()) > 0 {
+		return live.CanAccessOrg(normOrg)
+	}
+	// Unbound single-tenant default-org install tokens are valid ONLY for the
+	// default organization and ONLY if the admitted credential was also unbound
+	// (so an import stripping an org-bound credential never preserves access).
+	return normOrg == "default" && (admitted == nil || len(admitted.GetBoundOrgs()) == 0)
+}
+
+func reconcileInstallTokenCommandPolicyForRequest(req *http.Request, monitor *monitoring.Monitor, requestRecord *config.APITokenRecord, host models.Host) (*config.APITokenRecord, bool, error) {
+	if monitor == nil || requestRecord == nil || strings.TrimSpace(requestRecord.ID) == "" || strings.TrimSpace(host.ID) == "" {
+		return requestRecord, false, nil
+	}
+
+	orgID := "default"
+	if req != nil {
+		orgID = GetOrgID(req.Context())
+	}
+	// Medium #1 + Medium #4: Fast read-only authority check under config.Mu.RLock()
+	// and short map lock ONLY so ordinary reports never acquire config.Mu.Lock(),
+	// persistence c.mu, or any cross-host lock.
+	if !hasPendingCommandPolicyRevert(orgID, host.ID) && !monitor.IsHostCommandsEnablePendingAuth(host.ID) {
+		inventories := resolveAuthenticatingInventories(req, monitor)
+		config.Mu.RLock()
+		needsWritePath := false
+		needsSupersededCheck := false
+		var fastLive *config.APITokenRecord
+		fastFound := false
+		fastWithdrawn := false
+		for _, inventory := range inventories {
+			if inventory.Config == nil {
+				continue
+			}
+			if config.HasPendingRootTokensImportForConfig(inventory.Config) {
+				needsWritePath = true
+				break
+			}
+			live := findAuthoritativeInstallTokenInSlice(inventory.Config.APITokens, inventory, requestRecord)
+			if live == nil {
+				continue
+			}
+			fastFound = true
+			if !liveInstallTokenAuthorizedForOrgReport(live, requestRecord, orgID) {
+				fastWithdrawn = true
+				break
+			}
+			clone := live.Clone()
+			fastLive = &clone
+			_, hasIntent := agenttokens.ParseCommandPolicyIntent(live)
+			appliedAgent := strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey])
+			if appliedAgent == "" && hasIntent && evaluateAgentExecBinding(live, host.ID, host.Hostname).admit {
+				needsSupersededCheck = true
+			}
+			break
+		}
+		config.Mu.RUnlock()
+		// Medium #6: Never access host_metadata.json while holding global config.Mu.RLock.
+		if !needsWritePath && needsSupersededCheck && fastLive != nil &&
+			!monitor.IsInstallTokenSupersededForHost(host.ID, fastLive.ID, fastLive.Hash) {
+			needsWritePath = true
+		}
+		if !needsWritePath {
+			if !fastFound || fastWithdrawn {
+				return nil, true, nil
+			}
+			return fastLive, false, nil
+		}
+	}
+
+	// Medium #4 + Low #2: Serialize per (orgID, hostID) with ref-counted lock cleanup.
+	unlockHost := lockHostCommandPolicy(orgID, host.ID)
+	defer unlockHost()
+
+	if pendingRev, ok := getPendingCommandPolicyRevert(orgID, host.ID); ok {
+		// Medium #1: Retry revert using the INITIATING credential stored with
+		// the retry entry via conditional FinalizeHostCommandsEnablePendingAuth
+		// so an intervening operator enable is never overwritten.
+		if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, pendingRev.tokenID, pendingRev.tokenHash, false); err != nil {
+			return nil, true, fmt.Errorf("retry pending host command-policy revert: %w", err)
+		}
+		clearPendingCommandPolicyRevert(orgID, host.ID, pendingRev)
+	}
+
+	inventories := resolveAuthenticatingInventories(req, monitor)
+
+	// Phase 1: Inspect live token under authoritative write lock and capture
+	// live snapshot for response eligibility on EVERY exit.
+	var (
+		matchedInventory monitoring.APITokenInventory
+		liveSnapshot     *config.APITokenRecord
+		foundLive        bool
+		withdrawn        bool
+		shouldApply      bool
+		effectiveEnabled bool
+		finishPendingOn  bool
+		finishPendingOff bool
+	)
+	pendingHostAuth, pendingTokID, pendingTokHash := monitor.GetHostCommandsEnablePendingAuth(host.ID)
+	pendingUnboundLegacy := pendingHostAuth && (strings.TrimSpace(pendingTokID) == "" || strings.TrimSpace(pendingTokHash) == "")
+	// Medium #2: Positive non-empty match required on BOTH ID and Hash for promotion.
+	pendingMatchesReq := pendingHostAuth && !pendingUnboundLegacy &&
+		strings.TrimSpace(pendingTokID) == strings.TrimSpace(requestRecord.ID) &&
+		constantTimeStringEqual(strings.TrimSpace(pendingTokHash), strings.TrimSpace(requestRecord.Hash))
+
+	evaluatePhase1Live := func(inventory monitoring.APITokenInventory, live *config.APITokenRecord) {
+		foundLive = true
+		matchedInventory = inventory
+		// Revalidate org membership AND ScopeAgentReport under lock.
+		if !liveInstallTokenAuthorizedForOrgReport(live, requestRecord, orgID) {
+			withdrawn = true
+			return
+		}
+		clone := live.Clone()
+		liveSnapshot = &clone
+		requestedEnabled, hasIntent := agenttokens.ParseCommandPolicyIntent(live)
+		appliedAgent := strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey])
+		if pendingUnboundLegacy {
+			// Legacy unbound pending record resolves fail-closed.
+			finishPendingOff = true
+			return
+		}
+		if appliedAgent != "" {
+			if pendingMatchesReq && appliedAgent == host.ID {
+				if hasIntent && requestedEnabled && live.HasScope(config.ScopeAgentExec) && evaluateAgentExecBinding(live, host.ID, host.Hostname).admit {
+					finishPendingOn = true
+				} else {
+					finishPendingOff = true
+				}
+			}
+			return
+		}
+		// If an operator explicitly superseded this token after a crash
+		// between Phase 2 and Phase 3, never re-apply its intent.
+		if monitor.IsInstallTokenSupersededForHost(host.ID, live.ID, live.Hash) {
+			return
+		}
+		if !hasIntent || !evaluateAgentExecBinding(live, host.ID, host.Hostname).admit {
+			if pendingMatchesReq {
+				finishPendingOff = true
+			}
+			return
+		}
+		shouldApply = true
+		effectiveEnabled = requestedEnabled && live.HasScope(config.ScopeAgentExec)
+	}
+
+	// Phase 1 (Medium #2): Read authoritative on-disk inventory under the
+	// per-directory token lock WITHOUT holding global config.Mu.Lock() across
+	// disk I/O so stalled storage on one tenant never blocks auth or topology
+	// reads on other tenants.
+	for _, inventory := range inventories {
+		if inventory.Config == nil {
+			continue
+		}
+		if inventory.Persistence != nil {
+			err := inventory.Persistence.WithAPITokenWriteLock(func() error {
+				diskTokens, loadErr := inventory.Persistence.LoadAPITokensAlreadyLocked()
+				if loadErr != nil {
+					return loadErr
+				}
+				(&config.Config{APITokens: diskTokens}).SortAPITokens()
+				if candidate := findAuthoritativeInstallTokenInSlice(diskTokens, inventory, requestRecord); candidate != nil {
+					evaluatePhase1Live(inventory, candidate)
+					return nil
+				}
+				return nil
+			})
+			if err != nil {
+				return nil, true, err
+			}
+		} else {
+			config.Mu.RLock()
+			live, _, found := monitoring.FindAPITokenLocked([]monitoring.APITokenInventory{inventory}, requestRecord.ID)
+			if found && matchesAdmittedInstallToken(live, requestRecord) {
+				evaluatePhase1Live(inventory, live)
+			}
+			config.Mu.RUnlock()
+		}
+		if foundLive {
+			break
+		}
+	}
+
+	if !foundLive || withdrawn {
+		if pendingMatchesReq || pendingUnboundLegacy {
+			if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, pendingTokID, pendingTokHash, false); err != nil {
+				setPendingCommandPolicyRevert(orgID, host.ID, pendingTokID, pendingTokHash)
+			}
+		}
+		return nil, true, nil
+	}
+	if finishPendingOn {
+		// Serialize pending-enable promotion with concurrent token revocation
+		// under the authenticating inventory's token lock (zero config.Mu held).
+		finalizePending := func() (*config.APITokenRecord, bool, error) {
+			if matchedInventory.Persistence != nil {
+				var (
+					finalSnap       *config.APITokenRecord
+					stillAuthorized bool
+					finErr          error
+				)
+				_ = matchedInventory.Persistence.WithAPITokenWriteLock(func() error {
+					if matchedInventory.Persistence.HasPendingRootTokensImport() {
+						return nil
+					}
+					diskTokens, loadErr := matchedInventory.Persistence.LoadAPITokensAlreadyLocked()
+					if loadErr != nil {
+						finErr = loadErr
+						return nil
+					}
+					(&config.Config{APITokens: diskTokens}).SortAPITokens()
+					live := findAuthoritativeInstallTokenInSlice(diskTokens, matchedInventory, requestRecord)
+					if !isInstallTokenAuthorizedForPendingPromotion(live, requestRecord, orgID, host) {
+						return nil
+					}
+					stillAuthorized = true
+					c := live.Clone()
+					finalSnap = &c
+					if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, true); err != nil {
+						finErr = fmt.Errorf("finalize pending host command policy enable: %w", err)
+					}
+					return nil
+				})
+				if finErr != nil {
+					return finalSnap, true, finErr
+				}
+				if !stillAuthorized {
+					if _, revErr := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, false); revErr != nil {
+						setPendingCommandPolicyRevert(orgID, host.ID, requestRecord.ID, requestRecord.Hash)
+					}
+					return nil, true, nil
+				}
+				return finalSnap, false, nil
+			}
+			if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, true); err != nil {
+				return liveSnapshot, true, fmt.Errorf("finalize pending host command policy enable: %w", err)
+			}
+			return liveSnapshot, false, nil
+		}
+		return finalizePending()
+	}
+	if finishPendingOff {
+		if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, pendingTokID, pendingTokHash, false); err != nil {
+			setPendingCommandPolicyRevert(orgID, host.ID, pendingTokID, pendingTokHash)
+			return liveSnapshot, true, fmt.Errorf("clear unconfirmed pending host command policy enable: %w", err)
+		}
+		return liveSnapshot, false, nil
+	}
+	if !shouldApply {
+		return liveSnapshot, false, nil
+	}
+
+	// Phase 2: Atomically verify this credential has NOT been superseded by an
+	// intervening operator disable AND persist durable credential-bound
+	// CommandsEnablePendingAuth=true for enables in ONE host-metadata lock (High #4).
+	superseded, err := monitor.BeginInstallTokenCommandsEnablePendingAuth(host.ID, effectiveEnabled, requestRecord.ID, requestRecord.Hash)
+	if err != nil {
+		return liveSnapshot, true, fmt.Errorf("persist desired command policy: %w", err)
+	}
+	if superseded {
+		return liveSnapshot, false, nil
+	}
+
+	// Phase 3 (High #2 + High #3): Acquire the shared full-inventory writer
+	// ordering (config.Mu.Lock -> WithAPITokenWriteLock) AND read/mutate/save
+	// the authoritative on-disk slice while holding BOTH locks. That prevents
+	// BOTH a concurrent token create/revoke from erasing the one-shot marker
+	// AND a retired tenant monitor from restoring revoked tenant credentials!
+	var (
+		marked          bool
+		tokenID         string
+		revertToDisable bool
+	)
+	if matchedInventory.Persistence != nil {
+		config.Mu.Lock()
+		err = matchedInventory.Persistence.WithAPITokenWriteLock(func() error {
+			if matchedInventory.Config != nil {
+				if syncErr := matchedInventory.Persistence.SyncPendingRootImportTokensAlreadyLocked(matchedInventory.Config); syncErr != nil {
+					if effectiveEnabled {
+						revertToDisable = true
+					}
+					return syncErr
+				}
+			}
+			diskTokens, loadErr := matchedInventory.Persistence.LoadAPITokensAlreadyLocked()
+			if loadErr != nil {
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+				return loadErr
+			}
+			(&config.Config{APITokens: diskTokens}).SortAPITokens()
+			live := findAuthoritativeInstallTokenInSlice(diskTokens, matchedInventory, requestRecord)
+			if live == nil || !liveInstallTokenAuthorizedForOrgReport(live, requestRecord, orgID) {
+				liveSnapshot = nil
+				withdrawn = true
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+				return nil
+			}
+			clone := live.Clone()
+			liveSnapshot = &clone
+			if !evaluateAgentExecBinding(live, host.ID, host.Hostname).admit {
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+				return nil
+			}
+			curIntent, curHasIntent := agenttokens.ParseCommandPolicyIntent(live)
+			if !curHasIntent || (effectiveEnabled && !(curIntent && live.HasScope(config.ScopeAgentExec))) {
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+				return nil
+			}
+			if strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey]) != "" {
+				return nil
+			}
+			if live.Metadata == nil {
+				live.Metadata = make(map[string]string)
+			}
+			live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey] = host.ID
+			if saveErr := matchedInventory.Persistence.SaveAPITokensAlreadyLocked(diskTokens); saveErr != nil {
+				if config.IsDurablePublishSyncError(saveErr) {
+					if matchedInventory.Config != nil {
+						matchedInventory.Config.APITokens = diskTokens
+						matchedInventory.Config.SortAPITokens()
+					}
+				} else {
+					delete(live.Metadata, agenttokens.CommandPolicyAppliedAgentIDMetadataKey)
+				}
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+				return fmt.Errorf("persist install-token command-policy marker: %w", saveErr)
+			}
+			cloneAfter := live.Clone()
+			liveSnapshot = &cloneAfter
+			marked = true
+			tokenID = live.ID
+			if matchedInventory.Config != nil {
+				matchedInventory.Config.APITokens = diskTokens
+				matchedInventory.Config.SortAPITokens()
+			}
+			return nil
+		})
+		config.Mu.Unlock()
+	} else {
+		config.Mu.Lock()
+		live, _, found := monitoring.FindAPITokenLocked([]monitoring.APITokenInventory{matchedInventory}, requestRecord.ID)
+		if !found || !matchesAdmittedInstallToken(live, requestRecord) || !liveInstallTokenAuthorizedForOrgReport(live, requestRecord, orgID) {
+			liveSnapshot = nil
+			withdrawn = true
+			if effectiveEnabled {
+				revertToDisable = true
+			}
+		} else {
+			clone := live.Clone()
+			liveSnapshot = &clone
+			curIntent, curHasIntent := agenttokens.ParseCommandPolicyIntent(live)
+			if !evaluateAgentExecBinding(live, host.ID, host.Hostname).admit || !curHasIntent || (effectiveEnabled && !(curIntent && live.HasScope(config.ScopeAgentExec))) {
+				if effectiveEnabled {
+					revertToDisable = true
+				}
+			} else if strings.TrimSpace(live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey]) == "" {
+				if live.Metadata == nil {
+					live.Metadata = make(map[string]string)
+				}
+				live.Metadata[agenttokens.CommandPolicyAppliedAgentIDMetadataKey] = host.ID
+				cloneAfter := live.Clone()
+				liveSnapshot = &cloneAfter
+				marked = true
+				tokenID = live.ID
+			}
+		}
+		config.Mu.Unlock()
+	}
+
+	if revertToDisable {
+		if _, compErr := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, false); compErr != nil {
+			setPendingCommandPolicyRevert(orgID, host.ID, requestRecord.ID, requestRecord.Hash)
+			if err != nil {
+				return liveSnapshot, true, fmt.Errorf("%w (also failed to revert host commands: %v)", err, compErr)
+			}
+			return liveSnapshot, true, fmt.Errorf("revert host command policy after token authority withdrawal: %w", compErr)
+		}
+		clearPendingCommandPolicyRevert(orgID, host.ID, pendingCommandPolicyRevert{tokenID: requestRecord.ID, tokenHash: requestRecord.Hash})
+		return liveSnapshot, true, err
+	}
+	if err != nil {
+		return liveSnapshot, true, err
+	}
+	if marked && effectiveEnabled {
+		// Phase 4: Re-verify credential authority under the token write lock and
+		// conditionally finalize in the same lock so revocation cannot interleave
+		// before pending-auth promotion.
+		if matchedInventory.Persistence != nil {
+			var (
+				stillAuthorized bool
+				finErr          error
+			)
+			_ = matchedInventory.Persistence.WithAPITokenWriteLock(func() error {
+				if matchedInventory.Persistence.HasPendingRootTokensImport() {
+					return nil
+				}
+				diskTokens, loadErr := matchedInventory.Persistence.LoadAPITokensAlreadyLocked()
+				if loadErr != nil {
+					finErr = loadErr
+					return nil
+				}
+				(&config.Config{APITokens: diskTokens}).SortAPITokens()
+				live := findAuthoritativeInstallTokenInSlice(diskTokens, matchedInventory, requestRecord)
+				if !isInstallTokenAuthorizedForPendingPromotion(live, requestRecord, orgID, host) {
+					return nil
+				}
+				stillAuthorized = true
+				if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, true); err != nil {
+					finErr = fmt.Errorf("clear pending-auth gate on host command policy: %w", err)
+				}
+				return nil
+			})
+			if finErr != nil {
+				return liveSnapshot, true, finErr
+			}
+			if !stillAuthorized {
+				if _, revErr := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, false); revErr != nil {
+					setPendingCommandPolicyRevert(orgID, host.ID, requestRecord.ID, requestRecord.Hash)
+				}
+				return nil, true, nil
+			}
+		} else {
+			if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(host.ID, requestRecord.ID, requestRecord.Hash, true); err != nil {
+				return liveSnapshot, true, fmt.Errorf("clear pending-auth gate on host command policy: %w", err)
+			}
+		}
+	}
+	if marked {
 		log.Info().
 			Str("agent_id", host.ID).
 			Str("hostname", host.Hostname).
-			Str("token_id", live.ID).
+			Str("token_id", tokenID).
 			Bool("commands_enabled", effectiveEnabled).
 			Msg("Applied install-token command policy to host")
-		return nil
 	}
-
-	return nil
+	return liveSnapshot, withdrawn, nil
 }
 
 // HandleLookup returns agent registration details for installer validation.
@@ -507,16 +1142,136 @@ func (h *UnifiedAgentHandlers) canReadConfig(record *config.APITokenRecord) bool
 		record.HasScope(config.ScopeSettingsWrite)
 }
 
-func (h *UnifiedAgentHandlers) resolveConfigAgent(ctx context.Context, agentID string, record *config.APITokenRecord) (models.Host, bool) {
+// hasUniqueLiveAuthorizedTokenForConfig requires exactly one live, non-expired,
+// unshadowed credential matching the admitted record's ID and hash in its
+// authenticating inventory (and no duplicate ID across the monitor's token
+// inventories) before ID-only host ownership or probe secrets are released.
+// resolveLiveAuthorizedConfigToken revalidates the admitted token against its
+// live authenticating inventory AND the admitting organization policy (including
+// owner membership for owner-acting tokens), returning a detached copy of the
+// live credential and whether its ID is unique across all monitor inventories.
+func (h *UnifiedAgentHandlers) resolveLiveAuthorizedConfigToken(req *http.Request, monitor *monitoring.Monitor, record *config.APITokenRecord) (live *config.APITokenRecord, uniqueID bool, ok bool) {
+	if h == nil || monitor == nil || record == nil || strings.TrimSpace(record.ID) == "" || strings.TrimSpace(record.Hash) == "" {
+		return nil, false, false
+	}
+	allInventories := monitor.APITokenInventories()
+	authInventories := resolveAuthenticatingInventories(req, monitor)
+	if len(allInventories) == 0 && h.rootConfig != nil {
+		fallback := []monitoring.APITokenInventory{{Config: h.rootConfig}}
+		allInventories = fallback
+		authInventories = fallback
+	}
+	if len(authInventories) == 0 {
+		return nil, false, false
+	}
+	orgID := "default"
+	if req != nil {
+		if v := strings.TrimSpace(GetOrgID(req.Context())); v != "" {
+			orgID = v
+		}
+	}
+
+	config.Mu.RLock()
+	seenCfgs := make(map[*config.Config]struct{}, len(allInventories))
+	idMatches := 0
+	for _, inv := range allInventories {
+		if inv.Config == nil {
+			continue
+		}
+		if _, seen := seenCfgs[inv.Config]; seen {
+			continue
+		}
+		seenCfgs[inv.Config] = struct{}{}
+		for i := range inv.Config.APITokens {
+			if inv.Config.APITokens[i].ID == record.ID {
+				idMatches++
+			}
+		}
+	}
+	var liveCopy *config.APITokenRecord
+	for _, inv := range authInventories {
+		if inv.Config == nil {
+			continue
+		}
+		if config.HasPendingRootTokensImportForConfig(inv.Config) {
+			config.Mu.RUnlock()
+			return nil, false, false
+		}
+		for i := range inv.Config.APITokens {
+			cand := &inv.Config.APITokens[i]
+			if constantTimeStringEqual(cand.Hash, record.Hash) {
+				// Authentication chooses the first matching hash; an earlier
+				// shadowing record withdraws authority from the admitted token.
+				if cand.ID != record.ID || apiTokenAuthenticatedUser(cand) != apiTokenAuthenticatedUser(record) {
+					config.Mu.RUnlock()
+					return nil, false, false
+				}
+				if !inv.Owns(cand) || cand.IsExpired() || !h.canReadConfig(cand) {
+					config.Mu.RUnlock()
+					return nil, false, false
+				}
+				c := cand.Clone()
+				liveCopy = &c
+				break
+			}
+		}
+	}
+	config.Mu.RUnlock()
+
+	if liveCopy == nil {
+		return nil, false, false
+	}
+	// Recheck the admitting organization policy outside config.Mu so
+	// owner-acting tokens lose access immediately if owner membership is revoked.
+	var checker AuthorizationChecker = NewAuthorizationChecker(nil)
+	ctx := context.Background()
+	if req != nil {
+		ctx = req.Context()
+		if policy, hasPolicy := ctx.Value(orgAccessCheckerContextKey{}).(AuthorizationChecker); hasPolicy && policy != nil {
+			checker = policy
+		}
+	}
+	var authRes AuthorizationResult
+	if ctxChecker, ok := checker.(contextAuthorizationChecker); ok {
+		authRes = ctxChecker.CheckAccessContext(ctx, liveCopy, "", orgID)
+	} else {
+		authRes = checker.CheckAccess(liveCopy, "", orgID)
+	}
+	if !authRes.Allowed {
+		return nil, false, false
+	}
+	return liveCopy, idMatches == 1, true
+}
+
+func (h *UnifiedAgentHandlers) hasUniqueLiveAuthorizedTokenForConfig(req *http.Request, monitor *monitoring.Monitor, record *config.APITokenRecord) bool {
+	_, uniqueID, ok := h.resolveLiveAuthorizedConfigToken(req, monitor, record)
+	return ok && uniqueID
+}
+
+func (h *UnifiedAgentHandlers) resolveConfigAgent(r *http.Request, agentID string, record *config.APITokenRecord) (models.Host, bool) {
 	// Use the live host snapshot so agents can still fetch config while
 	// Pulse is running in mock/demo mode.
-	monitor := h.getMonitor(ctx)
+	monitor := h.getMonitor(r.Context())
 	if monitor == nil {
 		return models.Host{}, false
 	}
 	hosts := monitor.GetLiveHostsSnapshot()
 
-	if record == nil || record.HasScope(config.ScopeSettingsWrite) || record.HasScope(config.ScopeAgentManage) {
+	if record == nil {
+		for _, candidate := range hosts {
+			if candidate.ID == agentID {
+				return candidate, true
+			}
+		}
+		return monitor.MatchHostConfigContinuity(agentID, "")
+	}
+
+	liveRecord, uniqueID, liveOK := h.resolveLiveAuthorizedConfigToken(r, monitor, record)
+	if !liveOK || liveRecord == nil {
+		return models.Host{}, false
+	}
+
+	if liveRecord.HasScope(config.ScopeSettingsWrite) || liveRecord.HasScope(config.ScopeAgentManage) {
 		for _, candidate := range hosts {
 			if candidate.ID == agentID {
 				return candidate, true
@@ -528,13 +1283,47 @@ func (h *UnifiedAgentHandlers) resolveConfigAgent(ctx context.Context, agentID s
 		return monitor.MatchHostConfigContinuity(agentID, "")
 	}
 
+	if !uniqueID {
+		return models.Host{}, false
+	}
+
 	for _, candidate := range hosts {
-		if candidate.TokenID != "" && candidate.TokenID == record.ID {
+		if hostOwnedByToken(candidate, liveRecord) {
 			return candidate, true
 		}
 	}
 
-	return monitor.MatchHostConfigContinuity(agentID, record.ID)
+	continuityHost, ok := monitor.MatchHostConfigContinuity(agentID, liveRecord.ID)
+	if !ok || !hostOwnedByToken(continuityHost, liveRecord) {
+		return models.Host{}, false
+	}
+	return continuityHost, true
+}
+
+// hostOwnedByToken verifies that host belongs to record (matching TokenID and,
+// whenever recorded, TokenHash) for non-secret config resolution.
+func hostOwnedByToken(host models.Host, record *config.APITokenRecord) bool {
+	if record == nil || strings.TrimSpace(host.TokenID) == "" || host.TokenID != record.ID {
+		return false
+	}
+	hostHash := strings.TrimSpace(host.TokenHash)
+	if hostHash != "" {
+		recHash := strings.TrimSpace(record.Hash)
+		return recHash != "" && constantTimeStringEqual(hostHash, recHash)
+	}
+	return true
+}
+
+// hostOwnedByTokenPositive requires positive cryptographic proof that host was
+// established by record's exact credential hash (never trusting an empty legacy
+// TokenHash) before releasing probe secrets or authorizing self-uninstall.
+func hostOwnedByTokenPositive(host models.Host, record *config.APITokenRecord) bool {
+	if record == nil || strings.TrimSpace(host.TokenID) == "" || host.TokenID != record.ID {
+		return false
+	}
+	hostHash := strings.TrimSpace(host.TokenHash)
+	recHash := strings.TrimSpace(record.Hash)
+	return hostHash != "" && recHash != "" && constantTimeStringEqual(hostHash, recHash)
 }
 
 func (h *UnifiedAgentHandlers) signAgentConfig(agentID string, cfg monitoring.HostAgentConfig) (monitoring.HostAgentConfig, error) {
@@ -631,7 +1420,7 @@ func (h *UnifiedAgentHandlers) handleGetConfig(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	host, ok := h.resolveConfigAgent(r.Context(), agentID, record)
+	host, ok := h.resolveConfigAgent(r, agentID, record)
 	if !ok {
 		writeErrorResponse(w, http.StatusNotFound, "agent_not_found", "Agent has not registered with Pulse yet", nil)
 		LogAuditEventForTenant(GetOrgID(r.Context()), "agent_config_fetch", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false,
@@ -641,9 +1430,58 @@ func (h *UnifiedAgentHandlers) handleGetConfig(w http.ResponseWriter, r *http.Re
 
 	agentID = host.ID
 
-	config := monitor.GetHostAgentConfig(agentID)
-	config = sanitizeHostAgentConfigForToken(config, record, host)
-	config = withholdProbeSecretsFromOtherTokens(config, record, host)
+	fetchOrgID := GetOrgID(r.Context())
+	revertStillPending := false
+	if _, ok := getPendingCommandPolicyRevert(fetchOrgID, agentID); ok {
+		unlockHost := lockHostCommandPolicy(fetchOrgID, agentID)
+		if pendingRev, pending := getPendingCommandPolicyRevert(fetchOrgID, agentID); pending {
+			if _, err := monitor.FinalizeHostCommandsEnablePendingAuth(agentID, pendingRev.tokenID, pendingRev.tokenHash, false); err != nil {
+				revertStillPending = true
+			} else {
+				clearPendingCommandPolicyRevert(fetchOrgID, agentID, pendingRev)
+			}
+		}
+		unlockHost()
+	}
+	hostCfg, currentHost, hostOwnerStable := monitor.GetHostAgentConfigWithOwner(agentID)
+	if !hostOwnerStable {
+		writeErrorResponse(w, http.StatusConflict, "host_ownership_changed", "Host ownership changed during config fetch", nil)
+		LogAuditEventForTenant(GetOrgID(r.Context()), "agent_config_fetch", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false,
+			fmt.Sprintf("agent_id=%s token_id=%s", agentID, tokenID(record)))
+		return
+	}
+	var (
+		effectiveRecord = record
+		uniqueLiveToken = false
+	)
+	if record != nil {
+		liveRec, uniqueID, liveOK := h.resolveLiveAuthorizedConfigToken(r, monitor, record)
+		if !liveOK || liveRec == nil {
+			writeErrorResponse(w, http.StatusForbidden, "token_authority_changed", "API token authority is no longer valid for agent config", nil)
+			LogAuditEventForTenant(GetOrgID(r.Context()), "agent_config_fetch", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false,
+				fmt.Sprintf("agent_id=%s token_id=%s", agentID, tokenID(record)))
+			return
+		}
+		effectiveRecord = liveRec
+		uniqueLiveToken = uniqueID
+		// Bind host entitlement AND probe-secret redaction to the exact host
+		// revision returned alongside hostCfg.
+		if !effectiveRecord.HasScope(config.ScopeSettingsWrite) && !effectiveRecord.HasScope(config.ScopeAgentManage) {
+			if !uniqueLiveToken || !hostOwnedByToken(currentHost, effectiveRecord) {
+				writeErrorResponse(w, http.StatusForbidden, "token_authority_changed", "API token authority is no longer valid for this host", nil)
+				LogAuditEventForTenant(GetOrgID(r.Context()), "agent_config_fetch", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false,
+					fmt.Sprintf("agent_id=%s token_id=%s", agentID, tokenID(record)))
+				return
+			}
+		}
+	}
+	hostCfg = sanitizeHostAgentConfigForToken(hostCfg, effectiveRecord, currentHost)
+	if revertStillPending {
+		disabled := false
+		hostCfg.CommandsEnabled = &disabled
+	}
+	hostCfg = withholdProbeSecretsFromOtherTokens(hostCfg, effectiveRecord, currentHost, uniqueLiveToken)
+	config := hostCfg
 	signedConfig, err := h.signAgentConfig(agentID, config)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to sign agent config payload")
@@ -704,9 +1542,9 @@ func sanitizeHostAgentConfigForToken(cfg monitoring.HostAgentConfig, record *con
 // token gets another host's targets as the availability API returns them,
 // where those values are write-only. Session and proxy callers carry no token;
 // the route admits them only with administrative authority.
-func withholdProbeSecretsFromOtherTokens(cfg monitoring.HostAgentConfig, record *config.APITokenRecord, host models.Host) monitoring.HostAgentConfig {
+func withholdProbeSecretsFromOtherTokens(cfg monitoring.HostAgentConfig, record *config.APITokenRecord, host models.Host, uniqueTokenID bool) monitoring.HostAgentConfig {
 	assigned, present := cfg.Settings["availabilityTargets"]
-	if !present || record == nil || (host.TokenID != "" && host.TokenID == record.ID) {
+	if !present || record == nil || (uniqueTokenID && hostOwnedByTokenPositive(host, record)) {
 		return cfg
 	}
 
@@ -910,7 +1748,43 @@ func (h *UnifiedAgentHandlers) HandleUninstall(w http.ResponseWriter, r *http.Re
 	record := getAPITokenRecordFromRequest(r)
 	var err error
 	if record != nil {
-		_, err = monitor.UninstallHostAgent(agentID, record.ID)
+		orgID := strings.TrimSpace(GetOrgID(r.Context()))
+		if orgID == "" {
+			orgID = "default"
+		}
+		authInventories := resolveAuthenticatingInventories(r, monitor)
+		if len(authInventories) == 0 {
+			writeErrorResponse(w, http.StatusForbidden, "agent_lookup_forbidden", "Agent does not belong to this API token", nil)
+			return
+		}
+		// High #3: Revalidate the LIVE credential principal (not only the admitted
+		// snapshot) against the admitting organization policy and bind the result
+		// to the inventory generation used for revocation.
+		var checker AuthorizationChecker = NewAuthorizationChecker(nil)
+		if policy, hasPolicy := r.Context().Value(orgAccessCheckerContextKey{}).(AuthorizationChecker); hasPolicy && policy != nil {
+			checker = policy
+		}
+		expectedOwnerUserID := ""
+		if len(record.Metadata) > 0 {
+			expectedOwnerUserID = strings.TrimSpace(record.Metadata[agenttokens.OwnerUserIDMetadataKey])
+		}
+		_, err = monitor.UninstallHostAgentForCredential(agentID, record.ID, monitoring.UninstallCredentialCheck{
+			ExpectedHash:             record.Hash,
+			ExpectedOwnerUserID:      expectedOwnerUserID,
+			OrgID:                    orgID,
+			RequiredScope:            config.ScopeAgentReport,
+			AuthInventories:          authInventories,
+			RequireStrictInventories: true,
+			AuthorizeLiveRecord: func(live *config.APITokenRecord) bool {
+				if live == nil {
+					return false
+				}
+				if ctxChecker, ok := checker.(contextAuthorizationChecker); ok {
+					return ctxChecker.CheckAccessContext(r.Context(), live, "", orgID).Allowed
+				}
+				return checker.CheckAccess(live, "", orgID).Allowed
+			},
+		})
 	} else {
 		// Preserve the existing administrative/session removal surface. Collector
 		// self-uninstall always takes the exact-token durable path above.

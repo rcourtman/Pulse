@@ -113,6 +113,8 @@ func TestClient_Fetch(t *testing.T) {
 }
 
 func TestClient_ResolveAgentID(t *testing.T) {
+	t.Parallel()
+
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/agents/agent/lookup" {
 			w.WriteHeader(http.StatusNotFound)

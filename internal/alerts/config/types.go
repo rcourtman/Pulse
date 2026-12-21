@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 )
 
 // AlertLevel represents the severity of an alert
@@ -393,6 +395,8 @@ type GuestLookup struct {
 
 // AlertConfig represents the complete alert configuration
 type AlertConfig struct {
+	// Zero keeps machine package notifications off, including on upgrade.
+	PackageUpdateMinimum uint32 `json:"packageUpdateMinimum,omitempty"`
 	// IdentitySchemaVersion records which persisted alert-identity migration
 	// has been applied. It is additive so older Pulse releases safely ignore it;
 	// after a rollback, a newer release can rerun the idempotent migration.
@@ -494,10 +498,14 @@ func (c *AlertConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NormalizeAlertConfigAliases strips deprecated legacy alias keys.
+// NormalizeAlertConfigAliases strips deprecated aliases and unavailable settings.
 func NormalizeAlertConfigAliases(config *AlertConfig) {
 	if config == nil {
 		return
+	}
+
+	if !featurerelease.SoftwareUpdates() {
+		config.PackageUpdateMinimum = 0
 	}
 
 	if config.TimeThresholds != nil {

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "489dfcb0db3acfc61d3eb195c8641def2d0cb924",
+  "verified_at": "2026-11-29T05:55:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "0a8ba737a08af004f9ca98f82193024ece4e1c59ca9b2c4f048488cfb2d237e2",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "9779aa0aeef54d238399b88354ebe034828c6657eb1ffaad059b880553288490",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "847654d393bc47ba1b1ea3aabc7509f7b9f691495c26f720073da9b8f0d60c27",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "f5e6e63d7a03f6d115a62c0213cb2e58ee1cbaebdde593a423dd9c6fe70e4fa8",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "abe4800bd8191d9188de02f27150f33cdbf81c837b6f8ebbc4c67511317bf160",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "8eaeb2127795787eee879dc2081cb7f5628662325cbc92d4eb229244c210e151",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx": "3df4d4161a631635fa89a5baf4ad18aa89da0eb55e49f49c700bc0477a9449aa",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "e26649772a7d05c50cb1d9a19c97ca913b20b3f038873909c66298fbdab7b7f1"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/thresholds",
+    "/proxmox/overview?resource=pve:vm-101"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production builds of base 489dfcb0db3acfc61d3eb195c8641def2d0cb924 vs patched candidate verified via pulse-worker-browser across Chromium desktop (1440x940 dark & light) and WebKit narrow (360x820 dark & light) with 0 page errors, 0 console errors, and 0px horizontal overflow across all 40 pixel-inspected captures",
+    "/alerts/overview active alert cards (AlertOverviewAlertCard + alertOverviewPresentation): Acknowledge and More buttons grow from 30px to 44px on 360px phones (aligning flush with 44px Snooze), carry explicit type=button, and render crisp 2px blue focus-visible rings on keyboard focus",
+    "/alerts/overview Monitoring policy menu (ResourceMonitoringPolicyAction): trigger grows from 36px to 44px on 360px phones and keyboard-focused Normal monitoring menuitem shows both inset 2px blue focus-visible ring and bg-surface-hover highlight instead of transparent background with browser-default outline",
+    "/alerts/thresholds desktop & mobile (AlertResourceTableRow, AlertResourceTableMobile, AlertResourceMetricEditor): mobile Off default inputs and card metric grid dividers switch from harsh dark-mode currentColor borders (rgb(229,231,235)) to semantic border-border (rgb(51,65,85)), card labels and disabled desktop row names switch from low-contrast text-slate-500 (rgb(100,116,139)) to text-muted (rgb(203,213,225)), and desktop metric edit cells plus mobile card inputs show blue focus rings",
+    "/alerts/thresholds floating unsaved-changes bar (AlertsConfigurationSurface): Save Changes and Discard buttons grow from 38px to 44px on 360px phones and Save Changes shows crisp offset blue focus-visible ring",
+    "/proxmox/overview?resource=pve:vm-101 Manage tab (ResourceOperatorStateSection): One time and Recurring mode buttons expose aria-pressed, grow from 24px to 44px on 360px phones, render blue focus-visible rings, and clearing recurring Start time disables Save window and shows role=alert validation error instead of allowing NaN/null minute submission"
+  ],
+  "interactions": [
+    "Keyboard-focused Acknowledge on active alert card, clicked More and Monitoring, arrow-navigated into portaled Monitoring menu and focused Normal monitoring across desktop dark/light and mobile dark/light",
+    "Expanded all threshold sections on /alerts/thresholds, keyboard-focused desktop Storage Usage % cell in AlertResourceTableRow and mobile CPU % default input in AlertResourceTableMobile/AlertResourceMetricEditor, edited CPU % default to 82 to reveal floating alerts-unsaved-changes-bar, and keyboard-focused Save Changes",
+    "Opened web-edge-01 Manage tab on /proxmox/overview, clicked Schedule window, switched to Recurring, cleared Start time input to confirm live validation error and disabled Save window, and keyboard-focused Recurring mode toggle"
+  ]
+}

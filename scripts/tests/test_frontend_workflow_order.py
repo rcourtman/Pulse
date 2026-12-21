@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -11,7 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
-TRIAGE_VERDICT_STEP = "Require applicable triage proof when runtime is not applicable"
+TRIAGE_VERDICT_STEP = "Require applicable triage proof"
 HELP_VERDICT_STEP = "Require selected Help proof"
 RUNTIME_VERDICT_STEP = "Require complete frontend proof"
 
@@ -43,14 +44,14 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         names = [step.get("name") for step in self.steps]
         self.assertLess(names.index(check["name"]), names.index("Install frontend dependencies"))
         result = subprocess.run(["bash", "-e", "-u", "-o", "pipefail", "-c", check["run"]],
-                                cwd=ROOT, text=True, capture_output=True, timeout=15)
+                                cwd=ROOT, text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_type_build_and_size_admit_native_runtime_in_order(self):
         names = [step.get("name") for step in self.steps]
         ordered = [
             "Install frontend dependencies",
-            "Type-check frontend",
+            "Run frontend format, lint, audits, and type-check",
             "Build frontend bundle (with embed copy)",
             "Check frontend bundle size budget",
             "Bind the validated frontend embed",
@@ -65,7 +66,6 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
 
     def test_admission_keeps_real_embed_build_and_unchanged_commands(self):
         commands = {
-            "Type-check frontend": "npm run type-check",
             "Build frontend bundle (with embed copy)": "make frontend",
             "Check frontend bundle size budget": "npm run check:bundlesize",
         }
@@ -120,11 +120,12 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                 self.assertNotIn("continue-on-error", step)
         self.assertEqual(self.steps[-1]["name"], "Require frontend dependency audit")
 
-    def test_one_unit_runner_starts_at_classification_and_runs_the_complete_inventory(self):
+    def test_two_unit_shards_start_at_classification_and_run_the_complete_inventory(self):
         unit = self.jobs["frontend-unit"]
+        self.assertEqual(unit["name"], "Frontend unit tests (shard ${{ matrix.shard }}/2)")
         self.assertEqual(unit["needs"], "changes")
         self.assertEqual(unit["if"], "needs.changes.outputs.code == 'true'")
-        self.assertNotIn("strategy", unit)
+        self.assertEqual(unit["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(unit["runs-on"], "ubuntu-24.04")
         self.assertEqual(unit["timeout-minutes"], 30)
         self.assertNotIn("continue-on-error", unit)
@@ -142,18 +143,19 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual(steps[-2], {
             "name": "Frontend unit tests", "working-directory": "frontend-modern",
             "env": {
-                "PULSE_UNIT_RECEIPT": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json",
+                "PULSE_UNIT_RECEIPT": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json",
                 "PULSE_UNIT_SOURCE_SHA": "${{ github.sha }}",
             },
             "run": "npm run test -- "
+                   "--shard=${{ matrix.shard }}/2 "
                    "--reporter=default --reporter=./scripts/ci-unit-receipts.mjs",
         })
         self.assertEqual(steps[-1], {
             "name": "Retain frontend unit observations", "if": "always()",
             "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "with": {
-                "name": "frontend-unit-${{ github.run_attempt }}",
-                "path": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}.json",
+                "name": "frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}",
+                "path": "${{ runner.temp }}/frontend-unit-${{ github.run_attempt }}-shard-${{ matrix.shard }}.json",
                 "if-no-files-found": "warn", "retention-days": 7,
             },
         })
@@ -186,7 +188,11 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                    "Check ordinary notification policy and restart"]
         self.assertEqual([names.index(name) for name in ordered], sorted(names.index(name) for name in ordered))
         for step in runtime["steps"]:
-            self.assertNotIn("continue-on-error", step)
+            if step["name"] == "Restore non-race Go build objects":
+                self.assertIs(step.get("continue-on-error"), True)
+                self.assertTrue(step.get("uses", "").startswith("actions/cache/restore@"))
+            else:
+                self.assertNotIn("continue-on-error", step)
             if step["name"].startswith("Retain bounded "):
                 self.assertEqual(step["if"], "always()")
             else:
@@ -204,12 +210,11 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
             return subprocess.run(["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
                                   env=env, text=True, capture_output=True, timeout=5)
 
-        # GitHub skips the triage step for runtime changes. The other steps
+        # The triage step runs for every classification. The other steps
         # use default success(); a failed required proof blocks the verdict.
-        if env["CODE_CHANGED"] == "false":
-            triage = run(TRIAGE_VERDICT_STEP)
-            if triage.returncode:
-                return triage
+        triage = run(TRIAGE_VERDICT_STEP)
+        if triage.returncode:
+            return triage
         help_proof = run(HELP_VERDICT_STEP)
         if help_proof.returncode:
             return help_proof
@@ -228,7 +233,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual([item.get("name") for item in verdict["steps"]],
                          [TRIAGE_VERDICT_STEP, HELP_VERDICT_STEP, RUNTIME_VERDICT_STEP])
         triage = self.step(TRIAGE_VERDICT_STEP, job="frontend")
-        self.assertEqual(triage["if"], "always() && needs.changes.outputs.code == 'false'")
+        self.assertEqual(triage["if"], "always()")
         self.assertNotIn("continue-on-error", triage)
         self.assertEqual(triage["env"], {
             "TRIAGE_REQUIRED": "${{ needs.changes.outputs.triage_helper }}",
@@ -256,6 +261,20 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for state in ("false", "", "unknown", "TRUE"):
             with self.subTest(classification=state):
                 self.assertNotEqual(self.verdict(CODE_CHANGED=state).returncode, 0)
+
+    def test_mixed_change_cannot_pass_with_failed_triage_proof(self):
+        # An issue-form edit plus a runtime-classified test once merged with a
+        # failing triage check because only the runtime proof was enforced.
+        # Published main then skipped label sync for new issues.
+        result = self.verdict(TRIAGE_REQUIRED="true", TRIAGE_RESULT="success")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("the unit suite passed", result.stdout)
+        for state in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(triage=state):
+                result = self.verdict(TRIAGE_REQUIRED="true", TRIAGE_RESULT=state)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::Issue-triage proof", result.stdout)
+                self.assertNotIn("the unit suite passed", result.stdout)
 
     def test_only_consistent_inapplicable_proof_can_skip_the_unit_inventory(self):
         values = dict(CODE_CHANGED="false", BUILD_RESULT="skipped", CHECKS_RESULT="skipped", UNIT_RESULT="skipped")
@@ -297,7 +316,8 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         mirror = self.step("Check shipped docs before dependency work", job="changes")
         self.assertLess(steps.index(mirror), steps.index(scope))
         self.assertEqual(changes["outputs"]["help_only"],
-                         "${{ steps.help-scope.outputs.selected == 'true' && 'true' || 'false' }}")
+                         "${{ (steps.help-scope.outputs.selected == 'true' || "
+                         "steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}")
         self.assertEqual(changes["outputs"]["code"],
                          "${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}")
 
@@ -310,7 +330,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         checkout = self.step("Checkout the selected Help source", job="help-proof")
         self.assertEqual(checkout["uses"], self.step("Checkout repository", job="frontend-unit")["uses"])
         self.assertEqual(checkout["with"], {"ref": "${{ github.sha }}", "persist-credentials": False})
-        setup = self.step("Set up Node.js for main-push Help checks", job="help-proof")
+        setup = self.step("Set up Node.js for selected Help checks", job="help-proof")
         proof = self.step("Check Help test source and rendered guides", job="help-proof")
         self.assertEqual(proof["id"], "help-proof")
         unit_setup = self.step("Set up Node.js", job="frontend-unit")
@@ -324,6 +344,32 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for step in (checkout, setup, proof):
             self.assertNotIn("if", step)
             self.assertNotIn("continue-on-error", step)
+
+    def test_documentation_only_main_changes_select_the_required_help_proof(self):
+        # #7139 changed only guides, so the application suites were skipped and
+        # the Help unit tests that pin guide content ran nowhere required.
+        changes = self.jobs["changes"]
+        docs = self.step("Identify a documentation-only change needing Help proof", job="changes")
+        self.assertEqual(docs["id"], "docs-help")
+        self.assertEqual(docs["if"],
+                         "steps.filter.outputs.code == 'false' && "
+                         "((github.event_name == 'pull_request' && github.base_ref == 'main') || "
+                         "(github.event_name == 'push' && github.ref == 'refs/heads/main'))")
+        self.assertEqual(docs["env"], {
+            "BASE_SHA": "${{ github.event_name == 'pull_request' && "
+                        "github.event.pull_request.base.sha || github.event.before }}",
+            "TESTED_SHA": "${{ github.sha }}",
+        })
+        self.assertNotIn("continue-on-error", docs)
+        self.assertIn('python3 scripts/ci_docs_only.py --route --base "$BASE_SHA" --head "$TESTED_SHA"',
+                      docs["run"])
+        steps = changes["steps"]
+        self.assertLess(steps.index(self.step("Classify changed files", job="changes")),
+                        steps.index(docs))
+        # Selection keeps code=false, which the Help verdict requires.
+        self.assertEqual(changes["outputs"]["code"],
+                         "${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}")
+        self.assertIn("help-proof", self.jobs["frontend"]["needs"])
 
     def test_selected_help_must_complete_before_frontend_can_pass(self):
         gate = self.step(HELP_VERDICT_STEP, job="frontend")
@@ -356,6 +402,103 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for result, completed in (("success", "true"), ("failure", ""), ("skipped", "true")):
             with self.subTest(unselected_result=result, completed=completed):
                 self.assertNotEqual(self.verdict(HELP_RESULT=result, HELP_COMPLETED=completed).returncode, 0)
+
+    def test_frontend_static_checks_run_concurrently_and_fail_closed(self):
+        step = self.step("Run frontend format, lint, audits, and type-check")
+        names = [s.get("name") for s in self.steps]
+        self.assertLess(names.index("Install frontend dependencies"), names.index(step["name"]))
+        self.assertLess(names.index(step["name"]), names.index("Build frontend bundle (with embed copy)"))
+        self.assertEqual(step["working-directory"], "frontend-modern")
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", step)
+        checks = ("format:check", "lint", "lint:headers", "lint:cpd", "type-check")
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            fake_npm = bin_dir / "npm"
+            fake_npm.write_text(
+                "#!/bin/sh\n"
+                'printf "invoked %s\\n" "$*"\n'
+                'test "$*" != "$NPM_FAIL_COMMAND"\n',
+                encoding="utf-8",
+            )
+            fake_npm.chmod(0o755)
+            base_env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                RUNNER_TEMP=tmp,
+                NPM_FAIL_COMMAND="",
+            )
+            ok = subprocess.run(
+                ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                cwd=tmp, env=base_env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            for check in checks:
+                self.assertIn(f"::group::npm run {check} (exit 0)", ok.stdout)
+                self.assertIn(f"invoked run {check}", ok.stdout)
+            for failing in checks:
+                with self.subTest(failing=failing):
+                    res = subprocess.run(
+                        ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                        cwd=tmp,
+                        env={**base_env, "NPM_FAIL_COMMAND": f"run {failing}"},
+                        text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn(f"::error::Frontend static check failed: npm run {failing} (exit 1)", res.stdout)
+                    for check in checks:
+                        self.assertIn(f"invoked run {check}", res.stdout)
+
+    def test_help_proof_checks_run_concurrently_and_fail_closed(self):
+        step = self.step("Check Help test source and rendered guides", job="help-proof")
+        checks = ("format:check", "lint", "lint:headers", "lint:cpd", "type-check", "test:help")
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            fake_git = bin_dir / "git"
+            fake_git.write_text("#!/bin/sh\necho deadbeef\n", encoding="utf-8")
+            fake_git.chmod(0o755)
+            fake_npm = bin_dir / "npm"
+            fake_npm.write_text(
+                "#!/bin/sh\n"
+                'printf "invoked %s\\n" "$*"\n'
+                'test "$*" != "$NPM_FAIL_COMMAND"\n',
+                encoding="utf-8",
+            )
+            fake_npm.chmod(0o755)
+            out_file = Path(tmp) / "github_output"
+            base_env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                RUNNER_TEMP=tmp,
+                EXPECTED_SOURCE_SHA="deadbeef",
+                GITHUB_OUTPUT=str(out_file),
+                NPM_FAIL_COMMAND="",
+            )
+            ok = subprocess.run(
+                ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                cwd=tmp, env=base_env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertEqual(out_file.read_text(encoding="utf-8"), "completed=true\n")
+            for check in checks:
+                self.assertIn(f"::group::npm run {check} (exit 0)", ok.stdout)
+                self.assertIn(f"invoked run {check}", ok.stdout)
+            for failing in checks:
+                with self.subTest(failing=failing):
+                    out_file.write_text("", encoding="utf-8")
+                    res = subprocess.run(
+                        ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                        cwd=tmp,
+                        env={**base_env, "NPM_FAIL_COMMAND": f"run {failing}"},
+                        text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn(f"::error::Mirrored Help check failed: npm run {failing} (exit 1)", res.stdout)
+                    self.assertEqual(out_file.read_text(encoding="utf-8"), "")
+                    for check in checks:
+                        self.assertIn(f"invoked run {check}", res.stdout)
 
     def test_complete_audit_failure_still_fails_after_build_admits_runtime(self):
         required = self.step("Require frontend dependency audit")

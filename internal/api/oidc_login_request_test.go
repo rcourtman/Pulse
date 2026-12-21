@@ -91,6 +91,7 @@ func oidcLoginRequest(t *testing.T, r *Router, method, path string, body io.Read
 }
 
 func TestSSOOIDCLoginRequestRejected(t *testing.T) {
+	t.Parallel()
 	const valid = `{"returnTo":"/alerts"}`
 	limit := int(maxSecurityRequestBodyBytes)
 	tests := []struct {
@@ -164,6 +165,7 @@ func TestSSOOIDCLoginRequestRejected(t *testing.T) {
 }
 
 func TestSSOOIDCLoginRequestCompatibility(t *testing.T) {
+	t.Parallel()
 	const exactStart = `{"returnTo":"/alerts","ignored":"`
 	const exactEnd = `"}`
 	exact := exactStart + strings.Repeat("a", int(maxSecurityRequestBodyBytes)-len(exactStart)-len(exactEnd)) + exactEnd
@@ -234,6 +236,7 @@ func TestSSOOIDCLoginRequestCompatibility(t *testing.T) {
 }
 
 func TestSSOOIDCLoginRequestChecksProviderBeforeBody(t *testing.T) {
+	t.Parallel()
 	r, discoveries, _ := newOIDCLoginRequestFixture(t, false)
 	for _, tc := range []struct {
 		method, path string
@@ -253,6 +256,7 @@ func TestSSOOIDCLoginRequestChecksProviderBeforeBody(t *testing.T) {
 }
 
 func TestSSOOIDCLoginRequestLegacyAlias(t *testing.T) {
+	t.Parallel()
 	r, discoveries, _ := newOIDCLoginRequestFixture(t, false)
 	r.ssoConfig.Providers[0].ID = config.LegacyOIDCProviderID
 	t.Cleanup(func() { r.oidcManager.RemoveService(config.LegacyOIDCProviderID) })
@@ -281,6 +285,7 @@ func (b *oidcLoginBarrierBody) Read(p []byte) (int, error) {
 }
 
 func TestSSOOIDCLoginRequestProviderReadOwnership(t *testing.T) {
+	t.Parallel()
 	for _, warm := range []bool{false, true} {
 		mode := "cold"
 		if warm {

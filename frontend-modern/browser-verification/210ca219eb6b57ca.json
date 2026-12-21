@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "base_sha": "086966a5bdabf4d2c087e8eab0268f6b63fc2936",
+  "verified_at": "2026-12-01T21:58:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/components/Settings/settingsFeatureGates.ts",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts",
+    "frontend-modern/src/components/Settings/settingsNavVisibility.ts",
+    "frontend-modern/src/components/Settings/useAgentProfilesPanelState.ts",
+    "frontend-modern/src/components/Settings/useAuditLogPanelState.ts",
+    "frontend-modern/src/components/Settings/useAuditWebhookPanelState.ts",
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts",
+    "frontend-modern/src/components/Settings/useReportingPanelState.ts",
+    "frontend-modern/src/stores/licenseCommercial.ts",
+    "frontend-modern/src/utils/licensePresentation.ts",
+    "frontend-modern/src/utils/selfHostedPlans.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "84074eb7d969b4807bf883c1140779e241652e36ea732855c1e44103f19711c4",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "9ebeb3faaa7e75b7a01c286fdd3dcba85ddf7d638650117557392c2b24dd5904",
+    "frontend-modern/src/components/Settings/settingsFeatureGates.ts": "c121bd81d9ee321e9e25c20ad6200c6b61044bde18e43fd24a5616e77db8272b",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts": "f60f3a437fe788dfdb5999bb0c93e2e4cd744eac1f484be86c64f2f126747d6f",
+    "frontend-modern/src/components/Settings/settingsNavVisibility.ts": "0ad4a74257cbe679cd7888c978dedf0f09f10e148c84d74c225a3e620429c8f6",
+    "frontend-modern/src/components/Settings/useAgentProfilesPanelState.ts": "861d2912a9af6bbfacd9954a4f622ab7f8cb9daff99a6ede16cd0ebf3afaa181",
+    "frontend-modern/src/components/Settings/useAuditLogPanelState.ts": "59b9ffbe3a5e741b4df63b9b9c23652af27d5c6302d5193cfaf1562714118475",
+    "frontend-modern/src/components/Settings/useAuditWebhookPanelState.ts": "95c5a9e031371d37a138287e356755f6053e04bb278a80331fb45f4336c9cbd3",
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts": "c748543552ec0cf985f7572302d2a199b5a38e96d1d294154c76b4b38cfec400",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts": "6b2921d2ee44bf48d18c9fc483c133ae552b46675bcd9477f99a56c9e0630c25",
+    "frontend-modern/src/components/Settings/useReportingPanelState.ts": "93149d5755d2e0056b233d575bd34045ddcc8dcf911175c0851e68fae4136825",
+    "frontend-modern/src/stores/licenseCommercial.ts": "e7290edbde85455097a3861b5ecc992d8fe6a0b18ae46a6e4842b1602e20f1ad",
+    "frontend-modern/src/utils/licensePresentation.ts": "89be8dc4a131409a66c03b72eacf0e3f85e57648327897f2f349822610ef4d66",
+    "frontend-modern/src/utils/selfHostedPlans.ts": "55462992a37608081e4b4a11835f6c3cc0f61d95709056ec1f5b3b99df006790"
+  },
+  "routes": [
+    "/",
+    "/settings/pulse-intelligence/billing/plan",
+    "/settings/support/reporting",
+    "/settings/security-roles",
+    "/settings/security-users",
+    "/settings/security-audit",
+    "/settings/security-webhooks"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "desktop light Community overview without upgrade banners",
+    "desktop light and dark Plans & Billing with Pulse Pro and Pulse Business cards",
+    "mobile 390x844 Plans & Billing and locked workplace Settings tabs",
+    "Settings sidebar showing Data & Reports, Roles, Users, Audit Log, Audit Webhooks with Pulse Mobile hidden",
+    "locked preview cards with View plans CTA on all five workplace tabs"
+  ],
+  "interactions": [
+    "authenticated login via /api/login on private build",
+    "navigated to all five workplace Settings tabs and Plans & Billing across desktop light, desktop dark, and mobile",
+    "clicked View plans link from Roles locked preview and verified navigation to Plans & Billing",
+    "inspected rendered screenshots for alignment, contrast, and zero console/page errors"
+  ]
+}

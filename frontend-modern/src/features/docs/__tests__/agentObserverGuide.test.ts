@@ -2,16 +2,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const readDoc = (name: string) =>
   readFileSync(path.join(frontendRoot, '../docs', `${name}.md`), 'utf8');
 const source = readDoc('UNIFIED_AGENT');
+const renderGuide = createGuideFixture((name: string) =>
+  name === 'UNIFIED_AGENT' ? source : readDoc(name),
+);
 
 function observerSection() {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(source, 'UNIFIED_AGENT');
+  const article = renderGuide('UNIFIED_AGENT');
   const heading = article.querySelector('#observer-destinations');
   expect(heading).not.toBeNull();
   const section = document.createElement('section');
@@ -68,8 +70,7 @@ describe('Agent observer trust and API-access choice', () => {
     for (const [doc, anchor] of targets) {
       const href = doc === 'UNIFIED_AGENT' ? `#${anchor}` : `/docs/${doc}#${anchor}`;
       expect(section.querySelector(`a[href="${href}"]`)).not.toBeNull();
-      const article = document.createElement('article');
-      article.innerHTML = renderDocMarkdown(readDoc(doc), doc);
+      const article = renderGuide(doc);
       expect(article.querySelector(`#${anchor}`)).not.toBeNull();
     }
     expect(readFileSync(path.join(frontendRoot, 'public/docs/UNIFIED_AGENT.md'), 'utf8')).toBe(

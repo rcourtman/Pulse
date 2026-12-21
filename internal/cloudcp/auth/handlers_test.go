@@ -80,7 +80,7 @@ func TestHandleMagicLinkVerifyInvalidBrowserRedirectsToPortal(t *testing.T) {
 	if rec.Code != http.StatusTemporaryRedirect {
 		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusTemporaryRedirect, rec.Body.String())
 	}
-	if got := rec.Header().Get("Location"); got != "/portal" {
-		t.Fatalf("location=%q, want /portal", got)
+	if got := rec.Header().Get("Location"); got != "/portal?auth=expired" {
+		t.Fatalf("location=%q, want /portal?auth=expired", got)
 	}
 }

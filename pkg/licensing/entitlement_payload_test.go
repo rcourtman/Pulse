@@ -359,6 +359,39 @@ func TestBuildRuntimeCapabilitiesPayloadWithUsage_CurrentValues(t *testing.T) {
 	}
 }
 
+func TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit(t *testing.T) {
+	status := &LicenseStatus{
+		Valid:       true,
+		Tier:        TierPro,
+		PlanVersion: "pro_annual",
+		Features:    append([]string(nil), TierFeatures[TierPro]...),
+		MaxUsers:    3,
+	}
+
+	payload := BuildRuntimeCapabilitiesPayloadWithUsage(status, string(SubStateActive), EntitlementUsageSnapshot{
+		Users: 3,
+	})
+
+	if len(payload.Limits) != 1 {
+		t.Fatalf("expected one runtime limit for max_users, got %+v", payload.Limits)
+	}
+	got := payload.Limits[0]
+	if got.Key != MaxUsersLicenseGateKey || got.Limit != 3 || got.Current != 3 || got.State != "enforced" {
+		t.Fatalf("unexpected max_users runtime limit: %+v", got)
+	}
+
+	businessPayload := BuildRuntimeCapabilitiesPayloadWithUsage(&LicenseStatus{
+		Valid:       true,
+		Tier:        TierBusiness,
+		PlanVersion: "business_annual",
+		Features:    append([]string(nil), TierFeatures[TierBusiness]...),
+		MaxUsers:    0,
+	}, string(SubStateActive), EntitlementUsageSnapshot{Users: 8})
+	if len(businessPayload.Limits) != 0 {
+		t.Fatalf("expected unlimited Business license to omit max_users limit, got %+v", businessPayload.Limits)
+	}
+}
+
 func TestBuildRuntimeCapabilitiesPayloadWithUsage_StripsInternalOnlyCapabilities(t *testing.T) {
 	status := &LicenseStatus{
 		Valid: true,

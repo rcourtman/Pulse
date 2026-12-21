@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "e17b1b90fa1ddc2821934eda02addc7fea6b16b9",
+  "verified_at": "2026-12-04T17:15:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts",
+    "frontend-modern/src/stores/alertsActivation.ts",
+    "frontend-modern/src/utils/format.ts",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "8b5faa202898f00228a4f6bb38de81c6d71bb5c7705bfbc59febd7fc8bae70c1",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "1eebf6e99daaa4f9320320147f9eb435b5aa2d1761663eed2a7b3b0b6146e176",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts": "af519636bbdab1ab405d74e5fc985c1148b69b9e87c4a3487921c86b67bd280b",
+    "frontend-modern/src/stores/alertsActivation.ts": "2f30a1adfead105b235fbd999c3dc11a5b6302611b5ea186de5f4b10a46708ba",
+    "frontend-modern/src/utils/format.ts": "92c3355708deb6e0f3f2f568a2ddbb0bf065f789ebde92686d99159612e4a069",
+    "frontend-modern/src/utils/metricThresholds.ts": "e5782784207a7c77cfcbc796873b0efda5de15252d8ce63f4ef19a3646f52f75",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "44fbcd788956bc79583e6f1c205078c8233b70e8869d0d781638773a106b8ccf"
+  },
+  "routes": [
+    "/browser-tests/backup-override-proof.html (production GuestRow Backup column, name-cell shield and #5919 QEMU agent column, and GuestDrawer, as rendered on /proxmox/workloads)"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production components built from exactly the merged files (Vite, Tailwind, Solid): before is main ef9718be2f, after is the composed tip (main plus e2a9b5b13f..88a3b0d924), in headless Chromium 141 via Playwright 1.56.1 and pulse-worker-browser, page clock fixed at 2026-12-04T12:00:00Z, the real alertsActivation store reading a mocked /api/alerts/config: global Fresh 24h / Stale 72h, guest:fixture-cluster:101 backup override Fresh 192h / Stale 216h, guest:fixture-cluster:103 Fresh 168h only",
+    "Three guests drawn three times: Backup column only, name-only with the shield, and name plus QEMU agent plus Backup columns together: weekly-vm (override 192/216h, backup 5 days old, QEMU 9.2.0), daily-vm (no override, 5 days old, QEMU 10.1.0), fresh-only-vm (override Fresh 168h, 8 days old, no QEMU version)",
+    "1920x1000 light, 1920x1000 dark and 390x900 light, the same fixture, before and after, 18 screenshots reviewed by eye",
+    "Before: every badge and shield amber 'overdue'; dialogs say 'more than 1 day old (Fresh Hours). Also past Stale Hours (3 days)'; the weekly-vm drawer lists the backup under WORTH CHECKING",
+    "After: weekly-vm badge and shield green 'fresh' in every section including beside the QEMU agent column, dialog 'Fresh: no more than 8 days old (this guest's Fresh Hours override).', drawer summary line 'Last completed backup 5d ago'; daily-vm amber with the global wording; fresh-only-vm amber 'more than 7 days old (this guest's Fresh Hours override). Also past Stale Hours (7 days)'",
+    "QEMU agent cells identical before and after: 9.2.0, 10.1.0 and a dash for the guest with no version",
+    "No uncaught page error, no console error, no request outside the fixture origin, no horizontal overflow at any size. 'Failed to load history data' is the fixture's unmocked history API and shows on both sides",
+    "Not exercised: Firefox or Safari, a real estate or the full /proxmox/workloads page, the Alerts thresholds page (unchanged), the 768-1279 widths, a live config change while the page is open"
+  ],
+  "interactions": [
+    "clicked every Backup status badge in turn, read and closed its dialog with Escape, at each size and theme on both sides",
+    "read the accessible label of every badge and name-cell shield, the QEMU agent cell text and the drawer text of guest 101"
+  ]
+}

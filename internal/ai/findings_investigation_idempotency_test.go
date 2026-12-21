@@ -6,6 +6,7 @@ import (
 )
 
 func TestFindingInvestigationReplayPreservesResolutionHistory(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "replay", ResourceID: "resource", Severity: FindingSeverityWarning, Category: FindingCategoryReliability, Title: "Failure"})
 	observed := time.Now().Add(-time.Hour)
@@ -41,6 +42,7 @@ func TestFindingInvestigationReplayPreservesResolutionHistory(t *testing.T) {
 }
 
 func TestFindingInvestigationReplayDoesNotDuplicateNonResolutionHistory(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "replay", ResourceID: "resource", Severity: FindingSeverityWarning, Title: "Failure"})
 	store.UpdateInvestigation("replay", "session", "completed", string(InvestigationOutcomeNeedsAttention), nil, 1)

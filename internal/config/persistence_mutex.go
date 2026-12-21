@@ -75,10 +75,47 @@ func (m *persistenceMutex) RLock() {
 	retainPersistenceDirectoryLock(m.directory).mu.RLock()
 }
 
+func releasePersistenceDirectoryLockRef(directory string) {
+	persistenceDirectoryLocks.Lock()
+	defer persistenceDirectoryLocks.Unlock()
+	entry := persistenceDirectoryLocks.directories[directory]
+	if entry == nil {
+		return
+	}
+	entry.refs--
+	if entry.refs == 0 {
+		delete(persistenceDirectoryLocks.directories, directory)
+	}
+}
+
 func (m *persistenceMutex) RUnlock() {
 	if m.directory == "" {
 		m.local.RUnlock()
 		return
 	}
 	releasePersistenceDirectoryLock(m.directory, true)
+}
+
+func (m *persistenceMutex) TryLock() bool {
+	if m.directory == "" {
+		return m.local.TryLock()
+	}
+	entry := retainPersistenceDirectoryLock(m.directory)
+	if !entry.mu.TryLock() {
+		releasePersistenceDirectoryLockRef(m.directory)
+		return false
+	}
+	return true
+}
+
+func (m *persistenceMutex) TryRLock() bool {
+	if m.directory == "" {
+		return m.local.TryRLock()
+	}
+	entry := retainPersistenceDirectoryLock(m.directory)
+	if !entry.mu.TryRLock() {
+		releasePersistenceDirectoryLockRef(m.directory)
+		return false
+	}
+	return true
 }

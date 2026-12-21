@@ -9,6 +9,7 @@ import (
 )
 
 func TestTitleCase(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -117,6 +118,7 @@ func TestTitleCase(t *testing.T) {
 }
 
 func TestFormatDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -220,6 +222,7 @@ func TestFormatDuration(t *testing.T) {
 }
 
 func TestPluralize(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		count    int
@@ -268,6 +271,7 @@ func TestPluralize(t *testing.T) {
 }
 
 func TestFormatMetricValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		metricType string
@@ -371,6 +375,18 @@ func TestFormatMetricValue(t *testing.T) {
 			value:      99.9,
 			expected:   "99.9",
 		},
+		{
+			name:       "disk-wearout percentage",
+			metricType: "disk-wearout",
+			value:      9.0,
+			expected:   "9.0%",
+		},
+		{
+			name:       "docker-service-health percentage",
+			metricType: "docker-service-health",
+			value:      50.0,
+			expected:   "50.0%",
+		},
 		// Edge cases
 		{
 			name:       "zero value",
@@ -403,6 +419,7 @@ func TestFormatMetricValue(t *testing.T) {
 }
 
 func TestFormatMetricThreshold(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		metricType string
@@ -487,6 +504,18 @@ func TestFormatMetricThreshold(t *testing.T) {
 			metricType: "",
 			threshold:  100.0,
 			expected:   "100",
+		},
+		{
+			name:       "disk-wearout threshold",
+			metricType: "disk-wearout",
+			threshold:  10.0,
+			expected:   "10%",
+		},
+		{
+			name:       "docker-service-health threshold",
+			metricType: "docker-service-health",
+			threshold:  25.0,
+			expected:   "25%",
 		},
 		// Edge cases
 		{

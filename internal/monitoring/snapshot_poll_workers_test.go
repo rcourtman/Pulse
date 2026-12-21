@@ -136,6 +136,7 @@ func testSnapshotPollWorkersBoundWaitingAndActiveWork(t *testing.T) {
 }
 
 func TestSnapshotPollWorkersCancelQueuedReadsWithoutLosingAcceptedListings(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []string{"cancel", "deadline"} {
 		t.Run(stop, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

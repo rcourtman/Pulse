@@ -43,7 +43,7 @@ describe('a feature at build, in a production bundle', () => {
   it('is off in every released build: stable, beta and release candidate', () => {
     setVersion({ channel: 'stable', isDevelopment: false });
     expect(getFeatureAvailability('infrastructureMap')).toBe('off');
-    setVersion({ channel: 'rc', isDevelopment: false });
+    setVersion({ channel: 'rc', isDevelopment: false, featurePreview: true });
     expect(getFeatureAvailability('infrastructureMap')).toBe('off');
     expect(isFeatureGuideAvailable('MAP')).toBe(false);
   });

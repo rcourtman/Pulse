@@ -6,9 +6,11 @@ import { notificationStore } from '@/stores/notifications';
 import { getUpdateCheckNotice } from '@/utils/updatesPresentation';
 import { logger } from '@/utils/logger';
 import { updateStore } from '@/stores/updates';
+import { isHostedModeEnabled } from '@/stores/license';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { copyToClipboard } from '@/utils/clipboard';
 import { loadRuntimeBranding, updateDockerUpdateActionsSetting } from '@/stores/systemSettings';
-import type { ReportBrandSettings } from '@/types/config';
+import type { AutoUpdateCapability, ReportBrandSettings } from '@/types/config';
 import {
   BACKUP_INTERVAL_OPTIONS,
   getCheckForUpdatesErrorMessage,
@@ -40,8 +42,17 @@ export function useSystemSettingsState({
   setDiscoveryEnabled,
   applySavedDiscoverySubnet,
 }: UseSystemSettingsStateParams) {
-  const normalizeAutoUpdateEnabled = (channel: 'stable' | 'rc', enabled: boolean) =>
-    channel === 'stable' && enabled;
+  const normalizeAutoUpdateEnabled = (
+    channel: 'stable' | 'rc',
+    enabled: boolean,
+    previewConsent: boolean,
+    isProInApp = false,
+    proConsent = false,
+  ) => {
+    if (!enabled) return false;
+    if (isProInApp && !proConsent) return false;
+    return channel === 'stable' ? true : previewConsent;
+  };
   const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
   const [pvePollingInterval, setPVEPollingInterval] = createSignal<number>(PVE_POLLING_MIN_SECONDS);
   const [pvePollingSelection, setPVEPollingSelection] = createSignal<number | 'custom'>(
@@ -79,6 +90,11 @@ export function useSystemSettingsState({
   const [checkingForUpdates, setCheckingForUpdates] = createSignal(false);
   const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>('stable');
   const [autoUpdateEnabled, setAutoUpdateEnabled] = createSignal(false);
+  const [autoUpdatePreviewConsent, setAutoUpdatePreviewConsent] = createSignal(false);
+  const [autoUpdateProConsent, setAutoUpdateProConsent] = createSignal(false);
+  const [autoUpdateCapability, setAutoUpdateCapability] = createSignal<AutoUpdateCapability | null>(
+    null,
+  );
   const [updatePlan, setUpdatePlan] = createSignal<UpdatePlan | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = createSignal(false);
   const [showUpdateConfirmation, setShowUpdateConfirmation] = createSignal(false);
@@ -92,6 +108,8 @@ export function useSystemSettingsState({
       envOverrides().temperatureMonitoringEnabled ||
       envOverrides()['ENABLE_TEMPERATURE_MONITORING'],
     );
+  const autoUpdateEnvLocked = () =>
+    Boolean(envOverrides().autoUpdateEnabled || envOverrides()['PULSE_DISABLE_AUTO_UPDATE']);
   const hideLocalLoginLocked = () =>
     Boolean(envOverrides().hideLocalLogin || envOverrides()['PULSE_AUTH_HIDE_LOCAL_LOGIN']);
   const disableDockerUpdateActionsLocked = () =>
@@ -135,7 +153,68 @@ export function useSystemSettingsState({
     }
   };
 
+  function parseRuntimeBrandLogoDataUrl(logoDataUrl: string): {
+    logoBase64: string;
+    logoFormat: '' | 'png' | 'jpg' | 'gif';
+  } {
+    const trimmed = logoDataUrl.trim();
+    const match = trimmed.match(/^data:image\/(png|jpeg|jpg|gif);base64,(.+)$/i);
+    if (!match) {
+      return { logoBase64: '', logoFormat: '' };
+    }
+    const format =
+      match[1].toLowerCase() === 'jpeg' ? 'jpg' : (match[1].toLowerCase() as 'png' | 'jpg' | 'gif');
+    return { logoBase64: trimmed, logoFormat: format };
+  }
+
+  const loadReadOnlyRuntimeDisplay = async () => {
+    // Viewers and org owners cannot read the admin settings payload, but they
+    // still need the effective server-wide state of read-only controls.
+    try {
+      const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
+      const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
+      setDisableDockerUpdateActions(dockerActionsDisabled);
+      updateDockerUpdateActionsSetting(dockerActionsDisabled);
+      setTelemetryEnabled(runtimeDisplay.telemetryEnabled ?? true);
+      // Without this, the Monitoring Cadence card shows the Realtime (10s)
+      // default instead of the interval the server actually polls at.
+      if (
+        typeof runtimeDisplay.pvePollingInterval === 'number' &&
+        runtimeDisplay.pvePollingInterval > 0
+      ) {
+        applyPVEPollingSeconds(runtimeDisplay.pvePollingInterval);
+      }
+    } catch (runtimeDisplayError) {
+      logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
+    }
+
+    if (typeof SettingsAPI.getRuntimeBranding !== 'function') {
+      return;
+    }
+
+    try {
+      const runtimeBranding = await SettingsAPI.getRuntimeBranding();
+      if (runtimeBranding?.enabled) {
+        setReportBrandDisplayName(runtimeBranding.displayName ?? '');
+        const parsedLogo = parseRuntimeBrandLogoDataUrl(runtimeBranding.logoDataUrl ?? '');
+        setReportBrandLogoBase64(parsedLogo.logoBase64);
+        setReportBrandLogoFormat(parsedLogo.logoFormat);
+      } else {
+        setReportBrandDisplayName('');
+        setReportBrandLogoBase64('');
+        setReportBrandLogoFormat('');
+      }
+    } catch (runtimeBrandingError) {
+      logger.warn('Failed to load runtime branding', runtimeBrandingError);
+    }
+  };
+
   const initializeSystemSettingsState = async () => {
+    if (!sessionCanReadSystemSettings()) {
+      await loadReadOnlyRuntimeDisplay();
+      return;
+    }
+
     try {
       const systemSettings = await SettingsAPI.getSystemSettings();
       applyPVEPollingSeconds(
@@ -185,37 +264,49 @@ export function useSystemSettingsState({
       setBackupPollingUseCustom(!isPresetInterval && intervalSeconds > 0);
       const savedUpdateChannel =
         systemSettings.updateChannel === 'rc' ? ('rc' as const) : ('stable' as const);
-      setUpdateChannel(savedUpdateChannel);
-      setAutoUpdateEnabled(
-        normalizeAutoUpdateEnabled(savedUpdateChannel, systemSettings.autoUpdateEnabled || false),
+      const savedCapability = systemSettings.autoUpdateCapability ?? null;
+      const savedIsProInApp = savedCapability?.mechanism === 'in_app';
+      const savedEnvLocked = Boolean(
+        systemSettings.envOverrides?.autoUpdateEnabled ||
+        systemSettings.envOverrides?.['PULSE_DISABLE_AUTO_UPDATE'],
       );
+      const savedProConsent =
+        !savedEnvLocked &&
+        savedIsProInApp &&
+        Boolean(systemSettings.autoUpdateEnabled) &&
+        Boolean(systemSettings.autoUpdateProConsent);
+      const savedPreviewConsent =
+        !savedEnvLocked &&
+        savedUpdateChannel === 'rc' &&
+        Boolean(systemSettings.autoUpdateEnabled) &&
+        Boolean(systemSettings.autoUpdatePreviewConsent) &&
+        (!savedIsProInApp || savedProConsent);
+      setUpdateChannel(savedUpdateChannel);
+      setAutoUpdateProConsent(savedProConsent);
+      setAutoUpdatePreviewConsent(savedPreviewConsent);
+      setAutoUpdateEnabled(
+        savedEnvLocked
+          ? false
+          : normalizeAutoUpdateEnabled(
+              savedUpdateChannel,
+              systemSettings.autoUpdateEnabled || false,
+              savedPreviewConsent,
+              savedIsProInApp,
+              savedProConsent,
+            ),
+      );
+      setAutoUpdateCapability(savedCapability);
 
       if (systemSettings.envOverrides) {
         setEnvOverrides(systemSettings.envOverrides);
       }
     } catch (error) {
       logger.error('Failed to load settings', error);
+      await loadReadOnlyRuntimeDisplay();
+    }
 
-      // Viewers cannot read the admin settings payload, but they still need to
-      // see the effective server-wide state of read-only controls. Use the
-      // deliberately narrow authenticated-session projection for those values.
-      try {
-        const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
-        const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
-        setDisableDockerUpdateActions(dockerActionsDisabled);
-        updateDockerUpdateActionsSetting(dockerActionsDisabled);
-        setTelemetryEnabled(runtimeDisplay.telemetryEnabled ?? true);
-        // Without this, the Monitoring Cadence card shows the Realtime (10s)
-        // default instead of the interval the server actually polls at.
-        if (
-          typeof runtimeDisplay.pvePollingInterval === 'number' &&
-          runtimeDisplay.pvePollingInterval > 0
-        ) {
-          applyPVEPollingSeconds(runtimeDisplay.pvePollingInterval);
-        }
-      } catch (runtimeDisplayError) {
-        logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
-      }
+    if (isHostedModeEnabled() || !sessionCanReadSystemSettings()) {
+      return;
     }
 
     try {
@@ -246,24 +337,54 @@ export function useSystemSettingsState({
     const initiatingTab = activeTab();
     try {
       if (getSettingsTabSaveBehavior(initiatingTab) === 'system') {
-        await SettingsAPI.updateSystemSettings({
-          pvePollingInterval: pvePollingInterval(),
-          allowedOrigins: allowedOrigins(),
-          updateChannel: updateChannel(),
-          autoUpdateEnabled: normalizeAutoUpdateEnabled(updateChannel(), autoUpdateEnabled()),
-          backupPollingEnabled: backupPollingEnabled(),
-          backupPollingInterval: backupPollingInterval(),
-          allowEmbedding: allowEmbedding(),
-          allowedEmbedOrigins: allowedEmbedOrigins(),
-          webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
-          publicURL: publicURL(),
-          reportBranding: {
-            displayName: reportBrandDisplayName().trim(),
-            logoBase64: reportBrandLogoBase64(),
-            logoFormat: reportBrandLogoFormat(),
-          },
-        });
-        await loadRuntimeBranding();
+        const brandingPayload = {
+          displayName: reportBrandDisplayName().trim(),
+          logoBase64: reportBrandLogoBase64(),
+          logoFormat: reportBrandLogoFormat(),
+        };
+        if (!sessionCanReadSystemSettings()) {
+          if (initiatingTab === 'system-general') {
+            await SettingsAPI.updateRuntimeBranding(brandingPayload);
+            await loadRuntimeBranding();
+          }
+        } else {
+          await SettingsAPI.updateSystemSettings({
+            pvePollingInterval: pvePollingInterval(),
+            allowedOrigins: allowedOrigins(),
+            updateChannel: updateChannel(),
+            ...(autoUpdateEnvLocked()
+              ? {}
+              : (() => {
+                  const isProInApp = autoUpdateCapability()?.mechanism === 'in_app';
+                  const effectiveProConsent =
+                    isProInApp && autoUpdateEnabled() && autoUpdateProConsent();
+                  const effectivePreviewConsent =
+                    updateChannel() === 'rc' &&
+                    autoUpdateEnabled() &&
+                    autoUpdatePreviewConsent() &&
+                    (!isProInApp || effectiveProConsent);
+                  return {
+                    autoUpdateEnabled: normalizeAutoUpdateEnabled(
+                      updateChannel(),
+                      autoUpdateEnabled(),
+                      effectivePreviewConsent,
+                      isProInApp,
+                      effectiveProConsent,
+                    ),
+                    autoUpdatePreviewConsent: effectivePreviewConsent,
+                    autoUpdateProConsent: effectiveProConsent,
+                  };
+                })()),
+            backupPollingEnabled: backupPollingEnabled(),
+            backupPollingInterval: backupPollingInterval(),
+            allowEmbedding: allowEmbedding(),
+            allowedEmbedOrigins: allowedEmbedOrigins(),
+            webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
+            publicURL: publicURL(),
+            reportBranding: brandingPayload,
+          });
+          await loadRuntimeBranding();
+        }
       }
 
       const isNetworkTab = initiatingTab === 'system-network';
@@ -606,6 +727,12 @@ export function useSystemSettingsState({
     setUpdateChannel,
     autoUpdateEnabled,
     setAutoUpdateEnabled,
+    autoUpdatePreviewConsent,
+    setAutoUpdatePreviewConsent,
+    autoUpdateProConsent,
+    setAutoUpdateProConsent,
+    autoUpdateEnvLocked,
+    autoUpdateCapability,
     updatePlan,
     isInstallingUpdate,
     showUpdateConfirmation,

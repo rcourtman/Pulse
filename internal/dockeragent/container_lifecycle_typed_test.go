@@ -12,6 +12,7 @@ import (
 )
 
 func TestTypedContainerLifecycleUsesConnectedDaemonAPI(t *testing.T) {
+	t.Parallel()
 	containerID := strings.Repeat("a", 64)
 	startedAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Nanosecond)
 	restarts := 0
@@ -52,6 +53,7 @@ func TestTypedContainerLifecycleUsesConnectedDaemonAPI(t *testing.T) {
 }
 
 func TestTypedContainerLifecycleMutationDoesNotRetryAmbiguousFailure(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := &Agent{
 		runtime: RuntimeDocker,

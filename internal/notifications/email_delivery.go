@@ -177,7 +177,6 @@ func (n *NotificationManager) sendHTMLEmailWithError(subject, htmlBody, textBody
 func (n *NotificationManager) sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, threadID string, config EmailConfig) error {
 	config = normalizeEmailConfig(config)
 
-	recipients := effectiveEmailRecipients(config)
 	if len(config.To) == 0 && config.From != "" {
 		log.Info().
 			Str("from", config.From).

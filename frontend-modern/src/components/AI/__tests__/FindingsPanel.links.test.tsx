@@ -30,7 +30,7 @@ const mockState = vi.hoisted(() => {
       : undefined,
   );
 
-  const findings = [
+  const findings: Array<Record<string, unknown>> = [
     {
       id: 'finding-truenas-app',
       source: 'ai-patrol',
@@ -341,7 +341,9 @@ describe('FindingsPanel resource links', () => {
     const disclosure = screen.getByRole('button', {
       name: 'View details for Nextcloud failed readiness checks',
     });
-    const acknowledge = screen.getByRole('button', { name: 'Acknowledge' });
+    const acknowledge = screen.getByRole('button', {
+      name: 'Acknowledge Nextcloud failed readiness checks',
+    });
 
     expect(disclosure).not.toContainElement(acknowledge);
 
@@ -1487,6 +1489,74 @@ describe('FindingsPanel typed action row state', () => {
     expect(screen.queryByText('Recover action')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Review issue for Typed action finding' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('FindingsPanel accessibility, recovery, and contrast', () => {
+  it('announces loading with role=status and exposes a Retry button inside a role=alert load error', async () => {
+    mockState.patrolFindings = [];
+    mockState.patrolFindingsLoading = true;
+    const { unmount } = render(() => <FindingsPanel findingsSource="patrol" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading findings...');
+    unmount();
+
+    mockState.patrolFindingsLoading = false;
+    mockState.patrolFindingsError = 'Patrol findings store unavailable';
+    render(() => <FindingsPanel findingsSource="patrol" />);
+    mockState.loadPatrolFindings.mockClear();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Patrol findings store unavailable');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(mockState.loadPatrolFindings).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Show active findings recovery from an empty Resolved filter view', () => {
+    mockState.patrolFindings = [
+      {
+        ...mockState.initialPatrolFindings[0],
+        id: 'active-only',
+        title: 'Active memory pressure',
+        alertIdentifier: undefined,
+        status: 'active',
+      },
+    ];
+    render(() => <FindingsPanel findingsSource="patrol" />);
+    fireEvent.click(screen.getByRole('button', { name: /^Resolved/i }));
+    const recoverBtn = screen.getByRole('button', { name: 'Show active findings' });
+    fireEvent.click(recoverBtn);
+    expect(screen.getByText('Active memory pressure')).toBeInTheDocument();
+  });
+
+  it('labels inline manual controls, Edit note, and preserves WCAG AA contrast classes', () => {
+    mockState.findings = [
+      {
+        ...mockState.initialFindings[0],
+        id: 'manual-finding',
+        title: 'Container memory climbing',
+        userNote: 'Checking after deploy',
+        snoozedUntil: '2099-01-01T00:00:00Z',
+        investigationStatus: 'pending',
+      },
+    ];
+    render(() => <FindingsPanel findingsSource="unified" />);
+    const ack = screen.getByRole('button', { name: 'Acknowledge Container memory climbing' });
+    const snooze = screen.getByRole('button', {
+      name: 'Snooze Container memory climbing for 24 hours',
+    });
+    const dismiss = screen.getByRole('button', { name: 'Dismiss Container memory climbing' });
+    expect(ack.className).not.toContain('text-slate-400');
+    expect(snooze.className).not.toContain('text-slate-400');
+    expect(dismiss.className).not.toContain('text-slate-400');
+    const pendingDot = document.querySelector('.motion-safe\\:animate-pulse');
+    expect(pendingDot).not.toBeNull();
+    expect(pendingDot).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'View details for Container memory climbing' }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Edit note for Container memory climbing' }),
     ).toBeInTheDocument();
   });
 });

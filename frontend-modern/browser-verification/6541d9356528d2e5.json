@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "4488943dfe2fe691b918771ad8ef7413841c5537",
+  "verified_at": "2026-12-12T20:32:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "c8dc8cc2b59c8a80d778ae9ad68dc1f9c789748c523e1ed4bf4f0ffac0eb9e97"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production dist builds (baseline 4488943dfe vs candidate) in pulse-worker-browser (Playwright 1.56.1, Chromium 141.0.7390.37) with identical 5-job / 4-node Proxmox replication snapshot and fixed clock 2026-12-12T20:00:00Z",
+    "Desktop 1440x900 light (full layout): Poll failed · 15m on clear poll-failed job 100-0, Failed + Poll failed (no invented age) on auth-failed job 101-0, Failed + Poll failed · 15m on poll-failed job 102-0, Stale · 25m on quiet stale control 103-0, Healthy + 5m overdue on live control 104-0; 0 overflow, 0 status clipping",
+    "Desktop 1024x900 light (operational layout): all 5 rows unclipped after widening intermediate status column share, 0 overflow",
+    "Phone 390x844 light and dark (compact layout, touch): Poll failed on 100-0, Failed + Poll failed on 101-0 and 102-0, Stale on 103-0, Healthy on 104-0; 0 overflow, 0 status clipping, 0 console/page errors",
+    "Expanded drawers (100-0 at 1440 light and 390 light/dark, 101-0 at 1440 light): header status Poll failed · 15m (100-0) / Failed (101-0), amber warning banner leading with Poll failed. instead of Stale data."
+  ],
+  "interactions": [
+    "Expanded and collapsed replication job 100-0 and 101-0 drawers via disclosure buttons at 1440x900 and row taps at 390x844 light/dark",
+    "Typed 'poll failed' in the Replication search box at 1440x900: baseline matched 0/5 jobs, candidate matched 3/5 collection-failed jobs only and hid the quiet-stale banner",
+    "Typed 'stale' in the Replication search box at 1440x900: candidate matched all 4 non-fresh jobs (both poll-failed and quiet-stale) while excluding live Healthy control 104-0, then cleared search"
+  ]
+}

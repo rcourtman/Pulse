@@ -8,6 +8,8 @@ import { RelayAPI } from '@/api/relay';
 import { hasFeature } from '@/stores/license';
 import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { getAlertDestinationsConfigLoadError } from '@/utils/alertDestinationsPresentation';
+import { emailConfigKeepsSavedSmtpServer } from '@/utils/alertEmailPresentation';
+import { REDACTED_DEAD_MAN_PING_URL } from '@/utils/alertDeadManPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -37,6 +39,8 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     createDefaultAppriseConfig(),
   );
   const [deadManPingUrl, setDeadManPingUrl] = createSignal('');
+  const [deadManSavedConfigured, setDeadManSavedConfigured] = createSignal(false);
+  const [deadManStatusRefreshVersion, setDeadManStatusRefreshVersion] = createSignal(0);
   const [pushMinimumSeverity, setPushMinimumSeverity] = createSignal<'all' | 'critical'>('all');
   const [webhooks, setWebhooks] = createSignal<Webhook[]>([]);
 
@@ -65,6 +69,7 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     setEmailConfig(createDefaultEmailConfig());
     setAppriseConfig(createDefaultAppriseConfig());
     setDeadManPingUrl('');
+    setDeadManSavedConfigured(false);
     setPushMinimumSeverity('all');
     setWebhooks([]);
   };
@@ -119,7 +124,12 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     }
 
     if (deadManResult.status === 'fulfilled') {
-      setDeadManPingUrl(deadManResult.value.pingUrl || '');
+      const configured =
+        Boolean(deadManResult.value.configured) || Boolean(deadManResult.value.pingUrl);
+      setDeadManPingUrl(
+        deadManResult.value.pingUrl || (configured ? REDACTED_DEAD_MAN_PING_URL : ''),
+      );
+      setDeadManSavedConfigured(configured);
     }
 
     if (relayResult.status === 'fulfilled' && relayResult.value) {
@@ -146,34 +156,63 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
   // owner uses the same snapshot even while its preceding PUT is pending.
   const captureDestinations = () => ({
     email: structuredClone(buildEmailConfigPayload(emailConfig())),
+    emailDraft: emailConfig(),
     apprise: structuredClone(buildAppriseConfigPayload(appriseConfig())),
     appriseDraft: appriseConfig(),
-    pingUrl: deadManPingUrl(),
+    pingUrl: deadManPingUrl().trim(),
+    deadManDraft: deadManPingUrl(),
     pushMinimumSeverity: pushMinimumSeverity(),
     relayEnabled: relayDestinationAvailable(),
     reloadVersion,
   });
 
-  const saveDestinations = async (snapshot = captureDestinations(), ownsSave = () => true) => {
+  const saveDestinations = async (
+    snapshot = captureDestinations(),
+    ownsSave = () => true,
+    writeScopes: {
+      saveDestinations?: boolean;
+      saveDeadMan?: boolean;
+      saveRelay?: boolean;
+    } = {},
+  ) => {
+    const saveDestinationSettings = writeScopes.saveDestinations !== false;
+    const saveDeadMan = writeScopes.saveDeadMan !== false;
+    const saveRelay = writeScopes.saveRelay !== false;
     const ownsWrite = () =>
       isCurrentReader() &&
       hasLoadedDestinations &&
       ownsSave() &&
       snapshot.reloadVersion === reloadVersion;
     if (!ownsWrite()) return;
-    await NotificationsAPI.updateEmailConfig(snapshot.email, requestOptions);
-    if (!ownsWrite()) return;
 
-    const updatedApprise = await NotificationsAPI.updateAppriseConfig(
-      snapshot.apprise,
-      requestOptions,
-    );
-    if (!ownsWrite()) return;
+    let updatedApprise: Awaited<ReturnType<typeof NotificationsAPI.updateAppriseConfig>> | null =
+      null;
+    if (saveDestinationSettings) {
+      await NotificationsAPI.updateEmailConfig(snapshot.email, requestOptions);
+      if (!ownsWrite()) return;
 
-    await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
-    if (!ownsWrite()) return;
+      updatedApprise = await NotificationsAPI.updateAppriseConfig(snapshot.apprise, requestOptions);
+      if (!ownsWrite()) return;
+    }
 
-    if (snapshot.relayEnabled && relayDestinationAvailable()) {
+    if (saveDeadMan) {
+      const updatedDeadMan = await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
+      if (!ownsWrite()) return;
+
+      const deadManConfigured =
+        typeof updatedDeadMan?.configured === 'boolean'
+          ? updatedDeadMan.configured
+          : Boolean(snapshot.pingUrl);
+      if (reloadVersion === snapshot.reloadVersion) {
+        setDeadManSavedConfigured(deadManConfigured);
+        if (deadManPingUrl() === snapshot.deadManDraft) {
+          setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
+        }
+        setDeadManStatusRefreshVersion((version) => version + 1);
+      }
+    }
+
+    if (saveRelay && snapshot.relayEnabled && relayDestinationAvailable()) {
       await RelayAPI.updateConfig(
         { alert_minimum_severity: snapshot.pushMinimumSeverity },
         requestOptions,
@@ -183,6 +222,27 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     // An acknowledgement is not a reload: it may replace the submitted draft
     // with masked fields, but must not overwrite edits or another context.
     if (
+      saveDestinationSettings &&
+      ownsWrite() &&
+      reloadVersion === snapshot.reloadVersion &&
+      emailConfig() === snapshot.emailDraft
+    ) {
+      const nextHasPassword =
+        Boolean(snapshot.email.password) ||
+        (Boolean(snapshot.emailDraft.hasPassword) &&
+          emailConfigKeepsSavedSmtpServer(snapshot.emailDraft));
+      setEmailConfig({
+        ...snapshot.emailDraft,
+        password: '',
+        hasPassword: nextHasPassword,
+        savedServer: snapshot.email.server.trim(),
+        savedPort: snapshot.email.port,
+        savedTls: snapshot.email.tls,
+        savedStartTLS: snapshot.email.startTLS,
+      });
+    }
+    if (
+      updatedApprise &&
       ownsWrite() &&
       reloadVersion === snapshot.reloadVersion &&
       appriseConfig() === snapshot.appriseDraft
@@ -215,6 +275,8 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     setAppriseConfig,
     deadManPingUrl,
     setDeadManPingUrl,
+    deadManSavedConfigured,
+    deadManStatusRefreshVersion,
     pushMinimumSeverity,
     setPushMinimumSeverity,
     webhooks,

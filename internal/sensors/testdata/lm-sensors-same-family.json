@@ -1,0 +1,32 @@
+[
+  {
+    "coretemp-isa-0000":{"Package id 0":{"temp1_input":52}},
+    "nvme-pci-c100":{"Composite":{"temp1_input":39},"Sensor 1":{"temp2_input":42},"Sensor 2":{"temp3_input":45}},
+    "nvme-pci-c500":{"Composite":{"temp1_input":54},"Sensor 1":{"temp2_input":65},"Sensor 2":{"temp3_input":68}},
+    "spd5118-i2c-0-50":{"temp1":{"temp1_input":37}},
+    "spd5118-i2c-0-51":{"temp1":{"temp1_input":38}},
+    "nct6687-isa-0a20":{"CPU Fan":{"fan1_input":1300}},
+    "nct6687-isa-0a30":{"CPU Fan":{"fan1_input":2300}},
+    "board-i2c-0-40":{"Ambient":{"temp1_input":32}}
+  },
+  {
+    "board-i2c-0-40":{"Ambient":{"temp1_input":33}},
+    "nct6687-isa-0a30":{"CPU Fan":{"fan1_input":2350}},
+    "nct6687-isa-0a20":{"CPU Fan":{"fan1_input":1350}},
+    "spd5118-i2c-0-51":{"temp1":{"temp1_input":40}},
+    "spd5118-i2c-0-50":{"temp1":{"temp1_input":39}},
+    "nvme-pci-c500":{"Composite":{"temp1_input":56},"Sensor 1":{"temp2_input":66},"Sensor 2":{"temp3_input":69}},
+    "nvme-pci-c100":{"Composite":{"temp1_input":41},"Sensor 1":{"temp2_input":43},"Sensor 2":{"temp3_input":46}},
+    "coretemp-isa-0000":{"Package id 0":{"temp1_input":53}}
+  },
+  {
+    "coretemp-isa-0000":{"Package id 0":{"temp1_input":54}},
+    "nvme-pci-c100":{"Composite":{"temp1_input":39},"Sensor 1":{"temp2_input":44},"Sensor 2":{"temp3_input":47}},
+    "nvme-pci-c500":{"Composite":{"temp1_input":54},"Sensor 1":{"temp2_input":-127},"Sensor 2":{"temp3_input":70}},
+    "spd5118-i2c-0-50":{"temp1":{"temp1_input":41}},
+    "spd5118-i2c-0-51":{"temp1":{}},
+    "nct6687-isa-0a20":{"CPU Fan":{"fan1_input":1400}},
+    "nct6687-isa-0a30":{"CPU Fan":{"fan1_input":0}},
+    "board-i2c-0-40":{"Ambient":{"temp1_input":34}}
+  }
+]

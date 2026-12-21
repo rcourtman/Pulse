@@ -1,0 +1,178 @@
+import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
+import { useResources } from '@/hooks/useResources';
+import { UpdateCoverage } from '@/features/softwareUpdates/UpdateCoverage';
+import { FilterActionButton } from '@/components/shared/FilterToolbar';
+import { Card } from '@/components/shared/Card';
+import { PageHeader } from '@/components/shared/PageHeader';
+import RotateCcw from 'lucide-solid/icons/rotate-ccw';
+import { SearchField } from '@/components/shared/SearchField';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
+import { TableCard } from '@/components/shared/TableCard';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  matchesCoverage,
+  updateCoverage,
+  groupUpdates,
+  matchesUpdate,
+  primarySections,
+  coverageSections,
+  softwareUpdateRows,
+  type UpdateRow,
+  type CoverageFilter,
+  type Section,
+} from '@/features/softwareUpdates/model';
+import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
+
+export default function SoftwareUpdates() {
+  const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
+  const now = useRelativeTimeNow();
+  const [filter, setFilter] = createSignal<CoverageFilter>();
+  const [search, setSearch] = createSignal('');
+  const [expanded, setExpanded] = createSignal<string>();
+  const [collapsed, setCollapsed] = createSignal(new Map<Section, boolean>());
+  const rows = createMemo(() => softwareUpdateRows(resources(), now()));
+  const byId = createMemo(() => new Map(rows().map((row) => [row.id, row] as const)));
+  const query = createMemo(() => search().trim().toLowerCase());
+  const searched = createMemo(() => rows().filter((row) => matchesUpdate(row, query())));
+  const coverage = createMemo(() => updateCoverage(searched()));
+  const setupKind = () => {
+    const selected = filter();
+    if (typeof selected === 'object') return selected.kind;
+    const scope = searched().length ? searched() : rows();
+    return scope.some((row) => row.kind === 'machines') ? 'machines' : 'images';
+  };
+  const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
+  const groups = createMemo(() => groupUpdates(visible()));
+  const introduction =
+    'See pending package updates and container image changes in one place. You choose which machines report packages. These checks never install updates.';
+  const hasAptCount = (row: UpdateRow) =>
+    row.checks.some((check) => check.source === 'APT' && check.count !== undefined);
+  const partial = () => {
+    const selected = filter();
+    if (typeof selected === 'object' && selected.kind === 'images') return false;
+    return rows().some((row) =>
+      row.checks.some(
+        (check) =>
+          check.source !== 'Image registry' &&
+          (check.count ?? 0) >
+            (row.checks.find((source) => source.source === 'APT')?.packages?.length ?? 0),
+      ),
+    );
+  };
+  function select(key: CoverageFilter, value = search()) {
+    setFilter(key);
+    setSearch(value);
+    setExpanded(undefined);
+    setCollapsed(new Map());
+  }
+  const group = (section: Section) => (
+    <UpdateGroup
+      section={section}
+      rows={groups().get(section) ?? []}
+      byId={byId()}
+      now={now()}
+      query={query()}
+      filtered={!!query() || !!filter()}
+      collapsed={collapsed().get(section)}
+      onCollapse={(value) => setCollapsed((prev) => new Map(prev).set(section, value))}
+      expanded={expanded()}
+      onExpand={setExpanded}
+    />
+  );
+  return (
+    <section class="space-y-3 text-base-content" aria-label="Software updates">
+      <PageHeader title="Software updates" class="sr-only" updateDocumentTitle={false} />
+      <Switch>
+        <Match when={error?.()}>
+          <div role="alert">
+            Unable to load software updates.{' '}
+            <button
+              type="button"
+              class="underline"
+              onClick={() => void refetch().catch(() => undefined)}
+            >
+              Try again
+            </button>
+          </div>
+        </Match>
+        <Match when={loading() && !rows().length}>
+          <p role="status">Loading update checks…</p>
+        </Match>
+        <Match when={!rows().length}>
+          <EmptyState
+            headingLevel={2}
+            title="No machines or containers to check yet."
+            description={introduction}
+            actions={<UpdateSetup />}
+          />
+        </Match>
+        <Match when={rows().length}>
+          <Show
+            when={
+              !rows().some(
+                (row) => row.resource.agent?.aptCheckState === 'enabled' || hasAptCount(row),
+              )
+            }
+          >
+            <p class="text-sm text-muted">{introduction}</p>
+          </Show>
+          <Card padding="sm" class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="w-full sm:min-w-80 sm:flex-1">
+                <SearchField
+                  role="searchbox"
+                  title="Search systems, packages or images"
+                  placeholder="Search systems, packages or images"
+                  value={search()}
+                  class="w-full"
+                  clearOnFocusedEscape
+                  onChange={(value) => select(filter(), value)}
+                />
+              </div>
+              <Show when={coverage().reboot || filter() === 'reboot'}>
+                <FilterActionButton
+                  active={filter() === 'reboot'}
+                  aria-pressed={filter() === 'reboot'}
+                  onClick={() => select(filter() === 'reboot' ? undefined : 'reboot')}
+                >
+                  <RotateCcw class="size-3.5" aria-hidden="true" />
+                  Restart required {coverage().reboot}
+                </FilterActionButton>
+              </Show>
+              <Show when={filter() || query()}>
+                <FilterActionButton onClick={() => select(undefined, '')}>
+                  Clear filters
+                </FilterActionButton>
+              </Show>
+              <UpdateSetup defaultKind={setupKind()} />
+            </div>
+            <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
+          </Card>
+          <p class="text-xs text-muted">
+            <Show when={visible().some(hasAptCount)}>
+              APT counts need a check and list refresh within 24 hours. Some repositories may still
+              be out of date.{' '}
+            </Show>
+            Security fixes are not classified.
+          </p>
+          <Show when={query() && partial()}>
+            <p class="text-xs text-muted">
+              Package search covers reported names only. Some lists are incomplete.
+            </p>
+          </Show>
+          <Show when={groups().size} fallback={<p role="status">No matching checks.</p>}>
+            <For each={primarySections.filter((key) => groups().has(key))}>
+              {(key) => <TableCard>{group(key)}</TableCard>}
+            </For>
+            <Show when={coverageSections.some((key) => groups().has(key))}>
+              <TableCard class="divide-y divide-border">
+                <For each={coverageSections.filter((key) => groups().has(key))}>{group}</For>
+              </TableCard>
+            </Show>
+          </Show>
+        </Match>
+      </Switch>
+    </section>
+  );
+}

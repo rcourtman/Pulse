@@ -230,6 +230,7 @@ func runPatrolResumeReplayScenario(t *testing.T, buildResumeURL func(baseURL, la
 }
 
 func TestHandlePatrolStream_ResumeViaLastEventIDQuery_ReplaysBufferedEvents(t *testing.T) {
+	t.Parallel()
 	runPatrolResumeReplayScenario(
 		t,
 		func(baseURL, lastID string) string {
@@ -240,6 +241,7 @@ func TestHandlePatrolStream_ResumeViaLastEventIDQuery_ReplaysBufferedEvents(t *t
 }
 
 func TestHandlePatrolStream_ResumeViaLastEventIDHeader_ReplaysBufferedEvents(t *testing.T) {
+	t.Parallel()
 	runPatrolResumeReplayScenario(
 		t,
 		func(baseURL, _ string) string {
@@ -252,6 +254,7 @@ func TestHandlePatrolStream_ResumeViaLastEventIDHeader_ReplaysBufferedEvents(t *
 }
 
 func TestHandlePatrolStream_LastEventIDHeaderTakesPrecedenceOverQueryFallback(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	cfg := &config.Config{DataPath: tmp}
 	persistence := config.NewConfigPersistence(tmp)
@@ -383,6 +386,7 @@ func TestHandlePatrolStream_LastEventIDHeaderTakesPrecedenceOverQueryFallback(t 
 }
 
 func TestHandlePatrolStream_InvalidHeaderFallsBackToQueryLastEventID(t *testing.T) {
+	t.Parallel()
 	runPatrolResumeReplayScenario(
 		t,
 		func(baseURL, lastID string) string {
@@ -395,6 +399,7 @@ func TestHandlePatrolStream_InvalidHeaderFallsBackToQueryLastEventID(t *testing.
 }
 
 func TestHandlePatrolStream_ReturnsOnInitialWriteError(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	cfg := &config.Config{DataPath: tmp}
 	persistence := config.NewConfigPersistence(tmp)
@@ -440,6 +445,7 @@ func mustParseURL(t *testing.T, raw string) *url.URL {
 }
 
 func TestHandlePatrolStream_ResumeWithStaleLastEventIDQuery_EmitsBufferRotatedSnapshot(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	cfg := &config.Config{DataPath: tmp}
 	persistence := config.NewConfigPersistence(tmp)

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 // AlertThresholdAdapter adapts alerts.Manager to the ThresholdProvider interface
@@ -26,6 +27,10 @@ func (a *AlertThresholdAdapter) getThreshold(extract func(alerts.AlertConfig) (f
 		return trigger
 	}
 	return defaultVal
+}
+
+func (a *AlertThresholdAdapter) GetHostFilesystemPolicy(host models.Host, disk models.Disk) (string, float64) {
+	return a.manager.HostFilesystemPolicy(host, disk)
 }
 
 // GetNodeCPUThreshold returns the CPU alert trigger threshold for nodes (0-100%)

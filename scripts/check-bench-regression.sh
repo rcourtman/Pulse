@@ -76,6 +76,13 @@ function zero_to_positive(prefix, columns, candidate) {
     next
   }
   rows++
+  # Benchstat leaves one measurement column blank when a benchmark or metric
+  # exists on only one side. Do not guess the missing side from padding.
+  if (row ~ ("^[^[:space:]]+[[:space:]]+" number scale "[[:space:]]+±[[:space:]]+" interval "[[:space:]]*$")) {
+    print "Missing paired measurement: " row > insufficient
+    unpaired++
+    next
+  }
   intervals = row
   # Only a change rounded to zero can be unsigned. Match the entire delta
   # token so its suffix cannot impersonate a zero.
@@ -130,6 +137,10 @@ function zero_to_positive(prefix, columns, candidate) {
 END {
   if (rows == 0) {
     print "No paired benchmark comparisons found." > insufficient
+  }
+  if (unpaired) {
+    print "Check bench-baseline.txt and bench-results.txt for missing or renamed series." > insufficient
+    print "For an intentional new series, land the benchmark fixture before measuring a code change against it." > insufficient
   }
 }' "$COMPARISON_FILE"
 

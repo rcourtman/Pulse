@@ -8,7 +8,6 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import infrastructureSourceManagerSource from '../InfrastructureSourceManager.tsx?raw';
 import {
   InfrastructureSourceManager,
   agentConnectionIDsForInfrastructureRow,
@@ -444,22 +443,21 @@ describe('InfrastructureSourceManager setup summary', () => {
       'min-h-11',
       'lg:min-h-0',
     );
-    expect(infrastructureSourceManagerSource).toContain(
-      'class="min-h-11 min-w-18 shrink-0 lg:min-h-0"',
-    );
-    // Desktop rows stay one 33px line like the platform tables: 4px cell
-    // padding, a system line that never wraps its badges, and actions that
-    // overhang the row.
-    expect(infrastructureSourceManagerSource).toContain(
-      '<TableCell class="py-1 pl-3 pr-3 align-middle">',
-    );
-    expect(infrastructureSourceManagerSource).not.toMatch(/<TableCell class="[^"]*py-1\.5/);
-    expect(infrastructureSourceManagerSource).not.toContain(
-      'flex min-w-0 flex-wrap items-center gap-1.5',
-    );
-    expect(infrastructureSourceManagerSource).toContain(
-      '-my-0.5 flex items-center justify-end gap-1.5',
-    );
+    const manageButton = screen.getByRole('button', { name: /^Manage$/i });
+    expect(manageButton).toHaveClass('min-h-11', 'min-w-18', 'sm:min-h-0');
+
+    const actionsGroup = manageButton.closest('div');
+    expect(actionsGroup).toHaveClass('-my-0.5', 'flex', 'items-center', 'justify-end', 'gap-1.5');
+
+    const rowEl = manageButton.closest('tr')!;
+    const cells = Array.from(rowEl.querySelectorAll('td'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      expect(cell).toHaveClass('py-1', 'align-middle');
+      expect(cell).not.toHaveClass('py-1.5');
+    }
+    expect(cells[0]).toHaveClass('py-1', 'pl-3', 'pr-3', 'align-middle');
+    expect(cells[0].querySelector('.flex.min-w-0.items-center')).not.toHaveClass('flex-wrap');
   });
 
   it.each([1440, 390])('keeps visible Add and update labels in scoped names at %ipx', (width) => {

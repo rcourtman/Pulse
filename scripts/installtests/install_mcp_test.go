@@ -17,6 +17,7 @@ import (
 const productionMCPReleaseKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+BldzOkq1A8KVTcFk73nAyrE8aJOyf7i00jm pulse-installer"
 
 func TestInstallMCPArgumentsDoNotStartInstallation(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -91,6 +92,7 @@ func TestInstallMCPArgumentsDoNotStartInstallation(t *testing.T) {
 }
 
 func TestInstallMCPRequiresSignedChecksumEvidence(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"bash", "ssh-keygen"} {
 		if _, err := exec.LookPath(command); err != nil {
 			t.Skipf("%s not installed", command)
@@ -268,10 +270,12 @@ cp "$FIXTURE_DIR/$name" "$output"
 }
 
 func TestInstallMCPPowerShellFailsClosed(t *testing.T) {
+	t.Parallel()
 	path := repoFile("scripts", "install-mcp.ps1")
 	assertFileContainsAll(t, path,
 		"$PinnedReleaseSshPublicKey = 'ssh-ed25519 ",
-		"Get-SshKeygenPath",
+		"function Initialize-SshSigVerifier {",
+		"[PulseSshSigVerifier]::VerifyFile($manifestPath, $armoredSignature, $PinnedReleaseSshPublicKey, $SignatureNamespace)",
 		"Assert-ChecksumManifestSignature $manifestPath $signaturePath",
 		"could not fetch checksums.txt; refusing unverified install",
 		"could not fetch checksums.txt.sshsig; refusing unverified install",
@@ -281,6 +285,11 @@ func TestInstallMCPPowerShellFailsClosed(t *testing.T) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read PowerShell installer: %v", err)
+	}
+	for _, forbidden := range []string{"Get-Command ssh-keygen", "-Y verify -f"} {
+		if strings.Contains(string(content), forbidden) {
+			t.Fatalf("PowerShell installer still shells out to Win32-OpenSSH ssh-keygen (%q)", forbidden)
+		}
 	}
 	for _, insecure := range []string{"PULSE_MCP_NO_VERIFY", "NoVerify", "skipping verification"} {
 		if strings.Contains(string(content), insecure) {

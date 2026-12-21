@@ -7,8 +7,7 @@ import {
   PLATFORM_TABLE_PHONE_IDENTITY_WIDTH_PERCENT,
 } from '@/features/platformPage/sharedPlatformPage';
 
-export type ProxmoxBackupsTableLayoutMode =
-  'compact' | 'basic' | 'operational' | 'expanded' | 'full';
+type ProxmoxBackupsTableLayoutMode = 'compact' | 'basic' | 'operational' | 'expanded' | 'full';
 
 export type BackupServerColumnId = 'datastore' | 'status' | 'used' | 'jobs' | 'backups' | 'dedup';
 
@@ -26,7 +25,7 @@ export type RecoverableColumnId =
   | 'state'
   | 'details';
 
-export type BackupTableColumn<Id extends string> = {
+type BackupTableColumn<Id extends string> = {
   id: Id;
   label: string;
   kind: PlatformTableColumnKind;
@@ -55,7 +54,7 @@ export const getCoverageLayoutForContainer = (width: number): ProxmoxBackupsTabl
 export const getRecoverableLayoutForContainer = (width: number): ProxmoxBackupsTableLayoutMode =>
   layoutForWidth(width, [480, 720, 880, 1120]);
 
-export const BACKUP_SERVER_COLUMNS: readonly BackupTableColumn<BackupServerColumnId>[] = [
+const BACKUP_SERVER_COLUMNS: readonly BackupTableColumn<BackupServerColumnId>[] = [
   { id: 'datastore', label: 'Datastore', kind: 'name' },
   { id: 'status', label: 'State', kind: 'text' },
   { id: 'used', label: 'Used', kind: 'numeric-value' },
@@ -177,7 +176,7 @@ const COVERAGE_WEIGHTS: Record<
   },
 };
 
-export interface CoverageSourceVisibility {
+interface CoverageSourceVisibility {
   task: boolean;
 }
 
@@ -246,7 +245,7 @@ export const getCoverageColumnWidthStyle = (
           : undefined,
       );
 
-export const RECOVERABLE_COLUMNS: readonly BackupTableColumn<RecoverableColumnId>[] = [
+const RECOVERABLE_COLUMNS: readonly BackupTableColumn<RecoverableColumnId>[] = [
   { id: 'workload', label: 'Workload', kind: 'name' },
   { id: 'type', label: 'Type', kind: 'text' },
   { id: 'targetId', label: 'Target ID', kind: 'text' },
@@ -325,9 +324,6 @@ export const getRecoverableColumnWidthStyle = (
     RECOVERABLE_WEIGHTS[layout],
     RECOVERABLE_VISIBLE[layout],
   );
-
-export const isCompactBackupIdentityLayout = (layout: ProxmoxBackupsTableLayoutMode): boolean =>
-  layout === 'compact' || layout === 'basic';
 
 export const isCoverageEvidenceColumnVisible = (
   layout: ProxmoxBackupsTableLayoutMode,

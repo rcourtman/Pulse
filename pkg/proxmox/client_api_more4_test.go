@@ -96,6 +96,7 @@ func TestClient_AuthenticateFallbackToForm(t *testing.T) {
 }
 
 func TestClient_GetVMs(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"vmid":100,"name":"vm1","status":"running"},{"vmid":101,"name":"vm2","status":"stopped"}]}`)
@@ -113,6 +114,7 @@ func TestClient_GetVMs(t *testing.T) {
 }
 
 func TestClient_GetContainers(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"vmid":200,"name":"ct1","status":"running"}]}`)
@@ -130,6 +132,7 @@ func TestClient_GetContainers(t *testing.T) {
 }
 
 func TestClient_GetStorage(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"storage":"local","type":"dir","content":"images,backup","total":1000,"used":500}]}`)
@@ -147,6 +150,7 @@ func TestClient_GetStorage(t *testing.T) {
 }
 
 func TestClient_GetContainerConfig_Empty(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":null}`)

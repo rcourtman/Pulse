@@ -134,6 +134,15 @@ const mountHook = (
 };
 
 describe('useSettingsInfrastructurePanelProps', () => {
+  it('includes agents linked to platform resources without treating every service as an agent', () => {
+    const linked = createServiceResource('pbs', {
+      agent: { agentId: 'backup', aptCheckState: 'disabled-after-upgrade' },
+    });
+    const { hookState, dispose } = mountHook([linked, createServiceResource('pmg')]);
+    expect(hookState.getInfrastructurePanelProps().agentStateResources()).toEqual([linked]);
+    dispose();
+  });
+
   it('keeps governed PBS and PMG entries on local operator identity', () => {
     const { hookState, dispose } = mountHook([
       createServiceResource('pbs', {

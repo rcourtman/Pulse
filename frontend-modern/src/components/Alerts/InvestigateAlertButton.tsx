@@ -2,6 +2,7 @@ import { Show, createSignal } from 'solid-js';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanRunPatrol } from '@/stores/sessionSettingsCapabilities';
 import { triggerPatrolRun } from '@/api/patrol';
 import { t } from '@/i18n';
@@ -33,6 +34,7 @@ interface InvestigateAlertButtonProps {
 export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
   const resourceId = () => (props.alert.resourceId || '').trim();
   const available = () =>
+    !presentationPolicyIsReadOnly() &&
     aiAvailabilityStore.enabled === true &&
     sessionCanRunPatrol() &&
     !isPulseSystemAlert(props.alert) &&
@@ -109,8 +111,8 @@ export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
             class={`${baseButtonClass} min-h-11 px-2 py-1 sm:min-h-0
               bg-surface
               hover:bg-surface-hover
-              text-blue-600 dark:text-blue-400
-              hover:text-blue-700 dark:hover:text-blue-300
+              text-blue-700 dark:text-blue-300
+              hover:text-blue-800 dark:hover:text-blue-200
               border border-border
               gap-1.5
               ${props.class || ''}`}
@@ -130,8 +132,8 @@ export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
           class={`${baseButtonClass} ${sizeClasses[props.size || 'sm']}
             bg-surface
             hover:bg-surface-hover
-            text-blue-600 dark:text-blue-400
-            hover:text-blue-700 dark:hover:text-blue-300
+            text-blue-700 dark:text-blue-300
+            hover:text-blue-800 dark:hover:text-blue-200
             border border-border
             ${props.class || ''}`}
           title={t('alerts.investigate.title')}

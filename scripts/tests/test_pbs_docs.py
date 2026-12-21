@@ -435,7 +435,8 @@ class PBSDocsTest(unittest.TestCase):
         for source_token in (
             "const PBS_DATA_STALE = 'PBS data stale'",
             "const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.'",
-            "pollStale: isPBSServerPollStale(server)",
+            "const pollStaleness = getPBSServerPollStaleness(server);",
+            "pollStale: Boolean(pollStaleness),",
             "Stale. Capacity, forecasts and jobs are last reported values.",
             "Last reading & forecast",
             "Last reading",
@@ -444,21 +445,34 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(source_token=source_token):
                 self.assertIn(source_token, table)
         for staleness_token in (
-            "export const isPBSServerPollStale = (server: Resource): boolean => {",
-            "getResourceSourceStatus(server, 'pbs')?.status",
-            "srcStatus === 'stale'",
+            "export const getPBSServerPollStaleness = (",
+            "export const resolvePBSServerPollStalenessAt = (",
+            "export const isPBSServerPollStale = (server: Resource): boolean =>",
+            "const source = getResourceSourceStatus(server, 'pbs');",
+            "const connStale = connHealth === 'stale';",
+            "srcStatus !== 'pending' &&",
+            "srcStatus !== 'unknown' &&",
+            "'PBS collection failed' : 'PBS data stale'",
+            "Last error: ${ensureStaleNoticeSentence(error)}",
         ):
             with self.subTest(staleness_token=staleness_token):
                 self.assertIn(staleness_token, staleness)
         for phrase in (
             "Backup servers",
             "PBS data stale",
+            "PBS collection failed means Pulse recorded a collection failure",
             "linked host agent still updates the host's last-seen time",
-            "PBS data stale · Last status: ...",
+            "Never-polled pending or unknown PBS sources without an error stay quiet",
+            "PBS data stale · <age>",
+            "PBS collection failed · <age>",
+            "only PBS's own last reading supplies the age",
+            "the badge has no age and the collection banner says no reading time reported",
+            "as Last status without repeating Stale",
             "Last reading",
             "Last reading & forecast",
             "Last forecast",
-            "Stale. Capacity, forecasts and jobs are last reported values.",
+            "capacity, forecasts and jobs are last reported values",
+            "Last error: ...",
             "Unavailable or Unknown capacity",
             "This does not mean the datastore is empty.",
             "suppresses fill forecasts until a valid capacity read returns",
@@ -469,6 +483,8 @@ class PBSDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+        self.assertIn("useRelativeTimeNow", table)
+        self.assertIn("resolvePBSServerPollStalenessAt", table)
 
         monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
         pbs_poll = monitor.split("func (m *Monitor) pollPBSInstance(", 1)[1].split(
@@ -511,6 +527,357 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("if !pbs.NodeMetricsUnavailable", pbs_alerts)
         self.assertIn("if cpuPercent > 0 && cpuPercent <= 1", pbs_alerts)
         self.assertIn("m.clearPBSMetricAlerts(pbs.ID)", pbs_alerts)
+
+    def test_pbs_backup_skip_diagnostics_match_runtime(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### PBS status and jobs work, but no backups are listed\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Settings → System → Recovery",
+            "Enable backup polling",
+            "ENABLE_BACKUP_POLLING",
+            "Settings → Infrastructure → Manage",
+            "Excluded datastores",
+            "monitorBackups",
+            "Backup snapshots",
+            "collected only while Datastores is on",
+            "/api/connections",
+            "scope.backups",
+            "scope.datastores",
+            "Do not paste the full response, cookies, or headers into a report",
+            "PUT /api/config/nodes/<id>",
+            "GET /api/config/nodes",
+            "keeps the saved PBS token secret intact",
+            "Pulse does not reveal saved token secrets",
+            "removing and re-adding the PBS connection",
+            "PBS backups fetched",
+            "Settings → Support → System Logs",
+            "Skipping PBS backup polling this cycle",
+            "backup collection disabled for this connection",
+            "datastore monitoring disabled for this connection",
+            "backup polling globally disabled",
+            "next run scheduled for ...",
+            "a backup scan is already in progress",
+            "backup polling schedule changed",
+            "PBS client is no longer current",
+            "monitoring runtime has stopped",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        self.assertNotIn("currently has no Backups toggle", section)
+        monitoring_section = (
+            ROOT / "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Backup snapshots", monitoring_section)
+        self.assertIn("Collected only while", monitoring_section)
+
+        monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
+        for gate in ("!instanceCfg.MonitorBackups", "!instanceCfg.MonitorDatastores",
+                     "!m.backupPollingEnabledSetting()"):
+            self.assertIn(f"case {gate}:", monitor)
+        self.assertIn('Msg("Skipping PBS backup polling this cycle")', monitor)
+        for reason in (
+            "backup collection disabled for this connection",
+            "datastore monitoring disabled for this connection",
+            "backup polling globally disabled",
+        ):
+            self.assertIn(f'logSkip("{reason}")', monitor)
+        backup_poll = (ROOT / "internal/monitoring/pbs_backup_poll.go").read_text(encoding="utf-8")
+        for reason in (
+            "PBS client is no longer current",
+            "a backup scan is already in progress",
+            "backup polling schedule changed",
+            "monitoring runtime has stopped",
+        ):
+            self.assertIn(f'return nil, "{reason}"', backup_poll)
+        settings_nav = (ROOT / "frontend-modern/src/components/Settings/settingsNavCatalog.ts").read_text()
+        self.assertIn("label: 'Support'", settings_nav)
+        self.assertIn("label: 'System Logs'", settings_nav)
+        node_handlers = (
+            ROOT / "internal/api/configapi/config_node_handlers.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("nodeUpdateKeepsStoredSecret(req, updated.Password, updated.TokenValue)", node_handlers)
+        self.assertIn("updated.MonitorBackups = *req.MonitorBackups", node_handlers)
+        connections = (ROOT / "internal/api/connections_aggregator.go").read_text(encoding="utf-8")
+        pbs_conn = connections.split("func buildPBSConnection(", 1)[1].split("func ", 1)[0]
+        self.assertIn('"backups":     inst.MonitorBackups,', pbs_conn)
+        self.assertIn('"datastores":  inst.MonitorDatastores,', pbs_conn)
+        recovery_panel = (
+            ROOT / "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Enable backup polling", recovery_panel)
+        node_modal = (
+            ROOT / "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Excluded datastores (optional)", node_modal)
+
+    def test_pbs_guide_matches_proxmox_backups_stale_banner_and_detail_line(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Some Proxmox backup readings are stale.",
+            "Protection status, job counts, and restore points show the last values received before polling stopped.",
+            "Some Proxmox backup collections failed.",
+            "Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.",
+            "while Backup servers stay mounted during inventory loading or failure",
+            "Last backup reading:",
+            "up to three stale PVE nodes or PBS servers longest silence first",
+            "(PBS)/(PVE)",
+            "(no report for <age>)",
+            "(no reading time reported)",
+            "and <N> more source / and <N> more sources",
+            "whose tooltips tick live in lockstep with the banner",
+            "scoped live-ticking stale cues (Stale · <age>, Stale data, or compact Stale on phones for quiet sources, and Poll failed · <age> or Poll failed, including on phones, for explicit collection failures)",
+            'drawer notices (Poll failed. for collection failures, or Readings are stale. / Source telemetry is stale. for quiet staleness, with aria-live="off" inside role="status")',
+            "sourceStatus.{proxmox,pbs}.lastSeen",
+            "sorting multi-source notices never-read and longest-silence first",
+            "ignoring unset pre-2000 zero timestamps",
+            "keeping healthy tables unsubscribed from the clock",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        backups_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Some Proxmox backup readings are stale.", backups_table)
+        self.assertIn("Some Proxmox backup collections failed.", backups_table)
+        self.assertIn('data-testid="proxmox-backups-collection-banner"', backups_table)
+        self.assertIn('testId="proxmox-backups-collection-banner-detail"', backups_table)
+        self.assertIn("data-failed-backup-sources", backups_table)
+        self.assertIn("Protection status, job counts,", backups_table)
+        self.assertIn("and restore points show the last values received before polling stopped.", backups_table)
+        self.assertIn("sourceLabel: 'backup'", backups_table)
+        self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
+        self.assertIn("(inventoryShown() || (props.servers?.length ?? 0) > 0)", backups_table)
+        self.assertIn("hasTimestampedStaleBackupSource() ? useRelativeTimeNow() : () => undefined", backups_table)
+        self.assertIn("describeStaleBackupSources(staleBackupSources(), readStaleNow()())", backups_table)
+
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("source.provider === 'proxmox-pbs' ? 'PBS' : 'PVE'", staleness)
+        self.assertIn("`Poll failed · ${age}`", staleness)
+        self.assertIn(": 'Poll failed'", staleness)
+        self.assertIn("`Stale · ${age}`", staleness)
+        self.assertIn(": 'Stale data'", staleness)
+        self.assertIn("compactBadge: collectionFailed ? 'Poll failed' : 'Stale'", staleness)
+        self.assertIn("compareStaleBackupSources(a, b, effectiveNow)", staleness)
+
+        shared = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('<span aria-live="off">{notice().detail}</span>', shared)
+
+        summary = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("export const STALE_SOURCE_ITEMS_NAMED = 3;", summary)
+        self.assertIn("(no report for ${item.reportedAge})", summary)
+        self.assertIn("(no reading time reported)", summary)
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", summary)
+
+    def test_pbs_guide_documents_partial_collection_prometheus_metrics(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Partial PBS collection in Prometheus:",
+            'pulse_monitor_poll_total{instance_type="pbs", result="partial"}',
+            'instead of result="success" or result="error"',
+            "does not increment pulse_monitor_poll_errors_total",
+            "pulse_monitor_poll_last_success_timestamp still advances",
+            "node metrics, datastore discovery or status, namespace discovery, or enabled job health collection",
+            "A readable empty datastore list, expected optional endpoint limits",
+            "Count success and partial together for reachability.",
+            "Neither measures the separate background backup snapshot scan or proves a backup job passed.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        poller = (
+            ROOT / "internal/monitoring/monitor_pbs_pmg.go"
+        ).read_text(encoding="utf-8")
+        pbs_body = poller.split("func (m *Monitor) pollPBSInstance(", 1)[1].split("\nfunc ", 1)[0]
+        for needle in (
+            'InstanceType: "pbs",',
+            "Partial:      pollErr == nil && readErr != nil,",
+            'if ds.Error != "" {\n\t\t\t\t\tnoteReadFailure("pbs_datastore_status")',
+            "m.recordTaskOutcome(InstanceTypePBS, instanceName, pollErr, readErr)",
+            "pbs.JobEvidenceConfidencePartialError",
+            "pbs.JobEvidenceConfidencePartialPermission",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, pbs_body)
+
+    def test_pbs_guide_documents_zero_vpn_outbound_agent_proxy_contract(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        guide = " ".join(DOC.read_text(encoding="utf-8").split())
+        self.assertNotIn(
+            "A connected host agent can send local readings but does not carry PBS datastore status or backup history to Pulse.",
+            guide,
+        )
+        for phrase in (
+            "Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):",
+            "--enable-proxmox --proxmox-type pbs",
+            "proxyAgentId",
+            "/api/agent/proxmox-proxy/ws",
+            "proxmox-pbs-proxy.json",
+            "https://127.0.0.1:8007",
+            "/etc/proxmox-backup/proxy.pem",
+            "AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
+            '"proxmox-pbs-proxy.json"',
+            'certPath = "/etc/proxmox-backup/proxy.pem"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, hostagent_proxy)
+
+        node_handlers = (ROOT / "internal/api/configapi/config_node_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("PBS connected via agent proxy", node_handlers)
+        self.assertIn('Host:    "https://127.0.0.1:8007"', node_handlers)
+
+    def test_pbs_guide_documents_failed_collection_ages_and_longer_telemetry_gaps(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On the collection-failure banner, each source takes its age only from the provider's own `lastSeen` timestamp, never from a linked host agent, and shows `(no reading time reported)` when no provider timestamp is present.",
+            "On the stale-readings banner, a source without a provider delivery timestamp falls back to `(no report for <age>)` or `(no reading time reported)`",
+            "keeps `(reported stale age: <age>)` visible alongside the provider reading (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "const resolveCollectionFailureAge = (lastReadingMs: number | null, nowMs?: number) =>",
+            staleness,
+        )
+        self.assertIn("resolveStaleSourceAge(lastReadingMs, null, nowMs)", staleness)
+
+        summary = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "const longerReportedGap = (item: StaleSourceItem, now: number): number =>",
+            "${reading} (reported stale age: ${item.reportedAge})",
+            "if (extra && !visible.includes(extra)) visible.push(extra);",
+            "return `${item.name} (no reading time reported)`;",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, summary)
+
+    def test_pbs_guide_documents_unmuting_api_only_pbs_server(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Un-muting an API-only PBS server\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Mute all attention",
+            "do not need to delete or recreate the PBS API connection",
+            "Proxmox → Backups",
+            "Backup servers",
+            "**Alerts muted** or **Expected offline** badge in its server header",
+            "**Retired**",
+            "Choose **Resume monitoring** beside the badge to restore **Normal monitoring** while keeping unrelated operator overrides",
+            "collapsed **Server** disclosure summary also shows the monitoring badge",
+            "Show server",
+            "Manage",
+            "Operator overrides",
+            "Normal monitoring",
+            "Save overrides",
+            "Clear all overrides",
+            "Resource monitoring mode:",
+            "Resume normal monitoring",
+            "Operator state override",
+            "does not change the PBS server's own monitoring mode",
+            "ALERTING.md#control-reminders-and-handle-an-incident",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        operator_state_api = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(operator_state_api_marker=marker):
+                self.assertIn(marker, operator_state_api)
+
+        backup_servers = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "showLabel: 'Show server'",
+            "'Resume monitoring'",
+            "CPU, memory, network, disk, monitoring",
+        ):
+            with self.subTest(backup_servers_marker=marker):
+                self.assertIn(marker, backup_servers)
+
+        policy_panel = (
+            ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in ("Resource monitoring mode:", "'Resume normal monitoring'"):
+            with self.subTest(policy_panel_marker=marker):
+                self.assertIn(marker, policy_panel)
+
+        operator_state = (
+            ROOT / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            '<option value="normal">Normal monitoring</option>',
+            '<option value="muted">Mute all attention</option>',
+            "Clear all overrides",
+            "'Save overrides'",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, operator_state)
 
 
 if __name__ == "__main__":

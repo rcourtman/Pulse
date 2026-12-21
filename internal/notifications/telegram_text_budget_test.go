@@ -70,6 +70,7 @@ func awaitTelegramSizeQueue(t *testing.T, q *NotificationQueue, sent, dead, held
 // The receiver enforces just the built-in provider's documented text budget
 // after entity parsing; it is not a model of Telegram's network or service.
 func TestTelegramOversizedGroupDeliversEveryMember(t *testing.T) {
+	t.Parallel()
 	url, received := telegramSizeReceiver(t, "")
 	m, _ := telegramSizeManager(t, t.TempDir(), url)
 	batch := telegramReportedAlerts()
@@ -110,6 +111,7 @@ func mustTelegramDLQ(t *testing.T, q *NotificationQueue) []*QueuedNotification {
 }
 
 func TestTelegramOversizedSingletonFitsBeforeEscaping(t *testing.T) {
+	t.Parallel()
 	url, received := telegramSizeReceiver(t, "")
 	m, hook := telegramSizeManager(t, t.TempDir(), url)
 	alert := telegramReportedAlerts()[0]
@@ -139,6 +141,7 @@ func TestTelegramOversizedSingletonFitsBeforeEscaping(t *testing.T) {
 }
 
 func TestTelegramPartsKeepRateHoldAndProviderRejectionIndependent(t *testing.T) {
+	t.Parallel()
 	url, received := telegramSizeReceiver(t, "reject-this-part")
 	dir := t.TempDir()
 	m, hook := telegramSizeManager(t, dir, url)
@@ -218,6 +221,7 @@ func TestTelegramPartsKeepRateHoldAndProviderRejectionIndependent(t *testing.T) 
 }
 
 func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
+	t.Parallel()
 	url, received := telegramSizeReceiver(t, "")
 	m, hook := telegramSizeManager(t, t.TempDir(), url)
 	m.SetNotifyOnResolve(true)
@@ -233,6 +237,7 @@ func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
 	}
 	m.sendGroupedAlerts()
 	q := m.GetQueue()
+	q.processorTicker.Reset(25 * time.Millisecond)
 	require.NoError(t, m.StartQueueProcessing())
 	// The firing layout includes the leader node and the secondary nodes.
 	awaitTelegramSizeQueue(t, q, 3, 0, 0)
@@ -265,6 +270,7 @@ func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
 }
 
 func TestTelegramSizingPreservesExistingDestinationAndAttemptContracts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, service, url, template string
 		attempted                    bool
@@ -306,6 +312,7 @@ func TestTelegramSizingPreservesExistingDestinationAndAttemptContracts(t *testin
 }
 
 func TestTelegramBatchLinkCannotBelongToTwoParts(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	one := quietReplayAlert("shared-link", alerts.AlertLevelWarning, start)
 	two := quietReplayAlert("shared-link", alerts.AlertLevelWarning, start)
@@ -318,6 +325,7 @@ func TestTelegramBatchLinkCannotBelongToTwoParts(t *testing.T) {
 }
 
 func TestTelegramQueuePartitionFailureLeavesOriginalUnattempted(t *testing.T) {
+	t.Parallel()
 	q, err := NewInMemoryNotificationQueue()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, q.Stop()) })

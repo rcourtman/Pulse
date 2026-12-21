@@ -17,6 +17,7 @@ import (
 // table and the inventory tables now carry each resource's canonical ID, and
 // that ID is the one the report tool files under.
 func TestPatrolTriageTablesCarryTheIDAFindingIsFiledUnder(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	stale := now.Add(-54 * time.Hour)
 	snapshot := models.StateSnapshot{

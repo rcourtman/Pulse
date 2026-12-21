@@ -112,6 +112,7 @@ func TestCommandClient_sendRegistration_WritesExpectedPayload(t *testing.T) {
 }
 
 func TestCommandClient_waitForRegistration_AcceptsSuccess(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +142,7 @@ func TestCommandClient_waitForRegistration_AcceptsSuccess(t *testing.T) {
 }
 
 func TestCommandClient_waitForRegistration_RejectsFailure(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +172,7 @@ func TestCommandClient_waitForRegistration_RejectsFailure(t *testing.T) {
 }
 
 func TestCommandClient_waitForRegistration_UnexpectedMessageType(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

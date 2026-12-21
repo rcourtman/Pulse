@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "e10b70baae56605c27eeeb650bb007d3b66cfb49",
+  "verified_at": "2026-12-04T14:58:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/workloads.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "a32c0f11c4c21796805e064234a5eea0e41db06cad92cb27f950e7934a9ce6eb",
+    "frontend-modern/src/components/Workloads/guestRowModel.tsx": "6ccaf20b1cd7d837e24bd0f57c33d63d08e0b4a4fe4274ba796924e2a7e396d5",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts": "1f259136d655d4c1eedc6501b34980b50d8a90863b1196fd3a4f43b5dd967507",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts": "974a94b2e7421acf0ea36c086e8e7b1e37bdb046dbbbd02865729a3633fe2591",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "a8173818a6bf1eb9cf3c9f821b3ffe02e9bd524719fb1adbe483a4e4d34d82b7",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "f1860272213f79054cdf506297d6f519c8d0073ec600d80d30f1e5d4ff6325ea",
+    "frontend-modern/src/hooks/useWorkloads.ts": "9c76b2dce033dd0070af97662d013f9061c2393a9a646b4bd1e08e4af78ba52b",
+    "frontend-modern/src/types/workloads.ts": "0bd5a78b1d4e0182d55479ba52e132ea9659534f160e8cf809db0366ed1df027"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds of base a4a0cc472bc6d1c07a45069bcf6fed7ccac1ddbc vs this candidate (bundle rebuilt from the committed source), loaded through pulse-worker-browser Chromium with a synthetic /api/resources fixture (no live server or credentials): node pve1, VMs web-01 QEMU 9.2.0, db-01 QEMU 10.1.0 plus in-guest Pulse agent 6.9.0, build-01 9.10.0, backup-01 8.1.5, win-01 with no QEMU version, and LXC media-ct; 0 page errors and 0px horizontal overflow in all 18 captures",
+    "Default load: base and candidate show the same workloads columns; the candidate adds qemuAgentVersion to the default-hidden set, so nothing on the default table changes",
+    "Column picker (View > Columns): base offers no QEMU option ('Columns 2 hidden'); candidate offers an unchecked 'QEMU agent' option ('Columns 3 hidden')",
+    "Column shown at 1920x1000 light and dark: candidate shows a left-aligned 'QEMU agent' column after Tags reading backup-01 8.1.5, build-01 9.10.0, db-01 10.1.0 (not the Pulse 6.9.0), web-01 9.2.0, and a dash for win-01 (title 'Proxmox reports no QEMU guest-agent version for this VM') and for the LXC media-ct (no title); version cells carry the title 'QEMU guest agent <version>'",
+    "Estate with no QEMU versions reported: candidate does not offer the option ('Columns 2 hidden'), the same as base",
+    "390x900 with the column saved as shown in localStorage: base and candidate render the identical phone table with no QEMU cells (the column is wide-layout only)"
+  ],
+  "interactions": [
+    "Opened View > Columns, ticked 'QEMU agent', reloaded /proxmox and confirmed the column stayed visible with the saved hidden list reduced to [\"os\",\"ip\"]",
+    "Clicked the QEMU agent header once (ascending: backup-01 8.1.5, web-01 9.2.0, build-01 9.10.0, db-01 10.1.0, then the two dashes) and twice (descending: db-01, build-01, web-01, backup-01, then the dashes), showing natural version order with unreported versions last both ways",
+    "Searched '9.2.0': base finds no guests; candidate finds only web-01"
+  ]
+}

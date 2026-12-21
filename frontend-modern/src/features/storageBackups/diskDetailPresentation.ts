@@ -29,10 +29,10 @@ export function getLinkedDiskTemperatureTextClass(
 ): string {
   const severity = getLinkedDiskTemperatureSeverity(tempCelsius, thresholds);
   if (severity === 'critical') {
-    return 'text-red-500';
+    return 'text-red-700 dark:text-red-400';
   }
   if (severity === 'warning') {
-    return 'text-yellow-500';
+    return 'text-amber-700 dark:text-amber-300';
   }
   return 'text-muted';
 }
@@ -44,6 +44,10 @@ export type DiskDetailAttributeCard = {
   /** A retained value that is not a current reading. */
   lastKnown?: boolean;
 };
+
+// The signed 64-bit report limit (2^63 - 1) rounds to 2^63 in JavaScript.
+const NVME_COUNTER_REPORT_LIMIT = 2 ** 63;
+const NVME_COUNTER_LIMIT_LABEL = 'At or above reporting limit';
 
 export function getDiskDetailAttributeCards(
   disk: PhysicalDiskPresentationData,
@@ -58,7 +62,10 @@ export function getDiskDetailAttributeCards(
   if (attrs.powerOnHours != null) {
     cards.push({
       label: 'Power-On Time',
-      value: formatPowerOnHours(attrs.powerOnHours),
+      value:
+        isNvme && attrs.powerOnHours >= NVME_COUNTER_REPORT_LIMIT
+          ? NVME_COUNTER_LIMIT_LABEL
+          : formatPowerOnHours(attrs.powerOnHours),
       ok: true,
     });
   }
@@ -86,7 +93,10 @@ export function getDiskDetailAttributeCards(
   if (attrs.powerCycles != null) {
     cards.push({
       label: 'Power Cycles',
-      value: attrs.powerCycles.toLocaleString(),
+      value:
+        isNvme && attrs.powerCycles >= NVME_COUNTER_REPORT_LIMIT
+          ? NVME_COUNTER_LIMIT_LABEL
+          : attrs.powerCycles.toLocaleString(),
       ok: true,
     });
   }
@@ -137,14 +147,20 @@ export function getDiskDetailAttributeCards(
   if (isNvme && attrs.mediaErrors != null) {
     cards.push({
       label: 'Media Errors',
-      value: attrs.mediaErrors.toString(),
+      value:
+        attrs.mediaErrors >= NVME_COUNTER_REPORT_LIMIT
+          ? NVME_COUNTER_LIMIT_LABEL
+          : attrs.mediaErrors.toString(),
       ok: attrs.mediaErrors === 0,
     });
   }
   if (isNvme && attrs.unsafeShutdowns != null) {
     cards.push({
       label: 'Unsafe Shutdowns',
-      value: attrs.unsafeShutdowns.toLocaleString(),
+      value:
+        attrs.unsafeShutdowns >= NVME_COUNTER_REPORT_LIMIT
+          ? NVME_COUNTER_LIMIT_LABEL
+          : attrs.unsafeShutdowns.toLocaleString(),
       ok: true,
     });
   }

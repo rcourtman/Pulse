@@ -4,7 +4,7 @@ import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { PatrolActionReference } from '@/types/actionAudit';
 import { getPatrolInvestigationVerdict } from '@/features/patrol/patrolInvestigationContextModel';
 
-export interface PatrolAutonomyExperience {
+interface PatrolAutonomyExperience {
   label: string;
   summary: string;
   needsYouDescription: string;
@@ -120,7 +120,7 @@ export function partitionPatrolAttention(
   return { needsUser, quiet };
 }
 
-export interface PatrolObjectiveProtectionSummary {
+interface PatrolObjectiveProtectionSummary {
   active: number;
   covered: number;
   needsCoverage: number;
@@ -178,7 +178,7 @@ export function getPatrolObjectiveProtectionSummary(
   };
 }
 
-export interface FlappingPresentation {
+interface FlappingPresentation {
   label: string;
   detail: string;
 }
@@ -267,10 +267,9 @@ export function getPatrolFindingsOnSubject(
   );
 }
 
-export type PatrolAttentionFindingState =
-  'investigating' | 'action_waiting' | 'concluded' | 'found';
+type PatrolAttentionFindingState = 'investigating' | 'action_waiting' | 'concluded' | 'found';
 
-export interface PatrolAttentionFindingRead {
+interface PatrolAttentionFindingRead {
   finding: UnifiedFinding;
   state: PatrolAttentionFindingState;
   /** Short label for the list row and the detail badge. */
@@ -350,7 +349,7 @@ export function getPatrolAttentionFindingRead(
   return reads[0] ?? null;
 }
 
-export type PatrolLastingDecisionKind =
+type PatrolLastingDecisionKind =
   'expected_behavior' | 'not_an_issue' | 'will_fix_later' | 'create_rule';
 
 export interface PatrolLastingDecision {
@@ -400,7 +399,7 @@ export const PATROL_LASTING_DECISIONS: readonly PatrolLastingDecision[] = [
   },
 ];
 
-export interface PatrolRememberedDecisionPresentation {
+interface PatrolRememberedDecisionPresentation {
   headline: string;
   detail: string;
 }

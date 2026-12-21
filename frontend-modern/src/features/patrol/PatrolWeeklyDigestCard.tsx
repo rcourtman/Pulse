@@ -10,6 +10,7 @@ import {
 } from '@/api/patrol';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 // "This week" answers one question for a paying customer: what did Patrol do
 // for me? Every tile is a rollup the backend already computed from records
@@ -33,8 +34,12 @@ type DigestOutcomeKey = InvestigationOutcome | 'failed';
 
 // Same order and wording as the digest email (PatrolDigestOutcomeOrder and
 // internal/api/patrol_digest_email.go), most actionable first.
-const INVESTIGATION_OUTCOME_COPY: Array<{ key: DigestOutcomeKey; label: string }> = [
-  { key: 'needs_attention', label: 'need you' },
+const INVESTIGATION_OUTCOME_COPY: Array<{
+  key: DigestOutcomeKey;
+  label: string;
+  singularLabel?: string;
+}> = [
+  { key: 'needs_attention', singularLabel: 'needs you', label: 'need you' },
   { key: 'fix_failed', label: 'fix failed' },
   { key: 'fix_verification_failed', label: 'fix not confirmed' },
   { key: 'cannot_fix', label: 'could not fix' },
@@ -69,7 +74,10 @@ export function describeDigestInvestigationOutcomes(
   const lines: string[] = [];
   for (const entry of INVESTIGATION_OUTCOME_COPY) {
     const count = byOutcome[entry.key] ?? 0;
-    if (count > 0) lines.push(`${count} ${entry.label}`);
+    if (count > 0)
+      lines.push(
+        `${count} ${count === 1 && entry.singularLabel ? entry.singularLabel : entry.label}`,
+      );
     if (lines.length >= limit) break;
   }
   return lines;
@@ -98,6 +106,7 @@ interface DigestTile {
 export function buildDigestTiles(
   digest: PatrolDigest,
   effectiveMode?: PatrolAutonomyLevel,
+  nowMs?: number,
 ): DigestTile[] {
   const { runs, findings, investigations, actions, alerts, spend } = digest;
   const resolvedMode = effectiveMode ?? digest.mode;
@@ -107,7 +116,9 @@ export function buildDigestTiles(
   ];
   if (alerts.reviewed > 0) runDetails.push(`${plural(alerts.reviewed, 'alert')} looked into.`);
   if (runs.failed > 0) runDetails.push(`${plural(runs.failed, 'run')} failed.`);
-  if (runs.last_run_at) runDetails.push(`Last run ${formatRelativeTime(runs.last_run_at)}.`);
+  if (runs.last_run_at) {
+    runDetails.push(`Last run ${formatRelativeTime(runs.last_run_at, { now: nowMs })}.`);
+  }
 
   const resolvedDetails: string[] = [];
   const fixed = findings.fixed ?? 0;
@@ -200,6 +211,7 @@ export function buildDigestTiles(
 export function PatrolWeeklyDigestCard(
   props: { onInitialLoad?: () => void; effectiveAutonomyMode?: PatrolAutonomyLevel } = {},
 ) {
+  const now = useRelativeTimeNow();
   const [digest, setDigest] = createSignal<PatrolDigest | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal('');
@@ -249,7 +261,7 @@ export function PatrolWeeklyDigestCard(
 
   const tiles = createMemo(() => {
     const current = digest();
-    return current ? buildDigestTiles(current, props.effectiveAutonomyMode) : [];
+    return current ? buildDigestTiles(current, props.effectiveAutonomyMode, now()) : [];
   });
 
   const pendingCount = createMemo(() => digest()?.actions.pending ?? 0);
@@ -272,7 +284,7 @@ export function PatrolWeeklyDigestCard(
         <Button
           variant="secondary"
           size="sm"
-          class="gap-1.5"
+          class="min-h-11 gap-1.5 sm:min-h-0"
           onClick={() => void load()}
           disabled={loading()}
           aria-label="Refresh this week's summary"
@@ -288,16 +300,34 @@ export function PatrolWeeklyDigestCard(
       <div aria-live="polite">
         <Show when={error()}>
           {(message) => (
-            <div class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200">
-              <p class="font-semibold">This week's summary is unavailable</p>
-              <p class="mt-1 text-xs leading-5">{message()}</p>
+            <div
+              role="alert"
+              class="m-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-200"
+            >
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold">This week's summary is unavailable</p>
+                <p class="mt-1 text-xs leading-5">{message()}</p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                class="min-h-11 shrink-0 sm:min-h-0"
+                disabled={loading()}
+                onClick={() => void load()}
+              >
+                {loading() ? 'Retrying…' : 'Retry'}
+              </Button>
             </div>
           )}
         </Show>
 
         <Show
           when={!loading() || digest()}
-          fallback={<p class="px-4 py-8 text-center text-sm text-muted">Adding up this week…</p>}
+          fallback={
+            <p role="status" class="px-4 py-8 text-center text-sm text-muted">
+              Adding up this week…
+            </p>
+          }
         >
           <Show when={digest()}>
             {(current) => (
@@ -344,7 +374,12 @@ export function PatrolWeeklyDigestCard(
                             {(line) => <span class="block">{line}</span>}
                           </For>
                           <Show when={tile.id === 'actions' && pendingCount() > 0}>
-                            <ButtonLink href="/actions" variant="secondary" size="sm" class="mt-2">
+                            <ButtonLink
+                              href="/actions"
+                              variant="secondary"
+                              size="sm"
+                              class="mt-2 min-h-11 sm:min-h-0"
+                            >
                               {plural(pendingCount(), 'fix')} waiting for your approval
                             </ButtonLink>
                           </Show>

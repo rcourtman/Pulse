@@ -11,6 +11,7 @@ import (
 )
 
 func TestRouterFrontendRouteInventory(t *testing.T) {
+	t.Parallel()
 	block := extractRouterBlock(t, "isFrontendRoute :=", "isStaticAsset :=")
 
 	prefixes := matchAll(block, `!strings\.HasPrefix\(req\.URL\.Path, "([^"]+)"\)`)
@@ -37,6 +38,7 @@ func TestRouterFrontendRouteInventory(t *testing.T) {
 }
 
 func TestRouterStaticAssetInventory(t *testing.T) {
+	t.Parallel()
 	block := extractRouterBlock(t, "isStaticAsset :=", "isPublic :=")
 
 	prefixes := matchAll(block, `strings\.HasPrefix\(req\.URL\.Path, "([^"]+)"\)`)
@@ -151,4 +153,9 @@ var staticAssetExactAllowlist = []string{
 	"/index.html",
 	"/favicon.ico",
 	"/logo.svg",
+	"/manifest.webmanifest",
+	"/apple-touch-icon.png",
+	"/pwa-192.png",
+	"/pwa-512.png",
+	"/pwa-maskable-512.png",
 }

@@ -71,6 +71,64 @@ const headerTexts = () =>
 
 afterEach(cleanup);
 
+describe('collapsed coverage reasons', () => {
+  it.each([330, 1200])(
+    'explains unprotected workloads independently of an OK task at %ipx',
+    (width) => {
+      const assessmentRow = (
+        key: string,
+        reason?: string,
+        explanation = '',
+      ): WorkloadCoverageRow => ({
+        ...row,
+        key,
+        workload: { ...row.workload, name: key, label: key },
+        posture: 'unprotected',
+        protectionPosture: { ...protectionPosture(key), state: 'unprotected', reason, explanation },
+        latestTask: { id: key, status: 'OK', label: 'OK', startedAt: '2026-12-01T00:00:00Z' },
+      });
+      const rows = [
+        assessmentRow('no-copy', 'no-backup'),
+        assessmentRow('snapshot-copy', 'snapshots-only'),
+        assessmentRow('legacy', undefined, 'Only local snapshots were found.'),
+        assessmentRow('newer-server', 'new-reason', 'The backup did not meet the recovery policy.'),
+        assessmentRow('unspecified'),
+        row,
+      ];
+      renderInRouter(() => (
+        <ProxmoxCoverageTable
+          rows={rows}
+          hasAnyRows
+          emptyIcon={<span />}
+          emptyTitle=""
+          emptyDescription=""
+          sortKey={() => 'posture'}
+          sortDirection={() => 'asc'}
+          onSort={() => {}}
+          expandedKey={null}
+          onToggleExpand={() => {}}
+          layoutWidth={() => width}
+          showTaskColumn
+        />
+      ));
+      for (const [name, reason] of [
+        ['no-copy', 'No successful backup'],
+        ['snapshot-copy', 'Only guest snapshots'],
+        ['legacy', 'Only local snapshots were found.'],
+        ['newer-server', 'The backup did not meet the recovery policy.'],
+        ['unspecified', 'Protection reason not reported'],
+      ]) {
+        const workloadRow = screen.getByText(name).closest('tr')!;
+        expect(within(workloadRow).getByText(reason)).toBeVisible();
+        expect(within(workloadRow).getByText('Unprotected')).toBeVisible();
+        expect(within(workloadRow).getByText('OK')).toBeVisible();
+      }
+      expect(screen.queryByText(row.protectionPosture!.explanation)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('proxmox-coverage-detail')).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe('ProxmoxCoverageTable column visibility', () => {
   it('gives a phone row its full name, keeping the VM id only for namesakes', () => {
     const guest = (key: string, name: string, vmid: string, node: string) =>
@@ -229,7 +287,15 @@ describe('ProxmoxCoverageTable column visibility', () => {
       />
     ));
     revealCoverageDetail(screen.getByTestId('proxmox-coverage-detail'));
-    fireEvent.click(screen.getByRole('button', { name: 'Show 8 more possible latest tasks' }));
+    const showMoreTasks = screen.getByRole('button', { name: 'Show 8 more possible latest tasks' });
+    expect(showMoreTasks).toHaveClass(
+      'min-h-10',
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(showMoreTasks).not.toHaveClass('text-accent', 'focus-visible:outline-accent');
+    fireEvent.click(showMoreTasks);
     expect(revealCoverageDetail(screen.getByTestId('proxmox-coverage-detail'))).toHaveTextContent(
       'Showing 16 of 24 possible latest tasks.',
     );
@@ -326,11 +392,23 @@ describe('ProxmoxCoverageTable column visibility', () => {
     expect(panel).toHaveTextContent('1 entry has an unavailable or future date');
     expect(current.workload.resourceId).toBe('east-100');
     expect(current.posture).toBe('unknown');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Show 5 more restore points' }));
+    const showMoreRestorePoints = within(panel).getByRole('button', {
+      name: 'Show 5 more restore points',
+    });
+    expect(showMoreRestorePoints).toHaveClass(
+      'min-h-10',
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(showMoreRestorePoints).not.toHaveClass('text-accent', 'focus-visible:outline-accent');
+    fireEvent.click(showMoreRestorePoints);
     expect(evidence().querySelectorAll('[data-coverage-evidence-point]')).toHaveLength(13);
-    expect(
-      within(panel).getByRole('button', { name: 'All 13 restore points shown' }),
-    ).toHaveAttribute('aria-disabled', 'true');
+    const allRestorePointsShown = within(panel).getByRole('button', {
+      name: 'All 13 restore points shown',
+    });
+    expect(allRestorePointsShown).toHaveAttribute('aria-disabled', 'true');
+    expect(allRestorePointsShown).toHaveClass('text-muted', 'cursor-default');
     expect(model.coverageRows[0]).toBe(current);
     const more = within(panel).getByRole('button', { name: 'All 13 restore points shown' });
     more.focus();
@@ -1107,8 +1185,9 @@ describe('Coverage absence requires readable, complete history', () => {
         },
       });
 
-      expect(screen.getByText(explanation)).toBeInTheDocument();
-      revealCoverageDetail(screen.getByTestId('proxmox-coverage-detail'));
+      const detail = screen.getByTestId('proxmox-coverage-detail');
+      expect(within(detail).getByText(explanation)).toBeInTheDocument();
+      revealCoverageDetail(detail);
       expect(screen.getByText('History Complete')).toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent(
         'No restore-point details are visible in the current list. The protection status above may use previously recorded evidence.',

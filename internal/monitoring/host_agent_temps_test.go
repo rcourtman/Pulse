@@ -14,6 +14,7 @@ import (
 )
 
 func TestConvertHostSensorsToTemperature_Empty(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{}
 	result := convertHostSensorsToTemperature(sensors, time.Now())
 	if result != nil {
@@ -22,6 +23,7 @@ func TestConvertHostSensorsToTemperature_Empty(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_CPUOnly(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{
 		TemperatureCelsius: map[string]float64{
 			"cpu_package": 55.0,
@@ -57,6 +59,7 @@ func TestConvertHostSensorsToTemperature_CPUOnly(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_NVMe(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{
 		TemperatureCelsius: map[string]float64{
 			"cpu_package": 45.0,
@@ -82,6 +85,7 @@ func TestConvertHostSensorsToTemperature_NVMe(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_GPU(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{
 		TemperatureCelsius: map[string]float64{
 			"cpu_package":  45.0,
@@ -113,6 +117,7 @@ func TestConvertHostSensorsToTemperature_GPU(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_GenericGPU(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{
 		TemperatureCelsius: map[string]float64{
 			"cpu_package": 45.0,
@@ -139,6 +144,7 @@ func TestConvertHostSensorsToTemperature_GenericGPU(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_NoPackageUsesMaxCore(t *testing.T) {
+	t.Parallel()
 	sensors := models.HostSensorSummary{
 		TemperatureCelsius: map[string]float64{
 			"cpu_core_0": 50.0,
@@ -157,6 +163,7 @@ func TestConvertHostSensorsToTemperature_NoPackageUsesMaxCore(t *testing.T) {
 }
 
 func TestShouldSkipTemperatureSSHCollection(t *testing.T) {
+	t.Parallel()
 	t.Run("nil host agent temp does not skip", func(t *testing.T) {
 		if shouldSkipTemperatureSSHCollection(nil) {
 			t.Fatal("expected nil host agent temp not to skip SSH collection")
@@ -273,6 +280,7 @@ func TestShouldSkipTemperatureSSHCollection(t *testing.T) {
 }
 
 func TestTemperatureWithinMaximumAgentLease(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		lastSeen time.Time
@@ -311,6 +319,7 @@ func TestTemperatureWithinMaximumAgentLease(t *testing.T) {
 }
 
 func TestMergeTemperatureData_NilInputs(t *testing.T) {
+	t.Parallel()
 	t.Run("both nil", func(t *testing.T) {
 		result := mergeTemperatureData(nil, nil)
 		if result != nil {
@@ -336,6 +345,7 @@ func TestMergeTemperatureData_NilInputs(t *testing.T) {
 }
 
 func TestMergeTemperatureData_PreservesLegacySensorsFormat(t *testing.T) {
+	t.Parallel()
 	hostTemp := &models.Temperature{
 		CPUPackage: 55.0,
 		HasCPU:     true,
@@ -359,6 +369,7 @@ func TestMergeTemperatureData_PreservesLegacySensorsFormat(t *testing.T) {
 }
 
 func TestMergeTemperatureData_Merge(t *testing.T) {
+	t.Parallel()
 	hostTemp := &models.Temperature{
 		CPUPackage: 55.0,
 		CPUMax:     55.0,
@@ -407,6 +418,7 @@ func TestMergeTemperatureData_Merge(t *testing.T) {
 }
 
 func TestMergeTemperatureData_FallbackToProxy(t *testing.T) {
+	t.Parallel()
 	// Host has no CPU data, should fall back to proxy
 	hostTemp := &models.Temperature{
 		HasGPU: true,
@@ -449,6 +461,7 @@ func TestMergeTemperatureData_FallbackToProxy(t *testing.T) {
 }
 
 func TestGetHostAgentTemperature(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 
 	t.Run("no hosts in state", func(t *testing.T) {
@@ -528,6 +541,7 @@ func TestGetHostAgentTemperature(t *testing.T) {
 }
 
 func TestConvertHostSensorsToTemperature_ExtraBranches(t *testing.T) {
+	t.Parallel()
 	t.Run("SMART disk standby", func(t *testing.T) {
 		sensors := models.HostSensorSummary{
 			TemperatureCelsius: map[string]float64{"cpu_package": 45.0},
@@ -614,6 +628,7 @@ func clusterSensorReport(nodeName string, cpuPackage float64) []agentshost.Clust
 }
 
 func TestGetClusterSensorTemperature(t *testing.T) {
+	t.Parallel()
 	m := readStateMonitor(
 		[]models.Node{readStateTestNode("pve1", "node1"), readStateTestNode("pve1", "node2"), readStateTestNode("pve1", "MyNode"), readStateTestNode("pve1", "stale-node")},
 		[]models.Host{reportingTestHost("agent-node1", "node1", "pve1-node1", 0), reportingTestHost("agent-unlinked", "elsewhere", "", 0)},
@@ -681,6 +696,7 @@ func TestGetClusterSensorTemperature(t *testing.T) {
 }
 
 func TestGetHostAgentTemperatureByID_ClusterFallback(t *testing.T) {
+	t.Parallel()
 	m := readStateMonitor(
 		[]models.Node{readStateTestNode("pve1", "sibling"), readStateTestNode("pve1", "orphan-node")},
 		[]models.Host{reportingTestHost("agent-sibling", "sibling", "pve1-sibling", 0)},
@@ -696,6 +712,7 @@ func TestGetHostAgentTemperatureByID_ClusterFallback(t *testing.T) {
 }
 
 func TestGetHostAgentTemperatureByID_LocalAgentTakesPriority(t *testing.T) {
+	t.Parallel()
 	m := readStateMonitor(
 		[]models.Node{readStateTestNode("pve1", "sibling"), readStateTestNode("pve1", "shared-node")},
 		[]models.Host{
@@ -717,6 +734,7 @@ func TestGetHostAgentTemperatureByID_LocalAgentTakesPriority(t *testing.T) {
 // linked node as a live reading; the cluster cache (with its own recency) is
 // still consulted.
 func TestGetHostAgentTemperatureByID_IgnoresAgentPastReportingLease(t *testing.T) {
+	t.Parallel()
 	nodes := []models.Node{readStateTestNode("pve1", "silent-node"), readStateTestNode("pve1", "sibling")}
 	sibling := reportingTestHost("agent-sibling", "sibling", "pve1-sibling", 0)
 	silent := reportingTestHost("host-silent", "silent-node", "pve1-silent-node", 95)
@@ -742,6 +760,7 @@ func TestGetHostAgentTemperatureByID_IgnoresAgentPastReportingLease(t *testing.T
 // carried only inside the carry window and keeps its original timestamp; an
 // older one is dropped rather than re-presented as current.
 func TestCollectNodeTemperatureCarryIsBoundedByCarryWindow(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{TemperatureMonitoringEnabled: true, PVEPollingInterval: 10 * time.Second},
 		state:  models.NewState(),
@@ -774,6 +793,7 @@ func TestCollectNodeTemperatureCarryIsBoundedByCarryWindow(t *testing.T) {
 }
 
 func TestHostAgentReportCurrent(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	assert.False(t, hostAgentReportCurrent(time.Time{}, 30, now), "an agent that never reported has no current reading")
 	assert.True(t, hostAgentReportCurrent(now.Add(-hostAgentHealthWindow(30)), 30, now))
@@ -783,6 +803,7 @@ func TestHostAgentReportCurrent(t *testing.T) {
 }
 
 func TestGetHostAgentTemperatureByID_UsesUnifiedReadState(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -819,6 +840,7 @@ func TestGetHostAgentTemperatureByID_UsesUnifiedReadState(t *testing.T) {
 }
 
 func TestMergeTemperatureData_HistoricalOverrides(t *testing.T) {
+	t.Parallel()
 	t.Run("historical max update", func(t *testing.T) {
 		host := &models.Temperature{CPUPackage: 70.0, HasCPU: true, Available: true}
 		proxy := &models.Temperature{CPUPackage: 50.0, CPUMaxRecord: 60.0, HasCPU: true}
@@ -866,6 +888,7 @@ func TestMergeTemperatureData_HistoricalOverrides(t *testing.T) {
 // The CPU record follows the primary reading, so the drawer's record row is
 // never below its headline, and a raised record carries its time.
 func TestMergeTemperatureData_RecordFollowsPrimaryReading(t *testing.T) {
+	t.Parallel()
 	recordedBefore := time.Now().Add(-time.Hour)
 	host := &models.Temperature{
 		CPUPackage: 60,

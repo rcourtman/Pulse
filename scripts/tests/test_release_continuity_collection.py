@@ -29,6 +29,7 @@ sys.modules[SPEC.name] = collector
 SPEC.loader.exec_module(collector)
 
 ENDPOINT = "repos/rcourtman/Pulse/releases?per_page=100"
+RELEASE_REQUEST_ENDPOINT = "repos/rcourtman/Pulse/releases?per_page=20"
 REFS_ENDPOINT = "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=100"
 CANCEL = b"stream error: stream ID 1; CANCEL; received from peer\n"
 BAD_GATEWAY = b"gh: service error (HTTP 502)\n"
@@ -73,11 +74,26 @@ class InventoryCollectionTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(output, COMPLETE)
         self.assertEqual(receipt["status"], "collected")
+        self.assertEqual(receipt["endpoint"], ENDPOINT)
+        self.assertEqual(receipt["request_endpoint"], RELEASE_REQUEST_ENDPOINT)
         self.assertEqual(receipt["attempts"][0]["payload_sha256"], hashlib.sha256(COMPLETE).hexdigest())
         self.assertEqual(calls, [[
             "gh", "api", "--method", "GET", "--paginate", "--slurp",
             "-H", "Accept: application/vnd.github+json",
-            "-H", "X-GitHub-Api-Version: 2026-03-10", ENDPOINT,
+            "-H", "X-GitHub-Api-Version: 2026-03-10", RELEASE_REQUEST_ENDPOINT,
+        ]])
+        self.assertEqual(sleeps, [])
+
+    def test_tag_ref_collection_keeps_hundred_item_pages(self):
+        result, receipt, output, calls, sleeps, _ = self.collect([(0, COMPLETE, b"")], endpoint=REFS_ENDPOINT)
+        self.assertEqual(result, 0)
+        self.assertEqual(output, COMPLETE)
+        self.assertEqual(receipt["endpoint"], REFS_ENDPOINT)
+        self.assertEqual(receipt["request_endpoint"], REFS_ENDPOINT)
+        self.assertEqual(calls, [[
+            "gh", "api", "--method", "GET", "--paginate", "--slurp",
+            "-H", "Accept: application/vnd.github+json",
+            "-H", "X-GitHub-Api-Version: 2026-03-10", REFS_ENDPOINT,
         ]])
         self.assertEqual(sleeps, [])
 
@@ -305,13 +321,18 @@ class InventoryCollectionTest(unittest.TestCase):
             sleep.assert_not_called()
 
     def test_only_the_two_get_inventory_endpoints_are_admitted(self):
-        for suffix in ["releases", "git/matching-refs/tags/v"]:
-            endpoint = f"repos/rcourtman/Pulse/{suffix}?per_page=100"
+        for endpoint in [
+            "repos/rcourtman/Pulse/releases?per_page=20",
+            "repos/rcourtman/Pulse/releases?per_page=100",
+            "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=100",
+        ]:
             self.assertEqual(collector.inventory_endpoint(endpoint), endpoint)
         for endpoint in [
             "https://api.github.com/" + ENDPOINT, "--method=POST",
             ENDPOINT + "&page=1", ENDPOINT + "\n", "repos/rcourtman/Pulse/actions/runs",
             "repos/../Pulse/releases?per_page=100",
+            "repos/rcourtman/Pulse/releases?per_page=50",
+            "repos/rcourtman/Pulse/git/matching-refs/tags/v?per_page=20",
         ]:
             with self.subTest(endpoint=endpoint), self.assertRaises(argparse.ArgumentTypeError):
                 collector.inventory_endpoint(endpoint)
@@ -351,7 +372,7 @@ class InventoryCollectionTest(unittest.TestCase):
             check = next(s for s in job["steps"] if s.get("id") == name)
             self.assertIn("steps.frontier.outcome == 'success'", check["if"])
 
-    def record_workflow_evidence(self, collections):
+    def record_workflow_evidence(self, collections, **observations):
         workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
         step = next(
             step for step in workflow["jobs"]["release-continuity"]["steps"]
@@ -377,6 +398,7 @@ class InventoryCollectionTest(unittest.TestCase):
                     "FRONTIER_RESULT": "failure",
                     "ACTIVATION_RESULT": "success",
                     "GITHUB_STEP_SUMMARY": str(summary),
+                    **observations,
                 },
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -407,6 +429,77 @@ class InventoryCollectionTest(unittest.TestCase):
             "releases": missing,
         })
         self.assertEqual(report["diagnostics"]["activation_binding"]["status"], "success")
+
+    def test_retains_partial_container_verification_separately_from_activation(self):
+        report = self.record_workflow_evidence(
+            {},
+            TRIGGER_SCHEDULE="30 5 * * 1",
+            CONTAINER_RESULT="failure",
+            ALIAS_RESULT="skipped",
+            SERVER_VERIFICATION="tags_and_provenance_verified",
+            CONTROL_PLANE_VERIFICATION="access_refused",
+        )
+        self.assertEqual(report["checks"]["container_identities"], "failure")
+        self.assertEqual(report["checks"]["stable_container_aliases"], "skipped")
+        self.assertEqual(report["diagnostics"]["exact_version_containers"], {
+            "server": "tags_and_provenance_verified",
+            "control_plane": "access_refused",
+            "activation_digest_comparison": "not_observed",
+        })
+        self.assertEqual(self.record_workflow_evidence({})["diagnostics"]["exact_version_containers"], {
+            "server": "not_observed",
+            "control_plane": "not_observed",
+            "activation_digest_comparison": "not_observed",
+        })
+
+    def test_exact_container_step_compares_only_completed_proof(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
+        steps = workflow["jobs"]["release-continuity"]["steps"]
+        step = next(s for s in steps if s.get("id") == "containers")
+        alias = next(s for s in steps if s.get("id") == "aliases")
+        self.assertIn("steps.containers.outcome == 'success'", alias["if"])
+        for exit_code, expected, comparison, output_available in (
+            (29, "b", "", True),
+            (0, "b", "activation_digest_comparison=match", True),
+            (0, "a", "activation_digest_comparison=mismatch", True),
+            (0, "b", "", False),
+            (0, "a", "", False),
+        ):
+            with self.subTest(exit_code=exit_code, expected=expected, output_available=output_available), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                script = root / "scripts/verify-release-container-images.sh"
+                script.parent.mkdir()
+                control_plane_result = "access_refused" if exit_code else "tags_and_provenance_verified"
+                script.write_text(
+                    "#!/bin/bash\n"
+                    "if [ -n \"$VERIFY_CONTAINER_RESULT_FILE\" ]; then\n"
+                    "  [ \"$VERIFY_CONTAINER_RESULT_FILE\" != \"$GITHUB_OUTPUT\" ] || exit 99\n"
+                    "  printf '%s\\n' unknown_key=access_refused server_verification=unknown_value= >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    f"  echo server_verification=tags_and_provenance_verified >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    f"  echo control_plane_verification={control_plane_result} >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    "fi\n"
+                    "echo server_digest=a\n"
+                    + ("echo control_plane_digest=b\n" if not exit_code else "")
+                    + f"exit {exit_code}\n"
+                )
+                script.chmod(0o755)
+                output = root / ("output" if output_available else "missing/output")
+                run = subprocess.run(
+                    ["bash", "-c", step["run"]], cwd=root, text=True, capture_output=True,
+                    env={**os.environ, "GITHUB_OUTPUT": str(output), "TAG": "v6.9.0",
+                         "SOURCE_SHA": "a" * 40, "REPOSITORY": "rcourtman/Pulse",
+                         "EXPECTED_SERVER_DIGEST": "a", "EXPECTED_CONTROL_PLANE_DIGEST": expected},
+                )
+                self.assertEqual(run.returncode, exit_code or int(expected != "b"), run.stderr)
+                self.assertEqual("identities moved" in run.stdout, not exit_code and expected != "b")
+                if not output_available:
+                    self.assertFalse(output.exists())
+                    self.assertIn("Could not record container activation comparison.", run.stderr)
+                    continue
+                result = output.read_text().splitlines()
+                self.assertEqual(result[0], "server_verification=tags_and_provenance_verified")
+                self.assertEqual(result[1], f"control_plane_verification={control_plane_result}")
+                self.assertEqual(result[2:], [comparison] if comparison else [])
 
 
 class RegistryInventoryPolicyTest(unittest.TestCase):

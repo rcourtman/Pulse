@@ -217,6 +217,7 @@ func TestStopCheckpointRacesTimerOnce(t *testing.T) {
 }
 
 func TestCheckpointRoutesOnlySelectedDestinations(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"all", "webhook", "email", "apprise"} {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
@@ -276,6 +277,7 @@ func TestCheckpointRoutesOnlySelectedDestinations(t *testing.T) {
 // Checkpointed work goes through the ordinary autonomous queue and its current
 // policy, not a shutdown-only delivery path or a synthetic successful receipt.
 func TestCheckpointReplayRechecksCurrentPolicy(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"allowed", "resolved", "paused", "destination-disabled", "removed", "new-quiet-hours"} {
 		t.Run(policy, func(t *testing.T) {
 			t.Parallel()
@@ -314,6 +316,7 @@ func TestCheckpointReplayRechecksCurrentPolicy(t *testing.T) {
 					return func(_ *alerts.Alert, now time.Time) *time.Time { due := now.Add(time.Hour); return &due }
 				})
 			}
+			m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 			m.StartQueueProcessing()
 			// This is an asynchronous completion watchdog, not a delivery-latency
 			// SLO. Allow the configured HTTP timeout plus a queue discovery tick;

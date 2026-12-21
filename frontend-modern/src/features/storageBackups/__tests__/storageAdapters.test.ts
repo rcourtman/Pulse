@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { State } from '@/types/api';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceStatus } from '@/types/resource';
 import { resolveStoragePlatformFamily } from '@/features/storageBackups/storageAdapterCore';
 import { buildStorageRecords } from '@/features/storageBackups/storageAdapters';
+import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
   connectedInfrastructure: [],
@@ -300,6 +301,38 @@ describe('storageAdapters', () => {
       records[0].capabilities.filter((capability) => capability === 'compression'),
     ).toHaveLength(1);
   });
+
+  it.each(['pve1', 'cluster'])(
+    'preserves namesake PVE pools at the same %s location in different storage instances',
+    (node) => {
+      const pool = (id: string, instance: string, status: ResourceStatus, used: number) =>
+        makeResourceStorage({
+          id,
+          status,
+          disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+          proxmox: { instance, nodeName: node, sourceId: id },
+          platformData: { type: 'zfspool', shared: node === 'cluster' },
+        });
+      const healthy = pool('pool-east', 'east', 'online', 200);
+      const offline = pool('pool-west', 'west', 'offline', 700);
+      const duplicate = pool('pool-east-copy', 'east', 'online', 200);
+
+      const records = buildStorageRecords({
+        state: baseState(),
+        resources: [healthy, duplicate, offline],
+      });
+
+      expect(records).toMatchObject([
+        { id: 'pool-east', health: 'healthy', capacity: { usedBytes: 200 } },
+        { id: 'pool-west', health: 'offline', capacity: { usedBytes: 700 } },
+      ]);
+      expect(getStorageRecordStats(records)).toMatchObject({
+        totalBytes: 2000,
+        usedBytes: 900,
+        byHealth: { healthy: 1, offline: 1 },
+      });
+    },
+  );
 
   it('keeps records separate when canonical identities differ', () => {
     const resources: Resource[] = [
@@ -846,5 +879,75 @@ describe('storageAdapters', () => {
 
     expect(records).toHaveLength(1);
     expect(records[0].topologyLabel).toBe('Pool');
+  });
+
+  it('distinguishes collection failures from stale sources and preserves collection precedence across merges', () => {
+    const state = baseState();
+    const staleAt = '2026-12-10T07:00:00Z';
+    const failedAt = '2026-12-10T07:45:00Z';
+
+    const records = buildStorageRecords({
+      state,
+      resources: [
+        makeResourceStorage({
+          id: 'pool-stale',
+          name: 'archive',
+          platformData: { type: 'zfspool', node: 'pve-stale', shared: false },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: staleAt },
+          },
+        }),
+        makeResourceStorage({
+          id: 'pool-failed',
+          name: 'fast-nvme',
+          platformData: { type: 'zfspool', node: 'pve-failed', shared: false },
+          sourceStatus: {
+            agent: { status: 'stale', lastSeen: staleAt },
+            proxmox: { status: 'unauthorized', lastSeen: failedAt, error: '401 Unauthorized' },
+          },
+        }),
+        makeResourceStorage({
+          id: 'resource-merge-preferred-stale',
+          name: 'shared-zfs',
+          platformId: 'truenas-merge',
+          platformType: 'truenas',
+          incidentPriority: 50,
+          platformData: { type: 'zfs-pool', node: 'truenas-01', shared: false },
+          storage: { type: 'zfs-pool', isZfs: true },
+          sourceStatus: {
+            truenas: { status: 'stale', lastSeen: staleAt },
+          },
+        }),
+        makeResourceStorage({
+          id: 'resource-merge-secondary-failed',
+          name: 'shared-zfs',
+          platformId: 'truenas-merge',
+          platformType: 'truenas',
+          incidentPriority: 10,
+          platformData: { type: 'zfs-pool', node: 'truenas-01', shared: false },
+          storage: { type: 'zfs-pool', isZfs: true },
+          sourceStatus: {
+            truenas: { status: 'error', lastSeen: failedAt, error: 'API connection refused' },
+          },
+        }),
+      ],
+    });
+
+    const byName = new Map(records.map((record) => [record.name, record]));
+    expect(byName.get('archive')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'stale',
+    });
+    expect(byName.get('fast-nvme')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: '401 Unauthorized',
+      freshnessObservedAt: Date.parse(failedAt),
+    });
+    expect(byName.get('shared-zfs')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'API connection refused',
+    });
   });
 });

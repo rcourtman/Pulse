@@ -11,6 +11,8 @@ import type {
   BackupVerdictTone,
 } from './proxmoxBackupVerdict';
 import type { DatastoreJobFailureGroup } from './proxmoxBackupServerJobs';
+import type { DisabledBackupCollectionNotice } from './proxmoxBackupCollection';
+import type { BackupSourceFreshnessKind } from './proxmoxBackupStaleness';
 import { BackupStaleHeaderCue } from './proxmoxBackupsTableShared';
 
 // The Backup health card answers "is everything backed up?" the way the
@@ -20,7 +22,7 @@ import { BackupStaleHeaderCue } from './proxmoxBackupsTableShared';
 // to exactly those workloads, and a trailing chevron says the row opens
 // something; the card owns no filter state itself.
 
-export interface CoverageStripProps {
+interface CoverageStripProps {
   title: string;
   verdict: BackupVerdict;
   // Inventory context beside the header on desktop and below it on phones.
@@ -37,6 +39,10 @@ export interface CoverageStripProps {
   // Stale PVE/PBS polling notice; keeps protected counts visible while
   // preventing a reassuring green verdict dot when backup sources stopped reporting.
   staleNotice?: string | null;
+  staleKind?: BackupSourceFreshnessKind;
+  // Disabled backup polling or per-connection backup collection notice; keeps
+  // existing counts visible without showing a green "protected" verdict while collection is off.
+  collectionDisabledNotice?: DisabledBackupCollectionNotice | null;
 }
 
 const TONE_DOT_CLASS: Record<BackupVerdictTone, string> = {
@@ -47,7 +53,7 @@ const TONE_DOT_CLASS: Record<BackupVerdictTone, string> = {
   checking: 'bg-blue-400',
 };
 
-type RowTone = BackupExceptionTone | 'protected';
+type RowTone = BackupExceptionTone | 'protected' | 'retained';
 
 const PILL_BASE =
   'inline-flex min-w-8 justify-center items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums';
@@ -74,6 +80,11 @@ const ROW_TONE: Record<RowTone, { dot: string; pill: string; fill: string }> = {
     dot: 'bg-emerald-500',
     pill: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
     fill: 'bg-metric-normal-bg',
+  },
+  retained: {
+    dot: 'bg-amber-500',
+    pill: 'bg-surface-alt text-muted',
+    fill: 'bg-slate-400/80',
   },
 };
 
@@ -134,7 +145,12 @@ const RowCells: Component<{ tone: RowTone; label: string; count: number; total: 
   return (
     <>
       <span class={`h-2 w-2 rounded-full ${ROW_TONE[props.tone].dot}`} aria-hidden="true" />
-      <span class="min-w-0 truncate text-left text-base-content">{props.label}</span>
+      <span
+        class="min-w-0 text-left text-base-content"
+        classList={{ truncate: props.tone !== 'retained' }}
+      >
+        {props.label}
+      </span>
       <span class={`${PILL_BASE} ${ROW_TONE[props.tone].pill}`}>{props.count}</span>
       <ProgressBar
         value={share()}
@@ -158,8 +174,12 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
       props.verdict.notEvaluated > 0 ? `${props.verdict.notEvaluated} not evaluated` : null,
     ].filter(Boolean) as string[];
   const rated = () => props.verdict.rated;
-  const effectiveTone = (): BackupVerdictTone =>
+  const staleAdjustedTone = (): BackupVerdictTone =>
     props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone;
+  const effectiveTone = (): BackupVerdictTone => {
+    const tone = staleAdjustedTone();
+    return props.collectionDisabledNotice && tone === 'protected' ? 'attention' : tone;
+  };
 
   return (
     <TableCard data-coverage-strip>
@@ -177,8 +197,10 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
               />
               <span class="sr-only">
                 {props.staleNotice
-                  ? `${props.verdict.headline} (stale data)`
-                  : props.verdict.headline}
+                  ? `${props.verdict.headline} (${props.staleKind === 'collection-error' ? 'poll failed' : 'stale data'})`
+                  : props.collectionDisabledNotice
+                    ? `${props.verdict.headline} (${props.collectionDisabledNotice.shortCue.toLowerCase()})`
+                    : props.verdict.headline}
               </span>
               <Show
                 when={rated() > 0}
@@ -198,7 +220,22 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
                 </span>
               </Show>
             </span>
-            <BackupStaleHeaderCue notice={props.staleNotice} attr="verdict" />
+            <BackupStaleHeaderCue
+              notice={props.staleNotice}
+              kind={props.staleKind}
+              attr="verdict"
+            />
+            <Show when={props.collectionDisabledNotice}>
+              {(notice) => (
+                <span
+                  class="whitespace-nowrap text-[11px] font-medium normal-case tracking-normal text-amber-800 dark:text-amber-300"
+                  title={`${notice().headline} ${notice().body}`}
+                  data-backup-verdict-collection-off=""
+                >
+                  · {notice().shortCue}
+                </span>
+              )}
+            </Show>
             {/* These targets are outside the protected ratio. Keep their
                 counts visible on phones too, without widening the card. */}
             <For each={asides()}>
@@ -281,13 +318,27 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
           </For>
         </ul>
         <Show when={props.verdict.protected > 0}>
-          <div class={`${ROW_GRID} h-8 border-t border-border`} data-backup-protected-row>
-            <RowCells
-              tone="protected"
-              label="Protected"
-              count={props.verdict.protected}
-              total={rated()}
-            />
+          <div class={`${ROW_GRID} min-h-8 border-t border-border py-1`} data-backup-protected-row>
+            <Show
+              when={!props.staleNotice ? props.collectionDisabledNotice : null}
+              fallback={
+                <RowCells
+                  tone={props.staleNotice ? 'retained' : 'protected'}
+                  label={props.staleNotice ? 'Protected at last read' : 'Protected'}
+                  count={props.verdict.protected}
+                  total={rated()}
+                />
+              }
+            >
+              {(notice) => (
+                <RowCells
+                  tone="retained"
+                  label={notice().coverageProtectedLabel}
+                  count={props.verdict.protected}
+                  total={rated()}
+                />
+              )}
+            </Show>
           </div>
         </Show>
       </Show>

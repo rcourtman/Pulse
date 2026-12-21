@@ -22,7 +22,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	pulsews "github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -341,6 +340,62 @@ func TestSchedulerHealthRequiresAuthInAPIMode(t *testing.T) {
 	router.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 without token, got %d", rec.Code)
+	}
+}
+
+// The scheduler snapshot discloses connection names, URLs, poll errors and
+// dead-letter tasks, so only monitoring:read tokens (and sessions) may read it.
+func TestSchedulerHealthRequiresMonitoringReadScope(t *testing.T) {
+	const (
+		readerToken   = "sched-reader-token-123.12345678"
+		reportToken   = "sched-report-token-123.12345678"
+		settingsToken = "sched-settings-token-123.12345678"
+	)
+	cfg := newTestConfigWithTokens(t,
+		newTokenRecord(t, readerToken, []string{config.ScopeMonitoringRead}, nil),
+		newTokenRecord(t, reportToken, []string{config.ScopeAgentReport}, nil),
+		newTokenRecord(t, settingsToken, []string{config.ScopeSettingsRead}, nil),
+	)
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+	router.monitorMu.Lock()
+	router.monitor = &monitoring.Monitor{}
+	router.monitorMu.Unlock()
+
+	cases := []struct {
+		name   string
+		method string
+		token  string
+		want   int
+	}{
+		{name: "agent report token", method: http.MethodGet, token: reportToken, want: http.StatusForbidden},
+		{name: "settings read token", method: http.MethodGet, token: settingsToken, want: http.StatusForbidden},
+		{name: "agent report token HEAD", method: http.MethodHead, token: reportToken, want: http.StatusForbidden},
+		{name: "monitoring read token", method: http.MethodGet, token: readerToken, want: http.StatusOK},
+		{name: "monitoring read token HEAD", method: http.MethodHead, token: readerToken, want: http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/api/monitoring/scheduler/health", nil)
+			req.Header.Set("X-API-Token", tc.token)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("expected %d, got %d: %s", tc.want, rec.Code, rec.Body.String())
+			}
+			switch {
+			case tc.want == http.StatusForbidden && tc.method == http.MethodGet:
+				if !strings.Contains(rec.Body.String(), config.ScopeMonitoringRead) {
+					t.Fatalf("expected missing scope response to name %q, got %q", config.ScopeMonitoringRead, rec.Body.String())
+				}
+				if strings.Contains(rec.Body.String(), "breakers") {
+					t.Fatalf("refused response disclosed scheduler health: %q", rec.Body.String())
+				}
+			case tc.want == http.StatusOK && tc.method == http.MethodGet:
+				if !strings.Contains(rec.Body.String(), `"breakers":[]`) {
+					t.Fatalf("expected scheduler health body, got %q", rec.Body.String())
+				}
+			}
+		})
 	}
 }
 
@@ -5978,11 +6033,7 @@ func TestReportHandlerOffersOnlyQualifyingLiveReportsToTheRecorder(t *testing.T)
 		t.Fatalf("recorder calls = %+v, want one call %+v", calls, want)
 	}
 
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	post("machine-g")
 	if len(calls) != 1 {
 		t.Fatalf("recorder calls in mock mode = %+v, want none beyond the live report", calls[1:])
@@ -6135,11 +6186,7 @@ func TestReportAckNamesNoCommandIdentityInMockMode(t *testing.T) {
 	cfg := newTestConfigWithTokens(t, record)
 	router := newReportIdentityRouter(t, cfg)
 
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	ack := postReportIdentityAck(t, router, raw, reportIdentityReport("configured-id", reportIdentityMachineID, "host-mock"))
 	if ack["agentId"] != "configured-id" {

@@ -216,6 +216,9 @@ func (s *SQLiteResourceStore) ApplyCanonicalIDSuccessions(successions []Canonica
 // successionMap returns the cached old→successor canonical ID record. The
 // returned map is shared and must be treated as read-only.
 func (s *SQLiteResourceStore) successionMap() map[string]string {
+	if s.resourceChangesMissingSuccessionTable {
+		return nil
+	}
 	s.successionMu.Lock()
 	defer s.successionMu.Unlock()
 	if !s.successionFresh {

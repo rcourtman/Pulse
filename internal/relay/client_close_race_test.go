@@ -15,6 +15,7 @@ import (
 // Before the fix, Close() read these fields under mu.RLock while Run() wrote
 // them under lifecycleMu — a lock mismatch that the race detector catches.
 func TestClient_ConcurrentCloseAndRun(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	// Use a relay server that accepts registration so Run() reaches the
@@ -84,6 +85,7 @@ func TestClient_ConcurrentCloseAndRun(t *testing.T) {
 // TestClient_MultipleCloseCallsSafe verifies that calling Close() multiple
 // times does not panic or deadlock.
 func TestClient_MultipleCloseCallsSafe(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {

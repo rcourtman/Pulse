@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseReportNarratorResponse_Plain(t *testing.T) {
+	t.Parallel()
 	raw := `{
   "health_status": "WARNING",
   "health_message": "Memory pressure",
@@ -36,6 +37,7 @@ func TestParseReportNarratorResponse_Plain(t *testing.T) {
 }
 
 func TestParseReportNarratorResponse_StripsCodeFence(t *testing.T) {
+	t.Parallel()
 	raw := "```json\n{\"health_status\":\"HEALTHY\",\"health_message\":\"ok\",\"observations\":[],\"recommendations\":[]}\n```"
 	got, err := parseReportNarratorResponse(raw)
 	if err != nil {
@@ -47,6 +49,7 @@ func TestParseReportNarratorResponse_StripsCodeFence(t *testing.T) {
 }
 
 func TestParseReportNarratorResponse_StripsBareFence(t *testing.T) {
+	t.Parallel()
 	raw := "```\n{\"health_status\":\"CRITICAL\",\"health_message\":\"x\",\"observations\":[],\"recommendations\":[]}\n```"
 	got, err := parseReportNarratorResponse(raw)
 	if err != nil {
@@ -58,12 +61,14 @@ func TestParseReportNarratorResponse_StripsBareFence(t *testing.T) {
 }
 
 func TestParseReportNarratorResponse_RejectsGarbage(t *testing.T) {
+	t.Parallel()
 	if _, err := parseReportNarratorResponse("not json at all"); err == nil {
 		t.Fatal("expected error on non-JSON input")
 	}
 }
 
 func TestNormalizeBulletSeverity(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"critical": reporting.NarrativeSeverityCritical,
 		"HIGH":     reporting.NarrativeSeverityCritical,
@@ -85,6 +90,7 @@ func TestNormalizeBulletSeverity(t *testing.T) {
 }
 
 func TestNormalizeReportHealthStatus(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"HEALTHY":  "HEALTHY",
 		"healthy":  "HEALTHY",
@@ -101,6 +107,7 @@ func TestNormalizeReportHealthStatus(t *testing.T) {
 }
 
 func TestBuildReportNarratorPayload_PopulatesPriorAndFindings(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	in := reporting.NarrativeInput{
 		Title:        "Node Report",
@@ -156,6 +163,7 @@ func TestBuildReportNarratorPayload_PopulatesPriorAndFindings(t *testing.T) {
 }
 
 func TestBuildReportNarratorPayload_OmitsEmptySections(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	payload := buildReportNarratorPayload(reporting.NarrativeInput{
 		Period: reporting.TimeRange{Start: now.Add(-time.Hour), End: now},
@@ -172,6 +180,7 @@ func TestBuildReportNarratorPayload_OmitsEmptySections(t *testing.T) {
 }
 
 func TestNarrate_RecordsCostEvent(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	svc := NewService(persistence, nil)
@@ -230,6 +239,7 @@ func TestNarrate_RecordsCostEvent(t *testing.T) {
 }
 
 func TestNarrate_RecordsCostEvenOnParseFailure(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	svc := NewService(persistence, nil)
@@ -260,6 +270,7 @@ func TestNarrate_RecordsCostEvenOnParseFailure(t *testing.T) {
 }
 
 func TestBuildReportNarratorPayload_PeriodFormatting(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
 	end := start.Add(24 * time.Hour)
 	payload := buildReportNarratorPayload(reporting.NarrativeInput{
@@ -276,6 +287,7 @@ func TestBuildReportNarratorPayload_PeriodFormatting(t *testing.T) {
 // A node alert that moved to its Pulse agent closed without recovering, so the
 // model must not see it as resolved: it gets the engine's account instead.
 func TestBuildReportNarratorPayload_HandoverIsNotARecovery(t *testing.T) {
+	t.Parallel()
 	resolvedAt := time.Date(2026, 10, 6, 15, 0, 0, 0, time.UTC)
 	summary := "Alert moved to pve1 (Host Agent). This is not a recovery: check the agent for the current reading."
 	payload := buildReportNarratorPayload(reporting.NarrativeInput{

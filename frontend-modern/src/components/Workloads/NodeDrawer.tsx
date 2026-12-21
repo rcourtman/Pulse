@@ -5,7 +5,7 @@ import type { HistoryTimeRange } from '@/api/charts';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { nodeOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
@@ -16,7 +16,10 @@ import { getNodeDisplayName } from '@/utils/nodes';
 import { getSimpleStatusIndicator } from '@/utils/status';
 
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from './guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from './GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from './GuestDrawerHistoryRangeSelect';
 import { NodeDrawerOverview } from './NodeDrawerOverview';
 import {
   getNodeDrawerCurrentMetrics,
@@ -71,11 +74,21 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
         ),
   );
 
+  const historyWindow = createHistoryWindowControl();
+
   return (
-    <section class="space-y-3" aria-labelledby={headingId()} data-testid="node-drawer">
-      <Show
-        when={props.onClose}
-        fallback={
+    <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="node-drawer">
+      <Subtabs
+        ariaLabel="Node drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
+        value={activeTab()}
+        onChange={(value) => setActiveTab(value as NodeDrawerTab)}
+        tabs={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'manage', label: 'Manage' },
+        ]}
+        leading={
           <DrawerSubjectHeading
             headingId={headingId()}
             title={displayName()}
@@ -83,12 +96,18 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
             statusLabel={headerIndicator().label}
           />
         }
-      >
-        {(onClose) => (
-          <ObjectDrawerHeader
-            collapseLabel={`Collapse ${displayName()} details`}
-            onCollapse={onClose()}
-            actions={
+        trailing={
+          <Show when={activeTab() === 'overview' && historyTarget()}>
+            <GuestDrawerHistoryRangeSelect
+              range={historyRange()}
+              onRangeChange={setHistoryRange}
+              windowControl={historyWindow}
+            />
+          </Show>
+        }
+        actions={
+          <Show when={props.onClose || props.webInterfaceUrl?.trim()}>
+            <>
               <Show when={props.webInterfaceUrl?.trim()}>
                 <WebInterfaceLink
                   url={props.webInterfaceUrl}
@@ -99,34 +118,15 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
                   <span>Open</span>
                 </WebInterfaceLink>
               </Show>
-            }
-          >
-            <DrawerSubjectHeading
-              headingId={headingId()}
-              title={displayName()}
-              statusVariant={headerIndicator().variant}
-              statusLabel={headerIndicator().label}
-            />
-          </ObjectDrawerHeader>
-        )}
-      </Show>
-
-      <Subtabs
-        class="mb-1"
-        ariaLabel="Node drawer sections"
-        value={activeTab()}
-        onChange={(value) => setActiveTab(value as NodeDrawerTab)}
-        tabs={[
-          { value: 'overview', label: 'Overview' },
-          { value: 'manage', label: 'Manage' },
-        ]}
-        trailing={
-          <Show when={activeTab() === 'overview' && historyTarget()}>
-            <GuestDrawerHistoryRangeSelect
-              range={historyRange()}
-              onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
-            />
+              <Show when={props.onClose}>
+                {(onClose) => (
+                  <ObjectDrawerCollapseButton
+                    collapseLabel={`Collapse ${displayName()} details`}
+                    onCollapse={onClose()}
+                  />
+                )}
+              </Show>
+            </>
           </Show>
         }
       />
@@ -141,6 +141,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
           alerts={props.alerts}
           historyTarget={historyTarget()}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyGroups={historyGroups()}
           currentMetrics={currentMetrics()}
           historyEnabled={activeTab() === 'overview'}

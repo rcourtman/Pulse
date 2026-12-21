@@ -130,6 +130,7 @@ const coverageLabel = (nodeType: NodeModalNodeType, formData: NodeModalFormData)
   if (nodeType === 'pbs') {
     const enabled = [
       formData.monitorDatastores ? 'datastores' : '',
+      formData.monitorDatastores && formData.monitorBackups ? 'backup snapshots' : '',
       formData.monitorSyncJobs ? 'sync jobs' : '',
       formData.monitorVerifyJobs ? 'verify jobs' : '',
       formData.monitorPruneJobs ? 'prune jobs' : '',

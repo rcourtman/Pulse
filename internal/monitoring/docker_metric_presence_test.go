@@ -135,6 +135,7 @@ func TestApplyDockerReportPreservesIndependentZeroCounters(t *testing.T) {
 }
 
 func TestResourceDiskIOWirePreservesAbsentDirection(t *testing.T) {
+	t.Parallel()
 	zero := &unifiedresources.MetricValue{Value: 0, Unit: "bytes/s", Source: unifiedresources.SourceDocker}
 	for _, tc := range []struct {
 		name    string

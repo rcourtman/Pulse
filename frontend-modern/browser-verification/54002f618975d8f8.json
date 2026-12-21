@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "47bfc13c09109d94b16795981a9dde5955859757",
+  "verified_at": "2026-12-02T00:36:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/settings.ts": "30a5b6e00729df68275400ce7fd4193b92e8034ef33ca602d70cb199dea9f0bd",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx": "c33d62f32e3d9e2bd91eb1a25888cd48c8e173a5dce639011231b6e311f24714",
+    "frontend-modern/src/i18n/messages.de.ts": "d9531cec7ddc90270dfcb425453a70af7171321981d59194e2a2bfd784725626",
+    "frontend-modern/src/i18n/messages.es.ts": "605e2b0f6dcf49d0d25aeadd3fe8dd1ffa15a74209d0c5d87a6c362081a5f5c7",
+    "frontend-modern/src/i18n/messages.fr.ts": "e8d4fa93d8d9bea0877879b8fc3cbf8d5f8bba2220843a1bf29c8f8474800be7",
+    "frontend-modern/src/i18n/messages.ts": "1bbfdb6ccb53cd62a0a29105333c16cb314c02442d4c25532d40e25d90fb81f3"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/docs/PRIVACY"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "default enabled telemetry toggle and live schema v26 heartbeat payload preview",
+    "opted-out telemetry toggle persisted across full reload",
+    "disabled telemetry preview copy referencing illustrative install ID fallback",
+    "re-enabled telemetry toggle with confirmation toast",
+    "shipped /docs/PRIVACY Schema v26 topology telemetry section",
+    "mobile 390x844 layout with zero horizontal overflow"
+  ],
+  "interactions": [
+    "authenticated via login UI against freshly built rebased binary on 47bfc13c09",
+    "toggled Outbound usage telemetry off via keyboard Enter and verified persistence across reload",
+    "verified disabled-preview copy and toggled telemetry back on",
+    "verified schema_version 26 and all 5 infrastructure_map_topology_* fields in preview JSON",
+    "opened /docs/PRIVACY popup and verified Schema v26 documentation text",
+    "visually inspected all 5 freshly rendered desktop and mobile PNG screenshots with zero console or page errors"
+  ],
+  "notes": "Re-verified in headless Chromium against freshly built frontend-modern and pulse-bin rebased onto origin/main 47bfc13c09."
+}

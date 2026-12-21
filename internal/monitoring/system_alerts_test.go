@@ -10,6 +10,7 @@ import (
 )
 
 func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		health notifications.DeliveryHealth
@@ -71,6 +72,7 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 }
 
 func TestNotificationDeliveryAlertMessageSingularises(t *testing.T) {
+	t.Parallel()
 	message := notificationDeliveryAlertMessage(notifications.DeliveryHealth{
 		Status: notifications.DeliveryDegraded,
 		Failed: 1,
@@ -82,6 +84,7 @@ func TestNotificationDeliveryAlertMessageSingularises(t *testing.T) {
 }
 
 func TestDeliveryHealthFingerprintIgnoresCountDrift(t *testing.T) {
+	t.Parallel()
 	base := notifications.ClassifyQueueHealth(map[string]int{
 		string(notifications.QueueStatusDLQ): 11,
 	})
@@ -107,6 +110,7 @@ func TestDeliveryHealthFingerprintIgnoresCountDrift(t *testing.T) {
 }
 
 func TestEvaluateNotificationDeliveryThrottles(t *testing.T) {
+	t.Parallel()
 	// The poll ticker runs on the polling cadence, which can be seconds, and
 	// reading queue health costs a SQLite query. A nil notification manager
 	// means the evaluation returns early, but the throttle stamp must still be
@@ -133,6 +137,7 @@ func TestEvaluateNotificationDeliveryThrottles(t *testing.T) {
 }
 
 func TestEvaluateNotificationDeliveryIsSafeWithoutAMonitor(t *testing.T) {
+	t.Parallel()
 	var m *Monitor
 	m.evaluateNotificationDelivery(time.Now())
 }
@@ -141,6 +146,7 @@ func TestEvaluateNotificationDeliveryIsSafeWithoutAMonitor(t *testing.T) {
 // tries to enter. Exercise both stale-clear and stale-raise failure modes
 // without a database, queue workers, or notification destinations.
 func TestProjectNotificationDeliveryHealthOrdersSnapshots(t *testing.T) {
+	t.Parallel()
 	healthy := notifications.ClassifyQueueHealth(map[string]int{})
 	failed := notifications.ClassifyQueueHealth(map[string]int{string(notifications.QueueStatusDLQ): 1})
 	for _, tc := range []struct {
@@ -209,6 +215,7 @@ func TestProjectNotificationDeliveryHealthOrdersSnapshots(t *testing.T) {
 // helper or hand-built SystemAlertInput. No queue, database or destination is
 // needed: health snapshots are the input to this projection.
 func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	config := manager.GetConfig()
@@ -291,6 +298,7 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 // Inactive delivery must not hide the system warning: it is the fallback
 // visibility path when notifications cannot reach their destination.
 func TestProjectNotificationDeliveryHealthRespectsActivation(t *testing.T) {
+	t.Parallel()
 	for _, state := range []alerts.ActivationState{alerts.ActivationPending, alerts.ActivationSnoozed} {
 		t.Run(string(state), func(t *testing.T) {
 			manager := alerts.NewManagerWithDataDir(t.TempDir())
@@ -337,6 +345,7 @@ func TestProjectNotificationDeliveryHealthRespectsActivation(t *testing.T) {
 // Changing activation must suppress new dispatches without losing the standing
 // warning, and must not suppress a fresh incident after delivery is re-enabled.
 func TestProjectNotificationDeliveryHealthActivationTransitions(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	manager.SetAlertCallback(func(*alerts.Alert) {})

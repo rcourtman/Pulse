@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "cab95f7e1cd136275dd1f3e6256eaca1205b2061",
+  "verified_at": "2026-12-11T03:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "893e9afa16bf47e5353478124c490b27e2403c0da93adb4cfa64d8c2e962e2aa"
+  },
+  "routes": [
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "The full app, not a fixture: Pulse binaries built from base 905f8792a1 and from this tree (embedded production frontend), each run in mock mode with its own empty data directory, signed in through the login form and opened at /standalone. Mock data gives four agent machines with agent versions 0.1.0 to 0.2.0-alpha against agentUpdateTargetVersion 6.11.0-beta.6, so the page notice reads \"4 hosts run an older Pulse agent\". Desktop Chromium 141.0.7390.37 light at 1440x900 and 1280x800 and dark at 1440x900; phone WebKit 26.0 dark at 390x844. Playwright 1.56.1.",
+    "Base (adverse): the notice counts 4 older agents, but the Agent column shows each version with no mark, so the rows to update cannot be told apart without opening \"Which hosts?\" and matching names.",
+    "Candidate: each of the 4 counted rows shows a blue up-arrow after its version, with screen-reader text \"older agent\" and a title such as \"This agent (v0.2.0-alpha) is older than v6.11.0-beta.6. Update it for the latest fixes and machine details.\" The cue count equals the notice count at 1440 and 1280 in light and dark, and every cue is visible and inside its cell. An earlier candidate drew the cue as \"(older)\" text and it truncated to \"(o\u2026\" after 0.2.0-alpha at 1440, which is why the cue is an icon that never truncates.",
+    "Phone 390: the Agent column is hidden at this width, as on base, so nothing changes on screen (the 4 cues exist in the DOM but are not visible); the notice with \"Which hosts?\" still names the machines.",
+    "No horizontal overflow and no off-origin requests in any case. Chromium had no page errors. WebKit logged aborted fetches during navigation (\"due to access control checks\") on both base and candidate, unrelated to this change. The \"Waiting for data\" badge showed in 7 of 8 captures across both variants (sandbox mock-mode, unrelated). Each run wrote its own result file, whose top-level field stays at the script's \"incomplete\" placeholder because the cross-case checks only run in the combined mode the gateway cut off; base and candidate were compared case by case from those files. Not covered: read-only and demo sessions in the browser (unit test covers them), stale-agent rows in the browser (unit test covers them), real installed agents, and widths between 768 and 1280 where the column is hidden."
+  ],
+  "interactions": [
+    "Login form fill and submit, then navigation to /standalone. The script waited for the outdated-agent notice and the Apollo-114 row, moved the pointer away from the table, and read the Agent column cells by header index: version text, title, version truncation, cue visibility and cue bounds against the cell.",
+    "A fresh server, browser and context per variant and viewport. Every server was stopped after its run."
+  ]
+}

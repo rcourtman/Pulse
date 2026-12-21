@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "ca87123001dd6b4f2a666f06eef38d6fd5ce1676",
+  "verified_at": "2026-12-02T16:16:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "8cd4b8e9bb649e6374df7b07ac2e7abd8adcb2e636a7e62b4573fb309e367e8e",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "5ace20ab954f97f54daa7525368aaf6e84c8297b1a64b9ec040b8cfb60bce75c",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "ed35d9f9fff63ae0a7f506a8b991273fa6d72091e8c73df6a3a31f18a1cad1e3",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "11270a3e5765c0008739246c60dde87bb95a1d099afb5206f0edab39918afe3d",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx": "97ebf781d8c8faf9ade1a05c3e8951cc50a8a0ef7869c9c21fcdb3d81063cfa7",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "48d7ea99da367a5c19c75b87a77ecd007479b9f4b085aeb05d4b6d223932bf78"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Patrol off + unconfigured setup_required (desktop and mobile)",
+    "Patrol off + configured (off)",
+    "Patrol on + configured + no completed run (pending_first_check)",
+    "Patrol on + healthy completed run (ready)",
+    "Active finding without protectionPosture in Inbox detail",
+    "Protection tab empty state copy",
+    "Activity tab weekly digest with 1 needs_attention investigation"
+  ],
+  "interactions": [
+    "Verified setup CTA stays interactive (pointer-events auto, opacity 1) while Patrol toggle remains off",
+    "Opened Patrol finding row in Inbox detail pane",
+    "Switched between Inbox, Protection, and Activity workspace tabs"
+  ],
+  "summary": "Verified Patrol first-run setup interactivity while off, truthful Inbox empty states across Patrol readiness transitions, updated Once ready tab copy, Protection and Activity copy and grammar, and plain finding detail strip without protection posture noise."
+}

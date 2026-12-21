@@ -14,6 +14,7 @@ import (
 // alert. If either side changes its ID format independently, service alerts stop
 // resolving to a scope and Patrol silently declines to investigate them.
 func TestDockerServiceAlertScopeAliasesMatchAlertResourceIDs(t *testing.T) {
+	t.Parallel()
 	services := []models.DockerService{
 		{ID: "svc-1", Name: "web"},
 		{ID: "svc-2", Name: "api"},
@@ -47,6 +48,7 @@ func TestDockerServiceAlertScopeAliasesMatchAlertResourceIDs(t *testing.T) {
 // "docker-service:<name>", which is not host qualified and would collide across
 // hosts, so Patrol must register nothing rather than a colliding alias.
 func TestDockerServiceAlertScopeAliasesSkipHostlessServices(t *testing.T) {
+	t.Parallel()
 	services := []models.DockerService{{ID: "svc-1", Name: "web"}}
 
 	for _, hostID := range []string{"", "   ", "\t"} {
@@ -69,6 +71,7 @@ func TestDockerServiceAlertScopeAliasesSkipHostlessServices(t *testing.T) {
 }
 
 func TestDockerServiceAlertScopeAliasesWithoutServices(t *testing.T) {
+	t.Parallel()
 	if got := dockerServiceAlertScopeAliases("host-1", nil); got != nil {
 		t.Errorf("nil services: aliases = %v, want nil", got)
 	}
@@ -82,6 +85,7 @@ func TestDockerServiceAlertScopeAliasesWithoutServices(t *testing.T) {
 // alias has to follow that derivation rather than formatting its own string,
 // and a service with neither an ID nor a name raises no alert, so no alias.
 func TestDockerServiceAlertScopeAliasesDeriveIDFromName(t *testing.T) {
+	t.Parallel()
 	got := dockerServiceAlertScopeAliases("host-1", []models.DockerService{{Name: "Web API"}, {Name: "  "}})
 
 	want := alerts.DockerServiceResourceID("host-1", "", "Web API")

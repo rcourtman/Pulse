@@ -49,6 +49,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # never trigger another attempt.
 # This script's stdout is the step output, so each attempt's stdout is captured and only
 # the successful attempt's is emitted; a half-printed failed attempt cannot leak into it.
+# Registry scope. `release` (the default) checks both images on Docker Hub and
+# GHCR, as the authenticated release workflows publish them. `public` checks
+# only what customers can pull without credentials: the server image on both
+# registries and the control-plane image on GHCR, which is where the provider
+# MSP installer pulls it. The Docker Hub control-plane repository refuses
+# anonymous reads, so an unauthenticated audit can never verify it.
+CONTAINER_REGISTRY_SCOPE="${CONTAINER_REGISTRY_SCOPE:-release}"
+case "$CONTAINER_REGISTRY_SCOPE" in
+    release|public) ;;
+    *)
+        echo "CONTAINER_REGISTRY_SCOPE must be release or public." >&2
+        exit 2
+        ;;
+esac
+
 REGISTRY_ATTEMPTS="${VERIFY_REGISTRY_ATTEMPTS:-4}"
 REGISTRY_WAIT_SECONDS="${VERIFY_REGISTRY_WAIT_SECONDS:-10}"
 if [[ ! "$REGISTRY_ATTEMPTS" =~ ^[1-9][0-9]?$ || ! "$REGISTRY_WAIT_SECONDS" =~ ^[0-9]{1,3}$ ]]; then
@@ -56,9 +71,18 @@ if [[ ! "$REGISTRY_ATTEMPTS" =~ ^[1-9][0-9]?$ || ! "$REGISTRY_WAIT_SECONDS" =~ ^
     exit 2
 fi
 
+# Optional fixed-vocabulary diagnostics for the continuity workflow. Keep
+# the existing stdout proof and exit status independent of these observations.
+record_image_result() {
+    if [ -n "${VERIFY_CONTAINER_RESULT_FILE:-}" ]; then
+        printf '%s=%s\n' "$1" "$2" >> "$VERIFY_CONTAINER_RESULT_FILE" ||
+            echo "Could not record container verification diagnostic." >&2
+    fi
+}
+
 with_registry_retry() (
-    local reference="$1"
-    shift
+    local result_key="$1" reference="$2" unavailable="$3"
+    shift 3
     local attempt=1
     local wait_seconds="$REGISTRY_WAIT_SECONDS"
     local output status error_file
@@ -79,11 +103,13 @@ with_registry_retry() (
             'pull access denied|requested access to the resource is denied|insufficient_scope|authorization failed|authentication required|unauthorized|forbidden|unexpected status[^[:cntrl:]]*(401|403)' \
             "$error_file"; then
             echo "registry access refused for ${reference}; not retrying." >&2
+            record_image_result "$result_key" access_refused
             return "$status"
         fi
 
         if [ "$attempt" -ge "$REGISTRY_ATTEMPTS" ]; then
             echo "registry read failed after ${REGISTRY_ATTEMPTS} attempts: ${reference}" >&2
+            record_image_result "$result_key" "$unavailable"
             return "$status"
         fi
 
@@ -95,37 +121,54 @@ with_registry_retry() (
 )
 
 resolve_digest() {
-    local reference="$1"
-    local manifest
-    manifest="$(with_registry_retry "$reference" docker buildx imagetools inspect "$reference" --format '{{json .Manifest}}')" || return "$?"
-    jq -er '.digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$"))' <<<"$manifest"
+    local result_key="$1" reference="$2"
+    local manifest digest status
+    manifest="$(with_registry_retry "$result_key" "$reference" manifest_read_failed docker buildx imagetools inspect "$reference" --format '{{json .Manifest}}')" || return "$?"
+    if digest="$(jq -er '.digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$"))' <<<"$manifest")"; then
+        printf '%s\n' "$digest"
+    else
+        status=$?
+        record_image_result "$result_key" invalid_manifest_digest
+        return "$status"
+    fi
 }
 
 verify_image() {
     local image="$1"
     local output_name="$2"
-    local docker_name="docker.io/rcourtman/${image}"
+    local result_key="$3"
+    local include_docker_hub="$4"
     local ghcr_name="ghcr.io/${OWNER}/${image}"
-    local docker_tag_digest docker_version_digest ghcr_tag_digest ghcr_version_digest
+    local -a names=()
+    local name reference digest expected_digest="" subject
 
-    docker_tag_digest="$(resolve_digest "${docker_name}:${TAG}")"
-    docker_version_digest="$(resolve_digest "${docker_name}:${VERSION}")"
-    ghcr_tag_digest="$(resolve_digest "${ghcr_name}:${TAG}")"
-    ghcr_version_digest="$(resolve_digest "${ghcr_name}:${VERSION}")"
+    if [ "$include_docker_hub" = yes ]; then
+        names+=("docker.io/rcourtman/${image}")
+    fi
+    names+=("$ghcr_name")
 
-    if [ "$docker_tag_digest" != "$docker_version_digest" ] || \
-       [ "$docker_tag_digest" != "$ghcr_tag_digest" ] || \
-       [ "$docker_tag_digest" != "$ghcr_version_digest" ]; then
+    local -a observations=()
+    for name in "${names[@]}"; do
+        for reference in "${name}:${TAG}" "${name}:${VERSION}"; do
+            digest="$(resolve_digest "$result_key" "$reference")"
+            observations+=("${reference} = ${digest}")
+            if [ -z "$expected_digest" ]; then
+                expected_digest="$digest"
+            elif [ "$digest" != "$expected_digest" ]; then
+                expected_digest=mismatch
+            fi
+        done
+    done
+
+    if [ "$expected_digest" = mismatch ]; then
         echo "Exact-version ${image} tags do not resolve to one digest:" >&2
-        printf '  %s:%s = %s\n' "$docker_name" "$TAG" "$docker_tag_digest" >&2
-        printf '  %s:%s = %s\n' "$docker_name" "$VERSION" "$docker_version_digest" >&2
-        printf '  %s:%s = %s\n' "$ghcr_name" "$TAG" "$ghcr_tag_digest" >&2
-        printf '  %s:%s = %s\n' "$ghcr_name" "$VERSION" "$ghcr_version_digest" >&2
+        printf '  %s\n' "${observations[@]}" >&2
+        record_image_result "$result_key" exact_tags_disagree
         return 1
     fi
 
-    for subject in "$docker_name" "$ghcr_name"; do
-        with_registry_retry "oci://${subject}@${docker_tag_digest}" gh attestation verify "oci://${subject}@${docker_tag_digest}" \
+    for subject in "${names[@]}"; do
+        with_registry_retry "$result_key" "oci://${subject}@${expected_digest}" attestation_failed gh attestation verify "oci://${subject}@${expected_digest}" \
             --repo "$REPOSITORY" \
             --bundle-from-oci \
             --signer-workflow "$SIGNER_WORKFLOW" \
@@ -136,9 +179,14 @@ verify_image() {
             >/dev/null
     done
 
-    printf '%s=%s\n' "$output_name" "$docker_tag_digest"
-    echo "[OK] ${image} exact-version tags and provenance resolve to ${docker_tag_digest}." >&2
+    record_image_result "$result_key" tags_and_provenance_verified
+    printf '%s=%s\n' "$output_name" "$expected_digest"
+    echo "[OK] ${image} exact-version tags and provenance resolve to ${expected_digest}." >&2
 }
 
-verify_image pulse server_digest
-verify_image pulse-control-plane control_plane_digest
+control_plane_docker_hub=yes
+if [ "$CONTAINER_REGISTRY_SCOPE" = public ]; then
+    control_plane_docker_hub=no
+fi
+verify_image pulse server_digest server_verification yes
+verify_image pulse-control-plane control_plane_digest control_plane_verification "$control_plane_docker_hub"

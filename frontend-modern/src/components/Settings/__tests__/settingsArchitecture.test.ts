@@ -3,6 +3,8 @@ import { sanitizeDiagnosticsData } from '../diagnosticsModel';
 import type { DiagnosticsData } from '../diagnosticsModel';
 import { getBrokerRegistryLoginPrompt } from '../updatesSettingsModel';
 import { SETTINGS_NAV_GROUPS } from '../settingsNavCatalog';
+import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
+import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
 import settingsSource from '../Settings.tsx?raw';
 import { EN_MESSAGES } from '@/i18n/messages';
 import aiSettingsSource from '../AISettings.tsx?raw';
@@ -17,6 +19,7 @@ import auditLogPanelSource from '../AuditLogPanel.tsx?raw';
 import securityAuthPanelSource from '../SecurityAuthPanel.tsx?raw';
 import securityOverviewPanelSource from '../SecurityOverviewPanel.tsx?raw';
 import updatesSettingsPanelSource from '../UpdatesSettingsPanel.tsx?raw';
+import { useSettingsSystemPanels } from '../useSettingsSystemPanels';
 import infrastructureWorkspaceSource from '../InfrastructureWorkspace.tsx?raw';
 import infrastructureInstallerSectionSource from '../InfrastructureInstallerSection.tsx?raw';
 import nodeCredentialSlotSource from '../ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx?raw';
@@ -45,6 +48,12 @@ const settingsRuntimeSources = import.meta.glob(['../*.tsx', '../ConnectionEdito
 }) as Record<string, string>;
 
 describe('settings architecture guardrails', () => {
+  it('keeps APT guidance in the normal workspace using existing agent resources', () => {
+    expect(infrastructureWorkspaceSource).toContain('aptAgents(props.agentStateResources())');
+    expect(infrastructureWorkspaceSource).toContain('<AptPermission');
+    expect(infrastructureWorkspaceSource).not.toContain('software-updates');
+  });
+
   it('keeps the Proxmox installer TLS override explicit and request-bound', () => {
     const normalizedSource = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
     expect(normalizedSource).toContain(
@@ -366,6 +375,47 @@ describe('settings architecture guardrails', () => {
     expect(updatesSettingsPanelSource).toContain('isProRuntime={isProRuntime()}');
   });
 
+  it('wires preview auto-update consent and host capability through useSettingsSystemPanels', () => {
+    const setAutoUpdatePreviewConsent = () => false;
+    const setAutoUpdateProConsent = () => false;
+    const autoUpdateEnvLocked = () => false;
+    const autoUpdateCapability = () => ({
+      supported: true,
+      previewSupported: true,
+      mechanism: 'in_app' as const,
+    });
+    const panels = useSettingsSystemPanels({
+      systemSettings: {
+        versionInfo: () => null,
+        updateInfo: () => null,
+        checkingForUpdates: () => false,
+        updateChannel: () => 'rc',
+        setUpdateChannel: () => 'rc',
+        autoUpdateEnabled: () => false,
+        setAutoUpdateEnabled: () => false,
+        setAutoUpdatePreviewConsent,
+        setAutoUpdateProConsent,
+        autoUpdateEnvLocked,
+        autoUpdateCapability,
+        checkForUpdates: async () => {},
+        setHasUnsavedChanges: () => false,
+        updatePlan: () => null,
+        handleInstallUpdate: () => {},
+        isInstallingUpdate: () => false,
+      } as never,
+      darkMode: () => false,
+      themePreference: () => 'system',
+      setThemePreference: () => {},
+      initialLoadComplete: () => true,
+      backupTransferFlow: {} as never,
+    });
+    const updatesProps = panels.getUpdatesPanelProps();
+    expect(updatesProps.setAutoUpdatePreviewConsent).toBe(setAutoUpdatePreviewConsent);
+    expect(updatesProps.setAutoUpdateProConsent).toBe(setAutoUpdateProConsent);
+    expect(updatesProps.autoUpdateEnvLocked).toBe(autoUpdateEnvLocked);
+    expect(updatesProps.autoUpdateCapability).toBe(autoUpdateCapability);
+  });
+
   it('keeps setup-handoff token cleanup from masking install failures', () => {
     expect(useInfrastructureInstallStateSource).toContain(
       [
@@ -515,5 +565,16 @@ describe('User Access reader projection', () => {
     );
     expect(systemGroup?.items.some((item) => item.id === 'system-billing')).toBe(true);
     expect(intelligenceGroup?.items.some((item) => item.id === 'system-billing')).toBe(false);
+  });
+
+  it('wires Cloud Companion behind the cloudCompanion Stage 2 release gate across nav, routes, and registry', () => {
+    const systemGroup = SETTINGS_NAV_GROUPS.find((group) => group.id === 'system');
+    const companionItem = systemGroup?.items.find((item) => item.id === 'system-cloud-companion');
+    expect(companionItem?.featureGate).toBe('cloudCompanion');
+    expect(companionItem?.requiredCapability).toBe('relayRead');
+    expect(settingsTabPath('system-cloud-companion')).toBe('/settings/system-cloud-companion');
+    expect(deriveTabFromPath('/settings/system-cloud-companion')).toBe('system-cloud-companion');
+    expect(typeof SETTINGS_PANEL_REGISTRY_LOADERS.CloudCompanionPanel).toBe('function');
+    expect(settingsPanelRegistryContextSource).toContain('getCloudCompanionPanelProps');
   });
 });

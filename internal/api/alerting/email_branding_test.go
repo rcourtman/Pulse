@@ -12,6 +12,7 @@ import (
 )
 
 func TestUpdateEmailConfigBrandingPresenceAndNormalization(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)

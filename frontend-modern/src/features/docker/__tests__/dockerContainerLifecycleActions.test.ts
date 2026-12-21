@@ -5,6 +5,7 @@ import dockerContainerLifecycleControlsSource from '../DockerContainerLifecycleC
 import type { Resource } from '@/types/resource';
 import {
   dockerContainerLifecycleCapability,
+  dockerVPNStart,
   getDockerContainerLifecycleDisabledReason,
   getDockerContainerLifecycleDisabledReasons,
   isDockerContainerLifecycleResource,
@@ -45,6 +46,19 @@ const resource = (overrides: Partial<Resource> = {}): Resource => ({
 });
 
 describe('dockerContainerLifecycleActions', () => {
+  it('does not infer a retry from an exit or use VPN health as authority', () => {
+    const row = resource();
+    row.docker = { ...row.docker, containerState: 'exited' };
+    expect(dockerVPNStart(row)).toBeUndefined();
+    row.docker.vpnStart = 'waiting';
+    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('Gluetun');
+    row.docker.vpnStart = 'unavailable';
+    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('cannot verify');
+    row.docker.vpnStart = 'ready';
+    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('capability');
+    row.docker.containerState = 'running';
+    expect(dockerVPNStart(row)).toBeUndefined();
+  });
   it('keeps lifecycle actions touchable on phones and compact on larger screens', () => {
     expect(dockerContainerLifecycleControlsSource).toContain('h-10 w-10');
     expect(dockerContainerLifecycleControlsSource).toContain('sm:h-7 sm:w-7');

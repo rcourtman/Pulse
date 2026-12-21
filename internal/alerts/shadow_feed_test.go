@@ -67,6 +67,7 @@ func shadowDivergenceEvents(t *testing.T, manager *Manager) []eventlog.Event {
 // recovery-gated resolve, and re-fire — must produce zero divergences: the
 // shadow reducer tracks the live manager exactly through the hooked paths.
 func TestShadowFeedNoDivergenceThroughFullCycle(t *testing.T) {
+	t.Parallel()
 	manager := newShadowFeedManager(t)
 	epoch := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	resourceID := "shadow-pbs-1"
@@ -107,6 +108,7 @@ func TestShadowFeedNoDivergenceThroughFullCycle(t *testing.T) {
 // incident the manager knows nothing about — is counted, recorded once,
 // and resynced so the next observation is clean.
 func TestShadowFeedRecordsAndResyncsDivergence(t *testing.T) {
+	t.Parallel()
 	manager := newShadowFeedManager(t)
 	resourceID := "shadow-bogus-1"
 
@@ -142,6 +144,7 @@ func TestShadowFeedRecordsAndResyncsDivergence(t *testing.T) {
 // Enabling the feed on a manager with existing alerts seeds the reducer so
 // restored state does not read as mass divergence.
 func TestShadowFeedSeedsFromActiveAlerts(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	manager.mu.Lock()

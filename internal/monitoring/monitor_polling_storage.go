@@ -258,10 +258,18 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		Int("onlineNodes", onlineNodes).
 		Msg("Starting parallel storage polling")
 
-	// Get existing storage from state to preserve data for offline nodes
-	existingStorageMap := make(map[string]models.Storage)
-	for _, storage := range m.state.GetStorageForInstance(instanceName) {
-		existingStorageMap[storage.ID] = storage
+	// Keep the last row per storage ID as before, but index the detached
+	// snapshot instead of copying each Storage into the map.
+	priorStorage := m.state.GetStorageForInstance(instanceName)
+	existingStorageByID := make(map[string]int, len(priorStorage))
+	for i := range priorStorage {
+		existingStorageByID[priorStorage[i].ID] = i
+	}
+	// Build membership from the deduplicated rows before starting workers.
+	// An empty result then needs one lookup, not a scan of the whole instance.
+	nodesWithExistingStorage := make(map[string]struct{}, len(nodes))
+	for _, i := range existingStorageByID {
+		nodesWithExistingStorage[priorStorage[i].Node] = struct{}{}
 	}
 
 	// Track which nodes we successfully polled
@@ -499,15 +507,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			// If we got empty storage but have existing storage for this node, don't mark as successfully polled
 			// This allows preservation logic to keep the existing storage
 			if len(nodeStorageList) == 0 {
-				// Check if we have existing storage for this node
-				hasExisting := false
-				for _, existing := range existingStorageMap {
-					if existing.Node == n.Node {
-						hasExisting = true
-						break
-					}
-				}
-				if hasExisting {
+				if _, hasExisting := nodesWithExistingStorage[n.Node]; hasExisting {
 					log.Warn().
 						Str("node", n.Node).
 						Str("instance", instanceName).
@@ -681,7 +681,8 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 	// Preserve existing storage data for nodes that weren't polled (offline or error)
 	preservedCount := 0
-	for _, existingStorage := range existingStorageMap {
+	for _, i := range existingStorageByID {
+		existingStorage := priorStorage[i]
 		// Only preserve if we didn't poll this node
 		if !polledNodes[existingStorage.Node] && existingStorage.Node != "cluster" {
 			allStorage = append(allStorage, existingStorage)

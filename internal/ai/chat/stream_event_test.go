@@ -6,6 +6,7 @@ import (
 )
 
 func TestStreamEventClientSafeDropsThinking(t *testing.T) {
+	t.Parallel()
 	data, err := json.Marshal(ThinkingData{Text: "We need to inspect private state."})
 	if err != nil {
 		t.Fatal(err)
@@ -18,6 +19,7 @@ func TestStreamEventClientSafeDropsThinking(t *testing.T) {
 }
 
 func TestStreamEventClientSafeCleansContentToolCallArtifacts(t *testing.T) {
+	t.Parallel()
 	data, err := json.Marshal(ContentData{
 		Text: "I will inspect the device nodes.\npulse_read(target_host=\"current_resource\", command=\"lsblk\")",
 	})
@@ -40,6 +42,7 @@ func TestStreamEventClientSafeCleansContentToolCallArtifacts(t *testing.T) {
 }
 
 func TestStreamEventClientSafeCleansDecorativeOperationalSymbols(t *testing.T) {
+	t.Parallel()
 	data, err := json.Marshal(ContentData{
 		Text: "### 🔴 Critical Alerts\n- ⚠️ Active AI Patrol Finding\nTemperature is 58°C.",
 	})

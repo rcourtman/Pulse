@@ -1,12 +1,13 @@
 import type { LicenseRuntimeCapabilityBlock, LicenseRuntimeIdentity } from '@/api/license';
 import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
+import { PRO_RUNTIME_SWITCH_ACTION_LABEL, PRO_RUNTIME_SWITCH_HREF } from '@/utils/pricingHandoff';
 
 export const PATROL_AUTONOMY_FEATURE_KEY = 'ai_autofix';
 export const PATROL_ALERT_ANALYSIS_FEATURE_KEY = 'ai_alerts';
 export const PATROL_AUTONOMY_RUNTIME_REQUIRED_REASON = 'paid_runtime_required';
 
-export type PatrolFeatureAvailabilityKind = 'available' | 'plan_locked' | 'runtime_locked';
+type PatrolFeatureAvailabilityKind = 'available' | 'plan_locked' | 'runtime_locked';
 
 // Presentation policy shared by every plan-gated Patrol capability. Each
 // capability supplies only its lock state and its own copy; the precedence
@@ -21,15 +22,15 @@ interface PatrolFeatureAvailabilityPolicy {
   planUpgradeDestination: UpgradeDestination;
 }
 
-export interface PatrolAutonomyAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
+interface PatrolAutonomyAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
   autoFixLocked: boolean;
 }
 
-export interface PatrolAlertAnalysisAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
+interface PatrolAlertAnalysisAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
   alertAnalysisLocked: boolean;
 }
 
-export interface PatrolFeatureAvailabilityPresentation {
+interface PatrolFeatureAvailabilityPresentation {
   kind: PatrolFeatureAvailabilityKind;
   locked: boolean;
   title: string;
@@ -44,7 +45,7 @@ interface PatrolFeatureAvailabilityCopy {
   // Plan-locked copy for sessions that hide commercial surfaces. Defaults to
   // planLocked, so it is only needed when that copy mentions plans.
   planLockedCommercialHidden?: { title: string; body: string };
-  // Completes "Install the Pulse Pro runtime to use ...".
+  // Completes "Switch it to Pulse Pro to use ...".
   runtimeFeatureLabel: string;
 }
 
@@ -76,16 +77,10 @@ const PATROL_ALERT_ANALYSIS_COPY: PatrolFeatureAvailabilityCopy = {
   runtimeFeatureLabel: 'container update risk',
 };
 
-function getRuntimeDownloadDestination(
-  block: LicenseRuntimeCapabilityBlock | undefined,
-  runtime: LicenseRuntimeIdentity | undefined,
-): UpgradeDestination | undefined {
-  const href = block?.action_url?.trim() || runtime?.download_url?.trim();
-  return href ? resolveUpgradeDestination(href) : undefined;
-}
-
+// Reads as the object of "is running ...": "the Pulse Community runtime".
 function getRuntimeLabel(runtime: LicenseRuntimeIdentity | undefined): string {
-  return runtime?.label?.trim() || 'this runtime';
+  const label = runtime?.label?.trim();
+  return label ? `the ${label}` : 'this runtime';
 }
 
 function getPatrolFeatureAvailabilityPresentation(
@@ -114,14 +109,14 @@ function getPatrolFeatureAvailabilityPresentation(
       kind: 'runtime_locked',
       locked: true,
       title: 'Pulse Pro runtime required',
-      body: `This install is running ${getRuntimeLabel(input.runtime)}. Install the Pulse Pro runtime to use ${copy.runtimeFeatureLabel}.`,
+      body: `Your license is active, but this install is running ${getRuntimeLabel(input.runtime)}. Switch it to Pulse Pro to use ${copy.runtimeFeatureLabel}.`,
+      // The runtime block only exists for a capability the license already
+      // grants, so the next step is changing runtime, not buying a plan.
       ...(input.upgradePromptsHidden
         ? {}
         : {
-            actionLabel: 'Open Pro downloads',
-            destination:
-              getRuntimeDownloadDestination(input.runtimeCapabilityBlock, input.runtime) ??
-              input.planUpgradeDestination,
+            actionLabel: PRO_RUNTIME_SWITCH_ACTION_LABEL,
+            destination: resolveUpgradeDestination(PRO_RUNTIME_SWITCH_HREF),
           }),
     };
   }

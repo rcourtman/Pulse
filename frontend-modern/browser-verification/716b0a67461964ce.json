@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "36b857608dbed1ae2f5be4e06b662ef9ea4dd38a",
+  "verified_at": "2026-12-05T08:15:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "1b1d37a2bc3f08d81e84c6fa9d2a9901fca55810cfe975717da502ca5a878b8e",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "749a77237ea7c77f11d458fbedfa39e387ceeb66018d03f2348dcdbd241742b5",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "0bfd63b4adc5bf01fc061eb186b903922dc82c83f4e7d999cb950db891d11c7b",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "9d3608d885958d94cd32db13a78ec5de89bf129634e442250ef71ddeb6b03f94"
+  },
+  "routes": [
+    "/docker/applications",
+    "/truenas/storage",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/docker/applications with four stale Docker hosts (including a hybrid host whose linked agent is online 5s ago, two Compose stacks deduplicated onto docker-us-01, and a Go zero-time host with telemetry_stale fallback) beside fresh docker-live: banner appends 'Last Docker reading: docker-eu-01 4 hours ago, docker-us-01 2 hours ago, docker-ap-01 45 mins ago and 1 more host.' with aria-live=off and excludes docker-live",
+    "/truenas/storage with four stale TrueNAS systems across pools, nested datasets, and physical disks (deduplicating tank-eu, tank-eu/media, and nvme0n1 onto nas-eu while ignoring its online linked agent lastSeen, plus Go zero-time fallback) beside fresh nas-live: banner appends 'Last TrueNAS reading: nas-eu 5 hours ago, nas-us 2 hours ago, nas-ap 40 mins ago and 1 more system.' with aria-live=off",
+    "/truenas/protection with four stale TrueNAS systems across snapshots and failed replication rows (deduplicating two events onto nas-eu while ignoring its online linked agent lastSeen) beside fresh nas-live: banner appends 'Last TrueNAS reading: nas-eu 5 hours ago, nas-us 2 hours ago, nas-ap 40 mins ago and 1 more system.' with aria-live=off",
+    "paired base (36b857608d) and candidate production builds captured and visually reviewed via native image read across 1440x1000 and 390x900 in light and dark themes (24 captures total); 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /docker/applications, /truenas/storage, and /truenas/protection on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verified aria-live=off and exact banner detail copy, and fast-forwarded the fake clock by 61 minutes on all three routes to confirm live relative-time ticks"
+  ]
+}

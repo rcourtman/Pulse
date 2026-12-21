@@ -5,13 +5,13 @@ const MAX_TARGETS_PER_REQUEST = 200;
 
 export type AvailabilityHistoryRange = '24h' | '7d' | '30d' | '365d';
 
-export interface AvailabilityLatencySummary {
+interface AvailabilityLatencySummary {
   average: number;
   min: number;
   max: number;
 }
 
-export interface AvailabilityHistorySummary {
+interface AvailabilityHistorySummary {
   reachableSeconds: number;
   unreachableSeconds: number;
   indeterminateSeconds: number;
@@ -31,17 +31,28 @@ export interface AvailabilityHistoryBucket {
   latencyMillis?: AvailabilityLatencySummary;
 }
 
-export interface AvailabilityRevisionBoundary {
+interface AvailabilityRevisionBoundary {
   revision: number;
   at: string;
 }
 
-export interface AvailabilityHistoryTargetError {
+interface AvailabilityHistoryTargetError {
   code: 'not_found' | 'forbidden' | string;
   message: string;
 }
 
+export interface AvailabilityInterval {
+  /** Readings in the requested window, excluding surrounding context. */
+  windowReadings?: number;
+  start: string;
+  end: string;
+  outcome: 'reachable' | 'unreachable' | 'indeterminate';
+  revision: number;
+}
+
 export interface AvailabilityHistoryTarget {
+  currentRevision?: number;
+  intervals?: AvailabilityInterval[];
   targetId: string;
   summary?: AvailabilityHistorySummary;
   buckets?: AvailabilityHistoryBucket[];
@@ -60,6 +71,17 @@ const uniqueTargetIds = (targetIds: readonly string[]): string[] => [
 ];
 
 export class AvailabilityHistoryAPI {
+  static window(targetId: string, start: number, end: number, signal: AbortSignal) {
+    return apiFetchJSON<AvailabilityHistoryResponse>(AVAILABILITY_HISTORY_PATH, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        targetIds: [targetId],
+        window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() },
+      }),
+    });
+  }
+
   static async batch(
     targetIds: readonly string[],
     range = '24h',

@@ -44,6 +44,7 @@ func hasPoweredOffAlert(manager *Manager, resourceID string) bool {
 }
 
 func TestPoweredOffToleranceUsesElapsedTimeForVMAndLXC(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name         string
 		resourceID   string
@@ -83,6 +84,7 @@ func TestPoweredOffToleranceUsesElapsedTimeForVMAndLXC(t *testing.T) {
 }
 
 func TestPoweredOffToleranceZeroAndInheritance(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 9, 0, 0, 0, time.UTC)
 	manager, _ := newPoweredOffTestManager(t, start)
 	document := NewAlertIntentPolicyDocument()
@@ -107,6 +109,7 @@ func TestPoweredOffToleranceZeroAndInheritance(t *testing.T) {
 }
 
 func TestPoweredOffToleranceIgnoresWallClockChanges(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 10, 0, 0, 0, time.UTC)
 	manager, clock := newPoweredOffTestManager(t, start)
 	installPoweredOffPolicy(t, manager, 300, nil)
@@ -127,6 +130,7 @@ func TestPoweredOffToleranceIgnoresWallClockChanges(t *testing.T) {
 }
 
 func TestPoweredOffToleranceClearsOnRecoveryAndSuppression(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 11, 0, 0, 0, time.UTC)
 	manager, clock := newPoweredOffTestManager(t, start)
 	installPoweredOffPolicy(t, manager, 300, nil)
@@ -153,6 +157,7 @@ func TestPoweredOffToleranceClearsOnRecoveryAndSuppression(t *testing.T) {
 }
 
 func TestPoweredOffToleranceRecoveryNotifiesAfterActivation(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 11, 30, 0, 0, time.UTC)
 	manager, clock := newPoweredOffTestManager(t, start)
 	installPoweredOffPolicy(t, manager, 60, nil)
@@ -183,6 +188,7 @@ func TestPoweredOffToleranceRecoveryNotifiesAfterActivation(t *testing.T) {
 }
 
 func TestPoweredOffBackupDeferralHasHardCap(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
 	manager, clock := newPoweredOffTestManager(t, start)
 	installPoweredOffPolicy(t, manager, 300, &BackupOfflineIntentPolicy{
@@ -205,6 +211,7 @@ func TestPoweredOffBackupDeferralHasHardCap(t *testing.T) {
 }
 
 func TestPoweredOffToleranceConcurrentReportsActivateOnce(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 24, 13, 0, 0, 0, time.UTC)
 	manager, _ := newPoweredOffTestManager(t, start)
 	installPoweredOffPolicy(t, manager, 0, nil)

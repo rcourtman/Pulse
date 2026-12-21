@@ -34,6 +34,7 @@ PRIVATE = "synthetic-private-infrastructure-marker"
 READS = [["status", "100"], ["config", "100", "--current"]]
 STATUS_LIMIT = 256
 CONFIG_LIMIT = 64 * 1024
+PREFLIGHT_MAX_SECONDS = 14
 DEADLINE_CASES = (("status", "producer"),
                   ("status", "inherited-pipe"),
                   ("status", "reader"),
@@ -74,14 +75,28 @@ def bash_examples(section):
 # Only the command double skips site startup. Its real response-collector exec
 # below keeps the helper's original argv, including the -I isolation control.
 TOOL = f'#!{REAL_PYTHON} -IS\n' + '''\
-import json, os, pathlib, signal, subprocess, sys, time
-name = pathlib.Path(sys.argv[0]).name
+# Most adapters just record argv and exec. Load process helpers only
+# in the adapters that supervise a child or simulate a blocked read.
+import json, os, sys
+name = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
-root = pathlib.Path(os.environ['VM_FIXTURE'])
-with (root / 'calls.jsonl').open('a') as stream:
+root = os.environ['VM_FIXTURE']
+with open(os.path.join(root, 'calls.jsonl'), 'a') as stream:
     stream.write(json.dumps({'name': name, 'args': args}) + '\\n')
-settings = json.loads((root / 'settings.json').read_text())
+with open(os.path.join(root, 'settings.json')) as stream:
+    settings = json.load(stream)
+
+def block_reader():
+    import signal, time
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    with open(os.path.join(root, 'blocked-reader.json'), 'w') as stream:
+        json.dump({'pid': os.getpid()}, stream)
+    if name == 'python3' and settings.get('close_reader_pipes'):
+        os.close(0); os.close(1); os.close(2)
+    time.sleep(60)
+
 if name == 'timeout':
+    import subprocess
     # Keep the former producer-only form available for exact-base evidence;
     # normal assertions admit only the complete collection deadline.
     if args[:4] == ['--signal=TERM', '--kill-after=2s', '10s', 'qm']:
@@ -111,18 +126,17 @@ elif name == 'qm':
         # No fake succeeds on an unrecognised or guest-agent operation.
         sys.exit(90)
     if settings.get('sleep_operation') == operation:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        (root / 'blocked-reader.json').write_text(json.dumps({'pid': os.getpid()}))
-        time.sleep(60)
+        block_reader()
     if settings.get('pipe_holder_operation') == operation:
         # The producer exits successfully but its TERM-resistant child retains
         # stdout. No bytes beyond the small normal reply are needed to hang an
         # unbounded response reader.
+        import subprocess
         subprocess.Popen([os.environ['REAL_PYTHON'], '-I', '-c',
                           'import json, os, pathlib, signal, sys, time; '
                           'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
                           'pathlib.Path(sys.argv[1]).write_text(json.dumps({"pid": os.getpid()})); '
-                          'time.sleep(60)', str(root / 'blocked-reader.json')],
+                          'time.sleep(60)', os.path.join(root, 'blocked-reader.json')],
                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # Write bytes so corrupt transport controls are not silently repaired by
     # the fixture's text encoding before they reach the actual helper.
@@ -143,11 +157,7 @@ elif name == 'python3':
     assert (len(args) == 4 and args[:2] == ['-I', '-c'] or
             len(args) == 3 and args[0] == '-c') and args[-1] in ('256', '65536')
     if settings.get('blocked_response_reader') and args[-1] == settings.get('blocked_limit', '256'):
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        (root / 'blocked-reader.json').write_text(json.dumps({'pid': os.getpid()}))
-        if settings.get('close_reader_pipes'):
-            os.close(0); os.close(1); os.close(2)
-        time.sleep(60)
+        block_reader()
     if settings.get('reader_exit') is not None:
         sys.exit(settings['reader_exit'])
     os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *args])
@@ -159,12 +169,31 @@ else:
 '''
 
 
+def observe_blocked_reader(record, deadline):
+    """Require a complete witness within the enclosing preflight budget."""
+    incomplete = False
+    while True:
+        try:
+            return json.loads(record.read_text())["pid"]
+        except FileNotFoundError:
+            pass
+        except json.JSONDecodeError:
+            # The writer can be between creation and flush of its tiny record.
+            incomplete = True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("owned reader identity was incomplete" if incomplete else
+                                 "owned blocked reader was not observed")
+        time.sleep(min(0.01, remaining))
+
+
 def run_owned_preflight(invocation, env, *, blocked=False):
     """Observe the exact fixture process; emergency cleanup is not a pass.
 
     A pidfd remains bound to that synthetic reader if its pipes close or its
     parent exits. No hypervisor process, service or guest is signalled.
     """
+    start = time.monotonic()
     with subprocess.Popen(invocation, env=env, cwd=ROOT, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
@@ -172,26 +201,14 @@ def run_owned_preflight(invocation, env, *, blocked=False):
         try:
             if blocked:
                 record = Path(env["VM_FIXTURE"]) / "blocked-reader.json"
-                deadline = time.monotonic() + 3
-                while not record.exists() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                if not record.exists():
-                    raise AssertionError("owned blocked reader was not observed")
-                # The writer can be between creation and flush of its tiny
-                # record. Retain a bounded wait, not a favourable test replay.
-                while True:
-                    try:
-                        pid = json.loads(record.read_text())["pid"]
-                        break
-                    except json.JSONDecodeError:
-                        if time.monotonic() >= deadline:
-                            raise AssertionError("owned reader identity was incomplete")
-                        time.sleep(0.01)
+                # A configuration witness follows the real status read. It
+                # need not appear in the first three seconds of the whole test.
+                pid = observe_blocked_reader(record, start + PREFLIGHT_MAX_SECONDS)
                 reader_fd = os.pidfd_open(pid)
                 poller = select.poll()
                 poller.register(reader_fd, select.POLLIN)
             try:
-                stdout, stderr = process.communicate(timeout=16)
+                stdout, stderr = process.communicate(timeout=max(0, start + 16 - time.monotonic()))
             except subprocess.TimeoutExpired as error:
                 raise AssertionError("preflight exceeded its complete-read deadline") from error
             if reader_fd is not None:
@@ -561,7 +578,7 @@ class VMDiskDiagnosticsTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stdout)
                     label = "status" if operation == "status" else "configuration"
                     self.assertIn(f"{label} read timed out", result.stderr)
-                    self.assertLess(elapsed, 14)
+                    self.assertLess(elapsed, PREFLIGHT_MAX_SECONDS)
                     self.assertNotIn("preflight completed", result.stdout)
                     self.assertNotIn("Guest agent configured:", result.stdout)
                     self.assertNotIn("VM lock:", result.stdout)
@@ -569,6 +586,22 @@ class VMDiskDiagnosticsTest(unittest.TestCase):
                         self.assertNotIn("VM status:", result.stdout)
                     self.assertLess(len(result.stdout + result.stderr), 600)
                     self.assert_passive(calls, operations=READS[:1] if operation == "status" else READS)
+
+    def test_blocked_reader_witness_can_follow_a_slow_status_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "blocked-reader.json"
+            now = 0.0
+
+            def advance(seconds):
+                nonlocal now
+                now += seconds
+                if now >= 4:
+                    record.write_text('{"pid": 42}')
+
+            with mock.patch.object(time, "monotonic", side_effect=lambda: now), \
+                    mock.patch.object(time, "sleep", side_effect=advance):
+                self.assertEqual(observe_blocked_reader(record, PREFLIGHT_MAX_SECONDS), 42)
+            self.assertGreaterEqual(now, 4)
 
     def deadline_adapter(self, barrier, calls, *, fail, error=None):
         """Independent command/result witness for scheduling controls only."""

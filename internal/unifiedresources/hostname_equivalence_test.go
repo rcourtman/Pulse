@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestHostnamesEquivalent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		left     string

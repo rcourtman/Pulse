@@ -58,6 +58,7 @@ package unifiedresources
 // banned direct-state access patterns.
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -72,6 +73,7 @@ import (
 )
 
 func TestMetricValueAlwaysCarriesNumericValueWhenObjectExists(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(MetricValue{Unit: "bytes/s", Source: SourceProxmox})
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +90,7 @@ func TestMetricValueAlwaysCarriesNumericValueWhenObjectExists(t *testing.T) {
 }
 
 func TestProviderNeutralVirtualMachineJSONContract(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(Resource{
 		Type: ResourceTypeVM,
 		VirtualMachine: &VirtualMachineData{
@@ -116,14 +119,19 @@ func TestProviderNeutralVirtualMachineJSONContract(t *testing.T) {
 }
 
 func TestActionTruthTypesStayUnifiedResourceOwned(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	roots := []string{"internal/api", "internal/ai", "internal/agentexec", "internal/hostagent", "internal/dockeragent", "internal/relay", "internal/workflow", "internal/workflows"}
-	forbidden := []*regexp.Regexp{
-		regexp.MustCompile(`(?m)^type\s+ActionExecutionStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionVerificationStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionEvidenceClass\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionCompensationStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionResultV2\b`),
+	symbols := []string{
+		"ActionExecutionStatus",
+		"ActionVerificationStatus",
+		"ActionEvidenceClass",
+		"ActionCompensationStatus",
+		"ActionResultV2",
+	}
+	forbidden := make([]sourceAuditPattern, 0, len(symbols))
+	for _, symbol := range symbols {
+		forbidden = append(forbidden, newSourceAuditPattern(`(?m)^type\s+`, symbol, `\b`))
 	}
 	for _, root := range roots {
 		path := filepath.Join(repoRoot, root)
@@ -145,6 +153,7 @@ func TestActionTruthTypesStayUnifiedResourceOwned(t *testing.T) {
 }
 
 func TestOperationReceiptProtocolRemainsInternalToIngestAndRuntime(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	for _, path := range []string{
 		"internal/models/models_frontend.go",
@@ -185,13 +194,14 @@ func TestOperationReceiptProtocolRemainsInternalToIngestAndRuntime(t *testing.T)
 		t.Fatal(err)
 	}
 
+	receiptField := newSourceAuditPattern(`(?m)^\s*`, "OperationReceiptVersion", `\s+`)
 	for _, path := range []string{"internal/actionlifecycle", "internal/workflow", "internal/workflows"} {
 		root := filepath.Join(repoRoot, path)
 		if _, err := os.Stat(root); os.IsNotExist(err) {
 			continue
 		}
 		err := walkProductionGoFiles(root, func(path string, source []byte) error {
-			if regexp.MustCompile(`(?m)^\s*OperationReceiptVersion\s+`).Match(source) {
+			if receiptField.Match(source) {
 				t.Errorf("%s declares workflow-local receipt protocol truth", filepath.ToSlash(path))
 			}
 			return nil
@@ -203,6 +213,7 @@ func TestOperationReceiptProtocolRemainsInternalToIngestAndRuntime(t *testing.T)
 }
 
 func TestDockerOOMEvidenceRemainsAuthoritativeAcrossCanonicalIngest(t *testing.T) {
+	t.Parallel()
 	monitorSource, err := os.ReadFile(filepath.Join("..", "monitoring", "monitor_agents.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -235,6 +246,7 @@ func TestDockerOOMEvidenceRemainsAuthoritativeAcrossCanonicalIngest(t *testing.T
 }
 
 func TestProductionActionLifecycleDoesNotUseRecordActionAuditAsUpsert(t *testing.T) {
+	t.Parallel()
 	paths := []string{"../actionlifecycle/service.go", "../ai/tools/action_audit.go", "../api/patrol_action_broker.go"}
 	for _, path := range paths {
 		src, err := os.ReadFile(path)
@@ -248,7 +260,8 @@ func TestProductionActionLifecycleDoesNotUseRecordActionAuditAsUpsert(t *testing
 }
 
 func TestActionPolicyDecisionProvenanceHasOneOwnerAndNoPublicAuthorityField(t *testing.T) {
-	declaration := regexp.MustCompile(`(?m)^type\s+ActionPolicyDecisionProvenance\b`)
+	t.Parallel()
+	declaration := newSourceAuditPattern(`(?m)^type\s+`, "ActionPolicyDecisionProvenance", `\b`)
 	found := []string{}
 	for _, root := range []string{"..", "../../pkg"} {
 		err := walkProductionGoFiles(root, func(path string, source []byte) error {
@@ -286,6 +299,7 @@ func TestActionPolicyDecisionProvenanceHasOneOwnerAndNoPublicAuthorityField(t *t
 }
 
 func TestCanonicalActionPlanConstructionCannotBypassPolicyProvenancePlanner(t *testing.T) {
+	t.Parallel()
 	allowed := map[string]bool{
 		"../actionplanner/planner.go": true,
 		// Boundary-only compatibility conversions and retired command-shaped
@@ -295,7 +309,7 @@ func TestCanonicalActionPlanConstructionCannotBypassPolicyProvenancePlanner(t *t
 		// not admit, approve, or dispatch executable actions.
 		"../mock/action_fixtures.go": true,
 	}
-	pattern := regexp.MustCompile(`(?s)\bActionPlan\s*\{\s*[A-Za-z_][A-Za-z0-9_]*\s*:`)
+	pattern := newSourceAuditPattern(`(?s)\b`, "ActionPlan", `\s*\{\s*[A-Za-z_][A-Za-z0-9_]*\s*:`)
 	err := walkProductionGoFiles("..", func(path string, source []byte) error {
 		if pattern.Match(source) && !allowed[filepath.ToSlash(path)] {
 			t.Errorf("%s constructs ActionPlan outside the canonical planner or named compatibility boundary", filepath.ToSlash(path))
@@ -424,6 +438,7 @@ var consumerPackages = []consumerPackage{
 // provider interfaces. All resource types have been migrated to the unified
 // resources registry and ReadState interface (SRC-04b).
 func TestNoDirectStateAccessForMigratedResources(t *testing.T) {
+	t.Parallel()
 	// Collect all consumer file contents, deduplicating across overlapping
 	// package entries (e.g., "ai" walks into "ai/tools" and "ai/chat").
 	// Track exempt files so per-package exemptions are preserved.
@@ -454,6 +469,7 @@ func TestNoDirectStateAccessForMigratedResources(t *testing.T) {
 }
 
 func TestCloneResourceClonesDockerSecurityPosture(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "app-container:docker-host-1:web",
 		Type: ResourceTypeAppContainer,
@@ -483,6 +499,7 @@ func TestCloneResourceClonesDockerSecurityPosture(t *testing.T) {
 }
 
 func TestCloneResourceClonesDockerIdentityConflict(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "agent:docker-host-1",
 		Type: ResourceTypeAgent,
@@ -512,6 +529,7 @@ func TestCloneResourceClonesDockerIdentityConflict(t *testing.T) {
 }
 
 func TestCloneResourceClonesHostAgentIdentityConflict(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "agent:host-1",
 		Type: ResourceTypeAgent,
@@ -540,6 +558,7 @@ func TestCloneResourceClonesHostAgentIdentityConflict(t *testing.T) {
 }
 
 func TestCloneResourcePreservesDockerCPUCapacityMetadata(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "app-container:docker-host-1:web",
 		Type: ResourceTypeAppContainer,
@@ -564,6 +583,7 @@ func TestCloneResourcePreservesDockerCPUCapacityMetadata(t *testing.T) {
 }
 
 func TestCloneResourceCopiesHostThermalState(t *testing.T) {
+	t.Parallel()
 	warningLevel := 1
 	resource := Resource{
 		ID:   "agent:mac-host",
@@ -594,6 +614,7 @@ func TestCloneResourceCopiesHostThermalState(t *testing.T) {
 }
 
 func TestProxmoxWorkloadActionTargetsStayBackendAuthored(t *testing.T) {
+	t.Parallel()
 	apiSource, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("read api resources source: %v", err)
@@ -618,6 +639,7 @@ func TestProxmoxWorkloadActionTargetsStayBackendAuthored(t *testing.T) {
 }
 
 func TestResourceAPIUsesCanonicalTenantUnifiedSeed(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -638,6 +660,7 @@ func TestResourceAPIUsesCanonicalTenantUnifiedSeed(t *testing.T) {
 // with other thresholds. A bare NewRegistry falls back to the defaults and
 // marks a slowly polled source stale between its configured polls.
 func TestResourceAPIRebuildsWithTheSeedingMonitorStaleThresholds(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -665,6 +688,7 @@ func TestResourceAPIRebuildsWithTheSeedingMonitorStaleThresholds(t *testing.T) {
 // a link, and the resources API's registry, seeded from the monitor's
 // already-linked listing, never holds the folded row to derive one from.
 func TestResourceAPIReportMergeExcludesRegistryLinkFolds(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -684,6 +708,7 @@ func TestResourceAPIReportMergeExcludesRegistryLinkFolds(t *testing.T) {
 }
 
 func TestAgentlessAvailabilityTargetKindStaysCanonical(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join("..", "config", "availability.go"): {
 			"AvailabilityTargetMachine     AvailabilityTargetKind = \"machine\"",
@@ -743,6 +768,7 @@ func TestAgentlessAvailabilityTargetKindStaysCanonical(t *testing.T) {
 }
 
 func TestCanonicalStorageMetadataPreservesBackingPoolField(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		"types.go": {
 			"Pool  string   `json:\"pool,omitempty\"`",
@@ -777,6 +803,7 @@ func TestCanonicalStorageMetadataPreservesBackingPoolField(t *testing.T) {
 }
 
 func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		"types.go": {
 			"ZFSPool           *models.ZFSPool `json:\"zfsPool,omitempty\"`",
@@ -786,7 +813,8 @@ func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
 			"ZFSPool:           zfsPool,",
 		},
 		filepath.Join("..", "monitoring", "monitor.go"): {
-			"payload[\"zfsPool\"] = storage.ZFSPool",
+			"ZFSPool           *models.ZFSPool               `json:\"zfsPool,omitempty\"`",
+			"ZFSPool:           storage.ZFSPool,",
 		},
 		filepath.Join("..", "..", "frontend-modern", "src", "types", "resource.ts"): {
 			"zfsPool?: ZFSPool;",
@@ -814,6 +842,7 @@ func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
 }
 
 func TestResourceAPIExposesDedicatedFacetReads(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join("..", "api", "resourceapi", "resources.go"): {
 			"HandleGetResourceFacets",
@@ -853,6 +882,7 @@ func TestResourceAPIExposesDedicatedFacetReads(t *testing.T) {
 }
 
 func TestActionExecutionContractStaysAPIOwned(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		// Single map entry per file: Go map literals silently drop
 		// duplicate keys, so two entries for the same file would
@@ -1000,6 +1030,7 @@ func TestActionExecutionContractStaysAPIOwned(t *testing.T) {
 }
 
 func TestResourcePolicySummaryContractOmitsRawSignals(t *testing.T) {
+	t.Parallel()
 	policy := ResourcePolicy{
 		Sensitivity: ResourceSensitivityRestricted,
 		Routing: ResourceRoutingPolicy{
@@ -1017,6 +1048,7 @@ func TestResourcePolicySummaryContractOmitsRawSignals(t *testing.T) {
 }
 
 func TestPlatformActivityTimelineContractStaysCanonical(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join(".", "changes.go"): {
 			`ChangeActivity            ChangeKind = "activity"`,
@@ -1081,6 +1113,7 @@ func TestPlatformActivityTimelineContractStaysCanonical(t *testing.T) {
 }
 
 func TestExportDecisionHelpersUsedByAIConsumers(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "ai", "resource_export.go"))
 	if err != nil {
 		t.Fatalf("failed to read resource_export.go: %v", err)
@@ -1098,6 +1131,7 @@ func TestExportDecisionHelpersUsedByAIConsumers(t *testing.T) {
 }
 
 func TestExportDecisionHelpersCanonicalInUnifiedResources(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("privacy.go"))
 	if err != nil {
 		t.Fatalf("failed to read privacy.go: %v", err)
@@ -1115,6 +1149,7 @@ func TestExportDecisionHelpersCanonicalInUnifiedResources(t *testing.T) {
 }
 
 func TestResourceTimelineStoreIndexesSupportFilteredReads(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("store.go"))
 	if err != nil {
 		t.Fatalf("failed to read store.go: %v", err)
@@ -1134,6 +1169,7 @@ func TestResourceTimelineStoreIndexesSupportFilteredReads(t *testing.T) {
 }
 
 func TestResourceChangeEmissionCoversRelationshipAndCapabilityChanges(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("change_emission.go"))
 	if err != nil {
 		t.Fatalf("failed to read change_emission.go: %v", err)
@@ -1163,6 +1199,7 @@ func TestResourceChangeEmissionCoversRelationshipAndCapabilityChanges(t *testing
 }
 
 func TestAlertSnoozeChangeKindsRemainCanonical(t *testing.T) {
+	t.Parallel()
 	filters, err := ParseResourceChangeFilters([]string{"alert_snoozed,alert_unsnoozed"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1177,6 +1214,7 @@ func TestAlertSnoozeChangeKindsRemainCanonical(t *testing.T) {
 }
 
 func TestResourceFacetCountsAreCanonicalResourceFields(t *testing.T) {
+	t.Parallel()
 	typesData, err := os.ReadFile(filepath.Join("types.go"))
 	if err != nil {
 		t.Fatalf("failed to read types.go: %v", err)
@@ -1215,6 +1253,7 @@ func TestResourceFacetCountsAreCanonicalResourceFields(t *testing.T) {
 }
 
 func TestCanonicalIdentityIsCanonicalResourceField(t *testing.T) {
+	t.Parallel()
 	typesData, err := os.ReadFile(filepath.Join("types.go"))
 	if err != nil {
 		t.Fatalf("failed to read types.go: %v", err)
@@ -1252,10 +1291,10 @@ func TestCanonicalIdentityIsCanonicalResourceField(t *testing.T) {
 // ResourceTypeHost symbol. v6 code must use ResourceTypeAgent and
 // CanonicalResourceType() for legacy normalization.
 func TestNoLegacyHostResourceTypeSymbol(t *testing.T) {
+	t.Parallel()
 	internalDir := filepath.Join("..")
 	err := walkProductionGoFiles(internalDir, func(path string, data []byte) error {
-		content := string(data)
-		if !strings.Contains(content, "ResourceTypeHost") {
+		if !bytes.Contains(data, []byte("ResourceTypeHost")) {
 			return nil
 		}
 
@@ -1269,6 +1308,7 @@ func TestNoLegacyHostResourceTypeSymbol(t *testing.T) {
 }
 
 func TestResourceParentBySourceStateRemainsInternal(t *testing.T) {
+	t.Parallel()
 	resourceType := reflect.TypeOf(Resource{})
 
 	parentIDField, ok := resourceType.FieldByName("ParentID")
@@ -1292,6 +1332,7 @@ func TestResourceParentBySourceStateRemainsInternal(t *testing.T) {
 }
 
 func TestHostMaintenancePostureRemainsAgentScoped(t *testing.T) {
+	t.Parallel()
 	agentType := reflect.TypeOf(AgentData{})
 	field, ok := agentType.FieldByName("PackageUpdates")
 	if !ok {
@@ -1341,6 +1382,7 @@ func TestHostMaintenancePostureRemainsAgentScoped(t *testing.T) {
 }
 
 func TestHostAPTTelemetryTruthStaysUnifiedResourceOwned(t *testing.T) {
+	t.Parallel()
 	ownerSource, err := os.ReadFile("host_apt_telemetry.go")
 	if err != nil {
 		t.Fatalf("read canonical host APT telemetry owner: %v", err)
@@ -1395,6 +1437,7 @@ func TestHostAPTTelemetryTruthStaysUnifiedResourceOwned(t *testing.T) {
 // TestNoLegacyMigrationHintsInRuntimeCode prevents reintroducing runtime
 // messages that point removed aliases at the wrong token guidance.
 func TestNoLegacyMigrationHintsInRuntimeCode(t *testing.T) {
+	t.Parallel()
 	bannedPhrases := []string{
 		`no longer supported; use "agent"`,
 		`no longer supported; use "agent:*"`,
@@ -1403,13 +1446,11 @@ func TestNoLegacyMigrationHintsInRuntimeCode(t *testing.T) {
 
 	internalDir := filepath.Join("..")
 	err := walkProductionGoFiles(internalDir, func(path string, data []byte) error {
-		content := string(data)
-		normalizedPath := filepath.ToSlash(path)
 		for _, phrase := range bannedPhrases {
-			if !strings.Contains(content, phrase) {
+			if !bytes.Contains(data, []byte(phrase)) {
 				continue
 			}
-			t.Errorf("%s: banned legacy migration hint detected: %q", normalizedPath, phrase)
+			t.Errorf("%s: banned legacy migration hint detected: %q", filepath.ToSlash(path), phrase)
 		}
 		return nil
 	})
@@ -1422,6 +1463,7 @@ func TestNoLegacyMigrationHintsInRuntimeCode(t *testing.T) {
 // agent registration journey and eval instructions from drifting back to
 // legacy /api/state.hosts or legacy agent.type="host" assumptions.
 func TestV6AgentRegistrationArtifactsStayCanonical(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	integrationRoots := []string{
 		filepath.Join(repoRoot, "tests", "integration", "tests"),
@@ -1559,6 +1601,7 @@ func TestV6AgentRegistrationArtifactsStayCanonical(t *testing.T) {
 // TestV6AIEvalPromptsStayCanonical prevents internal AI eval scenarios from
 // teaching legacy pulse_query list types after the v6 canonicalization.
 func TestV6AIEvalPromptsStayCanonical(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "ai", "eval", "scenarios.go")
 
@@ -1594,6 +1637,7 @@ func TestV6AIEvalPromptsStayCanonical(t *testing.T) {
 // TestV6AlertConfigAliasesStayStripped keeps alert-config compatibility tests
 // pinned on dropping removed legacy resource-type aliases and host-era keys.
 func TestV6AlertConfigAliasesStayStripped(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "alerts", "config_aliases_test.go")
 
@@ -1628,6 +1672,7 @@ func TestV6AlertConfigAliasesStayStripped(t *testing.T) {
 // TestV6BroadLegacyAliasCoverage keeps the broader removed alias set pinned in
 // central API, AI, and alerts tests so coverage does not regress back to host-only.
 func TestV6BroadLegacyAliasCoverage(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1701,6 +1746,7 @@ func TestV6BroadLegacyAliasCoverage(t *testing.T) {
 // TestV6ReleaseFacingAPITestsCoverLegacyHostRejection keeps release-facing API
 // contract tests pinned on strict v6 behavior for removed host aliases.
 func TestV6ReleaseFacingAPITestsCoverLegacyHostRejection(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1772,6 +1818,7 @@ func TestV6ReleaseFacingAPITestsCoverLegacyHostRejection(t *testing.T) {
 // TestV6DirectHostAliasValidatorCoverage keeps direct validator-level tests in
 // place for the highest-risk host-alias rejection paths.
 func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1855,13 +1902,6 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 			path: filepath.Join(repoRoot, "internal", "ai", "patrol_triage_test.go"),
 			requiredSnippets: []string{
 				`triageResourceType("host", "qemu/100")`,
-			},
-		},
-		{
-			path: filepath.Join(repoRoot, "internal", "ai", "adapters", "adapters_additional_test.go"),
-			requiredSnippets: []string{
-				`expected unsupported host resource ID to be rejected`,
-				`expected unsupported host query alias to be rejected`,
 			},
 		},
 		{
@@ -1978,6 +2018,7 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 // Migration changelog preserved in git history (see commits SRC-03f → SRC-04g).
 
 func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "api", "resourceapi", "resources.go")
 
@@ -1993,7 +2034,7 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 		t.Fatalf("%s: expected HandleListResources and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
 	}
 	if !strings.Contains(source, "allResources := sharedResources") ||
-		!strings.Contains(source, "paged = unified.AttachResourceHealth(paged,") ||
+		!strings.Contains(source, "unified.AttachResourceHealthInPlace(paged,") ||
 		!strings.Contains(source, "h.applyActionAvailability(r.Context(), paged)") {
 		t.Fatalf("%s: expected read-only shared selection and live request-owned page decoration", normalizedPath)
 	}
@@ -2010,6 +2051,7 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 }
 
 func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	resourcesPath := filepath.Join(repoRoot, "internal", "api", "resourceapi", "resources.go")
 	registryPath := filepath.Join(repoRoot, "internal", "unifiedresources", "registry.go")
@@ -2026,8 +2068,8 @@ func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
 	if !strings.Contains(string(resourcesSource), "unified.CompareResourcesByCanonicalName") {
 		t.Fatalf("%s: /api/resources must route deterministic list ordering through unified.CompareResourcesByCanonicalName", filepath.ToSlash(resourcesPath))
 	}
-	if !strings.Contains(string(registrySource), "sortResourcesByName(out)") {
-		t.Fatalf("%s: ResourceRegistry.List() must normalize map iteration through sortResourcesByName(out)", filepath.ToSlash(registryPath))
+	if !strings.Contains(string(registrySource), "sortResourcePtrsByName(ptrs)") {
+		t.Fatalf("%s: ResourceRegistry.List() must normalize map iteration through sortResourcePtrsByName(ptrs)", filepath.ToSlash(registryPath))
 	}
 	if !strings.Contains(string(registrySource), "sortNamedResourceViewsByName(rr.cachedStorage)") {
 		t.Fatalf("%s: cached unified resource views must share the canonical deterministic name ordering helper", filepath.ToSlash(registryPath))
@@ -2035,6 +2077,7 @@ func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
 }
 
 func TestCloneHostSensorMetaKeepsGPUSensorsIsolated(t *testing.T) {
+	t.Parallel()
 	temperature := 63.0
 	utilization := 42.0
 	usedBytes := int64(4 * 1024 * 1024 * 1024)
@@ -2081,6 +2124,7 @@ func TestCloneHostSensorMetaKeepsGPUSensorsIsolated(t *testing.T) {
 }
 
 func TestCloneHostSensorMetaKeepsPowerSensorsIsolated(t *testing.T) {
+	t.Parallel()
 	source := &HostSensorMeta{
 		PowerWatts: map[string]float64{
 			"cpu_package": 82.4,
@@ -2099,6 +2143,7 @@ func TestCloneHostSensorMetaKeepsPowerSensorsIsolated(t *testing.T) {
 }
 
 func TestCloneVMwareDataKeepsNestedRuntimeDetailsIsolated(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	clonePath := filepath.Join(repoRoot, "internal", "unifiedresources", "clone.go")
 
@@ -2134,6 +2179,7 @@ func TestCloneVMwareDataKeepsNestedRuntimeDetailsIsolated(t *testing.T) {
 }
 
 func TestGuestRRDPointCarriesOnlyRecordedGuestColumns(t *testing.T) {
+	t.Parallel()
 	// Issue #1634: GuestRRDPoint once declared memused/memavailable columns
 	// that real PVE guest rrddata responses never contain — they exist only
 	// in node RRD — so every consumer branch reading them was dead and guest
@@ -2161,6 +2207,7 @@ func TestGuestRRDPointCarriesOnlyRecordedGuestColumns(t *testing.T) {
 // unremovable. This is a source-shape guard because the leak is invisible at
 // runtime until a tenant is deleted or a data directory is torn down.
 func TestCachedResourceStoresHaveATenantReleasePath(t *testing.T) {
+	t.Parallel()
 	resources, err := os.ReadFile("../api/resourceapi/resources.go")
 	if err != nil {
 		t.Fatalf("read resources.go: %v", err)

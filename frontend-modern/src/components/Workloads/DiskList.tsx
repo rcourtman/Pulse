@@ -9,7 +9,7 @@ export function DiskList(props: DiskListProps) {
     <Show
       when={hasDisks()}
       fallback={
-        <span class="text-slate-400 text-sm" title={diskStatusTooltip()}>
+        <span class="text-muted text-sm" title={diskStatusTooltip()}>
           -
         </span>
       }

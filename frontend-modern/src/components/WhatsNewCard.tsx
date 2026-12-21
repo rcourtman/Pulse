@@ -1,4 +1,14 @@
-import { Match, Show, Switch, createEffect, createSignal, onCleanup } from 'solid-js';
+import {
+  Match,
+  Show,
+  Suspense,
+  Switch,
+  createEffect,
+  createSignal,
+  lazy,
+  onCleanup,
+} from 'solid-js';
+import { useNavigate } from '@solidjs/router';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import XIcon from 'lucide-solid/icons/x';
 import { updateStore } from '@/stores/updates';
@@ -15,7 +25,11 @@ import {
   isReleaseVersion,
   type WhatsNewContent as ReleaseContent,
 } from '@/components/whatsNewModel';
-import { WhatsNewContent } from '@/components/WhatsNewContent';
+export const LazyWhatsNewContent = lazy(() =>
+  import('@/components/WhatsNewContent').then(({ WhatsNewContent }) => ({
+    default: WhatsNewContent,
+  })),
+);
 import { logger } from '@/utils/logger';
 
 type WhatsNewLoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -62,7 +76,16 @@ const markVersionSeen = (version: string) => {
  * release notes and the dated "Payload changes" section of docs/PRIVACY.md;
  * the Settings payload preview always shows the exact current contract.
  */
-export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
+export function WhatsNewCard(
+  props: { allowAutoNotice?: boolean; onNavigate?: (route: string) => void } = {},
+) {
+  let routerNavigate: ((to: string) => void) | null = null;
+  try {
+    routerNavigate = useNavigate();
+  } catch {
+    routerNavigate = null;
+  }
+
   const [noticeVisible, setNoticeVisible] = createSignal(false);
   const [dialogVisible, setDialogVisible] = createSignal(false);
   const [version, setVersion] = createSignal('');
@@ -209,6 +232,21 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
     setDialogVisible(false);
   };
 
+  const navigateToFeature = (route: string) => {
+    setDialogVisible(false);
+    if (props.onNavigate) {
+      props.onNavigate(route);
+      return;
+    }
+    if (routerNavigate) {
+      routerNavigate(route);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.location.assign(route);
+    }
+  };
+
   return (
     <>
       <Show when={noticeVisible()}>
@@ -219,6 +257,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
         >
           <InlineNotice
             tone="success"
+            surface="solid"
             icon={<CheckCircleIcon class="h-4 w-4" aria-hidden="true" />}
             actionLabel="See what's new"
             actionOnClick={openChangelog}
@@ -226,7 +265,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
             onDismiss={dismissNotice}
             dismissLabel="Dismiss update notice"
             dismissTitle="Dismiss"
-            class="shadow-lg"
+            class="shadow-xl"
           >
             <span class="font-semibold">Pulse updated to v{version()}</span>
           </InlineNotice>
@@ -237,7 +276,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
         <Dialog
           isOpen={dialogVisible()}
           onClose={dismissChangelog}
-          panelClass={content()?.visuals.length ? 'max-w-3xl' : 'max-w-2xl'}
+          panelClass={content()?.visuals.length ? 'max-w-4xl' : 'max-w-2xl'}
           ariaLabelledBy="whats-new-title"
           returnFocus={() =>
             triggerElement?.isConnected ? triggerElement : document.getElementById('main')
@@ -288,7 +327,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
               </div>
             </div>
 
-            <div class="max-h-[70vh] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+            <div class="max-h-[75vh] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
               <Switch>
                 <Match when={loadState() === 'loading'}>
                   <p class="py-6 text-center text-sm text-muted" role="status">
@@ -311,7 +350,14 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
                   </p>
                 </Match>
                 <Match when={content()}>
-                  {(releaseContent) => <WhatsNewContent content={releaseContent()} />}
+                  {(releaseContent) => (
+                    <Suspense>
+                      <LazyWhatsNewContent
+                        content={releaseContent()}
+                        onNavigate={navigateToFeature}
+                      />
+                    </Suspense>
+                  )}
                 </Match>
               </Switch>
             </div>

@@ -10,6 +10,7 @@ import (
 )
 
 func TestInstallPS1NativePowerShellEnvironment(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		in   []string

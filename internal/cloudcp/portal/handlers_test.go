@@ -1909,3 +1909,117 @@ func TestCommercialProxy_RejectsLegacyCheckoutIntentBootstrap(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 }
+
+func TestPortalWorkspaceDisplayNameFallsBackToTenantID(t *testing.T) {
+	if got := portalWorkspaceDisplayName(&registry.Tenant{ID: "t-ABC123", DisplayName: "   "}); got != "t-ABC123" {
+		t.Fatalf("portalWorkspaceDisplayName blank = %q, want %q", got, "t-ABC123")
+	}
+	if got := portalWorkspaceDisplayName(&registry.Tenant{ID: "t-ABC123", DisplayName: "Acme Client"}); got != "Acme Client" {
+		t.Fatalf("portalWorkspaceDisplayName named = %q, want %q", got, "Acme Client")
+	}
+}
+
+func TestPortalBootstrapIncludesHostedPlanDetails(t *testing.T) {
+	reg, _, _, accountID, userID := newPortalSessionFixture(t)
+	trialEndsUnix := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC).Unix()
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{
+		AccountID:         accountID,
+		StripeCustomerID:  "cus_hosted_plan_test",
+		PlanVersion:       "msp_solo",
+		SubscriptionState: "trial",
+		TrialEndsAt:       &trialEndsUnix,
+	}); err != nil {
+		t.Fatalf("CreateStripeAccount: %v", err)
+	}
+
+	accounts, err := loadPortalAccountsForUser(reg, userID)
+	if err != nil {
+		t.Fatalf("loadPortalAccountsForUser: %v", err)
+	}
+	bootstrap := BuildBootstrapData(true, "owner@example.com", accounts, false)
+	if len(bootstrap.Accounts) != 1 {
+		t.Fatalf("accounts len = %d, want 1", len(bootstrap.Accounts))
+	}
+	plan := bootstrap.Accounts[0].HostedPlan
+	if plan == nil {
+		t.Fatal("expected HostedPlan to be populated")
+	}
+	if plan.PlanVersion != "msp_solo" {
+		t.Fatalf("PlanVersion = %q, want msp_solo", plan.PlanVersion)
+	}
+	if plan.PlanName != "Solo" {
+		t.Fatalf("PlanName = %q, want Solo", plan.PlanName)
+	}
+	if plan.WorkspaceLimit != 3 {
+		t.Fatalf("WorkspaceLimit = %d, want 3", plan.WorkspaceLimit)
+	}
+	if plan.SubscriptionState != "trial" {
+		t.Fatalf("SubscriptionState = %q, want trial", plan.SubscriptionState)
+	}
+	if plan.TrialEndsAt != "2026-12-22T00:00:00Z" {
+		t.Fatalf("TrialEndsAt = %q, want 2026-12-22T00:00:00Z", plan.TrialEndsAt)
+	}
+}
+
+func TestBillingPortalRedirect_UsesMSPConfigurationIDOnlyForMSPAccounts(t *testing.T) {
+	reg := newTestRegistry(t)
+
+	mspID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateAccount(&registry.Account{ID: mspID, Kind: registry.AccountKindMSP, DisplayName: "MSP"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{AccountID: mspID, StripeCustomerID: "cus_msp_portal_cfg"}); err != nil {
+		t.Fatal(err)
+	}
+
+	indID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateAccount(&registry.Account{ID: indID, Kind: registry.AccountKindIndividual, DisplayName: "Cloud"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{AccountID: indID, StripeCustomerID: "cus_ind_portal_cfg"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var captured *stripe.BillingPortalSessionParams
+	h := &billingPortalHandler{
+		reg: reg,
+		cfg: BillingPortalConfig{
+			StripeAPIKey:       "sk_test_portal_cfg",
+			ReturnURL:          "https://cloud.pulserelay.pro/portal",
+			MSPConfigurationID: "bpc_msp_only_123",
+		},
+		createSession: func(params *stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+			captured = params
+			return &stripe.BillingPortalSession{URL: "https://billing.stripe.com/session/test"}, nil
+		},
+	}
+
+	mspReq := httptest.NewRequest(http.MethodPost, "/api/portal/billing?account_id="+mspID, nil)
+	mspReq.Header.Set("X-User-Role", string(registry.MemberRoleOwner))
+	mspRec := httptest.NewRecorder()
+	h.serveHTTP(mspRec, mspReq)
+	if mspRec.Code != http.StatusOK {
+		t.Fatalf("MSP status = %d, want 200 (body=%q)", mspRec.Code, mspRec.Body.String())
+	}
+	if captured == nil || captured.Configuration == nil || *captured.Configuration != "bpc_msp_only_123" {
+		t.Fatalf("MSP billing portal configuration = %v, want bpc_msp_only_123", captured)
+	}
+
+	captured = nil
+	indReq := httptest.NewRequest(http.MethodPost, "/api/portal/billing?account_id="+indID, nil)
+	indReq.Header.Set("X-User-Role", string(registry.MemberRoleOwner))
+	indRec := httptest.NewRecorder()
+	h.serveHTTP(indRec, indReq)
+	if indRec.Code != http.StatusOK {
+		t.Fatalf("Individual status = %d, want 200 (body=%q)", indRec.Code, indRec.Body.String())
+	}
+	if captured == nil || captured.Configuration != nil {
+		t.Fatalf("Individual billing portal configuration = %v, want nil", captured)
+	}
+}

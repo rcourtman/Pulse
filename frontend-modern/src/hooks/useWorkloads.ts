@@ -9,10 +9,13 @@ import {
   normalizeSourcePlatformScopes,
   resolvePlatformTypeFromSources,
 } from '@/utils/sourcePlatforms';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
-import { normalizeDiskArray } from '@/utils/format';
+import { formatRelativeTime, normalizeDiskArray } from '@/utils/format';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { getWorkloadDiskUsagePercent } from '@/utils/workloadDiskUsage';
 import {
@@ -132,6 +135,8 @@ type APIResource = {
     osTemplate?: string;
     osName?: string;
     osVersion?: string;
+    /** QEMU guest-agent version reported by Proxmox, not a Pulse agent. */
+    agentVersion?: string;
   };
   virtualMachine?: {
     runtimeState?: string;
@@ -163,6 +168,7 @@ type APIResource = {
     collectionMode?: string;
     hostSourceId?: string;
     updateStatus?: WorkloadGuest['updateStatus'];
+    networkUpdate?: WorkloadGuest['networkUpdate'];
     composeUpdate?: WorkloadGuest['composeUpdate'];
   };
   kubernetes?: {
@@ -447,6 +453,9 @@ const vmwareRowTags = (resource: APIResource): string[] | undefined => {
 };
 
 const CONNECTED_WORKLOAD_SOURCE_STATUS = /^(online|running|healthy|connected|ok)$/i;
+const FAILED_WORKLOAD_SOURCE_STATUS = /^(error|failed|unauthorized)$/i;
+const UNESTABLISHED_WORKLOAD_SOURCE_STATUS = /^(|pending|unknown)$/i;
+const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';
 
 const ensureSentence = (value: string): string => {
   const trimmed = value.trim();
@@ -483,6 +492,83 @@ const findWorkloadSourceStatusEntry = (
   return undefined;
 };
 
+const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);
+
+const parseProviderLastReadingMs = (value: string | number | undefined): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_VALID_PROVIDER_LAST_SEEN_MS ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) && ms >= MIN_VALID_PROVIDER_LAST_SEEN_MS ? ms : null;
+  }
+  return null;
+};
+
+interface ResolvedWorkloadStalePresentation {
+  age: string | null;
+  badge: string;
+  detail: string;
+  deferredMetricMessage: string;
+}
+
+/**
+ * Derive live-ticking stale badge, tooltip/notice detail, and deferred-metric
+ * wording for a stale workload. Prefers the primary provider's own `lastSeen`
+ * timestamp when valid (so ages tick live as an outage lengthens and show even
+ * when `health.reasons` omits a `telemetry_stale` detail), falling back to the
+ * backend's static `telemetry_stale` age or generic label when unset.
+ */
+export const resolveWorkloadStalePresentation = (
+  stale: WorkloadTelemetryStaleNotice,
+  nowMs: number,
+): ResolvedWorkloadStalePresentation => {
+  let liveAge: string | null = null;
+  if (
+    typeof stale.lastReadingMs === 'number' &&
+    Number.isFinite(stale.lastReadingMs) &&
+    stale.lastReadingMs >= MIN_VALID_PROVIDER_LAST_SEEN_MS
+  ) {
+    const rel = formatRelativeTime(stale.lastReadingMs, {
+      compact: true,
+      emptyText: '',
+      now: nowMs,
+    });
+    if (rel && rel !== 'just now') {
+      liveAge = rel.replace(/\s+ago$/i, '').trim() || null;
+    }
+  }
+  const age = liveAge ?? stale.age ?? null;
+  const badgePrefix = stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';
+  const badge = age ? `${badgePrefix} · ${age}` : stale.label;
+  let detail = stale.detail;
+  if (liveAge) {
+    const staticReportClause = stale.age ? `(last report ${stale.age} ago)` : null;
+    const liveReportClause = `(last report ${liveAge} ago)`;
+    if (staticReportClause && detail.includes(staticReportClause)) {
+      detail = detail.replace(staticReportClause, liveReportClause);
+    } else if (!/\(last report [^)]+\)/.test(detail)) {
+      const trailing = '. Showing the last values received.';
+      if (detail.endsWith(trailing)) {
+        detail = `${detail.slice(0, -trailing.length)} ${liveReportClause}${trailing}`;
+      } else {
+        detail = `${ensureSentence(detail)} Last report ${liveAge} ago.`;
+      }
+    }
+  }
+  const deferredMetricMessage =
+    stale.kind === 'collection-error'
+      ? age
+        ? `Collection error. Last value received ${age} ago.`
+        : 'Last value received before collection failed.'
+      : age
+        ? `Last value received ${age} ago.`
+        : 'Last value received before polling stopped.';
+  return { age, badge, detail, deferredMetricMessage };
+};
+
 const resolveWorkloadTelemetryStale = (
   resource: APIResource,
   platformType: string | undefined,
@@ -500,20 +586,37 @@ const resolveWorkloadTelemetryStale = (
   }
 
   const healthStale = getResourceStaleness(resource as Pick<Resource, 'health'>);
-  const age = healthStale?.age ?? undefined;
+  const age =
+    healthStale?.age &&
+    !hasUnrelatedImpairedSourceFor(resource as unknown as Resource, provider.sourceKey, {
+      countSourceErrors: true,
+    })
+      ? healthStale.age
+      : undefined;
+  const lastReadingMs = parseProviderLastReadingMs(primarySource?.lastSeen);
 
   if (primarySource) {
     const notice = buildProviderStaleNotice(primarySource, provider.label);
     if (notice) {
-      const withAge =
-        age && !notice.detail.includes(age)
-          ? `${notice.detail} (last report ${age} ago)`
+      // Explicit collection failures (error, failed, unauthorized, or an error
+      // before a status is established) stay distinct from quiet staleness.
+      // Explicit `stale` keeps quiet staleness even when an older error lingers.
+      const isCollectionError =
+        FAILED_WORKLOAD_SOURCE_STATUS.test(primaryStatus) ||
+        (Boolean(notice.error) && UNESTABLISHED_WORKLOAD_SOURCE_STATUS.test(primaryStatus));
+      const baseDetail =
+        isCollectionError && !FAILED_WORKLOAD_SOURCE_STATUS.test(primaryStatus) && notice.error
+          ? `${provider.label} collection error: ${notice.error}`
           : notice.detail;
+      const withAge =
+        age && !baseDetail.includes(age) ? `${baseDetail} (last report ${age} ago)` : baseDetail;
       return {
-        label: notice.badge,
+        label: isCollectionError ? WORKLOAD_COLLECTION_ERROR_LABEL : notice.badge,
         detail: `${ensureSentence(withAge)} Showing the last values received.`,
+        ...(isCollectionError ? { kind: 'collection-error' as const } : {}),
         ...(age ? { age } : {}),
         ...(notice.error ? { error: notice.error } : {}),
+        ...(lastReadingMs !== null ? { lastReadingMs } : {}),
       };
     }
   }
@@ -526,6 +629,7 @@ const resolveWorkloadTelemetryStale = (
       label: 'Stale data',
       detail,
       ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 
@@ -533,6 +637,7 @@ const resolveWorkloadTelemetryStale = (
     return {
       label: 'Stale data',
       detail: `${provider.label} has not updated this recently. Showing the last values received.`,
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 
@@ -713,6 +818,10 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
     osVersion: resource.agent?.osVersion ?? resource.proxmox?.osVersion,
     agentVersion: resource.agent?.agentVersion,
     agentKind: resource.agent?.agentVersion ? 'pulse' : undefined,
+    // Kept apart from agentVersion, which means an in-guest Pulse agent and
+    // drives the install cue. Only VMs run a QEMU guest agent.
+    qemuAgentVersion:
+      workloadType === 'vm' ? resource.proxmox?.agentVersion?.trim() || undefined : undefined,
     agentId: resource.agent?.agentId,
     agentRaid: resource.agent?.raid,
     // Agent reports retain precedence, including an explicitly empty list.
@@ -787,6 +896,7 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
       workloadType === 'app-container'
         ? (resource.docker?.runtime || '').trim() || undefined
         : undefined,
+    networkUpdate: resource.docker?.networkUpdate,
     composeUpdate: resource.docker?.composeUpdate,
     updateStatus: resource.docker?.updateStatus as WorkloadGuest['updateStatus'] | undefined,
     actionReadiness: resource.actionReadiness,
@@ -983,7 +1093,7 @@ export const __resetWorkloadsCacheForTests = () => {
   workloadsCaches.clear();
 };
 
-export interface UseWorkloadsOptions {
+interface UseWorkloadsOptions {
   /** Optional canonical snapshot owned by a platform page. */
   resourceSnapshot?: Accessor<Resource[] | undefined>;
   /** Changed IDs from the same committed snapshot, or null for a full refresh. */

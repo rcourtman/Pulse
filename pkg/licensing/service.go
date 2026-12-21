@@ -320,6 +320,99 @@ func (s *Service) ActivateLegacyLicense(legacyLicenseKey string) (*License, erro
 	})
 }
 
+// RequestCompanionTrial sends an email verification code to start a 14-day no-card Cloud Companion trial.
+func (s *Service) RequestCompanionTrial(ctx context.Context, email string) (*CompanionTrialRequestResponse, error) {
+	s.mu.RLock()
+	client := s.serverClient
+	persistence := s.persistence
+	clientVersion := s.clientVersion
+	runtimeIdentity := NormalizeRuntimeIdentity(s.runtimeIdentity)
+	s.mu.RUnlock()
+
+	if client == nil {
+		return nil, fmt.Errorf("trial unavailable: license server client not configured")
+	}
+
+	trimmedEmail := strings.TrimSpace(email)
+	if trimmedEmail == "" {
+		return nil, fmt.Errorf("email is required")
+	}
+
+	fingerprint, err := activationInstanceFingerprint(persistence)
+	if err != nil {
+		return nil, err
+	}
+
+	hostname, _ := os.Hostname()
+	req := CompanionTrialRequest{
+		Email:               trimmedEmail,
+		InstanceName:        hostname,
+		InstanceFingerprint: fingerprint,
+		ClientVersion:       clientVersion,
+		Runtime:             CloneRuntimeIdentity(runtimeIdentity),
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	resp, err := client.RequestCompanionTrial(reqCtx, req)
+	if err != nil {
+		return nil, fmt.Errorf("companion trial request failed: %w", err)
+	}
+	return resp, nil
+}
+
+// ConfirmCompanionTrial verifies the emailed code and activates a 14-day no-card Cloud Companion trial in place.
+func (s *Service) ConfirmCompanionTrial(ctx context.Context, email, code string) (*License, error) {
+	s.mu.RLock()
+	client := s.serverClient
+	persistence := s.persistence
+	clientVersion := s.clientVersion
+	runtimeIdentity := NormalizeRuntimeIdentity(s.runtimeIdentity)
+	s.mu.RUnlock()
+
+	if client == nil {
+		return nil, fmt.Errorf("trial unavailable: license server client not configured")
+	}
+
+	trimmedEmail := strings.TrimSpace(email)
+	trimmedCode := strings.TrimSpace(code)
+	if trimmedEmail == "" || trimmedCode == "" {
+		return nil, fmt.Errorf("email and verification code are required")
+	}
+
+	fingerprint, err := activationInstanceFingerprint(persistence)
+	if err != nil {
+		return nil, err
+	}
+
+	hostname, _ := os.Hostname()
+	req := CompanionTrialConfirmRequest{
+		Email:               trimmedEmail,
+		Code:                trimmedCode,
+		InstanceName:        hostname,
+		InstanceFingerprint: fingerprint,
+		ClientVersion:       clientVersion,
+		Runtime:             CloneRuntimeIdentity(runtimeIdentity),
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	resp, err := client.ConfirmCompanionTrial(reqCtx, req)
+	if err != nil {
+		return nil, fmt.Errorf("companion trial confirmation failed: %w", err)
+	}
+
+	return s.applyActivationResponse(resp, fingerprint, client.BaseURL(), persistence, ActivationContinuity{})
+}
+
 func activationInstanceFingerprint(persistence *Persistence) (string, error) {
 	if persistence != nil {
 		fingerprint, err := persistence.LoadOrCreateInstanceFingerprint()
@@ -731,12 +824,16 @@ func (s *Service) Status() *LicenseStatus {
 				if maxGuests, ok := s.evaluator.GetLimit("max_guests"); ok {
 					status.MaxGuests = safeIntFromInt64(maxGuests)
 				}
+				if maxUsers, ok := s.evaluator.GetLimit(MaxUsersLicenseGateKey); ok {
+					status.MaxUsers = safeIntFromInt64(maxUsers)
+				}
 			default:
 				status.Tier = TierFree
 				status.Valid = false
 				// Keep effective capabilities free-tier only when subscription is not entitled.
 				status.Features = append([]string(nil), TierFeatures[TierFree]...)
 				status.MaxGuests = 0
+				status.MaxUsers = 0
 			}
 		} else {
 			// No license, no evaluator: Community remains active for core monitoring.
@@ -751,8 +848,12 @@ func (s *Service) Status() *LicenseStatus {
 	status.DaysRemaining = s.license.LicensePeriodDaysRemaining()
 	status.Features = s.license.AllFeatures()
 
-	if maxGuests, ok := s.license.Claims.EffectiveLimits()["max_guests"]; ok {
+	effectiveLimits := s.license.Claims.EffectiveLimits()
+	if maxGuests, ok := effectiveLimits["max_guests"]; ok {
 		status.MaxGuests = safeIntFromInt64(maxGuests)
+	}
+	if maxUsers, ok := effectiveLimits[MaxUsersLicenseGateKey]; ok {
+		status.MaxUsers = safeIntFromInt64(maxUsers)
 	}
 
 	if s.license.LicensePeriodExpiresAt() != nil {
@@ -770,10 +871,15 @@ func (s *Service) Status() *LicenseStatus {
 			graceEnd := s.license.GracePeriodEnd.Format(time.RFC3339)
 			status.GracePeriodEnd = &graceEnd
 		}
+		// The licence server only declares grace for a subscription whose
+		// payment has not recovered. An expired key or grant reaches this
+		// branch with a different claim state and is not a payment problem.
+		status.PaymentFailed = s.license.Claims.SubState == SubStateGrace
 	default:
 		status.Valid = false
 		status.Features = append([]string(nil), TierFeatures[TierFree]...)
 		status.MaxGuests = 0
+		status.MaxUsers = 0
 	}
 
 	return status
@@ -788,6 +894,21 @@ func (s *Service) currentJWTSubscriptionStateLocked(now time.Time) SubscriptionS
 	switch s.license.Claims.SubState {
 	case SubStateSuspended, SubStateCanceled, SubStateExpired:
 		return s.license.Claims.SubState
+	}
+
+	isNoGraceTrial := s.license.Claims.SubState == SubStateTrial ||
+		IsNoCardTrialPlanKey(s.license.Claims.PlanVersion)
+
+	// Time-limited no-card trials must expire cleanly on either the grant exp
+	// or the license period end without entering local offline grace.
+	if isNoGraceTrial {
+		if periodEnd := s.license.LicensePeriodExpiresAt(); periodEnd != nil && !now.Before(*periodEnd) {
+			return SubStateExpired
+		}
+		if s.license.IsExpired() {
+			return SubStateExpired
+		}
+		return SubStateTrial
 	}
 
 	// Expiration/grace handling applies regardless of claim substate.

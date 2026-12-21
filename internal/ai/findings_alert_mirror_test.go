@@ -11,6 +11,7 @@ import (
 )
 
 func TestFindingMirrorsAlert_SameResourceSameCondition(t *testing.T) {
+	t.Parallel()
 	stopped := &Finding{
 		ID:         proxmoxGuestStoppedFindingIDPrefix + "pve1/qemu/101",
 		Key:        proxmoxGuestStoppedFindingKey,
@@ -35,6 +36,7 @@ func TestFindingMirrorsAlert_SameResourceSameCondition(t *testing.T) {
 }
 
 func TestFindingMirrorsAlert_ExplicitAlertIdentifierWins(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:              "llm-finding",
 		Category:        FindingCategoryGeneral,
@@ -49,6 +51,7 @@ func TestFindingMirrorsAlert_ExplicitAlertIdentifierWins(t *testing.T) {
 }
 
 func TestFindingConditionClass_CoversAlertOwnedConditions(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		f    *Finding
@@ -79,6 +82,7 @@ func TestFindingConditionClass_CoversAlertOwnedConditions(t *testing.T) {
 }
 
 func TestAlertConditionClass_MapsAlertTypes(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"docker-container-state":        mirrorConditionDown,
 		"powered-off":                   mirrorConditionDown,
@@ -104,6 +108,7 @@ func TestAlertConditionClass_MapsAlertTypes(t *testing.T) {
 }
 
 func TestMatchFindingsToAlerts_SkipsResolvedAndStormFindings(t *testing.T) {
+	t.Parallel()
 	resolvedAt := time.Now()
 	alerts := []alertMirrorCandidate{
 		{ID: "docker-container-state-docker:h/a", ResourceID: "docker:h/a", Type: "docker-container-state"},
@@ -129,6 +134,7 @@ func TestMatchFindingsToAlerts_SkipsResolvedAndStormFindings(t *testing.T) {
 }
 
 func TestStampAlertMirrors_SetsAndClears(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "f1", Severity: FindingSeverityWarning, Category: FindingCategoryReliability, ResourceID: "docker:h/a", Title: `Container "a" exited`})
 	store.Add(&Finding{ID: "f2", Severity: FindingSeverityWarning, Category: FindingCategoryReliability, ResourceID: "docker:h/b", Title: `Container "b" exited`})
@@ -168,6 +174,7 @@ func TestStampAlertMirrors_SetsAndClears(t *testing.T) {
 // resolves only to the host its sibling filesystems share, so it never folds a
 // finding about another filesystem.
 func TestReconcileAlertMirrorsMatchesFindingsOnTheUnifiedResource(t *testing.T) {
+	t.Parallel()
 	webID := strings.Repeat("ab12", 16)
 	now := time.Now()
 	snapshot := models.StateSnapshot{

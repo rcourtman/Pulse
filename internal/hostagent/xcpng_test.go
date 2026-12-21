@@ -12,6 +12,7 @@ import (
 )
 
 func TestCollectXCPNGInventoryUsesBoundedReadOnlyLists(t *testing.T) {
+	t.Parallel()
 	const xePath = "/opt/xensource/bin/xe"
 	now := time.Date(2026, 7, 30, 15, 0, 0, 0, time.UTC)
 	var calls [][]string
@@ -92,6 +93,7 @@ uuid ( RO) : dddddddd-dddd-dddd-dddd-dddddddddddd
 }
 
 func TestXCPNGParsingRejectsUnsafeAndOversizedInput(t *testing.T) {
+	t.Parallel()
 	records, err := parseXERecords(
 		"uuid ( RO): ok\nignored line\nname-label ( RW): safe\n\n",
 		1024,

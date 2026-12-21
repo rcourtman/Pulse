@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "69fae5585c95c739f7e780a073069fdfe10698db",
+  "verified_at": "2026-12-21T15:13:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/NetworkImageDetails.tsx",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/NetworkImageDetails.tsx": "c5bfffbc96270fcd46cc22213e4e6dcdab25f74b6d3716dc7d05e32a5d81bd26",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx": "d6f16341ee1326f6578516e22b11497bb9f247da09897cf5889853427c1839d9",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx": "3b24e157e4aaf55aec87170b901b2a5ca882c03432a092084b517857f1063b6c",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "b46f821288940d3cafbd39c4f454e6820f6b116b9abd198375b4dafc92ceb1a8",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx": "d3e534ed924d0bb73fe086242056f5c3fa006f99ae9f436e8765caad533d9fd2"
+  },
+  "routes": [
+    "/docker/overview",
+    "/docker?tab=containers"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 990
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium at all three sizes, Firefox and WebKit at 1280 and 390. Both light and dark themes. The table and drawer used fixture inventory, permission state and action responses.",
+    "Checked empty, loading, read-only, manual, running and stopped clients, a 16-member group with 1000 other rows, a stale revision, refusal and retry.",
+    "Authenticated Chromium on the production overview with fixture inventory checked both the release lockout and a development-marked page. The production component fixture also hid group controls at 1280 and 390."
+  ],
+  "interactions": [
+    "Open from the table and drawer by keyboard, pointer and touch. Inspect the accessible checkbox labels and image evidence. Check Escape, outside click, focus return, scroll and cancellation.",
+    "Submit without upgrading a client, retry with an upgrade, verify the complete review, expand proposed digests, approve and separately execute the same plan, inspect completion and reload the alert filter. All writes were simulated."
+  ]
+}

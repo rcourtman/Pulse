@@ -18,6 +18,10 @@
 
 ## Purpose
 
+### Cloud Companion localized copy and credential redaction boundaries (1 December 2026)
+
+The EN/DE/ES/FR message catalogs add localized titles and descriptions for the Stage 2 `cloudCompanion` Settings tab without exposing stored webhook URLs or browser remote access tokens. Covered by `settingsLocalization.test.ts` and `internal/api/companion_handlers_test.go`.
+
 Live Docker log requests require local read consent, a caller with Docker
 management authority and the bound agent report identity. Raw paths, shell
 commands and remote URLs are absent from reviewed Compose action requests.
@@ -1266,6 +1270,77 @@ against a real stalled TCP address and a healthy receiver. The registry routes
 both shared runtime files to these controls and the existing outbound policy
 tests, keeping this primitive owned without moving notification allowlisting.
 
+### Cloud metadata endpoints are refused under every outbound option (13 December 2026)
+
+`validateOutboundIP` in `pkg/securityutil/outbound_http.go` checks a
+never-allowed set before any allow flag: `169.254.169.0/24` (instance
+metadata, AWS DNS and time sync), `169.254.170.0/24` (ECS task credentials,
+EKS Pod Identity), `fd00:ec2::/64` (AWS over IPv6), `fd20:ce::254` (GCP over
+IPv6), `100.100.100.200` (Alibaba), `192.0.0.192` (Oracle) and
+`168.63.129.16` (Azure WireServer). It answers "metadata service address is
+not allowed". `AllowPrivateIPs` and `AllowLoopback` never relax it. The IPv6
+entries sit inside fc00::/7, and the others pass today, so before this every
+`AllowPrivateIPs` client (SSO, AI providers, connection probes, tenant LAN
+policy) could reach them. IPv4-mapped forms match through
+`net.IPNet.Contains`, and NAT64 and other transition forms through the
+`EmbeddedIPv4Candidates` recursion. The link-local endpoints no longer depend
+on the link-local rule, so this set is the floor a future opt-in for
+loopback or link-local destinations (for example a same-host SSO provider,
+#5803) has to keep. The metadata hostname check ignores a trailing dot on
+both the fetch and connection paths. Proof:
+`TestValidateOutboundIP_NeverAllowsMetadataServices`,
+`TestRestrictedOutboundHTTPClient_BlocksMetadataNamesResolvedToIPv6Metadata`
+and `TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames` in
+`pkg/securityutil/outbound_http_test.go`.
+
+### Same-host SSO providers use an origin-scoped, environment-only opt-in (13 December 2026)
+
+`RestrictedOutboundHTTPOptions.LocalAddressOrigins`, owned by
+`pkg/securityutil/local_address_origins.go`, admits loopback and link-local
+unicast destinations for exact `https://` origins only (scheme, lowercase
+IDNA-ASCII host without a trailing dot, effective port; userinfo, path and
+query never change the decision). Spellings `net/http` pools onto one
+connection (Unicode and punycode hosts, an explicit or implied default port)
+get the same decision, so a relaxed pooled connection is never reused by a
+request the origin set did not match. It is not a client-wide flag:
+`validateOutboundIPFor` relaxes only those two checks, after the never-allowed
+metadata set, and multicast, unspecified and every other refusal still apply,
+including through IPv6 transition forms. URL validation and the round tripper
+match scheme, host and port. The pinned dialer sees only host and port, so it
+never relaxes on those alone: the round tripper records its full-origin
+decision in the request context (`withLocalAddressOriginDecision`), and
+`dialAllowsLocalAddressOrigin` relaxes only when that decision is present for
+the same host and port. A plain `http://` request to a trusted origin's host
+and port whose name resolves to both a local and a public address is therefore
+dialled only to the public address, and a dial to an HTTP proxy never relaxes.
+Redirects stay same-origin and TLS verification is unchanged. TLS binds a
+local destination to the configured name but is not an operator-only trust
+anchor: OIDC roots are the system pool plus the provider's `caBundle`, an
+on-disk PEM path that any user with SSO provider management permission can
+select through the SSO provider API
+(`OIDC_CA_BUNDLE` for the legacy environment provider). Which origins may use
+local addresses is decided only by the server environment variable below.
+`ParseLocalAddressOrigin` refuses `http://`, userinfo, paths, queries,
+fragments, wildcards, zones, metadata hostnames and never-allowed literals.
+
+The only caller is SSO (`internal/api/sso_outbound.go`): OIDC discovery, JWKS,
+token and userinfo, SAML metadata and provider tests. The set comes from the
+operator-controlled `PULSE_SSO_TRUSTED_ORIGINS` server environment variable,
+with no API, UI or persisted setting. Invalid entries are logged and ignored,
+accepted origins are logged, and `PULSE_HOSTED_MODE` disables it so a Pulse
+Cloud tenant cannot widen its reach. `allowLoopbackSSOFetch` stays test-only.
+AI providers, webhooks, connection probes and tenant LAN policy do not set the
+option. This answers #5803 (rootless Podman `host-gateway` resolving to
+`169.254.1.1`). Proof: `pkg/securityutil/local_address_origins_test.go` (parsing,
+the per-origin relaxation, the metadata floor, a real TLS loopback request
+that fails for other origins and on a certificate-name mismatch, a plain-http
+request to the trusted host and port resolving to loopback and a public
+address that never reaches a loopback listener, and the dialer's
+decision-matching rules including pooled-spelling consistency),
+`internal/api/sso_trusted_origins_test.go` (environment parsing and the
+hosted-mode refusal) and `scripts/tests/test_oidc_session_docs.py` (operator
+guidance in `docs/OIDC.md` and its served mirror).
+
 ### Reporting usage remains content-free and distinguishable from missing measurements
 
 `internal/config/reporting_activity.go` is the canonical durable count store.
@@ -1946,8 +2021,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.
@@ -2027,6 +2104,8 @@ retain null counts for unmeasured/older installs and reject extra content.
 58. `internal/config/patrol_investigation_telemetry.go`
 59. `internal/telemetry/patrol_investigation_runs.go`
 60. `internal/config/infrastructure_map_activity_tally.go`
+61. `internal/config/infrastructure_map_topology_tally.go`
+62. `pkg/securityutil/local_address_origins.go`
 
 
 ## Shared Boundaries
@@ -2468,6 +2547,19 @@ the `white_label` branding entitlement.
    pinned-fingerprint TLS clients keep one fail-closed security floor.
 9. Change operator-facing Resource Privacy/Data Handling posture through `frontend-modern/src/components/Settings/DataHandlingPanel.tsx` and `frontend-modern/src/components/Settings/dataHandlingPanelModel.ts` together so resource classification, handling-boundary, redaction copy, and the route-backed/hidden-sidebar presentation stay governed as a trust surface. The panel must consume the compact backend-owned policy posture through `frontend-modern/src/hooks/useResourceStats.ts` and `ResourceAPI.getStats()`; it must not hydrate and adapt every unified-resource row merely to display aggregate privacy counts.
 10. Change inside-guest runtime collection boundaries through `docs/AGENT_SECURITY.md`, `docs/UNIFIED_AGENT.md`, `cmd/pulse-agent/main.go`, `internal/api/router.go`, and `internal/config/config.go` together. Docker / Podman inventory inside a VM or LXC may come from a guest-local `pulse-agent` module or explicitly reported guest data; LXC Docker inventory may also be collected by a Proxmox host agent only through explicit server opt-in, with optional VMID allowlisting and a minimal summary command set that avoids `docker inspect`, environment, mount, file, command, and process collection. Local Unified Agent Docker / Podman disables must not be reversed by remote profile configuration, and self-test/update preflight that needs the live runtime token must pass it through a short-lived token file rather than argv. A deploy bootstrap token is exchanged before the agent builds any authenticated client, so no module ever holds the enrollment-only credential Pulse revokes on exchange. The `--enable-docker` help line is part of that operator privacy control, so it must remain "Enable Docker / Podman Agent module" instead of exposing internal collection-module wording. The `--enable-commands` help line and installer disclosure must identify Pulse command execution as disabled by default and required for Patrol actions or the explicit Proxmox LXC Docker inventory path, not as implicit guest access.
+    APT simulation and disclosure of pending package versions to Pulse and
+    observers require separate local consent. In `cmd/pulse-agent/main.go`,
+    command authority, enrollment and profile changes cannot grant it.
+    The grant defaults to off even on upgrade. Explicit denial wins, and a
+    restart applies revocation to future checks and buffered inventory.
+    `TestAPTUpdateChecksLocalConsent` and `TestAPTConsentAppliesToPersistedReports`
+    cover local configuration and both delivery queues.
+    The development collector requires both local APT permission and a
+    separate kernel inventory opt-in before querying installed image packages.
+    Only the fixed trusted dpkg-query executable can read package status and
+    selected manifests. Never disclose raw file lists, run a privileged helper
+    or enable an action to collect this evidence. TestKernelInventoryLocalConsent
+    and TestKernelInventoryQueueConsent cover grant, denial and replay.
     Helper-backed update recovery is part of the same local executable trust
     boundary. On startup, a pending update handoff must be compared with the
     SHA-256 identity of `/proc/self/exe`: the candidate identity may proceed
@@ -2783,6 +2875,10 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 
 ## Current State
 
+Feature eligibility is independent of local APT consent and installation authority. A client version reply, environment variable or disk version label cannot enable backend collection. A packaged agent must carry a matching release stamp. Kernel inventory remains separately restricted to consenting development collectors.
+
+- Unattended Pulse Pro consent and host veto boundary (2026-11-30): `internal/config/config.go` and `internal/api/system_settings.go` enforce `PULSE_DISABLE_AUTO_UPDATE` as a host-level veto that cannot be bypassed through the UI or API (HTTP 409 `env_locked`), require explicit `autoUpdateProConsent` so dormant Pro configs never self-activate on upgrade, re-verify consent and credentials right before binary mutation inside `PreApplyCheck`, and persist Pro updater state with `0600` permissions via atomic temp-file sync and rename.
+
 ### Docker update step codes add no new data to the agent boundary
 
 A typed Docker update that stops before changing the container now reports
@@ -3006,6 +3102,16 @@ by the latest known-install-age bucket and version heartbeat-count bucket.
 Unmatched exposure is reported rather than pooled, and the specific 6.4.0
 versus 6.3.2 comparison is rejected as schema-incompatible instead of presenting
 legacy alert volume as alert quality.
+
+### Development VPN update authority
+
+The unified agent bridge delegates read-only membership checks separately
+from mutation. Require a development receiver, a development agent and an
+explicit admin review for the full, ordered VPN group. Recheck ownership,
+image identity, configuration and attachment on the daemon. No arbitrary
+create configuration, environment values or credentials cross this boundary.
+Retain only public review facts, identifiers and configuration hashes in
+local recovery records. Do not replay interrupted changes.
 
 ### Docker update preflight remains read-only across the unified-agent bridge
 
@@ -3323,7 +3429,11 @@ failure. If `runtime-capabilities` blocks `audit_logging` with
 `paid_runtime_required`, Audit Log and Audit Webhooks may explain that the
 active Pro license needs the private Pulse Pro runtime, but they must not
 expose license keys, billing identity, or plan-upgrade copy as part of that
-security/privacy feature gate.
+security/privacy feature gate. The gate copy in `auditLogPresentation.ts` and
+`auditWebhookPresentation.ts` says the license is active, that the install is
+on the community runtime, and to switch the install to Pulse Pro; its action
+opens the Plan tab and never the download page, so the operator is not asked
+to enter an activation key on another site to reach a security surface.
 The Audit Webhooks panel also states its scope before any gate or endpoint
 list: these webhooks carry security events only, and alert delivery lives in
 alert notifications (`getAuditWebhookNotificationsSignpost`), so an operator
@@ -3601,9 +3711,19 @@ funnel counters derived from local update history inside the same rotating
 rolled-back updates, and the latest coarse failure category. The category may
 identify only the governed class (`download`, `signature`, `checksum`,
 `disk_space`, `extract`, `backup`, `apply`, `restart`, `rolled_back`,
-`cancelled`, or `unknown`). It must not export raw updater error text,
+`cancelled`, `interrupted`, or `unknown`). It must not export raw updater error text,
 download URLs, command output, log lines, paths, hostnames, release asset URLs,
 checksums, signatures, or operator-entered values.
+The class comes from the stage the updater names at the head of its recorded
+error (`internal/telemetry/update_failure_category.go`), never from words found
+in the wrapped cause. Paths, release URLs and the candidate binary's own output
+must not be able to choose the bucket. Kernel out-of-space or out-of-quota
+errors and the updater's own free-space refusals report `disk_space` at any
+stage. An entry settled as `interrupted` because Pulse stopped before the
+attempt finished reports `interrupted`, whatever words its message holds. A
+stage with no governed class of its own (pre-install validation, or a staging
+directory failure that is not about disk) reports `unknown` rather than
+borrowing a wrong class. The word heuristic remains only for failures that record no known stage.
 Schema v13 adds a direct local service-health observation so a process-level
 telemetry heartbeat is not mistaken for proof that the installed UI and API
 are being served. The runtime probes the address bound by its TCP listener
@@ -4684,7 +4804,7 @@ carry the schema notice for the first release that includes this field.
 
 ### Telemetry ingestion matches the released sender while storage stays compatible
 
-The active outbound contract is schema v24. Schema v8 added content-free
+The active outbound contract is schema v26. Schema v8 added content-free
 approved-action refusal counters for target change, prerequisite failure, and
 invalid typed contract so agent-side pre-mutation failures no longer collapse
 into `other`. Schema v9 completes that split with a content-free `uncoded`
@@ -4717,6 +4837,48 @@ schema v24 and caps saves with names hidden at the saves. Proofs:
 `TestInfrastructureMapActivityTally*`, `TestHandleInfrastructureMapActivity*`,
 `TestApplyInfrastructureMapTelemetrySnapshotAggregatesRollingCounts` and
 `TestPingCarriesInfrastructureMapCounts`.
+Schema v26 (skipping 25 to avoid colliding with unmerged feature branches)
+adds `infrastructure_map_topology_telemetry_available` and four content-free
+30-day distinct UTC day counters (0 to 30) for external live
+`GET /api/agent/topology` reads where the server's `ResponseWriter` accepted
+the complete `200 OK` body while the request context remained active and
+telemetry is enabled: `infrastructure_map_topology_read_days_30d`,
+`infrastructure_map_topology_cli_days_30d`,
+`infrastructure_map_topology_mcp_days_30d`, and
+`infrastructure_map_topology_anonymized_days_30d`. CLI and MCP day counts
+measure server reads tagged by the caller via `X-Pulse-Agent-Surface`.
+Markers live in a dedicated root file
+(`infrastructure_map_topology_tally.json`, initialized on writable startup,
+separate from v24's browser tally so rollbacks cannot discard v26 history),
+with UTC-day-rounded `LastSaved`, only when effective telemetry is enabled
+and for valid `monitoring:read` API tokens when monitor and registry
+provenance are affirmatively verified as live (`ProvenanceVerified`,
+`captureMockProvenanceSample` bound on both sides of view capture,
+post-reset `mockModeFence.advance()`, even `mock.ModeGeneration()`, and
+resolved tenant/default monitor), excluding first-party browser requests via
+topology-scoped `isFirstPartyTopologyBrowserRequest`. Missing, unreadable,
+empty, duplicate-key, or structurally invalid files are preserved untouched
+on disk, unrecovered write failures and detected runtime tally loss
+(`history_lost_day` and `tally_missing`) persist in
+`infrastructure_map_topology_tally.degraded.json` across restarts (on both
+write and snapshot paths), recover all outstanding in-window failed days on
+storage recovery without rewriting identical sidecars or extending a single
+loss watermark, clean up expired-only sidecars, and guard against backward
+clock movement under a single lock, reporting
+`infrastructure_map_topology_telemetry_available=false` with zero counts
+when unavailable. Browser `POST /api/usage/infrastructure-map` rejects
+topology milestones with 400, and snapshots read topology days only from root
+persistence with subset intersection against root read days. Both sender and
+Pulse Pro receiver clamp counts to 0..30, cap subsets at total read days, and
+zero pre-v26 or unavailable pings. Proofs:
+`TestInfrastructureMapTopologyTally*`,
+`TestMonitorUnifiedResourceSnapshotProvenanceDuringAndAfterDisable`,
+`TestHandleTopologyObserverWriteFailuresAndMockProvenance`,
+`TestBuildRegistryWithProvenanceTracksTransitionsAndCache`,
+`TestRouterTopologyTelemetryRecordingEndToEnd`,
+`TestApplyInfrastructureMapTelemetrySnapshotTopologyRootOnlyAndIntersection`,
+`TestPingCarriesInfrastructureMapTopologyReadDays`, and
+`TestPingClampsInfrastructureMapTopologyReadDays`.
 Schema v17 adds four closed Patrol posture strings and thirteen investigation
 outcome counts so the fleet can be read for local versus cloud model routes,
 approximate Patrol cost, effective autonomy mode, and how investigations end.
@@ -4847,6 +5009,9 @@ names.
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+Tenant services finish their final encrypted writes before the deletion
+handler removes the tenant key. Listing organizations cannot generate a
+replacement key for a deleted tenant.
 
 ### Report-ack server versions cannot steer agents beyond one validated check
 
@@ -5621,7 +5786,14 @@ An organization's owner or admin is not the instance operator, so the addresses
 they can make this server connect to are limited by
 `securityutil.TenantOutboundPolicy`: never loopback, link-local, unspecified,
 multicast or cloud metadata addresses (including IPv6 transition forms), and on
-Pulse Cloud no private address either. A host name is refused unless every
+Pulse Cloud no private address either. On Pulse Cloud "private" includes the
+special-use ranges `net.IP.IsPrivate` misses (100.64.0.0/10 shared address
+space, 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4 and the rest of
+`IsSpecialUseInternalIP`, 13 December 2026): `CheckTenantOutboundDestination`
+and the `ConnectionOutboundTenantPublic` dialer set
+`RestrictedOutboundHTTPOptions.TreatSpecialUseAsPrivate`, which no other
+client sets, so instance-level public-only clients such as the audit webhook
+keep their behaviour. A host name is refused unless every
 address it resolves to passes (`pkg/securityutil.ValidateOutboundHost`).
 A destination must name the same host however its caller dials it: one without
 a scheme that contains `@` (an IPv6 zone when dialed as written, user
@@ -5638,6 +5810,33 @@ cookie are judged by the cookie, the same as the Apprise CLI rule. The
 check runs when a destination is tested or saved; addresses saved before it,
 cluster member addresses a monitored Proxmox reports, and DNS changes after the
 check are not re-checked at poll time.
+The External watchdog ping URL (`PUT /api/alerts/deadman/config`, 14 December
+2026) is held to the same policy on save: `/api/alerts/` carries
+`withTenantOutboundPolicy` and a refused URL answers 403 without persisting.
+A tenant administrator's configuration import holds an archived
+`deadMan.pingUrl` to the same policy (15 December 2026), so a backup cannot
+restore a watchdog URL its importer could not save directly.
+
+### Cloud metadata floor on remaining outbound validators (14 December 2026)
+
+The Assistant `fetch_url` tool, External watchdog validation and delivery, and
+audit webhook save-time validation (`internal/api/activity_audit_handlers.go`
+and `pkg/audit/webhook.go`) refuse `pkg/securityutil.IsCloudMetadataIP` and
+`IsCloudMetadataHostname` destinations, including IPv6 transition forms, with
+no setting that relaxes it. 168.63.129.16 is global unicast and
+100.100.100.200, 192.0.0.192 and fd00:ec2::254 sit in ranges the
+`PULSE_AI_ALLOW_*` flags open, so the floor is checked first. `fetch_url`
+checks every resolved address before any TCP connection and dials only those
+addresses. The API audit webhook validator also judges the IPv4 destination
+embedded in NAT64, 6to4, Teredo and ISATAP addresses. Audit webhook delivery
+already used the restricted outbound client and is unchanged. Private-network
+External watchdogs and the `PULSE_AI_ALLOW_*` loopback/private escape hatches
+keep their behaviour. Tests: `internal/ai/service_tools_test.go`,
+`internal/notifications/deadman_config_test.go`,
+`internal/monitoring/deadman_test.go`,
+`internal/api/alerting/deadman_handlers_test.go`,
+`internal/api/audit_handlers_test.go` and
+`pkg/audit/webhook_validation_test.go`.
 
 
 ### Appliance destination refusal feedback keeps the editor usable
@@ -5731,3 +5930,25 @@ resource snapshots, and rotatable via admin-only
 `POST /api/availability-targets/{id}/rotate-push-token`. Verified by
 `availability_push_handlers_test.go`, `route_inventory_test.go`,
 `router_public_paths_inventory_test.go`, and `router_auth_bypass_inventory_test.go`.
+
+### Explicit Preview auto-update consent boundary (30 November 2026)
+
+`internal/config/config.go` (`EffectiveAutoUpdateEnabledForChannel`, `EffectiveAutoUpdatePreviewConsent`) and `internal/api/system_settings.go` enforce fail-closed consent for unattended Preview updates:
+
+- Dormant persisted `{"updateChannel":"rc","autoUpdateEnabled":true}` records without `autoUpdatePreviewConsent: true` remain disabled on load, API reads, and saves.
+- Switching channels to `stable` clears `autoUpdatePreviewConsent` so returning to `rc` later always requires explicit re-consent.
+
+### Public install metadata paths (18 December 2026)
+
+`internal/api/router.go` `isStaticAsset` names five exact, credential-free
+paths: `/manifest.webmanifest`, `/apple-touch-icon.png`, `/pwa-192.png`,
+`/pwa-512.png` and `/pwa-maskable-512.png`. Browsers fetch them before
+sign-in to offer installation. They were already reachable through
+the generic frontend-route rule; the explicit entries keep them public
+if that rule narrows. They are build-time static files with no instance,
+user, or configuration data. `staticAssetExactAllowlist` in
+`router_frontend_inventory_test.go` pins the list. Also,
+`TestInstallMetadataServedWithoutAuthentication` proves that on a
+password-protected router they return 200 with their real content types
+while `/api/state` still returns 401. The existing CSP covers the manifest
+fetch (`default-src 'self'`) and icons (`img-src 'self'`) unchanged.

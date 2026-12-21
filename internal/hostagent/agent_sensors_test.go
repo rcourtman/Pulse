@@ -514,3 +514,79 @@ func TestAgentReportsNativeInventoryWithoutLegacyReadings(t *testing.T) {
 		t.Fatalf("power readings = %+v, want the existing gate to skip power collection", got.PowerWatts)
 	}
 }
+
+func TestAgentCollectTemperaturesSameChipFamily(t *testing.T) {
+	input, err := os.ReadFile("../sensors/testdata/lm-sensors-same-family.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scans []json.RawMessage
+	if err := json.Unmarshal(input, &scans); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		additional, fans map[string]float64
+		nvme0, nvme1     float64
+	}{
+		{
+			map[string]float64{
+				"nvme-pci-c100/sensor_1": 42, "nvme-pci-c100/sensor_2": 45,
+				"nvme-pci-c500/sensor_1": 65, "nvme-pci-c500/sensor_2": 68,
+				"spd5118-i2c-0-50/temp1": 37, "spd5118-i2c-0-51/temp1": 38,
+				"board_ambient": 32,
+			},
+			map[string]float64{"nct6687-isa-0a20/cpu_fan": 1300, "nct6687-isa-0a30/cpu_fan": 2300},
+			39, 54,
+		},
+		{
+			map[string]float64{
+				"nvme-pci-c100/sensor_1": 43, "nvme-pci-c100/sensor_2": 46,
+				"nvme-pci-c500/sensor_1": 66, "nvme-pci-c500/sensor_2": 69,
+				"spd5118-i2c-0-50/temp1": 39, "spd5118-i2c-0-51/temp1": 40,
+				"board_ambient": 33,
+			},
+			map[string]float64{"nct6687-isa-0a20/cpu_fan": 1350, "nct6687-isa-0a30/cpu_fan": 2350},
+			41, 56,
+		},
+		{
+			map[string]float64{
+				"nvme-pci-c100/sensor_1": 44, "nvme-pci-c100/sensor_2": 47,
+				"nvme-pci-c500/sensor_2": 70, "spd5118-i2c-0-50/temp1": 41,
+				"board_ambient": 34,
+			},
+			map[string]float64{"nct6687-isa-0a20/cpu_fan": 1400},
+			39, 54,
+		},
+	}
+	if len(scans) != len(want) {
+		t.Fatalf("got %d scans; expected %d", len(scans), len(want))
+	}
+	var scan json.RawMessage
+	agent := &Agent{logger: zerolog.Nop(), collector: &mockCollector{
+		goos:           "linux",
+		sensorsLocalFn: func(context.Context) (string, error) { return string(scan), nil },
+		sensorsParseFn: sensors.Parse,
+	}}
+	for cycle := 0; cycle < 12; cycle++ {
+		for i, current := range scans {
+			scan = current
+			wire, err := json.Marshal(agentshost.Report{Sensors: agent.collectTemperatures(context.Background())})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var report agentshost.Report
+			if err := json.Unmarshal(wire, &report); err != nil {
+				t.Fatal(err)
+			}
+			got := report.Sensors
+			step := want[i]
+			if !reflect.DeepEqual(got.Additional, step.additional) || !reflect.DeepEqual(got.FanRPM, step.fans) {
+				t.Fatalf("cycle %d scan %d: additional = %v, want %v; fans = %v, want %v",
+					cycle, i, got.Additional, step.additional, got.FanRPM, step.fans)
+			}
+			if got.TemperatureCelsius["nvme0"] != step.nvme0 || got.TemperatureCelsius["nvme1"] != step.nvme1 {
+				t.Fatalf("cycle %d scan %d: composite temperatures changed: %v", cycle, i, got.TemperatureCelsius)
+			}
+		}
+	}
+}

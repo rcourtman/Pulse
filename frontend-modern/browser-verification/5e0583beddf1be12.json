@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "c76f625ba94e6dfcdb6c64ffe2024826e53734c4",
+  "verified_at": "2026-12-09T16:47:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Workloads/DrawerExceptionList.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx",
+    "frontend-modern/src/components/shared/dialogModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "36b9820077d0d345550d0f0bde39612a78ebe1620dbc136ccf178e71949c5b46",
+    "frontend-modern/src/components/Workloads/DrawerExceptionList.tsx": "3e984cbee763729e4809002c6f897ab85383e327ad7ffb442c89590a02708c02",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "3e8ede29e7c1674424d845a15d1be95565f255032c191552b691db4921bb7bdc",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx": "7da834b6c3c13308002457e34283cb10ad81230f79d9ad0944fa6af84b5a0cd0",
+    "frontend-modern/src/components/shared/dialogModel.ts": "b46cf0caf64db98fe4cb324a284dbb7c78a1cc80a9618f12799674302fe911ae"
+  },
+  "routes": [
+    "/kubernetes",
+    "/truenas",
+    "/standalone/machines",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Kubernetes 4-column degraded node drawer with left/right x-axis timestamps and single-line gap footnote",
+    "TrueNAS desktop light and dark multi-alert drawer with inline header alert toggle and single-strip Worth checking",
+    "Machines 4-column host drawer with aligned x-axis endpoints",
+    "Availability check drawer with protocol badge only (no redundant Network Endpoint badge)",
+    "Mobile 390x844 TrueNAS drawer with zero horizontal overflow"
+  ],
+  "interactions": [
+    "Expanded Kubernetes degraded node drawer and inspected all four chart x-axis footers",
+    "Expanded TrueNAS system drawer, clicked Show 1 more alert in header bar to expand to 4 alerts, and collapsed via Show fewer alerts",
+    "Expanded Machines host drawer and Availability check drawer",
+    "Opened TrueNAS system drawer at 390x844 mobile viewport and verified horizontal bounds"
+  ]
+}

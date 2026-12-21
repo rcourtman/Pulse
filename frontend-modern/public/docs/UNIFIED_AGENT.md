@@ -4,18 +4,23 @@ The unified agent (`pulse-agent`) is the single host-installed Pulse infrastruct
 Install it on standalone hosts and on machines where Pulse needs full node-local telemetry.
 For API-backed platforms, start with the platform connection first and add the agent only where local telemetry is needed.
 
-For remote Proxmox sites, plan for two separate connections:
+For remote Proxmox sites, keep PVE and PBS APIs off the public internet and
+choose one of two connection models:
 
-- **Pulse server → PVE or PBS API:** Pulse polls for platform data such as
-  guest inventory or backup history. The agent does not forward those API
-  reads, even if it helped register the connection.
-- **Host agent → Pulse server:** The agent sends host-local readings. A
-  connected agent does not mean Pulse can reach the APIs.
-
-Keep PVE and PBS off the public internet. A VPN can connect out from the
-remote site without a public port forward, but Pulse still needs access to the
-private API endpoints over the VPN. If you can't allow those API requests,
-run Pulse on the same private network as the APIs for that site's monitoring.
+- **Direct API over LAN or VPN (preferred when reachable):** Pulse polls the
+  PVE or PBS API directly for platform data such as guest inventory or backup
+  history. A host-only agent without `--enable-proxmox` and `proxyAgentId`
+  sends only host-local readings. A connected agent does not mean Pulse can
+  reach the APIs directly.
+- **Zero-VPN read-only outbound agent proxy (NAT or hosted Pulse Cloud):** When
+  Pulse cannot reach PVE or PBS directly over a LAN or VPN, a monitoring-only
+  agent installed on the PVE or PBS host with `--enable-proxmox` (and
+  `--proxmox-type pve` or `--proxmox-type pbs`, or auto-detected) can bind
+  `proxyAgentId` on the node and proxy strictly read-only `GET /api2/json/...`
+  API queries over `/api/agent/proxmox-proxy/ws`. This does not require
+  `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN. See
+  [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy)
+  for token scope, local TLS pinning, and split-port routing limits.
 
 For Proxmox, install the agent only where you need telemetry that the Proxmox
 API cannot provide, such as host SMART and temperature data, local
@@ -105,7 +110,10 @@ updates. The same collection can also be sent to explicitly configured,
 report-only **observer** instances; see [Observer destinations](#observer-destinations).
 After an upgrade, check the relevant platform page or **Machines** view once
 the agent has reported, and confirm the host-local version with
-`pulse-agent --version` if the UI has not received a fresh report yet.
+`pulse-agent --version` if the UI has not received a fresh report yet. On
+**Machines**, **Last seen** for a Pulse Agent machine does not tell you when
+readings were collected: after an outage, a recent time can reflect a queued
+report rather than fresh collection.
 
 This is the agent installer served by your Pulse server. It is separate from the
 top-level GitHub `install.sh`, which installs or updates the Pulse server itself.
@@ -321,9 +329,43 @@ without removing the collector. The runner accepts only the documented typed
 host, Proxmox guest, and container operations; shell, generic exec,
 unrestricted file reads, and deploy requests remain forbidden.
 
+**Local permission for APT checks.** Older Linux agents checked for pending
+packages automatically. After upgrading the agent, checks are off until you
+opt in on that machine. A missing report means Pulse has no agent count.
+Independent Proxmox checks can still report updates.
+
+In **Settings > Infrastructure**, open **Package update checks (APT)**
+to see the last reported status by agent. Choose **How to turn checks on**
+or **How to turn checks off** for local instructions. Opening the guide
+does not change the agent’s permissions.
+
+Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
+or pass `--enable-apt-update-checks` directly to the agent. For systemd, use
+`systemctl edit pulse-agent.service` to add the following override.
+
+```ini
+[Service]
+Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=true
+```
+
+Restart the agent to apply the change. To revoke permission, change the value
+to `false` and restart again. An explicit denial in either setting takes
+precedence. With checks off the agent also removes package results from
+queued reports before retrying delivery. Previously delivered reports are
+unaffected. Remote profiles and command access cannot grant this permission.
+
+Before applying or rolling back the safe service profile, remove the APT
+override. Profile changes require a service without drop-ins. Restore the
+override and restart the agent afterwards if you still want the checks.
+
 Read-only Linux APT pending-update inspection runs directly in the collector
-without requiring an action runner or package-remediation authority. The
-collector resolves `apt-get` from its fixed trusted catalog and runs only
+without requiring an action runner or package-remediation authority.
+Once you opt in, the first host report starts a check. The agent reuses each result for 30
+minutes while running. Reports to Pulse and any configured observers include
+the update count, an inventory fingerprint, names and versions for up to 200
+pending packages, check time, error status and any restart requirement.
+The collector uses existing local package lists. It neither refreshes indexes
+nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
 `apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
@@ -385,6 +427,52 @@ successful inventory while normal host metrics continue to report.
 
 This local integration covers one XCP-ng pool. Multi-pool deployments that
 need a central Xen Orchestra connection remain a separate integration surface.
+
+### Viewing standalone VMs and stale host telemetry
+
+Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM,
+and XCP-ng) appear automatically under **Machines → VMs** (`/standalone/vms`).
+Select a host's VM count cue on **Machines** to open `/standalone/vms?host=<id>`
+scoped to that host, or search by guest name with `/standalone/vms?q=<name>`.
+
+When a standalone host agent stops reporting on time, Pulse qualifies the cached
+readings rather than presenting them as live:
+
+- On **Machines**, an inline warning banner above the table reports
+  `Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`
+  (naming up to three stale hosts, longest silence first, with `+<N> more` for
+  additional hosts), and affected hosts appear under **Degraded** with an
+  inline `Stale · <age>` cue (`Stale data` when no valid post-2000 report time
+  or reported age is known, compact `Stale`) and drawer notice
+  (`Agent has stopped reporting.` with `Last report <age>. Showing last known readings.`
+  and `Last error:` when recorded) until the agent reports again. A host enters
+  this state when backend health or the agent source marks it stale or
+  impaired, or when its last report exceeds 5 minutes. When the agent source
+  reports an explicit `error`, `failed`, or `unauthorized` status (or an error
+  before a status is established on a non-stale host), Machines separates it
+  from quiet staleness with a dedicated banner
+  (`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`),
+  an amber **Collection error** indicator and inline `Collection error · <age>`
+  (or `Collection error`) cue on desktop and phones, an `(error)` marker in the
+  **Agent** column, and a drawer notice reading `Agent collection failed.` (or
+  `Agent authentication failed.` for `unauthorized`). Explicit `stale` status
+  stays under quiet staleness even if an older error lingers. Machine search
+  matches `collection error` exclusively for collection-errored hosts while
+  `stale data` continues to match all impaired hosts.
+- On **Machines → VMs**, an inline warning banner above the VMs table reports
+  `Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.`,
+  and affected guests carry an inline `stale · <age>` (or `stale`) cue and
+  `Host agent has not reported recently` detail notice until their host agent
+  recovers, inheriting explicit backend/agent staleness from the parent host
+  without letting an unrelated impaired source falsely mark the VM stale.
+- **Server-anchored staleness clocks:** Both the 5-minute standalone agent
+  staleness check and live-ticking silence ages (`Stale · <age>`,
+  `stale · <age>`, banner host ages, and drawer notices) anchor to live Pulse
+  server wall time (synced from same-origin non-cached HTTP `Date` headers and
+  live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so
+  workstation browser clock skew cannot mark live agents falsely stale or mask
+  genuinely stale ones. Published releases through v6.10.0 do not yet include
+  this server-clock anchoring.
 
 ### Windows CPU and motherboard temperatures
 
@@ -591,11 +679,13 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--enable-proxmox` | `PULSE_ENABLE_PROXMOX` | Enable Proxmox integration | `false` |
 | `--proxmox-type` | `PULSE_PROXMOX_TYPE` | Proxmox type: `pve` or `pbs` | *(auto-detect)* |
 | `--disable-cluster-peer-sensors` | `PULSE_DISABLE_CLUSTER_PEER_SENSORS` | Skip SSH sensor collection from Proxmox cluster peers | `false` |
+| `--enable-apt-update-checks` | `PULSE_ENABLE_APT_UPDATE_CHECKS` | Allow the local APT upgrade simulation and report its results to Pulse and configured observers | `false` |
 | `--enable-commands` | `PULSE_ENABLE_COMMANDS` | Enable Pulse command execution: Docker / Podman container actions from the UI (start/stop/restart/update), Patrol actions, starting a stopped Proxmox guest after an admin approves it, and Proxmox LXC Docker inventory (disabled by default) | `false` |
 | `--command-authority` | `PULSE_COMMAND_AUTHORITY` | Local command authority ceiling: `monitoring-only`, `command-capable`, or `legacy` | *(derived from flags)* |
 | `--disable-commands` | `PULSE_DISABLE_COMMANDS` | **Deprecated** (commands are disabled by default) | - |
 | `--disk-exclude` | `PULSE_DISK_EXCLUDE` | Device name/path or mount point patterns to exclude from disk and S.M.A.R.T. monitoring (repeatable or CSV) | *(none)* |
 | `--disk-include` | `PULSE_DISK_INCLUDE` | Device name/path or mount point patterns to include despite automatic filesystem filtering (repeatable or CSV) | *(none)* |
+| - | `PULSE_SMARTCTL_PATH` | Absolute path of the `smartctl` used for S.M.A.R.T. collection. Least-privilege installs made with `--grant-smart` set this to their own helper, so leave it alone there | *(`smartctl` on the service `PATH`)* |
 | `--kubeconfig` | `PULSE_KUBECONFIG` | Kubeconfig path (optional) | *(auto)* |
 | `--kube-context` | `PULSE_KUBE_CONTEXT` | Kubeconfig context (optional) | *(auto)* |
 | `--kube-include-namespace` | `PULSE_KUBE_INCLUDE_NAMESPACES` | Limit namespaces (repeatable or CSV, wildcards supported) | *(all)* |
@@ -939,10 +1029,12 @@ The agent can report S.M.A.R.T. disk temperatures, health status, identity, and 
 2. The agent must have permission to run `smartctl` (typically requires root)
 
 **Notes:**
-- Disks in standby mode are reported as such (no temperature) to avoid waking them
+- The agent does not wake a disk that is in standby. Physical Disks shows its health as **Standby**, with no temperature, and the health verdict returns when the disk is next active
 - S.M.A.R.T. data is collected alongside other host metrics and can enrich the Physical Disks view with temperature, stable disk identity, power-on hours, SSD life, pending sectors, media errors, and related counters
-- When a host agent stops updating or hits a collection error, Physical Disks (and **Physical Disks & SMART** cards inside guest, machine, and host drawers) switch clear disks from **Healthy** or **Online** to amber **Stale** (moving them out of **Healthy** into **Attention** and **Warning**), keep **Replace Now** and **Needs Attention** verdicts visible with an inline amber **Stale data** cue, style stale temperatures and SSD **Life remaining** as muted last-known values so they never trigger **Running Hot**, and display an inline `Stale data. Retained last-known disk readings.` notice while deferring temperature and SMART history charts until fresh agent reports arrive
-- If `smartctl` is not available, S.M.A.R.T. monitoring is silently skipped
+- When an NVMe drive reports a 128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the agent keeps the drive's health, temperature, wear, and remaining SMART readings instead of dropping the record. Disk details show any capped counter as **At or above reporting limit** rather than claiming an exact count, and capped media errors still raise the critical media-error warning (`Media errors detected (count at or above reporting limit)`)
+- When a host agent stops updating, hits a collection error, or backend health reports stale disk telemetry, Physical Disks (and **Physical Disks & SMART** cards inside guest, machine, and host drawers) switch clear disks from **Healthy** or **Online** to amber **Stale** (moving them out of **Healthy** into **Attention** and **Warning**), keep **Replace Now** and **Needs Attention** verdicts visible with an inline amber **Stale data** cue, style stale temperatures and SSD **Life remaining** as muted last-known values so they never trigger **Running Hot**, and display an inline `Stale data. Retained last-known disk readings.` notice while deferring temperature and SMART history charts until fresh agent reports arrive. For an explicit collection failure, clear disks and inline fault cues show **Poll failed** instead of **Stale** or **Stale data**, and the detail notice leads with `Poll failed. Retained last-known disk readings.` together with any reported poll error. An availability-only probe stall does not mark physical disks stale while their primary agent or Proxmox telemetry source remains online
+- If the agent cannot find `smartctl`, it skips S.M.A.R.T. collection and reports everything else as usual. When smartctl is installed outside the service's `PATH`, for example an Entware build in `/opt/bin` on a NAS, set `PULSE_SMARTCTL_PATH` to its absolute path with a systemd drop-in (the same steps as [Agent log level](#agent-log-level)) and restart the agent
+- Some NAS vendors ship older smartctl builds, such as smartctl 6.5 on Synology DSM. When a build rejects JSON output, the agent repeats the probe in text mode. When it rejects `-n standby,3`, the agent repeats it with plain `-n standby`, so a sleeping disk is still not woken
 - **Disk exclusions** (`--disk-exclude` / `PULSE_DISK_EXCLUDE`) also apply to S.M.A.R.T. monitoring.
   Use patterns like `sda`, `/dev/sdb`, `nvme*`, or `*cache*` to exclude specific block devices.
 
@@ -963,7 +1055,11 @@ new version is available:
 6. Restarts with the same configuration
 
 Use the manual update path for v5 agents, PVE host agents and agents with
-auto-update disabled. For a failed or uncertain update, first follow
+auto-update disabled. On a host that still runs a v5 agent, the manual command
+served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop
+with no output just after its preflight checks. Follow the
+[v5 agent upgrade steps](UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)
+instead of running it again. For a failed or uncertain update, first follow
 [Agent Not Updating](#agent-not-updating); a manual command is not a diagnostic
 retry or a repair for every automatic-update failure. For a planned manual
 update, open an outdated-agent notice or **Agent Doctor** at
@@ -1013,9 +1109,9 @@ Environment="PULSE_DISABLE_AUTO_UPDATE=true"
 Then apply it with `sudo systemctl daemon-reload` and
 `sudo systemctl restart pulse-agent`.
 
-## Remote Configuration (Agent Profiles, Pro/legacy Pro+/Cloud)
+## Remote Configuration (Agent Profiles, Pro/Business/Enterprise/legacy Pro+/Cloud)
 
-Pro, legacy Pro+, and Cloud can push centralized settings to agents via Agent Profiles.
+Pro, Business, Enterprise, legacy Pro+, and Cloud can push centralized settings to agents via Agent Profiles.
 
 Behavior:
 - The agent fetches remote config on startup from `/api/agents/agent/{agent_id}/config`.
@@ -1027,7 +1123,7 @@ Behavior:
 - Removing an assignment does not undo settings already applied to a running
   process, revoke its token or stop monitoring. Keep incident recovery separate
   from profile rollout; do not restart or re-enrol solely to diagnose a reading.
-- Command execution (`commandsEnabled`) is controlled per agent from the Infrastructure agent controls and can change live, subject to the agent's local command-authority ceiling (a `monitoring-only` install cannot be promoted remotely, including in the Docker module and Windows service runtimes). On a monitoring-only host, clicking a locked container **Update** pill, a disabled container **Start**, **Stop**, or **Restart** button, or **Enable remote commands** in **Settings → Infrastructure → Manage** opens the **Enable remote commands** dialog directly for administrators. Click **Generate command** to mint a host-scoped command-capable token, run the command on the host (use **View command** to inspect it first, and open **Self-signed HTTPS certificate?** if Pulse uses a custom CA), and wait for the dialog to detect the reconnect before clicking **Continue**. Least-privilege hosts route to **Open Agent Doctor** for a separate action-runner credential instead, and non-admin or read-only sessions stay passive.
+- Command execution (`commandsEnabled`) is controlled per agent from the Infrastructure agent controls and can change live, subject to the agent's local command-authority ceiling (a `monitoring-only` install cannot be promoted remotely, including in the Docker module and Windows service runtimes). On a monitoring-only host, clicking a locked container **Update** pill or a disabled container **Start**, **Stop**, or **Restart** button opens the **Enable remote commands** dialog directly for non-read-only administrator or organization manager sessions with `settings:write` access (and **Enable remote commands** in **Settings → Infrastructure → Manage** opens it for non-read-only sessions with infrastructure access). Click **Generate command** (available with `settings:write`, matching `POST /api/agent-install-command`) to mint a host-scoped command-capable token, run the command on the host (use **View command** to inspect it first, and open **Self-signed HTTPS certificate?** if Pulse uses a custom CA), and wait for the dialog to detect the reconnect before clicking **Continue**. Least-privilege hosts route to **Open Agent Doctor** (when the session can read infrastructure settings) for a separate action-runner credential instead. Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive and hide **Generate command** inside the dialog. In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.
 - Remote config responses can be signed with `PULSE_AGENT_CONFIG_SIGNING_KEY` (base64 Ed25519 private key).
 - To require signed payloads, set `PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=true` on Pulse and agents. With signature verification required, unsigned `commandsEnabled` overrides carried in report acknowledgements can disable command execution, but cannot enable it. Enabling commands requires a verified response from the signed remote configuration endpoint.
 - If you use a custom signing key, set `PULSE_AGENT_CONFIG_PUBLIC_KEYS` on agents to trust the matching public key.
@@ -1162,7 +1258,16 @@ The agent exposes HTTP endpoints for health checks and Prometheus metrics on `12
 | `pulse_agent_module_enabled` | Gauge | `1` when a module is configured to run, `0` when disabled (`module` label) |
 | `pulse_agent_module_ready` | Gauge | `1` when a configured module initialized successfully, `0` when not ready (`module` label) |
 | `pulse_agent_destination_configured` | Gauge | `1` for each configured primary or observer report destination (`module`, `destination`, `role` labels) |
-| `pulse_agent_destination_delivery_up` | Gauge | `1` when the latest report delivery to a destination succeeded, `0` otherwise (`module`, `destination`, `role` labels) |
+| `pulse_agent_destination_delivery_up` | Gauge | `1` if the last completed delivery attempt succeeded, `0` if it failed. No series for that module and destination until an attempt records a result (`module`, `destination`, `role` labels) |
+
+**If readings look frozen:** A green `/readyz` tells you the agent initialised,
+not that reports are still arriving. A delivery gauge of `1` has no age and
+can stay green if no later attempt finishes. Compare the affected module and
+destination with the readings on that Pulse server over the normal report
+interval. Check **Machines** for host readings and **Docker** or **Kubernetes**
+for their own reports. A recent **Last seen** after an outage can come from a
+queued report. If platform polls or alert rules also seem stuck, use
+[the monitoring progress checks](ALERTING.md#detect-an-outage-of-pulse-itself).
 
 ### Kubernetes Probes
 
@@ -1351,7 +1456,7 @@ window is inconclusive, not proof of successful reporting. Do not restart,
 re-enrol, delete identity or enable debug logging to manufacture that evidence.
 
 In your signed-in administrator session on the **same Pulse instance** the
-agent targets, open **Settings → API Access** in the Security group. Check
+agent targets, open **Settings → Security → API Access** (`/settings/security/api`) in the Security group. Check
 whether the intended token is listed, its **Created** time, **Last used** value
 and **Scopes**, without revealing or copying its secret. A missing record and a
 listed record with `Never` are different observations; neither proves that the
@@ -1380,7 +1485,7 @@ agent's credential hand-off before another installation. On that same instance,
 open **Settings → Infrastructure → Install on a host**, give one new install
 token a distinct name and choose **Generate token**. Leave command execution
 disabled for a monitoring-only host. Before running any install command, reopen
-**Settings → API Access** and refresh the page: does that named record appear
+**Settings → Security → API Access** (`/settings/security/api`) and refresh the page: does that named record appear
 and remain? Generating the record alone does not change the Pi or any other
 agent's saved credential.
 
@@ -1477,6 +1582,32 @@ not uninstall the existing agent first. The installer repairs the rc.d service,
 enable flag and pfSense boot wrapper in place and reuses saved connection and
 agent identity state when it is still present.
 
+### Unraid boot setup refused before stopping the agent
+
+On Unraid, the agent installer validates `/boot/config/go` in a read-only
+preflight check before stopping any running `pulse-agent` process or watchdog.
+If preflight rejects `/boot/config/go`, the installer exits with the live agent
+still running and without leaving a new `/boot/config/go.pulse-setup.*` staging
+directory behind.
+
+The refusal message names the specific non-secret reason so you can reconcile
+`/boot/config/go` before retrying, including:
+
+- A custom, compound, or unrecognized Pulse Agent entry (printing the expected
+  `bash <wrapper> >> /var/log/pulse-agent.log 2>&1 &` launch line), or an entry
+  inside a compound, quoted, or continued shell block or with a bash syntax
+  error.
+- A previous `/boot/config/go.pulse-setup.*` or `/boot/config/go.pulse-removal.*`
+  directory left from an earlier incomplete setup or removal.
+- A missing trailing newline, a non-regular or unowned boot file, or a file over
+  the 1 MiB safety limit.
+
+Reconcile `/boot/config/go` privately and re-run the installer rather than
+deleting `/boot/config/go` or uninstalling the agent first. If an update fails
+later while writing `/boot/config/go`, the installer reports the failure reason
+and preserves agent recovery files and any `go.pulse-setup.*` staging directory
+for inspection without attempting an automatic restart.
+
 ### Installer Fails With "Not enough free disk space"
 
 The installer checks space for both the staged download and installed binary
@@ -1564,6 +1695,22 @@ or repeat an update to fill the gap.
    through its original writable handle before closing rather than reopening it
    for write after identity and self-tests, while still refusing replacement if
    flushing fails.
+   On Windows, `downloaded executable --version failed` with `Access is denied`
+   means Windows refused to launch the downloaded binary for the version
+   check, before the updater replaced the service executable. Older agents
+   can report a `pulse-agent-*.tmp` path. Agents that stage a
+   `pulse-agent-*.exe` file retry some launch failures briefly. A persistent
+   denial still stops the update. The message does not identify the process
+   or policy responsible. Keep endpoint protection and TLS verification
+   enabled. To update that host in place while keeping its saved agent ID and
+   hostname, run the Windows update command from **Settings → Infrastructure → Agent Doctor** (which uses
+   `install.ps1` to prepare a `.exe` binary before replacing the service). The
+   command carries the token Agent Doctor provides rather than the saved one,
+   so generate one first if Agent Doctor asks for it. If
+   Pulse uses a verified private or self-signed HTTPS certificate, trust it in
+   the Windows **Local Machine** Trusted Root Certification Authorities store
+   rather than only the current user's store, because the Pulse agent runs as a
+   Windows service.
 3. **Activation, restart or rollback:** an accepted download or staged artifact
    is not a completed update. Preserve the original result and any rollback
    error, then compare fresh reporting from that same host with the intended
@@ -1856,6 +2003,17 @@ that the credential's host/agent binding was admitted. No matching entry is
 inconclusive: initial retries may be debug-only; do not restart the host or
 enable server-wide debug logging to manufacture an error.
 
+If the host was already reinstalled with commands enabled and still logs
+`registration failed` (`agent token not authorized for command execution`), an
+older unexpired token is likely still bound to the same agent ID under
+exclusive token ownership. Reinstalling again only mints another token and
+repeats the refusal. Check the Pulse server log for the `Agent exec token
+refused` warning, which lists the conflicting token IDs and names
+(`bound_by_token_ids` and `bound_by_token_names`, never raw tokens). Then open
+**Settings → Security → API Access** and revoke the superseded token while
+leaving the newest active token in place so the running agent is admitted on
+its next reconnect.
+
 If reporting the problem, share only the failure stage and redacted error
 reason (or say no command-channel entry is visible), not the full journal or
 service configuration. Omit tokens, cookies, URLs, hostnames, addresses and
@@ -2001,4 +2159,38 @@ staging default, see
 For the later check, use the installation directory as the target. If both
 checks apply and you cannot tell which one failed, inspect both mounts.
 `noexec` means files cannot run from that mount. Its absence does not prove
-that the binary can start.
+that the binary can start. On TrueNAS SCALE where both `/tmp` and `/data` are
+`noexec`, Pulse v6.12.0 and later run the URL check from `/root/bin` and keep
+the stored copy in `/data/pulse-agent` in sync across self-updates. See
+[Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)
+for mount checks and the API-only option.
+
+### Proxmox or PBS auto-registration times out or queues
+
+Proxmox VE and PBS agents periodically call `POST /api/auto-register` to check
+or complete registration. On `v6.10.0` and `v6.11.0-rc.2`, Pulse
+resolves configured Proxmox hostnames and incoming candidate hostnames while
+holding the registration lock. If monitored nodes use short hostnames that fail
+DNS lookup slowly on the Pulse server, repeated agent retries can pile up in the
+registration queue and increase server memory while normal polling keeps
+working.
+
+- **Workaround on `v6.10.0` and `v6.11.0-rc.2`:** make those short hostnames
+  resolve on the Pulse server (for example through local DNS or `/etc/hosts` on
+  the Pulse host or container), or configure resolvable FQDNs or IP addresses
+  for the Proxmox connections. Normal retries drain the backlog once DNS
+  lookups stop timing out. Do not rotate API tokens, delete saved connections,
+  or reinstall agents just to clear a DNS-blocked registration queue.
+- **Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`):** Pulse
+  resolves configured Proxmox hostnames and incoming candidates before taking
+  the registration serialization gate, bounds each lookup to 2 seconds across up
+  to 8 concurrent workers per request, reuses both positive and negative results
+  within that request, and drops cancelled or timed-out callers from the wait
+  immediately instead of queuing behind an unresolvable hostname. Live
+  WebSocket `node_auto_registered` registration confirmation notifications in
+  the web UI also compare server timestamps against live server-anchored wall
+  time and the server-offset-adjusted session open time, so workstation clock
+  skew (such as a one-hour DST offset) does not silently drop live
+  auto-registration toasts. See
+  [Auto-Register (Public)](API.md#auto-register-public) for the endpoint
+  contract.

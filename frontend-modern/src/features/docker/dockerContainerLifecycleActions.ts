@@ -1,10 +1,11 @@
 import type { Resource, ResourceCapability } from '@/types/resource';
 import { getActionReadinessRefusal } from '@/utils/actionReadiness';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { asTrimmedString } from '@/utils/stringUtils';
 
 export type DockerContainerLifecycleAction = 'start' | 'stop' | 'restart';
 
-export type DockerContainerLifecycleActionSpec = {
+type DockerContainerLifecycleActionSpec = {
   action: DockerContainerLifecycleAction;
   label: string;
   activeLabel: string;
@@ -74,6 +75,47 @@ const sourceStatusDisabledReason = (
   return undefined;
 };
 
+// The runtime distinguishes a refused start from an intentional stop.
+// A healthy provider alone never implies permission or intent to start.
+export const dockerVPNStart = (resource: Resource) => {
+  const docker = resource.docker;
+  if (
+    !docker?.vpnStart ||
+    docker.runtime !== 'docker' ||
+    docker.containerState !== 'exited' ||
+    !isFeatureAvailable('dockerNetworkUpdate')
+  )
+    return undefined;
+  switch (docker.vpnStart) {
+    case 'waiting':
+      return {
+        label: 'Blocked',
+        reason:
+          'This container stayed stopped because Gluetun was not ready. Retry when the VPN is healthy.',
+        ready: false,
+      };
+    case 'unavailable':
+      return {
+        label: 'Check VPN',
+        reason:
+          'Pulse cannot verify the VPN link or startup protection. Check the host before retrying.',
+        ready: false,
+      };
+    case 'ready':
+      return {
+        label: 'VPN ready',
+        reason:
+          'This container stayed stopped while Gluetun was unavailable. Review a new start for this container only.',
+        ready: true,
+      };
+  }
+};
+
+const retryActions = DOCKER_CONTAINER_LIFECYCLE_ACTIONS.filter(({ action }) => action === 'start');
+
+export const dockerContainerLifecycleActions = (resource: Resource) =>
+  dockerVPNStart(resource) ? retryActions : DOCKER_CONTAINER_LIFECYCLE_ACTIONS;
+
 const stateDisabledReason = (
   resource: Resource,
   action: DockerContainerLifecycleAction,
@@ -81,6 +123,8 @@ const stateDisabledReason = (
   const state = normalizeToken(resource.docker?.containerState || resource.status);
   if (action === 'start') {
     if (state === 'running') return 'Container is already running.';
+    const vpn = dockerVPNStart(resource);
+    if (vpn && !vpn.ready) return vpn.reason;
     if (STARTABLE_STATES.has(state)) return undefined;
     return state ? `Container state ${state} is not startable.` : 'Container state is unknown.';
   }
@@ -148,7 +192,7 @@ export const getDockerContainerLifecycleDisplayReasons = (
   options?: { hostName?: string; hostCommandsEnabled?: boolean },
 ): string[] => [
   ...new Set(
-    DOCKER_CONTAINER_LIFECYCLE_ACTIONS.flatMap(
+    dockerContainerLifecycleActions(resource).flatMap(
       ({ action }) => getDockerContainerLifecycleDisplayReason(resource, action, options) ?? [],
     ),
   ),

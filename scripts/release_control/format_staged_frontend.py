@@ -28,6 +28,9 @@ STAGED_PATHSPECS = (
 # Prettier is not always idempotent in a single pass; iterate to a fixed
 # point with a small cap so a pathological input cannot loop forever.
 MAX_FORMAT_PASSES = 5
+# EX_TEMPFAIL: a workstation workload gate did not admit the command, which
+# therefore never started. The pre-commit hook stops on it and says so.
+ADMISSION_REFUSED = 75
 
 
 def git_env() -> dict[str, str]:
@@ -201,6 +204,16 @@ def format_staged_frontend_files() -> int:
             after = prettier_bytes(prettier, path, before)
         except subprocess.CalledProcessError as error:
             stderr = error.stderr.decode("utf-8", "replace") if error.stderr else ""
+            if error.returncode == ADMISSION_REFUSED:
+                # A workstation workload gate refused to start prettier. That is
+                # not a formatting failure, so keep the code: the hook reports a
+                # refusal differently from a failed check. Files already
+                # formatted in this run stay formatted, which is harmless.
+                print(
+                    f"prettier was not admitted to run on staged {path} (exit {ADMISSION_REFUSED}):\n{stderr}",
+                    file=sys.stderr,
+                )
+                return ADMISSION_REFUSED
             print(f"BLOCKED: prettier failed on staged {path}:\n{stderr}", file=sys.stderr)
             return 1
         if after == before:

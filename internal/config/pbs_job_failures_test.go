@@ -33,6 +33,7 @@ func failedPBSJob(id string) models.PBSJobHealthEvidence {
 }
 
 func TestPBSJobFailureStoreKeepsFailuresAcrossARestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	healthy := failedPBSJob("v-1")
@@ -60,6 +61,7 @@ func TestPBSJobFailureStoreKeepsFailuresAcrossARestart(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreDoesNotRewriteAnUnchangedFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	if err := store.Set("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
@@ -70,6 +72,7 @@ func TestPBSJobFailureStoreDoesNotRewriteAnUnchangedFailure(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatalf("Chtimes: %v", err)
 	}
+	store = NewPBSJobFailureStore(dir, nil)
 	next := failedPBSJob("s-1")
 	next.Freshness.ObservedAt = time.Now().Add(time.Minute)
 	next.Freshness.AgeSeconds = 102
@@ -83,9 +86,68 @@ func TestPBSJobFailureStoreDoesNotRewriteAnUnchangedFailure(t *testing.T) {
 	if !info.ModTime().Equal(old) {
 		t.Fatalf("an unchanged failure rewrote the record at %v", info.ModTime())
 	}
+
+	// A different failed run must still reach disk even for the same job.
+	next.Freshness.LastRunEndTime = next.Freshness.LastRunEndTime.Add(time.Hour)
+	next.LastRunEndtime = next.Freshness.LastRunEndTime.Unix()
+	if err := store.Set("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{next}); err != nil {
+		t.Fatalf("Set newer run: %v", err)
+	}
+	got := NewPBSJobFailureStore(dir, nil).Get("pbs-main", "https://pbs-a:8007")
+	if len(got) != 1 || got[0].LastRunEndtime != next.LastRunEndtime ||
+		!got[0].Freshness.LastRunEndTime.Equal(next.Freshness.LastRunEndTime) {
+		t.Fatalf("reloaded failures = %+v, want the newer failed run", got)
+	}
+}
+
+func TestPBSJobFailureRecordComparesUnchangedEvidenceWithoutAllocations(t *testing.T) {
+	left, right := repeatedPBSJobFailureRecords()
+	// AllocsPerRun measures only the comparison held under the store lock,
+	// not the independent preparation of each record.
+	if allocations := testing.AllocsPerRun(20, func() {
+		if !samePBSJobFailureRecord(left, right) {
+			t.Fatal("identical retained job failures must compare equal")
+		}
+	}); allocations != 0 {
+		t.Fatalf("unchanged record comparison allocated %g times, want zero", allocations)
+	}
+}
+
+func TestPBSJobFailureRecordKeepsJSONEqualityForDifferentTimeZones(t *testing.T) {
+	t.Parallel()
+	left, right := repeatedPBSJobFailureRecords()
+	right.Failures[0].Freshness.LastRunEndTime = right.Failures[0].Freshness.LastRunEndTime.In(time.FixedZone("named UTC", 0))
+	if !samePBSJobFailureRecord(left, right) {
+		t.Fatal("different zone names with the same UTC offset do not change the stored record")
+	}
+	right.Failures[0].Freshness.LastRunEndTime = right.Failures[0].Freshness.LastRunEndTime.In(time.FixedZone("east", 3600))
+	if samePBSJobFailureRecord(left, right) {
+		t.Fatal("a different serialized offset changes the stored record")
+	}
+}
+
+func repeatedPBSJobFailureRecords() (pbsJobFailureRecord, pbsJobFailureRecord) {
+	jobs := make([]models.PBSJobHealthEvidence, 64)
+	for i := range jobs {
+		jobs[i] = failedPBSJob(fmt.Sprintf("s-%03d", i))
+	}
+	const host = "https://pbs-a:8007"
+	return pbsJobFailureRecord{Host: host, Failures: stablePBSJobFailures(jobs)},
+		pbsJobFailureRecord{Host: host, Failures: stablePBSJobFailures(jobs)}
+}
+
+func BenchmarkPBSJobFailureRecordUnchanged(b *testing.B) {
+	left, right := repeatedPBSJobFailureRecords()
+	b.ReportAllocs()
+	for b.Loop() {
+		if !samePBSJobFailureRecord(left, right) {
+			b.Fatal("identical retained job failures must compare equal")
+		}
+	}
 }
 
 func TestPBSJobFailureStoreForgetsAnInstanceWithNoFailures(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	if err := store.Set("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
@@ -104,6 +166,7 @@ func TestPBSJobFailureStoreForgetsAnInstanceWithNoFailures(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreReportsAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, pbsJobFailuresFileName), []byte("{not json"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -133,6 +196,7 @@ func TestPBSJobFailureStoreWithoutADataDirectoryWritesNothing(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreBindsARecordToItsServer(t *testing.T) {
+	t.Parallel()
 	store := NewPBSJobFailureStore(t.TempDir(), nil)
 	if err := store.Set("pbs-main", "https://PBS-A:8007/", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
 		t.Fatalf("Set: %v", err)
@@ -146,6 +210,7 @@ func TestPBSJobFailureStoreBindsARecordToItsServer(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreRetainDropsRemovedInstances(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	for _, id := range []string{"pbs-main", "pbs-old"} {
@@ -163,6 +228,7 @@ func TestPBSJobFailureStoreRetainDropsRemovedInstances(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreNeverWritesAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	many := make([]models.PBSJobHealthEvidence, 0, 400)

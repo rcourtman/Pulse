@@ -204,15 +204,15 @@ func (h *LogHandlers) HandleSetLevel(w http.ResponseWriter, r *http.Request) {
 	config.Mu.Unlock()
 	log.Info().Str("level", level).Msg("Log level updated via API")
 
-	// 2. Persist to system.json
+	// 2. Persist to system.json atomically so concurrent settings updates
+	// (including telemetry opt-out) are never overwritten.
 	if h.persistence != nil {
-		settings, err := h.persistence.LoadSystemSettings()
-		if err == nil {
+		if _, err := h.persistence.UpdateSystemSettings(func(settings *config.SystemSettings) error {
 			settings.LogLevel = level
-			if err := h.persistence.SaveSystemSettings(*settings); err != nil {
-				log.Error().Err(err).Msg("Failed to persist log level change")
-				// Don't fail the request, runtime update succeeded
-			}
+			return nil
+		}); err != nil {
+			log.Error().Err(err).Msg("Failed to persist log level change")
+			// Don't fail the request, runtime update succeeded
 		}
 	}
 

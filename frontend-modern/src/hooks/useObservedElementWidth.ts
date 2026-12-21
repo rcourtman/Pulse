@@ -3,7 +3,7 @@ import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
 const normalizeElementWidth = (width: number): number | null =>
   Number.isFinite(width) && width > 0 ? Math.round(width) : null;
 
-export interface ObservedElementWidth {
+interface ObservedElementWidth {
   setElement: (element: HTMLElement) => void;
   width: Accessor<number | null>;
 }

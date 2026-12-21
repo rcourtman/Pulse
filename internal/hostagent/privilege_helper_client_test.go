@@ -100,6 +100,7 @@ func testPrivilegeHelperTelemetry(t *testing.T, result agenthelper.HealthResult)
 }
 
 func TestPrivilegeHelperHealthRequiresExactProtocolResponse(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		result  agenthelper.HealthResult
@@ -169,6 +170,7 @@ func TestCollectSMARTDataUsesTypedHelperWithoutLocalFallback(t *testing.T) {
 }
 
 func TestCollectSMARTDataDoesNotWidenPrivilegeAfterHelperFailure(t *testing.T) {
+	t.Parallel()
 	localCalls := 0
 	collector := &mockCollector{
 		smartLocalFn: func(context.Context, []string, *agentshost.UnraidStorage) ([]DiskSMART, error) {
@@ -206,6 +208,7 @@ func TestCollectSMARTDataDoesNotWidenPrivilegeAfterHelperFailure(t *testing.T) {
 }
 
 func TestCollectProxmoxLXCFilesystemsDoesNotWidenPrivilegeAfterHelperFailure(t *testing.T) {
+	t.Parallel()
 	localCalls := 0
 	collector := &mockCollector{
 		goos: "linux",
@@ -239,6 +242,7 @@ func TestCollectProxmoxLXCFilesystemsDoesNotWidenPrivilegeAfterHelperFailure(t *
 }
 
 func TestCollectProxmoxLXCFilesystemsDoesNotDegradeNonProxmoxHost(t *testing.T) {
+	t.Parallel()
 	lookups := 0
 	collector := &mockCollector{
 		goos: "linux",
@@ -268,6 +272,7 @@ func TestCollectProxmoxLXCFilesystemsDoesNotDegradeNonProxmoxHost(t *testing.T) 
 }
 
 func TestCollectProxmoxLXCFilesystemsDegradesWhenConfiguredProviderReturnsNoInventory(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		cfg:                   Config{EnableProxmox: true},
 		collector:             &mockCollector{goos: "linux"},
@@ -286,6 +291,7 @@ func TestCollectProxmoxLXCFilesystemsDegradesWhenConfiguredProviderReturnsNoInve
 }
 
 func TestPrivilegeHelperStatusTracksIndependentOperationsAndRecovery(t *testing.T) {
+	t.Parallel()
 	status := newPrivilegeHelperStatus()
 	fixed := time.Date(2026, 8, 31, 11, 30, 0, 0, time.UTC)
 	status.now = func() time.Time { return fixed }
@@ -327,6 +333,7 @@ func TestPrivilegeHelperStatusTracksIndependentOperationsAndRecovery(t *testing.
 }
 
 func TestSharedPrivilegeHelperStatusReportsContainerFailureWithoutHostHelperCall(t *testing.T) {
+	t.Parallel()
 	status := NewPrivilegeHelperStatus()
 	status.Record(privilegeHelperOperationContainerInventory, &agenthelper.RemoteError{
 		Code: agenthelper.ErrorProviderUnavailable, Message: "token=must-not-leak", RequestID: "secret-id",
@@ -340,6 +347,7 @@ func TestSharedPrivilegeHelperStatusReportsContainerFailureWithoutHostHelperCall
 }
 
 func TestPrivilegeHelperStatusNeverPersistsRawErrorDetails(t *testing.T) {
+	t.Parallel()
 	status := newPrivilegeHelperStatus()
 	status.record(
 		privilegeHelperOperationSMART,
@@ -381,6 +389,7 @@ func TestPrivilegeHelperStatusNeverPersistsRawErrorDetails(t *testing.T) {
 }
 
 func TestPrivilegeHelperStatusConcurrentRecordAndSnapshot(t *testing.T) {
+	t.Parallel()
 	status := newPrivilegeHelperStatus()
 	var group sync.WaitGroup
 	for i := 0; i < 32; i++ {
@@ -417,6 +426,7 @@ func requirePrivilegeHelperModuleStatus(t *testing.T, statuses []agentshost.Modu
 }
 
 func TestCollectProxmoxPartialInventoryKeepsRowsAndDegradedHealth(t *testing.T) {
+	t.Parallel()
 	helper := &fakePrivilegedTelemetry{proxmox: &agentshost.ProxmoxLXCInventory{
 		Status: agentshost.ProxmoxLXCCollectionPartial, Containers: []agentshost.ProxmoxLXCContainer{{VMID: 100, Name: "web"}}, OmittedVMIDs: []int{102},
 	}}
@@ -442,6 +452,7 @@ func TestCollectProxmoxPartialInventoryKeepsRowsAndDegradedHealth(t *testing.T) 
 }
 
 func TestProxmoxHelperVersionCompatibilityIsNarrow(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		code      string
@@ -519,6 +530,7 @@ func TestProxmoxHelperVersionCompatibilityIsNarrow(t *testing.T) {
 }
 
 func TestCollectProxmoxInvalidListCannotBecomeCompleteEmpty(t *testing.T) {
+	t.Parallel()
 	header := "VMID Status Lock Name\n"
 	boundary := header
 	for n := 0; n < proxmoxLXCMaxContainers; n++ {
@@ -581,6 +593,7 @@ func TestCollectProxmoxInvalidListCannotBecomeCompleteEmpty(t *testing.T) {
 // return a complete inventory from configs, cgroups and /proc alone. A
 // degraded result is what the provider turns into provider_unavailable.
 func TestHelperProxmoxLXCFilesystemsNeedNoPctOrLXCSockets(t *testing.T) {
+	t.Parallel()
 	h := newFakeProxmoxLXCHost()
 	h.config(126, "hostname: qual2511\nrootfs: delly2-lvm:vm-126-disk-0,size=1G\nmp0: delly2-lvm:vm-126-disk-1,mp=/srv/data,size=1G\n")
 	h.cgroup("126/ns", 3019253)
@@ -616,6 +629,7 @@ func TestHelperProxmoxLXCFilesystemsNeedNoPctOrLXCSockets(t *testing.T) {
 }
 
 func TestSocketFreeProxmoxLXCDiscoveryCannotTruncateCompleteInventory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		running  int

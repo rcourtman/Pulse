@@ -11,6 +11,7 @@ import (
 )
 
 func TestWaitForApprovalDecision_AllowsMatchingOrg(t *testing.T) {
+	t.Parallel()
 	store, err := approval.NewStore(approval.StoreConfig{
 		DataDir:            t.TempDir(),
 		DisablePersistence: true,
@@ -35,6 +36,7 @@ func TestWaitForApprovalDecision_AllowsMatchingOrg(t *testing.T) {
 }
 
 func TestWaitForApprovalDecision_RejectsCrossOrg(t *testing.T) {
+	t.Parallel()
 	store, err := approval.NewStore(approval.StoreConfig{
 		DataDir:            t.TempDir(),
 		DisablePersistence: true,

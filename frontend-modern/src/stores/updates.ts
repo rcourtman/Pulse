@@ -1,7 +1,9 @@
 import { createSignal } from 'solid-js';
 import { UpdatesAPI } from '@/api/updates';
-import type { UpdateInfo, VersionInfo } from '@/api/updates';
+import type { DockerUpdateCommands, UpdateInfo, VersionInfo } from '@/api/updates';
 import { notificationStore } from '@/stores/notifications';
+import { isHostedModeEnabled } from '@/stores/license';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { getPulseHostname } from '@/utils/url';
 import { logger } from '@/utils/logger';
 import { STORAGE_KEYS } from '@/utils/localStorage';
@@ -36,6 +38,38 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+const normalizeDockerUpdate = (value: unknown): DockerUpdateCommands | undefined => {
+  if (!isRecord(value)) return undefined;
+
+  const { version, image, imageDigest, loginCommand, composePullCommand, composeUpCommand } = value;
+  if (
+    typeof version !== 'string' ||
+    !version.trim() ||
+    typeof image !== 'string' ||
+    !image.trim() ||
+    typeof imageDigest !== 'string' ||
+    !imageDigest.trim() ||
+    typeof composePullCommand !== 'string' ||
+    !composePullCommand.trim() ||
+    typeof composeUpCommand !== 'string' ||
+    !composeUpCommand.trim()
+  ) {
+    return undefined;
+  }
+  if (loginCommand !== undefined && typeof loginCommand !== 'string') {
+    return undefined;
+  }
+
+  return {
+    version,
+    image,
+    imageDigest,
+    ...(loginCommand !== undefined ? { loginCommand } : {}),
+    composePullCommand,
+    composeUpCommand,
+  };
+};
+
 const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
   if (!isRecord(value)) return undefined;
 
@@ -51,6 +85,7 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
     warning,
     availability,
     preparingVersion,
+    dockerUpdate,
   } = value;
 
   if (
@@ -82,6 +117,9 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
   )
     return undefined;
 
+  const normalizedDockerUpdate =
+    dockerUpdate !== undefined ? normalizeDockerUpdate(dockerUpdate) : undefined;
+
   return {
     available,
     currentVersion,
@@ -94,6 +132,7 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
     ...(warning !== undefined ? { warning } : {}),
     ...(availability !== undefined ? { availability } : {}),
     ...(preparingVersion !== undefined ? { preparingVersion } : {}),
+    ...(normalizedDockerUpdate ? { dockerUpdate: normalizedDockerUpdate } : {}),
   };
 };
 
@@ -200,10 +239,7 @@ const isTransientUpdateCheckError = (error: unknown): boolean => {
   return /\bstatus (408|429|5\d\d)\b/.test(message);
 };
 
-export const withTransientRetry = async <T>(
-  label: string,
-  operation: () => Promise<T>,
-): Promise<T> => {
+const withTransientRetry = async <T>(label: string, operation: () => Promise<T>): Promise<T> => {
   let attempt = 1;
   for (;;) {
     try {
@@ -333,11 +369,15 @@ const checkForUpdates = async (force = false): Promise<void> => {
   }
 };
 
+const canReadServerUpdates = () => !isHostedModeEnabled() && sessionCanReadSystemSettings();
+
 const performUpdateCheck = async (force: boolean): Promise<void> => {
   const state = loadState();
   const now = Date.now();
 
-  // Skip if checked recently (unless forced)
+  // Skip if checked recently (unless forced). Never serve another user's cached
+  // admin update check to a hosted workspace or a session without update-read
+  // authority, because UpdateBanner would immediately hit 403 on /api/updates/plan.
   const checkInterval = state.updateInfo?.preparingVersion
     ? PREPARING_CHECK_INTERVAL
     : CHECK_INTERVAL;
@@ -347,7 +387,13 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
     state.updateInfo?.available ||
     state.updateInfo?.availability === 'up_to_date' ||
     state.updateInfo?.availability === 'preparing';
-  if (!force && hasVerifiedResult && state.lastCheck && now - state.lastCheck < checkInterval) {
+  if (
+    !force &&
+    canReadServerUpdates() &&
+    hasVerifiedResult &&
+    state.lastCheck &&
+    now - state.lastCheck < checkInterval
+  ) {
     // Use cached data if available
     if (state.updateInfo) {
       // First check if version matches (in case user updated)
@@ -426,6 +472,15 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
       return;
     }
 
+    // Hosted workspaces are upgraded centrally by Pulse Cloud, and non-admin
+    // sessions (including org owners) are refused by /api/updates/check.
+    if (!force && !canReadServerUpdates()) {
+      setUpdateAvailable(false);
+      setUpdateInfo(null);
+      setIsDismissed(false);
+      return;
+    }
+
     // Get the saved update channel from system settings
     const info = await withTransientRetry('check request', () =>
       UpdatesAPI.checkForUpdates(undefined, force),
@@ -452,7 +507,7 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
   } catch (error) {
     logger.error('Failed to check for updates:', error);
     setLastError(error instanceof Error ? error.message : 'Failed to check for updates');
-    const fallbackInfo = state.updateInfo ?? updateInfo();
+    const fallbackInfo = canReadServerUpdates() ? (state.updateInfo ?? updateInfo()) : null;
     if (fallbackInfo) {
       logger.warn('Using cached update info after update check failure');
       setUpdateInfo(fallbackInfo);
@@ -461,6 +516,7 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
       setIsDismissed(state.dismissedVersion === fallbackInfo.latestVersion);
     } else {
       setUpdateAvailable(false);
+      setUpdateInfo(null);
       setIsDismissed(false);
     }
   } finally {
@@ -490,8 +546,8 @@ const clearDismissed = () => {
   setIsDismissed(false);
 };
 
-// Check if update is visible (available and not dismissed)
-const isUpdateVisible = () => updateAvailable() && !isDismissed();
+// Check if update is visible (available, not dismissed, and authorized to read updates)
+const isUpdateVisible = () => updateAvailable() && !isDismissed() && canReadServerUpdates();
 
 // Export store
 export const updateStore = {

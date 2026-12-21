@@ -32,26 +32,66 @@ func assertDigestPinnedDockerStage(t *testing.T, dockerfile, prefix, suffix stri
 	}
 }
 
+// assertPinnedActionUse allows automated GitHub Action SHA refreshes while
+// rejecting unpinned tags, shortened hashes, or missing uses steps.
+func assertPinnedActionUse(t *testing.T, text, action string) {
+	t.Helper()
+	pattern := regexp.MustCompile(
+		`(?m)^\s*(?:-\s*)?uses:\s*` + regexp.QuoteMeta(action) + `@[0-9a-f]{40}(?:\s+#.*)?$`,
+	)
+	if !pattern.MatchString(text) {
+		t.Fatalf("workflow must pin %s to a full 40-hex commit SHA", action)
+	}
+}
+
+func isPinnedActionRef(uses, action string) bool {
+	pattern := regexp.MustCompile(
+		`^` + regexp.QuoteMeta(action) + `@[0-9a-f]{40}$`,
+	)
+	return pattern.MatchString(uses)
+}
+
+func TestIsPinnedActionRef(t *testing.T) {
+	t.Parallel()
+	if !isPinnedActionRef("actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "actions/setup-node") {
+		t.Fatal("expected full 40-hex commit SHA to pass")
+	}
+	for _, bad := range []string{
+		"actions/setup-node@v7.2.0",
+		"actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5c",
+		"actions/setup-node@8FCCF151E3BA8038C300F83B40C8FD1E94F9C5CE",
+		"other/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+		"",
+	} {
+		if isPinnedActionRef(bad, "actions/setup-node") {
+			t.Fatalf("expected %q to be rejected", bad)
+		}
+	}
+}
+
 const alpine324RuntimeDigest = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 
-const node24Amd64FrontendDigest = "116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5"
+const go12612AlpineBuilderDigest = "4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe"
 
-const go12611AlpineBuilderDigest = "ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb"
+const go12612DevcontainerDigest = "32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3"
 
-const go12611DevcontainerDigest = "7af425da11f4fc1a9308eb704369e3f6d1c44e35bac0f874a59ade3f20fdc07e"
+const go12612BookwormScannerDigest = "d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0"
 
 func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
-	// The devcontainer has a different OS base, but must retain the module's
-	// compiler patch. The server, control plane and mock share one Alpine image.
+	t.Parallel()
+	// The devcontainer and OSS scanner have different OS bases, but must retain
+	// the module's compiler patch. The server, control plane and mock share one
+	// Alpine image.
 	for _, fixture := range []struct {
 		path    string
 		pattern string
 		image   string
 	}{
-		{"Dockerfile", `(?m)^FROM --platform=linux/amd64 (\S+) AS backend-builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{"deploy/provider-msp/Dockerfile.control-plane", `(?m)^FROM --platform=\$BUILDPLATFORM (\S+) AS builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{"tests/integration/mock-github-server/Dockerfile", `(?m)^FROM (\S+) AS builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{".devcontainer/Dockerfile", `(?m)^FROM (\S+)$`, "golang:1.26.11@sha256:" + go12611DevcontainerDigest},
+		{"Dockerfile", `(?m)^FROM --platform=linux/amd64 (\S+) AS backend-builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{"deploy/provider-msp/Dockerfile.control-plane", `(?m)^FROM --platform=\$BUILDPLATFORM (\S+) AS builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{"tests/integration/mock-github-server/Dockerfile", `(?m)^FROM (\S+) AS builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{".devcontainer/Dockerfile", `(?m)^FROM (\S+)$`, "golang:1.26.12@sha256:" + go12612DevcontainerDigest},
+		{".oss-scanner/Dockerfile", `(?m)^FROM (\S+) AS go-toolchain$`, "golang:1.26.12-bookworm@sha256:" + go12612BookwormScannerDigest},
 	} {
 		t.Run(fixture.path, func(t *testing.T) {
 			contents, err := os.ReadFile(repoFile(fixture.path))
@@ -68,13 +108,16 @@ func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^toolchain go1\.26\.11$`).Match(module) {
+	if !regexp.MustCompile(`(?m)^toolchain go1\.26\.12$`).Match(module) {
 		t.Fatal("container compiler pins must match the governed go.mod toolchain")
 	}
 }
 
 func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
+	t.Parallel()
 	pattern := regexp.MustCompile(`(?m)^FROM --platform=linux/amd64 node:24-alpine@sha256:([0-9a-f]{64}) AS frontend-builder$`)
+	var expectedDigest string
+	var expectedPath string
 	for _, path := range []string{
 		repoFile("Dockerfile"),
 		repoFile("deploy", "provider-msp", "Dockerfile.control-plane"),
@@ -87,8 +130,11 @@ func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
 		if len(matches) != 2 {
 			t.Fatalf("%s must pin its amd64 Node 24 frontend builder by a full immutable digest", path)
 		}
-		if matches[1] != node24Amd64FrontendDigest {
-			t.Fatalf("%s Node 24 frontend builder digest is %s; expected %s", path, matches[1], node24Amd64FrontendDigest)
+		if expectedDigest == "" {
+			expectedDigest = matches[1]
+			expectedPath = path
+		} else if matches[1] != expectedDigest {
+			t.Fatalf("%s Node 24 frontend builder digest is %s; expected %s (matching %s)", path, matches[1], expectedDigest, expectedPath)
 		}
 	}
 }
@@ -97,6 +143,7 @@ func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
 // into an advance operational signal. Digest automation keeps a selected line
 // patched, but it cannot move a deliberately governed major/minor tag.
 func TestGovernedContainerBaseSupportWindow(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []struct {
 		name       string
 		line       string

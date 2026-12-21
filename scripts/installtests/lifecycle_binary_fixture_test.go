@@ -8,20 +8,28 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
+
+// Cold non-race compilation of ./cmd/pulse-agent takes ~250 CPU-seconds
+// (scripts/run-release-backend-tests.sh) because backend CI caches race-enabled
+// objects rather than plain builds. Under 4-way concurrent -race shard execution
+// on a 4-vCPU runner (Backend tests rest-1), a 3-minute ceiling killed healthy
+// builds mid-compile and poisoned sync.OnceValues for all lifecycle tests.
+const lifecycleAgentBuildTimeout = 10 * time.Minute
 
 // Each fixture shares only its real source build, and only within this test
 // process. A caller can replace or remove its executable without affecting
 // another test. Reusing Go build objects still leaves a link per invocation.
 var lifecycleAgentFixture = newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
-	// Keep the URL and removal checks' existing three-minute build deadline.
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), lifecycleAgentBuildTimeout)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/pulse-agent")
+	build := exec.CommandContext(ctx, "go", "build", "-tags=pulse_lifecycle_fixture", "-o", binary, "./cmd/pulse-agent")
 	build.Dir = repoFile()
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build pulse-agent lifecycle binary: %w\n%s", errors.Join(err, ctx.Err()), output)
@@ -77,11 +85,28 @@ func newLifecycleBinaryFixture(name string, build func(string) error) func(strin
 			return "", err
 		}
 		binary := filepath.Join(dir, name)
-		if err := os.WriteFile(binary, payload, 0755); err != nil {
+		if err := writeExecutableOutsideFork(binary, payload); err != nil {
 			return "", err
 		}
 		return binary, nil
 	}
+}
+
+// A parallel test that forks while this copy is open for writing hands the
+// write descriptor to its child until that child execs. Running the copy in
+// that window fails with ETXTBSY ("text file busy"), as the installer renderer
+// did on main in Build and Test job 144754496953. Holding ForkLock keeps every
+// fork in this test process out of the open-write-close sequence.
+func writeExecutableOutsideFork(path string, payload []byte) error {
+	return writeFileOutsideFork(path, payload, 0755)
+}
+
+// writeFileOutsideFork is writeExecutableOutsideFork for fixtures that need a
+// specific mode, such as an owner-only or deliberately non-executable helper.
+func writeFileOutsideFork(path string, payload []byte, mode os.FileMode) error {
+	syscall.ForkLock.Lock()
+	defer syscall.ForkLock.Unlock()
+	return os.WriteFile(path, payload, mode)
 }
 
 func TestLifecycleBinaryFixtureBuildsOnceWithIndependentCopies(t *testing.T) {
@@ -150,6 +175,42 @@ func checkLifecycleBinaryCopies(t *testing.T, name string) {
 	}
 	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("later copy: bytes=%q err=%v", got, err)
+	}
+}
+
+// Copies made while other tests start processes must run at once. Without the
+// fork exclusion, these concurrent copy-then-exec loops reach ETXTBSY.
+func TestLifecycleBinaryFixtureCopiesRunWhileOtherTestsFork(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell-script executable")
+	}
+	fixture := newLifecycleBinaryFixture("fixture-exec", func(binary string) error {
+		return os.WriteFile(binary, []byte("#!/bin/sh\nexit 0\n"), 0755)
+	})
+	const workers, rounds = 8, 100
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range rounds {
+				binary, err := fixture(t.TempDir())
+				if err == nil {
+					err = exec.Command(binary).Run()
+				}
+				if err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("run fresh fixture copy: %v", err)
 	}
 }
 

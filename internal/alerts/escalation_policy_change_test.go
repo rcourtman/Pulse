@@ -6,6 +6,7 @@ import (
 )
 
 func TestEscalationPolicyChangeBeforeFormerDeadline(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"disable", "resolve"} {
 		t.Run(action, func(t *testing.T) {
 			m := newTestManager(t)
@@ -39,6 +40,7 @@ func TestEscalationPolicyChangeBeforeFormerDeadline(t *testing.T) {
 }
 
 func TestPrepareEscalationNotificationUsesCurrentOccurrenceAndDetachedTarget(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now()
 	m.mu.Lock()

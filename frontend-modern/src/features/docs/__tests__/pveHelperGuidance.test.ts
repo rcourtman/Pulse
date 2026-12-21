@@ -2,18 +2,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const anchor = 'proxmox-lxc-filesystem-readings-with-the-typed-helper';
-const article = (name: string): HTMLElement => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(
-    readFileSync(path.join(root, 'frontend-modern/public/docs', `${name}.md`), 'utf8'),
-    name,
-  );
-  return element;
-};
+const article = createGuideFixture((name: string) =>
+  readFileSync(path.join(root, 'frontend-modern/public/docs', `${name}.md`), 'utf8'),
+);
 
 describe('confined PVE helper reading guidance', () => {
   it('links the deployment choice and support matrix to the same shipped section', () => {

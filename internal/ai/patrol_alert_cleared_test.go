@@ -15,6 +15,7 @@ import (
 // "connectivity") passed where a resource type belongs. The alert's resource
 // resolved, and the type filter then removed it.
 func TestPatrolAlertScope_ProducerTypeHintYieldsToTheResolvedResource(t *testing.T) {
+	t.Parallel()
 	const agentID = "66cd990e-2def-40c7-a9e4-c450a9e450de"
 	diskAlert := models.Alert{
 		ID:         "agent:" + agentID + "/disk:mnt-nvr::metric-threshold:disk",
@@ -89,6 +90,7 @@ func newClearedAlertPatrol(t *testing.T, snapshot models.StateSnapshot) *PatrolS
 // the alert must close with it, even when its investigation had already ended
 // at "needs attention" and nothing would look at it again.
 func TestResolveFindingsForClearedAlert_ClosesTheFindingThatRestatedTheAlert(t *testing.T) {
+	t.Parallel()
 	containerRef := alerts.DockerContainerResourceID("docker01", "nextcloud-1", "nextcloud")
 	alertID := containerRef + "::" + containerRef + "-health"
 	ps := newClearedAlertPatrol(t, models.StateSnapshot{
@@ -140,6 +142,7 @@ func TestResolveFindingsForClearedAlert_ClosesTheFindingThatRestatedTheAlert(t *
 // resource is gone from inventory. The finding stamped as mirroring that alert
 // must still close: nothing else will ever match it again.
 func TestResolveFindingsForClearedAlert_ClosesAStampedFindingWhoseResourceIsGone(t *testing.T) {
+	t.Parallel()
 	oldRef := alerts.DockerContainerResourceID("docker01", "old-container-id", "worker")
 	alertID := oldRef + "::" + oldRef + "-restart-loop"
 	ps := newClearedAlertPatrol(t, models.StateSnapshot{

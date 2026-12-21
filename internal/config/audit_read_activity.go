@@ -67,8 +67,24 @@ func newEmptyAuditReadActivityHistoryData() *AuditReadActivityHistoryData {
 // RecordAuditReadActivity appends a content-free marker that an entitled
 // operator reached one of the license-gated audit read or export surfaces.
 func (c *ConfigPersistence) RecordAuditReadActivity(record AuditReadActivityRecord) error {
+	_, err := c.recordAuditReadActivity(nil, record, false, 0)
+	return err
+}
+
+// RecordAuditReadActivityWithRootConsent appends an audit-read telemetry marker
+// ONLY after acquiring the root activity consent barrier and re-confirming root
+// telemetry consent at expectedConsentGen (strict lock order: c.mu ->
+// root.activityConsentMu -> root.telemetryWriteMu -> c.fsMu).
+func (c *ConfigPersistence) RecordAuditReadActivityWithRootConsent(root *ConfigPersistence, record AuditReadActivityRecord, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordAuditReadActivity(root, record, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordAuditReadActivity(root *ConfigPersistence, record AuditReadActivityRecord, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if c == nil {
-		return nil
+		return false, nil
 	}
 	now := time.Now().UTC()
 	if record.Timestamp.IsZero() {
@@ -76,10 +92,24 @@ func (c *ConfigPersistence) RecordAuditReadActivity(record AuditReadActivityReco
 	}
 	record, ok := normalizeAuditReadActivityRecord(record)
 	if !ok {
-		return nil
+		return false, nil
 	}
-	return recordActivityHistoryLocked(c, c.auditReadActivityFile,
+	var (
+		consentOwner *ConfigPersistence
+		confirm      func() bool
+	)
+	if checkConsent {
+		consentOwner = root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		confirm = func() bool {
+			return consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) == topologyConsentConfirmed
+		}
+	}
+	return recordActivityHistoryWithConfirmLocked(c, consentOwner, c.auditReadActivityFile,
 		"audit read activity history", "Resetting unreadable audit read activity history",
+		confirm,
 		newEmptyAuditReadActivityHistoryData,
 		func(history *AuditReadActivityHistoryData) {
 			history.Events = append(history.Events, record)
@@ -107,6 +137,26 @@ func (c *ConfigPersistence) SaveAuditReadActivityHistory(events []AuditReadActiv
 
 // LoadAuditReadActivityHistory reads the persisted audit-read history.
 func (c *ConfigPersistence) LoadAuditReadActivityHistory() (*AuditReadActivityHistoryData, error) {
+	return c.loadAuditReadActivityHistory(false)
+}
+
+// LoadAuditReadActivityHistoryReadOnly reads the persisted audit-read history
+// without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadAuditReadActivityHistoryReadOnly() (*AuditReadActivityHistoryData, error) {
+	return c.loadAuditReadActivityHistory(true)
+}
+
+func (c *ConfigPersistence) loadAuditReadActivityHistory(readOnly bool) (*AuditReadActivityHistoryData, error) {
+	var rewrite func(*AuditReadActivityHistoryData) error
+	if !readOnly {
+		rewrite = func(data *AuditReadActivityHistoryData) error {
+			jsonData, err := json.Marshal(data)
+			if err != nil {
+				return fmt.Errorf("marshal audit read activity history migration rewrite: %w", err)
+			}
+			return rewriteEncryptedJSONLocked(c, c.auditReadActivityFile, jsonData, "audit read activity history migration rewrite")
+		}
+	}
 	return loadHistoryData(
 		c.fs,
 		&c.mu,
@@ -116,13 +166,7 @@ func (c *ConfigPersistence) LoadAuditReadActivityHistory() (*AuditReadActivityHi
 		func(data *AuditReadActivityHistoryData) {
 			data.Events = normalizeAuditReadActivityRecords(data.Events)
 		},
-		func(data *AuditReadActivityHistoryData) error {
-			jsonData, err := json.Marshal(data)
-			if err != nil {
-				return fmt.Errorf("marshal audit read activity history migration rewrite: %w", err)
-			}
-			return rewriteEncryptedJSONLocked(c, c.auditReadActivityFile, jsonData, "audit read activity history migration rewrite")
-		},
+		rewrite,
 		func(data *AuditReadActivityHistoryData) int {
 			return len(data.Events)
 		},
@@ -137,10 +181,27 @@ func (c *ConfigPersistence) LoadAuditReadActivityHistory() (*AuditReadActivityHi
 // the cutoff. Count only: the activity classes are not broken out, so the
 // telemetry payload cannot describe what an operator looked at.
 func (c *ConfigPersistence) CountAuditReadActivitySince(since time.Time) int {
+	return c.countAuditReadActivitySince(since, false)
+}
+
+// CountAuditReadActivitySinceReadOnly counts audit reads without rewriting legacy plaintext files.
+func (c *ConfigPersistence) CountAuditReadActivitySinceReadOnly(since time.Time) int {
+	return c.countAuditReadActivitySince(since, true)
+}
+
+func (c *ConfigPersistence) countAuditReadActivitySince(since time.Time, readOnly bool) int {
 	if c == nil {
 		return 0
 	}
-	history, err := c.LoadAuditReadActivityHistory()
+	var (
+		history *AuditReadActivityHistoryData
+		err     error
+	)
+	if readOnly {
+		history, err = c.LoadAuditReadActivityHistoryReadOnly()
+	} else {
+		history, err = c.LoadAuditReadActivityHistory()
+	}
 	if err != nil || history == nil {
 		return 0
 	}

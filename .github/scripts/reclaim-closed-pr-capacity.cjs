@@ -24,7 +24,21 @@ async function cancelClosedPullRequestRuns({ github, context, core }) {
     return;
   }
 
+  // A merged PR's post-merge runs are its only per-change verdict for work the
+  // required checks do not cover; this cleanup reclaims abandoned work only.
+  if (pullRequest.merged !== false) {
+    core.info(`PR #${pullRequest.number} was merged or has no unmerged proof; leaving its runs alone.`);
+    return;
+  }
+
   const { owner, repo } = context.repo;
+  // A fork's pull_request close event receives a read-only token, so it cannot
+  // cancel anything. Say so instead of failing on a refused cancellation.
+  if (pullRequest.head?.repo?.full_name !== `${owner}/${repo}`) {
+    core.info(`PR #${pullRequest.number} is not from this repository; no runs cancelled.`);
+    return;
+  }
+
   const current = await github.rest.pulls.get({
     owner,
     repo,
@@ -67,6 +81,10 @@ async function cancelClosedPullRequestRuns({ github, context, core }) {
       per_page: 100,
     });
     for (const run of runs) {
+      // This cleanup is itself an active pull_request run for the closed PR.
+      if (run.id === context.runId) {
+        continue;
+      }
       if (belongsToClosedPullRequest(run, pullRequest.number, headRepository, headBranch)) {
         candidates.set(run.id, run);
       } else if (

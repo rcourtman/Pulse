@@ -37,8 +37,8 @@ import { formatResourceAnalysisSummary } from '@/utils/resourceAnalysisPresentat
 import type { ResourceIntelligence } from '@/types/aiIntelligence';
 import {
   buildCustomSensorRows,
+  buildNativeSensorChipGroups,
   buildTemperatureRows,
-  HOST_AGENT_STOPPED_REPORTING_REASON,
   toAgentFromResource,
   toNodeFromProxmox,
   type AgentPlatformData,
@@ -46,6 +46,7 @@ import {
   type KubernetesPlatformData,
   type PlatformData,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { getAgentReadingsLastKnownReason } from '@/features/standalone/standaloneStaleness';
 import {
   getResourceGuestReadPrecaution,
   toDiscoveryConfig,
@@ -73,6 +74,7 @@ import {
   getResourceMetricsHistoryDeferredMetrics,
   getResourceMetricsHistoryGroups,
   getResourceMetricsHistoryTarget,
+  hasLiveResourceMetricsHistoryStaleAge,
   resourceSupportsMetricsHistory,
 } from './resourceDetailDrawerMetricsHistoryModel';
 import {
@@ -85,6 +87,8 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
+import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
+import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
 type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
@@ -148,6 +152,28 @@ export const useResourceDetailDrawerDerivedState = (
           : [platformBadge(), sourceBadge()];
     const current = resource();
     if (!isTrueNASSystemResource(current)) {
+      // Ordinary Docker containers already open from the Docker Containers table;
+      // repeating "Container" and "Docker / Podman" chips adds header noise without
+      // new identity signal. Keep badges when sources are merged or an OS differs.
+      const onlyGenericDockerIdentity =
+        unifiedSourceBadges().length <= 1 &&
+        identityBadges.every((badge) => !badge || badge.label === 'Docker / Podman');
+      if (
+        current.type === 'app-container' &&
+        current.platformType === 'docker' &&
+        onlyGenericDockerIdentity
+      ) {
+        return [];
+      }
+      // Availability checks already display their protocol chip (ICMP, HTTP, TCP)
+      // inside the Availability view; the generic "Network Endpoint" type label
+      // adds header noise without extra signal.
+      if (
+        (current.type === 'network-endpoint' || current.platformType === 'availability') &&
+        systemIdentityBadges().length > 0
+      ) {
+        return dedupeResourceBadges(identityBadges);
+      }
       return dedupeResourceBadges([typeBadge(), ...identityBadges]);
     }
 
@@ -198,16 +224,26 @@ export const useResourceDetailDrawerDerivedState = (
       ?.networkInterfaces ??
     [];
   const agentInfo = createMemo(() => toAgentFromResource(resource(), agentMeta()));
-  // A silent agent's sensors and disk usage are its last report, even on a
-  // row another source keeps online.
-  const agentReadingsLastKnownReason = () =>
-    resource().agent?.stale ? HOST_AGENT_STOPPED_REPORTING_REASON : undefined;
+  // A silent or failing agent's sensors, custom metrics, disks, and RAID arrays
+  // are its last report, even on a row another source keeps online.
+  const agentReadingsLastKnownReason = () => getAgentReadingsLastKnownReason(resource());
   const temperatureRows = createMemo(() =>
     buildTemperatureRows(agentInfo()?.sensors, {
       lastKnownReason: agentReadingsLastKnownReason(),
     }),
   );
-  const customSensorRows = createMemo(() => buildCustomSensorRows(agentInfo()?.sensors));
+  const nativeSensorGroups = createMemo(() =>
+    buildNativeSensorChipGroups(agentInfo()?.sensors, {
+      lastKnownReason: agentReadingsLastKnownReason(),
+    }),
+  );
+  const nativeSensorRowCount = () =>
+    nativeSensorGroups().reduce((total, group) => total + group.rows.length, 0);
+  const customSensorRows = createMemo(() =>
+    buildCustomSensorRows(agentInfo()?.sensors, {
+      lastKnownReason: agentReadingsLastKnownReason(),
+    }),
+  );
 
   const dockerHostData = () => platformData()?.docker as DockerPlatformData | undefined;
   const dockerHostSourceId = () => (dockerHostData()?.hostSourceId || '').trim() || null;
@@ -316,7 +352,8 @@ export const useResourceDetailDrawerDerivedState = (
       ),
       diskCount: agentInfo()?.disks?.length ?? 0,
       raidCount: agentMeta()?.raid?.length ?? 0,
-      temperatureRowCount: temperatureRows().length + customSensorRows().length,
+      temperatureRowCount:
+        temperatureRows().length + nativeSensorRowCount() + customSensorRows().length,
     }),
   );
   const hasHostDetails = () => hostDetailCards().length > 0;
@@ -330,20 +367,41 @@ export const useResourceDetailDrawerDerivedState = (
       pbs: pbsData(),
       pmg: pmgData(),
     });
+  const hasLiveVmwareStaleAge = createMemo(
+    () => Boolean(vmwareData()) && getVmwareStaleNotice(resource())?.lastReadingMs !== undefined,
+  );
   const vmwareDetailSections = createMemo(() =>
-    buildVMwareDetailSections(resource().type, vmwareData(), resource()),
+    buildVMwareDetailSections(
+      resource().type,
+      vmwareData(),
+      resource(),
+      hasLiveVmwareStaleAge() ? now() : undefined,
+    ),
   );
   const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
+  const hasLiveTrueNASStaleAge = createMemo(
+    () => typeof getTrueNASStaleNotice(resource())?.lastReadingMs === 'number',
+  );
   const trueNASDetailSections = createMemo(() =>
-    buildTrueNASDetailSections(resource(), getTrueNASDiskTemperatureThresholds),
+    buildTrueNASDetailSections(
+      resource(),
+      getTrueNASDiskTemperatureThresholds,
+      hasLiveTrueNASStaleAge() ? now() : undefined,
+    ),
   );
   const kubernetesDetailSections = createMemo(() => buildKubernetesDetailSections(resource()));
   const metricsHistoryTarget = createMemo(() => getResourceMetricsHistoryTarget(resource()));
   const metricsHistoryCurrentMetrics = createMemo(() =>
     getResourceMetricsHistoryCurrentMetrics(resource()),
   );
+  const hasLiveDeferredMetricsStaleAge = createMemo(() =>
+    hasLiveResourceMetricsHistoryStaleAge(resource()),
+  );
   const metricsHistoryDeferredMetrics = createMemo(() =>
-    getResourceMetricsHistoryDeferredMetrics(resource()),
+    getResourceMetricsHistoryDeferredMetrics(
+      resource(),
+      hasLiveDeferredMetricsStaleAge() ? now() : undefined,
+    ),
   );
   const metricsHistoryGroups = createMemo(() => getResourceMetricsHistoryGroups(resource()));
   const hasMetricsHistory = () => resourceSupportsMetricsHistory(resource());
@@ -417,6 +475,7 @@ export const useResourceDetailDrawerDerivedState = (
     agentInfo,
     agentReadingsLastKnownReason,
     temperatureRows,
+    nativeSensorGroups,
     customSensorRows,
     dockerHostData,
     dockerHostSourceId,

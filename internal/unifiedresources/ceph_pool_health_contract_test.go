@@ -9,6 +9,7 @@ import (
 )
 
 func TestCephUsesNativeClusterEvidenceThroughPoolHealthContract(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, 7, 24, 10, 0, 0, 0, time.UTC)
 	resource, identity := resourceFromCephCluster(models.CephCluster{
 		ID:            "pve-a-fsid",
@@ -50,6 +51,7 @@ func TestCephUsesNativeClusterEvidenceThroughPoolHealthContract(t *testing.T) {
 }
 
 func TestCephUnknownHealthDoesNotInventIncident(t *testing.T) {
+	t.Parallel()
 	resource, _ := resourceFromCephCluster(models.CephCluster{
 		ID:          "cluster-without-health",
 		Instance:    "pve-a",

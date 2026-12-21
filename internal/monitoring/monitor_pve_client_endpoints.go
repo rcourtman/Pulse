@@ -40,6 +40,15 @@ func PVEClusterEndpointURL(endpoint config.ClusterEndpoint, verifySSL bool, disc
 // trust was captured per member. It performs no network operation.
 func PVEEndpointFingerprint(pve config.PVEInstance, endpoint string, discoveryCfg config.DiscoveryConfig) (string, error) {
 	if !pve.IsCluster || len(pve.ClusterEndpoints) == 0 {
+		if len(pve.TLSFingerprintOverrides) > 0 {
+			fingerprint, known, err := proxmox.ResolveEndpointFingerprint(endpoint, pve.TLSFingerprintOverrides)
+			if err != nil {
+				return "", err
+			}
+			if known {
+				return fingerprint, nil
+			}
+		}
 		return pve.Fingerprint, nil
 	}
 	_, pins, conflicts := BuildPVEClusterClientEndpoints(pve, discoveryCfg)

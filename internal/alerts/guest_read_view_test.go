@@ -9,6 +9,7 @@ import (
 )
 
 func TestGuestReadViewPreservesMetrics(t *testing.T) {
+	t.Parallel()
 	vm := models.VM{
 		ID: "site:node:123", VMID: 123, Instance: "site", Node: "node", Name: "database", Status: "running",
 		CPU: .375, Memory: models.Memory{Usage: 82}, Disk: models.Disk{Usage: 63},
@@ -61,6 +62,7 @@ func TestGuestReadViewPreservesMetrics(t *testing.T) {
 }
 
 func TestGuestSnapshotModelCollectionsStayOwned(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "vm-pointer", "lxc", "lxc-pointer", "vm-constructor", "lxc-constructor"} {
 		t.Run(kind, func(t *testing.T) {
 			vm := guestRuleVM(2)
@@ -93,6 +95,7 @@ func TestGuestSnapshotModelCollectionsStayOwned(t *testing.T) {
 }
 
 func TestGuestReadViewEmptyAndUnsupportedInputs(t *testing.T) {
+	t.Parallel()
 	for _, input := range []any{nil, (*models.VM)(nil), (*models.Container)(nil), (*guestSnapshot)(nil), struct{}{}} {
 		view, ok := extractGuestReadView(input)
 		if ok || !reflect.DeepEqual(view, emptyGuestSnapshot()) {
@@ -108,6 +111,7 @@ func TestGuestReadViewEmptyAndUnsupportedInputs(t *testing.T) {
 }
 
 func TestGuestReadPolicyUsesCurrentTagsWithoutMutatingThem(t *testing.T) {
+	t.Parallel()
 	vm := guestRuleVM(2)
 	ct := guestRuleContainer(vm)
 	m := &Manager{config: AlertConfig{GuestDefaults: ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 80, Clear: 75}}}}

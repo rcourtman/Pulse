@@ -10,6 +10,7 @@ import (
 )
 
 func TestCriticalEscalationRepeatsAtFinalLevelUntilAcknowledged(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	store, err := eventlog.OpenInMemory()
 	if err != nil {

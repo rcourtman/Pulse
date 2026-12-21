@@ -14,6 +14,7 @@ import (
 )
 
 func TestNotificationQueueHandlers_GetDLQ_MissingScope(t *testing.T) {
+	t.Parallel()
 	handler := &NotificationQueueHandlers{}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/notifications/dlq", nil)
@@ -29,6 +30,7 @@ func TestNotificationQueueHandlers_GetDLQ_MissingScope(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_GetDLQ_QueueNil(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	setUnexportedField(t, monitor, "notificationMgr", &notifications.NotificationManager{})
 	handler := NewNotificationQueueHandlers(monitor)
@@ -43,6 +45,7 @@ func TestNotificationQueueHandlers_GetDLQ_QueueNil(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_GetQueueStats_QueueNil(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	setUnexportedField(t, monitor, "notificationMgr", &notifications.NotificationManager{})
 	handler := NewNotificationQueueHandlers(monitor)
@@ -57,6 +60,7 @@ func TestNotificationQueueHandlers_GetQueueStats_QueueNil(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_RetryDLQItem_Errors(t *testing.T) {
+	t.Parallel()
 	handler := &NotificationQueueHandlers{}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/notifications/dlq/retry", bytes.NewReader([]byte("{bad")))
@@ -75,6 +79,7 @@ func TestNotificationQueueHandlers_RetryDLQItem_Errors(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_RetryDLQItem_QueueNil(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	setUnexportedField(t, monitor, "notificationMgr", &notifications.NotificationManager{})
 	handler := NewNotificationQueueHandlers(monitor)
@@ -88,6 +93,7 @@ func TestNotificationQueueHandlers_RetryDLQItem_QueueNil(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_DeleteDLQItem_Errors(t *testing.T) {
+	t.Parallel()
 	handler := &NotificationQueueHandlers{}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/notifications/dlq/delete", bytes.NewReader([]byte("{bad")))
@@ -106,6 +112,7 @@ func TestNotificationQueueHandlers_DeleteDLQItem_Errors(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_DeleteDLQItem_QueueNil(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	setUnexportedField(t, monitor, "notificationMgr", &notifications.NotificationManager{})
 	handler := NewNotificationQueueHandlers(monitor)
@@ -135,6 +142,7 @@ func TestNotificationQueueHandlers_GetDLQ_InvalidLimit(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_MonitorReplacementConcurrent(t *testing.T) {
+	t.Parallel()
 	h := NewNotificationQueueHandlers(nil)
 	m := &monitoring.Monitor{}
 	done := make(chan struct{})

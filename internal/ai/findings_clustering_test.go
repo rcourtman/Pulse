@@ -6,6 +6,7 @@ import (
 )
 
 func TestFindingsStore_GetFindingClusters(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// 1. Cluster A: Performance issues on res-1 (2 findings)
@@ -111,6 +112,7 @@ func TestFindingsStore_GetFindingClusters(t *testing.T) {
 }
 
 func TestFindingsStore_GetFindingClusters_MixedResources(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	// 1. "Disk Full" issue on multiple servers. IDs > 8 chars.

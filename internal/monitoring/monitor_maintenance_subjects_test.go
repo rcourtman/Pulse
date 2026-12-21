@@ -14,6 +14,7 @@ import (
 // These are safe inventory fixtures; no node is rebooted and no datastore is
 // changed. In particular, the datastore keeps its original alert subject.
 func TestMaintenanceAlertSubjectsRespectWindowsAndResumeNotifications(t *testing.T) {
+	t.Parallel()
 	for _, subject := range []string{"pve:site-a", "pbs:backup-a", "pbs-backup-a-main"} {
 		t.Run(subject, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -150,6 +151,7 @@ func TestMaintenanceAlertSubjectsRespectWindowsAndResumeNotifications(t *testing
 }
 
 func TestMaintenanceAlertSubjectsKeepUnrelatedResourcesAndRecurringScope(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Minute)
 	store := unifiedresources.NewMemoryStore()
 	registry := unifiedresources.NewRegistry(store)

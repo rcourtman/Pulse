@@ -255,9 +255,12 @@ and broad enough to qualify the first launch surface:
 | `investigation.docker-storage-pressure` | service write failure on independently measured, bounded scratch storage |
 | `remediation.docker-unhealthy-restart-rejected` | rejection authority and no mutation of a running unhealthy service |
 | `remediation.docker-unhealthy-restart-approved` | approval, typed restart, execution, and independent verification |
+| `remediation.docker-unhealthy-restart-autonomous` | autonomous governed restart without a qualification-client approval call (`await_autonomous`), execution, and independent verification |
 
-The seven `response.*` scenarios of fault set v1 are listed under
-[Response track and fault sets](#response-track-and-fault-sets).
+The seven Docker/host `response.*` scenarios of fault set `v1` and four Proxmox
+`response.pve-*` scenarios of fault set `pve-v1` are listed under
+[Response track and fault sets](#response-track-and-fault-sets) and
+[Proxmox fault set pve-v1](#proxmox-fault-set-pve-v1).
 
 The next catalogue additions should use new driver implementations, not shell
 fragments embedded in manifests: Kubernetes Pending/CrashLoopBackOff and
@@ -426,8 +429,10 @@ shares a `metadata.fault_set` value, in `metadata.fault_label` order.
    finding on a lab resource. If an open finding on another resource has the
    name of a resource this scenario is graded on, wait up to 13 minutes for
    Pulse to close it, and refuse if it is still open then.
-3. Wait until Patrol is idle. Patrol has one investigation slot and declines a
-   finding raised while it is busy.
+3. Wait until Patrol is idle. Metered API providers run up to 3 investigations
+   in parallel (with up to 64 waiting findings queued critical-first in
+   memory), while subscription CLI routes clamp concurrency to 1, so starting
+   while busy can delay or queue a finding behind earlier work.
 4. Inject the fault and confirm it with the lab oracle. Wait until Pulse's own
    collected state shows it.
 5. Wait `engagement.alert_timeout` for an alert, then
@@ -675,8 +680,10 @@ go run ./cmd/patrol-qualify -mode fault-set \
 ```
 
 Faults run one at a time, in label order. Subscription model routes serve one
-call at a time and Patrol has one investigation slot, so two faults at once
-would score a queue, not Patrol. A full set takes about an hour on such a
+call at a time and clamp Patrol to 1 concurrent investigation (metered API
+providers allow up to 3, with up to 64 waiting findings queued in memory), so
+two faults at once would score queueing rather than Patrol. A full set takes
+about an hour on such a
 route. D3 alone waits 13 minutes for nothing to happen. `-faults D1,D4` runs a subset. Leave `-host-filesystem` out and name the
 other faults to skip D6.
 
@@ -999,6 +1006,15 @@ identities, and mixed scenario digests. A model alias that a provider can
 retarget is weaker provenance than an immutable model revision; the
 publication calls out that limitation and should use pinned identifiers where
 the provider exposes them.
+
+For local inference routes, `patrol-qualify` records local model provenance
+(model fingerprint, quantization level, configured context window, inference
+engine, hardware class, and cold/warm latency measurements) from Pulse readiness
+snapshots with fallback inspection for Ollama and local OpenAI-compatible
+servers (`llama.cpp`, `vLLM`, `LM Studio`), avoiding external `models.dev`
+lookups when listing models from local OpenAI-compatible endpoints. Pass
+`-hardware-class`, `-cold-start-latency-ms`, and `-warm-latency-ms` to record
+hardware and measured timing metadata in the generated Markdown reports.
 
 ## Automation split
 

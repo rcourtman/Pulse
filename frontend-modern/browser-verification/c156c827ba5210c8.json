@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "fe02e7cb83314d87d4779bd720711c4f815f9fc1",
+  "verified_at": "2026-12-16T22:30:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/useTooltipState.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/useTooltipState.ts": "bc928f6eda333ee97b1b8d552c4b93446a0586263365f0e56086f2a0eec1d2bb",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "39372fca0c84ff1f059a552a988a7854568088d0316a0268db404d03366564b0",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "708d6e93a960343169f49641366cbfb46e2a6b21a5740b0faa6e43f1d8759391",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "b01a2dbbe815c2bce698fad5e572bcfc07d67648e3107a2dd4ced3d2ab5097da"
+  },
+  "routes": [
+    "/map",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 393,
+      "height": 727
+    },
+    {
+      "width": 390,
+      "height": 664
+    },
+    {
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "states": [
+    "Production build with large mock estate and Map enabled for the test page",
+    "By host in Detailed and Compact, By role with capped groups, names hidden and restored",
+    "Guest and host connected on hover and keyboard focus, unrelated marks dimmed immediately",
+    "Mobile touch card across a live refresh, scroll anchoring and actual tile movement"
+  ],
+  "interactions": [
+    "Hide and restore names, hover a guest beyond the role group limit and keep its host highlighted across a refresh",
+    "Move away, use Tab and Shift+Tab, press Escape, follow the guest link to its overview",
+    "Switch density and grouping, search, filter, zoom, open and dismiss a group drawer",
+    "Tap, dismiss outside and tap again. Adjust content height and scroll offset by 40 pixels together. Check the card and spotlight stay, then move the tile and check dismissal",
+    "Tap once to inspect, again to open the correct guest. Go back to the same tile and repeat from search"
+  ]
+}

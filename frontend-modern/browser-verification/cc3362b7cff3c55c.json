@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "9ea5f25840d7001540ad50a874512281a190ac52",
+  "verified_at": "2026-12-06T15:13:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "37ae99f817824cbf25786f42b5e0893aca4a6e2480f0445c66ab7bcb2159740c",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "67c3c96ba4883753a6eecf2946068cd7868edcddb91fec3a75118723389304cc"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Alert overview expanded incident timeline with single localized acknowledged status badge (English and German de-DE), Refresh button, and All/None quick filters (light and dark, desktop and touch mobile)",
+    "Alert overview Snooze dialog with target alert subject and aligned local expiry timestamps (light and dark, desktop and touch mobile)",
+    "Alert history Resource incidents panel and mobile drawer with 8 events, readable CPU label, aria-controls, and Show all 8 events expansion (light and dark, desktop and touch mobile)",
+    "Alert history Administrative Actions inline Clear All History confirmation using shared Button secondary and danger variants (light and dark, desktop and touch mobile)"
+  ],
+  "interactions": [
+    "Expanded More -> Timeline on active alert, clicked Refresh timeline without unmounting loaded evidence, and verified localized bestaetigt badge in de-DE context",
+    "Opened Snooze dialog, verified alert subject and local expiry times, and dismissed with Cancel",
+    "Opened Resource incidents on desktop table row and mobile drawer, expanded Events (8) with aria-controls, and clicked Show all 8 events to reveal earliest events",
+    "Clicked Clear All History with zero browser confirm dialogs, cancelled inline confirmation with zero DELETE requests, then re-opened and clicked Confirm Clear All History to send one DELETE /api/alerts/history"
+  ]
+}

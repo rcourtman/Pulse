@@ -17,6 +17,7 @@ import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel'
 import { asTrimmedString } from '@/utils/stringUtils';
 import { normalizeDiskArray } from '@/utils/format';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PlatformWindowedRows,
   PLATFORM_HEALTH_FILTER_OPTIONS,
@@ -43,16 +44,22 @@ import { PlatformHostScopeNameButton } from '@/features/platformPage/PlatformHos
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
+  applyDockerSourceFreshness,
   filterDockerResources,
   getDockerHostSystemBadge,
+  getDockerStaleNotice,
   hasDockerSwarmEvidence,
+  isDockerCollectionErrorNotice,
+  resolveDockerStaleNoticeAt,
   type DockerResourceStatusFilter,
+  type DockerStaleNotice,
 } from './dockerPageModel';
 import {
   DockerHostQualifier,
   getDockerHostRowName,
   useDockerHostIdentities,
 } from './dockerHostIdentity';
+import { DockerStaleDataCue, DockerStaleSourcesBanner } from './DockerNativeTableShared';
 
 // Docker / Podman hosts are container hosts, not generic Pulse Agents.
 // The operator columns that matter are runtime version, container count,
@@ -170,6 +177,68 @@ const getDockerHostSortValue = (host: Resource, key: DockerHostSortKey): Platfor
   }
 };
 
+const DockerHostStaleUptimeCueContent: Component<{
+  isCollectionError: boolean;
+  age: string | null;
+  detail: string;
+  fallbackLabel?: string;
+}> = (props) => {
+  const srText = () =>
+    props.isCollectionError
+      ? props.age
+        ? `Docker collection error, no report for ${props.age}`
+        : 'Docker collection error'
+      : props.age
+        ? `No report for ${props.age}`
+        : (props.fallbackLabel ?? 'Readings stale');
+  return (
+    <span
+      class="inline-flex items-center justify-end gap-1 font-medium text-amber-700 dark:text-amber-300"
+      title={props.detail}
+      data-docker-host-stale
+    >
+      <WifiOffIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span aria-hidden="true">{props.age ?? '—'}</span>
+      <span class="sr-only">{srText()}</span>
+    </span>
+  );
+};
+
+const DockerHostStaleUptimeCueLive: Component<{
+  notice: DockerStaleNotice;
+  fallbackLabel?: string;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const resolved = () => resolveDockerStaleNoticeAt(props.notice, now());
+  return (
+    <DockerHostStaleUptimeCueContent
+      isCollectionError={resolved().kind === 'collection-error'}
+      age={resolved().age}
+      detail={resolved().detail}
+      fallbackLabel={props.fallbackLabel}
+    />
+  );
+};
+
+const DockerHostStaleUptimeCue: Component<{
+  notice: DockerStaleNotice;
+  fallbackLabel?: string;
+}> = (props) => (
+  <Show
+    when={typeof props.notice.lastReadingMs === 'number'}
+    fallback={
+      <DockerHostStaleUptimeCueContent
+        isCollectionError={isDockerCollectionErrorNotice(props.notice)}
+        age={props.notice.age}
+        detail={props.notice.detail}
+        fallbackLabel={props.fallbackLabel}
+      />
+    }
+  >
+    <DockerHostStaleUptimeCueLive notice={props.notice} fallbackLabel={props.fallbackLabel} />
+  </Show>
+);
+
 export const DockerHostsTable: Component<{
   resources: Resource[];
   sourceCount?: number;
@@ -179,6 +248,7 @@ export const DockerHostsTable: Component<{
   title?: JSX.Element;
   actions?: JSX.Element;
   showToolbar?: boolean;
+  showStaleBanner?: boolean;
   /**
    * When set, a row click narrows the page's container table to that host
    * (as on the Proxmox overview) and the chevron alone opens the host's drawer.
@@ -270,6 +340,17 @@ export const DockerHostsTable: Component<{
             />
           }
         >
+          <Show when={props.showStaleBanner !== false}>
+            <DockerStaleSourcesBanner
+              resources={tableState.filtered()}
+              collectionHeading="Some Docker host collections failed."
+              heading="Some Docker host readings are stale."
+              body="Host metrics, uptime, and container counts reflect the last successful Docker report, not current conditions."
+              affectedNoun={['Docker host', 'Docker hosts']}
+              testId="docker-hosts-stale-banner"
+              collectionTestId="docker-hosts-collection-error-banner"
+            />
+          </Show>
           <PlatformTableShell
             title={props.title ?? 'Docker hosts'}
             actions={props.actions}
@@ -384,8 +465,12 @@ export const DockerHostsTable: Component<{
                       const role = asTrimmedString(docker()?.swarm?.nodeRole);
                       return role ? role.charAt(0).toUpperCase() + role.slice(1) : '—';
                     };
-                    const indicator = () => getSimpleStatusIndicator(host.status);
-                    const canRenderMetrics = () => indicator().variant !== 'danger';
+                    const baseIndicator = () => getSimpleStatusIndicator(host.status);
+                    const staleNotice = createMemo(() => getDockerStaleNotice(host));
+                    const indicator = () => applyDockerSourceFreshness(host, baseIndicator());
+                    const showInlineCue = () =>
+                      Boolean(staleNotice()) && baseIndicator().variant !== 'danger';
+                    const canRenderMetrics = () => baseIndicator().variant !== 'danger';
                     const metricsKey = () => buildMetricKeyForUnifiedResource(host);
                     const alertResourceIds = () => hostOverrideIdCandidates(host);
                     const cpuThresholds = () =>
@@ -421,10 +506,21 @@ export const DockerHostsTable: Component<{
                     const hostAlertStyles = createMemo(() =>
                       getUnifiedResourceAlertStyles(host, activeAlerts, alertsEnabled()),
                     );
-                    // Metrics from a host that stopped reporting are its last
-                    // values, not live readings; say so instead of showing them
-                    // as current.
-                    const staleness = createMemo(() => getResourceStaleness(host));
+                    // Metrics from a host whose Docker or agent collector stopped
+                    // reporting or errored are its last values, not live readings;
+                    // mark the row and dim its retained metrics instead of showing
+                    // them as green and current.
+                    const resourceStaleness = createMemo(() => getResourceStaleness(host));
+                    const staleness = createMemo(() => {
+                      const notice = staleNotice();
+                      if (!notice) return null;
+                      return (
+                        resourceStaleness() ?? {
+                          age: notice.age,
+                          label: notice.label,
+                        }
+                      );
+                    });
                     const staleMetricClass = () => (staleness() ? 'opacity-50' : '');
                     const hostAlertBg = () => {
                       const s = hostAlertStyles();
@@ -457,30 +553,43 @@ export const DockerHostsTable: Component<{
                               <StatusDot
                                 size="sm"
                                 variant={indicator().variant}
-                                title={host.status || 'unknown'}
+                                title={indicator().label}
                                 ariaHidden
                               />
-                              <ResourceNameWithWebInterfaceLink
-                                name={name()}
-                                url={customUrl()}
-                                class="min-w-0"
-                                nameClass="truncate font-semibold text-base-content"
+                              <div
+                                class={
+                                  showInlineCue()
+                                    ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5'
+                                    : 'flex min-w-0 flex-1 items-center gap-1.5'
+                                }
                               >
-                                <Show when={props.containerScope} fallback={rowName().name}>
-                                  {(scope) => (
-                                    <PlatformHostScopeNameButton
-                                      name={name()}
-                                      workloadNoun="containers"
-                                      controlsId={scope().sectionId}
-                                      selected={isContainerScopeSelected()}
-                                      onSelect={() => scope().onShow(host)}
-                                    >
-                                      {rowName().name}
-                                    </PlatformHostScopeNameButton>
-                                  )}
+                                <div class="flex min-w-0 max-w-full items-center gap-1.5">
+                                  <ResourceNameWithWebInterfaceLink
+                                    name={name()}
+                                    url={customUrl()}
+                                    class="min-w-0"
+                                    nameClass="truncate font-semibold text-base-content"
+                                  >
+                                    <Show when={props.containerScope} fallback={rowName().name}>
+                                      {(scope) => (
+                                        <PlatformHostScopeNameButton
+                                          name={name()}
+                                          workloadNoun="containers"
+                                          controlsId={scope().sectionId}
+                                          selected={isContainerScopeSelected()}
+                                          onSelect={() => scope().onShow(host)}
+                                        >
+                                          {rowName().name}
+                                        </PlatformHostScopeNameButton>
+                                      )}
+                                    </Show>
+                                  </ResourceNameWithWebInterfaceLink>
+                                  <DockerHostQualifier value={rowName().qualifier} />
+                                </div>
+                                <Show when={showInlineCue()}>
+                                  <DockerStaleDataCue notice={staleNotice()} scope="host" />
                                 </Show>
-                              </ResourceNameWithWebInterfaceLink>
-                              <DockerHostQualifier value={rowName().qualifier} />
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell
@@ -549,33 +658,30 @@ export const DockerHostsTable: Component<{
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
                           >
-                            <PlatformTableTemperatureValue
-                              value={
-                                canRenderMetrics()
-                                  ? (host.temperature ?? docker()?.temperature)
-                                  : undefined
-                              }
-                            />
+                            <span class={staleMetricClass()}>
+                              <PlatformTableTemperatureValue
+                                value={
+                                  canRenderMetrics()
+                                    ? (host.temperature ?? docker()?.temperature)
+                                    : undefined
+                                }
+                              />
+                            </span>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden text-base-content sm:hidden md:table-cell`}
                           >
                             <Show
-                              when={staleness()}
+                              when={staleNotice()}
                               fallback={formatPlatformTableUptimeValue(
                                 host.uptime ?? docker()?.uptimeSeconds,
                               )}
                             >
-                              {(stale) => (
-                                <span
-                                  class="inline-flex items-center justify-end gap-1 font-medium text-amber-700 dark:text-amber-300"
-                                  title={`${stale().label}. CPU, memory and disk show the last values received.`}
-                                  data-docker-host-stale
-                                >
-                                  <WifiOffIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
-                                  <span aria-hidden="true">{stale().age ?? '—'}</span>
-                                  <span class="sr-only">{stale().label}</span>
-                                </span>
+                              {(notice) => (
+                                <DockerHostStaleUptimeCue
+                                  notice={notice()}
+                                  fallbackLabel={resourceStaleness()?.label}
+                                />
                               )}
                             </Show>
                           </TableCell>

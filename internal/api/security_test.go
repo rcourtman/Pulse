@@ -996,6 +996,7 @@ func TestTrackUserSession(t *testing.T) {
 }
 
 func TestGetSessionUsername(t *testing.T) {
+	InitSessionStore(t.TempDir())
 	resetSessionTracking()
 
 	t.Run("returns empty for unknown session", func(t *testing.T) {
@@ -1068,7 +1069,6 @@ func TestClearCSRFCookie(t *testing.T) {
 
 func TestIssueNewCSRFCookie(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 
 	t.Run("nil writer returns empty string", func(t *testing.T) {
 		req := httptest.NewRequest("POST", "/api/test", nil)
@@ -1128,12 +1128,15 @@ func TestIssueNewCSRFCookie(t *testing.T) {
 			t.Error("expected non-empty token for valid session")
 		}
 
-		// Check that a cookie was set
+		// Check that a cookie was set with MaxAge bounded below the server-side CSRF TTL
 		cookies := w.Result().Cookies()
 		found := false
 		for _, c := range cookies {
 			if c.Name == "pulse_csrf" && c.Value == token {
 				found = true
+				if c.MaxAge != csrfCookieMaxAgeSeconds {
+					t.Errorf("pulse_csrf MaxAge = %d, want %d", c.MaxAge, csrfCookieMaxAgeSeconds)
+				}
 				break
 			}
 		}
@@ -1141,6 +1144,31 @@ func TestIssueNewCSRFCookie(t *testing.T) {
 			t.Error("expected pulse_csrf cookie to be set with the token value")
 		}
 	})
+}
+
+func TestCSRFCookieMaxAge(t *testing.T) {
+	if csrfCookieMaxAgeSeconds >= int(csrfTokenTTL/time.Second) {
+		t.Fatalf("csrfCookieMaxAgeSeconds (%d) must be strictly less than csrfTokenTTL (%d)", csrfCookieMaxAgeSeconds, int(csrfTokenTTL/time.Second))
+	}
+
+	cases := []struct {
+		name     string
+		duration time.Duration
+		want     int
+	}{
+		{name: "default", duration: 0, want: csrfCookieMaxAgeSeconds},
+		{name: "24h session capped", duration: 24 * time.Hour, want: csrfCookieMaxAgeSeconds},
+		{name: "30d remember-me capped", duration: 30 * 24 * time.Hour, want: csrfCookieMaxAgeSeconds},
+		{name: "1h session bounded to session", duration: time.Hour, want: 3600},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := csrfCookieMaxAge(tc.duration); got != tc.want {
+				t.Errorf("csrfCookieMaxAge(%v) = %d, want %d", tc.duration, got, tc.want)
+			}
+		})
+	}
 }
 
 func TestFailedLogin_Fields(t *testing.T) {
@@ -1612,6 +1640,7 @@ func initCSRFStoreForSecurityTest(t *testing.T) {
 	defaultDataPath := os.Getenv("PULSE_DATA_DIR")
 	resetCSRFStoreForTests()
 	InitCSRFStore(t.TempDir())
+	InitSessionStore(t.TempDir())
 	t.Cleanup(func() {
 		resetCSRFStoreForTests()
 		InitCSRFStore(defaultDataPath)
@@ -1716,7 +1745,6 @@ func TestCheckCSRF_NoSessionCookie(t *testing.T) {
 
 func TestCheckCSRF_MissingCSRFToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 	sessionID := "test-session-id-1234567890"
 	GetSessionStore().CreateSession(sessionID, time.Hour, "test-agent", "127.0.0.1", "admin")
 	w := httptest.NewRecorder()
@@ -1742,7 +1770,6 @@ func TestCheckCSRF_MissingCSRFToken(t *testing.T) {
 
 func TestCheckCSRF_InvalidCSRFToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 	sessionID := "test-session-id-1234567890"
 	GetSessionStore().CreateSession(sessionID, time.Hour, "test-agent", "127.0.0.1", "admin")
 	w := httptest.NewRecorder()
@@ -1770,7 +1797,6 @@ func TestCheckCSRF_InvalidCSRFToken(t *testing.T) {
 // value is client-supplied, and every issued token is tracked and persisted.
 func TestCheckCSRF_UnknownSessionDoesNotIssueToken(t *testing.T) {
 	initCSRFStoreForSecurityTest(t)
-	InitSessionStore(t.TempDir())
 
 	for _, csrfToken := range []string{"", "invalid-csrf-token"} {
 		w := httptest.NewRecorder()

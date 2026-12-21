@@ -23,13 +23,14 @@ import {
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import {
   aiRuntimeSettings,
-  loadAIRuntimeModels,
   loadAIRuntimeSettings,
   syncAIRuntimeSettings,
 } from '@/stores/aiRuntimeState';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanApproveActions } from '@/stores/sessionSettingsCapabilities';
 import { usePatrolStream } from '@/hooks/usePatrolStream';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getRuntimeCapabilityBlock,
   hasFeature,
@@ -37,6 +38,12 @@ import {
   runtimeCapabilities,
 } from '@/stores/license';
 import { PATROL_AUTONOMY_FEATURE_KEY } from './patrolAutonomyAvailability';
+import {
+  sessionCanManagePatrolSettings,
+  sessionCanReadPatrolAutonomy,
+  sessionCanReadPatrolSettings,
+  sessionCanTriggerPatrolRun,
+} from './patrolSessionAccess';
 import type { AISettings } from '@/types/ai';
 import { apiErrorStatus } from '@/api/responseUtils';
 import { isPatrolRuntimeFinding } from '@/utils/aiFindingPresentation';
@@ -68,8 +75,8 @@ const recordPatrolWorkflowStarterActivityForSurface = async (
 };
 
 export const PATROL_MANUAL_SYNC_TIMEOUT_MS = 5000;
-export const PATROL_ACCEPTANCE_RECONCILE_MS = 15000;
-export const PATROL_ACCEPTANCE_REFRESH_TIMEOUT_MS = 5000;
+const PATROL_ACCEPTANCE_RECONCILE_MS = 15000;
+const PATROL_ACCEPTANCE_REFRESH_TIMEOUT_MS = 5000;
 
 export function recordPatrolControlStarterActivity(): Promise<void> {
   return recordPatrolWorkflowStarterActivityForSurface(
@@ -219,16 +226,24 @@ export function usePatrolIntelligenceState() {
   );
   const licenseRuntimeIdentity = createMemo(() => runtimeCapabilities()?.runtime);
 
-  const applyPatrolAISettings = (data: AISettings | null | undefined) => {
-    setPatrolEnabledLocal(data?.patrol_enabled ?? true);
+  const applyPatrolAISettings = (data: AISettings | null | undefined, statusEnabled?: boolean) => {
+    if (typeof data?.patrol_enabled === 'boolean') {
+      setPatrolEnabledLocal(data.patrol_enabled);
+      return;
+    }
+    if (typeof statusEnabled === 'boolean') {
+      setPatrolEnabledLocal(statusEnabled);
+      return;
+    }
+    setPatrolEnabledLocal(true);
   };
 
   createEffect(() => {
-    applyPatrolAISettings(aiRuntimeSettings());
+    applyPatrolAISettings(aiRuntimeSettings(), patrolStatus()?.enabled);
   });
 
   async function handleTogglePatrol() {
-    if (isTogglingPatrol()) return;
+    if (!sessionCanManagePatrolSettings() || isTogglingPatrol()) return;
     setIsTogglingPatrol(true);
     const previousValue = patrolEnabledLocal();
     const newValue = !previousValue;
@@ -369,7 +384,7 @@ export function usePatrolIntelligenceState() {
     return runtimeState() === 'active' && readiness !== null && readiness.status !== 'ready';
   });
   const canTriggerPatrol = createMemo(
-    () => runtimeState() === 'active' && !readinessBlocksPatrol(),
+    () => sessionCanTriggerPatrolRun() && runtimeState() === 'active' && !readinessBlocksPatrol(),
   );
   const triggerPatrolDisabledReason = createMemo(() => {
     if (runtimeState() === 'disabled') return 'Patrol is disabled';
@@ -389,7 +404,7 @@ export function usePatrolIntelligenceState() {
   createEffect(() => {
     if (shouldShowLiveRun()) {
       if (!liveRunStartedAt()) {
-        setLiveRunStartedAt(new Date().toISOString());
+        setLiveRunStartedAt(new Date(getServerNow()).toISOString());
       }
       return;
     }
@@ -427,7 +442,7 @@ export function usePatrolIntelligenceState() {
     if (!shouldShowLiveRun()) return null;
     return {
       id: '__live__',
-      started_at: liveRunStartedAt() || new Date().toISOString(),
+      started_at: liveRunStartedAt() || new Date(getServerNow()).toISOString(),
       completed_at: '',
       duration_ms: 0,
       type: 'full',
@@ -463,6 +478,7 @@ export function usePatrolIntelligenceState() {
   });
 
   async function loadAutonomySettings() {
+    if (!sessionCanReadPatrolAutonomy()) return;
     try {
       const settings = await getPatrolAutonomySettings();
       if (!settings) return;
@@ -478,7 +494,7 @@ export function usePatrolIntelligenceState() {
   }
 
   async function handleAutonomyChange(level: PatrolAutonomyLevel) {
-    if (isUpdatingAutonomy()) return;
+    if (!sessionCanManagePatrolSettings() || isUpdatingAutonomy()) return;
     const controlLocked = autoFixLocked();
     if (controlLocked && level !== 'monitor') return;
 
@@ -515,6 +531,7 @@ export function usePatrolIntelligenceState() {
   }
 
   async function acknowledgeAndActivateAutopilot() {
+    if (!sessionCanManagePatrolSettings()) return;
     if (isUpdatingAutonomy() || autoFixLocked()) return;
     setIsUpdatingAutonomy(true);
     const acknowledgementId =
@@ -544,7 +561,7 @@ export function usePatrolIntelligenceState() {
 
   async function revokeAutopilot() {
     const acknowledgementId = autopilotStatus()?.acknowledgementId;
-    if (!acknowledgementId || isUpdatingAutonomy()) return;
+    if (!sessionCanManagePatrolSettings() || !acknowledgementId || isUpdatingAutonomy()) return;
     setIsUpdatingAutonomy(true);
     try {
       await revokePatrolAutopilotAcknowledgement(acknowledgementId);
@@ -563,7 +580,11 @@ export function usePatrolIntelligenceState() {
     clearInterval(refreshInterval);
     clearInterval(approvalPollInterval);
     refreshInterval = setInterval(() => loadAllData(), 60000);
-    approvalPollInterval = setInterval(() => aiIntelligenceStore.loadPendingApprovals(), 10000);
+    approvalPollInterval = setInterval(() => {
+      if (sessionCanApproveActions()) {
+        void aiIntelligenceStore.loadPendingApprovals();
+      }
+    }, 10000);
   }
 
   function stopPolling() {
@@ -579,12 +600,13 @@ export function usePatrolIntelligenceState() {
         // detail shows the decision Patrol already remembers for a mirrored
         // finding, and the store's default load is active-only. Listed first
         // so it flips the store's sticky include-resolved preference before
-        // loadDashboardData issues its own findings read; otherwise the two
-        // responses race and the active-only one can win.
+        // other reads run.
         aiIntelligenceStore.loadPatrolFindings({ includeResolved: true }),
-        aiIntelligenceStore.loadDashboardData(),
+        aiIntelligenceStore.loadIntelligenceSummary(),
+        aiIntelligenceStore.loadFindings(),
+        ...(sessionCanApproveActions() ? [aiIntelligenceStore.loadPendingApprovals()] : []),
         refetchPatrolStatus(),
-        loadAutonomySettings(),
+        ...(sessionCanReadPatrolAutonomy() ? [loadAutonomySettings()] : []),
       ]);
       if (requestId === refreshRequestId) {
         clearPatrolLoadError();
@@ -605,7 +627,7 @@ export function usePatrolIntelligenceState() {
         // the decision Patrol already remembers for a mirrored finding, and a
         // dismissed finding is not in the active-only default set.
         aiIntelligenceStore.loadPatrolFindings({ includeResolved: true }),
-        aiIntelligenceStore.loadPendingApprovals(),
+        ...(sessionCanApproveActions() ? [aiIntelligenceStore.loadPendingApprovals()] : []),
         patrolRunHistory.refetch({ background: true }),
       ]);
       clearPatrolLoadError();
@@ -695,9 +717,7 @@ export function usePatrolIntelligenceState() {
     const initialLoads = await Promise.allSettled([
       loadRuntimeCapabilities(),
       loadAllData(),
-      loadAutonomySettings(),
-      loadAIRuntimeModels(),
-      loadAIRuntimeSettings(),
+      ...(sessionCanReadPatrolSettings() ? [loadAIRuntimeSettings()] : []),
     ]);
     const failedLoad = initialLoads.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',

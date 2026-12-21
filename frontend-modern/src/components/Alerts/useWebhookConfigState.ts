@@ -2,9 +2,17 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/notifications';
+import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { logger } from '@/utils/logger';
 import {
+  ALERT_WEBHOOK_REDACTED_VALUE,
   getAlertWebhookCustomFieldInputs,
+  getAlertWebhookCustomFieldsIssue,
+  getAlertWebhookHeadersIssue,
+  getAlertWebhookMaskedSecretOriginIssue,
+  getAlertWebhookPayloadTemplateIssue,
+  getAlertWebhookUrlIssue,
+  isAlertWebhookCustomFieldSatisfiedByHeaders,
   normalizeAlertWebhookCustomFields,
 } from '@/utils/alertWebhookPresentation';
 
@@ -70,12 +78,15 @@ const createCustomFieldInput = (
   ...field,
 });
 
-export interface WebhookConfigState {
+interface WebhookConfigState {
   adding: Accessor<boolean>;
   saving: Accessor<boolean>;
   saveError: Accessor<string | null>;
   mutationError: Accessor<string | null>;
+  templateLoadError: Accessor<boolean>;
+  retryingTemplates: Accessor<boolean>;
   editingId: Accessor<string | null>;
+  originalUrl: Accessor<string>;
   formData: Accessor<WebhookConfigFormData>;
   templates: Accessor<WebhookTemplate[]>;
   currentTemplate: Accessor<WebhookTemplate | undefined>;
@@ -86,6 +97,7 @@ export interface WebhookConfigState {
   someEnabled: Accessor<boolean>;
   setFormData: SetterLike<WebhookConfigFormData>;
   setShowServiceDropdown: SetterLike<boolean>;
+  retryLoadTemplates: () => Promise<void>;
   openAddForm: () => void;
   cancelForm: () => void;
   editWebhook: (webhook: Webhook) => void;
@@ -101,6 +113,7 @@ export interface WebhookConfigState {
   updateCustomFieldInput: (index: number, patch: Partial<CustomFieldInput>) => void;
   removeCustomFieldInput: (index: number) => void;
   addCustomFieldInput: () => void;
+  clearMaskedSecrets: () => void;
 }
 
 export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigState {
@@ -108,29 +121,45 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   const [saving, setSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
   const [mutationError, setMutationError] = createSignal<string | null>(null);
+  const [templateLoadError, setTemplateLoadError] = createSignal(false);
+  const [retryingTemplates, setRetryingTemplates] = createSignal(false);
   const [editingId, setEditingId] = createSignal<string | null>(null);
-  const [formData, setFormData] = createSignal<WebhookConfigFormData>(createDefaultFormData());
+  const [originalUrl, setOriginalUrl] = createSignal('');
+  const [formData, _setFormData] = createSignal<WebhookConfigFormData>(createDefaultFormData());
   const [templates, setTemplates] = createSignal<WebhookTemplate[]>([]);
   const [showServiceDropdown, setShowServiceDropdown] = createSignal(false);
   const [headerInputs, setHeaderInputs] = createSignal<HeaderInput[]>([]);
   const [customFieldInputs, _setCustomFieldInputs] = createSignal<CustomFieldInput[]>([]);
   let disposed = false;
+  let draftEditedSinceOpen = false;
   onCleanup(() => {
     disposed = true;
   });
 
+  const notifyDraftEdited = () => {
+    if (!adding()) return;
+    draftEditedSinceOpen = true;
+    props.onDraftEdited?.(editingId() || 'temp-new-webhook');
+  };
+
+  const setFormData: SetterLike<WebhookConfigFormData> = (value) => {
+    notifyDraftEdited();
+    return _setFormData(value as Parameters<typeof _setFormData>[0]);
+  };
+
   const setCustomFieldInputs = (inputs: CustomFieldInput[]) => {
     _setCustomFieldInputs(inputs);
-    setFormData((prev) => ({
+    _setFormData((prev) => ({
       ...prev,
       customFields: buildMapFromInputs(inputs),
     }));
   };
 
   const updateCustomFieldInputs = (updater: (inputs: CustomFieldInput[]) => CustomFieldInput[]) => {
+    notifyDraftEdited();
     _setCustomFieldInputs((prev) => {
       const next = updater(prev);
-      setFormData((prevForm) => ({
+      _setFormData((prevForm) => ({
         ...prevForm,
         customFields: buildMapFromInputs(next),
       }));
@@ -139,22 +168,47 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const resetForm = () => {
+    const activeEditingId = editingId();
+    props.onDismissTestResult?.('temp-new-webhook');
+    if (activeEditingId && draftEditedSinceOpen) {
+      props.onDismissTestResult?.(activeEditingId);
+    }
+    draftEditedSinceOpen = false;
     setSaveError(null);
     setAdding(false);
     setEditingId(null);
-    setFormData(createDefaultFormData());
+    setOriginalUrl('');
+    _setFormData(createDefaultFormData());
     setHeaderInputs([]);
     setCustomFieldInputs([]);
     setShowServiceDropdown(false);
   };
 
-  createEffect(async () => {
+  const loadTemplates = async (isRetry = false) => {
+    if (disposed || (isRetry && retryingTemplates())) return;
+    if (isRetry) {
+      setRetryingTemplates(true);
+    }
     try {
       const data = await NotificationsAPI.getWebhookTemplates();
+      if (disposed) return;
       setTemplates(data);
+      setTemplateLoadError(false);
     } catch (err) {
+      if (disposed) return;
       logger.error('Failed to load webhook templates:', err);
+      setTemplateLoadError(true);
+    } finally {
+      if (!disposed && isRetry) {
+        setRetryingTemplates(false);
+      }
     }
+  };
+
+  const retryLoadTemplates = () => loadTemplates(true);
+
+  createEffect(() => {
+    void loadTemplates(false);
   });
 
   const currentTemplate = () =>
@@ -205,10 +259,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const openAddForm = () => {
     if (disposed || saving()) return;
+    draftEditedSinceOpen = false;
+    props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
     setAdding(true);
     setEditingId(null);
-    setFormData(createDefaultFormData());
+    setOriginalUrl('');
+    _setFormData(createDefaultFormData());
     // A new webhook starts by choosing the service: most installs want
     // Discord, Telegram, ntfy and the like, not the generic JSON form.
     setShowServiceDropdown(true);
@@ -223,12 +280,15 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const editWebhook = (webhook: Webhook) => {
     if (disposed || saving()) return;
+    draftEditedSinceOpen = false;
+    props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
     if (webhook.id) {
       setEditingId(webhook.id);
     }
+    setOriginalUrl(webhook.url || '');
 
-    setFormData({
+    _setFormData({
       ...webhook,
       service: webhook.service || 'generic',
       payloadTemplate: webhook.template || '',
@@ -239,10 +299,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       mention: webhook.mention || '',
       tagFilter: webhook.tagFilter ?? [],
       tagFilterMode: webhook.tagFilterMode === 'any' ? 'any' : 'all',
-      minimumSeverity:
-        webhook.minimumSeverity === 'critical' || webhook.minimumSeverity === 'warning'
-          ? webhook.minimumSeverity
-          : 'all',
+      minimumSeverity: toNotificationMinimumSeverity(webhook.minimumSeverity),
     });
 
     const headers = webhook.headers || {};
@@ -263,21 +320,47 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const selectService = (service: string) => {
+    const previousTemplate = currentTemplate();
     const template = templates().find((candidate) => candidate.service === service);
 
     if (template) {
+      const previousTemplateDefaults = new Map<string, string>(
+        Object.entries(previousTemplate?.headers || { 'Content-Type': 'application/json' }).map(
+          ([key, value]) => [key.trim().toLowerCase(), value.trim()],
+        ),
+      );
+      const nextHeaders: Record<string, string> = { ...(template.headers || {}) };
+      const nextHeaderKeysLower = new Set(
+        Object.keys(nextHeaders).map((key) => key.trim().toLowerCase()),
+      );
+
+      for (const existing of headerInputs()) {
+        const key = existing.key.trim();
+        const lower = key.toLowerCase();
+        if (!key || lower === 'content-type' || nextHeaderKeysLower.has(lower)) {
+          continue;
+        }
+        const prevDefault = previousTemplateDefaults.get(lower);
+        if (prevDefault !== undefined && prevDefault === existing.value.trim()) {
+          continue;
+        }
+        nextHeaders[key] = existing.value;
+        nextHeaderKeysLower.add(lower);
+      }
+
       setFormData((prev) => ({
         ...prev,
         service: template.service,
         method: template.method,
-        headers: { ...template.headers },
+        headers: nextHeaders,
         name: prev.name || template.name,
         payloadTemplate: service === 'generic' ? prev.payloadTemplate : '',
       }));
 
-      const headers = template.headers || {};
       setHeaderInputs(
-        Object.entries(headers).map(([key, value], index) => createHeaderInput(index, key, value)),
+        Object.entries(nextHeaders).map(([key, value], index) =>
+          createHeaderInput(index, key, value),
+        ),
       );
     } else {
       setFormData((prev) => ({
@@ -286,18 +369,55 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       }));
     }
 
+    const preservedCustomFields = buildMapFromInputs(
+      customFieldInputs().filter((field) => field.value.trim() !== ''),
+    );
     setCustomFieldInputs(
-      getAlertWebhookCustomFieldInputs(service, formData().customFields || {}).map((field, index) =>
+      getAlertWebhookCustomFieldInputs(service, preservedCustomFields).map((field, index) =>
         createCustomFieldInput(field, index),
       ),
     );
     setShowServiceDropdown(false);
   };
 
+  const hasMissingRequiredCustomFields = () => {
+    const service = formData().service;
+    const headers = headerInputs();
+    return customFieldInputs().some(
+      (field) =>
+        field.required &&
+        !field.value.trim() &&
+        !isAlertWebhookCustomFieldSatisfiedByHeaders(service, field.key, headers),
+    );
+  };
+
+  const hasValidationIssues = () => {
+    const data = formData();
+    const headers = headerInputs();
+    const customFields = customFieldInputs();
+    return Boolean(
+      getAlertWebhookUrlIssue(data.url, data.service) ||
+      getAlertWebhookMaskedSecretOriginIssue(
+        Boolean(editingId()),
+        originalUrl(),
+        data.url,
+        headers,
+        customFields,
+      ) ||
+      getAlertWebhookPayloadTemplateIssue(data.service, data.payloadTemplate || '') ||
+      getAlertWebhookCustomFieldsIssue(data.service, customFields) ||
+      getAlertWebhookHeadersIssue(headers),
+    );
+  };
+
   const saveWebhook = async () => {
     if (disposed || saving()) return;
     const data = formData();
-    if (!data.name || !data.url) return;
+    const trimmedName = data.name.trim();
+    const trimmedUrl = data.url.trim();
+    if (!trimmedName || !trimmedUrl || hasMissingRequiredCustomFields() || hasValidationIssues()) {
+      return;
+    }
 
     const headers = buildMapFromInputs(headerInputs());
     const customFields = buildMapFromInputs(customFieldInputs());
@@ -314,6 +434,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       const accepted = editingId()
         ? await props.onUpdate({
             ...data,
+            url: trimmedUrl,
             id: editingId()!,
             headers,
             service: data.service,
@@ -323,7 +444,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
           })
         : await props.onAdd({
             name: data.name,
-            url: data.url,
+            url: trimmedUrl,
             method: data.method,
             headers,
             enabled: data.enabled,
@@ -333,10 +454,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
             mention: data.mention,
             tagFilter: data.tagFilter ?? [],
             tagFilterMode: data.tagFilterMode === 'any' ? 'any' : 'all',
-            minimumSeverity:
-              data.minimumSeverity === 'critical' || data.minimumSeverity === 'warning'
-                ? data.minimumSeverity
-                : 'all',
+            minimumSeverity: toNotificationMinimumSeverity(data.minimumSeverity),
           });
       if (!disposed) {
         if (accepted === true) resetForm();
@@ -352,11 +470,21 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const testWebhookForm = () => {
     const data = formData();
+    const trimmedUrl = data.url.trim();
+    if (
+      !data.name.trim() ||
+      !trimmedUrl ||
+      hasMissingRequiredCustomFields() ||
+      hasValidationIssues()
+    ) {
+      return;
+    }
     const headers = buildMapFromInputs(headerInputs());
     const customFields = buildMapFromInputs(customFieldInputs());
     const { payloadTemplate, ...restFormData } = data;
     const testPayload = {
       ...restFormData,
+      url: trimmedUrl,
       headers,
       customFields: normalizeAlertWebhookCustomFields(data.service, customFields),
       template: payloadTemplate ?? restFormData.template ?? '',
@@ -366,6 +494,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const updateHeaderInput = (index: number, patch: Partial<HeaderInput>) => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => {
       const next = [...inputs];
       next[index] = { ...next[index], ...patch };
@@ -374,10 +503,12 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const removeHeaderInput = (index: number) => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => inputs.filter((_, currentIndex) => currentIndex !== index));
   };
 
   const addHeaderInput = () => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => [...inputs, createHeaderInput(inputs.length)]);
   };
 
@@ -400,12 +531,28 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     ]);
   };
 
+  const clearMaskedSecrets = () => {
+    setHeaderInputs((inputs) =>
+      inputs.map((header) =>
+        header.value === ALERT_WEBHOOK_REDACTED_VALUE ? { ...header, value: '' } : header,
+      ),
+    );
+    updateCustomFieldInputs((inputs) =>
+      inputs.map((field) =>
+        field.value === ALERT_WEBHOOK_REDACTED_VALUE ? { ...field, value: '' } : field,
+      ),
+    );
+  };
+
   return {
     adding,
     saving,
     saveError,
     mutationError,
+    templateLoadError,
+    retryingTemplates,
     editingId,
+    originalUrl,
     formData,
     templates,
     currentTemplate,
@@ -416,6 +563,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     someEnabled,
     setFormData,
     setShowServiceDropdown,
+    retryLoadTemplates,
     openAddForm,
     cancelForm,
     editWebhook,
@@ -431,5 +579,6 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     updateCustomFieldInput,
     removeCustomFieldInput,
     addCustomFieldInput,
+    clearMaskedSecrets,
   };
 }

@@ -66,6 +66,7 @@ func assertEveryAlertNamed(t *testing.T, surface, rendered string, batch []*aler
 }
 
 func TestContractGroupedEmailRendersEveryAlert(t *testing.T) {
+	t.Parallel()
 	batch := contractGroupedAlerts()
 	subject, htmlBody, textBody := groupedAlertTemplate(batch, "")
 	if subject == "" {
@@ -76,6 +77,7 @@ func TestContractGroupedEmailRendersEveryAlert(t *testing.T) {
 }
 
 func TestContractGroupedAppriseRendersEveryAlert(t *testing.T) {
+	t.Parallel()
 	batch := contractGroupedAlerts()
 	title, body, _ := buildApprisePayload(batch, "")
 	if title == "" && body == "" {
@@ -88,6 +90,7 @@ func TestContractGroupedAppriseRendersEveryAlert(t *testing.T) {
 // grouped send path for every built-in service template plus the generic
 // fallback and a custom template, capturing what would go over the wire.
 func TestContractGroupedWebhookRendersEveryAlertPerService(t *testing.T) {
+	t.Parallel()
 	services := []string{
 		"", // generic fallback payload (full alert array)
 		"generic",
@@ -159,6 +162,7 @@ func TestContractGroupedWebhookRendersEveryAlertPerService(t *testing.T) {
 }
 
 func TestContractGroupedCustomTemplateRendersEveryAlert(t *testing.T) {
+	t.Parallel()
 	batch := contractGroupedAlerts()
 
 	var gotBody []byte
@@ -195,6 +199,7 @@ func TestContractGroupedCustomTemplateRendersEveryAlert(t *testing.T) {
 // that the firing was never delivered, and the monitor uses that answer to
 // hold the recovery notification (#1553 class).
 func TestContractCancelBeforeDeliverySuppressesRecovery(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManager("")
 	defer manager.Stop()
 	manager.SetGroupingConfig(true, 60, false, false)

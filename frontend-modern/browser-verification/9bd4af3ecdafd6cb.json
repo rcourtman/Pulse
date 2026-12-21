@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "7c07ca3469090b2e5d7812cf7dd22067c8974fca",
+  "verified_at": "2026-12-18T00:37:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/index.html"
+  ],
+  "content_sha256": {
+    "frontend-modern/index.html": "cd12334211d7624c6da3020547c2266e734d651acd84d48190b7a40f48e857e6"
+  },
+  "routes": [
+    "/",
+    "/manifest.webmanifest",
+    "/pwa-192.png",
+    "/pwa-512.png",
+    "/pwa-maskable-512.png",
+    "/apple-touch-icon.png"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Signed-out login page on a password-protected (synthetic) instance: visually identical on base and change at both viewports; the head now carries link rel=manifest /manifest.webmanifest, link rel=apple-touch-icon /apple-touch-icon.png and apple-mobile-web-app-capable=yes",
+    "Chromium installability via CDP: base reports Page.getInstallabilityErrors ['no-manifest'] and no app manifest; change reports [] with Page.getAppManifest parsing /manifest.webmanifest without errors (name Pulse, display standalone, 3 icons)",
+    "Cookieless, credential-free GETs of the manifest and four icons: base serves the SPA index.html fallback for every path; change serves the real files (PNG signatures verified) as application/manifest+json and image/png with nosniff and Pulse's CSP",
+    "Control run: the change's frontend under HEAD's octet-stream content-type table still installs in Chromium, so the backend mapping is type correctness rather than a Chromium requirement",
+    "After sign-in the app loads (synthetic admin session lands on /settings/system-general); no page errors and no CSP or manifest console messages on base or change"
+  ],
+  "interactions": [
+    "Loaded production builds of base (7c07ca3469) and change in Chromium with a persistent (non-incognito) profile against a static server mirroring Pulse's frontend content-type table, nosniff and CSP, plus a synthetic offline API (no live Pulse, off-origin traffic blocked)",
+    "Queried Page.getAppManifest and Page.getInstallabilityErrors over CDP, then fetched the manifest and icons from a separate cookieless browser context",
+    "Filled username and password on the login form and submitted; confirmed one POST /api/login and that the login form gave way to the app"
+  ]
+}

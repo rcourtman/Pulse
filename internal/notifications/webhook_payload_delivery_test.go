@@ -12,6 +12,7 @@ import (
 )
 
 func TestWebhookPayloadStockTransportConsumers(t *testing.T) {
+	t.Parallel()
 	// Exercise the actual delivery producers and loopback HTTP consumer without
 	// starting a notification queue, opening storage or running a reload path.
 	for _, provider := range GetWebhookTemplates() {

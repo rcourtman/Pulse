@@ -10,6 +10,7 @@ import type { APIAccessPanel as APIAccessPanelType } from './APIAccessPanel';
 import type { SecurityOverviewPanel as SecurityOverviewPanelType } from './SecurityOverviewPanel';
 import type { SecurityAuthPanel as SecurityAuthPanelType } from './SecurityAuthPanel';
 import type { RelaySettingsPanel as RelaySettingsPanelType } from './RelaySettingsPanel';
+import type { CloudCompanionPanel as CloudCompanionPanelType } from './CloudCompanionPanel';
 import type { ReportingPanel as ReportingPanelType } from './ReportingPanel';
 import type { AuditWebhookPanel as AuditWebhookPanelType } from './AuditWebhookPanel';
 import type AuditLogPanelType from './AuditLogPanel';
@@ -21,14 +22,14 @@ import type { DiagnosticsPanelProps } from './useDiagnosticsPanelState';
 import type { SettingsTab } from './settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from './settingsPanelRegistryLoaders';
 
-export interface SettingsPanelRegistryEntry {
+interface SettingsPanelRegistryEntry {
   component: Component<any>;
   getProps?: () => object;
 }
 
-export type SettingsDispatchableTab = SettingsTab;
+type SettingsDispatchableTab = SettingsTab;
 
-export type SettingsPanelRegistry = Record<SettingsDispatchableTab, SettingsPanelRegistryEntry>;
+type SettingsPanelRegistry = Record<SettingsDispatchableTab, SettingsPanelRegistryEntry>;
 
 export interface SettingsPanelRegistryContext {
   getInfrastructurePanelProps: () => Parameters<typeof InfrastructureWorkspaceType>[0];
@@ -49,6 +50,7 @@ export interface SettingsPanelRegistryContext {
   getSecurityOverviewPanelProps: () => Parameters<typeof SecurityOverviewPanelType>[0];
   getSecurityAuthPanelProps: () => Parameters<typeof SecurityAuthPanelType>[0];
   getRelayPanelProps: () => Parameters<typeof RelaySettingsPanelType>[0];
+  getCloudCompanionPanelProps: () => Parameters<typeof CloudCompanionPanelType>[0];
   getReportingPanelProps: () => Parameters<typeof ReportingPanelType>[0];
   getDiagnosticsPanelProps: () => DiagnosticsPanelProps;
   getSystemLogsPanelProps: () => SystemLogsPanelProps;
@@ -95,6 +97,10 @@ export const createSettingsPanelRegistry = (
   'system-relay': {
     component: SETTINGS_PANEL_REGISTRY_LOADERS.RelaySettingsPanel,
     getProps: context.getRelayPanelProps,
+  },
+  'system-cloud-companion': {
+    component: SETTINGS_PANEL_REGISTRY_LOADERS.CloudCompanionPanel,
+    getProps: context.getCloudCompanionPanelProps,
   },
   'system-billing': {
     component: context.systemBillingPanel,

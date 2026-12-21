@@ -1,6 +1,6 @@
 import type { AlertDeliveryDiagnosis } from '@/types/api';
 
-export interface AlertDeliveryStatusLine {
+interface AlertDeliveryStatusLine {
   label: string;
   // 'attention' marks held notifications the user may not expect; 'muted'
   // marks healthy or user-chosen states.
@@ -14,6 +14,22 @@ export const describeAlertEventReason = (reason?: string): string => {
   switch ((reason || '').split(':')[0]) {
     case 'acknowledged':
       return 'Acknowledged';
+    case 'snoozed':
+      return 'Snoozed';
+    case 'correlated_primary':
+      return 'Grouped under primary alert';
+    case 'awaiting_backup_evaluation':
+      return 'Awaiting backup check';
+    case 'operator_maintenance':
+      return 'Maintenance window';
+    case 'operator_muted':
+      return 'Resource muted';
+    case 'operator_retired':
+      return 'Resource retired';
+    case 'operator_expected_offline':
+      return 'Expected offline';
+    case 'docker_runtime_container_mute':
+      return 'Container runtime muted';
     case 'flapping':
       return 'Flapping';
     case 'notifications_inactive':
@@ -36,19 +52,21 @@ export const describeAlertEventReason = (reason?: string): string => {
 };
 
 const formatShortTime = (value?: string): string | null => {
-  if (!value) return null;
+  if (!value || value.trim().startsWith('0001-')) return null;
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
   return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
 // describeAlertDeliveryStatus turns a delivery diagnosis into the one-line
 // notification status shown on the alert card. Returns null when the card
-// should show no line (acknowledged alerts already carry a badge, and an
-// unknown reason is better silent than wrong).
+// should show no line (acknowledged alerts already carry a badge, snoozed
+// cards already render their snooze indicator, and an unknown reason is better
+// silent than wrong).
 export const describeAlertDeliveryStatus = (
   diagnosis: AlertDeliveryDiagnosis | undefined,
   acknowledged: boolean,
+  snoozed = false,
 ): AlertDeliveryStatusLine | null => {
   if (!diagnosis || acknowledged) return null;
 
@@ -73,6 +91,28 @@ export const describeAlertDeliveryStatus = (
   switch (reason) {
     case 'acknowledged':
       return null;
+    case 'snoozed': {
+      if (snoozed) return null;
+      const until = formatShortTime(diagnosis.suppressedUntil);
+      return {
+        label: until ? `Snoozed until ${until}` : 'Snoozed: notifications paused',
+        tone: 'muted',
+      };
+    }
+    case 'correlated_primary':
+      return { label: 'Grouped: primary alert notifies', tone: 'muted' };
+    case 'awaiting_backup_evaluation':
+      return { label: 'Awaiting backup evaluation', tone: 'attention' };
+    case 'operator_maintenance':
+      return { label: 'Maintenance window: notifications paused', tone: 'muted' };
+    case 'operator_muted':
+      return { label: 'Resource muted: no notifications', tone: 'muted' };
+    case 'operator_retired':
+      return { label: 'Resource retired: no notifications', tone: 'muted' };
+    case 'operator_expected_offline':
+      return { label: 'Expected offline: no notifications', tone: 'muted' };
+    case 'docker_runtime_container_mute':
+      return { label: 'Container runtime muted: no notifications', tone: 'muted' };
     case 'cooldown': {
       const notifiedAt = formatShortTime(diagnosis.lastNotified);
       const nextAt = formatShortTime(diagnosis.nextEligibleAt);
@@ -87,8 +127,15 @@ export const describeAlertDeliveryStatus = (
     }
     case 'rate_limited':
       return { label: 'Hourly notification limit reached', tone: 'attention' };
-    case 'flapping':
-      return { label: 'Flapping: notifications paused', tone: 'attention' };
+    case 'flapping': {
+      const until = formatShortTime(diagnosis.suppressedUntil);
+      return {
+        label: until
+          ? `Flapping: notifications paused until ${until}`
+          : 'Flapping: notifications paused',
+        tone: 'attention',
+      };
+    }
     case 'suppression_window': {
       const until = formatShortTime(diagnosis.suppressedUntil);
       return {

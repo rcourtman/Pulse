@@ -173,7 +173,10 @@ func responseContentType(header http.Header, media responseMediaPolicy) string {
 func (w *tokenResponseWriter) WriteHeader(status int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.permitLocked() && !w.started {
+	if w.started || w.closed {
+		return
+	}
+	if w.permitLocked() {
 		contentType := w.prepareHeaderLocked()
 		w.writer.Header().Set("Content-Type", contentType)
 		w.writer.Header().Set("X-Content-Type-Options", "nosniff")

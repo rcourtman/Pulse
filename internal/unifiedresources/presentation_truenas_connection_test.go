@@ -6,6 +6,7 @@ import (
 )
 
 func TestPresentationKeepsTrueNASConnectionHostsDistinct(t *testing.T) {
+	t.Parallel()
 	native := func(id, connection string) Resource {
 		return Resource{ID: id, Type: ResourceTypeAgent, Name: "truenas", Sources: []DataSource{SourceTrueNAS},
 			Identity:      ResourceIdentity{Hostnames: []string{"truenas"}},

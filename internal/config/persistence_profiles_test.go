@@ -12,6 +12,7 @@ import (
 )
 
 func TestLoadProfileDataPlaintextWithCrypto(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {

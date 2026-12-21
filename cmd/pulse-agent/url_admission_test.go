@@ -88,6 +88,7 @@ func TestRunValidateURLIsReadOnly(t *testing.T) {
 }
 
 func TestURLValidationKeepsExplicitPlaintextConsentSeparate(t *testing.T) {
+	t.Parallel()
 	t.Cleanup(func() { securityutil.SetOperatorPlaintextHTTPConsent(false) })
 	for _, allow := range []bool{false, true} {
 		cfg, err := loadConfig([]string{"--validate-url", "--url", "http://203.0.113.10", "--insecure"}, func(key string) string {

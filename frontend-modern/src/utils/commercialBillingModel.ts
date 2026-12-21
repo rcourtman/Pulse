@@ -1,28 +1,28 @@
 import type { LicenseStatus } from '@/api/license';
 import type { SelfHostedPlanDefinition } from '@/utils/selfHostedPlans';
 
-export interface CommercialStatValue {
+interface CommercialStatValue {
   label: string;
   value: string | number;
 }
 
-export interface CommercialUsageValue {
+interface CommercialUsageValue {
   label: string;
   current: number;
   limit?: number;
   accentClass: string;
 }
 
-export interface CommercialPlanViewModel {
+interface CommercialPlanViewModel {
   summary: CommercialStatValue[];
   details: CommercialStatValue[];
 }
 
-export interface CommercialUsageViewModel {
+interface CommercialUsageViewModel {
   meters: CommercialUsageValue[];
 }
 
-export interface SelfHostedCommercialModelInput {
+interface SelfHostedCommercialModelInput {
   licensedEmail?: string;
   statusLabel: string;
   tierLabel: string;

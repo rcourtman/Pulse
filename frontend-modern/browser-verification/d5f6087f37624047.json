@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "222707d44490fd953ea1e8625a3b51fc29319b91",
+  "verified_at": "2026-12-19T09:34:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "f3eb75d0dd804f76f0ae646c5496cdbda2c9e050b4d9745f6d3d8d67cccb90bd",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "5fab0ae1a12b3d1b41e93f89e258e07efd671fcccadd0b5d21ad49147a7a6e06",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "6ebc94b617e38881de5f9d4f3e0a70cb75b9d2d33dc354605c11914eb65e262e",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "2fa863d05257b49c920472572a56b05585646ec4a715beec6ffb4a81c03cb3ff",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "21cdf5b6ca2b3a24b66a39e4076b2c0f7713e8bb798020d78b18c7deb276dc14",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "99cb444c59d2c14049a4ef8b64735460d84dc1d628cd860bed9d35cbeddc4b75"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=linux-host",
+    "/settings/infrastructure?add=docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production build with the development route hidden and existing APT upgrade instructions accessible",
+    "Development page fixture in light and dark themes, initial loading, error and retry, empty inventory, mixed inventory and no matches",
+    "Separate machine and image coverage with current, missing, failed, stale, offline, unsupported, excluded, conflicting and disabled reports",
+    "Administrator and read-only viewer setup, guest reports, missing image checks, expanded local permission and withdrawal instructions"
+  ],
+  "interactions": [
+    "Opened from navigation and reloaded. Searched packages, toggled coverage and restart filters, expanded reports and cleared search.",
+    "Opened setup from first run, toolbar, guest and image details. Switched categories, expanded the APT instructions and scrolled to service configuration.",
+    "Checked hover, focus, Tab and Shift+Tab, Enter, Space, Escape, backdrop and close button dismissal, focus return and retained filters.",
+    "Followed the Linux host and Docker setup links with management access and checked restricted sessions had neither link.",
+    "Inspected narrow wrapping, scrolling, theme contrast and accessible names. Expanded existing release APT instructions and dismissed the notice across reload."
+  ]
+}

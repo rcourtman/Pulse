@@ -83,6 +83,7 @@ func testVM(resourceID string, vmID int, name, node, instance, status string, cp
 }
 
 func TestAlertCharacterizationCanonicalGuestIdentityAcrossTypedAndUnifiedChecks(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	specID := canonicalMetricSpecID(resourceID, "cpu")
 	alertID := buildCanonicalStateID(resourceID, specID)
@@ -120,6 +121,7 @@ func TestAlertCharacterizationCanonicalGuestIdentityAcrossTypedAndUnifiedChecks(
 }
 
 func TestAlertCharacterizationGetActiveAlertsExportsCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	canonicalState := canonicalMetricStateID(resourceID, "cpu")
 
@@ -136,6 +138,7 @@ func TestAlertCharacterizationGetActiveAlertsExportsCanonicalIdentity(t *testing
 }
 
 func TestAlertCharacterizationAcknowledgmentSurvivesAlertIDChangeForSameCanonicalState(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	oldAlertID := "legacy-" + resourceID + "-cpu"
 	newAlertID := resourceID + "-cpu"
@@ -189,6 +192,7 @@ func TestAlertCharacterizationAcknowledgmentSurvivesAlertIDChangeForSameCanonica
 }
 
 func TestAlertCharacterizationHistoryUpdateUsesCanonicalStateAcrossAlertIDChange(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	oldAlertID := "legacy-" + resourceID + "-cpu"
 	newAlertID := resourceID + "-cpu"
@@ -231,6 +235,7 @@ func TestAlertCharacterizationHistoryUpdateUsesCanonicalStateAcrossAlertIDChange
 }
 
 func TestAlertCharacterizationRecentSuppressionSurvivesAlertIDChangeForSameCanonicalState(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	oldAlertID := "legacy-" + resourceID + "-cpu"
 	newAlertID := resourceID + "-cpu"
@@ -285,6 +290,7 @@ func TestAlertCharacterizationRecentSuppressionSurvivesAlertIDChangeForSameCanon
 }
 
 func TestAlertCharacterizationAcknowledgeByCanonicalStateAlias(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalMetricStateID(resourceID, "cpu")
 	canonicalState := alertID
@@ -317,6 +323,7 @@ func TestAlertCharacterizationAcknowledgeByCanonicalStateAlias(t *testing.T) {
 }
 
 func TestAlertCharacterizationGuestThresholdPrecedence(t *testing.T) {
+	t.Parallel()
 	overrideGuestID := BuildGuestKey("pve1", "node1", 101)
 	ruleGuestID := BuildGuestKey("pve1", "node1", 102)
 
@@ -351,6 +358,7 @@ func TestAlertCharacterizationGuestThresholdPrecedence(t *testing.T) {
 }
 
 func TestAlertCharacterizationDisableConnectivitySuppressesPoweredOffButNotMetrics(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	cfg := characterizationBaseConfig()
 	cfg.Overrides[resourceID] = ThresholdConfig{DisableConnectivity: true}
@@ -375,6 +383,7 @@ func TestAlertCharacterizationDisableConnectivitySuppressesPoweredOffButNotMetri
 }
 
 func TestAlertCharacterizationOnBootFalseSuppressesPoweredOffAlert(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	cfg := characterizationBaseConfig()
 	m := newCharacterizationManager(t, cfg)
@@ -397,6 +406,7 @@ func TestAlertCharacterizationOnBootFalseSuppressesPoweredOffAlert(t *testing.T)
 }
 
 func TestAlertCharacterizationOnBootTrueStillGeneratesPoweredOffAlert(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	cfg := characterizationBaseConfig()
 	m := newCharacterizationManager(t, cfg)
@@ -412,6 +422,7 @@ func TestAlertCharacterizationOnBootTrueStillGeneratesPoweredOffAlert(t *testing
 }
 
 func TestAlertCharacterizationOnBootNilPreservesCurrentBehavior(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	cfg := characterizationBaseConfig()
 	m := newCharacterizationManager(t, cfg)
@@ -425,6 +436,7 @@ func TestAlertCharacterizationOnBootNilPreservesCurrentBehavior(t *testing.T) {
 }
 
 func TestAlertCharacterizationReevaluatesAlertsWhenConfigChanges(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalMetricStateID(resourceID, "cpu")
 	cfg := characterizationBaseConfig()
@@ -471,6 +483,7 @@ func TestAlertCharacterizationReevaluatesAlertsWhenConfigChanges(t *testing.T) {
 }
 
 func TestAlertCharacterizationPoweredOffLifecycle(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := "guest-powered-off-" + resourceID
 	cfg := characterizationBaseConfig()
@@ -501,6 +514,7 @@ func TestAlertCharacterizationPoweredOffLifecycle(t *testing.T) {
 }
 
 func TestAlertCharacterizationAcknowledgmentSurvivesPoweredOffReappearance(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalPoweredStateStateID(resourceID)
 	m := newCharacterizationManager(t, characterizationBaseConfig())
@@ -538,6 +552,7 @@ func TestAlertCharacterizationAcknowledgmentSurvivesPoweredOffReappearance(t *te
 }
 
 func TestAlertCharacterizationSuppressTagClearsMetricSuppressionIdentity(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalMetricStateID(resourceID, "cpu")
 	trackingKey := alertID
@@ -581,6 +596,7 @@ func TestAlertCharacterizationSuppressTagClearsMetricSuppressionIdentity(t *test
 }
 
 func TestAlertCharacterizationResolvedLookupByCanonicalStateAlias(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalMetricStateID(resourceID, "cpu")
 	canonicalState := alertID
@@ -599,6 +615,7 @@ func TestAlertCharacterizationResolvedLookupByCanonicalStateAlias(t *testing.T) 
 }
 
 func TestAlertCharacterizationGuestMetricAlertMigratesAcrossNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalMetricStateID(oldResourceID, "cpu")
@@ -665,6 +682,7 @@ func TestAlertCharacterizationGuestMetricAlertMigratesAcrossNodeMove(t *testing.
 }
 
 func TestAlertCharacterizationGuestMetricResolutionUsesCurrentNodeIdentityAfterMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	newState := canonicalMetricStateID(newResourceID, "cpu")
@@ -699,6 +717,7 @@ func TestAlertCharacterizationGuestMetricResolutionUsesCurrentNodeIdentityAfterM
 }
 
 func TestAlertCharacterizationGuestPerDiskMetricAlertMigratesAcrossNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101) + "-disk-root"
 	newResourceID := BuildGuestKey("pve1", "node2", 101) + "-disk-root"
 
@@ -732,6 +751,7 @@ func TestAlertCharacterizationGuestPerDiskMetricAlertMigratesAcrossNodeMove(t *t
 }
 
 func TestAlertCharacterizationGuestPoweredOffAlertMigratesAcrossNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalPoweredStateStateID(oldResourceID)
@@ -771,6 +791,7 @@ func TestAlertCharacterizationGuestPoweredOffAlertMigratesAcrossNodeMove(t *test
 }
 
 func TestAlertCharacterizationGuestPoweredOffAlertResolvesAfterNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalPoweredStateStateID(oldResourceID)
@@ -797,6 +818,7 @@ func TestAlertCharacterizationGuestPoweredOffAlertResolvesAfterNodeMove(t *testi
 }
 
 func TestAlertCharacterizationGuestMetricAlertClearsAfterNodeMoveWhenThresholdDisabled(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalMetricStateID(oldResourceID, "cpu")
@@ -827,6 +849,7 @@ func TestAlertCharacterizationGuestMetricAlertClearsAfterNodeMoveWhenThresholdDi
 }
 
 func TestAlertCharacterizationLegacyCheckMetricClearsAfterNodeMoveWhenThresholdDisabled(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalMetricStateID(oldResourceID, "cpu")
@@ -849,6 +872,7 @@ func TestAlertCharacterizationLegacyCheckMetricClearsAfterNodeMoveWhenThresholdD
 }
 
 func TestAlertCharacterizationGuestMetricAlertClearsWhenStoppedAfterNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalMetricStateID(oldResourceID, "cpu")
@@ -863,6 +887,7 @@ func TestAlertCharacterizationGuestMetricAlertClearsWhenStoppedAfterNodeMove(t *
 }
 
 func TestAlertCharacterizationGuestDiskAlertCleanupAfterNodeMove(t *testing.T) {
+	t.Parallel()
 	oldGuestID := BuildGuestKey("pve1", "node1", 101)
 	newGuestID := BuildGuestKey("pve1", "node2", 101)
 	oldResourceID := oldGuestID + "-disk-root"
@@ -885,6 +910,7 @@ func TestAlertCharacterizationGuestDiskAlertCleanupAfterNodeMove(t *testing.T) {
 }
 
 func TestAlertCharacterizationSuppressTagClearsAlertsAfterNodeMove(t *testing.T) {
+	t.Parallel()
 	oldResourceID := BuildGuestKey("pve1", "node1", 101)
 	newResourceID := BuildGuestKey("pve1", "node2", 101)
 	oldState := canonicalMetricStateID(oldResourceID, "cpu")
@@ -899,6 +925,7 @@ func TestAlertCharacterizationSuppressTagClearsAlertsAfterNodeMove(t *testing.T)
 }
 
 func TestAlertCharacterizationManualClearRemovesCanonicalTrackingState(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	specID := canonicalMetricSpecID(resourceID, "cpu")
 	alertID := buildCanonicalStateID(resourceID, specID)
@@ -929,6 +956,7 @@ func TestAlertCharacterizationManualClearRemovesCanonicalTrackingState(t *testin
 }
 
 func TestAlertCharacterizationResolvedCallbackUsesCanonicalIDForCanonicalAliasClear(t *testing.T) {
+	t.Parallel()
 	resourceID := BuildGuestKey("pve1", "node1", 101)
 	alertID := canonicalMetricSpecID(resourceID, "cpu")
 	canonicalState := canonicalMetricStateID(resourceID, "cpu")
@@ -976,6 +1004,7 @@ func TestAlertCharacterizationResolvedCallbackUsesCanonicalIDForCanonicalAliasCl
 // platformType would otherwise keep linking to the wrong page and naming the
 // wrong policy owner until it re-fires or clears.
 func TestAlertCharacterizationHeldMetricAlertRefreshesItsClassification(t *testing.T) {
+	t.Parallel()
 	type staleAlert struct {
 		resourceType string
 		platformType string

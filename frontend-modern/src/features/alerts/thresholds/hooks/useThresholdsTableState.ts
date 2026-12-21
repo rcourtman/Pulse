@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
@@ -41,11 +41,19 @@ import {
   STORAGE_THRESHOLDS_FILTER_EMPTY_STATE,
 } from '@/utils/alertThresholdsPresentation';
 import { PMG_THRESHOLD_COLUMNS } from '@/features/alerts/thresholds/constants';
-import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
+import {
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  normalizeDockerIgnoredInput,
+} from '@/features/alerts/thresholds/helpers';
 import {
   indexActiveMetricAlerts,
   thresholdRowHasActiveAlert,
 } from '@/features/alerts/thresholds/thresholdsResourceModel';
+import {
+  resolveGuestBackupFreshnessState,
+  type GuestBackupFreshnessTarget,
+} from '@/features/alerts/thresholds/guestBackupFreshnessModel';
 import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
 import type {
   Resource as TableResource,
@@ -88,10 +96,20 @@ interface ThresholdsSummaryItem {
     | 'vmwareNetworks'
     | 'vmwareVMs';
   label: string;
+  matched: number;
   overrides: number;
   tab: ThresholdsActiveTab;
   total: number;
 }
+
+const FILTERED_EMPTY_STATE_BY_TAB: Record<ThresholdsActiveTab, string> = {
+  proxmox: 'No Proxmox alert targets match the current filters.',
+  docker: 'No Docker alert targets match the current filters.',
+  kubernetes: 'No Kubernetes alert targets match the current filters.',
+  truenas: 'No TrueNAS alert targets match the current filters.',
+  vmware: 'No vSphere alert targets match the current filters.',
+  systems: 'No machine alert targets match the current filters.',
+};
 
 export function useThresholdsTableState(props: ThresholdsTableProps) {
   const navigate = useNavigate();
@@ -138,6 +156,22 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     const [route, hash] = path.split('#');
     return `${route}${query}${hash ? `#${hash}` : ''}`;
   };
+  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
+    const path = location.pathname;
+    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
+      return 'docker';
+    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
+    if (path.includes('/thresholds/truenas')) return 'truenas';
+    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
+      return 'vmware';
+    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
+      return 'systems';
+    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
+    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
+    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
+    return 'proxmox';
+  };
+
   const [overrideFilter, setOverrideFilter] = createSignal('all');
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingThresholds, setEditingThresholds] = createSignal<
@@ -147,7 +181,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const [bulkEditIds, setBulkEditIds] = createSignal<string[]>([]);
   const [bulkEditColumns, setBulkEditColumns] = createSignal<string[]>([]);
   const [isBulkEditDialogOpen, setIsBulkEditDialogOpen] = createSignal(false);
-  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>('proxmox');
+  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>(getActiveTabFromRoute());
   const [dockerIgnoredInput, setDockerIgnoredInput] = createSignal(
     props.dockerIgnoredPrefixes().join('\n'),
   );
@@ -178,30 +212,28 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     return '';
   });
 
+  const hasDockerContainerPairError = createMemo(() =>
+    Boolean(
+      getDockerMemoryLimitValidationError(
+        props.dockerDefaults?.memoryWarnPct,
+        props.dockerDefaults?.memoryCriticalPct,
+      ),
+    ),
+  );
+  const hasPMGPairError = createMemo(
+    () => getPMGThresholdValidationIssues(props.pmgThresholds?.() ?? {}).length > 0,
+  );
+
   // Docker-only cards (ignored prefixes, update alerts, swarm gaps) stay hidden for
-  // TrueNAS-only setups, but must show for unified-agent Docker hosts, which are not
-  // typed 'docker-host' and only appear in the runtime list via their app-containers.
+  // TrueNAS-only setups, but must show for unified-agent Docker hosts (which are not
+  // typed 'docker-host' and only appear in the runtime list via their app-containers)
+  // or when a pre-existing invalid Swarm gap pair must be fixed before saving.
   const hasDockerSpecificControls = createMemo(
     () =>
       (props.dockerHosts?.length ?? 0) > 0 ||
-      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)),
+      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)) ||
+      Boolean(serviceGapValidationMessage()),
   );
-
-  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
-    const path = location.pathname;
-    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
-      return 'docker';
-    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
-    if (path.includes('/thresholds/truenas')) return 'truenas';
-    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
-      return 'vmware';
-    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
-      return 'systems';
-    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
-    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
-    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
-    return 'proxmox';
-  };
 
   createEffect(() => {
     const tabFromRoute = getActiveTabFromRoute();
@@ -282,8 +314,10 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const {
     nodesWithOverrides: rawNodesWithOverrides,
     agentsWithOverrides: rawAgentsWithOverrides,
+    agentDisksTotal,
     agentDisksWithOverrides: rawAgentDisksWithOverrides,
     agentDisksGroupedByAgent: rawAgentDisksGroupedByAgent,
+    agentSensorsTotal,
     agentSensorsWithOverrides: rawAgentSensorsWithOverrides = () => [],
     agentSensorsGroupedByAgent: rawAgentSensorsGroupedByAgent = () => ({}),
     agentGroupHeaderMeta,
@@ -296,7 +330,9 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     guestsFlat: rawGuestsFlat,
     guestGroupHeaderMeta,
     guestDisksGroupedByGuest: rawGuestDisksGroupedByGuest = () => ({}),
+    guestDisksTotal,
     guestDisksWithOverrides: rawGuestDisksWithOverrides = () => [],
+    platformTotals,
     kubernetesClustersWithOverrides: rawKubernetesClustersWithOverrides = () => [],
     kubernetesDeploymentsWithOverrides: rawKubernetesDeploymentsWithOverrides = () => [],
     kubernetesNamespacesWithOverrides: rawKubernetesNamespacesWithOverrides = () => [],
@@ -409,28 +445,53 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   );
   const vmwareVMsWithOverrides = createMemo(() => filterResources(rawVmwareVMsWithOverrides()));
 
-  // Deep-links to a Proxmox sub-section (PBS / PMG / Recovery) arrive as
-  // `#pbs` / `#pmg` / `#backups`.
-  // Expand the target section and scroll it into view. The section's anchor only
-  // mounts once its table rows resolve, so the effect keys off the registered
-  // section element (set by the section's `ref`): it re-runs the moment the
-  // anchor mounts, whether the data was warm at navigation or arrived later. We
-  // scroll the element directly rather than via requestAnimationFrame, which is
-  // suspended while the tab is hidden.
+  // Deep-links to a threshold section arrive as `#pbs`, `#pmg`, `#backups`,
+  // `#snapshots`, `#dockerContainers`, `#dockerServiceGap`, or `#smart`.
+  // Expand collapsible targets and scroll them into view once their anchor mounts.
   const [sectionElements, setSectionElements] = createSignal<Record<string, HTMLElement | null>>(
     {},
   );
-  const SECTION_HASH_IDS = new Set(['pbs', 'pmg', 'backups']);
+  const SECTION_HASH_TABS: Record<string, ThresholdsActiveTab> = {
+    pbs: 'proxmox',
+    pmg: 'proxmox',
+    backups: 'proxmox',
+    snapshots: 'proxmox',
+    dockerContainers: 'docker',
+    dockerServiceGap: 'docker',
+    smart: 'systems',
+  };
   const [lastSectionHashScrolled, setLastSectionHashScrolled] = createSignal<string | null>(null);
+  let lastSectionHashExpanded: string | null = null;
+  let pendingPostExpandSection: string | null = null;
+  let pendingScrollFrame: number | undefined;
+  let pendingScrollInnerFrame: number | undefined;
+
+  const cancelPendingSectionScroll = () => {
+    if (typeof window === 'undefined') return;
+    if (pendingScrollFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollFrame);
+      pendingScrollFrame = undefined;
+    }
+    if (pendingScrollInnerFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollInnerFrame);
+      pendingScrollInnerFrame = undefined;
+    }
+  };
+
+  onCleanup(cancelPendingSectionScroll);
 
   createEffect(() => {
     const hash = location.hash ?? '';
     const sectionId = hash.startsWith('#') ? hash.slice(1) : '';
+    const expectedTab = SECTION_HASH_TABS[sectionId];
     const target = sectionElements()[sectionId];
 
-    if (activeTab() !== 'proxmox' || !SECTION_HASH_IDS.has(sectionId)) {
-      if (!SECTION_HASH_IDS.has(sectionId)) {
+    if (!expectedTab || activeTab() !== expectedTab) {
+      if (!expectedTab) {
         setLastSectionHashScrolled(null);
+        lastSectionHashExpanded = null;
+        pendingPostExpandSection = null;
+        cancelPendingSectionScroll();
       }
       return;
     }
@@ -439,13 +500,48 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       return;
     }
 
-    setCollapsed(sectionId, false);
-
-    if (!target) {
+    const wasCollapsed = isCollapsed(sectionId);
+    if (wasCollapsed) {
+      lastSectionHashExpanded = hash;
+      pendingPostExpandSection = sectionId;
+      setCollapsed(sectionId, false);
       return;
     }
-    target.scrollIntoView({ block: 'start' });
+
+    if (lastSectionHashExpanded !== hash) {
+      lastSectionHashExpanded = hash;
+      setCollapsed(sectionId, false);
+    }
+
+    if (!target || target.isConnected === false) {
+      return;
+    }
+
+    const shouldWaitForExpandLayout = pendingPostExpandSection === sectionId;
+    pendingPostExpandSection = null;
     setLastSectionHashScrolled(hash);
+
+    if (
+      shouldWaitForExpandLayout &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      cancelPendingSectionScroll();
+      pendingScrollFrame = window.requestAnimationFrame(() => {
+        pendingScrollFrame = undefined;
+        pendingScrollInnerFrame = window.requestAnimationFrame(() => {
+          pendingScrollInnerFrame = undefined;
+          const currentTarget = sectionElements()[sectionId] ?? target;
+          if (currentTarget.isConnected === false) {
+            return;
+          }
+          currentTarget.scrollIntoView({ block: 'start' });
+        });
+      });
+      return;
+    }
+
+    target.scrollIntoView({ block: 'start' });
   });
 
   const {
@@ -461,12 +557,28 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     snapshotOverridesCount,
   } = useThresholdsRecoveryDefaultsState(props);
 
+  const [draftBackupFreshnessIds, setDraftBackupFreshnessIds] = createSignal<string[]>([]);
+
+  const guestBackupFreshnessState = createMemo(() =>
+    resolveGuestBackupFreshnessState({
+      guests: props.allGuests?.() ?? [],
+      overrides: props.overrides?.() ?? [],
+      rawOverridesConfig: props.rawOverridesConfig?.() ?? {},
+      backupDefaults: props.backupDefaults(),
+      draftStorageIds: draftBackupFreshnessIds(),
+    }),
+  );
+
+  const addDraftGuestBackupFreshness = (storageId: string) => {
+    setDraftBackupFreshnessIds((prev) => (prev.includes(storageId) ? prev : [...prev, storageId]));
+  };
+
   const countOverrides = (resources: TableResource[] | undefined) =>
     resources?.filter(
       (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
     ).length ?? 0;
 
-  const registerSection = (key: string) => (element: HTMLDivElement | null) => {
+  const registerSection = (key: string) => (element: HTMLElement | null) => {
     setSectionElements((prev) => {
       if (prev[key] === element) {
         return prev;
@@ -537,6 +649,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'nodes',
           label: 'Virtualization Hosts',
+          matched: nodesWithOverrides().length,
           overrides: countOverrides(rawNodesWithOverrides()),
           tab: 'proxmox',
           total: props.nodes?.length ?? 0,
@@ -544,6 +657,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'dockerHosts',
           label: 'Container Runtimes',
+          matched: dockerHostsWithOverrides().length,
           overrides: countOverrides(rawDockerHostsWithOverrides()),
           tab: 'docker',
           total: props.containerRuntimes?.length ?? 0,
@@ -551,6 +665,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'agents',
           label: 'Machines',
+          matched: agentsWithOverrides().length,
           overrides: countOverrides(rawAgentsWithOverrides()),
           tab: 'systems',
           total: props.agents?.length ?? 0,
@@ -558,20 +673,23 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'agentDisks',
           label: 'Machine Disks',
+          matched: agentDisksWithOverrides().length,
           overrides: countOverrides(rawAgentDisksWithOverrides()),
           tab: 'systems',
-          total: agentDisksWithOverrides().length,
+          total: agentDisksTotal?.() ?? rawAgentDisksWithOverrides().length,
         },
         {
           key: 'agentSensors',
           label: 'Machine Sensors',
+          matched: agentSensorsWithOverrides().length,
           overrides: countOverrides(rawAgentSensorsWithOverrides()),
           tab: 'systems',
-          total: agentSensorsWithOverrides().length,
+          total: agentSensorsTotal?.() ?? rawAgentSensorsWithOverrides().length,
         },
         {
           key: 'storage',
           label: 'Storage',
+          matched: storageWithOverrides().length,
           overrides: countOverrides(rawStorageWithOverrides()),
           tab: 'proxmox',
           total: props.storage?.length ?? 0,
@@ -579,13 +697,15 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'backups',
           label: 'Recovery',
-          overrides: backupOverridesCount(),
+          matched: 1,
+          overrides: backupOverridesCount() + guestBackupFreshnessState().savedOverrideCount,
           tab: 'proxmox',
           total: 1,
         },
         {
           key: 'snapshots',
           label: 'Snapshot Age',
+          matched: 1,
           overrides: snapshotOverridesCount(),
           tab: 'proxmox',
           total: 1,
@@ -593,6 +713,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'pbs',
           label: 'PBS Servers',
+          matched: pbsServersWithOverrides().length,
           overrides: countOverrides(rawPbsServersWithOverrides()),
           tab: 'proxmox',
           total: props.pbsInstances?.length ?? 0,
@@ -600,6 +721,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'pmg',
           label: 'Mail Gateways',
+          matched: pmgServersWithOverrides().length,
           overrides: countOverrides(rawPmgServersWithOverrides()),
           tab: 'proxmox',
           total: props.pmgInstances?.length ?? 0,
@@ -607,6 +729,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'dockerContainers',
           label: 'Containers',
+          matched: dockerContainersFlat().length,
           overrides: countOverrides(rawDockerContainersFlat()),
           tab: 'docker',
           total: totalDockerContainers() ?? 0,
@@ -614,6 +737,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'guests',
           label: 'VMs & Containers',
+          matched: guestsFlat().length,
           overrides: countOverrides(rawGuestsFlat()),
           tab: 'proxmox',
           total: props.allGuests?.()?.length ?? 0,
@@ -621,105 +745,130 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'guestDisks',
           label: 'Guest Filesystems',
+          matched: guestDisksWithOverrides().length,
           overrides: countOverrides(rawGuestDisksWithOverrides()),
           tab: 'proxmox',
-          total: guestDisksWithOverrides().length,
+          total: guestDisksTotal?.() ?? rawGuestDisksWithOverrides().length,
         },
         {
           key: 'kubernetesClusters',
           label: 'Kubernetes Clusters',
+          matched: kubernetesClustersWithOverrides().length,
           overrides: countOverrides(rawKubernetesClustersWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesClustersWithOverrides().length,
+          total:
+            platformTotals?.kubernetesClusters?.() ?? rawKubernetesClustersWithOverrides().length,
         },
         {
           key: 'kubernetesNodes',
           label: 'Kubernetes Nodes',
+          matched: kubernetesNodesWithOverrides().length,
           overrides: countOverrides(rawKubernetesNodesWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesNodesWithOverrides().length,
+          total: platformTotals?.kubernetesNodes?.() ?? rawKubernetesNodesWithOverrides().length,
         },
         {
           key: 'kubernetesNamespaces',
           label: 'Namespaces',
+          matched: kubernetesNamespacesWithOverrides().length,
           overrides: countOverrides(rawKubernetesNamespacesWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesNamespacesWithOverrides().length,
+          total:
+            platformTotals?.kubernetesNamespaces?.() ??
+            rawKubernetesNamespacesWithOverrides().length,
         },
         {
           key: 'kubernetesDeployments',
           label: 'Deployments',
+          matched: kubernetesDeploymentsWithOverrides().length,
           overrides: countOverrides(rawKubernetesDeploymentsWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesDeploymentsWithOverrides().length,
+          total:
+            platformTotals?.kubernetesDeployments?.() ??
+            rawKubernetesDeploymentsWithOverrides().length,
         },
         {
           key: 'kubernetesPods',
           label: 'Pods',
+          matched: kubernetesPodsWithOverrides().length,
           overrides: countOverrides(rawKubernetesPodsWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesPodsWithOverrides().length,
+          total: platformTotals?.kubernetesPods?.() ?? rawKubernetesPodsWithOverrides().length,
         },
         {
           key: 'trueNASSystems',
           label: 'TrueNAS Systems',
+          matched: trueNASSystemsWithOverrides().length,
           overrides: countOverrides(rawTrueNASSystemsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASSystemsWithOverrides().length,
+          total: platformTotals?.trueNASSystems?.() ?? rawTrueNASSystemsWithOverrides().length,
         },
         {
           key: 'trueNASPools',
           label: 'Pools',
+          matched: trueNASPoolsWithOverrides().length,
           overrides: countOverrides(rawTrueNASPoolsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASPoolsWithOverrides().length,
+          total: platformTotals?.trueNASPools?.() ?? rawTrueNASPoolsWithOverrides().length,
         },
         {
           key: 'trueNASDatasets',
           label: 'Datasets',
+          matched: trueNASDatasetsWithOverrides().length,
           overrides: countOverrides(rawTrueNASDatasetsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASDatasetsWithOverrides().length,
+          total: platformTotals?.trueNASDatasets?.() ?? rawTrueNASDatasetsWithOverrides().length,
         },
         {
           key: 'trueNASDisks',
           label: 'Disks',
+          matched: trueNASDisksWithOverrides().length,
           overrides: countOverrides(rawTrueNASDisksWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASDisksWithOverrides().length,
+          total: platformTotals?.trueNASDisks?.() ?? rawTrueNASDisksWithOverrides().length,
         },
         {
           key: 'vmwareHosts',
           label: 'vSphere Hosts',
+          matched: vmwareHostsWithOverrides().length,
           overrides: countOverrides(rawVmwareHostsWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareHostsWithOverrides().length,
+          total: platformTotals?.vmwareHosts?.() ?? rawVmwareHostsWithOverrides().length,
         },
         {
           key: 'vmwareVMs',
           label: 'vSphere VMs',
+          matched: vmwareVMsWithOverrides().length,
           overrides: countOverrides(rawVmwareVMsWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareVMsWithOverrides().length,
+          total: platformTotals?.vmwareVMs?.() ?? rawVmwareVMsWithOverrides().length,
         },
         {
           key: 'vmwareDatastores',
           label: 'Datastores',
+          matched: vmwareDatastoresWithOverrides().length,
           overrides: countOverrides(rawVmwareDatastoresWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareDatastoresWithOverrides().length,
+          total: platformTotals?.vmwareDatastores?.() ?? rawVmwareDatastoresWithOverrides().length,
         },
         {
           key: 'vmwareNetworks',
           label: 'Networks',
+          matched: vmwareNetworksWithOverrides().length,
           overrides: countOverrides(rawVmwareNetworksWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareNetworksWithOverrides().length,
+          total: platformTotals?.vmwareNetworks?.() ?? rawVmwareNetworksWithOverrides().length,
         },
       ];
 
       return items
-        .filter((item) => item.total > 0 || item.overrides > 0)
+        .filter(
+          (item) =>
+            item.total > 0 ||
+            item.overrides > 0 ||
+            (item.key === 'dockerContainers' && hasDockerContainerPairError()) ||
+            (item.key === 'pmg' && hasPMGPairError()),
+        )
         .filter((item) => item.tab === activeTab());
     } catch (error) {
       logger.error('Error in summaryItems memo:', error);
@@ -734,6 +883,28 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const hasSection = (key: string) => summaryItems().some((item) => item.key === key);
+
+  const hasActiveFilters = createMemo(
+    () => searchTerm().trim().length > 0 || overrideFilter() !== 'all',
+  );
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setOverrideFilter('all');
+  };
+
+  const resourceSummaryItems = createMemo(() =>
+    summaryItems().filter((item) => item.key !== 'backups' && item.key !== 'snapshots'),
+  );
+
+  const showFilteredEmptyState = createMemo(
+    () =>
+      hasActiveFilters() &&
+      resourceSummaryItems().length > 0 &&
+      resourceSummaryItems().every((item) => item.matched === 0),
+  );
+
+  const filteredEmptyStateMessage = createMemo(() => FILTERED_EMPTY_STATE_BY_TAB[activeTab()]);
 
   const startEditing = (
     resourceId: string,
@@ -758,6 +929,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     saveEdit,
     toggleBackup,
     toggleSnapshot,
+    updateGuestBackupFreshness: persistGuestBackupFreshness,
   } = useThresholdsOverrideMutations({
     props,
     resources: {
@@ -822,6 +994,25 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       },
       removeOverride,
     });
+
+  const updateGuestBackupFreshness = (
+    target: GuestBackupFreshnessTarget,
+    freshHours: number | undefined,
+    staleHours: number | undefined,
+  ) => {
+    addDraftGuestBackupFreshness(target.storageId);
+    persistGuestBackupFreshness(target, freshHours, staleHours);
+  };
+
+  const resetGuestBackupFreshness = (target: GuestBackupFreshnessTarget) => {
+    const hadSavedOverride = guestBackupFreshnessState().rows.some(
+      (row) => row.storageId === target.storageId && row.hasSavedOverride,
+    );
+    setDraftBackupFreshnessIds((prev) => prev.filter((id) => id !== target.storageId));
+    if (hadSavedOverride) {
+      persistGuestBackupFreshness(target, undefined, undefined);
+    }
+  };
 
   const handleBulkEdit = (ids: string[], columns: string[]) => {
     setBulkEditIds(ids);
@@ -903,6 +1094,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
 
   return {
     activeTab,
+    addDraftGuestBackupFreshness,
     agentDisksGroupedByAgent,
     agentGroupHeaderMeta,
     agentDisksWithOverrides,
@@ -919,6 +1111,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     bulkEditColumns,
     bulkEditIds,
     cancelEdit,
+    clearFilters,
     collapseAll,
     CONTAINERS_FILTER_EMPTY_STATE,
     CONTAINER_RUNTIMES_FILTER_EMPTY_STATE,
@@ -936,11 +1129,13 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     editingNote,
     editingThresholds,
     expandAll,
+    filteredEmptyStateMessage,
     GUEST_DISKS_EMPTY_STATE,
     GUEST_DISKS_FILTER_EMPTY_STATE,
     GUEST_FILTERING_EMPTY_STATE,
     GUEST_THRESHOLDS_EMPTY_STATE,
     GUEST_THRESHOLDS_FILTER_EMPTY_STATE,
+    guestBackupFreshnessState,
     guestFilterPresentation,
     guestDisksGroupedByGuest,
     guestDisksWithOverrides,
@@ -953,11 +1148,13 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     handleSaveBulkEdit,
     handleTabClick,
     hasActiveAlert,
+    hasActiveFilters,
     hasSection,
     helpBannerDismissed,
     hasDockerSpecificControls,
     isBulkEditDialogOpen,
     isCollapsed,
+    showFilteredEmptyState,
     kubernetesClustersWithOverrides,
     kubernetesDeploymentsWithOverrides,
     kubernetesNamespacesWithOverrides,
@@ -974,6 +1171,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     pmgServersWithOverrides,
     registerSection,
     removeOverride,
+    resetGuestBackupFreshness,
     overrideFilter,
     saveEdit,
     searchTerm,
@@ -1019,6 +1217,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     toggleSnapshot,
     totalDockerContainers,
     updateBackupDefaults,
+    updateGuestBackupFreshness,
     updateMetricDelay,
     updateSnapshotDefaults,
     setSearchTerm,

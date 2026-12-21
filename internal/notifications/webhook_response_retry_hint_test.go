@@ -36,6 +36,7 @@ func TestWebhookResponseConfidentialityInvalidRetryHint(t *testing.T) {
 }
 
 func TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.November, 21, 9, 0, 0, 0, time.UTC)
 
 	t.Run("parses integer, fractional, HTTP-date, and Discord reset headers with 15m cap", func(t *testing.T) {

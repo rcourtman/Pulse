@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import tableSource from '@/components/shared/Table.tsx?raw';
 
 import {
   Table,
@@ -226,8 +225,16 @@ describe('TableRow text selection', () => {
 
 describe('TableBody', () => {
   it('keeps the shared table wrapper CSP-safe', () => {
-    expect(tableSource).not.toContain('style={{');
-    expect(tableSource).not.toContain('style={');
+    const { container } = render(() => (
+      <Table>
+        <TableBody>
+          <tr>
+            <td>wrapped row</td>
+          </tr>
+        </TableBody>
+      </Table>
+    ));
+    expect(container.querySelectorAll('[style]')).toHaveLength(0);
   });
 
   it('keeps the table wrapper touch-scrollable and inside its container', () => {

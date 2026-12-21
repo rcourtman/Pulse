@@ -14,7 +14,7 @@ export interface LicenseStatus {
   grace_period_end?: string | null;
 }
 
-export interface EntitlementLimitStatus {
+interface EntitlementLimitStatus {
   key: string;
   // 0 means unlimited
   limit: number;
@@ -23,7 +23,7 @@ export interface EntitlementLimitStatus {
   state: string;
 }
 
-export interface EntitlementUpgradeReason {
+interface EntitlementUpgradeReason {
   key: string;
   reason: string;
   action_url?: string;
@@ -60,6 +60,7 @@ export interface LicenseRuntimeCapabilities {
   capabilities: string[];
   limits: EntitlementLimitStatus[];
   hosted_mode?: boolean;
+  cloud_portal_url?: string;
   runtime?: LicenseRuntimeIdentity;
   blocked_capabilities?: LicenseRuntimeCapabilityBlock[];
 }
@@ -77,6 +78,11 @@ export interface LicenseCommercialPosture {
   legacy_connections?: EntitlementLegacyConnections;
   has_migration_gap?: boolean;
   commercial_migration?: CommercialMigrationStatus;
+  // True when paid features are running on a grace period because a
+  // subscription payment failed.
+  payment_failed?: boolean;
+  // RFC3339 time paid features stop unless the payment recovers.
+  payment_grace_end?: string;
 }
 
 // Mirrors internal/api/subscription_entitlements.go:EntitlementPayload
@@ -97,18 +103,25 @@ export interface LicenseCommercialEntitlements extends LicenseCommercialPosture 
 
 export type LicenseEntitlements = LicenseCommercialEntitlements;
 
-export interface ActivateLicenseResponse {
+interface ActivateLicenseResponse {
   success: boolean;
   message?: string;
   status?: LicenseStatus;
 }
 
-export interface ClearLicenseResponse {
+interface CompanionTrialRequestResponse {
+  success: boolean;
+  status?: string;
+  message?: string;
+  expires_in_seconds?: number;
+}
+
+interface ClearLicenseResponse {
   success: boolean;
   message?: string;
 }
 
-export interface LicenseFeatureStatus {
+interface LicenseFeatureStatus {
   license_status: string;
   features: Record<string, boolean>;
   upgrade_url: string;
@@ -186,5 +199,22 @@ export class LicenseAPI {
       method: 'POST',
       body: JSON.stringify({}),
     }) as Promise<ClearLicenseResponse>;
+  }
+
+  static async requestCompanionTrial(email: string): Promise<CompanionTrialRequestResponse> {
+    return apiFetchJSON(`${this.baseUrl}/trials/companion/request`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }) as Promise<CompanionTrialRequestResponse>;
+  }
+
+  static async confirmCompanionTrial(
+    email: string,
+    code: string,
+  ): Promise<ActivateLicenseResponse> {
+    return apiFetchJSON(`${this.baseUrl}/trials/companion/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    }) as Promise<ActivateLicenseResponse>;
   }
 }

@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const readDoc = (name: string) => readFileSync(path.join(repoRoot, 'docs', name), 'utf8');
+const renderedCache = new Map<string, HTMLElement>();
 const render = (source: string, slug: string) => {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(source, slug);
-  return article;
+  const key = `${slug}\0${source}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = renderSharedGuideArticle(slug, source);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 };
 
 const locales = [

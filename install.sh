@@ -3150,6 +3150,17 @@ check_existing_installation() {
                         CURRENT_BINARY_EDITION=community
                     fi
                     ;;
+                "pulse version v5."*)
+                    # Pulse v5 answered --version with its command library's
+                    # default "pulse version vX.Y.Z" line. v5 shipped a single
+                    # public build (paid features were licence-gated inside
+                    # it), so an exact v5 release is Community. Development
+                    # or other v5 builds stay unrecognised.
+                    reported_version=${version_line#pulse version }
+                    if [[ "$reported_version" =~ ^v5[.][0-9]+[.][0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
+                        CURRENT_BINARY_EDITION=community
+                    fi
+                    ;;
             esac
             if is_orderable_pulse_release_tag "$reported_version"; then
                 CURRENT_VERSION="$reported_version"

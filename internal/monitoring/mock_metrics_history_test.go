@@ -3,7 +3,6 @@ package monitoring
 import (
 	"context"
 	"math"
-	"math/rand"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +66,38 @@ func compactMockChartFixtureConfig() mock.MockConfig {
 	return cfg
 }
 
+func compactMockAlertFixtureConfig() mock.MockConfig {
+	cfg := compactMockChartFixtureConfig()
+	cfg.NodeCount = 2
+	cfg.VMsPerNode = 1
+	cfg.LXCsPerNode = 1
+	cfg.DockerContainersPerHost = 2
+	cfg.GenericHostCount = 2
+	cfg.UpdateInterval = 5 * time.Minute
+	return cfg
+}
+
+func withCompactMockConfigForTest(t *testing.T, cfg mock.MockConfig) {
+	t.Helper()
+	previousConfig := mock.GetConfig()
+	previousEnabled := mock.IsMockEnabled()
+	t.Cleanup(func() {
+		mustSetMockEnabled(t, false)
+		mock.SetMockConfig(previousConfig)
+		if previousEnabled {
+			mustSetMockEnabled(t, true)
+		}
+	})
+	mustSetMockEnabled(t, false)
+	mock.SetMockConfig(cfg)
+}
+
+func withCompactMockEnabledForTest(t *testing.T, cfg mock.MockConfig) {
+	t.Helper()
+	withCompactMockConfigForTest(t, cfg)
+	mustSetMockEnabled(t, true)
+}
+
 func TestBuildTieredTimestamps_IncludesCanonicalTerminalNow(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
 
@@ -78,27 +109,6 @@ func TestBuildTieredTimestamps_IncludesCanonicalTerminalNow(t *testing.T) {
 	last := timestamps[len(timestamps)-1]
 	if !last.Equal(now) {
 		t.Fatalf("expected seed timestamps to include terminal now, got %v with now=%v", last, now)
-	}
-}
-
-func TestGeneratePlateauSeriesPreservesCollapsedBoundsExactly(t *testing.T) {
-	const bound = 42.0
-	got := generatePlateauSeries(
-		bound,
-		240,
-		bound,
-		bound,
-		100,
-		rand.New(rand.NewSource(17)),
-	)
-
-	if len(got) != 240 {
-		t.Fatalf("series length = %d, want 240", len(got))
-	}
-	for i, value := range got {
-		if value != bound {
-			t.Fatalf("point %d = %v, want exact bound %v", i, value, bound)
-		}
 	}
 }
 
@@ -1206,65 +1216,6 @@ func keysDiskCharts(charts map[string]DiskChartEntry) []string {
 	return keys
 }
 
-func TestGenerateSeededSeries_Deterministic(t *testing.T) {
-	seed := HashSeed("node", "deterministic", "cpu")
-	seriesA := GenerateSeededSeries(57.3, 240, seed, 0, 100, styleSpiky)
-	seriesB := GenerateSeededSeries(57.3, 240, seed, 0, 100, styleSpiky)
-
-	if len(seriesA) != len(seriesB) {
-		t.Fatalf("expected same length, got %d vs %d", len(seriesA), len(seriesB))
-	}
-
-	for i := range seriesA {
-		if seriesA[i] != seriesB[i] {
-			t.Fatalf("series mismatch at index %d: %f != %f", i, seriesA[i], seriesB[i])
-		}
-	}
-}
-
-func TestGenerateSeededSeries_BoundsAndAnchor(t *testing.T) {
-	current := 42.0
-	series := GenerateSeededSeries(current, 360, HashSeed("storage", "local-zfs", "usage"), 10, 85, styleFlat)
-	if len(series) != 360 {
-		t.Fatalf("expected 360 points, got %d", len(series))
-	}
-	if series[len(series)-1] != current {
-		t.Fatalf("expected final point to match current value, got %.4f want %.4f", series[len(series)-1], current)
-	}
-
-	for i, v := range series {
-		if v < 10 || v > 85 {
-			t.Fatalf("point out of bounds at index %d: %.4f (expected 10..85)", i, v)
-		}
-	}
-}
-
-func TestGenerateSeededSeries_SpikyProducesSpikes(t *testing.T) {
-	series := GenerateSeededSeries(15, 360, 3, 0, 100, styleSpiky)
-	if len(series) != 360 {
-		t.Fatalf("expected 360 points, got %d", len(series))
-	}
-
-	// Most points should be near baseline (low), with some spikes above.
-	lowCount := 0
-	spikeCount := 0
-	for _, v := range series[:len(series)-1] { // exclude last (forced to current)
-		if v < 30 {
-			lowCount++
-		}
-		if v > 40 {
-			spikeCount++
-		}
-	}
-
-	if lowCount < len(series)/2 {
-		t.Fatalf("expected majority of points near baseline; only %d/%d below 30", lowCount, len(series))
-	}
-	if spikeCount < 3 {
-		t.Fatalf("expected some spike events above 40; only got %d", spikeCount)
-	}
-}
-
 func TestGenerateSeededSeriesForTimestamps_StableAcrossOverlappingWindows(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
 	seed := HashSeed("dockerContainer", "orion-2-f54579833f9c", "memory")
@@ -2114,9 +2065,7 @@ func TestSeedMockMetricsHistory_DiskTelemetryParityAcrossNativeAndTrueNAS(t *tes
 // resource carries. Docker hosts previously seeded cpu, memory, and disk only,
 // so their I/O series existed on ranges past the seed window and nowhere else.
 func TestMockDockerHostSeedCoversTheSameSeriesAsTheSyntheticGenerator(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()
@@ -2137,9 +2086,7 @@ func TestMockDockerHostSeedCoversTheSameSeriesAsTheSyntheticGenerator(t *testing
 }
 
 func TestMockDockerContainerSeedCoversDrawerHistorySeries(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()
@@ -2160,9 +2107,7 @@ func TestMockDockerContainerSeedCoversDrawerHistorySeries(t *testing.T) {
 }
 
 func TestMockNodeSeedCoversDrawerHistorySeries(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()

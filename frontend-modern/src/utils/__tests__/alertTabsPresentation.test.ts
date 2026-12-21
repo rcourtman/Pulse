@@ -13,6 +13,8 @@ import {
   getAlertsSidebarTabClass,
   getAlertsTabTitle,
   isAlertsConfigurationTab,
+  isAlertsDestinationsTab,
+  isAlertsPolicyConfigurationTab,
 } from '@/utils/alertTabsPresentation';
 
 describe('alertTabsPresentation', () => {
@@ -77,8 +79,8 @@ describe('alertTabsPresentation', () => {
     ]);
   });
 
-  it('limits read-only sessions to reporting tabs', () => {
-    expect(getAlertsTabGroups({ readOnly: true })).toEqual([
+  it('limits read-only, non-configuring, and policy-only sessions to reachable tabs', () => {
+    const statusOnly = [
       {
         id: 'status',
         label: 'Status',
@@ -87,15 +89,46 @@ describe('alertTabsPresentation', () => {
           { id: 'history', label: 'History' },
         ],
       },
+    ];
+    expect(getAlertsTabGroups({ readOnly: true })).toEqual(statusOnly);
+    expect(getAlertsTabGroups({ readOnly: false, canConfigure: false })).toEqual(statusOnly);
+    expect(
+      getAlertsTabGroups({
+        readOnly: false,
+        canConfigurePolicy: false,
+        canConfigureDestinations: false,
+      }),
+    ).toEqual(statusOnly);
+    expect(
+      getAlertsTabGroups({
+        readOnly: false,
+        canConfigurePolicy: true,
+        canConfigureDestinations: false,
+      }),
+    ).toEqual([
+      ...statusOnly,
+      {
+        id: 'configuration',
+        label: 'Configuration',
+        items: [
+          { id: 'thresholds', label: 'Thresholds' },
+          { id: 'schedule', label: 'Schedule' },
+        ],
+      },
     ]);
   });
 
-  it('classifies configuration tabs through the shared helper', () => {
+  it('classifies configuration tabs through the shared helpers', () => {
     expect(isAlertsConfigurationTab('overview')).toBe(false);
     expect(isAlertsConfigurationTab('history')).toBe(false);
     expect(isAlertsConfigurationTab('thresholds')).toBe(true);
     expect(isAlertsConfigurationTab('destinations')).toBe(true);
     expect(isAlertsConfigurationTab('schedule')).toBe(true);
+    expect(isAlertsPolicyConfigurationTab('thresholds')).toBe(true);
+    expect(isAlertsPolicyConfigurationTab('schedule')).toBe(true);
+    expect(isAlertsPolicyConfigurationTab('destinations')).toBe(false);
+    expect(isAlertsDestinationsTab('destinations')).toBe(true);
+    expect(isAlertsDestinationsTab('thresholds')).toBe(false);
   });
 
   it('localizes alerts tab groups and disabled titles through the active locale', () => {

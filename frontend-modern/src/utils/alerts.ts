@@ -23,7 +23,7 @@ const noAlertStyles = {
  * Installations can reuse host names, so a name alone does not identify one.
  * `instances` are the labels a platform's alerts carry for that connection.
  */
-export interface AlertNodeScope {
+interface AlertNodeScope {
   node: string;
   instances: readonly string[];
 }
@@ -304,6 +304,31 @@ const isLocalStorageAlert = (
 export const getUnifiedResourceAlertResourceIds = (resource: Resource): string[] => [
   ...getUnifiedResourceAlertKeys(resource).exact,
 ];
+
+// A table of leaf resources only needs each resource's own alerts. Index the
+// stream once so filtering an estate doesn't rescan every alert for every row.
+export function indexOwnAlertsForUnifiedResources(
+  resources: readonly Resource[],
+  activeAlerts: Record<string, Alert>,
+  alertsEnabled: boolean,
+): Map<string, Alert[]> {
+  const matches = new Map<string, Alert[]>();
+  if (!alertsEnabled) return matches;
+  const byTarget = new Map<string, Alert[]>();
+  for (const alert of Object.values(activeAlerts)) {
+    const bucket = byTarget.get(alert.resourceId);
+    if (bucket) bucket.push(alert);
+    else byTarget.set(alert.resourceId, [alert]);
+  }
+  if (byTarget.size === 0) return matches;
+  for (const resource of resources) {
+    const alerts = getUnifiedResourceAlertResourceIds(resource).flatMap(
+      (id) => byTarget.get(id) ?? [],
+    );
+    if (alerts.length) matches.set(resource.id, sortAlertsBySeverity(alerts));
+  }
+  return matches;
+}
 
 /**
  * Open alerts for one unified resource, read from the websocket's active

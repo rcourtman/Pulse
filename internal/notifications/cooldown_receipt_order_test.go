@@ -13,6 +13,7 @@ import (
 )
 
 func TestNotificationCooldownReceiptOrdering(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 10, 3, 1, 0, 0, 123, time.UTC)
 	for _, tc := range []struct {
 		name       string
@@ -56,6 +57,7 @@ func TestNotificationCooldownReceiptOrdering(t *testing.T) {
 // for a reusable ID can complete in reverse occurrence order; no fabricated
 // successful-delivery marker or modified scheduling clock is needed here.
 func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
+	t.Parallel()
 	oldArrived := make(chan struct{}, 1)
 	releaseOld := make(chan struct{})
 	var releaseOnce sync.Once

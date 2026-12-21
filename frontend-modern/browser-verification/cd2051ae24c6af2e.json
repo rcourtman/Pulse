@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "b994c3b48e9e3351c688addce2d90c5283e84753",
+  "verified_at": "2026-11-29T19:28:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/useAppRuntimeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/useAppRuntimeState.ts": "2562cbc5745aa8a4536b0852b1023903cd455cf8c583c1515bd0171a02c5b088"
+  },
+  "routes": [
+    "/?theme=light",
+    "/?theme=dark"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Evidence-only harness renders the production useAppRuntimeState health producer through the production ConnectionStatusBadge and production CSS; socket state and other APIs are safe fixtures, not an installed estate.",
+    "Identical before/after stalled and recovered status captures at desktop/phone widths in light/dark themes. All sixteen final captures inspected with native view_image.",
+    "At two consecutive pending polls the baseline retains two transports and the candidate one; after unmount the baseline retains three and the candidate zero. Stalled and recovered status semantics are unchanged."
+  ],
+  "interactions": [
+    "Accelerate the unchanged 30-second health poll using the browser clock; replace pending fetches, then return a successful healthy read and observe recovery.",
+    "Unmount the owning hook and badge and observe cancellation of the remaining health request. No errors in four cases per phase.",
+    "Final captures finish finite CSS transitions (animations disabled), preserving identical theme, data, viewport, interaction state and clock."
+  ],
+  "evidence": {
+    "browser": "Chromium 141.0.7390.37",
+    "playwright": "1.56.1",
+    "records": [
+      "RECEIPTS.md",
+      "before.json",
+      "after.json",
+      "browser-harness.tar.gz",
+      "capture-index.json"
+    ],
+    "limitations": [
+      "No native monitoring recovery, backend scheduling, full app navigation or release acceptance claimed."
+    ]
+  }
+}

@@ -8,9 +8,15 @@ import { GUEST_DRAWER_BACKUP_PRECAUTION } from '../guestDrawerModel';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────
 
-const { isMobileMock } = vi.hoisted(() => {
+const { isMobileMock, getBackupThresholdsMock } = vi.hoisted(() => {
   const isMobileMock = vi.fn(() => false);
-  return { isMobileMock };
+  const getBackupThresholdsMock = vi.fn(
+    (_resourceIds?: string | string[]): Record<string, unknown> => ({
+      staleHours: 48,
+      criticalHours: 168,
+    }),
+  );
+  return { isMobileMock, getBackupThresholdsMock };
 });
 
 // ── Module mocks ───────────────────────────────────────────────────────
@@ -53,7 +59,7 @@ vi.mock('@/stores/alertsActivation', () => ({
     activeAlerts: () => ({}),
     lastError: () => null,
     isPastObservationWindow: () => true,
-    getBackupThresholds: () => ({ staleHours: 48, criticalHours: 168 }),
+    getBackupThresholds: (resourceIds?: string | string[]) => getBackupThresholdsMock(resourceIds),
     getTemperatureThreshold: () => null,
     getMetricThresholds: () => ({ warning: 70, critical: 85 }),
     refreshConfig: vi.fn(),
@@ -2609,6 +2615,39 @@ describe('GuestRow', () => {
       ).toHaveAttribute('href', '/alerts/thresholds/proxmox#backups');
     });
 
+    // #5915: a guest's own backup override decides its colour and the
+    // wording says so, matching the alert engine's per-guest precedence.
+    it("judges a backup by the guest's own Fresh Hours override and names it", () => {
+      const guest = makeGuest({
+        type: 'qemu',
+        workloadType: 'vm',
+        lastBackup: Date.now() - 5 * 24 * 3_600_000,
+      });
+      // This file mocks the workload's override ID candidates as [guest.id].
+      getBackupThresholdsMock.mockImplementation((resourceIds) =>
+        Array.isArray(resourceIds) && resourceIds.includes(guest.id)
+          ? {
+              freshHours: 192,
+              staleHours: 216,
+              freshHoursFromOverride: true,
+              staleHoursFromOverride: true,
+            }
+          : { freshHours: 24, staleHours: 72 },
+      );
+      try {
+        renderGuestRow({ guest, visibleColumnIds: ['name', 'backup'] });
+
+        fireEvent.click(screen.getByRole('button', { name: /^Backup status: fresh/ }));
+        expect(
+          screen.getByRole('dialog', { name: `Backup status details for ${guest.name}` }),
+        ).toHaveTextContent("Fresh: no more than 8 days old (this guest's Fresh Hours override).");
+        expect(getBackupThresholdsMock).toHaveBeenCalledWith(expect.arrayContaining([guest.id]));
+      } finally {
+        getBackupThresholdsMock.mockReset();
+        getBackupThresholdsMock.mockImplementation(() => ({ staleHours: 48, criticalHours: 168 }));
+      }
+    });
+
     it('keeps the 44px touch target on the Backup column badge', () => {
       renderGuestRow({
         guest: makeGuest({ type: 'qemu', workloadType: 'vm', lastBackup: Date.now() }),
@@ -2797,9 +2836,10 @@ describe('GuestRow', () => {
 
 describe('GUEST_COLUMNS', () => {
   it('has the expected number of columns', () => {
-    // name, runtime, type, info, vmid, cpu, memory, disk, ip, uptime, node,
-    // image, namespace, context, backup, tags, os, netIo, diskIo, update
-    expect(GUEST_COLUMNS.length).toBe(21);
+    // name, availability, runtime, type, info, vmid, cpu, memory, disk, ip,
+    // uptime, node, image, namespace, context, backup, tags, os,
+    // qemuAgentVersion, netIo, diskIo, update
+    expect(GUEST_COLUMNS.length).toBe(22);
   });
 
   it('has name as the first column', () => {
@@ -3319,7 +3359,7 @@ describe('backup column', () => {
 
     const indicator = container.querySelector('[aria-label="Last backup: 5 hours ago"]');
     expect(indicator).toBeTruthy();
-    expect(indicator?.classList.contains('text-green-600')).toBe(true);
+    expect(indicator?.classList.contains('text-green-700')).toBe(true);
   });
 
   it('shows active backup work in blue when the backup column is hidden', () => {
@@ -3337,7 +3377,7 @@ describe('backup column', () => {
       '[aria-label="Backup running now · no completed backup reported"]',
     );
     expect(indicator).toBeTruthy();
-    expect(indicator?.classList.contains('text-blue-600')).toBe(true);
+    expect(indicator?.classList.contains('text-blue-700')).toBe(true);
   });
 
   it('does not infer a backup failure for a vSphere VM when the column is hidden', () => {
@@ -3911,5 +3951,245 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     expect(cue).not.toBeNull();
     expect(cue).toHaveTextContent('Stale data');
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'danger');
+  });
+
+  it('ticks stale workload row cue and status dot detail live from lastReadingMs', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const stale = {
+        label: 'Stale data',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout. Showing the last values received.',
+        lastReadingMs: start - 25 * 60_000,
+      };
+      const { container } = renderGuestRow({
+        guest: makeGuest({ name: 'db-primary', status: 'running', telemetryStale: stale }),
+        visibleColumnIds: ['name', 'cpu', 'memory', 'disk'],
+      });
+
+      const cue = container.querySelector('[data-workload-stale-cue]');
+      expect(cue).toHaveTextContent('Stale · 25m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 25m ago)'));
+      expect(screen.getByTestId('status-dot')).toHaveAttribute(
+        'title',
+        expect.stringContaining('(last report 25m ago)'),
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(cue).toHaveTextContent('Stale · 26m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 26m ago)'));
+      expect(screen.getByTestId('status-dot')).toHaveAttribute(
+        'title',
+        expect.stringContaining('(last report 26m ago)'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renders Collection error badge with live ticking age distinct from quiet staleness', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const collectionError = {
+        kind: 'collection-error' as const,
+        label: 'Collection error',
+        age: '25m',
+        error: 'Proxmox API token rejected (401)',
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 25m ago). Showing the last values received.',
+        lastReadingMs: start - 25 * 60_000,
+      };
+      const [guestSignal, setGuestSignal] = createSignal(
+        makeGuest({ name: 'billing-api', status: 'running', telemetryStale: collectionError }),
+      );
+      const { container } = render(() => (
+        <table>
+          <tbody>
+            <GuestRow guest={guestSignal()} visibleColumnIds={['name', 'cpu', 'memory', 'disk']} />
+          </tbody>
+        </table>
+      ));
+
+      const cue = container.querySelector('[data-workload-stale-cue]');
+      expect(cue).toHaveTextContent('Collection error · 25m');
+      expect(cue).toHaveAttribute('data-workload-stale-kind', 'collection-error');
+      expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'warning');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(cue).toHaveTextContent('Collection error · 26m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 26m ago)'));
+
+      setGuestSignal(makeGuest({ name: 'billing-api', status: 'running' }));
+      expect(container.querySelector('[data-workload-stale-cue]')).toBeNull();
+      expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'success');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('I/O value colouring by rate', () => {
+    const MIB = 1024 ** 2;
+    const KIB = 1024;
+
+    it('keeps default outlier presentation when ioColorByRate is off', () => {
+      const { container } = renderGuestRow({
+        guest: makeGuest({
+          networkIn: 14 * MIB,
+          networkOut: 500,
+          diskRead: 2 * MIB,
+          diskWrite: 40 * KIB,
+        }),
+        visibleColumnIds: ['name', 'netIo', 'diskIo'],
+        ioColorByRate: false,
+      });
+
+      expect(container.querySelector('[data-io-band]')).toBeNull();
+      expect(screen.getByText('14.0 MB/s')).toHaveClass('text-muted');
+      expect(screen.getByText('2.00 MB/s')).toHaveClass('text-muted');
+    });
+
+    it('colours each direction on its own rate band and keeps 0 B/s muted beside a hot outlier', () => {
+      const { container } = renderGuestRow({
+        guest: makeGuest({
+          networkIn: 0,
+          networkOut: 24 * MIB,
+          diskRead: 2 * MIB,
+          diskWrite: 40 * KIB,
+        }),
+        visibleColumnIds: ['name', 'netIo', 'diskIo'],
+        ioColorByRate: true,
+        ioEmphasis: {
+          network: {
+            median: 1000,
+            mad: 200,
+            max: 24 * MIB,
+            p97: 10 * MIB,
+            p99: 20 * MIB,
+            count: 10,
+          },
+          diskIO: {
+            median: 1000,
+            mad: 200,
+            max: 24 * MIB,
+            p97: 10 * MIB,
+            p99: 20 * MIB,
+            count: 10,
+          },
+        },
+      });
+
+      const netIn = screen.getByText('0 B/s');
+      expect(netIn).toHaveAttribute('data-io-band', 'below-1k');
+      expect(netIn).toHaveClass('text-muted');
+      expect(netIn).not.toHaveClass('font-semibold');
+      expect(netIn.getAttribute('title')).toBe('0 B/s');
+
+      const netOut = screen.getByText('24.0 MB/s');
+      expect(netOut).toHaveAttribute('data-io-band', 'from-10m');
+      expect(netOut).toHaveClass('text-fuchsia-700', 'font-bold');
+      expect(netOut.getAttribute('title')).toContain('(Top outlier)');
+
+      const diskRead = screen.getByText('2.00 MB/s');
+      expect(diskRead).toHaveAttribute('data-io-band', 'from-1m');
+      expect(diskRead).toHaveClass('text-teal-700', 'font-semibold');
+
+      const diskWrite = screen.getByText('40.0 KB/s');
+      expect(diskWrite).toHaveAttribute('data-io-band', 'from-1k');
+      expect(diskWrite).toHaveClass('text-base-content');
+
+      expect(container.querySelectorAll('[data-io-band]').length).toBe(4);
+    });
+
+    it('preserves outlier weight on the dominant direction in a quiet cluster under 1 MB/s', () => {
+      renderGuestRow({
+        guest: makeGuest({
+          networkIn: 450 * KIB,
+          networkOut: 120,
+        }),
+        visibleColumnIds: ['name', 'netIo'],
+        ioColorByRate: true,
+        ioEmphasis: {
+          network: {
+            median: 500,
+            mad: 100,
+            max: 450 * KIB + 120,
+            p97: 400 * KIB,
+            p99: 440 * KIB,
+            count: 10,
+          },
+          diskIO: { median: 0, mad: 0, max: 0, p97: 0, p99: 0, count: 0 },
+        },
+      });
+
+      const quietDominant = screen.getByText('450 KB/s');
+      expect(quietDominant).toHaveAttribute('data-io-band', 'from-1k');
+      expect(quietDominant).toHaveClass('font-semibold');
+      expect(quietDominant.getAttribute('title')).toContain('(Top outlier)');
+
+      const quietIdle = screen.getByText('120 B/s');
+      expect(quietIdle).toHaveAttribute('data-io-band', 'below-1k');
+      expect(quietIdle).toHaveClass('text-muted');
+      expect(quietIdle.getAttribute('title')).toBe('120 B/s');
+    });
+
+    it('does not colour stale readings by rate and notes the reason in the title', () => {
+      renderGuestRow({
+        guest: makeGuest({
+          networkIn: 14 * MIB,
+          networkOut: 2 * MIB,
+          telemetryStale: {
+            label: 'Stale data',
+            age: '9m',
+            detail: 'Proxmox has not updated this recently.',
+          },
+        }),
+        visibleColumnIds: ['name', 'netIo'],
+        ioColorByRate: true,
+      });
+
+      const staleHigh = screen.getByText('14.0 MB/s');
+      expect(staleHigh).not.toHaveAttribute('data-io-band');
+      expect(staleHigh).toHaveClass('text-muted');
+      expect(staleHigh.getAttribute('title')).toContain('Stale reading, not coloured by rate');
+    });
+  });
+});
+
+describe('QEMU agent column', () => {
+  it('shows the QEMU guest-agent version, not the Pulse agent version', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: '9.2.0', agentVersion: '6.9.0', agentKind: 'pulse' }),
+      visibleColumnIds: ['name', 'qemuAgentVersion'],
+    });
+    const cell = container.querySelector('[data-workload-col="qemuAgentVersion"]');
+    expect(cell).toHaveTextContent('9.2.0');
+    expect(cell).not.toHaveTextContent('6.9.0');
+    expect(cell?.querySelector('[title="QEMU guest agent 9.2.0"]')).not.toBeNull();
+  });
+
+  it('marks a VM with no reported version and never borrows the Pulse version', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: undefined, agentVersion: '6.9.0', agentKind: 'pulse' }),
+      visibleColumnIds: ['name', 'qemuAgentVersion'],
+    });
+    const cell = container.querySelector('[data-workload-col="qemuAgentVersion"]');
+    expect(cell).toHaveTextContent('—');
+    expect(cell).not.toHaveTextContent('6.9.0');
+    expect(
+      cell?.querySelector('[title="Proxmox reports no QEMU guest-agent version for this VM"]'),
+    ).not.toBeNull();
+  });
+
+  it('renders no cell while the column is hidden', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: '9.2.0' }),
+      visibleColumnIds: ['name'],
+    });
+    expect(container.querySelector('[data-workload-col="qemuAgentVersion"]')).toBeNull();
   });
 });

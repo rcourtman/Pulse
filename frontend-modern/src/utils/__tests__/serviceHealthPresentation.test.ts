@@ -18,6 +18,26 @@ describe('getServiceHealthPresentation', () => {
     });
   });
 
+  it.each(['unhealthy', ' UNHEALTHY '])('keeps %s distinct from healthy and offline', (health) => {
+    const presentation = getServiceHealthPresentation('online', health);
+    expect(presentation).toMatchObject({
+      label: 'Unhealthy',
+      dot: 'bg-red-500',
+    });
+    expect(getServiceHealthSummaryPresentation('online', health).tone).toBe('warning');
+  });
+
+  it.each(['not healthy', 'healthy-but-stale', 'previously healthy'])(
+    'does not certify an unrecognized %s state',
+    (health) => {
+      expect(getServiceHealthPresentation('online', health)).toMatchObject({
+        label: health,
+        dot: 'bg-slate-400',
+      });
+      expect(getServiceHealthSummaryPresentation('online', health).tone).toBe('muted');
+    },
+  );
+
   it('treats degraded and warning states as degraded', () => {
     expect(getServiceHealthPresentation('warning')).toMatchObject({
       label: 'Degraded',

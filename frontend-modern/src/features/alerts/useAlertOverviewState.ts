@@ -16,7 +16,7 @@ export interface AlertGroup {
   correlated: boolean;
 }
 
-export function computeAlertGroupKey(alert: Alert): string {
+function computeAlertGroupKey(alert: Alert): string {
   const correlation = alert.correlation;
   if (
     (correlation?.kind === 'shared-system' || correlation?.kind === 'infrastructure-incident') &&
@@ -28,7 +28,7 @@ export function computeAlertGroupKey(alert: Alert): string {
   return resourceId ? `resource:${resourceId}` : `alert:${alert.id}`;
 }
 
-export interface UseAlertOverviewStateProps {
+interface UseAlertOverviewStateProps {
   activeAlerts: Accessor<Record<string, Alert>>;
   overrides: Accessor<Override[]>;
   showAcknowledged: Accessor<boolean>;

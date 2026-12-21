@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "3232a0138d5617f7ea3ad0329c6d982737e39753",
+  "verified_at": "2026-12-08T21:17:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/settings.ts": "70aca8a0fe06d759a521db8eba24123b6ddcff0a5988d23572462d0ff8279d12",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx": "4ca9a0bd61a0a0ed500882d94922ca47b4b4864d144ec382ab651561a4f96bbd",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "8f580e9d737754b597f620663c40e7d8cf6c5477d918c79a0da9d3d94a3870fe"
+  },
+  "routes": [
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Hosted MSP org-owner session with white_label entitlement and systemSettingsRead false",
+    "Initial branding hydrated from GET /api/runtime/branding without calling /api/system/settings",
+    "Instance-admin cards (Usage data and privacy, Docker / Podman updates) hidden and Monitoring cadence read-only",
+    "Updated branding persisted across reload via PUT and GET /api/runtime/branding with zero 403 or console errors"
+  ],
+  "interactions": [
+    "Edited #application-brand-name from Northstar IT to Northstar Managed Cloud",
+    "Clicked Save Changes and confirmed PUT /api/runtime/branding HTTP 200 and live header update",
+    "Reloaded /settings/system-general and verified persisted header and form input values",
+    "Checked 390x844 mobile layout for zero horizontal overflow and zero clipped controls"
+  ]
+}

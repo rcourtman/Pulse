@@ -23,6 +23,8 @@ import (
 // applied". REST seeds from the monitor's already-linked listing, as in
 // production, so the folded row is never in its registry.
 func TestResourceReportMergeSplitsOperatorLinkedPair(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	vm := models.VM{ID: "lab:pve1:101", VMID: 101, Name: "web", Node: "pve1", Instance: "lab", Status: "running", Type: "qemu", LastSeen: now}
 	agent := models.Host{ID: "host-box", Hostname: "box-agent", MachineID: "fedcba9876543210", Status: "online", LastSeen: now}
@@ -113,6 +115,8 @@ func TestResourceReportMergeSplitsOperatorLinkedPair(t *testing.T) {
 // A source filter undoes only the links whose folded side brought a named
 // source in.
 func TestResourceReportMergeSourceFilterSelectsLinks(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,
@@ -154,6 +158,8 @@ func TestResourceReportMergeSourceFilterSelectsLinks(t *testing.T) {
 // host goes. Naming the agent detaches the agent from the VM and keeps the
 // Docker host in the agent, which the report does not name.
 func TestResourceReportMergeSourceFilterDetachesChainMembers(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate:  now,
@@ -253,6 +259,8 @@ func assertRESTSourceGroups(t *testing.T, h *QueryService, want []string) {
 // monitor's rebuilds, whose identity pins persist on one generation and steer
 // the next.
 func TestResourceReportMergeSplitsIdentityMergedPair(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	interfaces := []models.HostNetworkInterface{{Name: "eth0", MAC: "aa:bb:cc:dd:ee:ff", Addresses: []string{"10.0.0.5"}}}
 	snapshot := models.StateSnapshot{
@@ -335,6 +343,8 @@ func assertRESTResourceCount(t *testing.T, h *QueryService, want int) {
 // not name, so reporting (or unlinking) the merged pair left it behind and
 // the next rebuild merged the pair again.
 func TestResourceReportMergeSplitsPairBehindASuccessionShadowedRow(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,

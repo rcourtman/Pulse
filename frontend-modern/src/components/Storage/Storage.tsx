@@ -1,9 +1,71 @@
-import { Component, createEffect } from 'solid-js';
+import { Component, Show, createEffect } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageContentCard from '@/components/Storage/StorageContentCard';
 import StoragePageControls from '@/components/Storage/StoragePageControls';
-import { DEFAULT_STORAGE_SELECTED_NODE_ID } from './storagePageState';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  DEFAULT_STORAGE_DISK_GROUP_FILTER,
+  DEFAULT_STORAGE_DISK_ROLE_FILTER,
+  DEFAULT_STORAGE_SELECTED_NODE_ID,
+  DEFAULT_STORAGE_SOURCE_FILTER,
+  DEFAULT_STORAGE_STATUS_FILTER,
+} from './storagePageState';
 import { useStoragePageModel } from './useStoragePageModel';
 import type { StoragePageResourceSource } from './useStoragePageResources';
+
+// Names the affected storage sources or disk hosts and the age of each one's
+// last reading, so operators see at a glance which host or shared pool went
+// quiet without hovering individual rows. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const StorageStaleReadingDetail = (props: {
+  kind: 'pools' | 'disks';
+  items: readonly StaleSourceItem[];
+  variant?: 'stale' | 'collection';
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(
+      props.items,
+      now(),
+      props.kind === 'disks'
+        ? {
+            sourceLabel: 'disk',
+            moreNoun: ['more host', 'more hosts'],
+          }
+        : {
+            sourceLabel: 'storage',
+            moreNoun: ['more source', 'more sources'],
+          },
+    );
+
+  return (
+    <Show when={detail()}>
+      {(text) =>
+        props.variant === 'collection' ? (
+          <p
+            class="mt-1 text-xs font-medium leading-5"
+            aria-live="off"
+            data-testid="storage-collection-notice-detail"
+          >
+            {text()}
+          </p>
+        ) : (
+          <p
+            class="mt-1 text-xs font-medium leading-5"
+            aria-live="off"
+            data-testid="storage-stale-notice-detail"
+          >
+            {text()}
+          </p>
+        )
+      }
+    </Show>
+  );
+};
 
 type StorageProps = {
   forcedView?: 'pools' | 'disks';
@@ -54,6 +116,7 @@ const Storage: Component<StorageProps> = (props) => {
     sourceFilterOptions,
     nodeFilterOptions,
     clearPinnedSummaryScope,
+    clearStorageFilters,
     activeSummaryStorageResourceId,
     physicalDisks,
     getDiskAlertResourceIds,
@@ -73,6 +136,8 @@ const Storage: Component<StorageProps> = (props) => {
     hoveredStorageResourceId,
     isLoadingPools,
     selectedDiskId,
+    staleReadingsNotice,
+    collectionFailureNotice,
     setClearSurfaceRootRef,
     setHoveredStorageResourceId,
     setSelectedDiskId,
@@ -96,6 +161,18 @@ const Storage: Component<StorageProps> = (props) => {
       setSelectedNodeId(DEFAULT_STORAGE_SELECTED_NODE_ID);
     }
   });
+
+  const suppressSourceFilter = () =>
+    Boolean(props.suppressSourceFilter || props.forcedSourceFilter);
+
+  const hasActiveFilters = () =>
+    search().trim() !== '' ||
+    storageFilterStatus() !== DEFAULT_STORAGE_STATUS_FILTER ||
+    (!suppressSourceFilter() && sourceFilter() !== DEFAULT_STORAGE_SOURCE_FILTER) ||
+    (!props.suppressNodeFilter && selectedNodeId() !== DEFAULT_STORAGE_SELECTED_NODE_ID) ||
+    (view() === 'disks' &&
+      (diskRoleFilter() !== DEFAULT_STORAGE_DISK_ROLE_FILTER ||
+        diskGroupFilter() !== DEFAULT_STORAGE_DISK_GROUP_FILTER));
 
   return (
     <div ref={setClearSurfaceRootRef} class="space-y-4" data-testid="storage-page">
@@ -137,6 +214,56 @@ const Storage: Component<StorageProps> = (props) => {
           />
         </div>
 
+        <Show when={staleReadingsNotice()}>
+          {(notice) => (
+            <InlineNotice tone="warning" role="status" data-testid="storage-stale-notice">
+              <Show
+                when={notice().kind === 'disks'}
+                fallback={
+                  <>
+                    <strong>Some storage pool readings are stale.</strong> Capacity, usage, and
+                    health for affected pools show the last successful poll, not current conditions.
+                  </>
+                }
+              >
+                <>
+                  <strong>Some physical disk readings are stale.</strong> SMART health, temperature,
+                  and wear for affected disks show the last successful poll, not current conditions.
+                </>
+              </Show>
+              <StorageStaleReadingDetail kind={notice().kind} items={notice().items} />
+            </InlineNotice>
+          )}
+        </Show>
+
+        <Show when={collectionFailureNotice()}>
+          {(notice) => (
+            <InlineNotice tone="warning" role="status" data-testid="storage-collection-notice">
+              <Show
+                when={notice().kind === 'disks'}
+                fallback={
+                  <>
+                    <strong>Some storage pool collections failed.</strong> Capacity, usage, and
+                    health for affected pools show the last successful poll because Pulse could not
+                    refresh storage data.
+                  </>
+                }
+              >
+                <>
+                  <strong>Some physical disk collections failed.</strong> SMART health, temperature,
+                  and wear for affected disks show the last successful poll because Pulse could not
+                  refresh disk data.
+                </>
+              </Show>
+              <StorageStaleReadingDetail
+                kind={notice().kind}
+                items={notice().items}
+                variant="collection"
+              />
+            </InlineNotice>
+          )}
+        </Show>
+
         <StorageContentCard
           view={view}
           physicalDisks={physicalDisks}
@@ -144,6 +271,7 @@ const Storage: Component<StorageProps> = (props) => {
           getDiskAlerts={getDiskAlerts}
           nodes={nodes}
           sourceFilter={sourceFilter}
+          sourceFilterLocked={suppressSourceFilter}
           healthFilter={healthFilter}
           diskRoleFilter={diskRoleFilter}
           diskGroupFilter={diskGroupFilter}
@@ -169,6 +297,8 @@ const Storage: Component<StorageProps> = (props) => {
           setHoveredStorageResourceId={setHoveredStorageResourceId}
           selectedDiskId={selectedDiskId}
           setSelectedDiskId={setSelectedDiskId}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={clearStorageFilters}
         />
       </div>
     </div>

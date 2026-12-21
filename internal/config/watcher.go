@@ -45,6 +45,7 @@ type ConfigWatcher struct {
 	onMockReload               func() // Callback to trigger backend restart when PULSE_MOCK_* changes
 	onAPITokenReload           func() // Callback when API tokens are reloaded from disk
 	pollInterval               time.Duration
+	apiTokensRetryDelay        time.Duration // Defaults to 50ms when <= 0; tests may override per-watcher.
 	mockEnvOwned               map[string]struct{}
 	mockEnvFallbacks           map[string]mockEnvFallback
 }
@@ -112,16 +113,17 @@ func NewConfigWatcher(config *Config) (*ConfigWatcher, error) {
 		mockEnvFallbacks: make(map[string]mockEnvFallback),
 	}
 
-	// Get initial mod times and hash
+	// Get initial mod times and hash using bounded non-blocking regular-file read
+	// so a FIFO or oversized file at .env cannot hang or exhaust memory in constructor.
 	if stat, err := watcherOsStat(envPath); err == nil {
 		cw.lastModTime = stat.ModTime()
-		if content, err := os.ReadFile(envPath); err == nil {
+		if content, err := ReadLimitedRegularFile(envPath, maxWatcherEnvFileSizeBytes); err == nil {
 			hash := sha256.Sum256(content)
 			cw.lastEnvHash = hex.EncodeToString(hash[:])
-		}
-		if envMap, err := godotenv.Read(envPath); err == nil {
-			for key := range extractMockEnv(envMap) {
-				cw.mockEnvOwned[key] = struct{}{}
+			if envMap, parseErr := godotenv.UnmarshalBytes(content); parseErr == nil {
+				for key := range extractMockEnv(envMap) {
+					cw.mockEnvOwned[key] = struct{}{}
+				}
 			}
 		}
 	}
@@ -277,13 +279,13 @@ func (cw *ConfigWatcher) handleEvents(events <-chan fsnotify.Event, errors <-cha
 					// Check if content actually changed to prevent restart loops on touch
 					newHash, err := cw.calculateFileHash(cw.envPath)
 					if err == nil {
-						if newHash == cw.lastEnvHash {
+						var modTime time.Time
+						if stat, statErr := watcherOsStat(cw.envPath); statErr == nil {
+							modTime = stat.ModTime()
+						}
+						if !cw.recordEnvFingerprintIfChanged(newHash, modTime) {
 							log.Debug().Msg("Detected .env file touch but content unchanged, skipping reload")
 							continue
-						}
-						cw.lastEnvHash = newHash
-						if stat, statErr := watcherOsStat(cw.envPath); statErr == nil {
-							cw.lastModTime = stat.ModTime()
 						}
 					}
 
@@ -366,16 +368,20 @@ func (cw *ConfigWatcher) pollForChanges() {
 
 			// Check .env
 			if stat, err := os.Stat(cw.envPath); err == nil {
-				if stat.ModTime().After(cw.lastModTime) {
-					cw.lastModTime = stat.ModTime()
+				modTime := stat.ModTime()
+				cw.mu.RLock()
+				modAfter := modTime.After(cw.lastModTime)
+				cw.mu.RUnlock()
+				if modAfter {
 					// Check if content actually changed to prevent restart loops on touch
 					newHash, err := cw.calculateFileHash(cw.envPath)
 					if err == nil {
-						if newHash == cw.lastEnvHash {
+						if !cw.recordEnvFingerprintIfChanged(newHash, modTime) {
 							log.Debug().Msg("Detected .env file touch but content unchanged (polling), skipping reload")
 							continue
 						}
-						cw.lastEnvHash = newHash
+					} else {
+						cw.recordEnvModTime(modTime)
 					}
 					log.Info().Msg("Detected .env file change via polling")
 					cw.reloadConfig()
@@ -437,9 +443,47 @@ func apiTokenInventoryHash(tokens []APITokenRecord) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-// calculateFileHash returns the SHA256 hash of a file
+const maxWatcherEnvFileSizeBytes int64 = 1 << 20
+
+func (cw *ConfigWatcher) recordEnvFingerprintIfChanged(newHash string, modTime time.Time) bool {
+	cw.mu.Lock()
+	defer cw.mu.Unlock()
+	if !modTime.IsZero() && modTime.After(cw.lastModTime) {
+		cw.lastModTime = modTime
+	}
+	if newHash == cw.lastEnvHash {
+		return false
+	}
+	cw.lastEnvHash = newHash
+	return true
+}
+
+func (cw *ConfigWatcher) recordEnvModTime(modTime time.Time) {
+	if modTime.IsZero() {
+		return
+	}
+	cw.mu.Lock()
+	if modTime.After(cw.lastModTime) {
+		cw.lastModTime = modTime
+	}
+	cw.mu.Unlock()
+}
+
+func readEnvMapLimited(path string) (map[string]string, error) {
+	raw, err := ReadLimitedRegularFile(path, maxWatcherEnvFileSizeBytes)
+	if err != nil {
+		return nil, err
+	}
+	return godotenv.UnmarshalBytes(raw)
+}
+
+// calculateFileHash returns the SHA256 hash of a regular file within its size limit.
 func (cw *ConfigWatcher) calculateFileHash(path string) (string, error) {
-	content, err := os.ReadFile(path)
+	maxBytes := maxWatcherEnvFileSizeBytes
+	if cw != nil && path == cw.apiTokensPath {
+		maxBytes = maxAPITokensFileSizeBytes
+	}
+	content, err := ReadLimitedRegularFile(path, maxBytes)
 	if err != nil {
 		return "", err
 	}
@@ -449,16 +493,40 @@ func (cw *ConfigWatcher) calculateFileHash(path string) (string, error) {
 
 // reloadConfig reloads the config from the .env file
 func (cw *ConfigWatcher) reloadConfig() {
-	// Load the .env file
-	envMap, err := godotenv.Read(cw.envPath)
+	// Hold authEnvMu across reading .env and publishing AuthUser/AuthPass
+	// under Mu.Lock() (order: authEnvMu -> cw.mu -> Mu) so the watcher cannot
+	// publish a stale pre-change .env snapshot over a concurrent password
+	// change, setup, or first-run reset.
+	unlockEnv := LockAuthEnvFile(cw.envPath)
+	envUnlocked := false
+	releaseEnv := func() {
+		if !envUnlocked {
+			envUnlocked = true
+			unlockEnv()
+		}
+	}
+	defer releaseEnv()
+
+	envMap, err := readEnvMapLimited(cw.envPath)
 	if err != nil {
 		// File might not exist, which is fine (no auth)
 		if !os.IsNotExist(err) {
+			releaseEnv()
 			log.Error().Err(err).Str("env_path", cw.envPath).Msg("Failed to read .env file")
 			return
 		}
 		envMap = make(map[string]string)
 	}
+
+	// Normalize (and potentially bcrypt-hash) PULSE_AUTH_PASS before taking
+	// cw.mu or config.Mu so slow hashing cannot stall server-wide config
+	// readers, while authEnvMu still serializes .env snapshots.
+	newUser := strings.Trim(envMap["PULSE_AUTH_USER"], "'\"")
+	newPass, passErr := normalizeEnvAuthPassword(envMap["PULSE_AUTH_PASS"])
+	if passErr != nil {
+		log.Error().Err(passErr).Msg("Failed to normalize PULSE_AUTH_PASS from watched env file; keeping existing runtime auth password")
+	}
+	newMockEnv := extractMockEnv(envMap)
 
 	// Track what changed
 	var changes []string
@@ -467,8 +535,6 @@ func (cw *ConfigWatcher) reloadConfig() {
 	callback := cw.onMockReload
 	defer cw.mu.Unlock()
 
-	newMockEnv := extractMockEnv(envMap)
-
 	// Compare and apply one configuration snapshot. The watcher mutex only
 	// serializes reloads; other credential and token writers share Mu.
 	Mu.Lock()
@@ -476,7 +542,6 @@ func (cw *ConfigWatcher) reloadConfig() {
 	oldAuthPass := cw.config.AuthPass
 
 	// Apply auth user
-	newUser := strings.Trim(envMap["PULSE_AUTH_USER"], "'\"")
 	if newUser != oldAuthUser {
 		cw.config.AuthUser = newUser
 		if newUser == "" {
@@ -489,10 +554,7 @@ func (cw *ConfigWatcher) reloadConfig() {
 	}
 
 	// Apply auth password
-	newPass, err := normalizeEnvAuthPassword(envMap["PULSE_AUTH_PASS"])
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to normalize PULSE_AUTH_PASS from watched env file; keeping existing runtime auth password")
-	} else if newPass != oldAuthPass {
+	if passErr == nil && newPass != oldAuthPass {
 		cw.config.AuthPass = newPass
 		if newPass == "" {
 			changes = append(changes, "auth password removed")
@@ -502,11 +564,25 @@ func (cw *ConfigWatcher) reloadConfig() {
 			changes = append(changes, "auth password updated")
 		}
 	}
+	if len(changes) > 0 {
+		if cw.config.AuthUser == "" {
+			_ = os.Unsetenv("PULSE_AUTH_USER")
+		} else {
+			_ = os.Setenv("PULSE_AUTH_USER", cw.config.AuthUser)
+		}
+		if cw.config.AuthPass == "" {
+			_ = os.Unsetenv("PULSE_AUTH_PASS")
+		} else {
+			_ = os.Setenv("PULSE_AUTH_PASS", cw.config.AuthPass)
+		}
+		AdvanceAuthEnvRevision()
+	}
 	// Snapshot the later change log's flags so it neither reads live fields
 	// after unlock nor needs Mu across its output.
 	hasAuth := cw.config.AuthUser != "" && cw.config.AuthPass != ""
 	hasToken := cw.config.HasAPITokens()
 	Mu.Unlock()
+	releaseEnv()
 
 	mockChanged := cw.applyMockEnv(newMockEnv)
 	if mockChanged {
@@ -543,50 +619,104 @@ func (cw *ConfigWatcher) reloadConfig() {
 	}
 }
 
-func (cw *ConfigWatcher) reloadAPITokens() {
-	cw.mu.Lock()
-	callback := cw.onAPITokenReload
-	cw.mu.Unlock()
+// ReloadAPITokensForTest triggers the watcher's reloadAPITokens path directly
+// for deterministic concurrency tests.
+func (cw *ConfigWatcher) ReloadAPITokensForTest() {
+	cw.reloadAPITokens()
+}
 
+type apiTokenReloadAttempt struct {
+	done          bool
+	published     bool
+	err           error
+	existingCount int
+	tokenCount    int
+	callback      func()
+}
+
+func (cw *ConfigWatcher) attemptReloadAPITokens() apiTokenReloadAttempt {
 	cw.mu.Lock()
 	defer cw.mu.Unlock()
 
+	// Serialize the disk snapshot with every in-process API-token mutation.
+	// system.json uses its own systemSettingsMu, so a stalled settings save
+	// never contends with loadAPITokenSnapshot's c.mu.
+	Mu.Lock()
+	defer Mu.Unlock()
+
+	if rollbackFailed, inFlight := cw.persistence.RootTokensImportState(); rollbackFailed {
+		log.Error().
+			Str("api_tokens_path", cw.apiTokensPath).
+			Msg("Refusing to reload API tokens while a failed root import rollback requires repair")
+		return apiTokenReloadAttempt{done: true}
+	} else if inFlight {
+		log.Debug().
+			Str("api_tokens_path", cw.apiTokensPath).
+			Msg("Skipping API token reload while a root import is in progress")
+		return apiTokenReloadAttempt{done: true}
+	}
+
+	importGen, _ := cw.persistence.RootTokensImportPending()
+	existingCount := len(cw.config.APITokens)
+	tokens, snapshotHash, err := cw.persistence.loadAPITokenSnapshot(false)
+	if err != nil {
+		return apiTokenReloadAttempt{
+			err:           err,
+			existingCount: existingCount,
+		}
+	}
+
+	if cw.persistence.HasRootTokensImportRollbackFailed() {
+		log.Error().
+			Str("api_tokens_path", cw.apiTokensPath).
+			Msg("Refusing to publish API tokens after a failed root import rollback")
+		return apiTokenReloadAttempt{done: true}
+	}
+
+	cw.config.APITokens = tokens
+	cw.config.SortAPITokens()
+	cw.persistence.ClearRootTokensImportPending(importGen)
+	AdvanceAPITokensGeneration()
+
+	cw.apiTokensLastHash = snapshotHash
+	// Hash after canonical sorting, from the inventory actually published under
+	// Mu. A failed fingerprint cannot authorize a later polling skip.
+	cw.apiTokensLastInventoryHash, err = apiTokenInventoryHash(cw.config.APITokens)
+	if err != nil {
+		cw.apiTokensLastInventoryHash = ""
+		log.Warn().Msg("Could not fingerprint the loaded API token inventory; polling will recheck it")
+	}
+
+	return apiTokenReloadAttempt{
+		done:          true,
+		published:     true,
+		existingCount: existingCount,
+		tokenCount:    len(tokens),
+		callback:      cw.onAPITokenReload,
+	}
+}
+
+func (cw *ConfigWatcher) reloadAPITokens() {
 	if cw.persistence == nil {
 		log.Warn().Str("api_tokens_path", cw.apiTokensPath).Msg("Config persistence unavailable; cannot reload API tokens")
 		return
 	}
 
-	// Serialize the disk snapshot with every in-process API-token mutation.
-	// Without this lock a reload can read the old file, wait behind a rename or
-	// revoke that writes the new file, and then replace the newer runtime
-	// inventory with its stale snapshot. Only the successfully decoded bytes
-	// may advance the polling fingerprint.
-	Mu.Lock()
-	defer Mu.Unlock()
+	const maxRetries = 3
+	retryDelay := cw.apiTokensRetryDelay
+	if retryDelay <= 0 {
+		retryDelay = 50 * time.Millisecond
+	}
 
-	// Preserve existing tokens in case reload fails
-	existingTokens := cw.config.APITokens
-	existingCount := len(existingTokens)
-
-	// Retry logic to handle temporary file system issues
-	var tokens []APITokenRecord
-	var snapshotHash string
-	var err error
-	maxRetries := 3
-	retryDelay := 50 * time.Millisecond
-
+	var result apiTokenReloadAttempt
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		// A missing file during a running server's reload can be a
-		// remove/replace window, not an explicit saved revocation. Require
-		// a complete existing inventory; first-install absence is separate.
-		tokens, snapshotHash, err = cw.persistence.loadAPITokenSnapshot(false)
-		if err == nil {
+		result = cw.attemptReloadAPITokens()
+		if result.done {
 			break
 		}
-
 		if attempt < maxRetries {
 			log.Warn().
-				Err(err).
+				Err(result.err).
 				Int("attempt", attempt).
 				Int("maxRetries", maxRetries).
 				Dur("retryDelay", retryDelay).
@@ -599,38 +729,25 @@ func (cw *ConfigWatcher) reloadAPITokens() {
 		}
 	}
 
-	if err != nil {
-		log.Error().
-			Err(err).
-			Int("existingTokens", existingCount).
-			Str("api_tokens_path", cw.apiTokensPath).
-			Msg("Failed to reload API tokens after retries - preserving existing tokens")
-		// CRITICAL: Keep existing tokens rather than clearing them
+	if !result.published {
+		if result.err != nil {
+			log.Error().
+				Err(result.err).
+				Int("existingTokens", result.existingCount).
+				Str("api_tokens_path", cw.apiTokensPath).
+				Msg("Failed to reload API tokens after retries - preserving existing tokens")
+		}
 		return
 	}
 
-	// The loader persists every authorization-relevant migration before it
-	// returns. Only a durable canonical inventory may replace live credentials.
-	cw.config.APITokens = tokens
-	cw.config.SortAPITokens()
-
-	cw.apiTokensLastHash = snapshotHash
-	// Hash after canonical sorting, from the inventory actually published under
-	// Mu. A failed fingerprint cannot authorize a later polling skip.
-	cw.apiTokensLastInventoryHash, err = apiTokenInventoryHash(cw.config.APITokens)
-	if err != nil {
-		cw.apiTokensLastInventoryHash = ""
-		log.Warn().Msg("Could not fingerprint the loaded API token inventory; polling will recheck it")
-	}
-
 	log.Info().
-		Int("count", len(tokens)).
-		Int("previousCount", existingCount).
+		Int("count", result.tokenCount).
+		Int("previousCount", result.existingCount).
 		Msg("Reloaded API tokens from disk")
 
 	// Notify Monitor to rebuild token bindings from current state.
 	// This ensures agent bindings remain consistent after token list changes.
-	if callback != nil {
+	if result.callback != nil {
 		go func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -640,7 +757,7 @@ func (cw *ConfigWatcher) reloadAPITokens() {
 						Msg("Recovered from panic in API token reload callback")
 				}
 			}()
-			callback()
+			result.callback()
 		}()
 	}
 }

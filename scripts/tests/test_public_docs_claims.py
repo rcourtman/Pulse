@@ -310,34 +310,123 @@ class PublicDocsProsePunctuationTest(unittest.TestCase):
                 ).stdout.strip()
 
             git("init", "-q")
-            readme = root / "README.md"
-            readme.write_text("Legacy line; untouched.\n", encoding="utf-8")
-            git("add", "README.md")
+            paths = [root / name for name in ("README.md", "Space name.md", "Café.md")]
+            for path in paths:
+                path.write_text("Legacy line; untouched.\n", encoding="utf-8")
+            git("add", "--", *(path.name for path in paths))
             git("commit", "-qm", "initial")
             base_sha = git("rev-parse", "HEAD")
 
-            readme.write_text(
-                "Legacy line; untouched.\nAdded line with an em dash \u2014 here.\n",
-                encoding="utf-8",
-            )
-            git("add", "README.md")
+            for path in paths:
+                path.write_text(
+                    "Legacy line; untouched.\nAdded line with an em dash \u2014 here.\n",
+                    encoding="utf-8",
+                )
+            git("add", "--", *(path.name for path in paths))
+            expected = [
+                f"{path.name}:2: avoid em dashes in public docs prose"
+                for path in sorted(paths)
+            ]
 
             with mock.patch.object(public_docs, "ROOT", root):
-                staged_errors = public_docs.check_changed_prose_punctuation([readme], staged=True)
-            self.assertEqual(
-                staged_errors,
-                ["README.md:2: avoid em dashes in public docs prose"],
-            )
+                self.assertEqual(public_docs.check_changed_prose_punctuation(paths, staged=True), expected)
+                self.assertEqual(public_docs.check_changed_prose_punctuation(paths), expected)
 
             git("commit", "-qm", "add doc line")
             with mock.patch.object(public_docs, "ROOT", root):
                 pr_errors = public_docs.check_changed_prose_punctuation(
-                    [readme], base_ref=base_sha
+                    paths, base_ref=base_sha, require_exact_base=True
                 )
-            self.assertEqual(
-                pr_errors,
-                ["README.md:2: avoid em dashes in public docs prose"],
+            self.assertEqual(pr_errors, expected)
+
+    def test_plain_run_checks_committed_branch_work_since_main(self) -> None:
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="Fixture",
+                GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                GIT_COMMITTER_NAME="Fixture",
+                GIT_COMMITTER_EMAIL="fixture@example.invalid",
             )
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", *args],
+                    cwd=root,
+                    env=env,
+                    text=True,
+                    check=True,
+                    capture_output=True,
+                    timeout=5,
+                ).stdout.strip()
+
+            doc = root / "README.md"
+            git("init", "-q", "-b", "main")
+            doc.write_text("Legacy line; untouched.\n", encoding="utf-8")
+            git("add", "README.md")
+            git("commit", "-qm", "initial")
+            git("switch", "-qc", "work")
+            doc.write_text(
+                "Legacy line; untouched.\nCommitted line with an em dash \u2014 here.\n",
+                encoding="utf-8",
+            )
+            git("commit", "-qam", "branch work")
+            doc.write_text(
+                doc.read_text(encoding="utf-8") + "Unstaged line; here.\n",
+                encoding="utf-8",
+            )
+            expected = [
+                "README.md:2: avoid em dashes in public docs prose",
+                "README.md:3: avoid semicolons in public docs prose",
+            ]
+
+            with mock.patch.object(public_docs, "ROOT", root):
+                self.assertEqual(public_docs.local_branch_base()[0], "main")
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc]), expected)
+                # Staged mode keeps checking only what is staged.
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc], staged=True), [])
+
+            # Without a main line ref the plain run still checks uncommitted edits.
+            git("branch", "-qm", "main", "trunk")
+            with mock.patch.object(public_docs, "ROOT", root):
+                self.assertIsNone(public_docs.local_branch_base())
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc]), expected[1:])
+
+    def test_added_text_that_looks_like_a_patch_header_keeps_later_hunks_on_the_same_file(self) -> None:
+        patch = (
+            "diff --git a/README.md b/README.md\n"
+            "--- a/README.md\n"
+            "+++ b/README.md\n"
+            "@@ -1,0 +2 @@\n"
+            "+++ b/not-a-filename.md\n"
+            "@@ -9,0 +11 @@\n"
+            "+New prose; still in README.\n"
+        )
+        self.assertEqual(public_docs._parse_added_diff_lines(patch), {"README.md": {2, 11}})
+
+    def test_decodes_gits_destination_header_and_skips_deletions(self) -> None:
+        patch = (
+            'diff --git "a/docs/caf\\303\\251.md" "b/docs/caf\\303\\251.md"\n'
+            '+++ "b/docs/caf\\303\\251.md"\n'
+            "@@ -0,0 +1 @@\n"
+            "+New prose.\n"
+            "diff --git a/docs/Space name.md b/docs/Space name.md\n"
+            "+++ b/docs/Space name.md\t\n"
+            "@@ -0,0 +1 @@\n"
+            "+New prose.\n"
+            "diff --git a/docs/Removed.md b/docs/Removed.md\n"
+            "+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n"
+            "-Old prose.\n"
+        )
+        self.assertEqual(
+            public_docs._parse_added_diff_lines(patch),
+            {"docs/café.md": {1}, "docs/Space name.md": {1}},
+        )
 
 
 class AIAutonomyHelpDocsTest(unittest.TestCase):
@@ -453,6 +542,11 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
                 "View command",
                 "Self-signed HTTPS certificate?",
                 "Open Agent Doctor",
+                "non-read-only administrator or organization manager sessions with `settings:write` access"
+                if rel == "docs/UNIFIED_AGENT.md"
+                else "non-read-only administrator or organization manager session with `settings:write` access",
+                "Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive",
+                "In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.",
             ):
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)
@@ -460,10 +554,60 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             (ROOT / "docs/AGENT_SECURITY.md").read_text(encoding="utf-8").split()
         )
         self.assertIn("typed-helper-summary", security_norm)
-        self.assertIn(
-            "Read-only and non-admin sessions stay passive with no token generation triggers.",
-            security_norm,
-        )
+
+        update_badge_src = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+        update_state_src = (
+            ROOT / "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts"
+        ).read_text(encoding="utf-8")
+        lifecycle_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx"
+        ).read_text(encoding="utf-8")
+        workspace_src = (
+            ROOT / "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx"
+        ).read_text(encoding="utf-8")
+        for source_name, content, marker in (
+            ("ContainerUpdateBadge.tsx", update_badge_src, "state.isReadOnly()"),
+            (
+                "EnableRemoteCommandsDialog.tsx",
+                dialog_src,
+                "const canGenerateCommand = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();",
+            ),
+            (
+                "EnableRemoteCommandsDialog.tsx",
+                dialog_src,
+                "!presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings()",
+            ),
+            (
+                "useContainerUpdateButtonState.ts",
+                update_state_src,
+                "const isReadOnly = () => presentationPolicyIsReadOnly();",
+            ),
+            (
+                "useContainerUpdateButtonState.ts",
+                update_state_src,
+                "sessionCanWriteOrgSettings()",
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                "!presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings()",
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                'data-docker-lifecycle-readonly="true"',
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                "props.surface === 'resource-detail' ? null",
+            ),
+            ("InfrastructureWorkspace.tsx", workspace_src, "<Show when={!readOnly()}>"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
 
     def test_relay_entitlements_and_investigation_runtime_limits_match_code(self) -> None:
         normalized = " ".join(
@@ -477,7 +621,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         )
         self.assertIn("retire on 31 March 2027", normalized)
         self.assertIn(
-            "Pro, continuing Relay, legacy Pro+, or Cloud license",
+            "Pro, Business, Enterprise, continuing Relay, legacy Pro+, or Cloud license",
             normalized,
         )
         self.assertIn("`investigation_budget`", normalized)
@@ -554,6 +698,11 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
 
         temp_sec = (ROOT / "docs/security/TEMPERATURE_MONITORING.md").read_text(encoding="utf-8")
         temp_norm = " ".join(temp_sec.split())
+        self.assertNotIn("- Local sensor access only", temp_sec)
+        self.assertIn("`--disable-cluster-peer-sensors`", temp_norm)
+        self.assertIn("`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`", temp_norm)
+        self.assertIn("`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`", temp_norm)
+        self.assertIn("8-second per-peer timeout, 15-second total budget", temp_norm)
         self.assertIn('from="<pulse-ip>",command="/usr/local/sbin/pulse-sensors"', temp_sec)
         self.assertNotIn("If you must for dev/test, set `PULSE_DEV_ALLOW_CONTAINER_SSH=true`", temp_norm)
         self.assertIn(
@@ -565,11 +714,8 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             temp_norm,
         )
 
-        sched_src = (ROOT / "internal/monitoring/monitor_polling_schedule.go").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("m.deadLetterQueue.Remove(task.InstanceType, task.InstanceName)", sched_src)
-
+        # TestScheduledPollDeadLetterTracksLatestOutcome in the monitoring
+        # suite verifies what a later success clears, not how it removes it.
         rollout = (ROOT / "docs/operations/ADAPTIVE_POLLING_ROLLOUT.md").read_text(
             encoding="utf-8"
         )
@@ -711,9 +857,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         self.assertEqual(pro_doc, pro_mirror)
         pro_norm = " ".join(pro_doc.split())
         for phrase in (
-            "| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y |",
+            "| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y | Y |",
             "Remote availability-check observation locations on connected agents. Local server checks remain included in Community.",
-            "| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | Y* |",
+            "| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | N | Y* |",
             "External availability-check probes from connected remote agents (`external_probe`).",
             "`external_probe`, and `multi_tenant`",
         ):
@@ -852,7 +998,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("shouldShowStoragePoolInlineStaleCue", pool_row)
-        self.assertIn("Stale data", pool_row)
+        self.assertIn("formatStorageStaleLabel(row().staleCueLabel", pool_row)
+        self.assertIn("getStoragePoolInlineStaleLabel", row_pres)
+        self.assertIn("'Stale data'", row_pres)
         self.assertIn("return 'Stale';", row_pres)
         self.assertIn("Retained last-known storage values.", row_pres)
         self.assertIn("record.freshness === 'stale' ? 'stale stale data' : ''", model_core)
@@ -879,6 +1027,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)
 
+            if rel in ("docs/FAQ.md", "docs/ZFS_MONITORING.md"):
+                self.assertIn("**Poll failed**", norm)
+
     def test_scheduler_poll_planning_and_recovery_help_matches_monitoring_source(
         self,
     ) -> None:
@@ -890,7 +1041,11 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('"pulse_scheduler_claimed_poll_overdue_seconds"', progress_go)
+        self.assertIn('"pulse_scheduler_claimed_poll_count"', progress_go)
+        self.assertIn('"pulse_scheduler_claimed_poll_count_by_type"', progress_go)
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', progress_go)
+        self.assertIn('"pulse_scheduler_poll_phase_age_seconds"', progress_go)
+        self.assertIn('"pulse_scheduler_poll_phase_active"', progress_go)
         self.assertIn("while the panic handler is blocked writing to the log sink", workers_go)
 
         prom_norm = " ".join(
@@ -900,8 +1055,18 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "task preparation, provider calls, rescheduling and recovery logging.",
-            "If `pulse_scheduler_queued_poll_overdue_seconds` and both claimed-poll stages stay at zero while expected poll counters stop moving, check `pulse_scheduler_poll_planning_age_seconds` on successive scrapes.",
-            "A rising age means an unfinished poll planning pass is still blocked reading provider rosters, building the plan, or queuing tasks before any work reaches the queue.",
+            "`pulse_scheduler_claimed_poll_count` shows how many claims are still within budget and how many are overdue.",
+            '`pulse_scheduler_claimed_poll_count_by_type{budget="overdue"} > 0` to see which scheduler task types are over budget.',
+            "If `pulse_scheduler_queued_poll_overdue_seconds` keeps rising but the claim "
+            "**counts** stay at zero in both stages and both budgets, overdue work remains "
+            "queued with no claim observed at those scrapes.",
+            "A zero overdue age alone can also mean workers have claims that are still within budget.",
+            "If expected poll results are not advancing, also check "
+            "`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` "
+            "on successive scrapes.",
+            "`availability_planning`: separate saved Availability catalog planning; this does not occupy an ordinary slot.",
+            "On a multi-monitor server the counts are aggregated, so they cannot show which monitor has both slots occupied.",
+            "For existing queries, `pulse_scheduler_poll_planning_age_seconds` still reports the oldest planning pass of either kind.",
         ):
             with self.subTest(doc="PROMETHEUS_METRICS.md", phrase=phrase):
                 self.assertIn(phrase, prom_norm)
@@ -917,6 +1082,165 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(doc="SCHEDULER_HEALTH.md", phrase=phrase):
                 self.assertIn(phrase, sched_norm)
+
+    def test_agentexec_session_policy_and_patrol_authority_help_matches_source(
+        self,
+    ) -> None:
+        token_binding = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        agentexec_server = (
+            ROOT / "internal/agentexec/server.go"
+        ).read_text(encoding="utf-8")
+        policy_go = (ROOT / "internal/agentexec/policy.go").read_text(encoding="utf-8")
+        policy_args = (ROOT / "internal/agentexec/policy_args.go").read_text(
+            encoding="utf-8"
+        )
+        logread_go = (ROOT / "internal/hostagent/commands_logread.go").read_text(
+            encoding="utf-8"
+        )
+        action_auth = (ROOT / "internal/api/action_authority.go").read_text(
+            encoding="utf-8"
+        )
+        ai_handlers = (ROOT / "internal/api/ai_handlers.go").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("agentExecIdentityHeldByAnotherToken", token_binding)
+        self.assertIn("messageWriteWait      = 10 * time.Second", agentexec_server)
+        self.assertIn("func (p *CommandPolicy) EvaluateForTarget(", policy_go)
+        self.assertIn("var pveshDeniedSegments = []string{", policy_args)
+        self.assertIn("func formatTemplatesSelectFields(", policy_args)
+        self.assertIn("const maxLogReadFiles = 256", logread_go)
+        self.assertIn("func assistantSessionAccessForRequest(", action_auth)
+        self.assertIn(
+            'Changing the "+config.AIProviderDisplayName(provider)+" base URL to a different server requires entering its credential again',
+            ai_handlers,
+        )
+        self.assertIn(
+            'writeErrorResponse(w, http.StatusForbidden, "action_capability_denied", "Writing a dismissal note requires permission to execute actions", nil)',
+            ai_handlers,
+        )
+        self.assertIn("func patrolToolOutputAllowed(", ai_handlers)
+
+        for rel in (
+            "docs/AGENT_SECURITY.md",
+            "docs/AI.md",
+            "docs/ASSISTANT_SAFETY.md",
+        ):
+            self.assertEqual(
+                (ROOT / rel).read_bytes(),
+                (ROOT / "frontend-modern/public" / rel).read_bytes(),
+            )
+
+        agent_sec = " ".join(
+            (ROOT / "docs/AGENT_SECURITY.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "First-use install-token bindings, legacy migrations, and ID backfills are refused when another unexpired token in the same organization already holds the live command session, the live host record, or a durable token binding for that agent ID, leaving the refused token unbound.",
+            "enforce a **10-second** write deadline on WebSocket text writes so a stalled agent connection is closed instead of pinning action dispatch.",
+            "Host log reads (`cat`, `head`, `tail`, and `grep`) under `/var/log` are opened directly by the host agent beneath `/var/log` (symlink-safe, up to `256` files per command) and passed to the program through `/dev/fd` descriptors rather than raw path names.",
+            "container and VM log reads require explicit approval rather than auto-approval.",
+            "Auto-approved `pvesh get` commands are limited to listed non-credential API subtrees (`version`, `nodes`, `storage`, `pools`, and selected `cluster/*` read paths) and refuse `file-read`, `file-restore`, `extractconfig`, `cloudinit`, `report`, and `subscription` segments.",
+            "Auto-approved `docker` and `podman` `--format` templates allow only direct field selections (such as `{{.State.Status}}` or `{{json .Mounts}}`) and refuse functions, loops, pipelines, or credential-named fields that could strip output masking.",
+        ):
+            with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, agent_sec)
+
+        ai_doc = " ".join((ROOT / "docs/AI.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "adding free-text dismissal or resolution notes, or saving a finding note, requires action-execution authority (`HTTP 403`, `action_capability_denied`) because those notes enter Patrol's prompt context on later runs.",
+            "raw host tool outputs in Patrol run history (`?include=tool_calls`), live streams, and investigation transcripts are withheld unless the caller has action-execution authority.",
+            "Changing an OpenAI, Z.ai, or Ollama provider's base URL to a different server origin requires re-entering its saved API key or password so Pulse never replays a write-only credential to another server.",
+        ):
+            with self.subTest(doc="AI.md", phrase=phrase):
+                self.assertIn(phrase, ai_doc)
+
+        safety_doc = " ".join(
+            (ROOT / "docs/ASSISTANT_SAFETY.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "Assistant sessions (used by legacy Pulse Mobile chat until 31 March 2027) are scoped to the caller who created them (user identity for interactive sign-ins, or the specific API token ID for token callers) unless the caller holds action-execution authority.",
+            "Patrol tool outputs in run history, live streams, and investigation transcripts, along with prompt-steering finding, dismissal, and resolution notes, follow the same action-execution authority boundary.",
+        ):
+            with self.subTest(doc="ASSISTANT_SAFETY.md", phrase=phrase):
+                self.assertIn(phrase, safety_doc)
+
+    def test_csrf_lifecycle_and_unraid_preflight_help_matches_source(self) -> None:
+        csrf_store = (ROOT / "internal/api/csrf_store.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        sec_go = (ROOT / "internal/api/security.go").read_text(encoding="utf-8")
+        install_sh = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+
+        self.assertIn("maxCSRFTokensPerSession = 8", csrf_store)
+        self.assertIn("csrfTokenTTL            = 4 * time.Hour", csrf_store)
+        self.assertIn("csrfCookieGraceWindow   = 5 * time.Minute", csrf_store)
+        self.assertIn("csrfProactiveRefreshWindow  = 30 * time.Minute", csrf_store)
+        self.assertIn("csrfProactiveCoalesceWindow = 30 * time.Second", csrf_store)
+        self.assertIn("func csrfCookieMaxAge(sessionDuration time.Duration) int", sec_go)
+        self.assertIn("ValidateCSRFTokenWithMinTTL(sessionCookie.Value, csrfCookie.Value, csrfProactiveRefreshWindow)", router_go)
+        self.assertIn("HasRecentToken(sessionCookie.Value, csrfProactiveCoalesceWindow)", router_go)
+        self.assertIn('write_unraid_go_entry "$GO_SCRIPT" "$WRAPPER_SCRIPT" "$RUNTIME_BINARY" preflight', install_sh)
+        self.assertIn("The existing agent was not stopped.", install_sh)
+        self.assertIn("custom, compound, or unrecognized Pulse Agent entry", install_sh)
+        self.assertIn("does not end with a newline", install_sh)
+        self.assertIn("exceeds the 1 MiB safety limit", install_sh)
+
+        self.assertEqual(
+            (ROOT / "SECURITY.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        for rel in (
+            "docs/API.md",
+            "docs/PRODUCTION_SECURITY.md",
+            "docs/UNIFIED_AGENT.md",
+        ):
+            self.assertEqual(
+                (ROOT / rel).read_bytes(),
+                (ROOT / "frontend-modern/public" / rel).read_bytes(),
+            )
+
+        sec_norm = " ".join((ROOT / "SECURITY.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Server-side CSRF tokens expire after **4 hours** (up to **8** active tokens per session)",
+            "`pulse_csrf` browser cookies are capped at **3 hours 55 minutes** (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than **30 minutes** remaining (coalesced over a **30-second** window",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, sec_norm)
+
+        api_norm = " ".join((ROOT / "docs/API.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Server-side CSRF tokens expire after 4 hours (up to 8 active tokens per session)",
+            "`pulse_csrf` cookies are bounded to 3 hours 55 minutes (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than 30 minutes remaining (coalesced over a 30-second window",
+        ):
+            with self.subTest(doc="docs/API.md", phrase=phrase):
+                self.assertIn(phrase, api_norm)
+
+        prod_norm = " ".join(
+            (ROOT / "docs/PRODUCTION_SECURITY.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "Server-side CSRF tokens expire after 4 hours, browser `pulse_csrf` cookies are capped at 3 hours 55 minutes (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than 30 minutes remaining (coalesced over a 30-second window).",
+            "cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`) and related cloud platform and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, and Azure `168.63.129.16`)",
+        ):
+            with self.subTest(doc="docs/PRODUCTION_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, prod_norm)
+
+        agent_norm = " ".join(
+            (ROOT / "docs/UNIFIED_AGENT.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "validates `/boot/config/go` in a read-only preflight check before stopping any running `pulse-agent` process or watchdog.",
+            "exits with the live agent still running and without leaving a new `/boot/config/go.pulse-setup.*` staging directory behind.",
+            "A custom, compound, or unrecognized Pulse Agent entry (printing the expected `bash <wrapper> >> /var/log/pulse-agent.log 2>&1 &` launch line)",
+            "A previous `/boot/config/go.pulse-setup.*` or `/boot/config/go.pulse-removal.*` directory",
+            "A missing trailing newline, a non-regular or unowned boot file, or a file over the 1 MiB safety limit.",
+        ):
+            with self.subTest(doc="docs/UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, agent_norm)
 
 
 if __name__ == "__main__":

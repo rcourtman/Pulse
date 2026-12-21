@@ -19,6 +19,8 @@ import (
 // TestLoad_500Node_ConcurrentResources validates the resource query service
 // with 500 nodes and 2,500 VMs under 50-way concurrent request load.
 func TestLoad_500Node_ConcurrentResources(t *testing.T) {
+	t.Parallel()
+
 	if raceEnabled {
 		t.Skip("skipping latency test under -race")
 	}
@@ -188,3 +190,8 @@ func resourceLoadPercentile(durations []time.Duration, percentile float64) time.
 type resourceLoadStateProvider struct{ state *models.State }
 
 func (p *resourceLoadStateProvider) ReadSnapshot() models.StateSnapshot { return p.state.GetSnapshot() }
+
+func (p *resourceLoadStateProvider) ActiveAlertsSnapshot() []models.Alert {
+	alerts, _ := p.state.GetActiveAlertsAndLastUpdate()
+	return alerts
+}

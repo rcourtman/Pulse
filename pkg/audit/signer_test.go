@@ -51,6 +51,7 @@ func (taggedMockCryptoManager) Decrypt(ciphertext []byte) ([]byte, error) {
 }
 
 func TestNewSigner(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := newMockCryptoManager()
 
@@ -97,6 +98,7 @@ func TestNewSigner(t *testing.T) {
 }
 
 func TestNewSigner_MigratesPlaintextKeyFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := taggedMockCryptoManager{}
 
@@ -138,6 +140,7 @@ func TestNewSigner_MigratesPlaintextKeyFile(t *testing.T) {
 }
 
 func TestNewSigner_MigratesLegacyProHexKeyFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := taggedMockCryptoManager{}
 	legacyKey := []byte("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
@@ -173,6 +176,7 @@ func TestNewSigner_MigratesLegacyProHexKeyFile(t *testing.T) {
 }
 
 func TestNewSignerWithoutCrypto(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	// Create signer without crypto manager
@@ -198,6 +202,7 @@ func TestNewSignerWithoutCrypto(t *testing.T) {
 }
 
 func TestSignerSign(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := newMockCryptoManager()
 
@@ -240,6 +245,7 @@ func TestSignerSign(t *testing.T) {
 }
 
 func TestSignerVerify(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := newMockCryptoManager()
 
@@ -290,6 +296,7 @@ func TestSignerVerify(t *testing.T) {
 }
 
 func TestSignerRejectsFieldBoundaryShiftForgery(t *testing.T) {
+	t.Parallel()
 	signer, err := NewSignerWithKey([]byte("0123456789abcdef0123456789abcdef"))
 	if err != nil {
 		t.Fatalf("NewSignerWithKey: %v", err)
@@ -320,6 +327,7 @@ func TestSignerRejectsFieldBoundaryShiftForgery(t *testing.T) {
 }
 
 func TestSignerVerifyAcceptsLegacyProCanonicalForms(t *testing.T) {
+	t.Parallel()
 	signer, err := NewSignerWithKey([]byte("0123456789abcdef0123456789abcdef"))
 	if err != nil {
 		t.Fatalf("NewSignerWithKey: %v", err)
@@ -350,6 +358,7 @@ func TestSignerVerifyAcceptsLegacyProCanonicalForms(t *testing.T) {
 }
 
 func TestSignerCanonicalForm(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := newMockCryptoManager()
 
@@ -386,6 +395,7 @@ func TestSignerCanonicalForm(t *testing.T) {
 }
 
 func TestSignerExportKey(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	crypto := newMockCryptoManager()
 
@@ -406,6 +416,7 @@ func TestSignerExportKey(t *testing.T) {
 }
 
 func TestSignerExportKeyDisabled(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	signer, err := NewSigner(tempDir, nil)

@@ -39,6 +39,7 @@ func TestNewConfigPersistence_Scenarios(t *testing.T) {
 }
 
 func TestNewConfigPersistence_CanonicalizesOwnedConfigPaths(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	explicit := filepath.Join(root, "nested", "..", "nested")
 

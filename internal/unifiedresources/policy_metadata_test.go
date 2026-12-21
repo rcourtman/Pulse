@@ -6,6 +6,7 @@ import (
 )
 
 func TestClassifyResourceSensitivityTagAliasesAndPrecedence(t *testing.T) {
+	t.Parallel()
 	for _, group := range []struct {
 		tags []string
 		want ResourceSensitivity
@@ -33,6 +34,7 @@ func TestClassifyResourceSensitivityTagAliasesAndPrecedence(t *testing.T) {
 }
 
 func TestRefreshPolicyMetadata_ClassifiesRestrictedResources(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:     "vm-100",
 		Name:   "customer-payments",
@@ -76,6 +78,7 @@ func TestRefreshPolicyMetadata_ClassifiesRestrictedResources(t *testing.T) {
 }
 
 func TestRefreshPolicyMetadata_ClassifiesInfrastructureAsInternal(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:     "agent-1",
 		Name:   "pve-node",
@@ -101,6 +104,7 @@ func TestRefreshPolicyMetadata_ClassifiesInfrastructureAsInternal(t *testing.T) 
 }
 
 func TestRefreshPolicyMetadata_PlainComputeWorkloadsAreInternalNotRedacted(t *testing.T) {
+	t.Parallel()
 	// Recalibrated default: ordinary compute workloads (VMs, containers, pods)
 	// are Internal — cloud-summary, no redaction — so their names/IPs are visible
 	// to cloud models. Only tags or genuinely sensitive types escalate.
@@ -141,6 +145,7 @@ func TestRefreshPolicyMetadata_PlainComputeWorkloadsAreInternalNotRedacted(t *te
 }
 
 func TestRefreshPolicyMetadata_ClassifiesKubernetesSecretAsRestricted(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:     "k8s-secret-1",
 		Name:   "checkout-api-runtime",
@@ -168,6 +173,7 @@ func TestRefreshPolicyMetadata_ClassifiesKubernetesSecretAsRestricted(t *testing
 }
 
 func TestRefreshCanonicalMetadata(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:     "agent-1",
 		Name:   "pve-node",
@@ -192,6 +198,7 @@ func TestRefreshCanonicalMetadata(t *testing.T) {
 }
 
 func TestRefreshCanonicalMetadataSlice(t *testing.T) {
+	t.Parallel()
 	input := []Resource{
 		{
 			ID:     "agent-1",
@@ -224,6 +231,7 @@ func TestRefreshCanonicalMetadataSlice(t *testing.T) {
 }
 
 func TestResourcePolicyPresentationLabels(t *testing.T) {
+	t.Parallel()
 	if got := ResourceSensitivityLabel(ResourceSensitivityPublic); got != "Public" {
 		t.Fatalf("sensitivity label = %q, want %q", got, "Public")
 	}
@@ -249,6 +257,7 @@ func TestResourcePolicyPresentationLabels(t *testing.T) {
 }
 
 func TestResourceClusterName(t *testing.T) {
+	t.Parallel()
 	public := Resource{
 		Identity: ResourceIdentity{
 			ClusterName: "  cluster-a  ",
@@ -274,6 +283,7 @@ func TestResourceClusterName(t *testing.T) {
 }
 
 func TestResourceIPSummary(t *testing.T) {
+	t.Parallel()
 	public := Resource{
 		Identity: ResourceIdentity{
 			IPAddresses: []string{"10.0.0.1", "10.0.0.2", "10.0.0.3"},
@@ -299,6 +309,7 @@ func TestResourceIPSummary(t *testing.T) {
 }
 
 func TestResourcePolicyRedactionLabelsUseCanonicalOrder(t *testing.T) {
+	t.Parallel()
 	policy := &ResourcePolicy{
 		Routing: ResourceRoutingPolicy{
 			Redact: []ResourceRedactionHint{
@@ -323,6 +334,7 @@ func TestResourcePolicyRedactionLabelsUseCanonicalOrder(t *testing.T) {
 }
 
 func TestResourcePolicyCountSummariesUseCanonicalOrder(t *testing.T) {
+	t.Parallel()
 	sensitivityCounts := map[ResourceSensitivity]int{
 		ResourceSensitivityRestricted: 1,
 		ResourceSensitivityPublic:     2,
@@ -344,6 +356,7 @@ func TestResourcePolicyCountSummariesUseCanonicalOrder(t *testing.T) {
 }
 
 func TestResourcePolicySummaryLines(t *testing.T) {
+	t.Parallel()
 	policy := &ResourcePolicy{
 		Sensitivity: ResourceSensitivityRestricted,
 		Routing: ResourceRoutingPolicy{
@@ -372,6 +385,7 @@ func TestResourcePolicySummaryLines(t *testing.T) {
 }
 
 func TestResourcePolicyGovernedSummaryGuidance(t *testing.T) {
+	t.Parallel()
 	if got := ResourcePolicyGovernedSummaryPreamble(); got != "Raw hostnames, paths, and local identifiers are withheld when governed resource policy requires redaction." {
 		t.Fatalf("ResourcePolicyGovernedSummaryPreamble() = %q", got)
 	}
@@ -381,6 +395,7 @@ func TestResourcePolicyGovernedSummaryGuidance(t *testing.T) {
 }
 
 func TestFormatResourcePolicyGovernedSummary(t *testing.T) {
+	t.Parallel()
 	policy := &ResourcePolicy{
 		Sensitivity: ResourceSensitivityRestricted,
 		Routing: ResourceRoutingPolicy{
@@ -400,6 +415,7 @@ func TestFormatResourcePolicyGovernedSummary(t *testing.T) {
 }
 
 func TestResourcePolicyRedactsAndUsesAISafeSummary(t *testing.T) {
+	t.Parallel()
 	policy := &ResourcePolicy{
 		Sensitivity: ResourceSensitivitySensitive,
 		Routing: ResourceRoutingPolicy{
@@ -443,6 +459,7 @@ func TestResourcePolicyRedactsAndUsesAISafeSummary(t *testing.T) {
 }
 
 func TestResourceAISafeSummaryPolicySuffix(t *testing.T) {
+	t.Parallel()
 	if got := resourceAISafeSummaryPolicySuffix(ResourceSensitivitySensitive); got != "redacted for cloud summary" {
 		t.Fatalf("sensitive suffix = %q, want redacted for cloud summary", got)
 	}
@@ -455,6 +472,7 @@ func TestResourceAISafeSummaryPolicySuffix(t *testing.T) {
 }
 
 func TestResourcePolicyRequiresGovernedSummary(t *testing.T) {
+	t.Parallel()
 	if ResourcePolicyRequiresGovernedSummary(nil) {
 		t.Fatal("expected nil policy to not require governed summary")
 	}
@@ -482,6 +500,7 @@ func TestResourcePolicyRequiresGovernedSummary(t *testing.T) {
 }
 
 func TestResourcePolicyLabelHelpers(t *testing.T) {
+	t.Parallel()
 	policy := &ResourcePolicy{
 		Sensitivity: ResourceSensitivityRestricted,
 		Routing: ResourceRoutingPolicy{
@@ -511,6 +530,7 @@ func TestResourcePolicyLabelHelpers(t *testing.T) {
 }
 
 func TestResourcePolicyRedactedText(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "vm:prod-west:101",
 		Name: "finance-db",
@@ -558,6 +578,7 @@ func TestResourcePolicyRedactedText(t *testing.T) {
 }
 
 func TestResourcePolicyRedactedTextWithReferences(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:     "storage:local-zfs",
 		Name:   "local-zfs",
@@ -593,6 +614,7 @@ func TestResourcePolicyRedactedTextWithReferences(t *testing.T) {
 }
 
 func TestResourceRedactionLabelsFromHints(t *testing.T) {
+	t.Parallel()
 	got := ResourceRedactionLabelsFromHints([]ResourceRedactionHint{
 		ResourceRedactionPath,
 		ResourceRedactionHostname,
@@ -611,6 +633,7 @@ func TestResourceRedactionLabelsFromHints(t *testing.T) {
 }
 
 func TestResourceDisplayName(t *testing.T) {
+	t.Parallel()
 	if got := ResourceDisplayName(Resource{
 		Name: "  node-a  ",
 		ID:   "id-a",
@@ -668,6 +691,7 @@ func TestCloneResourcePolicy(t *testing.T) {
 }
 
 func TestResourcePolicySummaryLinesOmitRawSignals(t *testing.T) {
+	t.Parallel()
 	got := ResourcePolicySummaryLines(&ResourcePolicy{
 		Sensitivity: ResourceSensitivityInternal,
 		Routing: ResourceRoutingPolicy{

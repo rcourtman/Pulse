@@ -101,6 +101,7 @@ cleanup_stale_sensor_proxy_mounts
 `
 
 func TestUninstallSensorProxyMountSafety(t *testing.T) {
+	t.Parallel()
 	main := "hostname: workload\nmp0: /run/pulse-sensor-proxy,mp=/sensor\nmp1: /data,mp=/data\nlxc.mount.entry: /run/pulse-sensor-proxy sensor none bind 0 0\n"
 	snapshot := "[saved]\nmp0: /run/pulse-sensor-proxy,mp=/sensor\nlxc.mount.entry: /run/pulse-sensor-proxy sensor none bind 0 0\n"
 	cases := []struct {
@@ -178,6 +179,7 @@ func TestUninstallSensorProxyMountSafety(t *testing.T) {
 }
 
 func TestUninstallSensorProxyMainReportsIncompleteLocalCleanup(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"services", "containers", "reload", "success"} {
 		t.Run(phase, func(t *testing.T) {
 			dir := t.TempDir()
@@ -217,6 +219,7 @@ main --local-only
 }
 
 func TestUninstallSensorProxyServiceSafety(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"absent", "inactive", "read_failure", "empty", "stop_failure", "still_active", "state_failure", "disable_failure", "reload_failure"} {
 		t.Run(scenario, func(t *testing.T) {
 			dir := t.TempDir()

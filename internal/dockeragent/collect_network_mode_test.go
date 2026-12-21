@@ -17,6 +17,7 @@ import (
 // it borrows from, so the agent reports the mode as the runtime wrote it.
 // Only a missing host config leaves the field empty.
 func TestCollectContainerReportsNetworkMode(t *testing.T) {
+	t.Parallel()
 	vpnID := strings.Repeat("ab", 32)
 	for _, tc := range []struct {
 		name string

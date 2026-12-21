@@ -796,13 +796,6 @@ func (idp *samlManualCertTestIdP) metadataXML() string {
 </EntityDescriptor>`
 }
 
-// acsPost returns the HTTP-POST binding request to the service's ACS carrying
-// a signed, unsolicited (no InResponseTo) Response that identifies alice.
-func (idp *samlManualCertTestIdP) acsPost(t *testing.T, service *SAMLService) *http.Request {
-	t.Helper()
-	return samlTestACSRequest(service, url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(idp.responseXML(t, service, ""))}})
-}
-
 // acsPostAnswering returns the same request for an SP-initiated login: the
 // Response and its SubjectConfirmationData answer the AuthnRequest requestID.
 func (idp *samlManualCertTestIdP) acsPostAnswering(t *testing.T, service *SAMLService, requestID string) *http.Request {

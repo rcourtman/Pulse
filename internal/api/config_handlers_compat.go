@@ -9,8 +9,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 )
 
-const agentInstallTokenIssuedAtKey = "install_issued_at"
-
 const proxmoxInstallBootstrapGrantTTL = configapi.ProxmoxInstallBootstrapGrantTTL
 const proxmoxInstallGrantExpiredMessage = configapi.ProxmoxInstallGrantExpiredMessage
 

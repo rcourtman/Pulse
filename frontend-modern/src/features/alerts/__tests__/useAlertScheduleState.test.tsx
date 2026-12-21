@@ -2,7 +2,7 @@ import { renderHook } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 
-import { useAlertScheduleState } from '../useAlertScheduleState';
+import { getAlertScheduleTimezoneOptions, useAlertScheduleState } from '../useAlertScheduleState';
 import {
   createDefaultCooldown,
   createDefaultEscalation,
@@ -106,5 +106,160 @@ describe('useAlertScheduleState', () => {
     expect(initialNotify()).toBe('all');
     expect(notifyOnResolve()).toBe(createDefaultResolveNotifications());
     expect(escalation()).toEqual(createDefaultEscalation());
+  });
+
+  it('clamps cooldown minutes and max alerts to backend bounds and preserves unlisted timezones', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(false);
+    const [escalation, setEscalation] = createSignal(createDefaultEscalation());
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: () => [],
+      }),
+    );
+
+    result.setCooldownMinutes('1');
+    result.setCooldownMaxAlerts('0');
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(cooldown()).toMatchObject({ minutes: 5, maxAlerts: 1 });
+
+    result.setCooldownMinutes('999');
+    result.setCooldownMaxAlerts('50');
+    expect(cooldown()).toMatchObject({ minutes: 120, maxAlerts: 10 });
+
+    expect(getAlertScheduleTimezoneOptions('America/Detroit')[0]).toBe('America/Detroit');
+    expect(getAlertScheduleTimezoneOptions('UTC').filter((tz) => tz === 'UTC')).toHaveLength(1);
+  });
+
+  it('sorts out-of-order escalation levels ascending by delay and skips no-op sorts', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(true);
+    const [escalation, setEscalation] = createSignal({
+      enabled: true,
+      levels: [
+        { after: 45, notify: 'webhook' as const, destinationIds: ['webhook:pager'] },
+        { after: 15, notify: 'email' as const, destinationIds: ['email'] },
+        { after: 30, notify: 'apprise' as const, destinationIds: ['apprise'] },
+      ],
+      repeatCritical: false,
+      repeatEvery: 30,
+    });
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: () => [],
+      }),
+    );
+
+    result.sortEscalationLevelsByDelay();
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(escalation().levels.map((level) => level.after)).toEqual([15, 30, 45]);
+    expect(escalation().levels.map((level) => level.notify)).toEqual([
+      'email',
+      'apprise',
+      'webhook',
+    ]);
+
+    setHasUnsavedChanges(false);
+    result.sortEscalationLevelsByDelay();
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it('defaults new escalation levels to enabled destinations and falls back to all when none are enabled', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(true);
+    const [escalation, setEscalation] = createSignal({
+      ...createDefaultEscalation(),
+      enabled: true,
+      levels: [],
+    });
+    const [destinations, setDestinations] = createSignal([
+      { id: 'email', label: 'Email', kind: 'email' as const, enabled: false },
+      { id: 'apprise', label: 'Apprise', kind: 'apprise' as const, enabled: false },
+      { id: 'webhook:pager', label: 'Pager', kind: 'webhook' as const, enabled: true },
+    ]);
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: destinations,
+      }),
+    );
+
+    result.addEscalationLevel();
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(escalation().levels[0]).toMatchObject({
+      after: 15,
+      notify: 'webhook',
+      destinationIds: ['webhook:pager'],
+    });
+
+    setDestinations([
+      { id: 'email', label: 'Email', kind: 'email', enabled: false },
+      { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
+    ]);
+    result.addEscalationLevel();
+    expect(escalation().levels[1]).toMatchObject({
+      after: 45,
+      notify: 'all',
+      destinationIds: ['email', 'apprise'],
+    });
   });
 });

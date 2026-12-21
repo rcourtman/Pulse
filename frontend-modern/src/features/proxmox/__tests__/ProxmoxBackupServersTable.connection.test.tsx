@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { canonicalizeRealtimeResource } from '@/utils/resourceStateAdapters';
 import { buildBackupServerRows, ProxmoxBackupServersTable } from '../ProxmoxBackupServersTable';
 
@@ -141,71 +142,91 @@ describe.each([false, true])('PBS connection presentation (canonical=%s)', (cano
 
 describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
   it('qualifies retained PBS readings and forecasts without closing the drawer', async () => {
-    const resource = server('healthy', 'warning');
-    resource.pbs!.datastores![0].used = 400;
-    const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
-    const { container } = render(() => (
-      <ProxmoxBackupServersTable
-        servers={[snapshot()]}
-        layoutWidth={() => width}
-        datastoreAlerts={() => [forecastAlert]}
-      />
-    ));
-    const label = () => connection(container);
-    expect(label()).toHaveAccessibleName('Healthy');
-    const toggle = screen.getByRole('button', { name: /Expand details.*production/ });
-    fireEvent.click(toggle);
-    toggle.focus();
-    const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
-    const cell = usedCell(container);
-    const forecast = () => container.querySelector('[data-backup-server-forecast]')!;
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-24T12:00:00Z'));
+    try {
+      const resource = server('healthy', 'warning');
+      resource.pbs!.datastores![0].used = 400;
+      const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable
+          servers={[snapshot()]}
+          layoutWidth={() => width}
+          datastoreAlerts={() => [forecastAlert]}
+        />
+      ));
+      const label = () => connection(container);
+      expect(label()).toHaveAccessibleName('Healthy');
+      const toggle = screen.getByRole('button', { name: /Expand details.*production/ });
+      fireEvent.click(toggle);
+      toggle.focus();
+      const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
+      const cell = usedCell(container);
+      const forecast = () => container.querySelector('[data-backup-server-forecast]')!;
 
-    setSnapshot(withReadings(resource, 'stale'));
-    await waitFor(() => expect(screen.getByText('PBS data stale')).toBeVisible());
-    expect(label()).toHaveAccessibleName('PBS data stale · Last status: Healthy');
-    expect(label()).toHaveClass(toneClass.warning);
-    expect(cell).toHaveTextContent('40.0%');
-    expect(cell).toHaveTextContent('Last reading');
-    expect(cell.querySelector('.bg-emerald-500')).toBeNull();
-    expect(forecast()).toHaveTextContent('Full in ~4d');
-    expect(forecast().closest('td')).toHaveTextContent(
-      width < 520 ? 'Last forecast' : 'Last reading & forecast',
-    );
-    const staleSummary = 'Stale. Capacity, forecasts and jobs are last reported values.';
-    expect(selected).toHaveTextContent(staleSummary);
-    expect(selected).toHaveTextContent('40.0% used');
-    expect(selected).toHaveTextContent('Full in ~4 days');
+      setSnapshot(withReadings(resource, 'stale'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.getByText('PBS data stale · 2h')).toBeVisible();
+      expect(label()).toHaveAccessibleName('PBS data stale · 2h · Last status: Healthy');
+      expect(label()).toHaveClass(toneClass.warning);
+      expect(cell).toHaveTextContent('40.0%');
+      expect(cell).toHaveTextContent('Last reading');
+      expect(cell.querySelector('.bg-emerald-500')).toBeNull();
+      expect(forecast()).toHaveTextContent('Full in ~4d');
+      expect(forecast().closest('td')).toHaveTextContent(
+        width < 520 ? 'Last forecast' : 'Last reading & forecast',
+      );
+      const staleSummary = 'Stale (2h). Capacity, forecasts and jobs are last reported values.';
+      expect(selected).toHaveTextContent(staleSummary);
+      expect(selected).toHaveTextContent('40.0% used');
+      expect(selected).toHaveTextContent('Full in ~4 days');
 
-    setSnapshot(withReadings(server('healthy'), 'online'));
-    await waitFor(() => expect(screen.queryByText('PBS data stale')).toBeNull());
-    expect(label()).toHaveAccessibleName('Healthy');
-    expect(usedCell(container)).toBe(cell);
-    expect(cell).toHaveTextContent('94.0%');
-    expect(cell).not.toHaveTextContent('Last reading');
-    expect(screen.getByRole('region', { name: 'Selected PBS datastore' })).toBe(selected);
-    expect(selected).not.toHaveTextContent(staleSummary);
-    expect(toggle).toHaveFocus();
+      setSnapshot(withReadings(server('healthy'), 'online'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.queryByText('PBS data stale · 2h')).toBeNull();
+      expect(label()).toHaveAccessibleName('Healthy');
+      expect(usedCell(container)).toBe(cell);
+      expect(cell).toHaveTextContent('94.0%');
+      expect(cell).not.toHaveTextContent('Last reading');
+      expect(screen.getByRole('region', { name: 'Selected PBS datastore' })).toBe(selected);
+      expect(selected).not.toHaveTextContent(staleSummary);
+      expect(toggle).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a recorded failure separate from silence without promoting unread capacity', () => {
-    const resource = server('error', 'offline');
-    const { container } = render(() => (
-      <ProxmoxBackupServersTable
-        servers={[withReadings(resource, 'stale')]}
-        layoutWidth={() => width}
-        datastoreAlerts={() => [forecastAlert]}
-      />
-    ));
-    expect(screen.getByText('PBS data stale')).toBeVisible();
-    expect(screen.getByText('Error', { exact: true })).toBeVisible();
-    expect(connection(container)).toHaveClass(toneClass.danger);
-    expect(usedCell(container).textContent).toBe('Unavailable');
-    expect(container.querySelector('[data-backup-server-forecast]')).toBeNull();
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-24T12:00:00Z'));
+    try {
+      const resource = server('error', 'offline');
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable
+          servers={[withReadings(resource, 'stale')]}
+          layoutWidth={() => width}
+          datastoreAlerts={() => [forecastAlert]}
+        />
+      ));
+      expect(screen.getByText('PBS data stale · 2h')).toBeVisible();
+      expect(screen.getByText('Error', { exact: true })).toBeVisible();
+      expect(connection(container)).toHaveClass(toneClass.danger);
+      expect(usedCell(container).textContent).toBe('Unavailable');
+      expect(container.querySelector('[data-backup-server-forecast]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('keeps a known failed verify job and a separate datastore read failure visible', () => {
-    const resource = server('healthy', 'warning');
-    resource.pbs!.datastores![0].status = 'unavailable';
+  it('marks only retained job evidence as last reported and clears the cue when PBS resumes', async () => {
+    const resource = server('healthy');
+    resource.pbs!.datastores!.push({
+      name: 'no-jobs',
+      total: 1000,
+      used: 400,
+      available: 600,
+      status: 'available',
+    });
     resource.pbs!.jobHealthEvidence = [
       {
         id: 'verify-production',
@@ -213,19 +234,57 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
         store: 'production',
         enabled: true,
         confidence: 'config-last-run',
-        posture: 'critical',
+        posture: 'healthy',
       },
     ];
-    const { container } = render(() => (
-      <ProxmoxBackupServersTable
-        servers={[withReadings(resource, 'stale')]}
-        layoutWidth={() => width}
-      />
-    ));
-    expect(screen.getByText('PBS data stale')).toBeVisible();
-    expect(screen.getByText('Verify failed', { exact: true })).toBeVisible();
-    expect(connection(container)).toHaveClass(toneClass.danger);
-    expect(usedCell(container).textContent).toBe('Unavailable');
+    const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
+    render(() => <ProxmoxBackupServersTable servers={[snapshot()]} layoutWidth={() => width} />);
+    const job = () => screen.getByText('OK', { exact: true });
+    expect(job()).toBeVisible();
+    expect(screen.queryByText('Last report')).toBeNull();
+
+    setSnapshot(withReadings(resource, 'stale'));
+    await waitFor(() => expect(screen.getByText('Last report')).toBeVisible());
+    expect(job()).toContainElement(screen.getByText('Last report'));
+    const noJobs = screen.getByText('no-jobs').closest('tr')!;
+    expect(within(noJobs).queryByText('Last report')).toBeNull();
+
+    setSnapshot(withReadings(resource, 'online', 'stale'));
+    await waitFor(() => expect(screen.queryByText('Last report')).toBeNull());
+    expect(job()).toBeVisible();
+  });
+
+  it('keeps a known failed verify job and a separate datastore read failure visible', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-24T12:00:00Z'));
+    try {
+      const resource = server('healthy', 'warning');
+      resource.pbs!.datastores![0].status = 'unavailable';
+      resource.pbs!.jobHealthEvidence = [
+        {
+          id: 'verify-production',
+          family: 'verify',
+          store: 'production',
+          enabled: true,
+          confidence: 'config-last-run',
+          posture: 'critical',
+        },
+      ];
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable
+          servers={[withReadings(resource, 'stale')]}
+          layoutWidth={() => width}
+        />
+      ));
+      expect(screen.getByText('PBS data stale · 2h')).toBeVisible();
+      const failure = screen.getByText('Verify failed', { exact: true });
+      expect(failure).toBeVisible();
+      expect(failure).toContainElement(screen.getByText('Last report'));
+      expect(connection(container)).toHaveClass(toneClass.danger);
+      expect(usedCell(container).textContent).toBe('Unavailable');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -296,8 +355,207 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     const { container } = render(() => (
       <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => width} />
     ));
-    expect(connection(container)).toHaveClass(toneClass.success);
+    expect(connection(container)).toHaveClass(toneClass.warning);
+    expect(connection(container)).toHaveAccessibleName(
+      'PBS reachable · Capacity unavailable for 1 datastore',
+    );
+    expect(screen.getByText('Reachable', { exact: true })).toBeVisible();
     expect(usedCell(container)).toHaveTextContent('Unavailable');
     expect(usedCell(container)).not.toHaveTextContent('94.0%');
+  });
+
+  it('qualifies collection-errored PBS sources with age and error instead of rendering false green', async () => {
+    const base = server('healthy', 'online');
+    base.pbs!.datastores![0].used = 400;
+    base.pbs!.jobHealthEvidence = [
+      {
+        id: 'verify-production',
+        family: 'verify',
+        store: 'production',
+        enabled: true,
+        confidence: 'config-last-run',
+        posture: 'healthy',
+      },
+    ];
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-24T10:14:00Z'));
+    try {
+      const errored = transport(
+        {
+          ...base,
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+          sourceStatus: {
+            pbs: {
+              status: 'error',
+              lastSeen: '2026-11-24T10:00:00Z',
+              error: 'HTTP 503 Service Unavailable',
+            },
+            agent: { status: 'online', lastSeen: '2026-11-24T10:14:00Z' },
+          },
+        },
+        true,
+      );
+      const [snapshot, setSnapshot] = createSignal(errored);
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable servers={[snapshot()]} layoutWidth={() => width} />
+      ));
+
+      expect(screen.getByText('PBS collection failed · 14m')).toBeVisible();
+      expect(connection(container)).toHaveClass(toneClass.warning);
+      expect(connection(container)).toHaveAccessibleName(
+        'PBS collection failed · 14m · Last status: Healthy',
+      );
+      expect(usedCell(container)).toHaveTextContent('40.0%');
+      expect(usedCell(container)).toHaveTextContent('Last reading');
+      expect(usedCell(container).querySelector('.bg-emerald-500')).toBeNull();
+      expect(screen.getByText('Last report')).toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: /Expand details.*production/ }));
+      const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
+      expect(within(selected).getByRole('img')).toHaveClass(toneClass.warning);
+      expect(selected).toHaveTextContent(
+        'The last PBS collection failed. Last PBS reading: 14m ago. Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+      );
+
+      await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
+      expect(screen.getByText('PBS collection failed · 15m')).toBeVisible();
+      expect(selected).toHaveTextContent('Last PBS reading: 15m ago.');
+
+      setSnapshot(withReadings(base, 'online'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.queryByText(/PBS collection failed/)).toBeNull();
+      expect(connection(container)).toHaveClass(toneClass.success);
+      expect(screen.queryByText('Last report')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves last-reported capacity, forecast, dedup and jobs when connectionHealth is stale', () => {
+    const base = server('stale', 'degraded');
+    base.pbs!.datastores![0].used = 400;
+    base.pbs!.datastores![0].deduplicationFactor = 2.4;
+    base.pbs!.jobHealthEvidence = [
+      {
+        id: 'verify-production',
+        family: 'verify',
+        store: 'production',
+        enabled: true,
+        confidence: 'config-last-run',
+        posture: 'healthy',
+      },
+    ];
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-24T10:22:00Z'));
+    try {
+      const staleResource = transport(
+        {
+          ...base,
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '22m' }] },
+          sourceStatus: {
+            pbs: {
+              status: 'stale',
+              lastSeen: '2026-11-24T10:00:00Z',
+              error: 'dial tcp 10.0.0.20:8007: i/o timeout',
+            },
+          },
+        },
+        true,
+      );
+
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable
+          servers={[staleResource]}
+          layoutWidth={() => width}
+          datastoreAlerts={() => [forecastAlert]}
+        />
+      ));
+
+      expect(screen.getByText('PBS data stale · 22m')).toBeVisible();
+      expect(container.querySelector('[data-backup-server-connection]')).toBeNull();
+      expect(connection(container)).toHaveClass(toneClass.warning);
+      expect(connection(container)).toHaveAccessibleName('PBS data stale · 22m');
+      expect(usedCell(container)).toHaveTextContent('40.0%');
+      expect(usedCell(container)).not.toHaveTextContent('Unknown');
+      expect(usedCell(container).querySelector('.bg-emerald-500')).toBeNull();
+      expect(container.querySelector('[data-backup-server-forecast]')).toHaveTextContent(
+        'Full in ~4d',
+      );
+      if (width >= 1200) {
+        expect(container.textContent).toContain('2.4×');
+        expect(screen.getByText('Last report')).toBeVisible();
+      } else {
+        expect(
+          container.querySelector('[data-backup-server-forecast]')?.closest('td'),
+        ).toHaveTextContent('Last forecast');
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: /Expand details.*production/ }));
+      const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
+      expect(within(selected).getByRole('img')).toHaveClass(toneClass.warning);
+      expect(within(selected).getByRole('img')).toHaveAccessibleName('PBS data stale · 22m');
+      expect(selected).toHaveTextContent('40.0% used');
+      expect(selected).toHaveTextContent(
+        'Stale (22m). Capacity, forecasts and jobs are last reported values. Last error: dial tcp 10.0.0.20:8007: i/o timeout.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps explicit datastore read failure unavailable even when connectionHealth is stale', () => {
+    const resource = server('stale', 'degraded');
+    resource.pbs!.datastores![0].status = 'unavailable';
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable servers={[transport(resource, true)]} layoutWidth={() => width} />
+    ));
+
+    expect(screen.getByText('PBS data stale')).toBeVisible();
+    expect(usedCell(container).textContent).toBe('Unavailable');
+  });
+
+  it('ticks PBS server header badge, status label, and expanded datastore drawer live from sourceStatus.pbs.lastSeen', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const resource: Resource = {
+        ...server('healthy', 'online'),
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          pbs: {
+            status: 'stale',
+            lastSeen: new Date(start - 42 * 60_000).toISOString(),
+            error: 'HTTP 503 Service Unavailable',
+          },
+        },
+      };
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => width} />
+      ));
+
+      expect(screen.getByText('PBS data stale · 42m')).toBeVisible();
+      expect(connection(container)).toHaveAccessibleName(
+        'PBS data stale · 42m · Last status: Healthy',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Expand details.*production/ }));
+      const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
+      expect(selected).toHaveTextContent(
+        'Stale (42m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+      );
+
+      await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
+
+      expect(screen.getByText('PBS data stale · 43m')).toBeVisible();
+      expect(connection(container)).toHaveAccessibleName(
+        'PBS data stale · 43m · Last status: Healthy',
+      );
+      expect(selected).toHaveTextContent(
+        'Stale (43m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

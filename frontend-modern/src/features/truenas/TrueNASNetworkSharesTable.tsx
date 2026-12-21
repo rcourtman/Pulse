@@ -20,6 +20,8 @@ import {
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
+  getTrueNASStaleNoteShort,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
 import {
@@ -37,6 +39,7 @@ import {
   getTrueNASResourceDisplayStatus,
   getTrueNASStaleNotice,
   mapTrueNASShareStatus,
+  partitionTrueNASResourceWarningSystems,
   type TrueNASShareStatusFilter,
 } from './truenasPageModel';
 
@@ -172,6 +175,10 @@ export const TrueNASNetworkSharesTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getTrueNASShareSortValue),
   );
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
+  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -181,6 +188,8 @@ export const TrueNASNetworkSharesTable: Component<{
       searchPlaceholder="Search TrueNAS shares"
       statusOptions={TRUENAS_SHARE_STATUS_OPTIONS}
       rowNoun="shares"
+      freshnessKind="shares"
+      freshness={displayedFreshness()}
       title="Network Shares"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
@@ -240,7 +249,7 @@ export const TrueNASNetworkSharesTable: Component<{
               const share = () => shareMeta(resource);
               const name = () => shareName(resource, share());
               const displayStatus = () => getTrueNASResourceDisplayStatus(resource);
-              const staleNotice = () => getTrueNASStaleNotice(resource);
+              const staleNotice = () => getTrueNASStaleNotice(resource, readStaleNow()());
               const indicator = () =>
                 share()?.locked && !staleNotice()
                   ? { variant: 'warning' as const, label: 'Locked' }
@@ -337,7 +346,7 @@ export const TrueNASNetworkSharesTable: Component<{
                         note={
                           staleNotice()
                             ? ({
-                                short: 'not updated',
+                                short: getTrueNASStaleNoteShort(staleNotice()!),
                                 full: staleNotice()!.detail,
                                 tone: 'warning',
                               } satisfies TrueNASStateNote)

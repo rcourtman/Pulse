@@ -293,13 +293,13 @@ describe('default schedule helpers', () => {
 describe('quiet suppress presentation helpers', () => {
   it('returns the selected quiet suppress card presentation', () => {
     expect(getAlertQuietSuppressCardClass(true)).toBe(
-      'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 transition-colors border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-500',
+      'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 transition-colors focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 dark:focus-within:ring-offset-surface border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-900/25',
     );
   });
 
   it('returns the selected quiet suppress checkbox presentation', () => {
     expect(getAlertQuietSuppressCheckboxClass(true)).toBe(
-      'mt-1 flex h-4 w-4 items-center justify-center rounded-sm border-2 border-blue-500 bg-blue-500',
+      'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 border-blue-600 bg-blue-600',
     );
   });
 });
@@ -517,6 +517,11 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: 0,
       username: 'user',
       password: 'pass',
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 0,
+      savedTls: false,
+      savedStartTLS: false,
       from: 'alerts@example.com',
       to: ['ops@example.com'],
       tls: false,
@@ -531,6 +536,25 @@ describe('normalizeEmailConfigFromAPI', () => {
     });
   });
 
+  it('preserves explicit hasPassword when the API omits plaintext password', () => {
+    const result = normalizeEmailConfigFromAPI({
+      enabled: true,
+      server: 'smtp.example.com',
+      port: 587,
+      password: '',
+      hasPassword: true,
+      tls: false,
+      startTLS: true,
+    });
+
+    expect(result.password).toBe('');
+    expect(result.hasPassword).toBe(true);
+    expect(result.savedServer).toBe('smtp.example.com');
+    expect(result.savedPort).toBe(587);
+    expect(result.savedTls).toBe(false);
+    expect(result.savedStartTLS).toBe(true);
+  });
+
   it('falls back to defaults for malformed payload types', () => {
     const malformed = {
       enabled: 'yes',
@@ -539,6 +563,7 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: '587',
       username: null,
       password: {},
+      hasPassword: 'yes',
       from: true,
       to: ['ops@example.com', 42, null],
       tls: 'true',
@@ -555,10 +580,15 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: 587,
       username: '',
       password: '',
+      hasPassword: false,
+      savedServer: '',
+      savedPort: 587,
+      savedTls: false,
+      savedStartTLS: true,
       from: '',
       to: ['ops@example.com'],
-      tls: true,
-      startTLS: false,
+      tls: false,
+      startTLS: true,
       rateLimit: 60,
       tagFilter: [],
       tagFilterMode: 'all',

@@ -9,6 +9,7 @@ import (
 // adaptive scheduler actually promised, so the active→stale cutoff can track
 // stretched schedules (#1437).
 func TestPlannedPollIntervalReportsLastScheduled(t *testing.T) {
+	t.Parallel()
 	sched := NewAdaptiveScheduler(DefaultSchedulerConfig(), nil, nil, nil)
 	now := time.Now()
 	tasks := sched.BuildPlan(now, []InstanceDescriptor{{

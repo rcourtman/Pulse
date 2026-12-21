@@ -5,11 +5,11 @@ export interface RBACFeatureGateCopy {
   body: string;
 }
 
-export interface RBACFeatureGateCopyOptions {
+interface RBACFeatureGateCopyOptions {
   showCommercialCopy?: boolean;
 }
 
-export interface UserAssignmentsEmptyStateCopy {
+interface UserAssignmentsEmptyStateCopy {
   title: string;
   body: string;
   ssoHint: string;
@@ -177,7 +177,16 @@ export function isCompleteUserAccessInventory(users: unknown, roles: unknown): b
   );
 }
 
-export function getUserAssignmentsUpdateErrorMessage(): string {
+export const USER_ACCESS_SEAT_LIMIT_COPY =
+  'User seat limit reached for this license. Remove a seated user or upgrade your license to assign more team members.';
+
+export function getUserAssignmentsUpdateErrorMessage(error?: unknown): string {
+  if (error && typeof error === 'object') {
+    const typedError = error as { status?: unknown; feature?: unknown };
+    if (typedError.status === 402 && typedError.feature === 'max_users') {
+      return USER_ACCESS_SEAT_LIMIT_COPY;
+    }
+  }
   return 'Failed to update user roles';
 }
 

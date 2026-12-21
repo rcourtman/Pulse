@@ -1,4 +1,11 @@
 import { apiFetchJSON } from '@/utils/apiClient';
+import {
+  notifyResourceOperatorStateChanged,
+  onResourceOperatorStateChanged,
+  type ResourceOperatorStateChangeListener,
+} from './resourceOperatorStateEvents';
+
+export { onResourceOperatorStateChanged, type ResourceOperatorStateChangeListener };
 
 /**
  * Operator-set per-resource intent. Mirrors the canonical Go shape from
@@ -10,22 +17,22 @@ import { apiFetchJSON } from '@/utils/apiClient';
 export type ResourceCriticality = 'high' | 'medium' | 'low' | '';
 export type ResourceMonitoringMode = 'normal' | 'expected_offline' | 'muted';
 export type ResourceLifecycleState = 'active' | 'retired';
-export type MaintenanceScope = 'resource' | 'resource_and_descendants';
+type MaintenanceScope = 'resource' | 'resource_and_descendants';
 
-export interface RecurringMaintenanceWindow {
+interface RecurringMaintenanceWindow {
   timezone: string;
   weekdays: string[];
   startMinute: number;
   endMinute: number;
 }
 
-export interface AutoRemediationWindow {
+interface AutoRemediationWindow {
   timezone: string;
   startMinute: number;
   endMinute: number;
 }
 
-export interface AutoRemediationPolicy {
+interface AutoRemediationPolicy {
   enabled: boolean;
   /**
    * Nullable on the wire: rows persisted before the store normalized the
@@ -146,6 +153,77 @@ export async function getResourceOperatorState(
 }
 
 /**
+ * Build a PUT payload that restores `monitoringMode: 'normal'` while preserving
+ * every unrelated persisted operator override (maintenance windows, remediation
+ * lock, auto-remediation policy, criticality, note, and lifecycle state).
+ */
+export function buildNormalMonitoringOperatorStateInput(
+  current: ResourceOperatorState | null | undefined,
+): ResourceOperatorStateInput {
+  return {
+    monitoringMode: 'normal',
+    lifecycleState: current?.lifecycleState ?? 'active',
+    intentionallyOffline: false,
+    neverAutoRemediate: current?.neverAutoRemediate ?? false,
+    autoRemediationPolicy: current?.autoRemediationPolicy ?? {
+      enabled: false,
+      capabilityNames: [],
+    },
+    maintenanceStartAt: current?.maintenanceStartAt,
+    maintenanceEndAt: current?.maintenanceEndAt,
+    maintenanceRecurrence: current?.maintenanceRecurrence,
+    maintenanceScope: current?.maintenanceScope ?? 'resource',
+    maintenanceReason: current?.maintenanceReason,
+    criticality: current?.criticality ?? '',
+    note: current?.note,
+  };
+}
+
+export interface ResourceOperatorMonitoringSummary {
+  kind: 'muted' | 'expected_offline' | 'retired';
+  badgeLabel: string;
+  title: string;
+  canQuickResume: boolean;
+}
+
+/**
+ * Summarize a non-normal operator monitoring/lifecycle posture so tables and
+ * policy inspectors surface muted, expected-offline, or retired resources
+ * consistently without cluttering normally monitored resources.
+ */
+export function getResourceOperatorMonitoringSummary(
+  state: ResourceOperatorState | null | undefined,
+): ResourceOperatorMonitoringSummary | null {
+  if (!state) return null;
+  if (state.lifecycleState === 'retired') {
+    return {
+      kind: 'retired',
+      badgeLabel: 'Retired',
+      title: 'Retired from monitoring — alerts and Patrol attention are stopped.',
+      canQuickResume: false,
+    };
+  }
+  const mode = state.monitoringMode ?? (state.intentionallyOffline ? 'expected_offline' : 'normal');
+  if (mode === 'muted') {
+    return {
+      kind: 'muted',
+      badgeLabel: 'Alerts muted',
+      title: 'Mute all attention is active — alerts and Patrol attention are stopped.',
+      canQuickResume: true,
+    };
+  }
+  if (mode === 'expected_offline') {
+    return {
+      kind: 'expected_offline',
+      badgeLabel: 'Expected offline',
+      title: 'Expected offline is active — availability alerts are suppressed.',
+      canQuickResume: true,
+    };
+  }
+  return null;
+}
+
+/**
  * Replace the operator-set state for a resource. The server populates
  * `setAt` and `setBy` server-side, so the input shape excludes them.
  * Returns the persisted record (read-after-write) so the caller can
@@ -163,7 +241,9 @@ export async function setResourceOperatorState(
       headers: { 'Content-Type': 'application/json' },
     },
   );
-  return normalizeResourceOperatorState(persisted);
+  const normalized = normalizeResourceOperatorState(persisted);
+  notifyResourceOperatorStateChanged(resourceId, normalized);
+  return normalized;
 }
 
 /**
@@ -174,4 +254,5 @@ export async function clearResourceOperatorState(resourceId: string): Promise<vo
   await apiFetchJSON(`/api/resources/${encodeURIComponent(resourceId)}/operator-state`, {
     method: 'DELETE',
   });
+  notifyResourceOperatorStateChanged(resourceId, null);
 }

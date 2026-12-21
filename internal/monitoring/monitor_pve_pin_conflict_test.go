@@ -25,6 +25,7 @@ import (
 // trust; this does not edit a live client's trust, probe guests or prove native
 // deployment/recovery, and says nothing about any reported incident's cause.
 func TestClusterConflictingPinsEndpointProjection(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"token", "password-json", "password-form"} {
 		for _, layout := range []string{"url-aliases", "exact-duplicates"} {
 			t.Run(layout+"/"+mode, func(t *testing.T) {
@@ -263,6 +264,7 @@ func TestClusterPinConflictsSurviveMonitorLifecycle(t *testing.T) {
 // Hold that address to the pin saved for it, exactly as polling does, so a
 // machine polling refuses there is never sent the stored credential.
 func TestStorageFallbackHonoursMemberPin(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	member := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

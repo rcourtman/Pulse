@@ -54,6 +54,7 @@ func referenceNotificationCollectedTags(alert *alerts.Alert) []string {
 }
 
 func TestNotificationTagCollectionShapes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		alert  *alerts.Alert
@@ -100,6 +101,7 @@ func TestNotificationTagCollectionShapes(t *testing.T) {
 }
 
 func TestNotificationTagCollectionGenerated(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(914_523))
 	atoms := []string{"", " ", "ALPHA", "alpha", " Beta ", "a,b", "c;d", "\u2003prod\u00a0", "Σ", "σ", "ς", "ſ", "S", "K", "K", "\xffA", "\x00tag", "a*"}
 	filters := [][]string{nil, {""}, {"alpha"}, {"beta", "prod"}, {"ALPHA", " alpha "}, {"a,b"}, {"a", "b"}, {"c;d"}, {"Σ"}, {"ς"}, {"S"}, {"K"}, {"a*"}, {"missing"}}
@@ -155,6 +157,7 @@ func TestNotificationTagCollectionGenerated(t *testing.T) {
 }
 
 func TestNotificationTagCollectionReobservesInputs(t *testing.T) {
+	t.Parallel()
 	metadata := map[string]interface{}{"tags": []string{"alpha"}}
 	alert := &alerts.Alert{ID: "same-occurrence", Metadata: metadata, Level: alerts.AlertLevelWarning}
 	filter := []string{"ALPHA"}

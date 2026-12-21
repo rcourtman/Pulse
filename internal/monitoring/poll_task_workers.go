@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
-	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -19,7 +17,6 @@ func (m *Monitor) pollWorkProgress() *pollWorkProgress {
 
 func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWorkerLimiter) {
 	defer recoverFromPanic("taskWorkerDispatcher")
-	defer m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)()
 	progress := m.pollWorkProgress()
 
 	var waiter taskQueueWaiter
@@ -34,9 +31,11 @@ func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWork
 		if due.IsZero() {
 			due = time.Now()
 		}
-		work := progress.begin(pollWorkWaitingForSlot, due.Add(budget))
+		work := progress.begin(task.InstanceType, pollWorkWaitingForSlot, due.Add(budget))
 		if !limiter.acquireClaim(ctx, m.taskQueue, task) {
-			m.taskQueue.completeClaim(task, ScheduledTask{}, noPollReschedule)
+			// No slot was admitted. Keep eligible work queued unless a
+			// concurrent edit or removal superseded it.
+			m.taskQueue.completeClaim(task, ScheduledTask{}, pollNotStarted)
 			progress.finish(work)
 			if ctx.Err() != nil {
 				return
@@ -83,23 +82,19 @@ func (l *pollTaskWorkerLimiter) acquireClaim(ctx context.Context, q *TaskQueue, 
 
 func (m *Monitor) taskWorker(ctx context.Context, id int) {
 	defer recoverFromPanic(fmt.Sprintf("taskWorker-%d", id))
-	defer m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)()
 	progress := m.pollWorkProgress()
 
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Int("worker", id).Msg("task worker started")
-	}
+	// Do not make worker admission or exit wait for a synchronous Debug
+	// write. A slow sink could otherwise park every worker before any
+	// claim is visible to the watchdog.
 	var waiter taskQueueWaiter
 	for {
 		task, ok := m.taskQueue.waitNext(ctx, &waiter)
 		if !ok {
-			if logging.IsLevelEnabled(zerolog.DebugLevel) {
-				log.Debug().Int("worker", id).Msg("task worker stopping")
-			}
 			return
 		}
 
-		work := progress.begin(pollWorkRunning, time.Now().Add(m.taskExecutionTimeout(task.InstanceType)))
+		work := progress.begin(task.InstanceType, pollWorkRunning, time.Now().Add(m.taskExecutionTimeout(task.InstanceType)))
 		m.executeAndRescheduleTask(ctx, task, progress, work)
 	}
 }
@@ -126,23 +121,35 @@ func (m *Monitor) executeAndRescheduleTask(ctx context.Context, task ScheduledTa
 	defer func() { m.taskQueue.completeClaim(task, next, reschedule) }()
 
 	if ctx.Err() != nil {
+		reschedule = pollNotStarted
 		return
 	}
-	if retryAt := m.scheduledBreakerRetryAt(task); retryAt.After(time.Now()) {
-		// A plan or explicit request can be due before the breaker permits a
-		// probe. Nothing ran: don't reschedule from the previous result or
-		// record a second dead letter for the same failed read.
-		next, reschedule = task, pollAfterBackoff
-		next.NextRun = retryAt
-		return
-	}
+	retryAt := m.scheduledBreakerRetryAt(task)
 	// The claim can retire after dequeue (or after a process slot was
 	// granted). Check at the shared execution boundary before asking the
 	// provider to build a task for an old claim. A saved successor still
 	// belongs to completeClaim, and a running poll keeps its slot.
-	if ctx.Err() != nil || !m.taskQueue.canStartClaim(task) {
+	if !m.taskQueue.canStartClaim(task) {
+		return
+	}
+	if ctx.Err() != nil {
+		reschedule = pollNotStarted
+		return
+	}
+	if retryAt.After(time.Now()) {
+		// A plan or explicit request can be due before the breaker permits a
+		// probe. Nothing ran: don't reschedule from the previous result or
+		// record a second dead letter for the same failed read.
+		next, reschedule = task, pollDeferredByBreaker
+		next.NextRun = retryAt
 		return
 	}
 	m.executeScheduledTask(ctx, task)
+	// A retired poll keeps its claim and slot until the admitted read returns,
+	// but must not open another provider read to calculate a successor.
+	// completeClaim still owns any explicit replacement.
+	if ctx.Err() != nil || !m.taskQueue.canStartClaim(task) {
+		return
+	}
 	next, reschedule = m.nextScheduledPoll(task)
 }

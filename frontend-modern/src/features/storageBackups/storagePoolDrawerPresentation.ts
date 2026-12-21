@@ -11,6 +11,7 @@ import type {
   GuestDrawerHistoryGroupConfig,
 } from '@/components/Workloads/guestDrawerModel';
 import type { StorageRecord } from '@/features/storageBackups/models';
+import { PHYSICAL_DISK_POLL_FAILED } from '@/features/storageBackups/diskPresentation';
 import {
   getStorageRecordContent,
   getStorageRecordHostLabel,
@@ -32,7 +33,7 @@ import { formatBytes } from '@/utils/format';
 import { formatTemperature } from '@/utils/temperature';
 
 /** A linked disk's current heat under its disk heat policy. */
-export type StoragePoolLinkedDiskHeat = 'critical' | 'warning' | null;
+type StoragePoolLinkedDiskHeat = 'critical' | 'warning' | null;
 
 // A pool's stored history is its used capacity, the alert's own metric. The
 // same catalog the resource drawer charts storage with.
@@ -147,6 +148,10 @@ export function buildStoragePoolDrawerZfsSections(
   ]);
 }
 
+const POLL_FAILED_DETAIL_PREFIX = `${PHYSICAL_DISK_POLL_FAILED}.`;
+const GENERIC_STALE_DISK_DETAIL = 'Retained last-known disk readings.';
+const GENERIC_POLL_FAILED_DISK_DETAIL = `${PHYSICAL_DISK_POLL_FAILED}. ${GENERIC_STALE_DISK_DETAIL}`;
+
 /** A linked disk's facts in one line, for its row's value and hover text. */
 export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDisk): string {
   return [
@@ -158,22 +163,59 @@ export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDis
     disk.spunDown ? 'spun down' : '',
     disk.errorCount > 0 ? `${disk.errorCount.toLocaleString()} errors` : '',
     disk.temperature > 0 ? formatTemperature(disk.temperature) : '',
+    disk.staleDetail
+      ? disk.staleDetail.startsWith(POLL_FAILED_DETAIL_PREFIX)
+        ? disk.staleDetail
+        : `Stale data: ${disk.staleDetail}`
+      : '',
   ]
     .filter(Boolean)
     .join(' · ');
 }
 
-export interface StoragePoolDrawerExceptionInput {
+interface StoragePoolDrawerExceptionInput {
   record: StorageRecord;
   zfsSummary: StoragePoolDetailZfsSummary | null;
   linkedDisks: StoragePoolDetailLinkedDisk[];
   getDiskHeat: (disk: StoragePoolDetailLinkedDisk) => StoragePoolLinkedDiskHeat;
+  nowMs?: number;
 }
 
 /**
+ * Linked disks whose source stopped refreshing while the pool itself is still
+ * current. One row names them all, so a host agent that stopped reporting for
+ * a twelve-disk pool reads as one fact rather than twelve.
+ */
+const buildStaleLinkedDiskRow = (
+  record: StorageRecord,
+  linkedDisks: StoragePoolDetailLinkedDisk[],
+): DetailRow | null => {
+  // A stale pool already says so in its State row; every disk under it is too.
+  if (record.freshness === 'stale') return null;
+  const stale = linkedDisks.filter((disk) => Boolean(disk.staleDetail));
+  if (stale.length === 0) return null;
+  const details = new Set(stale.map((disk) => disk.staleDetail?.trim() || ''));
+  const allPollFailed = stale.every((disk) =>
+    (disk.staleDetail?.trim() || '').startsWith(POLL_FAILED_DETAIL_PREFIX),
+  );
+  const fallbackDetail = allPollFailed
+    ? GENERIC_POLL_FAILED_DISK_DETAIL
+    : GENERIC_STALE_DISK_DETAIL;
+  const detail = details.size === 1 ? [...details][0] || fallbackDetail : fallbackDetail;
+  const who =
+    stale.length === 1
+      ? stale[0].devPath
+      : `${stale.length} of ${plural(linkedDisks.length, 'disk')} (${stale
+          .map((disk) => disk.devPath)
+          .join(', ')})`;
+  return makeDetailRow('Disk data', `${who}: ${detail}`, { tone: 'warning', wrap: true });
+};
+
+/**
  * "Worth checking" for a pool: a state that is not healthy, reduced
- * protection, ZFS pool and scrub errors, devices that are not online, and
- * linked disks with errors or running hot under the disk heat policy.
+ * protection, ZFS pool and scrub errors, devices that are not online, linked
+ * disks with errors or running hot under the disk heat policy, and linked
+ * disks whose readings are no longer current while the pool's are.
  */
 export function buildStoragePoolDrawerExceptionRows(
   input: StoragePoolDrawerExceptionInput,
@@ -185,9 +227,17 @@ export function buildStoragePoolDrawerExceptionRows(
   if (stateTone === 'danger' || stateTone === 'warning') {
     // The State cell's word, then the reason its hover title gives.
     const label = getStoragePoolStateLabel(record);
-    const reason = getStoragePoolStateTitle(record);
+    const reason = getStoragePoolStateTitle(record, input.nowMs);
+    // For a failed poll without a separate health verdict, the reason already
+    // starts with the failure label the operator sees in the drawer heading.
+    const value =
+      label === 'Stale' && record.freshnessWarning === 'collection'
+        ? reason
+        : reason && reason !== label
+          ? `${label}: ${reason}`
+          : label;
     rows.push(
-      makeDetailRow('State', reason && reason !== label ? `${label}: ${reason}` : label, {
+      makeDetailRow('State', value, {
         tone: stateTone,
         wrap: true,
       }),
@@ -256,10 +306,12 @@ export function buildStoragePoolDrawerExceptionRows(
     }
   }
 
+  rows.push(buildStaleLinkedDiskRow(record, input.linkedDisks));
+
   return compactDetailRows(rows);
 }
 
-export interface StoragePoolDrawerDetailInput {
+interface StoragePoolDrawerDetailInput {
   configRows: StoragePoolDetailConfigRow[];
   topologyRows: StoragePoolDetailTopologyRow[];
   zfsSummary: StoragePoolDetailZfsSummary | null;

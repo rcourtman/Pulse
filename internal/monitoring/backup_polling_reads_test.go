@@ -20,8 +20,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // These fakes only read synthetic provider inventory; they perform no guest
@@ -193,9 +191,8 @@ func TestBackupPollingReadsDoNotCopyUnrelatedInventory(t *testing.T) {
 	// Formatting is not fleet-copy work. In race builds, sync.Pool deliberately
 	// drops pooled log events/buffers at random. Disable only this isolated
 	// child's logger; the real callbacks and their state/ingest work still run.
-	previous := log.Logger
-	log.Logger = zerolog.Nop()
-	defer func() { log.Logger = previous }()
+	restoreLogs := disablePackageTestLogs(t)
+	defer restoreLogs()
 
 	// A copy of the state costs about 1.3 MB and 4000 objects per call with
 	// the fixture's 1000 unrelated VMs and config maps. Over 200 race runs
@@ -419,9 +416,7 @@ func backupPollingCallCosts(t *testing.T, small, large *Monitor, call func(*Moni
 // Exclude diagnostic formatting and include completed fixture ingest work,
 // matching the allocation guard rather than timing queued callbacks.
 func BenchmarkBackupPollingReadCost(b *testing.B) {
-	previous := log.Logger
-	log.Logger = zerolog.Nop()
-	b.Cleanup(func() { log.Logger = previous })
+	disablePackageTestLogs(b)
 	for _, c := range backupPollingReadCases() {
 		for _, size := range []int{0, 1000} {
 			b.Run(fmt.Sprintf("%s/unrelated-%d", c.name, size), func(b *testing.B) {
@@ -437,9 +432,7 @@ func BenchmarkBackupPollingReadCost(b *testing.B) {
 }
 
 func BenchmarkPVEBackupCarryForwardCost(b *testing.B) {
-	previous := log.Logger
-	log.Logger = zerolog.Nop()
-	b.Cleanup(func() { log.Logger = previous })
+	disablePackageTestLogs(b)
 	for _, c := range backupPollingReadCases()[1:] {
 		for _, peerRows := range []int{0, 2000} {
 			b.Run(fmt.Sprintf("%s/peer-rows-per-collection-%d", c.name, peerRows), func(b *testing.B) {

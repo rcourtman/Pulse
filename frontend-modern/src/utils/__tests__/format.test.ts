@@ -204,6 +204,12 @@ describe('formatAbsoluteTime', () => {
     const result = formatAbsoluteTime(date.getTime());
     expect(result).toBe('5 Jan 09:05');
   });
+
+  it('returns empty string for invalid or non-positive timestamps', () => {
+    expect(formatAbsoluteTime(0)).toBe('');
+    expect(formatAbsoluteTime(-1000)).toBe('');
+    expect(formatAbsoluteTime(Number.NaN)).toBe('');
+  });
 });
 
 describe('formatRelativeTime', () => {
@@ -261,6 +267,23 @@ describe('formatRelativeTime', () => {
   it('handles future timestamps', () => {
     const now = Date.now();
     expect(formatRelativeTime(now + 60 * 1000)).toBe('0s ago');
+  });
+
+  it('treats Go zero time, epoch zero ISO strings, and invalid dates as empty', () => {
+    const now = Date.now();
+    for (const invalid of [
+      '0001-01-01T00:00:00Z',
+      '0001-01-01T00:00:00.000000000+00:00',
+      '1970-01-01T00:00:00Z',
+      '1970-01-01T00:00:00.000Z',
+      'not a date',
+      -62135596800000,
+      Number.NaN,
+    ]) {
+      expect(formatRelativeTime(invalid, { now })).toBe('');
+      expect(formatRelativeTime(invalid, { compact: true, now })).toBe('');
+      expect(formatRelativeTime(invalid, { emptyText: 'Never', now })).toBe('Never');
+    }
   });
 });
 

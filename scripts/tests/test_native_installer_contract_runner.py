@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -151,12 +152,20 @@ class PreparationControls(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "native Unix process-group control")
     def test_inherited_output_does_not_hold_preparation_or_clear_descendant_failure(self):
         for code in (0, 23):
-            with self.subTest(code=code), tempfile.TemporaryDirectory() as root:
-                child = ("import pathlib, sys, time; print('owned preparation child Σ', flush=True); "
-                         "pathlib.Path('child-ready').touch(); time.sleep(60)")
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as root, \
+                    socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as witness:
+                # Only the descendant connects. It holds this connection until
+                # termination (with a safety timeout longer than the whole test).
+                # EOF observes this child even if its numeric PID is recycled.
+                witness.bind(str(Path(root, "child-lifetime")))
+                witness.listen(1)
+                child = ("import pathlib, socket; "
+                         "s=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); "
+                         "s.settimeout(60); s.connect('child-lifetime'); "
+                         "print('owned preparation child Σ', flush=True); "
+                         "pathlib.Path('child-ready').touch(); s.recv(1)")
                 parent = ("import pathlib, subprocess, sys, time; "
-                          f"p=subprocess.Popen([sys.executable,'-I','-S','-c',{child!r}]); "
-                          "pathlib.Path('child-pid').write_text(str(p.pid)); "
+                          f"subprocess.Popen([sys.executable,'-I','-S','-c',{child!r}]); "
                           "deadline=time.monotonic()+4\n"
                           "while not pathlib.Path('child-ready').exists():\n"
                           "    assert time.monotonic()<deadline; time.sleep(.01)\n"
@@ -166,30 +175,22 @@ class PreparationControls(unittest.TestCase):
                 sentinel = subprocess.Popen([sys.executable, "-I", "-S", "-c", "import time; time.sleep(60)"])
                 self.addCleanup(sentinel.wait)
                 self.addCleanup(sentinel.kill)
-                try:
-                    before = time.monotonic()
-                    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
-                        with self.assertRaises(subprocess.CalledProcessError if code else RuntimeError) as failure:
-                            runner.prepare([sys.executable,"-I","-S","-c",parent], phase="discovery",
-                                           cwd=root, timeout=5, capture=True)
-                    self.assertLess(time.monotonic() - before, 4)
-                    if code:
-                        self.assertEqual(failure.exception.returncode, code)
-                    else:
-                        self.assertIn("left an owned process group: discovery", str(failure.exception))
-                    self.assertIn("owned preparation child Σ", output.getvalue())
-                    pid = int(Path(root, "child-pid").read_text())
-                    deadline = time.monotonic() + 2
-                    while not output_child_stopped(pid) and time.monotonic() < deadline:
-                        time.sleep(.01)
-                    self.assertTrue(output_child_stopped(pid))
-                    self.assertIsNone(sentinel.poll())
-                finally:
-                    if Path(root, "child-pid").exists():
-                        try:
-                            os.kill(int(Path(root, "child-pid").read_text()), signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
+                before = time.monotonic()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                    with self.assertRaises(subprocess.CalledProcessError if code else RuntimeError) as failure:
+                        runner.prepare([sys.executable,"-I","-S","-c",parent], phase="discovery",
+                                       cwd=root, timeout=5, capture=True)
+                self.assertLess(time.monotonic() - before, 4)
+                if code:
+                    self.assertEqual(failure.exception.returncode, code)
+                else:
+                    self.assertIn("left an owned process group: discovery", str(failure.exception))
+                self.assertIn("owned preparation child Σ", output.getvalue())
+                witness.setblocking(False)
+                with witness.accept()[0] as connection:
+                    connection.settimeout(2)
+                    self.assertEqual(connection.recv(1), b"")
+                self.assertIsNone(sentinel.poll())
 
 
 class InventoryControls(unittest.TestCase):

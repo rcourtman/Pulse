@@ -7,6 +7,7 @@ import (
 )
 
 func TestUpdateAllowedPrivateCIDRs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cidrs   string
@@ -199,6 +200,7 @@ func TestUpdateAllowedPrivateCIDRs(t *testing.T) {
 }
 
 func TestIsIPInAllowlist(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Set up allowlist
@@ -254,6 +256,7 @@ func TestIsIPInAllowlist(t *testing.T) {
 }
 
 func TestIsIPInAllowlistEmptyList(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Empty allowlist should block all IPs
@@ -264,6 +267,7 @@ func TestIsIPInAllowlistEmptyList(t *testing.T) {
 }
 
 func TestValidateWebhookURLWithAllowlist(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Test without allowlist (should block private IPs)
@@ -304,6 +308,7 @@ func TestValidateWebhookURLWithAllowlist(t *testing.T) {
 }
 
 func TestValidateWebhookURL_DNSResolutionFailure(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Use a hostname that will definitely not resolve
@@ -317,6 +322,7 @@ func TestValidateWebhookURL_DNSResolutionFailure(t *testing.T) {
 }
 
 func TestValidateWebhookURL_EmptyURL(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	err := nm.ValidateWebhookURL("")
@@ -329,6 +335,7 @@ func TestValidateWebhookURL_EmptyURL(t *testing.T) {
 }
 
 func TestValidateWebhookURL_InvalidScheme(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Test FTP scheme
@@ -348,6 +355,7 @@ func TestValidateWebhookURL_InvalidScheme(t *testing.T) {
 }
 
 func TestValidateWebhookURL_RejectsUserinfo(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	err := nm.ValidateWebhookURL("http://user:pass@127.0.0.1/webhook")
@@ -360,6 +368,7 @@ func TestValidateWebhookURL_RejectsUserinfo(t *testing.T) {
 }
 
 func TestValidateWebhookURL_MissingHostname(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// URL with no hostname
@@ -373,6 +382,7 @@ func TestValidateWebhookURL_MissingHostname(t *testing.T) {
 }
 
 func TestValidateWebhookURL_CloudMetadataEndpoints(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	metadataEndpoints := []string{
@@ -390,6 +400,7 @@ func TestValidateWebhookURL_CloudMetadataEndpoints(t *testing.T) {
 }
 
 func TestValidateWebhookURL_LoopbackVariants(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	loopbackURLs := []string{
@@ -408,6 +419,7 @@ func TestValidateWebhookURL_LoopbackVariants(t *testing.T) {
 }
 
 func TestValidateWebhookURL_IPv6Unspecified(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	err := nm.ValidateWebhookURL("http://[::]/webhook")
@@ -417,6 +429,7 @@ func TestValidateWebhookURL_IPv6Unspecified(t *testing.T) {
 }
 
 func TestValidateWebhookURL_IPv4Unspecified(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	if err := nm.UpdateAllowedPrivateCIDRs("0.0.0.0/8"); err == nil {
@@ -430,6 +443,7 @@ func TestValidateWebhookURL_IPv4Unspecified(t *testing.T) {
 }
 
 func TestValidateWebhookURL_LinkLocalIPv6(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	err := nm.ValidateWebhookURL("http://[fe80::1]/webhook")

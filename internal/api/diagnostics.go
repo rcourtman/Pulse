@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/user"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -29,7 +28,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 	"github.com/shirou/gopsutil/v4/process"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -191,17 +189,25 @@ func (b MemorySourceBreakdown) NormalizeCollections() MemorySourceBreakdown {
 
 // MetricsStoreDiagnostic summarizes metrics store health and data availability.
 type MetricsStoreDiagnostic struct {
-	Enabled     bool     `json:"enabled"`
-	Status      string   `json:"status"`
-	DBSize      int64    `json:"dbSize,omitempty"`
-	RawCount    int64    `json:"rawCount,omitempty"`
-	MinuteCount int64    `json:"minuteCount,omitempty"`
-	HourlyCount int64    `json:"hourlyCount,omitempty"`
-	DailyCount  int64    `json:"dailyCount,omitempty"`
-	TotalPoints int64    `json:"totalPoints,omitempty"`
-	BufferSize  int      `json:"bufferSize,omitempty"`
-	Notes       []string `json:"notes"`
-	Error       string   `json:"error,omitempty"`
+	Enabled                   bool     `json:"enabled"`
+	Status                    string   `json:"status"`
+	DBSize                    int64    `json:"dbSize,omitempty"`
+	CountsAvailable           bool     `json:"countsAvailable"`
+	RawCount                  int64    `json:"rawCount,omitempty"`
+	MinuteCount               int64    `json:"minuteCount,omitempty"`
+	HourlyCount               int64    `json:"hourlyCount,omitempty"`
+	DailyCount                int64    `json:"dailyCount,omitempty"`
+	TotalPoints               int64    `json:"totalPoints,omitempty"`
+	BufferSize                int      `json:"bufferSize,omitempty"`
+	WriteQueueDepth           int      `json:"writeQueueDepth,omitempty"`
+	WriteQueueCapacity        int      `json:"writeQueueCapacity,omitempty"`
+	DroppedBatches            int64    `json:"droppedBatches,omitempty"`
+	WriteStalled              bool     `json:"writeStalled,omitempty"`
+	WriteStallDurationSeconds float64  `json:"writeStallDurationSeconds,omitempty"`
+	ActiveWritePhase          string   `json:"activeWritePhase,omitempty"`
+	ConsecutiveWriteErrors    int64    `json:"consecutiveWriteErrors,omitempty"`
+	Notes                     []string `json:"notes"`
+	Error                     string   `json:"error,omitempty"`
 }
 
 func (d MetricsStoreDiagnostic) NormalizeCollections() MetricsStoreDiagnostic {
@@ -364,8 +370,27 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 	total := stats.RawCount + stats.MinuteCount + stats.HourlyCount + stats.DailyCount
 	status := "healthy"
 	notes := []string{}
+	errMsg := ""
 
 	switch {
+	case stats.WriteStalled:
+		status = "stalled"
+		if stats.ActiveWritePhase != "" {
+			notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled in %s for %ds (queue %d/%d)", stats.ActiveWritePhase, int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		} else {
+			notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled for %ds (queue %d/%d)", int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		}
+		if stats.LastWriteError != "" {
+			errMsg = stats.LastWriteError
+		} else {
+			errMsg = "metrics write worker stalled"
+		}
+	case stats.ConsecutiveWriteErrors > 0:
+		status = "degraded"
+		notes = append(notes, fmt.Sprintf("Metrics store has %d consecutive write errors", stats.ConsecutiveWriteErrors))
+		errMsg = stats.LastWriteError
+	case !stats.CountsAvailable:
+		notes = append(notes, "Metrics row counts by tier are temporarily unavailable")
 	case total == 0 && stats.BufferSize > 0:
 		status = "buffering"
 		notes = append(notes, "Metrics are buffered but not yet flushed")
@@ -374,17 +399,34 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 		notes = append(notes, "No historical metrics written yet")
 	}
 
+	if stats.DroppedBatches > 0 {
+		if stats.WriteStalled || stats.ConsecutiveWriteErrors > 0 {
+			notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches during the current write disruption", stats.DroppedBatches))
+		} else {
+			notes = append(notes, fmt.Sprintf("Metrics store is healthy now, with %d write batches dropped earlier since startup", stats.DroppedBatches))
+		}
+	}
+
 	return &MetricsStoreDiagnostic{
-		Enabled:     true,
-		Status:      status,
-		DBSize:      stats.DBSize,
-		RawCount:    stats.RawCount,
-		MinuteCount: stats.MinuteCount,
-		HourlyCount: stats.HourlyCount,
-		DailyCount:  stats.DailyCount,
-		TotalPoints: total,
-		BufferSize:  stats.BufferSize,
-		Notes:       notes,
+		Enabled:                   true,
+		Status:                    status,
+		DBSize:                    stats.DBSize,
+		CountsAvailable:           stats.CountsAvailable,
+		RawCount:                  stats.RawCount,
+		MinuteCount:               stats.MinuteCount,
+		HourlyCount:               stats.HourlyCount,
+		DailyCount:                stats.DailyCount,
+		TotalPoints:               total,
+		BufferSize:                stats.BufferSize,
+		WriteQueueDepth:           stats.WriteQueueDepth,
+		WriteQueueCapacity:        stats.WriteQueueCapacity,
+		DroppedBatches:            stats.DroppedBatches,
+		WriteStalled:              stats.WriteStalled,
+		WriteStallDurationSeconds: stats.WriteStallDurationSeconds,
+		ActiveWritePhase:          stats.ActiveWritePhase,
+		ConsecutiveWriteErrors:    stats.ConsecutiveWriteErrors,
+		Notes:                     notes,
+		Error:                     errMsg,
 	}
 }
 
@@ -872,8 +914,12 @@ func (r *Router) diagnosticsForCaller(req *http.Request, diag DiagnosticsInfo) D
 	if caller == nil || tokenHasInstanceWideAuthority(caller) || diag.APITokens == nil {
 		return diag
 	}
+	mon, _ := r.currentMonitors()
+	config.Mu.RLock()
+	cfgSnap := r.config.DeepCopy()
+	config.Mu.RUnlock()
 	view := diag
-	view.APITokens = buildAPITokenDiagnostic(r.config, r.monitor, caller)
+	view.APITokens = buildAPITokenDiagnostic(cfgSnap, mon, caller)
 	return view
 }
 
@@ -1157,6 +1203,10 @@ func appendDiagnosticsAPIRejections(diag *DiagnosticsInfo) {
 
 func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	diag := EmptyDiagnosticsInfo()
+	mon, _ := r.currentMonitors()
+	config.Mu.RLock()
+	cfgSnap := r.config.DeepCopy()
+	config.Mu.RUnlock()
 
 	// Version info
 	if versionInfo, err := updates.GetCurrentVersion(); err == nil {
@@ -1168,18 +1218,20 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	}
 
 	// Uptime
-	diag.Uptime = time.Since(r.monitor.GetStartTime()).Seconds()
+	if mon != nil {
+		diag.Uptime = time.Since(mon.GetStartTime()).Seconds()
+	}
 
 	// System info
 	var memStats runtime.MemStats
 	runtime.ReadMemStats(&memStats)
 	diag.System = buildSystemDiagnostic(memStats, currentProcessRSS(), debug.SetMemoryLimit(-1))
 
-	diag.APITokens = buildAPITokenDiagnostic(r.config, r.monitor, nil)
-	diag.MetricsStore = buildMetricsStoreDiagnostic(r.monitor)
+	diag.APITokens = buildAPITokenDiagnostic(cfgSnap, mon, nil)
+	diag.MetricsStore = buildMetricsStoreDiagnostic(mon)
 
 	// Test each configured node
-	for _, node := range r.config.PVEInstances {
+	for _, node := range cfgSnap.PVEInstances {
 		nodeDiag := NodeDiagnostic{
 			ID:   node.Name,
 			Name: node.Name,
@@ -1193,7 +1245,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 		if strings.TrimSpace(pveKeyName) == "" {
 			pveKeyName = node.Host
 		}
-		monitorConnected, hasMonitorStatus := diagnosticsMonitorConnectionStatus(r.monitor, "pve-"+pveKeyName)
+		monitorConnected, hasMonitorStatus := diagnosticsMonitorConnectionStatus(mon, "pve-"+pveKeyName)
 
 		// Determine auth method (sanitized - don't expose actual values)
 		nodeDiag.AuthMethod = diagnosticsAuthMethod(node.User, node.Password, node.TokenName, node.TokenValue)
@@ -1205,7 +1257,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 
 		// Trust the certificate polling trusts for this address: a cluster's
 		// pins are saved per endpoint, not in the connection's own field.
-		fingerprint, err := monitoring.PVEEndpointFingerprint(node, node.Host, r.config.Discovery)
+		fingerprint, err := monitoring.PVEEndpointFingerprint(node, node.Host, cfgSnap.Discovery)
 		if err != nil {
 			applyNodeDiagnosticFailure(&nodeDiag, classifyDiagnosticsConnectionFailure(err, "Failed to initialize connection"))
 			log.Error().Err(err).Str("node", node.Name).Msg("Diagnostics: saved Proxmox TLS trust is ambiguous")
@@ -1271,9 +1323,9 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	pbsConnections := make(map[string]Connection)
 	for _, connection := range buildConnections(buildAggregatorInputsWithRuntimeSources(
 		ctx,
-		r.config,
+		cfgSnap,
 		r.persistence,
-		r.monitor,
+		mon,
 		aggregatorRuntimeSources{},
 	)) {
 		if connection.Type == ConnectionTypePBS {
@@ -1283,7 +1335,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 
 	// Test PBS instances. Connected/state use the canonical scheduler ledger;
 	// Probe records this request's direct check as separate evidence.
-	for _, pbsNode := range r.config.PBSInstances {
+	for _, pbsNode := range cfgSnap.PBSInstances {
 		pbsDiag := PBSDiagnostic{
 			ID:         pbsNode.Name,
 			Name:       pbsNode.Name,
@@ -1329,14 +1381,14 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 		diag.PBS = append(diag.PBS, pbsDiag)
 	}
 
-	diag.DockerAgents = buildDockerAgentDiagnostic(r.monitor, diag.Version)
-	diag.Alerts = buildAlertsDiagnostic(r.monitor)
-	diag.AIChat = buildAIChatDiagnostic(r.config, r.aiHandler)
+	diag.DockerAgents = buildDockerAgentDiagnostic(mon, diag.Version)
+	diag.Alerts = buildAlertsDiagnostic(mon)
+	diag.AIChat = buildAIChatDiagnostic(cfgSnap, r.aiHandler)
 
-	diag.Discovery = buildDiscoveryDiagnostic(r.config, r.monitor)
+	diag.Discovery = buildDiscoveryDiagnostic(cfgSnap, mon)
 
-	if r.monitor != nil {
-		snapshots := r.monitor.GetDiagnosticSnapshots()
+	if mon != nil {
+		snapshots := mon.GetDiagnosticSnapshots()
 		if len(snapshots.Nodes) > 0 {
 			diag.NodeSnapshots = snapshots.Nodes
 		}
@@ -1790,55 +1842,6 @@ func summarizeAlertOverride(key string, th alertconfig.ThresholdConfig) AlertsOv
 		out.Thresholds = thresholds
 	}
 	return out
-}
-
-func fingerprintPublicKey(pub string) (string, error) {
-	pub = strings.TrimSpace(pub)
-	if pub == "" {
-		return "", fmt.Errorf("empty public key")
-	}
-	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pub))
-	if err != nil {
-		return "", err
-	}
-	return ssh.FingerprintSHA256(key), nil
-}
-
-func resolveUserName(uid uint32) string {
-	uidStr := strconv.FormatUint(uint64(uid), 10)
-	if usr, err := user.LookupId(uidStr); err == nil && usr.Username != "" {
-		return usr.Username
-	}
-	return "uid:" + uidStr
-}
-
-func resolveGroupName(gid uint32) string {
-	gidStr := strconv.FormatUint(uint64(gid), 10)
-	if grp, err := user.LookupGroupId(gidStr); err == nil && grp != nil && grp.Name != "" {
-		return grp.Name
-	}
-	return "gid:" + gidStr
-}
-
-func countLegacySSHKeys(dir string) (int, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, nil
-		}
-		return 0, err
-	}
-	count := 0
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if strings.HasPrefix(name, "id_") {
-			count++
-		}
-	}
-	return count, nil
 }
 
 func preferredDockerHostName(host *unifiedresources.DockerHostView) string {

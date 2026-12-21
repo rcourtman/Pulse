@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseLibreHardwareMonitorTemperaturesAcceptsOnlyCPUAndMotherboard(t *testing.T) {
+	t.Parallel()
 	body := []byte(`{
 		"id": 0,
 		"Text": "Sensor",
@@ -82,6 +83,7 @@ func TestParseLibreHardwareMonitorTemperaturesAcceptsOnlyCPUAndMotherboard(t *te
 }
 
 func TestParseLibreHardwareMonitorTemperaturesRejectsMalformedAndBoundedTrees(t *testing.T) {
+	t.Parallel()
 	if _, err := parseLibreHardwareMonitorTemperatures([]byte("{")); err == nil {
 		t.Fatal("expected malformed JSON error")
 	}
@@ -113,6 +115,7 @@ func TestParseLibreHardwareMonitorTemperaturesRejectsMalformedAndBoundedTrees(t 
 }
 
 func TestCollectLibreHardwareMonitorTemperaturesUsesBoundedNoRedirectHTTP(t *testing.T) {
+	t.Parallel()
 	handler := http.NewServeMux()
 	handler.HandleFunc("/data.json", func(response http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Accept") != "application/json" {

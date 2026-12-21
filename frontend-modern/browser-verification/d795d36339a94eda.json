@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "228ca4fa818815add819a5746dc16a0c3e170a19",
+  "verified_at": "2026-12-21T07:25:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/components/shared/tooltipModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupJobs.ts",
+    "frontend-modern/src/features/storageBackups/storageModelCore.ts",
+    "frontend-modern/src/stores/containerUpdates.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts",
+    "frontend-modern/src/utils/apiClient.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "c9e556f3133ed463bebe4f63b095a9c671278b9653fde04f2fef34d1d4483d20",
+    "frontend-modern/src/components/shared/tooltipModel.ts": "034cf8c3bb41b2a89de30c33392729d0efa6f9263bc884bb6a24292835007698",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "8339a480a629d82d20ecd22c3b5d096bb8ba99839d332c955fe2e2a9f34ed3c4",
+    "frontend-modern/src/features/proxmox/proxmoxBackupJobs.ts": "8c3d586d69036ab9c9994d036c62198b49973cfa9c99b9d442796d54427ea28b",
+    "frontend-modern/src/features/storageBackups/storageModelCore.ts": "453e14d5ad4ee456b0beb3da2a45608eb02d523942adfe7d4873dc798b2eafb1",
+    "frontend-modern/src/stores/containerUpdates.ts": "0e0b57dfcbd5eb88cb7d33e67895b4c0f79463204f7069dfe17a8270c41ed65e",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "7d1a33925a92573b3402a968afb7df8ee705f2b50296f9ca474ae380364b7235",
+    "frontend-modern/src/utils/apiClient.ts": "ddd42683065376c7efc71784fe5668526ddfa7bdb17ea3cc3f5cd23c2da60f0b"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Behavior-preserving ESLint 10.17.0 cleanup across 8 TypeScript modules (10 no-useless-assignment fixes and 1 parameterless catch in apiClient.fetchJSON preserving error.cause === undefined) verified on the production Vite bundle built on 228ca4fa81.",
+    "/proxmox/overview at desktop light (1280x800) and mobile light (390x844): populated Proxmox node pve1 (Standalone, 2 VMs, 1 LXC) and guests table (ct-web, vm-alpha, vm-beta) render cleanly with Connected header state and 0px horizontal overflow.",
+    "/docker at desktop dark (1280x800) and mobile dark (390x844): populated Docker host docker-01 and containers table (nginx-proxy, postgres-app) render cleanly with containerUpdates store initialized and 0px horizontal overflow.",
+    "/alerts/notifications at desktop light (1280x800) and mobile dark (390x844): notifications configuration and enabled Email notifications SMTP form render cleanly with 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Served the built frontend-modern/dist production bundle over loopback HTTP with fixed UTC Date header (Mon, 21 Dec 2026 07:15:00 GMT) via pulse-worker-browser (Chromium) from the assigned pulse repository root with 0 console errors, 0 page errors, and 0 failed requests.",
+    "Clicked the CPU sort header on /proxmox/overview to exercise workload sorting (CPU descending indicator rendered on pve1 table).",
+    "Entered a URL-shaped SMTP host (smtps://mail.example.org:465) in the Email notifications form on /alerts/notifications to exercise alertEmailPresentation server validation and unsaved-changes state.",
+    "Directly pixel-reviewed all 6 captured desktop and mobile PNGs with read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

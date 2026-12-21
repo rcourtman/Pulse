@@ -67,6 +67,72 @@ describe('backup inventory response boundary', () => {
     expect(parsePBSBackupInventory({ data: pbsData })).toEqual(pbsData);
   });
 
+  it('parses optional meta.collection status and rejects malformed collection metadata', () => {
+    expect(
+      parsePVEBackupInventory({
+        data: pveData,
+        meta: {
+          collection: {
+            pollingEnabled: true,
+            disabledConnections: [{ instance: ' pve-lab ', reason: 'backups_disabled' }],
+          },
+        },
+      }),
+    ).toEqual({
+      ...pveData,
+      collection: {
+        pollingEnabled: true,
+        disabledConnections: [{ instance: 'pve-lab', reason: 'backups_disabled' }],
+      },
+    });
+
+    expect(
+      parsePBSBackupInventory({
+        data: pbsData,
+        meta: {
+          collection: {
+            pollingEnabled: false,
+            disabledConnections: [{ instance: 'pbs-cold', reason: 'datastores_disabled' }],
+          },
+        },
+      }),
+    ).toEqual({
+      ...pbsData,
+      collection: {
+        pollingEnabled: false,
+        disabledConnections: [{ instance: 'pbs-cold', reason: 'datastores_disabled' }],
+      },
+    });
+
+    for (const meta of [
+      null,
+      [],
+      { collection: null },
+      { collection: {} },
+      { collection: { pollingEnabled: 'false' } },
+      { collection: { pollingEnabled: true, disabledConnections: 'pbs-dr' } },
+      {
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: '', reason: 'backups_disabled' }],
+        },
+      },
+      {
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: 'pbs-dr', reason: 'unknown' }],
+        },
+      },
+    ]) {
+      expect(() => parsePVEBackupInventory({ data: pveData, meta })).toThrow(
+        BackupInventoryFormatError,
+      );
+      expect(() => parsePBSBackupInventory({ data: pbsData, meta })).toThrow(
+        BackupInventoryFormatError,
+      );
+    }
+  });
+
   it('accepts empty arrays and explicitly nil PVE collections, not missing collections', () => {
     const empty = { backupTasks: [], storageBackups: [], guestSnapshots: [] };
     expect(parsePVEBackupInventory({ data: empty })).toEqual(empty);

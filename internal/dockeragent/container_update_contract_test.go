@@ -18,6 +18,7 @@ import (
 )
 
 func TestBuildContainerRecreatePlanNetworkModesAndDesiredConfiguration(t *testing.T) {
+	t.Parallel()
 	const containerID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	base := func() containertypes.InspectResponse {
@@ -170,6 +171,7 @@ func TestBuildContainerRecreatePlanNetworkModesAndDesiredConfiguration(t *testin
 }
 
 func TestBuildContainerRecreatePlanRejectsIncompleteInspectBeforeMutation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		inspect containertypes.InspectResponse
@@ -205,6 +207,7 @@ func TestBuildContainerRecreatePlanRejectsIncompleteInspectBeforeMutation(t *tes
 }
 
 func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testing.T) {
+	t.Parallel()
 	inspect := baseInspect()
 	inspect.ID = strings.Repeat("a", 64)
 	inspect.HostConfig.NetworkMode = "primary"
@@ -222,9 +225,11 @@ func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testin
 	)
 	agent := &Agent{
 		docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return inspect, nil
 			},
+			imageInspectWithRawFn: updateTestImage,
 			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
 				return io.NopCloser(strings.NewReader("{}")), nil
 			},
@@ -271,10 +276,10 @@ func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testin
 	if createdPrimary != "primary" || removedID != "replacement-id" {
 		t.Fatalf("primary=%q removed=%q", createdPrimary, removedID)
 	}
-	if len(renameCalls) != 2 || renameCalls[1][0] != result.BackupContainer || renameCalls[1][1] != "app" {
+	if len(renameCalls) != 2 || renameCalls[1][0] != inspect.ID || renameCalls[1][1] != "app" {
 		t.Fatalf("rollback rename calls = %#v", renameCalls)
 	}
-	if !reflect.DeepEqual(startedIDs, []string{"original-id"}) {
+	if !reflect.DeepEqual(startedIDs, []string{inspect.ID}) {
 		t.Fatalf("rollback starts = %v", startedIDs)
 	}
 	if !containsStringFragment(progress, "network secondary") {

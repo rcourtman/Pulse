@@ -12,6 +12,7 @@ import (
 )
 
 func TestPlanAlertIdentityMigrationDryRunAndApply(t *testing.T) {
+	t.Parallel()
 	guestOverride := ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 91, Clear: 86}}
 	diskOverride := ThresholdConfig{Disk: &HysteresisThreshold{Trigger: 93, Clear: 88}}
 	storageOverride := ThresholdConfig{Usage: &HysteresisThreshold{Trigger: 94, Clear: 89}}
@@ -98,6 +99,7 @@ func TestPlanAlertIdentityMigrationDryRunAndApply(t *testing.T) {
 }
 
 func TestPlanAlertIdentityMigrationFailsClosedOnConflictingLegacyRows(t *testing.T) {
+	t.Parallel()
 	config := AlertConfig{Overrides: map[string]ThresholdConfig{
 		"cluster-a-100":        {CPU: &HysteresisThreshold{Trigger: 90, Clear: 85}},
 		"cluster-a-node-1-100": {CPU: &HysteresisThreshold{Trigger: 95, Clear: 90}},
@@ -125,6 +127,7 @@ func TestPlanAlertIdentityMigrationFailsClosedOnConflictingLegacyRows(t *testing
 }
 
 func TestPlanAlertIdentityMigrationRejectsNewerSchema(t *testing.T) {
+	t.Parallel()
 	config := AlertConfig{
 		IdentitySchemaVersion: CurrentAlertIdentitySchemaVersion + 1,
 		Overrides:             map[string]ThresholdConfig{"legacy": {Disabled: true}},

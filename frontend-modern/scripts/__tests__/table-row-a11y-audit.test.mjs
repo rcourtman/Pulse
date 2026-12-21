@@ -53,7 +53,7 @@ describe('table row accessibility audit', () => {
     writeSource(
       frontendRoot,
       `export const Fixture = () => (
-        <table><tbody><tr><td>
+        <table><tbody><tr tabIndex={-1}><td>
           <button type="button" aria-expanded="false" aria-controls="details">Details</button>
         </td></tr></tbody></table>
       );`,
@@ -62,5 +62,51 @@ describe('table row accessibility audit', () => {
     const result = runAudit(frontendRoot);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Table row accessibility audit passed');
+  });
+
+  it('rejects positive and expression-wrapped tabIndex values on table rows and other elements', () => {
+    const frontendRoot = makeFrontendRoot();
+    writeSource(
+      frontendRoot,
+      `export const Fixture = () => (
+        <>
+          <table><tbody>
+            <tr tabIndex={(0)}><td>Parenthesized zero</td></tr>
+            <TableRow tabIndex={2}><TableCell>Positive row</TableCell></TableRow>
+          </tbody></table>
+          <button type="button" tabIndex={1}>Jumps focus order</button>
+          <a href="#top" tabindex="3">Jumps focus order</a>
+        </>
+      );`,
+    );
+
+    const result = runAudit(frontendRoot);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/Fixture.tsx:4');
+    expect(result.stderr).toContain('src/Fixture.tsx:5');
+    expect(result.stderr).toContain('src/Fixture.tsx:7');
+    expect(result.stderr).toContain('positive tabIndex (1) breaks natural keyboard focus order');
+    expect(result.stderr).toContain('src/Fixture.tsx:8');
+    expect(result.stderr).toContain('positive tabIndex (3) breaks natural keyboard focus order');
+  });
+
+  it('rejects interactive button or link roles placed directly on table rows', () => {
+    const frontendRoot = makeFrontendRoot();
+    writeSource(
+      frontendRoot,
+      `export const Fixture = () => (
+        <table><tbody>
+          <tr role="button"><td>Broken row semantics</td></tr>
+          <TableRow role={'link'}><TableCell>Broken link row</TableCell></TableRow>
+        </tbody></table>
+      );`,
+    );
+
+    const result = runAudit(frontendRoot);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/Fixture.tsx:3');
+    expect(result.stderr).toContain('role="button"');
+    expect(result.stderr).toContain('src/Fixture.tsx:4');
+    expect(result.stderr).toContain('role="link"');
   });
 });

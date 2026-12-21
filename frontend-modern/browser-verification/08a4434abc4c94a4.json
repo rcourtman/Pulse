@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "60f30aaace24d0d20f1c80030c627b68b479709b",
+  "verified_at": "2026-12-02T12:19:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "04fb754f7f1a8b725755eb3d833668a41fe2b874c550b5fd122edbd236a0c4d0"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes",
+    "/kubernetes/workloads",
+    "/kubernetes/events"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "desktop-light-overview-stale (before/after paired: real Vite-built KubernetesPageSurface; banner visible with identical 13px above / 16px below spacing, 62px height, zero overflow)",
+    "desktop-light-nodes-stale (before/after paired: amber stale banner now appears above Nodes toolbar/table while preserving all columns, bars, and NotReady/Stale data badges)",
+    "desktop-light-workloads-stale (before/after paired: amber stale banner now appears above Workloads toolbar and Deployments/Pods tables)",
+    "desktop-light-events-stale (before/after paired: amber stale banner now appears above Events toolbar/table)",
+    "desktop-light-nodes-recovered (live REST refresh via pulse:resource-metadata-changed clears stale banner and restores Ready/Healthy counts on Nodes)",
+    "phone-dark-overview-stale (before/after paired: real Vite-built KubernetesPageSurface in bg-surface dark theme; banner visible with identical 7px above / 16px below spacing, 82px height, zero overflow)",
+    "phone-dark-nodes-stale (before/after paired: amber dark-mode banner wraps cleanly above phone Nodes search/filters and table, zero overflow)",
+    "phone-dark-workloads-stale (before/after paired: amber dark-mode banner wraps cleanly above phone Workloads Deployments/Pods tables, zero overflow)",
+    "phone-dark-events-stale (before/after paired: amber dark-mode banner wraps cleanly above phone Events table, zero overflow)",
+    "phone-dark-nodes-recovered (live REST refresh clears stale banner on phone Nodes while preserving live node rows)"
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Built real before (60f30aaace) and after Vite bundles of frontend-modern KubernetesPageSurface (344 frontend sources + Tailwind v4 index.css) and served them over loopback HTTP with deterministic /api/resources and /ws endpoints inside pulse-worker-browser",
+    "Navigated via PlatformSectionTabs links across Overview, Nodes, Workloads, and Events at 1440x900 light and 390x900 dark while sourceStatus.kubernetes.status was stale",
+    "Triggered live recovery (sourceStatus.kubernetes.status -> online + pulse:resource-metadata-changed refetch) on Nodes at both viewports and verified the stale banner cleared cleanly",
+    "Confirmed zero console errors, zero page errors, zero failed requests, zero horizontal overflow, and pixel-identical Overview banner spacing on both desktop and phone; natively inspected all paired before/after and recovery PNGs"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

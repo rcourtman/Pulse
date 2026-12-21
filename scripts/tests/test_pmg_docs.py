@@ -79,22 +79,43 @@ class PMGDocsTest(unittest.TestCase):
         table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
         drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
         self.assertIn("resource.sourceStatus?.pmg?.status === 'stale'", drawer)
+        self.assertIn("getMailGatewayStaleNotice", drawer)
+        self.assertIn("PMG collection error", drawer)
+        self.assertIn("Last reported online", drawer)
         self.assertIn("quietWarning", drawer)
         self.assertIn("const STALE_READINGS = 'Readings stale';", table)
         self.assertIn(". Showing the last poll. ", table)
         self.assertIn("hasStaleMailGatewayReadings(resource)", table)
+        self.assertIn("readings stale stale data", table)
+        self.assertIn("sourceLabel: 'Mail Gateway'", table)
+        self.assertIn("moreNoun: ['more gateway', 'more gateways']", table)
+        self.assertIn('aria-live="off"', table)
         section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
         for phrase in (
             "independent availability check",
             "does not make mail, queue or quarantine counts current",
+            "collection error",
+            "backend health staleness",
+            "names up to three affected gateways, longest silence first",
+            "Last Mail Gateway reading: ...",
+            "(no report for <age>)",
+            "more gateway",
+            "more gateways",
+            "ignoring linked-agent timestamps",
+            "ticking live without re-announcing the status region",
+            "Initial pending discovery with no error and unrelated non-PMG source stalls stay quiet",
             "keeps the retained mail, quarantine and node queue counts visible",
             "labels the row Readings stale",
+            "last-report age as Readings stale · `<age>`",
             "out of Healthy into Degraded",
+            "Searching for `readings stale`, `stale data`, `poll failed`, or text from the collection error matches affected gateways",
             "Offline gateway remains under Offline",
-            "open critical alerts keep their alert indicator alongside Readings stale",
+            "open critical alerts keep their alert indicator alongside the reading warning",
             "Readings stale. Showing the last poll.",
+            "PMG collection error: ...",
             "without attributing a quiet poll to PMG itself",
-            "clears Readings stale and restores Healthy",
+            "demoted from green Online to neutral Last reported online",
+            "clears Readings stale or Poll failed, and restores Healthy",
             "without reloading or restarting Pulse",
             "Older published releases may not display Readings stale",
         ):
@@ -102,6 +123,69 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("(ALERTING.md#warn-when-expected-polls-stop-succeeding)", self.text)
         self.assertIn("(#when-readings-are-stale)", self.text)
         self.assertNotRegex(section, r"```|\b(?:curl|wget)\b|upgrade to|fixed in|beta")
+
+    def test_collection_failures_and_silent_polls_get_separate_banners(self):
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
+        self.assertIn("const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;", drawer)
+        self.assertIn("type MailGatewayFreshnessKind = 'stale' | 'collection-error';", drawer)
+        self.assertIn("PMG API authentication failed", drawer)
+        self.assertIn("PMG collection failed", drawer)
+        self.assertIn("badge: 'Poll failed',", drawer)
+        self.assertIn("summarizePartitionedStaleSourceItems(", table)
+        self.assertIn("(gateway) => gateway.pmg?.hostname", table)
+        collection_heading = "Some Mail Gateway collections failed."
+        collection_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures may be missing or "
+            "out of date. Check the affected Mail Gateway "
+            "connections in Settings."
+        )
+        stale_heading = "Some Mail Gateway readings are stale."
+        stale_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures reflect the last "
+            "successful Mail Gateway poll, not current conditions."
+        )
+        flat_table = " ".join(table.split())
+        for phrase in (collection_heading, collection_body, stale_heading, stale_body):
+            self.assertIn(phrase, flat_table)
+        section = " ".join(
+            self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0].split()
+        )
+        for phrase in (
+            f"{collection_heading} `{collection_body}`",
+            f"{stale_heading} `{stale_body}`",
+            "Explicit poll failures and silent polls get separate banners",
+            "the PMG poll reported `error`, `failed` or `unauthorized`, or it returned an error before reporting any status",
+            "When the connection fails, the row shows Poll failed and the banner says no reading time reported. The failed attempt is not a successful reading.",
+            "Both banners can appear together, and each hides on its own once no displayed gateway still matches it",
+            "followed by its PMG host, such as `mx (mx.east.example)`",
+            "`PMG API authentication failed`, `PMG collection failed`",
+        ):
+            self.assertIn(phrase, section)
+        data_flow = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md").read_text(encoding="utf-8").split()
+        )
+        self.assertIn(f"**{collection_heading}** `{collection_body}`", data_flow)
+        self.assertIn("for failed connections and explicit PMG `error`/`failed`/`unauthorized` collection failures", data_flow)
+
+    def test_live_ticking_stale_ages_match_source(self):
+        summary = frontend("features/platformPage/staleSourceSummary.ts")
+        drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        self.assertIn("const MIN_VALID_STALE_TIMESTAMP_MS = Date.UTC(2000, 0, 1);", summary)
+        self.assertIn("export const resolveStaleSourceAge = (", summary)
+        self.assertIn("getSourceLastReadingMs(resource, 'pmg')", drawer)
+        self.assertIn("resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs)", drawer)
+        self.assertIn("hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined", table)
+        self.assertIn("getMailGatewayStaleNotice(instance, readStaleNow()())", table)
+        self.assertIn('<span aria-live="off">', table)
+        self.assertIn("{ensureStaleNoticeSentence(notice().detail)}", table)
+        section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
+        for phrase in (
+            "ticking live in lockstep with the top banner from the gateway's own last Mail Gateway reading while ignoring linked-agent timestamps and unset timestamps",
+            "ticking live in lockstep with the top banner without re-announcing the notice to screen readers",
+        ):
+            self.assertIn(phrase, section)
 
     def test_documented_thresholds_exist_and_keep_their_units(self):
         config = (ROOT / "internal/alerts/config/types.go").read_text()
@@ -285,11 +369,83 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", client_init)
         self.assertIn("PMG client created; awaiting first connectivity poll", client_init)
         self.assertIn("newPMGClientFunc = pmg.NewClientWithContext", reconnect)
-        self.assertIn("missingPMG = append(missingPMG, pmgInst)", reconnect)
-        self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", reconnect)
+        self.assertIn("retryMissingClients(ctx, InstanceTypePMG, m.retryPMGClients)", reconnect)
+        retry_pmg = go_block(
+            reconnect, "func (m *Monitor) retryPMGClients(ctx context.Context, delay time.Duration) bool {"
+        )
+        # Verify that only enabled, missing connections enter the retry roster,
+        # without requiring a particular name for the loop variable.
+        self.assertRegex(
+            retry_pmg,
+            r"if _, exists := m\.pmgClients\[(\w+)\.Name\]; !\1\.Disabled && !exists \{\s*"
+            r"missingPMG = append\(missingPMG, \1\)",
+        )
+        self.assertIn("newPMGClientFunc(ctx, clientConfig)", retry_pmg)
+        self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", retry_pmg)
         self.assertIn("func (m *Monitor) publishPMGStartupFailure(", pbs_pmg)
         self.assertIn('Status:           "offline"', pbs_pmg)
         self.assertIn('ConnectionHealth: "unhealthy"', pbs_pmg)
+
+    def test_partial_collection_prometheus_guidance_matches_monitor_source(self):
+        poller = (ROOT / "internal/monitoring/poller.go").read_text(encoding="utf-8")
+        metrics = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+        pbs_pmg = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
+
+        self.assertIn("Partial      bool", poller)
+        record_result = go_block(metrics, "func (pm *PollMetrics) RecordResult(result PollResult) {")
+        self.assertIn("case result.Partial:", record_result)
+        self.assertIn('resultValue = "partial"', record_result)
+        self.assertIn("pm.storeLastSuccess(instType, inst, result.EndTime)", record_result)
+        self.assertIn("Partial:      pollErr == nil && readErr != nil,", pbs_pmg)
+
+        for phrase in (
+            "docs/monitoring/PROMETHEUS_METRICS.md",
+            'pulse_monitor_poll_total{instance_type="pmg", result="partial"}',
+            'instead of `result="success"` or `result="error"`',
+            "does not increment `pulse_monitor_poll_errors_total`",
+            "`pulse_monitor_poll_last_success_timestamp` and `pulse_monitor_poll_staleness_seconds` still track successful contact rather than complete collection",
+            "check Scheduler Health for the outstanding read error",
+            'an increasing `result="success"` series means a poll finished without a recorded read error',
+            'an absent `result="partial"` series (including on older builds that counted partial polls as successes) is not recovery evidence',
+            "Include both `success` and `partial` when counting PMG polls that reached the gateway",
+            "for reachable gateways with downstream read errors",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
+    def test_stale_readings_guidance_covers_server_anchored_clock(self):
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        clock = frontend("utils/relativeTimeClock.ts")
+        section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
+
+        for marker in (
+            "import { useRelativeTimeNow } from '@/utils/relativeTimeClock';",
+            "const now = useRelativeTimeNow();",
+            "hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined",
+            "getMailGatewayStaleNotice(instance, readStaleNow()())",
+        ):
+            with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export const SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 10_000;",
+            "export function getServerNow(): number {",
+        ):
+            with self.subTest(source="relativeTimeClock.ts", marker=marker):
+                self.assertIn(marker, clock)
+
+        for phrase in (
+            "Server-anchored staleness clocks:",
+            "Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
+            "2.5 s engage / 1.5 s release deadband",
+            "10 s RTT guard",
+            "Published releases through `v6.10.0` do not yet include this anchoring",
+        ):
+            with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
+                self.assertIn(phrase, section)
 
 
 if __name__ == "__main__":

@@ -576,7 +576,7 @@ func TestMetricsStoreRuntimeOverridesStayOnMonitorBoundary(t *testing.T) {
 		t.Fatalf("failed to read multi_tenant_monitor.go: %v", err)
 	}
 	tenantSource := string(data)
-	loadIdx := strings.Index(tenantSource, "if orgID != \"default\" {\n\t\ttenantConfig, err = loadTenantRuntimeConfig(mtm.baseConfig, tenantPersistence)")
+	loadIdx := strings.Index(tenantSource, "if orgID != \"default\" {\n\t\ttenantConfig, tokenImportGen, tokenDirRev, err = loadTenantRuntimeConfigWithTokenMeta(mtm.baseConfig, tenantPersistence)")
 	// A helper extraction may change := to = (or back) without changing the
 	// boundary. Check the loader/constructor calls, not the assignment spelling.
 	newIdx := strings.Index(tenantSource, "New(tenantConfig)")
@@ -691,6 +691,7 @@ func TestDockerMutatingCommandsRespectCanonicalSecurityPosture(t *testing.T) {
 }
 
 func TestGuestDiskObservationContract(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy-origin-admission", testGuestDiskLegacyObservationAge)
 	t.Run("original-source-age", testGuestDiskOriginalObservationAge)
 	t.Run("repeated-canonical-polls", testGuestDiskRepeatedPollsAndCanonicalOrigin)
@@ -815,7 +816,7 @@ func TestProxmoxGuestDockerLXCProbingRequiresExplicitOptIn(t *testing.T) {
 		// authoritative and locks the toggle out of the API when set.
 		"../api/system_settings.go": {
 			`rawRequest["enableProxmoxGuestDockerInventory"]`,
-			`h.config.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"]`,
+			`cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"]`,
 			"guestDockerInventoryToggleFunc",
 		},
 		"../config/persistence.go": {
@@ -1400,21 +1401,18 @@ func TestUnifiedStorageMetricsFallbackToResourceIDWhenResolverTargetMissing(t *t
 
 // TestPollersHonorDisabledInstanceFlag asserts that the PVE, PBS, and PMG
 // pollers skip instances whose `Disabled` flag is set, both at client
-// initialization/reconnect time and on every per-instance iteration of the
+// initialization time and on every per-instance iteration of the
 // poll loop. The unified connections ledger surfaces `Disabled` as a
 // `paused` state, so the monitoring runtime must not drive API calls or
 // mark a disabled instance reachable; that behavior is what keeps the
-// ledger's pause semantics honest across restarts.
+// ledger's pause semantics honest across restarts. Reconnect roster behavior
+// is exercised by TestStartupReconnectSkipsPausedProviders.
 func TestPollersHonorDisabledInstanceFlag(t *testing.T) {
 	expectations := map[string][]string{
 		"monitor_client_init.go": {
 			"if pve.Disabled {",
 			"if pbsInst.Disabled {",
 			"if pmgInst.Disabled {",
-		},
-		"monitor_client_reconnect.go": {
-			"if pve.Disabled {",
-			"if pbsInst.Disabled {",
 		},
 		"monitor_pve.go": {
 			"if instanceCfg.Disabled {",
@@ -2081,6 +2079,7 @@ func TestGuestAgentBackupMonitoringContract(t *testing.T) {
 }
 
 func TestGuestAgentOptionalReadOrderingContract(t *testing.T) {
+	t.Parallel()
 	t.Run("current-status", func(t *testing.T) {
 		t.Parallel()
 		testGuestAgentOptionalReadOrdering(t, false)
@@ -2092,10 +2091,12 @@ func TestGuestAgentOptionalReadOrderingContract(t *testing.T) {
 }
 
 func TestGuestWindowsMeminfoPollingContract(t *testing.T) {
+	t.Parallel()
 	testGuestWindowsMeminfoPolling(t)
 }
 
 func TestGuestWindowsRestartPollingContract(t *testing.T) {
+	t.Parallel()
 	t.Run("cold-and-expired", func(t *testing.T) {
 		t.Parallel()
 		testGuestWindowsBootstrapPolling(t)
@@ -2295,5 +2296,45 @@ func TestUnifiedSnapshotPreservesCapturedHistoryTargets(t *testing.T) {
 	fallback := unifiedSnapshotResources(monitorUnifiedStateView{resources: rows})
 	if fallback[0].MetricsTarget != oldTarget {
 		t.Fatal("projection-less fallback lost its supplied coordinate")
+	}
+	fallback[0].Name = "caller-change"
+	if rows[0].Name != "" {
+		t.Fatal("projection-less snapshot shares its rows with the read-state view")
+	}
+}
+
+// The REST seed decorates its own snapshot copy in place, once, and never the
+// read-state rows other readers share, with or without a target projection.
+func TestUnifiedSnapshotDecoratesOnlyItsOwnCopy(t *testing.T) {
+	m := newTestMonitor(t)
+	if err := m.dockerMetadataStore.Set("docker-host-1:container:container-new", &config.DockerMetadata{
+		CustomURL: "https://app.internal",
+	}); err != nil {
+		t.Fatalf("seed docker metadata: %v", err)
+	}
+	rows := []unifiedresources.Resource{{
+		ID:   "app-row",
+		Type: unifiedresources.ResourceTypeAppContainer,
+		Docker: &unifiedresources.DockerData{
+			HostSourceID: "docker-host-1",
+			ContainerID:  "container-new",
+		},
+		CustomURL: "https://stale.internal",
+	}}
+	for name, view := range map[string]monitorUnifiedStateView{
+		"projection": {resources: rows, metricsTargets: projectionMetricsTargets{}},
+		"fallback":   {resources: rows},
+	} {
+		got := unifiedSnapshotResources(view)
+		m.applyPersistedMetadataToOwnedUnifiedResources(got)
+		if got[0].CustomURL != "https://app.internal" {
+			t.Fatalf("%s: CustomURL = %q, want persisted metadata URL", name, got[0].CustomURL)
+		}
+		if rows[0].CustomURL != "https://stale.internal" {
+			t.Fatalf("%s: decoration edited the shared read-state row: %q", name, rows[0].CustomURL)
+		}
+		if got[0].Docker != rows[0].Docker {
+			t.Fatalf("%s: snapshot should copy rows, not nested registry state", name)
+		}
 	}
 }

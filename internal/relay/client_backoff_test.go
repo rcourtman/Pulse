@@ -6,6 +6,7 @@ import (
 )
 
 func TestBackoffDelay_ExponentialProgression(t *testing.T) {
+	t.Parallel()
 	c := &Client{} // backoffDelay only uses package-level constants
 
 	// With jitter, exact values vary. Verify the progression stays within
@@ -42,6 +43,7 @@ func TestBackoffDelay_ExponentialProgression(t *testing.T) {
 }
 
 func TestBackoffDelay_ZeroAndNegativeFailures(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 
 	// failures ≤ 0 is treated as failures=1 by ExponentialBackoff
@@ -54,6 +56,7 @@ func TestBackoffDelay_ZeroAndNegativeFailures(t *testing.T) {
 }
 
 func TestBackoffDelay_AlwaysPositive(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 
 	// Verify the delay is always positive for any reasonable failure count.
@@ -70,6 +73,7 @@ func TestBackoffDelay_AlwaysPositive(t *testing.T) {
 }
 
 func TestBackoffDelay_CappedAtMax(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 
 	// Even at extreme failure counts, delay should not exceed
@@ -87,6 +91,7 @@ func TestBackoffDelay_CappedAtMax(t *testing.T) {
 }
 
 func TestNextConsecutiveFailures_StreakBehavior(t *testing.T) {
+	t.Parallel()
 	// A connected=true session resets the streak to 1 (not 0) because
 	// the current disconnection itself is a failure.
 	if got := nextConsecutiveFailures(10, true); got != 1 {

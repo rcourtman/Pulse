@@ -410,13 +410,25 @@ func TestLoadConfig_AcceptsCanonicalMSPSignupPriceIDs(t *testing.T) {
 	setTrialSigningEnv(t)
 	t.Setenv("CP_ENV", "production")
 	t.Setenv("STRIPE_API_KEY", "sk_live_123")
+	t.Setenv("CP_MSP_SOLO_PRICE_ID", "price_1UJ75UBrHBocJIGHqBDmsXep")
 	t.Setenv("CP_MSP_STARTER_PRICE_ID", "price_1T5kgTBrHBocJIGHjOs15LI2")
 	t.Setenv("CP_MSP_GROWTH_PRICE_ID", "price_1T5kgVBrHBocJIGHulNsCTb1")
 	t.Setenv("CP_MSP_SCALE_PRICE_ID", "price_1T5kgWBrHBocJIGHo40iFeRd")
+	t.Setenv("CP_ISOLATE_TENANT_NETWORKS", "true")
+	t.Setenv("CP_MSP_TRIAL_DAYS", "30")
 
 	cfg, err := LoadConfig()
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
+	}
+	if cfg.CloudMSPSoloPriceID != "price_1UJ75UBrHBocJIGHqBDmsXep" {
+		t.Fatalf("CloudMSPSoloPriceID=%q want canonical msp_solo price", cfg.CloudMSPSoloPriceID)
+	}
+	if !cfg.IsolateTenantNetworks {
+		t.Fatal("IsolateTenantNetworks = false, want true when CP_ISOLATE_TENANT_NETWORKS=true")
+	}
+	if cfg.CloudMSPTrialDays != 30 {
+		t.Fatalf("CloudMSPTrialDays=%d want 30", cfg.CloudMSPTrialDays)
 	}
 	if cfg.CloudMSPStarterPriceID != "price_1T5kgTBrHBocJIGHjOs15LI2" {
 		t.Fatalf("CloudMSPStarterPriceID=%q want canonical msp_starter price", cfg.CloudMSPStarterPriceID)
@@ -475,6 +487,7 @@ func setProviderHostedMSPEnv(t *testing.T) {
 	t.Setenv("STRIPE_WEBHOOK_SECRET", "")
 	t.Setenv("STRIPE_API_KEY", "")
 	t.Setenv("CP_PUBLIC_CLOUD_SIGNUP_ENABLED", "false")
+	t.Setenv("CP_MSP_SOLO_PRICE_ID", "")
 	t.Setenv("CP_MSP_STARTER_PRICE_ID", "")
 	t.Setenv("CP_MSP_GROWTH_PRICE_ID", "")
 	t.Setenv("CP_MSP_SCALE_PRICE_ID", "")
@@ -613,6 +626,8 @@ func TestLoadConfig_PulseHostedMSPUsesSignedLicenseFilePlan(t *testing.T) {
 }
 
 func TestNormalizeControlPlaneMode_PulseHostedMSPAliases(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"pulse_hosted_msp", "pulse-hosted-msp", "pulse_msp", "pulse-msp", "hosted_msp", "hosted-msp"} {
 		t.Run(raw, func(t *testing.T) {
 			if got := normalizeControlPlaneMode(raw); got != ControlPlaneModePulseHostedMSP {
@@ -983,6 +998,8 @@ func TestLoadConfig_RejectsDockerlessProvisioningInProduction(t *testing.T) {
 }
 
 func TestTenantsDir(t *testing.T) {
+	t.Parallel()
+
 	cfg := &CPConfig{DataDir: "/data"}
 	if got := cfg.TenantsDir(); got != "/data/tenants" {
 		t.Errorf("TenantsDir = %q, want /data/tenants", got)
@@ -990,6 +1007,8 @@ func TestTenantsDir(t *testing.T) {
 }
 
 func TestControlPlaneDir(t *testing.T) {
+	t.Parallel()
+
 	cfg := &CPConfig{DataDir: "/data"}
 	if got := cfg.ControlPlaneDir(); got != "/data/control-plane" {
 		t.Errorf("ControlPlaneDir = %q, want /data/control-plane", got)
@@ -1015,6 +1034,8 @@ func TestEnvOrDefaultInt64(t *testing.T) {
 }
 
 func TestStripeSecretKeyMode(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		key  string

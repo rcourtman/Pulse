@@ -7,33 +7,37 @@
   }
 }
 
+/*
+ * A busy tile pulses by its fill and its outline, not by `opacity`. Opacity
+ * makes the browser draw the element as a see-through group of its own, and
+ * with the flow lines repainting the drawing on every frame, sixty-six such
+ * groups on a thousand-tile map doubled what a frame cost (45ms of the page's
+ * thread against 22ms, the same as with no pulse at all). The start and end
+ * of each pulse are the opacities the tile is drawn with, so only the middle
+ * is written here: 0.65 of a busy tile's, 0.56 of a spiking tile's, and a
+ * halo that goes from 0.42 of its drawn outline to 0.1 of it.
+ */
 @keyframes pulse-map-active-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
   50% {
-    opacity: 0.65;
+    fill-opacity: 0.091;
+    stroke-opacity: 0.52;
   }
 }
 
 @keyframes pulse-map-spike-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
   50% {
-    opacity: 0.56;
+    fill-opacity: 0.1232;
+    stroke-opacity: 0.5376;
   }
 }
 
 @keyframes pulse-map-spike-halo-pulse {
   0%,
   100% {
-    opacity: 0.42;
+    stroke-opacity: 0.1428;
   }
   50% {
-    opacity: 0.1;
+    stroke-opacity: 0.034;
   }
 }
 
@@ -58,6 +62,55 @@
 .pulse-map-flow-high {
   animation: pulse-map-flow-dash 0.95s linear infinite;
   opacity: 0.95;
+}
+
+/* CSP-safe discrete duration steps matching MAP_FLOW_DURATION_STEPS in infrastructureMapRender.ts. */
+.pulse-map-flow-dur-0 {
+  animation-duration: 0.45s;
+}
+
+.pulse-map-flow-dur-1 {
+  animation-duration: 0.6s;
+}
+
+.pulse-map-flow-dur-2 {
+  animation-duration: 0.8s;
+}
+
+.pulse-map-flow-dur-3 {
+  animation-duration: 1s;
+}
+
+.pulse-map-flow-dur-4 {
+  animation-duration: 1.25s;
+}
+
+.pulse-map-flow-dur-5 {
+  animation-duration: 1.5s;
+}
+
+.pulse-map-flow-dur-6 {
+  animation-duration: 1.8s;
+}
+
+.pulse-map-flow-dur-7 {
+  animation-duration: 2.1s;
+}
+
+.pulse-map-flow-dur-8 {
+  animation-duration: 2.45s;
+}
+
+.pulse-map-flow-dur-9 {
+  animation-duration: 2.8s;
+}
+
+.pulse-map-flow-dur-10 {
+  animation-duration: 3.2s;
+}
+
+.pulse-map-flow-dur-11 {
+  animation-duration: 3.6s;
 }
 
 .pulse-map-active {
@@ -93,9 +146,10 @@
   pointer-events: none;
 }
 
+/* A single hover dims thousands of SVG marks. Animating each one can
+ * keep the browser busy painting the old map as the next page opens. */
 svg.pulse-map-spotlight [data-map-tile] {
   opacity: 0.28;
-  transition: opacity 120ms ease-out;
 }
 
 svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
@@ -116,9 +170,5 @@ svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
 
   .pulse-map-packet {
     display: none !important;
-  }
-
-  svg.pulse-map-spotlight [data-map-tile] {
-    transition: none !important;
   }
 }

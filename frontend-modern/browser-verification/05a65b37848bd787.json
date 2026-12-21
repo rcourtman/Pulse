@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "efbfd69780b17dc682c229aa5f6e7c5c2bfdc86b",
+  "verified_at": "2026-12-02T13:26:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx",
+    "frontend-modern/src/components/Settings/UserAssignmentsPanel.tsx",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts",
+    "frontend-modern/src/components/Settings/useUserAssignmentsPanelState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx": "3d021b3404512fb91c3294b619663eb0734db7c9ceaa433ef9eee6789e884486",
+    "frontend-modern/src/components/Settings/UserAssignmentsPanel.tsx": "1a8f0bd889fbbdee1c4665bf89b718c696aa3d8381442a99b72d70bede554103",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts": "cc6fe41226621c733be1f5d8bdc2a08c92a655cef3ba1480390fae9930ae6987",
+    "frontend-modern/src/components/Settings/useUserAssignmentsPanelState.ts": "e4b8707153320278e91dbf85365c07960b0bdc8a69620695c70a71673d6de6c4"
+  },
+  "routes": [
+    "/settings/security-users"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pro license with max_users=3 at seat cap renders 3 of 3 seats used and Upgrade for unlimited seats link to /settings/pulse-intelligence/billing/plan with zero horizontal overflow",
+    "Manage Access dialog on HTTP 402 max_users retains draft role checkbox, focuses the danger InlineNotice, and renders clickable View Business plan action link to /settings/pulse-intelligence/billing/plan",
+    "Unlimited Business license (no max_users runtime limit) omits both seat counter and upgrade link cleanly",
+    "Commercial-hidden presentation policy suppresses upgrade links while preserving seat usage count"
+  ],
+  "interactions": [
+    "Verified summary bar seat meter and Upgrade for unlimited seats href on /settings/security-users at desktop (1280x800) and mobile (390x844)",
+    "Opened Manage Access dialog for unseated user, checked Viewer, submitted Save Changes against HTTP 402 max_users, verified focused notice, View Business plan href, and preserved draft selection, then dismissed with Escape",
+    "Reloaded /settings/security-users against unlimited Business runtime-capabilities (limits: []) and verified seat counter and upgrade link remain hidden",
+    "Visually inspected desktop (1280x800) and mobile (390x844) Playwright screenshots of both the summary bar and the 402 Manage Access modal"
+  ]
+}

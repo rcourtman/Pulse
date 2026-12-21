@@ -94,6 +94,7 @@ func longestGap(gaps []time.Duration) time.Duration {
 // that cadence, or healthy Proxmox, PBS and PMG rows read stale (and nodes
 // lose their grace) for most of every cycle.
 func TestMonitorResourceFreshnessFollowsAdaptiveCadence(t *testing.T) {
+	t.Parallel()
 	sources := map[InstanceType]unifiedresources.DataSource{
 		InstanceTypePVE: unifiedresources.SourceProxmox,
 		InstanceTypePBS: unifiedresources.SourcePBS,
@@ -139,6 +140,7 @@ func TestMonitorResourceFreshnessFollowsAdaptiveCadence(t *testing.T) {
 // longer than one healthy adaptive cycle; past twice the cadence the grace
 // lapses as it does under fixed-cadence polling.
 func TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle(t *testing.T) {
+	t.Parallel()
 	instance := &config.PVEInstance{Name: "site-a"}
 	monitor := &Monitor{
 		config:         &config.Config{PVEPollingInterval: 10 * time.Second},
@@ -160,6 +162,7 @@ func TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle(t *testing.T) {
 // run, including the defaults the scheduler fills in for unset or inconsistent
 // adaptive bounds.
 func TestResourceStaleThresholdsForConfigFollowAdaptiveBounds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		cfg  config.Config

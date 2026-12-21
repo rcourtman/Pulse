@@ -37,8 +37,8 @@ describe('mounted workload evidence clock', () => {
     ));
     const badge = screen.getByRole('button', { name: /^Backup status: fresh/ });
     const indicator = screen.getByRole('button', { name: /^Last backup:/ });
-    expect(badge).toHaveClass('text-green-600');
-    expect(indicator).toHaveClass('text-green-600');
+    expect(badge).toHaveClass('text-green-700');
+    expect(indicator).toHaveClass('text-green-700');
     fireEvent.click(badge);
     const dialog = screen.getByRole('dialog');
     const time = dialog.querySelector('time');

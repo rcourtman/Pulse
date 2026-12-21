@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -36,6 +37,7 @@ type agentLifecycleControlPlane struct {
 	lastCommands    bool
 	requests        map[string]int
 	enrolledAt      time.Time
+	configOKAt      time.Time
 	firstReportAt   time.Time
 }
 
@@ -144,9 +146,30 @@ func (s *agentLifecycleControlPlane) serveHTTP(w http.ResponseWriter, r *http.Re
 		}
 		s.mu.Lock()
 		s.requests[fmt.Sprintf("%s/%d", kind, code)]++
+		if kind == "config" && code == http.StatusOK && s.configOKAt.IsZero() {
+			s.configOKAt = time.Now()
+		}
 		s.mu.Unlock()
 	}()
 	s.serveRequest(status, r)
+}
+
+// Log only fixture-side events, with offsets from launch on the monotonic
+// clock. The wall-clock anchor permits correlation with other shard jobs.
+func (s *agentLifecycleControlPlane) logFirstReportTiming(t *testing.T, start time.Time, accepted bool) {
+	t.Helper()
+	s.mu.Lock()
+	enrolled, configOK, attempt := s.enrolledAt, s.configOKAt, s.firstReportAt
+	s.mu.Unlock()
+	offset := func(phase time.Time) string {
+		if phase.IsZero() {
+			return "missing"
+		}
+		return fmt.Sprint(phase.Sub(start).Milliseconds())
+	}
+	t.Logf("FIRST_REPORT_PHASES start_unix_ms=%d enrollment_ms=%s config_200_ms=%s attempt_ms=%s observed_ms=%d predicate=%t",
+		start.UnixMilli(), offset(enrolled), offset(configOK), offset(attempt),
+		time.Since(start).Milliseconds(), accepted)
 }
 
 type lifecycleStatusWriter struct {
@@ -252,11 +275,14 @@ func waitForLifecycleState(t *testing.T, timeout time.Duration, describe string,
 			return
 		}
 		if result, exited := proc.result(); exited {
+			proc.logFirstReportAssembly(t)
 			t.Fatalf("pulse-agent exited before %s: %s; %s", describe, result, snapshot.diagnostic())
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	final := state.snapshot()
+	// Observe the last available phase before cleanup can stop the child.
+	proc.logFirstReportAssembly(t)
 	t.Fatalf("timed out waiting for %s; %s", describe, final.diagnostic())
 }
 
@@ -382,11 +408,12 @@ func (b *lifecycleAgentOutput) String() string {
 }
 
 type runningLifecycleAgent struct {
-	cmd     *exec.Cmd
-	logs    *lifecycleAgentOutput
-	done    chan struct{}
-	waitErr error // Read only after done closes; exactly one goroutine calls Wait.
-	stopped bool
+	cmd              *exec.Cmd
+	logs             *lifecycleAgentOutput
+	done             chan struct{}
+	waitErr          error // Read only after done closes; exactly one goroutine calls Wait.
+	stopped          bool
+	traceFirstReport bool
 }
 
 func (p *runningLifecycleAgent) result() (string, bool) {
@@ -404,6 +431,54 @@ func (p *runningLifecycleAgent) result() (string, bool) {
 func (p *runningLifecycleAgent) diagnostics() string {
 	result, _ := p.result()
 	return fmt.Sprintf("process result: %s\n%s", result, lifecycleDiagnosticOutput(p.logs.String()))
+}
+
+func firstReportChildPhases(output string) string {
+	return summarizeFirstReportPhases(output, "PULSE_TEST_FIRST_REPORT ", "FIRST_REPORT_CHILD_PHASES",
+		"_unix_ms", "assembly_enter", "assembly_return", "transport_enter")
+}
+
+func firstReportAssemblyPhases(output string) string {
+	return summarizeFirstReportPhases(output, "PULSE_TEST_FIRST_REPORT_ASSEMBLY ", "FIRST_REPORT_ASSEMBLY_PHASES",
+		"_ms", "metrics", "local_sensors", "topology", "smart", "peer_sensors", "packages", "cleanup", "finalize")
+}
+
+func (p *runningLifecycleAgent) logFirstReportAssembly(t *testing.T) {
+	// Leave the source location in this file for the CI allowlist.
+	if p.traceFirstReport {
+		t.Log(firstReportAssemblyPhases(p.logs.String()))
+	}
+}
+
+func summarizeFirstReportPhases(output, prefix, summary, suffix string, names ...string) string {
+	// Expose only the first exact, numeric marker for each known phase.
+	phases := make(map[string]string, len(names))
+	for _, name := range names {
+		phases[name] = "missing"
+	}
+	for line := range strings.SplitAfterSeq(output, "\n") {
+		line, complete := strings.CutSuffix(line, "\n")
+		if !complete {
+			continue
+		}
+		payload, ok := strings.CutPrefix(line, prefix)
+		if !ok {
+			continue
+		}
+		phase, value, _ := strings.Cut(payload, "=")
+		if phases[phase] != "missing" || len(value) > 16 {
+			continue
+		}
+		if stamp, err := strconv.ParseUint(value, 10, 64); err == nil {
+			phases[phase] = strconv.FormatUint(stamp, 10)
+		}
+	}
+	var line strings.Builder
+	line.WriteString(summary)
+	for _, name := range names {
+		fmt.Fprintf(&line, " %s%s=%s", name, suffix, phases[name])
+	}
+	return line.String()
 }
 
 // Only these synthetic credentials are supplied by this fixture. Keep the raw
@@ -445,6 +520,11 @@ func startLifecycleProcess(t *testing.T, cmd *exec.Cmd) *runningLifecycleAgent {
 				t.Error("lifecycle agent cleanup did not observe process exit and output drainage")
 			}
 		}
+		if p.traceFirstReport {
+			// Report what the owned pipe retained on either outcome. An
+			// absent marker is not a process-exit or cleanup diagnosis.
+			t.Log(firstReportChildPhases(p.logs.String()))
+		}
 		if t.Failed() {
 			t.Logf("pulse-agent failure evidence (owned leader/output only):\n%s", p.diagnostics())
 		}
@@ -452,7 +532,7 @@ func startLifecycleProcess(t *testing.T, cmd *exec.Cmd) *runningLifecycleAgent {
 	return p
 }
 
-func startLifecycleAgent(t *testing.T, binaryPath, pulseURL, stateDir string, commandsEnabled bool) *runningLifecycleAgent {
+func startLifecycleAgent(t *testing.T, binaryPath, pulseURL, stateDir string, commandsEnabled, traceFirstReport bool) *runningLifecycleAgent {
 	t.Helper()
 	args := []string{
 		"--url", pulseURL,
@@ -470,8 +550,14 @@ func startLifecycleAgent(t *testing.T, binaryPath, pulseURL, stateDir string, co
 		args = append(args, "--enable-commands")
 	}
 	cmd := exec.Command(binaryPath, args...)
-	cmd.Env = append(os.Environ(), "PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=false")
+	trace := "0"
+	if traceFirstReport {
+		trace = "1"
+	}
+	cmd.Env = append(os.Environ(), "PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=false",
+		"PULSE_TEST_FIRST_REPORT_PHASES="+trace)
 	p := startLifecycleProcess(t, cmd)
+	p.traceFirstReport = traceFirstReport
 	for _, arg := range cmd.Args {
 		if strings.Contains(arg, "bootstrap-") || strings.Contains(arg, "runtime-") {
 			t.Fatalf("agent argv leaked token: %q", cmd.Args)
@@ -567,13 +653,28 @@ func TestPulseAgentStateDirLifecycleIntegration(t *testing.T) {
 				t.Fatalf("generated service command mode mismatch:\n%s", unit)
 			}
 
-			proc := startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled)
-			waitForLifecycleState(t, 20*time.Second, "initial enrollment and report", func(state agentLifecycleSnapshot) bool {
-				return state.enrollmentCount == 1 && state.reportCount >= 1 &&
-					state.lastReportToken == "runtime-one" && state.lastReportID == "agent-one" &&
-					state.lastCommands == tc.commandsEnabled
-			}, controlPlane, proc)
+			start := time.Now()
+			proc := startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled, true)
+			func() {
+				accepted := false
+				defer func() { controlPlane.logFirstReportTiming(t, start, accepted) }()
+				waitForLifecycleState(t, 20*time.Second, "initial enrollment and report", func(state agentLifecycleSnapshot) bool {
+					return state.enrollmentCount == 1 && state.reportCount >= 1 &&
+						state.lastReportToken == "runtime-one" && state.lastReportID == "agent-one" &&
+						state.lastCommands == tc.commandsEnabled
+				}, controlPlane, proc)
+				accepted = true
+			}()
 			logOutput := proc.stop(t)
+			// Keep instrumented success useful: the real child must leave
+			// all three markers, without changing the report predicate.
+			if phases := firstReportChildPhases(logOutput); strings.Contains(phases, "=missing") {
+				t.Fatalf("initial report passed without complete child phase evidence: %s", phases)
+			}
+			proc.logFirstReportAssembly(t)
+			if phases := firstReportAssemblyPhases(logOutput); strings.Contains(phases, "=missing") {
+				t.Fatalf("initial report passed without complete assembly phase evidence: %s", phases)
+			}
 
 			for path, mode := range map[string]os.FileMode{
 				stateDir:                                  0700,
@@ -586,7 +687,7 @@ func TestPulseAgentStateDirLifecycleIntegration(t *testing.T) {
 			}
 
 			beforeRestart := controlPlane.snapshot()
-			proc = startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled)
+			proc = startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled, false)
 			waitForLifecycleState(t, 20*time.Second, "restart report with persisted identity", func(state agentLifecycleSnapshot) bool {
 				return state.reportCount > beforeRestart.reportCount &&
 					state.lastReportToken == "runtime-one" && state.lastReportID == "agent-one"
@@ -621,7 +722,7 @@ func TestPulseAgentStateDirLifecycleIntegration(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(stateDir, "runtime.token")); !os.IsNotExist(err) {
 				t.Fatalf("fresh bootstrap did not clear stale runtime token: %v", err)
 			}
-			proc = startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled)
+			proc = startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled, false)
 			waitForLifecycleState(t, 20*time.Second, "re-enrollment and canonical report", func(state agentLifecycleSnapshot) bool {
 				return state.enrollmentCount == 2 && state.lastReportToken == "runtime-two" &&
 					state.lastReportID == "agent-two" && state.lastCommands == tc.commandsEnabled

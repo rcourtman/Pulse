@@ -4,6 +4,7 @@ package installtests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -242,6 +243,12 @@ func TestAutoUpdateRequiresCompleteTopLevelConsent(t *testing.T) {
 		{"quoted_consent", `{"notes":"\"autoUpdateEnabled\":true"}`, false, 0},
 		{"rc", `{"autoUpdateEnabled":true,"updateChannel":"rc"}`, false, 0},
 		{"normalized_rc", `{"autoUpdateEnabled":true,"updateChannel":" RC "}`, false, 0},
+		{"rc_explicit_false_consent", `{"autoUpdateEnabled":true,"updateChannel":"rc","autoUpdatePreviewConsent":false}`, false, 0},
+		{"rc_nested_preview_consent", `{"autoUpdateEnabled":true,"updateChannel":"rc","other":{"autoUpdatePreviewConsent":true}}`, false, 0},
+		{"rc_with_preview_consent", `{"autoUpdateEnabled":true,"updateChannel":"rc","autoUpdatePreviewConsent":true}`, true, 0},
+		{"normalized_rc_with_preview_consent", `{"autoUpdateEnabled":true,"updateChannel":" RC ","autoUpdatePreviewConsent":true}`, true, 0},
+		{"rc_disabled_with_preview_consent", `{"autoUpdateEnabled":false,"updateChannel":"rc","autoUpdatePreviewConsent":true}`, false, 0},
+		{"invalid_preview_consent_type", `{"autoUpdateEnabled":true,"updateChannel":"rc","autoUpdatePreviewConsent":"true"}`, false, 1},
 		{"unknown_channel", `{"autoUpdateEnabled":true,"updateChannel":"beta"}`, false, 0},
 		{"nested_stable_over_rc", `{"autoUpdateEnabled":true,"updateChannel":"rc","other":{"updateChannel":"stable"}}`, false, 0},
 		{"truncated_after_consent", `{"autoUpdateEnabled":true,`, false, 1},
@@ -489,7 +496,10 @@ func waitForAutoUpdateTimerExit(readStat func() ([]byte, error), deadline time.T
 			lastStat = stat
 			break
 		}
-		if os.IsNotExist(err) {
+		// Open fails with ENOENT once the pid is reaped. If the process is
+		// reaped between open and read, the read itself fails with ESRCH.
+		// Both observe an exited manager; other errors stay unknown.
+		if os.IsNotExist(err) || errors.Is(err, syscall.ESRCH) {
 			return nil
 		}
 		if err != nil {
@@ -520,6 +530,7 @@ func TestAutoUpdateTimerExitObservation(t *testing.T) {
 		want   string
 	}{
 		{name: "absent", err: os.ErrNotExist},
+		{name: "reaped_during_read", err: &os.PathError{Op: "read", Path: "/proc/42/stat", Err: syscall.ESRCH}},
 		{name: "zombie", states: []string{"42 (sleep) Z 1"}},
 		{name: "exit_after_parent", states: []string{"42 (sleep) R 1", "42 (sleep) R 1", "42 (sleep) Z 1"}},
 		{name: "comm_with_delimiter", states: []string{"42 (a ) Z misleading name) R 1", "42 (a ) Z misleading name) Z 1"}},
@@ -679,5 +690,28 @@ func TestAutoUpdateVersionProbeHasHardDeadline(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.HasSuffix(string(out), "unknown\n") || time.Since(start) > 9*time.Second {
 		t.Fatalf("deadline: %v, duration %s, output %s", err, time.Since(start), out)
+	}
+}
+
+func TestAutoUpdateEnvVetoExitsCleanly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "system.json"), []byte(`{"autoUpdateEnabled":true,"updateChannel":"stable"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := "set -euo pipefail\nlog() { printf '%s: %s\n' \"$1\" \"$2\"; }\n" +
+		extractAutoUpdateAdmissionFunction(t, "check_auto_updates_enabled") +
+		"\ncheck_auto_updates_enabled\necho STILL_RUNNING\n"
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append(os.Environ(), "CONFIG_DIR="+dir, "PULSE_DISABLE_AUTO_UPDATE=true")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("env veto should exit 0, got %v output=%q", err, out)
+	}
+	if strings.Contains(string(out), "STILL_RUNNING") {
+		t.Fatalf("env veto must exit before proceeding, got output=%q", out)
+	}
+	if !strings.Contains(string(out), "PULSE_DISABLE_AUTO_UPDATE") {
+		t.Fatalf("expected env veto log line, got output=%q", out)
 	}
 }

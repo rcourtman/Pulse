@@ -9,6 +9,7 @@ import (
 // --- StorageRiskSummary ---
 
 func TestStorageRiskSummary_NilRisk(t *testing.T) {
+	t.Parallel()
 	got := StorageRiskSummary(nil)
 	if got != "" {
 		t.Errorf("expected empty string for nil risk, got %q", got)
@@ -16,6 +17,7 @@ func TestStorageRiskSummary_NilRisk(t *testing.T) {
 }
 
 func TestStorageRiskSummary_ProtectionSummaryPrioritized(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "raid_degraded", Severity: storagehealth.RiskWarning, Summary: "RAID array is degraded"},
@@ -29,6 +31,7 @@ func TestStorageRiskSummary_ProtectionSummaryPrioritized(t *testing.T) {
 }
 
 func TestStorageRiskSummary_RebuildSummaryAsSecondPriority(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "raid_rebuilding", Severity: storagehealth.RiskWarning, Summary: "RAID rebuild in progress"},
@@ -41,6 +44,7 @@ func TestStorageRiskSummary_RebuildSummaryAsSecondPriority(t *testing.T) {
 }
 
 func TestStorageRiskSummary_FallsBackToFirstReason(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "disk_usage_high", Severity: storagehealth.RiskMonitor, Summary: "Disk usage above 80%"},
@@ -53,6 +57,7 @@ func TestStorageRiskSummary_FallsBackToFirstReason(t *testing.T) {
 }
 
 func TestStorageRiskSummary_EmptyReasons(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{Reasons: nil}
 	got := StorageRiskSummary(risk)
 	if got != "" {
@@ -63,6 +68,7 @@ func TestStorageRiskSummary_EmptyReasons(t *testing.T) {
 // --- StorageRiskSemantics ---
 
 func TestStorageRiskSemantics_NilRisk(t *testing.T) {
+	t.Parallel()
 	codes, protReduced, rebuild, protSummary, rebuildSummary := StorageRiskSemantics(nil)
 	if codes != nil || protReduced || rebuild || protSummary != "" || rebuildSummary != "" {
 		t.Error("nil risk should return zero values")
@@ -70,6 +76,7 @@ func TestStorageRiskSemantics_NilRisk(t *testing.T) {
 }
 
 func TestStorageRiskSemantics_RaidDegraded(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "raid_degraded", Severity: storagehealth.RiskCritical, Summary: "RAID degraded: 1 disk failed"},
@@ -94,6 +101,7 @@ func TestStorageRiskSemantics_RaidDegraded(t *testing.T) {
 }
 
 func TestStorageRiskSemantics_RaidRebuilding(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "raid_rebuilding", Severity: storagehealth.RiskWarning, Summary: "RAID rebuilding at 45%"},
@@ -109,6 +117,7 @@ func TestStorageRiskSemantics_RaidRebuilding(t *testing.T) {
 }
 
 func TestStorageRiskSemantics_MixedCodes(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "raid_degraded", Severity: storagehealth.RiskCritical, Summary: "Degraded array"},
@@ -135,6 +144,7 @@ func TestStorageRiskSemantics_MixedCodes(t *testing.T) {
 }
 
 func TestStorageRiskSemantics_UnraidCodes(t *testing.T) {
+	t.Parallel()
 	unraidProtectionCodes := []string{
 		"unraid_invalid_disks", "unraid_disabled_disks",
 		"unraid_missing_disks", "unraid_parity_unavailable", "unraid_no_parity",
@@ -163,6 +173,7 @@ func TestStorageRiskSemantics_UnraidCodes(t *testing.T) {
 }
 
 func TestStorageRiskSemantics_UnraidParitySummaryPreferredOverGenericDiskCounts(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "unraid_disabled_disks", Severity: storagehealth.RiskCritical, Summary: "Unraid array reports 1 disabled disk(s)"},
@@ -180,6 +191,7 @@ func TestStorageRiskSemantics_UnraidParitySummaryPreferredOverGenericDiskCounts(
 }
 
 func TestStorageRiskSemantics_ZFSPoolState(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "zfs_pool_state", Severity: storagehealth.RiskCritical, Summary: "ZFS pool is DEGRADED"},
@@ -197,12 +209,14 @@ func TestStorageRiskSemantics_ZFSPoolState(t *testing.T) {
 // --- IsBackupStorageResource ---
 
 func TestIsBackupStorageResource_NilStorage(t *testing.T) {
+	t.Parallel()
 	if IsBackupStorageResource(nil) {
 		t.Error("nil storage should not be backup")
 	}
 }
 
 func TestIsBackupStorageResource_BackupProtection(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{Protection: "backup-repository"}
 	if !IsBackupStorageResource(storage) {
 		t.Error("backup-repository protection should identify as backup storage")
@@ -210,6 +224,7 @@ func TestIsBackupStorageResource_BackupProtection(t *testing.T) {
 }
 
 func TestIsBackupStorageResource_BackupProtectionCaseInsensitive(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{Protection: "Backup-Repository"}
 	if !IsBackupStorageResource(storage) {
 		t.Error("backup-repository should match case-insensitively")
@@ -217,6 +232,7 @@ func TestIsBackupStorageResource_BackupProtectionCaseInsensitive(t *testing.T) {
 }
 
 func TestIsBackupStorageResource_BackupContentType(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{ContentTypes: []string{"images", "backup"}}
 	if !IsBackupStorageResource(storage) {
 		t.Error("content type 'backup' should identify as backup storage")
@@ -224,6 +240,7 @@ func TestIsBackupStorageResource_BackupContentType(t *testing.T) {
 }
 
 func TestIsBackupStorageResource_NoBackupIndicators(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{ContentTypes: []string{"images", "rootdir"}}
 	if IsBackupStorageResource(storage) {
 		t.Error("non-backup storage should not be identified as backup")
@@ -233,6 +250,7 @@ func TestIsBackupStorageResource_NoBackupIndicators(t *testing.T) {
 // --- StorageConsumerImpactSummary ---
 
 func TestStorageConsumerImpactSummary_NilStorage(t *testing.T) {
+	t.Parallel()
 	got := StorageConsumerImpactSummary(nil)
 	if got != "" {
 		t.Errorf("expected empty for nil storage, got %q", got)
@@ -240,6 +258,7 @@ func TestStorageConsumerImpactSummary_NilStorage(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_ZeroConsumers(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{ConsumerCount: 0}
 	got := StorageConsumerImpactSummary(storage)
 	if got != "" {
@@ -248,6 +267,7 @@ func TestStorageConsumerImpactSummary_ZeroConsumers(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_SingleDependentNoNames(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{ConsumerCount: 1}
 	got := StorageConsumerImpactSummary(storage)
 	if got != "Affects 1 dependent resource" {
@@ -256,6 +276,7 @@ func TestStorageConsumerImpactSummary_SingleDependentNoNames(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_MultipleDependentsWithNames(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerCount: 5,
 		TopConsumers: []StorageConsumerMeta{
@@ -272,6 +293,7 @@ func TestStorageConsumerImpactSummary_MultipleDependentsWithNames(t *testing.T) 
 }
 
 func TestStorageConsumerImpactSummary_ExactMatchNames(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerCount: 2,
 		TopConsumers: []StorageConsumerMeta{
@@ -287,6 +309,7 @@ func TestStorageConsumerImpactSummary_ExactMatchNames(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_BackupStorage(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerCount: 3,
 		Protection:    "backup-repository",
@@ -302,6 +325,7 @@ func TestStorageConsumerImpactSummary_BackupStorage(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_BackupSingleWorkload(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerCount: 1,
 		Protection:    "backup-repository",
@@ -314,6 +338,7 @@ func TestStorageConsumerImpactSummary_BackupSingleWorkload(t *testing.T) {
 }
 
 func TestStorageConsumerImpactSummary_SkipsEmptyNames(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerCount: 3,
 		TopConsumers: []StorageConsumerMeta{
@@ -332,6 +357,7 @@ func TestStorageConsumerImpactSummary_SkipsEmptyNames(t *testing.T) {
 // --- StoragePostureSummary ---
 
 func TestStoragePostureSummary_NilStorage(t *testing.T) {
+	t.Parallel()
 	got := StoragePostureSummary(nil)
 	if got != "" {
 		t.Errorf("expected empty for nil storage, got %q", got)
@@ -339,6 +365,7 @@ func TestStoragePostureSummary_NilStorage(t *testing.T) {
 }
 
 func TestStoragePostureSummary_RiskOnly(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		RiskSummary: "RAID degraded",
 	}
@@ -349,6 +376,7 @@ func TestStoragePostureSummary_RiskOnly(t *testing.T) {
 }
 
 func TestStoragePostureSummary_ConsumerOnly(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		ConsumerImpactSummary: "Affects 3 resources",
 	}
@@ -359,6 +387,7 @@ func TestStoragePostureSummary_ConsumerOnly(t *testing.T) {
 }
 
 func TestStoragePostureSummary_CombinesRiskAndConsumer(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		RiskSummary:           "RAID degraded",
 		ConsumerImpactSummary: "Affects 5 dependent resources",
@@ -371,6 +400,7 @@ func TestStoragePostureSummary_CombinesRiskAndConsumer(t *testing.T) {
 }
 
 func TestStoragePostureSummary_ComputesSummariesWhenNotPreset(t *testing.T) {
+	t.Parallel()
 	storage := &StorageMeta{
 		Risk: &StorageRisk{
 			Reasons: []StorageRiskReason{

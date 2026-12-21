@@ -6,7 +6,7 @@ export interface UpgradeDestination {
   preserveOpener?: boolean;
 }
 
-export interface UpgradeDestinationOptions {
+interface UpgradeDestinationOptions {
   hardNavigation?: boolean;
   newTab?: boolean;
   preserveOpener?: boolean;

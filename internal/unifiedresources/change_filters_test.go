@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseResourceChangeFilters(t *testing.T) {
+	t.Parallel()
 	filters, err := ParseResourceChangeFilters(
 		[]string{" state_transition,RESTART ", "config_update", "activity,alert_fired,command_executed"},
 		[]string{" platform_event ", "pulse_diff, HEURISTIC"},
@@ -36,6 +37,7 @@ func TestParseResourceChangeFilters(t *testing.T) {
 }
 
 func TestParseResourceChangeFiltersRejectsInvalidValues(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseResourceChangeFilters([]string{"unknown"}, nil, nil); err == nil || !strings.Contains(err.Error(), "invalid kind value") {
 		t.Fatalf("expected invalid kind error, got %v", err)
 	}

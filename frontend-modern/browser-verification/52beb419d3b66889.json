@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "ea8281c1cd7b8e1cba5c709645b11dfb75bf6078",
+  "verified_at": "2026-12-07T09:43:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "02f5cc326116c91726d6fc629eacb8f7df46cbd3d5781d4a8008aed301f602b2",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx": "da21bf7d4db90dbdd74b63fc5eb86511f16da0746ce13565072eac07c984d907",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "0e0232a5db5a02365195d9216b731289b378fdfe7ad44b78636b9c4c54a47855",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx": "acf738f49db1b9ba06c4a979ddec315f5fca9a835dae74127d73ba0c50729db3"
+  },
+  "routes": [
+    "/kubernetes",
+    "/kubernetes/nodes",
+    "/kubernetes/storage",
+    "/kubernetes/events",
+    "/kubernetes/configuration"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (ea8281c1cd) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (20 matched before/after pairs = 40 captures, 0 console errors, 0 page errors, 0px horizontal overflow, 40/40 theme matches)",
+    "/kubernetes?cluster=prod-west: selected cluster row adds blue row tint (rgba(239, 246, 255, 0.7) light / rgba(23, 37, 84, 0.3) dark), WCAG AA blue-700/blue-300 selector text, and Filtered badge (inline on desktop, stacked below name on phone so prod-west stays untruncated); Clusters phone columns sum to 100% (30+20+20+15+15) giving Cluster 109px instead of 99px; Pods phone columns (30+15+15+20+10) keep api-gateway-7f8d9 untruncated with crisp separation between RESTARTS and AGE headers",
+    "/kubernetes/nodes: zero-match search filtered empty state adds inline Reset filters button and toolbar hasActiveFilters/onResetFilters wiring; clicking Reset filters restores all 3 node rows across 4/4 viewport/theme combinations",
+    "/kubernetes/storage: zero-match search filtered empty state adds inline Reset filters button and toolbar hasActiveFilters/onResetFilters wiring; clicking Reset filters restores all 3 storage rows across 4/4 viewport/theme combinations",
+    "/kubernetes/events: zero-match search filtered empty state adds inline Reset filters button and toolbar hasActiveFilters/onResetFilters wiring; clicking Reset filters restores both event rows across 4/4 viewport/theme combinations",
+    "/kubernetes/configuration: routine metadata-only collapse banner Show all 6 toggle upgraded to WCAG AA blue-700/blue-300 and 44px phone tap target (min-h-11 sm:min-h-0); Config phone Kind/Data columns widened from 15% to 25% (30+25+20+25=100%) so Namespace renders untruncated; standalone toolbar/empty state adds Reset filters recovery"
+  ],
+  "interactions": [
+    "Loaded /kubernetes?cluster=prod-west across 1440x900 and 390x900 in light and dark themes and verified selected cluster tint, Filtered pill visibility, untruncated cluster and pod names, and 0px overflow",
+    "Filled non-matching search query zzznomatch on /kubernetes/nodes, /kubernetes/storage, and /kubernetes/events across all 4 viewport/theme combinations and clicked inline Reset filters to confirm full row restoration (3 nodes, 3 storage resources, 2 events)",
+    "Clicked Show all 6 in the /kubernetes/configuration routine metadata-only summary banner across all 4 viewport/theme combinations and confirmed all 7 rows (1 namespace + 6 metadata-only resources) render"
+  ]
+}

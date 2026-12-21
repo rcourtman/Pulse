@@ -40,7 +40,7 @@ export const ALERTS_PAGE_SCHEDULE_DESCRIPTION =
 export const ALERTS_PAGE_HISTORY_DESCRIPTION =
   'Search prior alerts, review incident timelines, and inspect alert frequency over time.';
 
-export interface AlertOverviewCardPresentation {
+interface AlertOverviewCardPresentation {
   cardClassName: string;
   iconClassName: string;
   resourceClassName: string;
@@ -197,8 +197,10 @@ export function getAlertOverviewMoreActionsLabel(isExpanded: boolean): string {
 // "vor 10 Min."). `now` comes from the overview's shared minute clock so the
 // text keeps moving while the page stays open.
 export function formatAlertOverviewStartedAgo(startTime: string, now: number): string {
-  const started = new Date(startTime).getTime();
-  if (Number.isNaN(started)) return '';
+  if (!startTime || startTime.trim().startsWith('0001-')) return '';
+  const startedDate = new Date(startTime);
+  const started = startedDate.getTime();
+  if (Number.isNaN(started) || startedDate.getUTCFullYear() <= 1) return '';
   const seconds = Math.max(0, Math.round((now - started) / 1000));
   const format = new Intl.RelativeTimeFormat(getActiveLocale(), {
     numeric: 'auto',
@@ -524,9 +526,9 @@ export function getAlertOverviewPrimaryActionClass(acknowledged: boolean): strin
   const stateClass = acknowledged
     ? 'text-base-content border-border hover:bg-surface-hover'
     : 'text-yellow-700 dark:text-yellow-300 border-yellow-300 dark:border-yellow-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/25';
-  return `px-3 py-1.5 text-xs font-medium border rounded-md transition-all disabled:opacity-50 disabled:cursor-not-allowed ${stateClass}`;
+  return `min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 ${stateClass}`;
 }
 
 export function getAlertOverviewSecondaryActionClass(): string {
-  return 'px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover';
+  return 'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
 }

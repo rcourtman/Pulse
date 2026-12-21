@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import { waitFor, cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { ALERT_BULK_EDIT_CLEAR_LABEL } from '@/utils/alertBulkEditPresentation';
-import alertResourceMetricEditorSource from '@/components/Alerts/AlertResourceMetricEditor.tsx?raw';
+import { AlertResourceMetricEditor } from '@/components/Alerts/AlertResourceMetricEditor';
 import {
   alertResourceSupportsMetric,
   buildAlertResourceEditPayload,
@@ -445,8 +445,27 @@ describe('ResourceTable', () => {
 
   describe('table ownership model', () => {
     it('keeps the metric editor input touch-sized on phones', () => {
-      expect(alertResourceMetricEditorSource).toContain(
-        'min-h-11 w-full rounded-sm border p-1 text-center text-sm sm:min-h-0',
+      render(() => (
+        <AlertResourceMetricEditor
+          metric="cpu"
+          column="CPU %"
+          scope="default"
+          layout="card"
+          value={80}
+          onChange={vi.fn()}
+        />
+      ));
+
+      const input = screen.getByRole('spinbutton');
+      expect(input).toHaveClass(
+        'min-h-11',
+        'w-full',
+        'rounded-sm',
+        'border',
+        'p-1',
+        'text-center',
+        'text-sm',
+        'sm:min-h-0',
       );
     });
 

@@ -157,10 +157,9 @@ export const createEmptyProviderForm = (): ProviderForm => ({
   groupRoleMappings: '',
 });
 
-export const listToString = (values?: string[]) =>
-  values && values.length > 0 ? values.join(', ') : '';
+const listToString = (values?: string[]) => (values && values.length > 0 ? values.join(', ') : '');
 
-export const splitList = (input: string) =>
+const splitList = (input: string) =>
   input
     .split(/[,\s]+/)
     .map((value) => value.trim())

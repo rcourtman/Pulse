@@ -560,6 +560,11 @@ type ExecutorConfig struct {
 	// When provided, tool handlers should prefer this over models.StateSnapshot iteration.
 	ReadState unifiedresources.ReadState
 
+	// Optional provider reporting explicitly configured infrastructure integrations
+	// so capability-aware Patrol tool scoping retains tools for configured
+	// integrations even while they are temporarily disconnected or unreachable.
+	ConfiguredIntegrations ConfiguredIntegrationsProvider
+
 	// Control settings
 	ControlLevel ControlLevel
 	OrgID        string // Tenant/org scope for approval records
@@ -630,6 +635,8 @@ type PulseToolExecutor struct {
 	onActionCompleted func(unifiedresources.ActionAuditRecord)
 	// Typed state reader. Nil means "legacy-only": tools must fall back to StateSnapshot access.
 	readState unifiedresources.ReadState
+	// Optional configured-integration resolver for capability-aware Patrol tool scoping.
+	configuredIntegrations ConfiguredIntegrationsProvider
 
 	// Control settings
 	controlLevel ControlLevel
@@ -736,6 +743,7 @@ func NewPulseToolExecutor(cfg ExecutorConfig) *PulseToolExecutor {
 		actionAuditStore:           cfg.ActionAuditStore,
 		typedActionPlanner:         cfg.TypedActionPlanner,
 		readState:                  cfg.ReadState,
+		configuredIntegrations:     cfg.ConfiguredIntegrations,
 		controlLevel:               cfg.ControlLevel,
 		orgID:                      normalizeExecutorOrgID(cfg.OrgID),
 		reportNarrator:             cfg.ReportNarrator,
@@ -811,6 +819,7 @@ func (e *PulseToolExecutor) Clone() *PulseToolExecutor {
 		actionAuditStore:            e.actionAuditStore,
 		typedActionPlanner:          e.typedActionPlanner,
 		readState:                   e.readState,
+		configuredIntegrations:      e.configuredIntegrations,
 		controlLevel:                e.controlLevel,
 		targetType:                  e.targetType,
 		targetID:                    e.targetID,
@@ -877,6 +886,195 @@ func (e *PulseToolExecutor) hasReadState() bool {
 
 func (e *PulseToolExecutor) hasCanonicalReadState() bool {
 	return e.getCanonicalReadState() != nil
+}
+
+// ConfiguredIntegrations captures explicitly configured infrastructure
+// integrations so Patrol keeps their tools even when an instance is
+// temporarily disconnected, unreachable, or has not completed discovery yet.
+type ConfiguredIntegrations struct {
+	Proxmox    bool
+	PBS        bool
+	PMG        bool
+	Docker     bool
+	Kubernetes bool
+	Storage    bool
+}
+
+// ConfiguredIntegrationsProvider reports configured infrastructure
+// integrations for capability-aware Patrol tool scoping.
+type ConfiguredIntegrationsProvider func() ConfiguredIntegrations
+
+// IntegrationPresence reports which optional integration domains are active
+// in this estate based on both configured integrations and observed runtime
+// inventory. Populated is false before runtime inventory has observed any
+// monitored resource so callers fail open during startup or in empty test
+// harnesses.
+type IntegrationPresence struct {
+	Populated  bool
+	Proxmox    bool
+	Docker     bool
+	Kubernetes bool
+	PMG        bool
+	Storage    bool
+}
+
+func applyConnectionHealthIntegrationPresence(health map[string]bool, hasProxmox, hasPMG, hasStorage *bool) {
+	for key := range health {
+		lower := strings.ToLower(strings.TrimSpace(key))
+		switch {
+		case strings.HasPrefix(lower, "pve-"):
+			*hasProxmox = true
+			*hasStorage = true
+		case strings.HasPrefix(lower, "pbs-"), strings.HasPrefix(lower, "truenas-"):
+			*hasStorage = true
+		case strings.HasPrefix(lower, "pmg-"):
+			*hasPMG = true
+		}
+	}
+}
+
+func hostViewHasStorageCapability(h *unifiedresources.HostView) bool {
+	if h == nil {
+		return false
+	}
+	return len(h.RAID()) > 0 ||
+		h.Ceph() != nil ||
+		h.TrueNAS() != nil ||
+		h.Unraid() != nil ||
+		len(h.Disks()) > 0 ||
+		h.StorageRisk() != nil ||
+		h.StorageCleanup() != nil
+}
+
+func hostModelHasStorageCapability(h models.Host) bool {
+	return len(h.RAID) > 0 ||
+		h.Ceph != nil ||
+		h.Unraid != nil ||
+		len(h.ZFSPools) > 0 ||
+		len(h.Disks) > 0
+}
+
+// IntegrationPresence combines observed runtime inventory with configured
+// integrations and connection-health records to determine which optional
+// integration domains belong in Patrol's tool manifest.
+func (e *PulseToolExecutor) IntegrationPresence() IntegrationPresence {
+	if e == nil {
+		return IntegrationPresence{}
+	}
+
+	var hasProxmox, hasDocker, hasK8s, hasPMG, hasStorage, hasOther bool
+	var hasRuntimeInventory bool
+
+	if rs := e.getReadState(); rs != nil {
+		rsProxmox := len(rs.Nodes()) > 0 || len(rs.VMs()) > 0 || len(rs.Containers()) > 0
+		rsDocker := len(rs.DockerHosts()) > 0 || len(rs.DockerContainers()) > 0
+		rsK8s := len(rs.K8sClusters()) > 0 || len(rs.K8sNodes()) > 0 || len(rs.Pods()) > 0 || len(rs.K8sDeployments()) > 0
+		rsPMG := len(rs.PMGInstances()) > 0
+		rsStorage := len(rs.StoragePools()) > 0 || len(rs.PhysicalDisks()) > 0 || len(rs.PBSInstances()) > 0
+		hosts := rs.Hosts()
+		for _, host := range hosts {
+			if hostViewHasStorageCapability(host) {
+				rsStorage = true
+			}
+		}
+		infra := rs.Infrastructure()
+		for _, item := range infra {
+			if item.HasProxmox() {
+				rsProxmox = true
+			}
+			if item.HasDocker() {
+				rsDocker = true
+			}
+		}
+		rsOther := len(hosts) > 0 || len(rs.Workloads()) > 0 || len(infra) > 0
+
+		hasProxmox = hasProxmox || rsProxmox
+		hasDocker = hasDocker || rsDocker
+		hasK8s = hasK8s || rsK8s
+		hasPMG = hasPMG || rsPMG
+		hasStorage = hasStorage || rsStorage
+		hasOther = hasOther || rsOther
+		if rsProxmox || rsDocker || rsK8s || rsPMG || rsStorage || rsOther {
+			hasRuntimeInventory = true
+		}
+	}
+
+	if e.stateProvider != nil {
+		snap := e.stateProvider.ReadSnapshot()
+		if len(snap.Nodes) > 0 || len(snap.VMs) > 0 || len(snap.Containers) > 0 {
+			hasProxmox = true
+			hasRuntimeInventory = true
+		}
+		if len(snap.DockerHosts) > 0 {
+			hasDocker = true
+			hasRuntimeInventory = true
+		}
+		if len(snap.KubernetesClusters) > 0 {
+			hasK8s = true
+			hasRuntimeInventory = true
+		}
+		if len(snap.PMGInstances) > 0 || len(snap.PMGBackups) > 0 {
+			hasPMG = true
+			hasRuntimeInventory = true
+		}
+		if len(snap.Storage) > 0 || len(snap.CephClusters) > 0 || len(snap.PhysicalDisks) > 0 ||
+			len(snap.PBSInstances) > 0 || len(snap.PBSBackups) > 0 || len(snap.ReplicationJobs) > 0 ||
+			len(snap.PVEBackups.BackupTasks) > 0 || len(snap.PVEBackups.StorageBackups) > 0 || len(snap.PVEBackups.GuestSnapshots) > 0 ||
+			len(snap.Backups.PVE.BackupTasks) > 0 || len(snap.Backups.PVE.StorageBackups) > 0 || len(snap.Backups.PVE.GuestSnapshots) > 0 ||
+			len(snap.Backups.PBS) > 0 {
+			hasStorage = true
+			hasRuntimeInventory = true
+		}
+		if len(snap.Hosts) > 0 {
+			hasOther = true
+			hasRuntimeInventory = true
+			for _, host := range snap.Hosts {
+				if hostModelHasStorageCapability(host) {
+					hasStorage = true
+				}
+			}
+		}
+		applyConnectionHealthIntegrationPresence(snap.ConnectionHealth, &hasProxmox, &hasPMG, &hasStorage)
+	}
+
+	if e.connectionHealth != nil {
+		applyConnectionHealthIntegrationPresence(e.connectionHealth.GetConnectionHealth(), &hasProxmox, &hasPMG, &hasStorage)
+	}
+
+	if e.configuredIntegrations != nil {
+		cfg := e.configuredIntegrations()
+		if cfg.Proxmox {
+			hasProxmox = true
+			hasStorage = true
+		}
+		if cfg.PBS || cfg.Storage {
+			hasStorage = true
+		}
+		if cfg.PMG {
+			hasPMG = true
+		}
+		if cfg.Docker {
+			hasDocker = true
+		}
+		if cfg.Kubernetes {
+			hasK8s = true
+		}
+	}
+
+	// Proxmox estates always retain pulse_storage because it covers Proxmox
+	// storage pools, snapshots, backups, and replication even without PBS or TrueNAS.
+	if hasProxmox {
+		hasStorage = true
+	}
+
+	return IntegrationPresence{
+		Populated:  hasRuntimeInventory,
+		Proxmox:    hasProxmox,
+		Docker:     hasDocker,
+		Kubernetes: hasK8s,
+		PMG:        hasPMG,
+		Storage:    hasStorage,
+	}
 }
 
 // SetContext sets the current execution context

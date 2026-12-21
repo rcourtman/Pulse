@@ -4,6 +4,8 @@ import "testing"
 
 // Display forms of the auto-approved programs keep running without approval.
 func TestDefaultPolicyAutoApprovesDisplayForms(t *testing.T) {
+	t.Parallel()
+
 	policy := DefaultPolicy()
 	for _, command := range []string{
 		// ip and ifconfig
@@ -426,6 +428,8 @@ func TestDefaultPolicyRequiresApprovalForMutatingForms(t *testing.T) {
 }
 
 func TestSplitPolicyWords(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		command string
 		words   []string

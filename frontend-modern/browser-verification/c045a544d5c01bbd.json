@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "5ce449528df16a769b5e5f0e7bfe85f3422741c2",
+  "verified_at": "2026-12-19T21:58:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "78f1a2c57a0ab81aed87adc42f63ceb2b772a122be2b0542b475af3f3b35160a"
+  },
+  "routes": [
+    "/alerts/notifications#apprise-notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light and dark on /alerts/notifications#apprise-notifications with Apprise HTTP Server URL missing scheme (apprise-new.internal:8000) showing inline role=alert, aria-describedby binding, Add https:// quick-fix button (26px desktop), disabled Send test, and 0px horizontal overflow compared against base 749674107d",
+    "Mobile 390x844 light and dark on /alerts/notifications#apprise-notifications with Apprise HTTP Server URL missing scheme showing inline role=alert, 44px touch-height Add https:// button, disabled Send test, and 0px horizontal overflow compared against base 749674107d",
+    "Desktop 1440x900 and mobile 390x844 light saved API key re-entry guard showing inline role=alert beneath API Key after changing Server URL to https://apprise-new.internal:8000 compared against base 749674107d",
+    "Desktop 1440x900 and mobile 390x844 light trailing /notify notice showing inline amber role=status and Use base URL quick-fix button for https://apprise.internal:8000/notify compared against base 749674107d",
+    "Desktop 1440x900 and mobile 390x844 light Delivery Health card showing expanded Configuration problem failure class with reverse-proxy http:// to https:// redirect guidance compared against base 749674107d"
+  ],
+  "interactions": [
+    "Clicked Add https:// quick-fix to rewrite apprise-new.internal:8000 to https://apprise-new.internal:8000 and verified saved API key role=alert triggered immediately with Send test disabled",
+    "Entered https://apprise.internal:8000/notify and clicked Use base URL to normalize to https://apprise.internal:8000",
+    "Entered https://apprise.internal:8000?tag=ops and clicked Remove query to normalize to https://apprise.internal:8000 and re-enable Send test",
+    "Clicked Save Changes on clean Apprise configuration and verified PUT /api/notifications/apprise persisted serverUrl https://apprise.internal:8000 with zero page errors and 0px horizontal overflow"
+  ]
+}

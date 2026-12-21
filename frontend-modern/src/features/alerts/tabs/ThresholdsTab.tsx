@@ -2,6 +2,8 @@ import { createSignal, For, Show } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { ThresholdsTable } from '@/components/Alerts/ThresholdsTable';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { PackageUpdateAlerts } from '../PackageUpdateAlerts';
 import {
   AlertIntentPolicyPanel,
   type AlertIntentPolicySelectionTarget,
@@ -11,6 +13,7 @@ import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { ThresholdsTabProps } from '../thresholds/thresholdsTabModel';
 
 export function ThresholdsTab(props: ThresholdsTabProps) {
+  const canWritePolicy = () => props.canWritePolicy?.() !== false;
   const [intentSelectionTarget, setIntentSelectionTarget] =
     createSignal<AlertIntentPolicySelectionTarget | null>(null);
   let intentSelectionRequest = 0;
@@ -20,6 +23,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
     signal: AlertIntentSignal,
     label?: string,
   ) => {
+    if (!canWritePolicy()) return;
     intentSelectionRequest += 1;
     setIntentSelectionTarget({
       resourceId,
@@ -67,7 +71,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
     return 300;
   };
   const updateCPUWindow = (profile: string, rawValue: string) => {
-    if (!props.setMetricEvaluationWindows) return;
+    if (!canWritePolicy() || !props.setMetricEvaluationWindows) return;
     props.setMetricEvaluationWindows((previous) => {
       const next = structuredClone(previous);
       if (rawValue === 'inherit') {
@@ -107,6 +111,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         aria-label={`${profile.label} CPU averaging`}
         fieldClass="rounded-md border border-border p-3"
         density="compact"
+        disabled={!canWritePolicy()}
         value={
           profile.key === 'all'
             ? String(configured() ?? 300)
@@ -130,6 +135,23 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
   return (
     <div class="space-y-3">
       <div class="space-y-2">
+        <Show
+          when={
+            isFeatureAvailable('softwareUpdates') &&
+            props.packageUpdateMinimum &&
+            props.setPackageUpdateMinimum
+          }
+        >
+          <PackageUpdateAlerts
+            minimum={props.packageUpdateMinimum?.() ?? 0}
+            disabled={!canWritePolicy()}
+            onChange={(value) => {
+              if (!canWritePolicy()) return;
+              props.setPackageUpdateMinimum?.(value);
+              props.setHasUnsavedChanges(true);
+            }}
+          />
+        </Show>
         <AlertIntentPolicyPanel
           resources={props.allResources}
           selectionTarget={intentSelectionTarget()}
@@ -174,7 +196,8 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         </Show>
       </div>
       <ThresholdsTable
-        onConfigureResourceIntent={configureResourceIntent}
+        canWritePolicy={props.canWritePolicy}
+        onConfigureResourceIntent={canWritePolicy() ? configureResourceIntent : undefined}
         overrides={props.overrides}
         setOverrides={props.setOverrides}
         rawOverridesConfig={props.rawOverridesConfig}

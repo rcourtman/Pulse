@@ -46,41 +46,185 @@
     }
   }
 
-  // src/workspace_presentation.ts
-  function workspaceHealthState(workspace) {
-    if (workspace.health_status === "healthy" || workspace.health_status === "checking" || workspace.health_status === "unhealthy") {
-      return workspace.health_status;
-    }
-    if (workspace.healthy) return "healthy";
-    if (workspace.last_health_check) return "unhealthy";
-    return "checking";
+  // src/server_clock.ts
+  var PORTAL_SERVER_CLOCK_OFFSET_ENGAGE_MS = 2500;
+  var PORTAL_SERVER_CLOCK_OFFSET_RELEASE_MS = 1500;
+  var PORTAL_SERVER_CLOCK_OFFSET_STEP_MS = 2e3;
+  var PORTAL_SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 1e4;
+  var MIN_PLAUSIBLE_SERVER_TIME_MS = Date.UTC(2020, 0, 1);
+  var serverClockOffsetMs = 0;
+  var listeners = /* @__PURE__ */ new Set();
+  function notifyListeners() {
+    listeners.forEach(function(listener) {
+      listener();
+    });
   }
-  function workspaceStatusCopy(workspace) {
-    var status = workspaceHealthState(workspace);
+  function getPortalServerNow() {
+    return Date.now() + serverClockOffsetMs;
+  }
+  function getPortalServerDate() {
+    return new Date(getPortalServerNow());
+  }
+  function subscribePortalServerClock(listener) {
+    listeners.add(listener);
+    return function() {
+      listeners.delete(listener);
+    };
+  }
+  function observePortalServerClockSample(serverTimeMs, options) {
+    if (!Number.isFinite(serverTimeMs) || serverTimeMs < MIN_PLAUSIBLE_SERVER_TIME_MS) {
+      return false;
+    }
+    var receivedAtMs = options && typeof options.responseReceivedAtMs === "number" ? options.responseReceivedAtMs : Date.now();
+    if (!Number.isFinite(receivedAtMs)) {
+      return false;
+    }
+    var localReferenceMs = receivedAtMs;
+    if (options && typeof options.requestStartedAtMs === "number" && Number.isFinite(options.requestStartedAtMs)) {
+      var rttMs = receivedAtMs - options.requestStartedAtMs;
+      if (rttMs < 0 || rttMs > PORTAL_SERVER_CLOCK_MAX_SAMPLE_RTT_MS) {
+        return false;
+      }
+      localReferenceMs = options.requestStartedAtMs + Math.round(rttMs / 2);
+    }
+    var precisionMs = options && typeof options.precisionMs === "number" && Number.isFinite(options.precisionMs) && options.precisionMs > 0 ? options.precisionMs : 0;
+    var rawOffsetMs = Math.round(serverTimeMs + precisionMs / 2 - localReferenceMs);
+    var deadbandMs = serverClockOffsetMs === 0 ? PORTAL_SERVER_CLOCK_OFFSET_ENGAGE_MS : PORTAL_SERVER_CLOCK_OFFSET_RELEASE_MS;
+    var nextOffsetMs = Math.abs(rawOffsetMs) < deadbandMs ? 0 : rawOffsetMs;
+    if (nextOffsetMs === serverClockOffsetMs) {
+      return false;
+    }
+    if (nextOffsetMs !== 0 && serverClockOffsetMs !== 0 && Math.abs(nextOffsetMs - serverClockOffsetMs) < PORTAL_SERVER_CLOCK_OFFSET_STEP_MS) {
+      return false;
+    }
+    serverClockOffsetMs = nextOffsetMs;
+    notifyListeners();
+    return true;
+  }
+  function observePortalServerDateHeader(dateHeader, options) {
+    if (!dateHeader) {
+      return false;
+    }
+    if (options && options.ageHeader) {
+      var parsedAge = Number(options.ageHeader.trim());
+      if (Number.isFinite(parsedAge) && parsedAge > 0) {
+        return false;
+      }
+    }
+    var parsedMs = Date.parse(dateHeader);
+    if (!Number.isFinite(parsedMs)) {
+      return false;
+    }
+    return observePortalServerClockSample(parsedMs, {
+      requestStartedAtMs: options ? options.requestStartedAtMs : void 0,
+      responseReceivedAtMs: options ? options.responseReceivedAtMs : void 0,
+      precisionMs: 1e3
+    });
+  }
+
+  // src/workspace_presentation.ts
+  var WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1e3;
+  function parseTimestampMs(value) {
+    if (!value) return null;
+    var ms = Date.parse(String(value));
+    return Number.isNaN(ms) ? null : ms;
+  }
+  function formatWorkspaceAge(value, now = getPortalServerDate()) {
+    var timestampMs = parseTimestampMs(value);
+    if (timestampMs === null) return "";
+    var elapsedMs = Math.max(0, now.getTime() - timestampMs);
+    var minutes = Math.floor(elapsedMs / 6e4);
+    if (minutes < 1) return "<1m";
+    if (minutes < 60) return String(minutes) + "m";
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) return String(hours) + "h";
+    var days = Math.floor(hours / 24);
+    return String(days) + "d";
+  }
+  function workspaceHealthCheckAge(workspace, now = getPortalServerDate()) {
+    return formatWorkspaceAge(workspace.last_health_check, now);
+  }
+  function workspaceLastAgentAge(workspace, now = getPortalServerDate()) {
+    return formatWorkspaceAge(workspace.last_agent_seen_at, now);
+  }
+  function isWorkspaceHealthCheckStale(workspace, now = getPortalServerDate()) {
+    if (String(workspace.state || "") !== "active") return false;
+    var checkedAt = parseTimestampMs(workspace.last_health_check);
+    if (checkedAt === null) return false;
+    return now.getTime() - checkedAt > WORKSPACE_HEALTH_STALE_MS;
+  }
+  function workspaceHealthState(workspace, now = getPortalServerDate()) {
+    var baseStatus;
+    if (workspace.health_status === "healthy" || workspace.health_status === "checking" || workspace.health_status === "unhealthy") {
+      baseStatus = workspace.health_status;
+    } else if (workspace.healthy) {
+      baseStatus = "healthy";
+    } else if (workspace.last_health_check) {
+      baseStatus = "unhealthy";
+    } else {
+      baseStatus = "checking";
+    }
+    if (baseStatus === "healthy" && isWorkspaceHealthCheckStale(workspace, now)) {
+      return "stale";
+    }
+    return baseStatus;
+  }
+  function workspaceStatusCopy(workspace, now = getPortalServerDate()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
+    var checkAge = workspaceHealthCheckAge(workspace, now);
     if (state === "suspended") return "This workspace is suspended.";
     if (state === "failed") return "This workspace is in a failed state.";
     if (state === "canceled") return "This workspace is canceled. Review billing before continuing setup.";
     if (state !== "active") return "This workspace is " + (state || "in an unknown state") + ". Review its state before continuing setup.";
-    if (status === "healthy") return "Latest health check is healthy.";
-    if (status === "unhealthy") return "Latest health check is unhealthy.";
+    if (status === "stale") {
+      return checkAge ? "Last health check was healthy " + checkAge + " ago. Health checks have stopped updating." : "Health checks have stopped updating.";
+    }
+    if (status === "healthy") {
+      return checkAge ? "Latest health check is healthy (" + checkAge + " ago)." : "Latest health check is healthy.";
+    }
+    if (status === "unhealthy") {
+      return checkAge ? "Latest health check is unhealthy (" + checkAge + " ago)." : "Latest health check is unhealthy.";
+    }
     return "Latest health check is still pending.";
   }
-  function workspaceHealthLabel(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceHealthLabel(workspace, now = getPortalServerDate()) {
+    var status = workspaceHealthState(workspace, now);
+    var checkAge = workspaceHealthCheckAge(workspace, now);
+    if (status === "stale") {
+      return checkAge ? "Stale \xB7 " + checkAge : "Stale";
+    }
     if (status === "healthy") return "Healthy";
     if (status === "unhealthy") return "Unhealthy";
     return "Checking";
   }
-  function workspaceRowNote(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceHealthTitle(workspace, now = getPortalServerDate()) {
+    var status = workspaceHealthState(workspace, now);
+    var checkAge = workspaceHealthCheckAge(workspace, now);
+    if (status === "stale") {
+      return checkAge ? "Last health check was healthy " + checkAge + " ago (stale)" : "Health check is stale";
+    }
+    if (status === "healthy") {
+      return checkAge ? "Healthy \xB7 checked " + checkAge + " ago" : "Healthy";
+    }
+    if (status === "unhealthy") {
+      return checkAge ? "Unhealthy \xB7 checked " + checkAge + " ago" : "Unhealthy";
+    }
+    return "Health check pending";
+  }
+  function workspaceRowNote(workspace, now = getPortalServerDate()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "suspended") return "Suspended";
     if (state === "failed") return "Failed";
     if (state !== "active") return state === "canceled" ? "Canceled" : "Review state";
     if (status === "checking") return "Health check pending";
+    if (status === "stale") {
+      var checkAge = workspaceHealthCheckAge(workspace, now);
+      return checkAge ? "Health check stale (" + checkAge + " ago)" : "Health check stale";
+    }
     if (status === "unhealthy") return "Unhealthy";
-    var setup = workspaceSetupState(workspace);
+    var setup = workspaceSetupState(workspace, now);
     if (setup === "ready") return "Ready";
     if (setup === "install_agents") return "Install first agent";
     if (setup === "configure_outputs") return "Configure alerts and reports";
@@ -110,13 +254,10 @@
     if (warning > 0) parts.push(String(warning) + " warning");
     return parts.join(", ");
   }
-  function workspaceActiveAlertsUpdatedLabel(workspace, now = /* @__PURE__ */ new Date()) {
-    if (!workspace.active_alerts_updated_at) return "no alert data yet";
-    var updated = new Date(workspace.active_alerts_updated_at);
-    if (Number.isNaN(updated.getTime())) return "no alert data yet";
-    var minutes = Math.max(0, Math.round((now.getTime() - updated.getTime()) / 6e4));
-    if (minutes <= 1) return "as of 1 min ago";
-    return "as of " + String(minutes) + " min ago";
+  function workspaceActiveAlertsUpdatedLabel(workspace, now = getPortalServerDate()) {
+    var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
+    if (!age) return "no alert data yet";
+    return "as of " + age + " ago";
   }
   function positiveCount(value) {
     return hasNumber(value) && Number(value) > 0;
@@ -131,10 +272,10 @@
     }
     return "";
   }
-  function workspaceSetupState(workspace) {
+  function workspaceSetupState(workspace, now = getPortalServerDate()) {
     var state = String(workspace.state || "");
-    var health = workspaceHealthState(workspace);
-    if (state !== "active" || health === "unhealthy") return "review";
+    var health = workspaceHealthState(workspace, now);
+    if (state !== "active" || health === "unhealthy" || health === "stale") return "review";
     if (health === "checking") return "setup_path";
     var knowsAgentCount = hasNumber(workspace.agent_count);
     var knowsAlertCount = hasNumber(workspace.alert_route_count);
@@ -153,8 +294,8 @@
     if (explicit) return explicit;
     return "setup_path";
   }
-  function workspaceSetupLabel(workspace) {
-    switch (workspaceSetupState(workspace)) {
+  function workspaceSetupLabel(workspace, now = getPortalServerDate()) {
+    switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Ready";
       case "install_agents":
@@ -167,8 +308,8 @@
         return "Setup path";
     }
   }
-  function workspaceSetupNextStep(workspace) {
-    switch (workspaceSetupState(workspace)) {
+  function workspaceSetupNextStep(workspace, now = getPortalServerDate()) {
+    switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Open the workspace when you need to work inside this client boundary.";
       case "install_agents":
@@ -184,15 +325,15 @@
   function workspaceIdentityCopy(workspace) {
     return "Client workspace boundary: " + workspace.display_name + ". Hostnames can repeat across clients because agents, alerts, and reports stay scoped to this workspace.";
   }
-  function workspaceSetupDiagnostics(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupDiagnostics(workspace, now = getPortalServerDate()) {
+    var setup = workspaceSetupState(workspace, now);
     var diagnostics = [];
     if (setup === "ready") {
       diagnostics.push("Reporting agent, enabled alert route, and enabled report schedule are present.");
       return diagnostics;
     }
     if (setup === "review") {
-      diagnostics.push(workspaceStatusCopy(workspace));
+      diagnostics.push(workspaceStatusCopy(workspace, now));
       return diagnostics;
     }
     if (zeroCount(workspace.agent_count)) {
@@ -213,22 +354,22 @@
       );
     }
     if (!diagnostics.length) {
-      diagnostics.push(workspaceSetupNextStep(workspace));
+      diagnostics.push(workspaceSetupNextStep(workspace, now));
     }
     return diagnostics;
   }
   function workspaceReportScheduleCount(workspace) {
     return workspace.report_schedule_count;
   }
-  function workspaceSetupGuide(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupGuide(workspace, now = getPortalServerDate()) {
+    var setup = workspaceSetupState(workspace, now);
     if (setup === "ready") {
       return {
         title: "Ready",
         description: "Agents, alert routing and reports are set up. Send a test alert and generate a report to check they arrive.",
         primaryAction: "open",
         primaryLabel: "Open workspace",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "review") {
@@ -237,7 +378,7 @@
         description: "Resolve the workspace state before continuing client setup.",
         primaryAction: "review",
         primaryLabel: "Review workspace",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "install_agents") {
@@ -246,7 +387,7 @@
         description: "Start inside this isolated client workspace so the first reporting token and future hostnames stay scoped to the client.",
         primaryAction: "install",
         primaryLabel: "Install agents",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "configure_outputs") {
@@ -257,7 +398,7 @@
         description: "Finish the output side before this workspace leaves onboarding.",
         primaryAction: "outputs",
         primaryLabel: workspaceOutputsActionLabel(workspace),
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     return {
@@ -265,11 +406,11 @@
       description: "Open the client workspace and continue the next setup task from there.",
       primaryAction: "install",
       primaryLabel: "Open setup",
-      diagnostics: workspaceSetupDiagnostics(workspace)
+      diagnostics: workspaceSetupDiagnostics(workspace, now)
     };
   }
-  function workspaceSetupSteps(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupSteps(workspace, now = getPortalServerDate()) {
+    var setup = workspaceSetupState(workspace, now);
     var state = String(workspace.state || "");
     var isActive = state === "active";
     var hasAgents = positiveCount(workspace.agent_count) || setup === "configure_outputs" || setup === "ready";
@@ -324,11 +465,14 @@
   function workspaceOutputsActionLabel(workspace) {
     return workspaceNeedsAlertRoutes(workspace) ? "Set up alerts" : "Open reports";
   }
-  function workspaceGuidanceCopy(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceGuidanceCopy(workspace, now = getPortalServerDate()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "active" && status === "healthy") {
-      return workspaceSetupNextStep(workspace);
+      return workspaceSetupNextStep(workspace, now);
+    }
+    if (state === "active" && status === "stale") {
+      return "Health checks have stopped updating. Review the workspace runtime before relying on this status or taking destructive action.";
     }
     if (state === "active" && status === "checking") {
       return "This workspace is active. The latest health check is still pending, but the workspace can still own agent install commands.";
@@ -402,7 +546,8 @@
   }
   function workspaceMeta(workspace) {
     var parts = [workspace.state];
-    if (workspace.health_status) parts.push(workspace.health_status);
+    var health = workspaceHealthState(workspace);
+    if (health) parts.push(health);
     if (workspace.created_at) {
       var date = new Date(workspace.created_at);
       if (!Number.isNaN(date.getTime())) {
@@ -423,6 +568,8 @@
     return null;
   }
   var WORKSPACE_INSTALL_TARGET_PATH = "/settings/infrastructure?add=linux-host";
+  var WORKSPACE_ALERTS_OVERVIEW_TARGET_PATH = "/alerts";
+  var WORKSPACE_ALERTS_NOTIFICATIONS_TARGET_PATH = "/alerts/notifications";
   var WORKSPACE_REPORTING_TARGET_PATH = "/settings/support/reporting";
   function workspaceHandoffActionPath(accountAPIBasePath, accountID, workspaceID, targetPath = "") {
     var path = accountAPIBasePath + "/" + encodeURIComponent(accountID) + "/tenants/" + encodeURIComponent(workspaceID) + "/handoff";
@@ -450,6 +597,8 @@
     var meta = getElement("workspace-management-meta-" + account.id);
     var summary = getElement("workspace-management-summary-" + account.id);
     var health = getElement("workspace-management-health-" + account.id);
+    var activeAlertsFact = getElement("workspace-management-active-alerts-fact-" + account.id);
+    var activeAlerts = getElement("workspace-management-active-alerts-" + account.id);
     var setup = getElement("workspace-management-setup-" + account.id);
     var agents = getElement("workspace-management-agents-" + account.id);
     var alerts = getElement("workspace-management-alerts-" + account.id);
@@ -473,6 +622,8 @@
     var openButton = getElement("workspace-management-open-" + account.id);
     var installForm = getElement("workspace-management-install-form-" + account.id);
     var installButton = getElement("workspace-management-install-" + account.id);
+    var alertsForm = getElement("workspace-management-alerts-form-" + account.id);
+    var alertsButton = getElement("workspace-management-alerts-btn-" + account.id);
     var reportingForm = getElement("workspace-management-reporting-form-" + account.id);
     var reportingButton = getElement("workspace-management-reporting-" + account.id);
     if (!empty || !content || !title || !meta || !summary || !health || !setup || !created || !guidance || !actionButton || !closeButton) return;
@@ -506,20 +657,41 @@
       actionButton.removeAttribute("data-workspace-action");
       openForm?.removeAttribute("action");
       installForm?.removeAttribute("action");
+      alertsForm?.removeAttribute("action");
       reportingForm?.removeAttribute("action");
       guidePrimaryForm?.removeAttribute("action");
       if (openButton) openButton.disabled = true;
       if (installButton) installButton.disabled = true;
+      if (alertsButton) alertsButton.disabled = true;
       if (reportingButton) reportingButton.disabled = true;
       if (guidePrimaryButton) guidePrimaryButton.disabled = true;
       return;
     }
+    var healthStatus = workspaceHealthState(workspace);
+    var checkAge = workspaceHealthCheckAge(workspace);
+    var lastAgentAge = workspaceLastAgentAge(workspace);
+    var activeAlertState = workspaceActiveAlertState(workspace);
+    var activeAlertLabel = workspaceActiveAlertLabel(workspace);
     title.textContent = workspace.display_name;
     meta.textContent = (entry.manageWorkspace.recoveryRequired ? "Last loaded: " : "") + workspaceMeta(workspace);
     summary.textContent = workspaceStatusCopy(workspace);
-    health.textContent = workspaceHealthLabel(workspace);
+    health.textContent = healthStatus === "stale" ? workspaceHealthLabel(workspace) + (checkAge ? " ago" : "") : checkAge ? workspaceHealthLabel(workspace) + " \xB7 " + checkAge + " ago" : workspaceHealthLabel(workspace);
+    if (activeAlerts) {
+      if (activeAlertState === "unknown") {
+        activeAlerts.textContent = activeAlertLabel;
+      } else {
+        var alertsUpdated = workspaceActiveAlertsUpdatedLabel(workspace);
+        activeAlerts.textContent = alertsUpdated && alertsUpdated !== "no alert data yet" ? activeAlertLabel + " \xB7 " + alertsUpdated : activeAlertLabel;
+      }
+    }
+    if (activeAlertsFact) {
+      activeAlertsFact.className = "workspace-management-fact workspace-management-fact-alert-" + activeAlertState;
+    }
     setup.textContent = workspaceSetupLabel(workspace);
-    if (agents) agents.textContent = setupCountLabel(workspace.agent_count, "agent", "agents");
+    if (agents) {
+      var agentBase = setupCountLabel(workspace.agent_count, "agent", "agents");
+      agents.textContent = lastAgentAge ? agentBase + " \xB7 " + lastAgentAge + " ago" : agentBase;
+    }
     if (alerts) alerts.textContent = setupCountLabel(workspace.alert_route_count, "route", "routes");
     if (reports) reports.textContent = setupCountLabel(workspace.report_schedule_count, "schedule", "schedules");
     created.textContent = workspaceCreatedLabel(workspace);
@@ -566,6 +738,13 @@
     closeButton.disabled = false;
     setWorkspaceHandoffForm(openForm, openButton, accountAPIBasePath, account.id, workspace, "", blocked);
     setWorkspaceHandoffForm(installForm, installButton, accountAPIBasePath, account.id, workspace, WORKSPACE_INSTALL_TARGET_PATH, blocked);
+    var hasActiveAlerts = activeAlertState === "critical" || activeAlertState === "warning";
+    var needsAlertRoutes = hasKnownCount(workspace.alert_route_count) && Number(workspace.alert_route_count) <= 0;
+    var alertsTargetPath = !hasActiveAlerts && needsAlertRoutes ? WORKSPACE_ALERTS_NOTIFICATIONS_TARGET_PATH : WORKSPACE_ALERTS_OVERVIEW_TARGET_PATH;
+    if (alertsButton) {
+      alertsButton.textContent = !hasActiveAlerts && needsAlertRoutes ? "Set up alerts" : "Open alerts";
+    }
+    setWorkspaceHandoffForm(alertsForm, alertsButton, accountAPIBasePath, account.id, workspace, alertsTargetPath, blocked);
     setWorkspaceHandoffForm(reportingForm, reportingButton, accountAPIBasePath, account.id, workspace, WORKSPACE_REPORTING_TARGET_PATH, blocked);
   }
   function setContainerMessage(container, title, msg, isError) {
@@ -655,6 +834,7 @@
     var currentRole = normalizePortalRole(member.role);
     var subjectID = member.subject_id || member.user_id || "";
     var group = createAccessControlCell("access-control-cell-role");
+    group.setAttribute("data-label", "Role");
     if (!canManage || activeJob !== "change_role") {
       var badge = document.createElement("span");
       badge.className = "access-role-badge";
@@ -692,6 +872,7 @@
       return null;
     }
     var group = createAccessControlCell("access-control-cell-access");
+    group.setAttribute("data-label", "Remove");
     if (normalizePortalRole(member.role) === "owner" && !isOwner) {
       var lockedText = document.createElement("span");
       lockedText.className = "access-control-locked";
@@ -729,7 +910,7 @@
     topline.appendChild(roleBadge);
     if ((member.state || "active") === "pending") {
       var pendingBadge = document.createElement("span");
-      pendingBadge.className = "access-inline-role-badge";
+      pendingBadge.className = "badge badge-checking access-pending-badge";
       pendingBadge.textContent = "Pending";
       topline.appendChild(pendingBadge);
     }
@@ -807,8 +988,11 @@
     if (taskTitle) taskTitle.textContent = accessJobTitle(activeJob);
     if (taskCopy) taskCopy.textContent = accessJobCopy(activeJob, clientLanguage);
     taskButtons.invite?.classList.toggle("is-active", activeJob === "invite");
+    taskButtons.invite?.setAttribute("aria-pressed", String(activeJob === "invite"));
     taskButtons.change_role?.classList.toggle("is-active", activeJob === "change_role");
+    taskButtons.change_role?.setAttribute("aria-pressed", String(activeJob === "change_role"));
     taskButtons.remove?.classList.toggle("is-active", activeJob === "remove");
+    taskButtons.remove?.setAttribute("aria-pressed", String(activeJob === "remove"));
     if (taskBodies.invite) taskBodies.invite.hidden = activeJob !== "invite";
     if (taskBodies.change_role) taskBodies.change_role.hidden = activeJob !== "change_role";
     if (taskBodies.remove) taskBodies.remove.hidden = activeJob !== "remove";
@@ -1063,6 +1247,19 @@
   }
 
   // src/api.ts
+  function isSameOriginRequestURL(url) {
+    if (url.startsWith("/") && !url.startsWith("//")) {
+      return true;
+    }
+    if (typeof window === "undefined" || !window.location || !window.location.origin) {
+      return false;
+    }
+    try {
+      return new URL(url, window.location.origin).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
   var PortalAPIError = class extends Error {
     constructor(message, status = 0, payload = null) {
       super(message);
@@ -1125,6 +1322,7 @@
     }
     async function request(input, init, fallbackMessage) {
       var response;
+      var requestStartedAtMs = Date.now();
       try {
         if (Object.keys(init).length > 0) {
           response = await fetch(input, init);
@@ -1133,6 +1331,13 @@
         }
       } catch {
         throw new PortalAPIError(fallbackMessage, 0, null);
+      }
+      if (isSameOriginRequestURL(input) && response && response.type !== "opaque" && response.status !== 304 && response.headers && typeof response.headers.get === "function") {
+        observePortalServerDateHeader(response.headers.get("date"), {
+          requestStartedAtMs,
+          responseReceivedAtMs: Date.now(),
+          ageHeader: response.headers.get("age")
+        });
       }
       var payload = await readPayload(response);
       if (!response.ok) {
@@ -1916,6 +2121,19 @@
   function getElement2(id) {
     return document.getElementById(id);
   }
+  var EXPIRED_MAGIC_LINK_MESSAGE = "Your sign-in link has expired or was already used. Enter your email to request a new one.";
+  function consumeExpiredMagicLinkNotice() {
+    if (typeof window === "undefined" || !window.location) return false;
+    var params = new URLSearchParams(window.location.search || "");
+    if (params.get("auth") !== "expired") return false;
+    params.delete("auth");
+    if (window.history && typeof window.history.replaceState === "function") {
+      var nextSearch = params.toString();
+      var nextURL = window.location.pathname + (nextSearch ? "?" + nextSearch : "") + (window.location.hash || "");
+      window.history.replaceState(null, "", nextURL);
+    }
+    return true;
+  }
   function installAuthController(deps) {
     var logoutRequest = createMutationState();
     function renderLogoutState() {
@@ -1946,10 +2164,21 @@
       }
       window.location.href = deps.store.getBootstrap().portal_path;
     }
+    var expiredNotice = false;
     deps.store.updateLoginState(function(loginState) {
       var bootstrap = deps.store.getBootstrap();
       syncLoginStateBootstrapEmail(loginState, bootstrap.email || "");
+      if (!bootstrap.authenticated && consumeExpiredMagicLinkNotice()) {
+        loginState.request.error = EXPIRED_MAGIC_LINK_MESSAGE;
+        loginState.success = false;
+        loginState.successMessage = "";
+        expiredNotice = true;
+      }
     }, { notify: false });
+    if (expiredNotice) {
+      deps.store.updateLoginState(function() {
+      }, { notify: true });
+    }
     deps.store.subscribeBootstrap(renderLogoutState);
     deps.store.subscribeLogin(renderLogoutState);
     renderLogoutState();
@@ -2220,7 +2449,7 @@
     if (explainer) {
       summaryItems.push('<div class="helper-text">' + explainer + "</div>");
     }
-    root.innerHTML = '<div class="billing-upgrade-root">' + summaryItems.join("") + renderUpgradePlansHTML(billingState) + (pricingState.status === "ready" && pricingState.data && pricingState.data.description ? '<div class="helper-text">' + escapeText(pricingState.data.description) + "</div>" : "") + '<div class="helper-text">' + (featureKey === "self_hosted_plan" || featureKey === "max_monitored_systems" ? "Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Relay or Pro purchases return to the right Plans page automatically." : "Pulse Account compares self-hosted tiers and sends completed checkout straight back to the Plans page in Pulse.") + "</div></div>";
+    root.innerHTML = '<div class="billing-upgrade-root">' + summaryItems.join("") + renderUpgradePlansHTML(billingState) + (pricingState.status === "ready" && pricingState.data && pricingState.data.description ? '<div class="helper-text">' + escapeText(pricingState.data.description) + "</div>" : "") + '<div class="helper-text">' + (featureKey === "self_hosted_plan" || featureKey === "max_monitored_systems" ? "Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Pro purchases return to the right Plans page automatically." : "Pulse Account compares self-hosted tiers and sends completed checkout straight back to the Plans page in Pulse.") + "</div></div>";
   }
   function renderButton(id, disabled, label) {
     if (!id || !label) return;
@@ -3139,8 +3368,8 @@
     }
     return '<div class="billing-action-meta" role="group" aria-label="Billing period">' + button("monthly", hasMonthly ? "Monthly" : "Monthly (not listed)", hasMonthly) + " " + button("annual", hasAnnual ? "Annual, 2 months free" : "Annual (not listed)", hasAnnual) + "</div>";
   }
-  function renderCatalogueRecovery(view, message, now) {
-    var waiting = (view.reloadReadyAt || 0) > now;
+  function renderCatalogueRecovery(view, message, localNow = Date.now()) {
+    var waiting = (view.reloadReadyAt || 0) > localNow;
     return '<div class="provider-plan-catalogue-notice" data-provider-plan-catalogue-warning><p>' + escapeText(message) + '</p><button class="btn-secondary btn-compact" type="button" data-provider-plan-action="reload-plans"' + (view.loading || view.busy || waiting ? " disabled" : "") + ">" + (view.loading ? "Loading plans\u2026" : "Reload plans") + '</button> <span class="billing-action-meta" data-provider-plan-reload-wait>' + (waiting ? "Reload is available in about a minute." : "") + "</span></div>";
   }
   function renderOffer(option, canManage, busy) {
@@ -3148,7 +3377,7 @@
     var action = canManage ? '<button class="btn-primary billing-action-button" type="button" data-provider-plan-action="buy" data-provider-plan-version="' + escapeAttribute(option.plan_version) + '" data-provider-plan-cycle="' + escapeAttribute(option.billing_cycle) + '"' + (busy ? " disabled" : "") + ">" + (busy === "buy:" + option.plan_version ? "Opening checkout\u2026" : "Buy " + escapeText(name)) + "</button>" : "";
     return '<article class="billing-action-row" data-provider-plan-offer="' + escapeAttribute(option.plan_version) + '"><div class="billing-action-main"><div class="billing-action-copy"><h3>' + escapeText(name) + "</h3><p>Up to " + escapeText(clientWorkspaces(option.workspace_limit)) + '.</p></div><div class="billing-action-meta">' + escapeText(formatProviderPlanPrice(option)) + "</div></div>" + (action ? '<div class="billing-action-cta">' + action + "</div>" : "") + "</article>";
   }
-  function renderProviderPlanHTML(view, canManage, inUse = -1, now = Date.now()) {
+  function renderProviderPlanHTML(view, canManage, inUse = -1, now = getPortalServerNow()) {
     var plan = view.plan;
     var choosing = !!plan && (plan.evaluation || planEnded(plan, now));
     var problem = view.error || choosing && plan.plans_error || "";
@@ -3163,7 +3392,7 @@
       return parts.join("");
     }
     if (view.error && !view.plan) {
-      parts.push(renderCatalogueRecovery(view, view.error, now));
+      parts.push(renderCatalogueRecovery(view, view.error));
       return parts.join("");
     }
     if (!plan) return parts.join("");
@@ -3202,7 +3431,7 @@
       );
     }
     if (problem || incomplete) {
-      parts.push(renderCatalogueRecovery(view, problem || (plan.plans_complete === false ? "Some plans or billing periods could not be loaded. You can still choose an offer shown above." : "The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable."), now));
+      parts.push(renderCatalogueRecovery(view, problem || (plan.plans_complete === false ? "Some plans or billing periods could not be loaded. You can still choose an offer shown above." : "The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable.")));
     }
     return parts.join("");
   }
@@ -3448,6 +3677,9 @@
     deps.store.subscribeBootstrap(function() {
       render();
     });
+    subscribePortalServerClock(function() {
+      if (view.plan) render();
+    });
     var search = deps.locationSearch ? deps.locationSearch() : window.location.search;
     var params = new URLSearchParams(search || "");
     var returned = params.get(CHECKOUT_RETURN_PARAM);
@@ -3572,7 +3804,7 @@
     return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted plans" : "Upgrade self-hosted plan";
   }
   function selfHostedUpgradeActionDescription(featureKey) {
-    return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume." : "Compare self-hosted plans and continue into the commercial checkout path.";
+    return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted Community and Pro plans instead of by monitored-system volume." : "Compare self-hosted plans and continue into the commercial checkout path.";
   }
   function selfHostedUpgradeActionHighlights(featureKey) {
     return isSelfHostedPlanUpgrade(featureKey) ? ["Plan comparison", "Plan checkout"] : ["Plan comparison", "Checkout handoff"];
@@ -3591,7 +3823,7 @@
   }
   function renderSelfHostedUpgradeBillingPanel(context) {
     var featureKey = normalizeUpgradeFeatureKey(context.billingState.upgradeFeatureKey);
-    var helperCopy = isSelfHostedPlanUpgrade(featureKey) ? "Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse." : "Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.";
+    var helperCopy = isSelfHostedPlanUpgrade(featureKey) ? "Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse." : "Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.";
     return renderBillingTaskPanel(
       selfHostedUpgradeActionTitle(featureKey),
       "Pulse Account owns self-hosted plan selection and checkout for self-hosted upgrades.",
@@ -3637,13 +3869,18 @@
   }
   function healthBadgeHTML(workspace) {
     var status = workspaceHealthState(workspace);
+    var title = workspaceHealthTitle(workspace);
+    var titleAttr = title ? ' title="' + escapeAttr(title) + '"' : "";
     if (status === "healthy") {
-      return '<span class="badge badge-healthy">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+      return '<span class="badge badge-healthy"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+    }
+    if (status === "stale") {
+      return '<span class="badge badge-stale"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
     }
     if (status === "unhealthy") {
-      return '<span class="badge badge-unhealthy">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+      return '<span class="badge badge-unhealthy"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
     }
-    return '<span class="badge badge-checking">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+    return '<span class="badge badge-checking"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
   }
   function setupBadgeHTML(workspace) {
     var setup = workspaceSetupState(workspace);
@@ -3656,7 +3893,8 @@
     if (state !== "unknown") {
       title += " \xB7 " + workspaceActiveAlertsUpdatedLabel(workspace);
     }
-    return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '">' + escapeHTML(label) + "</span>";
+    var ariaAttr = state === "unknown" ? ' aria-label="' + escapeAttr(title) + '"' : "";
+    return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '"' + ariaAttr + ">" + escapeHTML(label) + "</span>";
   }
   function renderBillingActionRow(id, title, actionLabel, description, panelID, focusID, highlights) {
     var meta = escapeHTML(highlights.join(" \u2022 "));
@@ -3669,13 +3907,13 @@
     if (!facts.length) return "";
     return '<div class="' + className + '">' + facts.map(function(fact) {
       return "<span>" + escapeHTML(fact) + "</span>";
-    }).join('<span class="portal-fact-separator">\u2022</span>') + "</div>";
+    }).join('<span class="portal-fact-separator" aria-hidden="true">\u2022</span>') + "</div>";
   }
   function attentionWorkspaces(workspaces) {
     var results = [];
     for (var i = 0; i < workspaces.length; i += 1) {
       var status = workspaceHealthState(workspaces[i]);
-      if (workspaceActiveAlertState(workspaces[i]) === "critical" || status === "unhealthy" || status === "checking") {
+      if (workspaceActiveAlertState(workspaces[i]) === "critical" || status === "unhealthy" || status === "stale" || status === "checking") {
         results.push(workspaces[i]);
       }
     }
@@ -3687,12 +3925,12 @@
   function renderIdentityBar(accounts, showSelfHostedCommercial) {
     if (accounts.length === 1) {
       var account = accounts[0];
-      return '<div class="portal-identity-bar"><h2>' + escapeHTML(account.name) + '</h2><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(portalRoleLabel(account.role)) + '</span><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(accountKindLabel(account)) + "</span></div>";
+      return '<div class="portal-identity-bar"><h2>' + escapeHTML(account.name) + '</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(portalRoleLabel(account.role)) + '</span><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(accountKindLabel(account)) + "</span></div>";
     }
     if (accounts.length > 1) {
-      return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep">\xB7</span><span>' + String(accounts.length) + " accounts</span></div>";
+      return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + String(accounts.length) + " accounts</span></div>";
     }
-    return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(showSelfHostedCommercial ? "Self-hosted billing" : "Billing") + "</span></div>";
+    return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(showSelfHostedCommercial ? "Self-hosted billing" : "Billing") + "</span></div>";
   }
   function primaryShellSections(bootstrap) {
     var accounts = Array.isArray(bootstrap.accounts) ? bootstrap.accounts : [];
@@ -3726,7 +3964,7 @@
     return '<nav class="portal-tab-bar" aria-label="Pulse Account sections">' + sections.map(function(entry) {
       var isActive = activeSection === entry.section;
       var cls = "portal-tab" + (isActive ? " active" : "") + (entry.section === "support" ? " portal-tab-utility" : "");
-      return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '">' + entry.title + "</button>";
+      return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '"' + (isActive ? ' aria-current="page"' : "") + ">" + entry.title + "</button>";
     }).join("") + "</nav>";
   }
   function workspaceListAnchorID(accountID) {
@@ -3747,9 +3985,13 @@
     var state = String(workspace.state || "");
     var clientLanguage = accountUsesClientLanguage(account);
     var createdLabel = formatWorkspaceDate(workspace.created_at);
+    var lastAgentAge = workspaceLastAgentAge(workspace);
     var metaParts = [];
     if (state) {
       metaParts.push('<span class="workspace-meta-item">' + escapeHTML(titleCase(state)) + "</span>");
+    }
+    if (lastAgentAge) {
+      metaParts.push('<span class="workspace-meta-item">Last agent ' + escapeHTML(lastAgentAge) + " ago</span>");
     }
     if (createdLabel) {
       metaParts.push('<span class="workspace-meta-item">Created ' + escapeHTML(createdLabel) + "</span>");
@@ -3766,7 +4008,7 @@
     if (account.can_manage && (state === "active" || state === "suspended" || state === "failed")) {
       manageAction = '<button type="button" class="btn-secondary btn-workspace-manage" data-action="select-workspace" data-account-id="' + escapeAttr(account.id) + '" data-workspace-id="' + escapeAttr(workspace.id) + '">' + escapeHTML(clientLanguage ? "Client onboarding" : "Setup checklist") + "</button>";
     }
-    return '<article class="workspace-row workspace-row-health-' + escapeAttr(status) + " workspace-row-state-" + escapeAttr(state || "unknown") + '" id="' + escapeAttr(workspaceRowAnchorID(account.id, workspace.id)) + '" data-workspace-row="' + escapeAttr(workspace.id) + '"><div class="workspace-row-primary"><div class="workspace-row-heading"><h4 class="workspace-name">' + escapeHTML(workspace.display_name) + "</h4></div>" + (metaParts.length ? '<div class="workspace-meta">' + metaParts.join("") + "</div>" : "") + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + setupBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + alertBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + healthBadgeHTML(workspace) + '</div><div class="workspace-actions">' + openAction + installAction + manageAction + "</div></article>";
+    return '<article class="workspace-row workspace-row-health-' + escapeAttr(status) + " workspace-row-state-" + escapeAttr(state || "unknown") + '" id="' + escapeAttr(workspaceRowAnchorID(account.id, workspace.id)) + '" data-workspace-row="' + escapeAttr(workspace.id) + '"><div class="workspace-row-primary"><div class="workspace-row-heading"><h4 class="workspace-name">' + escapeHTML(workspace.display_name) + "</h4></div>" + (metaParts.length ? '<div class="workspace-meta">' + metaParts.join("") + "</div>" : "") + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Setup">' + setupBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Alerts">' + alertBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Health">' + healthBadgeHTML(workspace) + '</div><div class="workspace-actions">' + openAction + installAction + manageAction + "</div></article>";
   }
   function renderWorkspaceHandoffForm(accountID, workspaceID, accountAPIBasePath, label, buttonClassName = "btn-secondary btn-compact") {
     if (!accountAPIBasePath) {
@@ -3797,7 +4039,7 @@
     var results = [];
     for (var i = 0; i < entries.length; i += 1) {
       var status = workspaceHealthState(entries[i].workspace);
-      if (!["active", "suspended"].includes(String(entries[i].workspace.state || "")) || hasCriticalAlerts(entries[i].workspace) || status === "unhealthy" || status === "checking") {
+      if (!["active", "suspended"].includes(String(entries[i].workspace.state || "")) || hasCriticalAlerts(entries[i].workspace) || status === "unhealthy" || status === "stale" || status === "checking") {
         results.push(entries[i]);
       }
     }
@@ -3999,9 +4241,67 @@
       secondaryAction
     };
   }
+  function formatHostedPlanDate(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC"
+    });
+  }
+  function countActiveAccountWorkspaces(account) {
+    var workspaces = Array.isArray(account.workspaces) ? account.workspaces : [];
+    var count = 0;
+    for (var i = 0; i < workspaces.length; i += 1) {
+      var state = String(workspaces[i].state || "").toLowerCase();
+      if (state !== "deleted" && state !== "deleting") {
+        count += 1;
+      }
+    }
+    return count;
+  }
+  function hostedPlanStatusBadge(plan) {
+    if (!plan || !plan.subscription_state) return null;
+    var state = String(plan.subscription_state).trim().toLowerCase();
+    if (state === "trial") return { label: "Trial", className: "badge badge-checking" };
+    if (state === "active") return { label: "Active", className: "badge badge-active" };
+    if (state === "past_due") return { label: "Past due", className: "badge badge-suspended" };
+    if (state === "canceled") return { label: "Canceled", className: "badge badge-failed" };
+    return null;
+  }
+  function hostedPlanSummaryLine(account, clientLanguage) {
+    var plan = account.hosted_plan;
+    if (!plan) return "";
+    var parts = [];
+    var planName = String(plan.plan_name || "").trim();
+    if (planName) {
+      parts.push(planName + " plan");
+    }
+    var limit = typeof plan.workspace_limit === "number" && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+    if (limit > 0) {
+      var inUse = countActiveAccountWorkspaces(account);
+      parts.push(String(inUse) + " of " + String(limit) + " " + (clientLanguage ? limit === 1 ? "client" : "clients" : limit === 1 ? "workspace" : "workspaces"));
+    }
+    var state = String(plan.subscription_state || "").trim().toLowerCase();
+    if (state === "trial") {
+      var trialEnds = formatHostedPlanDate(plan.trial_ends_at);
+      if (trialEnds) parts.push("Trial ends " + trialEnds);
+    } else if (state === "active") {
+      var renews = formatHostedPlanDate(plan.current_period_end);
+      if (renews) parts.push("Renews " + renews);
+    } else if (state === "past_due") {
+      parts.push("Payment past due");
+    } else if (state === "canceled") {
+      parts.push("Subscription canceled");
+    }
+    return parts.join(" \xB7 ");
+  }
   function renderWorkspaceSummaryFacts(accounts, entries) {
     var clientLanguage = accountsUseClientLanguage(accounts);
-    return [
+    var facts = [
       accountCountLabel(accounts.length),
       workspaceCountLabel(entries.length, clientLanguage),
       readyWorkspaceChipLabel(readyWorkspaceEntries(entries).length, clientLanguage),
@@ -4010,6 +4310,18 @@
       reviewWorkspaceChipLabel(attentionWorkspaceEntries(entries).length, clientLanguage),
       suspendedWorkspaceChipLabel(suspendedWorkspaceEntries(entries).length, clientLanguage)
     ];
+    if (accounts.length === 1 && accounts[0].hosted_plan) {
+      var plan = accounts[0].hosted_plan;
+      var planName = String(plan.plan_name || "").trim();
+      var limit = typeof plan.workspace_limit === "number" && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+      if (planName && limit > 0) {
+        var inUse = countActiveAccountWorkspaces(accounts[0]);
+        facts[1] = String(inUse) + " of " + String(limit) + " " + (clientLanguage ? limit === 1 ? "client" : "clients" : limit === 1 ? "workspace" : "workspaces");
+        var trialSuffix = String(plan.subscription_state || "").toLowerCase() === "trial" ? " trial" : "";
+        facts.unshift(planName + trialSuffix);
+      }
+    }
+    return facts;
   }
   function renderWorkspaceSummaryInline(accounts, entries, accountAPIBasePath, showSelfHostedCommercial) {
     var decision = renderWorkspaceSummaryDecision(accounts, entries, accountAPIBasePath, showSelfHostedCommercial);
@@ -4091,20 +4403,35 @@
     var workspaceManagement = "";
     var addWorkspaceForm = "";
     var workspaceHeaderActions = "";
+    var hostedPlan = account.hosted_plan;
+    var hostedLimit = hostedPlan && typeof hostedPlan.workspace_limit === "number" && hostedPlan.workspace_limit > 0 ? hostedPlan.workspace_limit : 0;
+    var activeWorkspaceCount = countActiveAccountWorkspaces(account);
+    var atHostedLimit = hostedLimit > 0 && activeWorkspaceCount >= hostedLimit;
+    var hostedToolbarSummary = hostedPlanSummaryLine(account, clientLanguage);
+    var hostedBadge = hostedPlanStatusBadge(hostedPlan);
+    var workspaceToolbarMeta = hostedToolbarSummary ? '<div class="workspace-list-toolbar-meta">' + (hostedBadge ? '<span class="' + escapeAttr(hostedBadge.className) + '">' + escapeHTML(hostedBadge.label) + "</span>" : "") + "<span>" + escapeHTML(hostedToolbarSummary) + "</span></div>" : "";
     if (account.can_manage) {
       if (account.kind === "msp") {
-        workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(addEntityLabel) + "</button>";
+        if (atHostedLimit) {
+          if (account.has_billing) {
+            workspaceHeaderActions += '<button type="button" class="btn-primary btn-compact" data-shell-action="activate-section" data-shell-section="billing">Upgrade plan</button>';
+          }
+          workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" disabled title="' + escapeAttr("Client limit reached for your current plan. Upgrade in Billing to add more clients.") + '">' + escapeHTML(addEntityLabel) + "</button>";
+        } else {
+          workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(addEntityLabel) + "</button>";
+        }
       }
-      if (account.kind === "msp") {
+      if (account.kind === "msp" && !atHostedLimit) {
         addWorkspaceForm = '<form class="add-workspace-form" data-account-form="create-workspace" data-account-id="' + escapeAttr(account.id) + '" id="add-ws-form-' + escapeAttr(account.id) + '"><label for="ws-name-' + escapeAttr(account.id) + '">' + escapeHTML(clientLanguage ? "Client name" : "Workspace name (for example, a client name)") + '</label><input type="text" id="ws-name-' + escapeAttr(account.id) + '" placeholder="Acme Corp" maxlength="80" autocomplete="off" required><p id="workspace-create-error-' + escapeAttr(account.id) + '" role="alert" hidden></p><div class="form-actions"><button type="submit" class="btn-primary">' + escapeHTML(addEntityLabel) + '</button><button type="button" class="btn-secondary" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">Cancel</button><div class="spinner" id="ws-spinner-' + escapeAttr(account.id) + '" hidden></div></div></form>';
       }
-      workspaceManagement = '<section class="workspace-management-panel workspace-management-panel-idle" id="workspace-management-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-header"><div><h3>' + escapeHTML(onboardingLabel) + "</h3><p>" + escapeHTML(clientLanguage ? "Finish setup while each client keeps a separate workspace boundary." : "Finish the client setup steps without mixing client data across workspaces.") + '</p></div><button type="button" class="btn-secondary btn-compact" id="workspace-management-close-' + escapeAttr(account.id) + '" data-action="clear-workspace-selection" data-account-id="' + escapeAttr(account.id) + '">Close panel</button></div><div class="workspace-management-empty" id="workspace-management-empty-' + escapeAttr(account.id) + '"><div class="workspace-management-empty-shell"><div class="workspace-management-empty-actions-card"><div class="workspace-management-empty-actions-copy"><h4>' + escapeHTML(clientLanguage ? "Add a client" : "Create a workspace") + "</h4><p>" + escapeHTML(clientLanguage ? "Create an isolated client workspace for a customer." : "Add a new hosted workspace for a customer or operating boundary.") + "</p></div>" + addWorkspaceForm + '</div><div class="workspace-management-empty-note">' + escapeHTML(workspaceManagementEmptyNote) + '</div></div></div><div class="workspace-management-content" id="workspace-management-content-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-meta" id="workspace-management-meta-' + escapeAttr(account.id) + '"></div><h4 id="workspace-management-title-' + escapeAttr(account.id) + '"></h4><p class="workspace-management-summary" id="workspace-management-summary-' + escapeAttr(account.id) + '"></p><div class="workspace-management-facts"><div class="workspace-management-fact"><span>Health</span><strong id="workspace-management-health-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Setup</span><strong id="workspace-management-setup-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Agents</span><strong id="workspace-management-agents-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Alert routes</span><strong id="workspace-management-alerts-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Report schedules</span><strong id="workspace-management-reports-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Created</span><strong id="workspace-management-created-' + escapeAttr(account.id) + '"></strong></div></div><div class="workspace-management-guidance" id="workspace-management-guidance-' + escapeAttr(account.id) + '"></div><div class="workspace-management-identity" id="workspace-management-identity-' + escapeAttr(account.id) + '"></div><div class="workspace-setup-guide" aria-label="' + escapeAttr(clientLanguage ? "Guided client onboarding" : "Guided workspace setup") + '"><div class="workspace-setup-guide-copy"><span>Current step</span><h4 id="workspace-management-guide-title-' + escapeAttr(account.id) + '"></h4><p id="workspace-management-guide-description-' + escapeAttr(account.id) + '"></p><ul id="workspace-management-guide-diagnostics-' + escapeAttr(account.id) + '"></ul></div><form method="POST" id="workspace-management-primary-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-primary-' + escapeAttr(account.id) + '">Continue setup</button></form></div><div class="workspace-setup-checklist" aria-label="' + escapeAttr(clientLanguage ? "Client onboarding checklist" : "Workspace setup checklist") + '"><div class="workspace-setup-step workspace-setup-step-created"><span class="workspace-setup-status" id="workspace-management-check-created-' + escapeAttr(account.id) + '"></span><div><strong>' + escapeHTML(clientLanguage ? "Client added" : "Workspace created") + "</strong><span>" + escapeHTML(clientLanguage ? "A separate workspace boundary keeps this client isolated." : "This client has a separate workspace boundary.") + '</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-install-' + escapeAttr(account.id) + '"></span><div><strong>Install the first agent</strong><span>Use the workspace-bound install path so data lands in this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-alerts-' + escapeAttr(account.id) + '"></span><div><strong>Configure alert routes</strong><span>Keep notifications scoped to this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-reports-' + escapeAttr(account.id) + '"></span><div><strong>Schedule reports</strong><span>Send client performance reports from this workspace.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-access-' + escapeAttr(account.id) + '"></span><div><strong>Review access</strong><span>Invite your own staff from Access. Everyone there can see every client.</span></div></div></div><div class="workspace-management-next-steps" id="workspace-management-next-steps-' + escapeAttr(account.id) + '"><div class="workspace-next-step"><div><strong>' + escapeHTML(openEntityLabel) + "</strong><span>" + escapeHTML(clientLanguage ? "Work inside this client workspace boundary." : "Work inside this client boundary.") + '</span></div><form method="POST" id="workspace-management-open-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-open-' + escapeAttr(account.id) + '">' + escapeHTML(openEntityLabel) + '</button></form></div><div class="workspace-next-step"><div><strong>Install agents</strong><span>Open the workspace-bound install commands.</span></div><form method="POST" id="workspace-management-install-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-install-' + escapeAttr(account.id) + '">Install agents</button></form></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Alerts and reports</strong><span>Alerts and performance reports stay inside the client workspace.</span></div><form method="POST" id="workspace-management-reporting-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' + escapeAttr(account.id) + '">Open reports</button></form></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Access</strong><span>Invite people or adjust roles from the account access boundary.</span></div><button type="button" class="btn-secondary btn-compact" data-shell-action="activate-section" data-shell-section="access">Open Access</button></div></div><div class="workspace-management-actions"><button type="button" class="btn-danger" id="workspace-management-action-' + escapeAttr(account.id) + '" data-action="workspace-action" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(clientLanguage ? "Manage client" : "Manage workspace") + "</button></div></div></section>";
+      workspaceManagement = '<section class="workspace-management-panel workspace-management-panel-idle" id="workspace-management-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-header"><div><h3>' + escapeHTML(onboardingLabel) + "</h3><p>" + escapeHTML(clientLanguage ? "Finish setup while each client keeps a separate workspace boundary." : "Finish the client setup steps without mixing client data across workspaces.") + '</p></div><button type="button" class="btn-secondary btn-compact" id="workspace-management-close-' + escapeAttr(account.id) + '" data-action="clear-workspace-selection" data-account-id="' + escapeAttr(account.id) + '">Close panel</button></div><div class="workspace-management-empty" id="workspace-management-empty-' + escapeAttr(account.id) + '"><div class="workspace-management-empty-shell"><div class="workspace-management-empty-actions-card"><div class="workspace-management-empty-actions-copy"><h4>' + escapeHTML(clientLanguage ? "Add a client" : "Create a workspace") + "</h4><p>" + escapeHTML(clientLanguage ? "Create an isolated client workspace for a customer." : "Add a new hosted workspace for a customer or operating boundary.") + "</p></div>" + addWorkspaceForm + '</div><div class="workspace-management-empty-note">' + escapeHTML(workspaceManagementEmptyNote) + '</div></div></div><div class="workspace-management-content" id="workspace-management-content-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-meta" id="workspace-management-meta-' + escapeAttr(account.id) + '"></div><h4 id="workspace-management-title-' + escapeAttr(account.id) + '"></h4><p class="workspace-management-summary" id="workspace-management-summary-' + escapeAttr(account.id) + '"></p><div class="workspace-management-facts"><div class="workspace-management-fact"><span>Health</span><strong id="workspace-management-health-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact" id="workspace-management-active-alerts-fact-' + escapeAttr(account.id) + '"><span>Active alerts</span><strong id="workspace-management-active-alerts-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Setup</span><strong id="workspace-management-setup-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Agents</span><strong id="workspace-management-agents-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Alert routes</span><strong id="workspace-management-alerts-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Report schedules</span><strong id="workspace-management-reports-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Created</span><strong id="workspace-management-created-' + escapeAttr(account.id) + '"></strong></div></div><div class="workspace-management-guidance" id="workspace-management-guidance-' + escapeAttr(account.id) + '"></div><div class="workspace-management-identity" id="workspace-management-identity-' + escapeAttr(account.id) + '"></div><div class="workspace-setup-guide" aria-label="' + escapeAttr(clientLanguage ? "Guided client onboarding" : "Guided workspace setup") + '"><div class="workspace-setup-guide-copy"><span>Current step</span><h4 id="workspace-management-guide-title-' + escapeAttr(account.id) + '"></h4><p id="workspace-management-guide-description-' + escapeAttr(account.id) + '"></p><ul id="workspace-management-guide-diagnostics-' + escapeAttr(account.id) + '"></ul></div><form method="POST" id="workspace-management-primary-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-primary-' + escapeAttr(account.id) + '">Continue setup</button></form></div><div class="workspace-setup-checklist" aria-label="' + escapeAttr(clientLanguage ? "Client onboarding checklist" : "Workspace setup checklist") + '"><div class="workspace-setup-step workspace-setup-step-created"><span class="workspace-setup-status" id="workspace-management-check-created-' + escapeAttr(account.id) + '"></span><div><strong>' + escapeHTML(clientLanguage ? "Client added" : "Workspace created") + "</strong><span>" + escapeHTML(clientLanguage ? "A separate workspace boundary keeps this client isolated." : "This client has a separate workspace boundary.") + '</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-install-' + escapeAttr(account.id) + '"></span><div><strong>Install the first agent</strong><span>Use the workspace-bound install path so data lands in this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-alerts-' + escapeAttr(account.id) + '"></span><div><strong>Configure alert routes</strong><span>Keep notifications scoped to this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-reports-' + escapeAttr(account.id) + '"></span><div><strong>Schedule reports</strong><span>Send client performance reports from this workspace.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-access-' + escapeAttr(account.id) + '"></span><div><strong>Review access</strong><span>Invite your own staff from Access. Everyone there can see every client.</span></div></div></div><div class="workspace-management-next-steps" id="workspace-management-next-steps-' + escapeAttr(account.id) + '"><div class="workspace-next-step"><div><strong>' + escapeHTML(openEntityLabel) + "</strong><span>" + escapeHTML(clientLanguage ? "Work inside this client workspace boundary." : "Work inside this client boundary.") + '</span></div><form method="POST" id="workspace-management-open-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-open-' + escapeAttr(account.id) + '">' + escapeHTML(openEntityLabel) + '</button></form></div><div class="workspace-next-step"><div><strong>Install agents</strong><span>Open the workspace-bound install commands.</span></div><form method="POST" id="workspace-management-install-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-install-' + escapeAttr(account.id) + '">Install agents</button></form></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Alerts and reports</strong><span>Alerts and performance reports stay inside the client workspace.</span></div><div class="workspace-next-step-actions"><form method="POST" id="workspace-management-alerts-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-alerts-btn-' + escapeAttr(account.id) + '">Open alerts</button></form><form method="POST" id="workspace-management-reporting-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' + escapeAttr(account.id) + '">Open reports</button></form></div></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Access</strong><span>Invite people or adjust roles from the account access boundary.</span></div><button type="button" class="btn-secondary btn-compact" data-shell-action="activate-section" data-shell-section="access">Open Access</button></div></div><div class="workspace-management-actions"><button type="button" class="btn-danger" id="workspace-management-action-' + escapeAttr(account.id) + '" data-action="workspace-action" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(clientLanguage ? "Manage client" : "Manage workspace") + "</button></div></div></section>";
     }
-    var workspaceHTML = workspaces.length ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' + (workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceHeaderActions + "</div>" : "") + '<div class="workspace-list-head"><span>' + escapeHTML(clientLanguage ? "Client" : "Workspace") + '</span><span>Setup</span><span>Alerts</span><span>Health</span><span>Actions</span></div><div class="workspace-list">' + workspaces.map(function(workspace) {
+    var workspaceToolbarHTML = workspaceToolbarMeta || workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceToolbarMeta + (workspaceHeaderActions ? '<div class="workspace-list-toolbar-actions">' + workspaceHeaderActions + "</div>" : "") + "</div>" : "";
+    var workspaceHTML = workspaces.length ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' + workspaceToolbarHTML + '<div class="workspace-list-head"><span>' + escapeHTML(clientLanguage ? "Client" : "Workspace") + '</span><span>Setup</span><span>Alerts</span><span>Health</span><span>Actions</span></div><div class="workspace-list">' + workspaces.map(function(workspace) {
       return renderWorkspaceCard(account, workspace, accountAPIBasePath);
     }).join("") + "</div></div>" : '<div class="empty-state"><p>' + escapeHTML(
       account.can_manage ? clientLanguage ? "No clients yet. Add one to get started." : "No hosted workspaces yet. Create one to get started." : clientLanguage ? "No clients are attached yet. An owner or admin must add the first one." : "No hosted workspaces are attached yet. An owner or admin must create the first one."
-    ) + "</p>" + (workspaceHeaderActions ? '<div style="margin-top: 8px">' + workspaceHeaderActions + "</div>" : "") + "</div>";
+    ) + "</p>" + (workspaceHeaderActions ? '<div class="empty-state-actions">' + workspaceHeaderActions + "</div>" : "") + "</div>";
     return '<section class="account-content-panel account-content-panel-workspaces"><div class="workspace-recovery" id="workspace-recovery-' + escapeAttr(account.id) + '" role="status" tabindex="-1" hidden><strong id="workspace-recovery-title-' + escapeAttr(account.id) + '"></strong><p id="workspace-recovery-message-' + escapeAttr(account.id) + '"></p><button type="button" class="btn-secondary btn-compact" id="workspace-recovery-refresh-' + escapeAttr(account.id) + '" data-action="refresh-workspace-state" data-account-id="' + escapeAttr(account.id) + '">Refresh current state</button></div><div class="workspace-operations-shell workspace-operations-shell-idle" id="workspace-operations-shell-' + escapeAttr(account.id) + '"><div class="workspace-operations-detail" id="workspace-operations-detail-' + escapeAttr(account.id) + '" hidden>' + workspaceManagement + '</div><div class="workspace-operations-main">' + workspaceHTML + "</div></div></section>";
   }
   function renderAccountAccessSection(account, emailSignInAvailable = true) {
@@ -4115,7 +4442,7 @@
       tech: hasBilling ? clientLanguage ? "Client control without billing or roster ownership." : "Workspace control without billing or roster ownership." : clientLanguage ? "Client control without roster ownership." : "Workspace control without roster ownership.",
       readOnly: clientLanguage ? "Review client status without control-plane changes." : "Review access without control-plane changes."
     };
-    var accessTaskStrip = account.can_manage ? '<div class="access-task-strip"><button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite">Invite people</button><button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role">Change roles</button><button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove">Remove access</button></div>' : renderSectionContextChips(["View roster", "Owner or admin required"]);
+    var accessTaskStrip = account.can_manage ? '<div class="access-task-strip"><button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite" aria-pressed="false">Invite people</button><button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role" aria-pressed="false">Change roles</button><button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove" aria-pressed="false">Remove access</button></div>' : renderSectionContextChips(["View roster", "Owner or admin required"]);
     var accessRoleGuide = '<div class="access-policy-panel"><div class="access-panel-heading"><h4>' + (account.can_manage ? "Choose the smallest role" : "Role meanings") + "</h4><p>" + (account.can_manage ? "Match each person to the narrowest role that still lets them do the job they own." : "Use these role meanings to understand what each person on this roster can do.") + '</p></div><div class="access-policy-list"><div class="access-policy-row"><strong>Owner</strong><span>' + escapeHTML(hasBilling ? "Full account, billing, and access control." : "Full account and access control.") + '</span></div><div class="access-policy-row"><strong>Admin</strong><span>' + escapeHTML(accessRoleCopy.admin) + '</span></div><div class="access-policy-row"><strong>Tech</strong><span>' + escapeHTML(accessRoleCopy.tech) + '</span></div><div class="access-policy-row"><strong>Read-only</strong><span>' + escapeHTML(accessRoleCopy.readOnly) + "</span></div></div></div>";
     var inviteDeliveryNote = emailSignInAvailable ? "" : '<p class="access-invite-delivery-note">No email provider is configured, so invitation emails are not sent. After inviting, print their one-time sign-in link on the control plane host: <code>docker compose run --rm control-plane provider-msp portal-link --email their@address</code></p>';
     var accessInvitePanel = account.can_manage ? '<div class="access-invite-panel"><div class="access-panel-heading"><h4>Invite people</h4><p>Add one person with the minimum role they need on this account.</p>' + inviteDeliveryNote + '</div><div class="access-invite"><div><label for="invite-email-' + escapeAttr(account.id) + '">Email</label><input type="email" id="invite-email-' + escapeAttr(account.id) + '" placeholder="user@example.com" autocomplete="off"></div><div><label for="invite-role-' + escapeAttr(account.id) + '">Role</label><select id="invite-role-' + escapeAttr(account.id) + '"><option value="read_only">Read-only</option><option value="tech">Tech</option><option value="admin">Admin</option></select></div><button type="button" class="btn-primary btn-compact" data-action="invite-member" data-account-id="' + escapeAttr(account.id) + '">Invite</button></div></div>' : "";
@@ -4135,7 +4462,13 @@
     }
     return '<section class="billing-surface-block"><div class="billing-surface-header"><h3>Hosted billing</h3></div><div class="billing-action-list billing-action-list-surface">' + hostedBillingAccounts.map(function(account) {
       var actionHTML = account.can_manage ? '<button type="button" class="btn-primary btn-compact" data-action="open-billing" data-account-id="' + escapeAttr(account.id) + '">Open hosted billing</button>' : '<div class="billing-task-note">An owner or admin on this account needs to open hosted billing.</div>';
-      return '<article class="billing-action-row billing-action-row-surface"><div class="billing-action-main"><div class="billing-action-copy"><h3>' + escapeHTML(account.name) + '</h3><p>Invoices, payment methods, and hosted subscription changes for this account.</p></div><div class="billing-action-meta">' + escapeHTML(clientLanguage ? "Keep client onboarding in Clients and roster changes in Access." : "Keep workspace changes in Workspaces and roster changes in Access.") + '</div></div><div class="billing-action-cta">' + actionHTML + "</div></article>";
+      var plan = account.hosted_plan;
+      var statusBadge = hostedPlanStatusBadge(plan);
+      var planName = plan && plan.plan_name ? String(plan.plan_name).trim() : "";
+      var planSummary = hostedPlanSummaryLine(account, accountUsesClientLanguage(account));
+      var headingBadges = (planName ? '<span class="badge">' + escapeHTML(planName) + "</span>" : "") + (statusBadge ? '<span class="' + escapeAttr(statusBadge.className) + '">' + escapeHTML(statusBadge.label) + "</span>" : "");
+      var planDetailHTML = planSummary ? '<p class="billing-plan-details">' + escapeHTML(planSummary) + "</p>" : "";
+      return '<article class="billing-action-row billing-action-row-surface"><div class="billing-action-main"><div class="billing-action-copy"><div class="billing-action-heading"><h3>' + escapeHTML(account.name) + "</h3>" + headingBadges + "</div>" + planDetailHTML + '<p>Invoices, payment methods, and hosted subscription changes for this account.</p></div><div class="billing-action-meta">' + escapeHTML(clientLanguage ? "Keep client onboarding in Clients and roster changes in Access." : "Keep workspace changes in Workspaces and roster changes in Access.") + '</div></div><div class="billing-action-cta">' + actionHTML + "</div></article>";
     }).join("") + "</div></section>";
   }
   function renderBillingTaskPanel(title, copy, panelID, bodyHTML) {
@@ -4271,8 +4604,13 @@
         var button = node;
         var isActive = button.getAttribute("data-shell-section") === activeSection;
         button.classList.toggle("active", isActive);
-        if (isActive && button.classList.contains("portal-tab")) {
-          activeLink = button;
+        if (button.classList.contains("portal-tab")) {
+          if (isActive) {
+            button.setAttribute("aria-current", "page");
+            activeLink = button;
+          } else {
+            button.removeAttribute("aria-current");
+          }
         }
       });
       revealActiveNavLink(activeLink);
@@ -4335,6 +4673,11 @@
     });
     deps.store.subscribeShell(function() {
       syncShellSection();
+    });
+    subscribePortalServerClock(function() {
+      if (deps.store.getBootstrap().authenticated) {
+        renderPortalApp();
+      }
     });
     document.addEventListener("click", function(event) {
       var target = event.target instanceof HTMLElement ? event.target.closest('[data-shell-action="activate-section"]') : null;
@@ -4651,11 +4994,15 @@
     function showToast(message, isError = false) {
       var toast = document.getElementById("toast");
       if (!toast) return;
+      toast.setAttribute("role", isError ? "alert" : "status");
+      toast.setAttribute("aria-live", isError ? "assertive" : "polite");
+      toast.setAttribute("aria-atomic", "true");
       toast.textContent = message;
       toast.className = "toast visible" + (isError ? " error" : "");
       clearTimeout(toast._timer);
       toast._timer = setTimeout(function() {
         toast.className = "toast";
+        toast.textContent = "";
       }, 4e3);
     }
     var accountRuntime = installAccountRuntime({

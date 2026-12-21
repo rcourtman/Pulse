@@ -10,6 +10,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -584,12 +585,30 @@ func appendExplicitOperationalTransition(
 	alert.Transitions = appendOperationalTransition(alert.Transitions, transition.Clone())
 }
 
+type alertStatePreservationDiagnostic struct {
+	alertID   string
+	startTime time.Time
+	duration  time.Duration
+}
+
+func (d *alertStatePreservationDiagnostic) emit() {
+	if d.alertID != "" {
+		log.Debug().
+			Str("alertID", d.alertID).
+			Time("originalStartTime", d.startTime).
+			Dur("currentDuration", d.duration).
+			Msg("Preserving alert state including StartTime")
+	}
+}
+
 // preserveAlertState copies acknowledgement and escalation metadata from an existing alert
 // into a freshly constructed alert before it replaces the existing entry in the map. This
-// prevents UI state from regressing when alerts are rebuilt during polling.
-func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
+// prevents UI state from regressing when alerts are rebuilt during polling. The caller
+// holds m.mu and emits the returned diagnostic after unlocking, so refreshing one
+// firing occurrence cannot hold up unrelated evaluation on the log sink.
+func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStatePreservationDiagnostic {
 	if updated == nil {
-		return
+		return alertStatePreservationDiagnostic{}
 	}
 	backfillCanonicalIdentity(updated)
 
@@ -639,12 +658,11 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
 			updated.Evidence = appendOperationalEvidence(updated.Evidence, envelope.Clone())
 		}
 
-		log.Debug().
-			Str("alertID", alertID).
-			Time("originalStartTime", existing.StartTime).
-			Dur("currentDuration", time.Since(existing.StartTime)).
-			Msg("Preserving alert state including StartTime")
-		return
+		return alertStatePreservationDiagnostic{
+			alertID:   alertID,
+			startTime: existing.StartTime,
+			duration:  time.Since(existing.StartTime),
+		}
 	}
 
 	if m.historyManager != nil {
@@ -666,6 +684,7 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
 		t := record.time
 		updated.AckTime = &t
 	}
+	return alertStatePreservationDiagnostic{}
 }
 
 func (m *Manager) removeActiveAlertNoLock(alertID string) {
@@ -701,18 +720,55 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 // reducer core owns the recovery gate.
 func (m *Manager) clearResourceOfflineAlert(resourceID, resourceName, host, resourceKind string, requiredRecoveryCount int) {
 	alertID := canonicalConnectivityStateID(resourceID)
+	specKey := canonicalConnectivitySpecID(resourceID)
 
+	var diagnostic discreteRecoveryDiagnostic
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	defer m.shadowObserveRecoveryNoLock(resourceID, canonicalConnectivitySpecID(resourceID), alertID, requiredRecoveryCount)
+	defer func() {
+		m.mu.Unlock()
+		diagnostic.emit(resourceKind, resourceName, host, requiredRecoveryCount)
+	}()
+	defer m.shadowObserveRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
 
-	m.resolveDiscreteRecoveryNoLock(resourceID, canonicalConnectivitySpecID(resourceID), alertID, requiredRecoveryCount, resourceKind, resourceName, host)
+	diagnostic = m.resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
+}
+
+type discreteRecoveryOutcome uint8
+
+const (
+	discreteRecoveryNoAlert discreteRecoveryOutcome = iota
+	discreteRecoveryPending
+	discreteRecoveryConfirmed
+)
+
+type discreteRecoveryDiagnostic struct {
+	outcome  discreteRecoveryOutcome
+	downtime time.Duration
+}
+
+// emit runs outside the shared alert lock. A stalled log sink must not make
+// an observation for one resource hold up alert processing for other resources.
+func (d discreteRecoveryDiagnostic) emit(resourceKind, resourceName, host string, requiredRecoveryCount int) {
+	switch d.outcome {
+	case discreteRecoveryPending:
+		log.Debug().
+			Str(strings.ToLower(resourceKind), resourceName).
+			Int("required", requiredRecoveryCount).
+			Msg(resourceKind + " appears back online, waiting for recovery confirmation")
+	case discreteRecoveryConfirmed:
+		log.Info().
+			Str(strings.ToLower(resourceKind), resourceName).
+			Str("host", host).
+			Dur("downtime", d.downtime).
+			Msg(resourceKind + " instance is back online")
+	}
 }
 
 // resolveDiscreteRecoveryNoLock feeds one healthy observation for a
 // poll-driven discrete condition to the reducer core and resolves the
-// active alert once the core's recovery gate confirms. Caller holds m.mu.
-func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID string, requiredRecoveryCount int, resourceKind, resourceName, host string) {
+// active alert once the core's recovery gate confirms. Caller holds m.mu
+// and emits the returned diagnostic only after releasing it.
+func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID string, requiredRecoveryCount int) discreteRecoveryDiagnostic {
 	// An existing alert the core does not know about means it was firing:
 	// adopt it before the healthy observation, exactly as the old engine
 	// treated any active alert as previously firing.
@@ -735,7 +791,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
-		return
+		return discreteRecoveryDiagnostic{}
 	}
 
 	resolved := false
@@ -749,11 +805,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 		// Self-heal in the authoritative direction: an alert with no core
 		// incident resolves immediately rather than sticking.
 		if _, hasIncident := m.core.Incident(resourceID, specKey); hasIncident {
-			log.Debug().
-				Str(strings.ToLower(resourceKind), resourceName).
-				Int("required", requiredRecoveryCount).
-				Msg(resourceKind + " appears back online, waiting for recovery confirmation")
-			return
+			return discreteRecoveryDiagnostic{outcome: discreteRecoveryPending}
 		}
 	}
 
@@ -764,11 +816,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
 
-	log.Info().
-		Str(strings.ToLower(resourceKind), resourceName).
-		Str("host", host).
-		Dur("downtime", time.Since(alert.StartTime)).
-		Msg(resourceKind + " instance is back online")
+	return discreteRecoveryDiagnostic{outcome: discreteRecoveryConfirmed, downtime: time.Since(alert.StartTime)}
 }
 
 // ClearAlert removes an alert from active alerts while keeping it in history.
@@ -781,7 +829,7 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	}
 	trackingKey := canonicalTrackingKeyForAlert(alert)
 
-	m.clearAlertNoLock(alertID)
+	publicID, cleared := m.resolveActiveAlertNoLock(alertID)
 	delete(m.recentAlerts, alertID)
 	delete(m.suppressedUntil, alertID)
 	delete(m.alertRateLimit, alertID)
@@ -793,14 +841,36 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	m.mu.Unlock()
 
 	m.saveActiveAlertsAsync("manual-clear")
+	// The operator's clear is settled. A slow diagnostic sink must not
+	// prevent unrelated alerts from being evaluated or read.
+	if cleared {
+		logClearedAlert(publicID)
+	}
 	return true
 }
 
-// clearAlertNoLock clears an alert without locking. Caller must hold m.mu.
-func (m *Manager) clearAlertNoLock(alertID string) {
+// Keep the identity of each resolved occurrence while holding the alert lock,
+// but let a slow diagnostic sink block only the caller, not other resources.
+type alertClearDiagnostics []string
+
+func (d *alertClearDiagnostics) resolveNoLock(m *Manager, alertID string) {
+	if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+		*d = append(*d, publicID)
+	}
+}
+
+func (d alertClearDiagnostics) emit() {
+	for _, publicID := range d {
+		logClearedAlert(publicID)
+	}
+}
+
+// resolveActiveAlertNoLock performs the existing resolution under the caller's
+// m.mu ownership, returning the public ID for callers that log after unlocking.
+func (m *Manager) resolveActiveAlertNoLock(alertID string) (string, bool) {
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
-		return
+		return "", false
 	}
 	publicID := effectiveAlertID(alert, alertID)
 
@@ -815,16 +885,39 @@ func (m *Manager) clearAlertNoLock(alertID string) {
 	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, true)
+	return publicID, true
+}
 
+func logClearedAlert(publicID string) {
 	log.Info().
 		Str("alertID", publicID).
 		Msg("Alert cleared")
 }
 
-func (m *Manager) clearActiveAlertIfPresentNoLock(alertID string) bool {
-	if _, exists := m.getActiveAlertNoLock(alertID); !exists {
-		return false
+type policyAlertClear struct {
+	stateID  string
+	label    string
+	publicID string
+	cleared  bool
+}
+
+// clearAlertsDisabledByPolicy closes the existing batch under the shared lock,
+// then emits its diagnostics from captured values so polling unrelated resources
+// and reading alert state do not wait on the log sink.
+func (m *Manager) clearAlertsDisabledByPolicy(clears []policyAlertClear, resourceType, resourceName, reason string, level zerolog.Level) {
+	m.mu.Lock()
+	for i := range clears {
+		clears[i].publicID, clears[i].cleared = m.resolveActiveAlertNoLock(clears[i].stateID)
 	}
-	m.clearAlertNoLock(alertID)
-	return true
+	m.mu.Unlock()
+
+	for _, clear := range clears {
+		if clear.cleared {
+			logClearedAlert(clear.publicID)
+			log.WithLevel(level).
+				Str("alertID", clear.stateID).
+				Str(resourceType, resourceName).
+				Msg("Cleared " + clear.label + " alert - " + reason)
+		}
+	}
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	mobynetwork "github.com/moby/moby/api/types/network"
@@ -962,6 +963,18 @@ func TestProviderHostedControlPlaneMarksItsClientRuntimes(t *testing.T) {
 	cloud := tenantRuntimeContainerConfig("t-acme", ManagerConfig{Image: "pulse:test"}, nil, nil)
 	if slices.Contains(cloud.Env, marker) {
 		t.Fatalf("Pulse Cloud tenant env must not carry %s: %v", marker, cloud.Env)
+	}
+	const key = "PULSE_MSP_ONBOARDING_UNTIL"
+	until := time.Date(2026, 12, 1, 12, 30, 0, 500, time.UTC)
+	for _, hosted := range []bool{true, false} {
+		cfg := ManagerConfig{ProviderHosted: hosted, OnboardingUntil: until}
+		runtime := tenantRuntimeContainerConfig("t-acme", cfg, nil, nil)
+		if slices.Contains(runtime.Env, key+"="+until.Format(time.RFC3339Nano)) != hosted {
+			t.Fatalf("unexpected onboarding deadline for provider hosted = %v", hosted)
+		}
+	}
+	if envValue(provider.Env, key) != "" {
+		t.Fatal("default provider runtime must not record onboarding")
 	}
 }
 

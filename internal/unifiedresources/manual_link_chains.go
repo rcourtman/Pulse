@@ -112,6 +112,10 @@ func (rr *ResourceRegistry) manualLinkEdgesLocked() []linkEdge {
 	edges := make([]linkEdge, 0, len(rr.links))
 	decisions := rr.operatorPairDecisionsLocked()
 	for _, link := range rr.links {
+		// Imported decisions must respect the same identity boundary as new writes.
+		if unverifiedGuestLink(link) {
+			continue
+		}
 		// A link joins only the pair its row names. Canonical-ID succession
 		// can leave a row whose endpoint re-key collided with the successor's
 		// own row while its primary moved on to the successor; honouring that

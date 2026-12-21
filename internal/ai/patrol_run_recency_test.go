@@ -30,6 +30,7 @@ func patrolrecencyRun(runType string, completedAt time.Time) PatrolRunRecord {
 // GLM_REPORT.md as a behavioral observation (it differs from
 // shouldSkipInitialFullPatrol, which does gate on success).
 func TestPatrolRecencyFromHistory(t *testing.T) {
+	t.Parallel()
 	t1 := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
 	t2 := t1.Add(1 * time.Hour)
 	t3 := t1.Add(2 * time.Hour)

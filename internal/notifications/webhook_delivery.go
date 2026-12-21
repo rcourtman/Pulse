@@ -46,13 +46,21 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 				return nil, FailfWithClass(NotificationFailureConfiguration, "parse webhook address %q: %w", addr, err)
 			}
 
+			// Cloud metadata endpoints are refused ahead of the allowlist.
+			if pkgsecurityutil.IsCloudMetadataHostname(host) {
+				return nil, errCloudMetadataWebhook()
+			}
+
 			// Validate IP if it's already an IP
 			if ip := net.ParseIP(host); ip != nil {
 				if ip.IsUnspecified() {
 					return nil, FailfWithClass(NotificationFailureConfiguration, "blocked unspecified IP: %s", ip)
 				}
+				if pkgsecurityutil.IsCloudMetadataIP(ip) {
+					return nil, errCloudMetadataWebhook()
+				}
 				if isPrivateIP(ip) && !n.isIPInAllowlist(ip) {
-					return nil, FailfWithClass(NotificationFailureConfiguration, "blocked private IP: %s", ip)
+					return nil, blockedPrivateWebhookAddress("blocked private IP: %s", ip)
 				}
 				return pkgsecurityutil.DialPinnedIPs(ctx, network, port, []net.IP{ip}, 10*time.Second)
 			}
@@ -65,14 +73,22 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 
 			// Collect every permitted IP in resolution order
 			var permittedIPs []net.IP
+			sawMetadata := false
 			for _, ip := range ips {
+				if pkgsecurityutil.IsCloudMetadataIP(ip) {
+					sawMetadata = true
+					continue
+				}
 				if !isPrivateIP(ip) || n.isIPInAllowlist(ip) {
 					permittedIPs = append(permittedIPs, ip)
 				}
 			}
 
 			if len(permittedIPs) == 0 {
-				return nil, FailfWithClass(NotificationFailureConfiguration, "hostname %s resolves to blocked private IPs", host)
+				if sawMetadata {
+					return nil, errCloudMetadataWebhook()
+				}
+				return nil, blockedPrivateWebhookAddress("hostname %s resolves to blocked private IPs", host)
 			}
 
 			// Log if we filtered some IPs
@@ -229,6 +245,43 @@ func webhookServiceTemplate(webhook WebhookConfig, mode webhookRenderMode) (stri
 }
 
 func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
+	jsonData, err := n.renderWebhookPayloadJSONForService(webhook, data, mode, fallback)
+	if err != nil {
+		return jsonData, err
+	}
+	switch webhook.Service {
+	case "discord":
+		// Every Discord send (live, grouped, resolved, enhanced and test) passes
+		// here, so this is the one place that keeps the body within Discord's
+		// embed limits instead of letting Discord reject the whole alert.
+		return fitDiscordPayload(jsonData), nil
+	case "pushover":
+		// Every Pushover send (live, grouped, resolved, enhanced and test)
+		// passes here so Pushover receives a valid Unix timestamp, bounded
+		// fields, no blank device, and emergency retry/expire when priority=2.
+		return fitPushoverPayload(jsonData), nil
+	case "slack":
+		// Every Slack send (live, grouped, resolved, enhanced and test) passes
+		// here so Block Kit text lengths, block/field/context counts, and
+		// non-empty text requirements stay within Slack's documented limits.
+		return fitSlackPayload(jsonData), nil
+	case "pagerduty":
+		// Every PagerDuty send (live, grouped, resolved, enhanced and test)
+		// passes here so Events API v2 receives non-empty source/summary within
+		// 1,024 chars, deterministic dedup_key <= 255 chars, valid severity,
+		// and only valid HTTP(S) client_url/links.
+		return fitPagerDutyPayload(jsonData), nil
+	case "ntfy":
+		// Every templated ntfy send (live, grouped, enhanced and test) passes
+		// here so ntfy receives valid UTF-8 within its 4,096-byte message limit
+		// and publishes it as a message, not as an attachment or a 400.
+		return fitNtfyBody(jsonData), nil
+	default:
+		return jsonData, nil
+	}
+}
+
+func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
@@ -334,8 +387,9 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	alertCopy := *originalPrimary
 	primaryAlert := &alertCopy
 	usesRenderedAlert := strings.TrimSpace(webhook.Template) != "" || (webhook.Service != "" && webhook.Service != "generic")
+	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
-		otherAlerts := make([]string, 0, len(alertList)-1)
+		otherAlerts = make([]string, 0, len(alertList)-1)
 		for i := 1; i < len(alertList); i++ {
 			if alertList[i] == nil {
 				continue
@@ -344,9 +398,13 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
-				primaryAlert.Message = fmt.Sprintf("%s | %d alerts: %s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, ", "))
+				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
 				primaryAlert.Message = fmt.Sprintf("%s\\n\\nAll %d alerts:\\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\\n"))
+			} else if webhook.Service == "slack" {
+				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "pagerduty" {
+				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
 				primaryAlert.Message = fmt.Sprintf("%s\n\nAll %d alerts:\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\n"))
 			}
@@ -358,6 +416,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	// from built-in service payloads.
 	customFields := convertWebhookCustomFields(webhook.CustomFields)
 	data := n.prepareWebhookData(primaryAlert, customFields)
+	if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" && len(otherAlerts) > 0 {
+		detailsLen := pushoverBuiltInFiringDetailsLen(data)
+		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
+	}
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -370,6 +432,11 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	webhook, data, err = n.prepareWebhookDeliveryContext(webhook, data)
 	if err != nil {
 		return fmt.Errorf("prepare grouped webhook context: %w", err)
+	}
+	if webhook.Service == "ntfy" && strings.TrimSpace(webhook.Template) == "" {
+		// Size the message so the whole built-in body stays within ntfy's
+		// 4,096-byte message limit, keeping the details block and Pulse link.
+		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, originalPrimary.Message, len(alertList), otherAlerts)
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
@@ -451,7 +518,14 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 				names = append(names, resolvedAlertListEntry(a))
 			}
 		}
-		data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
+			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
+			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
+		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
+			data.Message = slackGroupedResolvedMessage(len(alertList), names)
+		} else {
+			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+		}
 	}
 
 	var err error
@@ -530,12 +604,14 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		}
 	} else {
 		title = fmt.Sprintf("RESOLVED: %d alerts", len(alertList))
-		fmt.Fprintf(&body, "%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		entries := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
-				fmt.Fprintf(&body, "- %s\n", resolvedAlertListEntry(a))
+				entries = append(entries, resolvedAlertListEntry(a))
 			}
 		}
+		header := fmt.Sprintf("%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
 	method := webhook.Method
@@ -543,7 +619,8 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		method = "POST"
 	}
 
-	payload := []byte(body.String())
+	// Fit before signing so the signature covers the exact bytes ntfy receives.
+	payload := fitNtfyBody([]byte(body.String()))
 	req, err := http.NewRequest(method, webhook.URL, bytes.NewReader(payload))
 	if err != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)
@@ -616,48 +693,52 @@ func (n *NotificationManager) checkWebhookRateLimit(webhookURL string) bool {
 // takeWebhookRateSlot reports the reset time when no slot was available.
 // A zero time means one slot was consumed.
 func (n *NotificationManager) takeWebhookRateSlot(webhookURL string) time.Time {
-	n.webhookRateMu.Lock()
-	defer n.webhookRateMu.Unlock()
-
 	now := time.Now()
-	n.cleanupWebhookRateLimitsLocked(now)
+	n.webhookRateMu.Lock()
+	cleaned, remaining := n.cleanupWebhookRateLimitsLocked(now)
 	limit, exists := n.webhookRateLimits[webhookURL]
 
-	if !exists {
+	var resetAt time.Time
+	var exceededCount int
+	switch {
+	case !exists:
 		// First time sending to this webhook
 		n.webhookRateLimits[webhookURL] = &webhookRateLimit{
 			lastSent:  now,
 			sentCount: 1,
 		}
-		return time.Time{}
-	}
-
-	// Check if we're still in the rate limit window
-	if now.Sub(limit.lastSent) > WebhookRateLimitWindow {
+	case now.Sub(limit.lastSent) > WebhookRateLimitWindow:
 		// Window expired, reset counter
 		limit.lastSent = now
 		limit.sentCount = 1
-		return time.Time{}
+	case limit.sentCount >= WebhookRateLimitMax:
+		exceededCount = limit.sentCount
+		resetAt = limit.lastSent.Add(WebhookRateLimitWindow)
+	default:
+		// Increment counter and allow
+		limit.sentCount++
 	}
+	n.webhookRateMu.Unlock()
 
-	// Still in window, check if we've exceeded the limit
-	if limit.sentCount >= WebhookRateLimitMax {
+	if cleaned > 0 {
+		log.Debug().
+			Int("cleaned", cleaned).
+			Int("remaining", remaining).
+			Msg("Cleaned up stale webhook rate limit entries")
+	}
+	if !resetAt.IsZero() {
 		log.Warn().
 			Str("webhookURL", RedactWebhookURLSecrets(webhookURL)).
-			Int("sentCount", limit.sentCount).
+			Int("sentCount", exceededCount).
 			Dur("window", WebhookRateLimitWindow).
 			Msg("webhook rate limit exceeded")
-		return limit.lastSent.Add(WebhookRateLimitWindow)
 	}
-
-	// Increment counter and allow
-	limit.sentCount++
-	return time.Time{}
+	return resetAt
 }
 
-func (n *NotificationManager) cleanupWebhookRateLimitsLocked(now time.Time) {
+func (n *NotificationManager) cleanupWebhookRateLimitsLocked(now time.Time) (int, int) {
 	if now.Sub(n.webhookRateCleanup) < WebhookRateLimitWindow {
-		return
+		return 0, 0
 	}
 
 	cutoff := now.Add(-WebhookRateLimitWindow)
@@ -669,13 +750,7 @@ func (n *NotificationManager) cleanupWebhookRateLimitsLocked(now time.Time) {
 		}
 	}
 	n.webhookRateCleanup = now
-
-	if cleaned > 0 {
-		log.Debug().
-			Int("cleaned", cleaned).
-			Int("remaining", len(n.webhookRateLimits)).
-			Msg("Cleaned up stale webhook rate limit entries")
-	}
+	return cleaned, len(n.webhookRateLimits)
 }
 
 // sendWebhookRequest sends the actual webhook request
@@ -991,8 +1066,8 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Message:            alert.Message,
 		Value:              roundedValue,
 		Threshold:          roundedThreshold,
-		ValueFormatted:     formatMetricValue(alert.Type, alert.Value),
-		ThresholdFormatted: formatMetricThreshold(alert.Type, alert.Threshold),
+		ValueFormatted:     formatMetricValue(alert.Type, roundedValue),
+		ThresholdFormatted: formatMetricThreshold(alert.Type, roundedThreshold),
 		StartTime:          alert.StartTime.Format(time.RFC3339),
 		Duration:           formatWebhookDuration(duration),
 		Timestamp:          time.Now().Format(time.RFC3339),
@@ -1138,17 +1213,45 @@ func extractTelegramChatID(webhookURL string) (string, error) {
 		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id parameter is empty")
 	}
 
-	// Validate that chat_id is numeric (Telegram chat IDs are always numeric)
-	// Handle negative IDs (group chats) and positive IDs (private chats)
+	// The Bot API accepts either a numeric chat identifier (negative for
+	// groups and channels, positive for private chats) or the public username
+	// of a channel or supergroup in the form @channelusername. Anything else
+	// would only be rejected by Telegram on every alert.
+	if strings.HasPrefix(chatID, "@") {
+		if !isTelegramPublicUsername(chatID[1:]) {
+			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username (letters, digits and underscores, starting with a letter), got: %s", chatID)
+		}
+		return chatID, nil
+	}
 	if strings.HasPrefix(chatID, "-") {
 		if !isNumeric(chatID[1:]) {
-			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be numeric, got: %s", chatID)
+			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username, got: %s", chatID)
 		}
 	} else if !isNumeric(chatID) {
-		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be numeric, got: %s", chatID)
+		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username, got: %s", chatID)
 	}
 
 	return chatID, nil
+}
+
+// isTelegramPublicUsername reports whether name (without the leading @) has
+// the shape of a Telegram public username: it starts with a letter and holds
+// only ASCII letters, digits and underscores. Ordinary usernames are at least
+// five characters; four-character collectible usernames also exist, so four
+// is the floor. Telegram caps usernames at 32 characters.
+func isTelegramPublicUsername(name string) bool {
+	if len(name) < 4 || len(name) > 32 {
+		return false
+	}
+	for i, char := range name {
+		switch {
+		case char >= 'a' && char <= 'z', char >= 'A' && char <= 'Z':
+		case i > 0 && (char >= '0' && char <= '9' || char == '_'):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // isNumeric checks if a string contains only digits

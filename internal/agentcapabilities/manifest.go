@@ -36,6 +36,110 @@ func fleetContextOutputSchema() json.RawMessage {
 // fleetContextInputSchema declares the optional additive filters for
 // get_fleet_context. None are required; omitting all returns the full fleet
 // (backward compatible). Forwarded as URL query parameters for the GET.
+func topologyOutputSchema() json.RawMessage {
+	return agentObjectOutputSchema([]string{"generatedAt", "summary", "networks", "nodes", "edges", "exposed"}, map[string]any{
+		"generatedAt": dateTimeOption("Server timestamp for this topology snapshot."),
+		"anonymized":  booleanOption("True when hostnames, names, IP addresses, network labels, and mount paths were redacted."),
+		"summary": map[string]any{
+			"type":                 "object",
+			"additionalProperties": true,
+			"required":             []string{"nodeCount", "edgeCount", "networkCount", "exposedCount"},
+			"properties": map[string]any{
+				"focusResourceId": stringOption("Canonical focus resource ID when resourceId filter was requested."),
+				"nodeCount":       integerOption("Number of nodes in the returned slice."),
+				"totalNodeCount":  integerOption("Total matching nodes before limit truncation."),
+				"edgeCount":       integerOption("Number of edges in the returned slice."),
+				"totalEdgeCount":  integerOption("Total matching edges before limit truncation."),
+				"networkCount":    integerOption("Number of networks in the returned slice."),
+				"exposedCount":    integerOption("Number of exposed service records in the returned slice."),
+				"limit":           integerOption("Effective node limit applied to this response."),
+				"truncated":       booleanOption("True when matching nodes or edges exceeded the response limit."),
+			},
+		},
+		"networks": map[string]any{
+			"type":        "array",
+			"description": "Discovered subnets, Proxmox VLAN bridges, VMware port groups, and inferred address ranges.",
+			"items": map[string]any{
+				"type":                 "object",
+				"additionalProperties": true,
+				"required":             []string{"id", "label", "kind", "memberCount", "memberIds"},
+				"properties": map[string]any{
+					"id":          stringOption("Stable network identifier."),
+					"label":       stringOption("Human-readable network label."),
+					"kind":        stringOption("Network kind: subnet, bridge, portgroup, or range."),
+					"memberCount": integerOption("Distinct member count in this slice."),
+					"memberIds":   stringArrayOption("Member node IDs (empty when summaryOnly=true)."),
+				},
+			},
+		},
+		"nodes": map[string]any{
+			"type":        "array",
+			"description": "Infrastructure, workload, storage, availability check, ingress, and unmonitored gateway nodes.",
+			"items": map[string]any{
+				"type":                 "object",
+				"additionalProperties": true,
+				"required":             []string{"id", "name", "type", "platform", "status"},
+				"properties": map[string]any{
+					"id":       stringOption("Canonical or anonymized node ID."),
+					"name":     stringOption("Display name."),
+					"type":     stringOption("Canonical resource type or gateway."),
+					"platform": stringOption("Platform discriminator."),
+					"status":   stringOption("Current node status."),
+				},
+			},
+		},
+		"edges": map[string]any{
+			"type":        "array",
+			"description": "Relationship edges between topology nodes with explicit evidence kind (observed, configured, or inferred).",
+			"items": map[string]any{
+				"type":                 "object",
+				"additionalProperties": true,
+				"required":             []string{"id", "sourceId", "targetId", "type", "direction", "source", "evidenceKind"},
+				"properties": map[string]any{
+					"id":           stringOption("Deterministic edge identifier."),
+					"sourceId":     stringOption("Source node ID."),
+					"targetId":     stringOption("Target node ID."),
+					"type":         stringOption("Relationship type."),
+					"direction":    stringOption("directed or undirected."),
+					"source":       stringOption("Provenance identifier."),
+					"evidenceKind": stringEnumOption([]string{"observed", "configured", "inferred"}, "Whether the edge is directly observed, configured, or inferred."),
+				},
+			},
+		},
+		"exposed": map[string]any{
+			"type":        "array",
+			"description": "Reverse-proxy routes (Traefik, Caddy), Kubernetes Ingress hosts, and published ports.",
+			"items": map[string]any{
+				"type":                 "object",
+				"additionalProperties": true,
+				"required":             []string{"resourceId", "resourceName", "kind"},
+				"properties": map[string]any{
+					"resourceId":   stringOption("Exposed resource ID."),
+					"resourceName": stringOption("Exposed resource display name."),
+					"kind":         stringOption("Exposure kind: traefik, caddy, kubernetes_ingress, or published_port."),
+				},
+			},
+		},
+	})
+}
+
+func topologyInputSchema() json.RawMessage {
+	return agentObjectInputSchema(nil, map[string]any{
+		ResourceIDArgumentName: stringOption("Optional canonical resource ID. Focuses the graph on that resource and its direct dependency neighborhood."),
+		"platform":             stringOption("Optional platform filter (case-insensitive), such as proxmox, docker, kubernetes, truenas, vmware, pbs, pmg, host, or availability."),
+		"network":              stringOption("Optional network filter matching network ID, VLAN label, or CIDR (case-insensitive)."),
+		"relationshipType":     stringOption("Optional edge type filter (case-insensitive), such as runs_on, communicates_with, exposed_by, stores_on, protected_by, mounted_to, depends_on, routes_via, or checks."),
+		"anonymize":            booleanOption("When true, redact hostnames, resource names, IP addresses, network labels, proxy references, and mount paths for safe external sharing."),
+		"summaryOnly":          booleanOption("When true, return summary counts, networks, and exposed endpoints with empty nodes, edges, and memberIds lists."),
+		"limit": map[string]any{
+			"type":        "integer",
+			"minimum":     1,
+			"maximum":     2000,
+			"description": "Maximum number of nodes to return (defaults to 1000, capped at 2000). Sets summary.truncated when more nodes match.",
+		},
+	})
+}
+
 func fleetContextInputSchema() json.RawMessage {
 	return agentObjectInputSchema(nil, map[string]any{
 		"hasFindings": map[string]any{
@@ -917,6 +1021,21 @@ var canonicalManifest = Manifest{
 			OutputSchema:   fleetContextOutputSchema(),
 		},
 		{
+			Name:           GetTopologyCapabilityName,
+			Title:          "Get infrastructure topology",
+			Description:    "Return Pulse's live infrastructure topology and service relationships (nodes, networks and VLANs, reverse-proxy and Kubernetes Ingress routes, passive TCP peer links, storage and backup joins, container network routing, and availability checks), with each edge tagged as observed, configured, or inferred. Optional filters narrow the graph by resourceId neighborhood, platform, network, relationshipType, limit, summaryOnly, or anonymize for redacted sharing.",
+			Category:       "context",
+			Method:         http.MethodGet,
+			Path:           TopologyCapabilityPath,
+			Scope:          agentCapabilityScopeMonitoringRead,
+			ActionMode:     agentCapabilityActionModeRead,
+			ApprovalPolicy: agentCapabilityApprovalPolicyScopeOnly,
+			ResponseShape:  "AgentTopology",
+			InputSchema:    topologyInputSchema(),
+			OutputSchema:   topologyOutputSchema(),
+			ErrorCodes:     []string{AgentErrCodeResourceNotFound},
+		},
+		{
 			Name:           ListRecentChangesCapabilityName,
 			Title:          "List recent changes",
 			Description:    "Return what Pulse observed changing across the fleet, newest first: state transitions, restarts, configuration and relationship changes, alerts fired, acknowledged, snoozed and resolved, and commands or runbooks run. One read for 'what happened since last night?'; optional filters (since, before, resourceId, kind, sourceType) narrow it. Only changes Pulse observed are listed, so a gap is not proof that nothing happened. Results are capped, and truncated says when more matched. Command text, output and runbook messages are redacted for monitoring-read API tokens unless the token also has ai:execute.",
@@ -1282,6 +1401,7 @@ func canonicalPulseMCPSurfaceToolNames() []string {
 		ResourceContextCapabilityName,
 		ListResourceCapabilitiesCapabilityName,
 		FleetContextCapabilityName,
+		GetTopologyCapabilityName,
 		ListRecentChangesCapabilityName,
 		GetMetricHistoryCapabilityName,
 		OperationsLoopStatusCapabilityName,

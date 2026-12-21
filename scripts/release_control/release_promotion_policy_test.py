@@ -1523,6 +1523,74 @@ done
         successor_name = f"release-convergence-owner-{successor_owner}-1.json"
         self.assertNotEqual(stale_name, successor_name)
 
+    def test_convergence_prerelease_monotonicity_follows_publication_order(self) -> None:
+        source = yaml.load(read(".github/workflows/release-convergence.yml"), Loader=UniqueKeyLoader)
+        steps = source["jobs"]["acquire_customer_promotion_lease"]["steps"]
+        shell = next(step["run"] for step in steps if step.get("id") == "admit")
+        admit_script = shell.replace("${{ github.repository }}", "rcourtman/Pulse")
+        releases_payload = json.dumps([
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:30:53Z", "tagName": "helm-chart-6.11.0-beta.5"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:29:26Z", "tagName": "v6.11.0-beta.5"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-08T11:21:18Z", "tagName": "v6.11.0-rc.1"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-07T01:04:30Z", "tagName": "v6.11.0-beta.4"},
+            {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-02T08:39:00Z", "tagName": "v6.10.0"},
+            {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-11T08:39:00Z", "tagName": "v6.11.0"},
+        ])
+        harness = r'''
+set -euo pipefail
+gh() {
+    printf '%s\n' "$FAKE_RELEASES"
+}
+curl() {
+    local out="" url=""
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "-o" ]; then
+            out="$2"
+            shift 2
+            continue
+        fi
+        url="$1"
+        shift
+    done
+    local tag
+    tag="$(printf '%s' "$url" | sed -E 's#^.*/releases/download/([^/]+)/release-activation\.json$#\1#')"
+    printf '{"schema_version":1,"tag":"%s"}\n' "$tag" > "$out"
+}
+''' + admit_script
+        for tag, is_prerelease, expected_desired, expected_superseded in (
+            ("v6.11.0-beta.5", "true", "v6.11.0-beta.5", "false"),
+            ("v6.11.0-rc.1", "true", "v6.11.0-beta.5", "true"),
+            ("v6.11.0-beta.4", "true", "v6.11.0-beta.5", "true"),
+            ("v6.11.0", "false", "v6.11.0", "false"),
+            ("v6.10.0", "false", "v6.11.0", "true"),
+        ):
+            with self.subTest(tag=tag, is_prerelease=is_prerelease):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out_file = Path(tmp) / "github_output"
+                    out_file.touch()
+                    result = subprocess.run(
+                        ["bash", "-c", harness],
+                        cwd=REPO_ROOT,
+                        text=True,
+                        capture_output=True,
+                        timeout=10,
+                        env=os.environ | {
+                            "TMPDIR": tmp,
+                            "GITHUB_OUTPUT": str(out_file),
+                            "FAKE_RELEASES": releases_payload,
+                            "TAG": tag,
+                            "IS_PRERELEASE": is_prerelease,
+                        },
+                    )
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    outputs = dict(
+                        line.split("=", 1)
+                        for line in out_file.read_text(encoding="utf-8").splitlines()
+                        if "=" in line
+                    )
+                    self.assertEqual(expected_desired, outputs.get("desired_tag"))
+                    self.assertEqual(expected_superseded, outputs.get("superseded"))
+
     def test_customer_promotion_lease_commit_contains_exact_owner_evidence(self) -> None:
         script = REPO_ROOT / "scripts" / "release_control" / "customer_promotion_lease.sh"
         with tempfile.TemporaryDirectory() as directory:
@@ -1728,8 +1796,13 @@ def record(kind, value):
     with (fix / "calls").open("a") as out:
         print(json.dumps([attempt, kind, value]), file=out)
 
-if len(args) == 2 and args[0] == "api":
+if args[0] == "api" and (len(args) == 2 or args[2:] == ["--include", "--allow-escape-sequences"]):
     endpoint = args[1]
+    if endpoint.endswith("/logs"):
+        assert args[2:] == ["--include", "--allow-escape-sequences"]
+        print("HTTP/2.0 200 OK\r\nX-Private: not-for-output\r\n\r\n", end="")
+    else:
+        assert len(args) == 2
     if match := re.fullmatch(r"repos/rcourtman/Pulse/actions/runs/200/attempts/(\d+)/jobs\?per_page=100", endpoint):
         assert token == "public-reader"
         record("jobs", int(match[1]))
@@ -2051,6 +2124,111 @@ else:
         self.assertEqual(len([c for c in calls if c[2].endswith("/logs")]), 1)
         self.assertIn("attempt 1 staging job 101 log: exit 1, HTTP 403", str(ctx.exception))
         self.assertNotIn("secret-token-marker", str(ctx.exception))
+
+    def test_previous_private_stage_retains_safe_log_read_failure_facts(self) -> None:
+        """Unknown read errors stay stopped but no longer erase HTTP/stream facts."""
+        import importlib.util
+        from unittest import mock
+
+        spec = importlib.util.spec_from_file_location(
+            "previous_private_stage_diagnostics",
+            REPO_ROOT / "scripts/release_control/previous_private_stage.py",
+        )
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        endpoint = "repos/rcourtman/Pulse/actions/jobs/101/logs"
+        acknowledgement = (
+            b"2026-11-29T19:42:01Z Acknowledged private Pro build dispatch run "
+            b"46302350320 in rcourtman/pulse-enterprise.\n"
+        )
+        # Native gh --include captures response headers, but only the numeric
+        # status and byte counts may escape a failed read. No URL/body/stderr.
+        headers = b"HTTP/2.0 403 Forbidden\r\nLocation: https://secret.invalid/token\r\n\r\n"
+        payload = headers + b'{"message":"private-response-marker"}'
+        failure = subprocess.CalledProcessError(
+            1, ["gh"], output=payload, stderr=b"private-stderr-marker"
+        )
+        with mock.patch.object(mod.subprocess, "run", side_effect=failure) as run:
+            with self.assertRaises(mod.EvidenceError) as ctx:
+                mod.read_api(endpoint, "attempt 1 staging job 101 log")
+        message = str(ctx.exception)
+        self.assertIn("response HTTP 403", message)
+        run.assert_called_once_with(
+            ["gh", "api", endpoint, "--include", "--allow-escape-sequences"],
+            capture_output=True,
+            timeout=30,
+            check=True,
+        )
+        self.assertIn(f"stdout {len(payload)} bytes, stderr 21 bytes", message)
+        for secret in ("secret.invalid", "token", "private-response-marker", "private-stderr-marker"):
+            self.assertNotIn(secret, message)
+
+        # Empty streams are distinguishable from unclassified nonempty stderr;
+        # neither is made retryable by these diagnostic facts.
+        for stdout, stderr in ((b"", b""), (b"private-body", b"unclassified")):
+            with self.subTest(stdout_bytes=len(stdout), stderr_bytes=len(stderr)):
+                error = subprocess.CalledProcessError(1, ["gh"], output=stdout, stderr=stderr)
+                with mock.patch.object(mod.subprocess, "run", side_effect=error) as run:
+                    with self.assertRaises(mod.EvidenceError) as ctx:
+                        mod.read_api(endpoint)
+                self.assertEqual(run.call_count, 1)
+                self.assertIn(f"stdout {len(stdout)} bytes, stderr {len(stderr)} bytes", str(ctx.exception))
+
+        # Non-log JSON reads do not request --include or --allow-escape-sequences.
+        jobs_endpoint = "repos/rcourtman/Pulse/actions/runs/200/attempts/1/jobs?per_page=100"
+        with mock.patch.object(mod.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=b"{}", stderr=b"",
+        )) as jobs_run:
+            self.assertEqual(mod.read_api(jobs_endpoint), "{}")
+        jobs_run.assert_called_once_with(
+            ["gh", "api", jobs_endpoint], capture_output=True, timeout=30, check=True,
+        )
+
+        # Headers and ANSI escape sequences in captured raw logs do not break
+        # anchored ACK selection or leak raw control bytes into diagnostics.
+        ansi_prefix = b"HTTP/2.0 200 OK\r\nX-Private: hidden\r\n\r\n2026-11-29T19:41:59Z \x1b[36;1mstep output\x1b[0m\n"
+        ansi_suffix = b"2026-11-29T19:42:05Z \x1b[31;1mwatcher failed\x1b[0m\n"
+        response = ansi_prefix + acknowledgement + ansi_suffix
+        with mock.patch.object(mod.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=response, stderr=b"",
+        )):
+            text = mod.read_api(endpoint)
+        self.assertEqual(mod.ACK.findall(text), ["46302350320"])
+
+        # Zero and duplicate acknowledgements inside ANSI logs still fail closed.
+        job_list = json.dumps({
+            "total_count": 1,
+            "jobs": [{
+                "id": 101,
+                "name": "stage_private_pro_runtime",
+                "run_id": 200,
+                "run_attempt": 1,
+                "head_sha": "a" * 40,
+                "status": "completed",
+                "conclusion": "failure",
+                "steps": [{
+                    "name": "Dispatch private Pro runtime staging",
+                    "status": "completed",
+                    "conclusion": "success",
+                }],
+            }],
+        }).encode("utf-8")
+        for label, log_body in (
+            ("zero", ansi_prefix + ansi_suffix),
+            ("duplicate", ansi_prefix + acknowledgement + acknowledgement + ansi_suffix),
+        ):
+            with self.subTest(ansi_ack_count=label):
+                def fake_run(cmd, **_kwargs):
+                    if cmd[2].endswith("/logs"):
+                        self.assertIn("--allow-escape-sequences", cmd)
+                        return subprocess.CompletedProcess(cmd, 0, stdout=log_body, stderr=b"")
+                    return subprocess.CompletedProcess(cmd, 0, stdout=job_list, stderr=b"")
+                with mock.patch.object(mod.subprocess, "run", side_effect=fake_run):
+                    with self.assertRaises(mod.EvidenceError) as ctx:
+                        mod.previous_child("rcourtman/Pulse", "200", "2", "a" * 40)
+                self.assertIn("no unique child acknowledgement", str(ctx.exception))
+                self.assertNotIn("\x1b", str(ctx.exception))
 
     def test_private_pro_promotion_redispatches_only_a_moved_main_source_refusal(self) -> None:
         """Run the real dispatch loop against doubles: only a pre-credential refusal caused by a
@@ -2723,10 +2901,13 @@ sleep() {
 
     def test_prerelease_feedback_template_uses_generic_current_rc_wording(self) -> None:
         template = read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml")
-        self.assertIn("placeholder: v6.x.y-rc.N", template)
+        self.assertIn("placeholder: v6.x.y-beta.N, v6.x.y-rc.N", template)
         self.assertIn("placeholder: rcourtman/pulse:v6.x.y-rc.N or rcourtman/pulse@sha256:...", template)
-        self.assertIn("I upgraded to the current v6 RC build", template)
+        self.assertIn("I upgraded to the current v6 beta or RC build", template)
         self.assertNotIn("v6.0.0-rc.1", template)
+        # No pinned pre-release feedback hub exists; general notes go to Discussions.
+        self.assertNotIn("feedback hub", template)
+        self.assertIn("[Discussions](https://github.com/rcourtman/Pulse/discussions)", template)
 
     def test_prerelease_intake_covers_stable_upgrades_and_separate_agent_versions(self) -> None:
         form = yaml.load(read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml"), Loader=UniqueKeyLoader)
@@ -3171,6 +3352,50 @@ sleep() {
         ):
             self.assertIn(name, workflow)
 
+    def test_workflow_powershell_steps_brace_colon_delimited_variables(self) -> None:
+        # PowerShell parses `$var:` inside double-quoted strings as a scope/drive
+        # qualifier rather than `$var` followed by `:`, causing a parse-time failure
+        # (observed in v6.11.0 release run 50532296655 on `$name:` in
+        # build-release-candidate.yml).
+        ps_scopes = {
+            "env",
+            "script",
+            "global",
+            "local",
+            "private",
+            "using",
+            "function",
+            "variable",
+        }
+        unbraced_var_colon = re.compile(r"(?<!\{)\$([A-Za-z_][A-Za-z0-9_]*):")
+        violations: list[str] = []
+        workflows_dir = REPO_ROOT / ".github" / "workflows"
+        for wf_path in sorted(workflows_dir.glob("*.yml")):
+            rel = wf_path.relative_to(REPO_ROOT).as_posix()
+            data = yaml.safe_load(read(rel)) or {}
+            for job_name, job in (data.get("jobs") or {}).items():
+                if not isinstance(job, dict):
+                    continue
+                for idx, step in enumerate(job.get("steps") or []):
+                    if not isinstance(step, dict):
+                        continue
+                    shell = str(step.get("shell") or "").lower()
+                    if "pwsh" not in shell and "powershell" not in shell:
+                        continue
+                    script = str(step.get("run") or "")
+                    step_name = str(step.get("name") or f"step-{idx}")
+                    for line_no, line in enumerate(script.splitlines(), 1):
+                        for match in unbraced_var_colon.finditer(line):
+                            if match.group(1).lower() not in ps_scopes:
+                                violations.append(
+                                    f"{rel} ({job_name} / {step_name} line {line_no}): "
+                                    f"${match.group(1)}: in {line.strip()}"
+                                )
+        self.assertEqual(violations, [], "Unbraced PowerShell $var: reference(s) found:\n" + "\n".join(violations))
+        candidate = read(".github/workflows/build-release-candidate.yml")
+        self.assertIn('throw "Invalid Authenticode status for ${name}: $($signature.Status)."', candidate)
+        self.assertNotIn('throw "Invalid Authenticode status for $name:', candidate)
+
     def test_update_demo_server_workflow_uses_stable_tag_example(self) -> None:
         workflow = read(".github/workflows/update-demo-server.yml")
         self.assertIn("Stable release tag to deploy", workflow)
@@ -3198,7 +3423,7 @@ sleep() {
         self.assertIn("if: ${{ inputs.watchdog != true && inputs.version != '' }}", workflow)
         self.assertIn("require_macos_signing: true", workflow)
         self.assertIn(
-            "require_windows_signing: false",
+            "require_windows_signing: ${{ !contains(inputs.version, '-') && !((inputs.version == '6.1.0' || inputs.version == '6.1.1' || inputs.version == '6.1.2' || inputs.version == '6.2.0' || inputs.version == '6.2.1' || inputs.version == '6.3.0' || inputs.version == '6.3.1' || inputs.version == '6.3.2') && inputs.unsigned_windows_exception) }}",
             workflow,
         )
         self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE", workflow)
@@ -3504,7 +3729,7 @@ sleep() {
         self.assertIn("require_windows_signing: ${{ needs.prepare.outputs.require_windows_signing == 'true' }}", content)
         self.assertIn("unsigned_windows_exception:", content)
         self.assertIn("unsigned_windows_reason:", content)
-        self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE = False", resolver)
+        self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE = True", resolver)
         self.assertIn("WINDOWS_AUTHENTICODE_STANDING_UNSIGNED_MIN_VERSION = (6, 3, 2)", resolver)
         self.assertIn('version not in {"6.1.0", "6.1.1", "6.1.2", "6.2.0", "6.2.1", "6.3.0", "6.3.1", "6.3.2"}', resolver)
         self.assertIn("not Authenticode-signed", resolver)
@@ -3961,6 +4186,17 @@ sleep() {
         self.assertIn("not Authenticode-signed", unavailable_signing_record)
         self.assertIn("Unknown Publisher warning", unavailable_signing_record)
 
+        restored_signing_record = normalize_ws(
+            read(
+                "docs/release-control/v6/internal/records/"
+                "windows-authenticode-restored-owner-approval-2026-12-09.md"
+            )
+        )
+        self.assertIn("Windows Authenticode restoration from v6.11.0", policy)
+        self.assertIn("CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US", restored_signing_record)
+        self.assertIn("A89857A8A1A3FB5EBD7367BA47AC96A16D931718", restored_signing_record)
+        self.assertIn("release-dispatch/*", restored_signing_record)
+
     def test_release_artifact_workflows_refuse_stable_without_matching_rc(self) -> None:
         publish = read(".github/workflows/publish-docker.yml")
         promote = read(".github/workflows/promote-floating-tags.yml")
@@ -4219,6 +4455,28 @@ sleep() {
         self.assertIn("await openDemo(browser, { suppressAutoLogin: true })", demo_smoke)
         login = read("frontend-modern/src/utils/localStorage.ts")
         self.assertIn("DEMO_AUTO_LOGIN: 'pulse-demo-auto-login'", login)
+
+    def test_public_demo_smoke_matches_shipped_connected_badge(self) -> None:
+        runtime = read("frontend-modern/src/useAppRuntimeState.ts")
+        layout = read("frontend-modern/src/AppLayout.tsx")
+        smoke = read("scripts/demo_public_browser_smoke.cjs")
+        # Binding the consumer only to a label repeated in its own tests missed
+        # v6.10.0's changed accessible name and broke stable convergence.
+        connected = re.search(
+            r"(?m)^  connected: \{\n(?P<props>.*?)^  \},$", runtime, re.DOTALL
+        )
+        self.assertIsNotNone(connected, "missing connected runtime status")
+        detail = re.search(r"(?m)^    detail: '([^']+)',$", connected["props"])
+        self.assertIsNotNone(detail, "missing connected runtime detail")
+        self.assertIn('aria-label={status().detail}', layout)
+        wait = smoke.split("async function waitForConnectedWorkspace(", 1)[1].split(
+            "async function demoModeEnabled(", 1
+        )[0]
+        self.assertIn(
+            f".or(page.getByRole('status', {{ name: '{detail[1]}', exact: true, }}))",
+            normalize_ws(wait),
+        )
+        self.assertNotIn("getByText('Connected'", wait)
 
     def test_demo_mutation_waits_for_same_attempt_native_prerequisite(self) -> None:
         native = yaml.safe_load(read('.github/workflows/demo-runtime-native.yml'))

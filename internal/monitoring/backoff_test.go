@@ -6,6 +6,7 @@ import (
 )
 
 func TestBackoffConfig_NextDelay(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		config     backoffConfig
@@ -206,6 +207,7 @@ func TestBackoffConfig_NextDelay(t *testing.T) {
 }
 
 func TestBackoffConfig_ExponentialGrowth(t *testing.T) {
+	t.Parallel()
 	cfg := backoffConfig{
 		Initial:    5 * time.Second,
 		Multiplier: 2,
@@ -234,6 +236,7 @@ func TestBackoffConfig_ExponentialGrowth(t *testing.T) {
 }
 
 func TestBackoffConfig_JitterDistribution(t *testing.T) {
+	t.Parallel()
 	cfg := backoffConfig{
 		Initial:    10 * time.Second,
 		Multiplier: 2,

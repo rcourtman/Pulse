@@ -267,7 +267,7 @@ export interface AlertResourceGlobalDefaultFallback {
   enableValue?: number;
 }
 
-export interface AlertResourceGlobalDefaultCell {
+interface AlertResourceGlobalDefaultCell {
   /** Unset and decided by the fallback. */
   follows: boolean;
   isOff: boolean;
@@ -379,6 +379,9 @@ export function alertResourceSupportsMetric(
   }
   if (resourceType === 'storage') {
     return metric === 'usage';
+  }
+  if (resourceType === 'agentDisk' || resourceType === 'guestDisk') {
+    return metric === 'disk';
   }
   if (resourceType === 'agentSensor') {
     return metric === 'temperature';

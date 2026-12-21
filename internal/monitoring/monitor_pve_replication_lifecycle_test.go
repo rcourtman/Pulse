@@ -62,6 +62,7 @@ func replicationSeed(m *Monitor) []models.ReplicationJob {
 // These controls use only the old public-to-package entry points as well as
 // the real scheduler/provider/executor path, so identical tests run on parent.
 func TestReplicationLifecycleScheduledFallbackAndDisabledGuests(t *testing.T) {
+	t.Parallel()
 	for _, monitorGuests := range []bool{true, false} {
 		t.Run(fmt.Sprint(monitorGuests), func(t *testing.T) {
 			called := make(chan struct{}, 1)
@@ -84,6 +85,7 @@ func TestReplicationLifecycleScheduledFallbackAndDisabledGuests(t *testing.T) {
 	}
 }
 func TestReplicationLifecycleInterruptedAndUnavailablePreserveInventory(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"canceled-empty", "canceled-jobs", "404", "501", "403", "transport"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -134,6 +136,7 @@ func TestReplicationLifecycleInterruptedAndUnavailablePreserveInventory(t *testi
 // obsolete write for a bounded window; the companion owned-boundary test also
 // waits for final goroutine termination, not just absence within this window.
 func TestReplicationLifecycleObsoleteScheduledCompletion(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"runtime", "client", "retire"} {
 		t.Run(mode, func(t *testing.T) {
 			started := make(chan struct{})

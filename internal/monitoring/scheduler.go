@@ -220,29 +220,25 @@ func (s *AdaptiveScheduler) buildUnsortedPlan(now time.Time, inventory []Instanc
 	// one lookup per target and one scoring clock per plan. A custom scoring
 	// source still supplies its own priorities.
 	tracker, _ := s.staleness.(*StalenessTracker)
-	sharedTracker := monitorFreshness != nil && tracker == monitorFreshness
-	var scoreAt time.Time
-	if sharedTracker {
-		scoreAt = time.Now()
-	}
-	for i := range inventory {
-		inst := &inventory[i]
-		if monitorFreshness != nil {
-			snap, maxStale, ok := monitorFreshness.snapshotWithBounds(inst.Type, inst.Name)
-			if ok {
-				inst.LastSuccess = snap.LastSuccess
-				inst.LastFailure = snap.LastError
-				inst.Metadata.ChangeHash = snap.ChangeHash
-				if sharedTracker {
-					tasks[i].Priority = stalenessAt(scoreAt, snap.LastSuccess, maxStale)
+	if monitorFreshness != nil && tracker == monitorFreshness {
+		scoreAt := time.Now()
+		for start := 0; start < len(inventory); start += pollFreshnessBatchSize {
+			end := min(start+pollFreshnessBatchSize, len(inventory))
+			tracker.stagePollFreshness(scoreAt, inventory[start:end], tasks[start:end])
+		}
+	} else {
+		for i := range inventory {
+			inst := &inventory[i]
+			if monitorFreshness != nil {
+				if snap, ok := monitorFreshness.snapshot(inst.Type, inst.Name); ok {
+					inst.LastSuccess = snap.LastSuccess
+					inst.LastFailure = snap.LastError
+					inst.Metadata.ChangeHash = snap.ChangeHash
 				}
 			}
-			if sharedTracker {
-				continue
+			if score, ok := s.staleness.StalenessScore(inst.Type, inst.Name); ok {
+				tasks[i].Priority = score
 			}
-		}
-		if score, ok := s.staleness.StalenessScore(inst.Type, inst.Name); ok {
-			tasks[i].Priority = score
 		}
 	}
 

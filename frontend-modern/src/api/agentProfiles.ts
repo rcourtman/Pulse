@@ -36,7 +36,7 @@ export interface AgentProfileAssignment {
 /**
  * Request for Pulse Intelligence profile suggestion.
  */
-export interface ProfileSuggestionRequest {
+interface ProfileSuggestionRequest {
   prompt: string;
 }
 
@@ -62,7 +62,7 @@ export interface ConfigKeyDefinition {
   enum?: string[];
 }
 
-export interface ConfigValidationError {
+interface ConfigValidationError {
   key: string;
   message: string;
 }

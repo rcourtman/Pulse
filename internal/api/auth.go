@@ -203,9 +203,10 @@ const (
 // a tenant credential. It identifies the live inventory, not an authentication
 // grant: route auth must revalidate the presented token against that inventory.
 type tenantTokenSource struct {
-	manager        *monitoring.MultiTenantMonitor
-	resolveManager func() *monitoring.MultiTenantMonitor
-	orgID          string
+	manager           *monitoring.MultiTenantMonitor
+	resolveManager    func() *monitoring.MultiTenantMonitor
+	tryResolveManager func() (*monitoring.MultiTenantMonitor, bool)
+	orgID             string
 }
 
 func tenantTokenConfigForRequest(r *http.Request) *config.Config {
@@ -235,6 +236,48 @@ func tenantTokenConfigForRequest(r *http.Request) *config.Config {
 		return nil
 	}
 	return monitor.GetConfig()
+}
+
+// tryTenantTokenConfigForRequest resolves the live cached tenant config without
+// blocking on the manager resolver, mtm.mu, or monitor.mu. Reports contended=true
+// whenever any of those locks is held so the caller defers off the HTTP path.
+func tryTenantTokenConfigForRequest(r *http.Request) (*config.Config, bool) {
+	if r == nil {
+		return nil, false
+	}
+	source, ok := r.Context().Value(tenantTokenSourceContextKey).(tenantTokenSource)
+	if !ok || source.orgID == "" {
+		return nil, false
+	}
+	manager := source.manager
+	if source.tryResolveManager != nil {
+		resolved, contended := source.tryResolveManager()
+		if contended {
+			return nil, true
+		}
+		manager = resolved
+	} else if source.resolveManager != nil {
+		// Cannot safely call a potentially blocking resolver while holding config.Mu.RLock.
+		return nil, true
+	}
+	if manager == nil {
+		return nil, false
+	}
+	orgID := strings.TrimSpace(GetOrgID(r.Context()))
+	if orgID == "" {
+		orgID = resolveTenantOrgID(r)
+	}
+	if orgID != source.orgID {
+		return nil, false
+	}
+	monitor, exists, contended := manager.TryPeekMonitor(orgID)
+	if contended {
+		return nil, true
+	}
+	if !exists || monitor == nil {
+		return nil, false
+	}
+	return monitor.TryGetConfig()
 }
 
 // InitSessionStore initializes the persistent session store
@@ -560,16 +603,22 @@ func explicitAPITokenFromRequest(r *http.Request) (string, bool) {
 // held. Both inventories need exclusive ownership to normalize token metadata
 // and update LastUsedAt. Return a detached snapshot before dropping the writer.
 func validateAPITokenLocked(cfg *config.Config, token string) (*config.APITokenRecord, bool) {
-	if cfg == nil || token == "" || !cfg.IsValidAPIToken(token) {
+	if cfg == nil || token == "" || config.HasPendingRootTokensImportForConfig(cfg) || !cfg.IsValidAPIToken(token) {
 		return nil, false
 	}
 
 	config.Mu.RUnlock()
 	config.Mu.Lock()
-	record, ok := cfg.ValidateAPIToken(token)
-	if ok {
-		clone := record.Clone()
-		record = &clone
+	var (
+		record *config.APITokenRecord
+		ok     bool
+	)
+	if !config.HasPendingRootTokensImportForConfig(cfg) {
+		record, ok = cfg.ValidateAPIToken(token)
+		if ok {
+			clone := record.Clone()
+			record = &clone
+		}
 	}
 	config.Mu.Unlock()
 	config.Mu.RLock()
@@ -589,6 +638,13 @@ func validateAPITokenAgainstConfigsLocked(globalCfg, targetCfg *config.Config, t
 		if record, ok := validateAPITokenLocked(targetCfg, token); ok {
 			return record, true
 		}
+	}
+
+	// High #8: If a committed root backup import replaced api_tokens.json on
+	// disk and live publication failed/is still pending, fail closed for root
+	// token authentication so archived revocations cannot authorize requests.
+	if config.HasPendingRootTokensImportForConfig(globalCfg) {
+		return nil, false
 	}
 
 	return validateAPITokenLocked(globalCfg, token)
@@ -1399,16 +1455,26 @@ func isAdminBypassRequest(ctx context.Context) bool {
 // Note: This middleware does NOT enforce authentication - it only populates context.
 // Use RequireAuth for enforcement.
 func AuthContextMiddleware(cfg *config.Config, mtm *monitoring.MultiTenantMonitor, next http.Handler) http.Handler {
-	return authContextMiddlewareWithMonitorResolver(cfg, func() *monitoring.MultiTenantMonitor { return mtm }, next)
+	return authContextMiddlewareWithMonitorResolvers(
+		cfg,
+		func() *monitoring.MultiTenantMonitor { return mtm },
+		func() (*monitoring.MultiTenantMonitor, bool) { return mtm, false },
+		next,
+	)
 }
 
 func authContextMiddlewareWithMonitorResolver(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, next http.Handler) http.Handler {
+	return authContextMiddlewareWithMonitorResolvers(cfg, resolve, nil, next)
+}
+
+func authContextMiddlewareWithMonitorResolvers(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, tryResolve func() (*monitoring.MultiTenantMonitor, bool), next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The router's monitor manager can be replaced by an instance reload.
 		// Resolve its current owner both here and during route revalidation.
 		r = extractAndStoreAuthContext(cfg, resolve(), r)
 		if source, ok := r.Context().Value(tenantTokenSourceContextKey).(tenantTokenSource); ok {
 			source.resolveManager = resolve
+			source.tryResolveManager = tryResolve
 			r = r.WithContext(context.WithValue(r.Context(), tenantTokenSourceContextKey, source))
 		}
 		next.ServeHTTP(w, r)

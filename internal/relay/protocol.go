@@ -36,6 +36,9 @@ const (
 	FrameDrain            = 0x0B
 	FrameKeyExchange      = 0x0C
 	FramePushNotification = 0x0D
+	FrameCompanionConfig  = 0x0E
+	FrameCompanionStatus  = 0x0F
+	FrameCompanionHTTP    = 0x10
 )
 
 // Error codes sent in ERROR frames
@@ -78,6 +81,9 @@ var frameTypeName = map[byte]string{
 	FrameDrain:            "DRAIN",
 	FrameKeyExchange:      "KEY_EXCHANGE",
 	FramePushNotification: "PUSH_NOTIFICATION",
+	FrameCompanionConfig:  "COMPANION_CONFIG",
+	FrameCompanionStatus:  "COMPANION_STATUS",
+	FrameCompanionHTTP:    "COMPANION_HTTP",
 }
 
 // FrameTypeName returns the human-readable name of a frame type.
@@ -200,6 +206,64 @@ type ErrorPayload struct {
 type DrainPayload struct {
 	Reason    string `json:"reason,omitempty"`
 	ReconnURL string `json:"reconn_url,omitempty"`
+}
+
+// CompanionConfigPayload is sent by an instance in COMPANION_CONFIG frames
+// to configure the hosted dead-man watchdog and authenticated browser remote access.
+type CompanionConfigPayload struct {
+	WatchdogEnabled       bool   `json:"watchdog_enabled"`
+	GraceSeconds          int    `json:"grace_seconds"`
+	WebhookURL            string `json:"webhook_url,omitempty"`
+	ClearWebhook          bool   `json:"clear_webhook,omitempty"`
+	WebhookFormat         string `json:"webhook_format,omitempty"`
+	InstanceLabel         string `json:"instance_label,omitempty"`
+	TestAlert             bool   `json:"test_alert,omitempty"`
+	BrowserRemoteEnabled  bool   `json:"browser_remote_enabled"`
+	BrowserTokenHash      string `json:"browser_token_hash,omitempty"`
+	BrowserTokenExpiresAt int64  `json:"browser_token_expires_at,omitempty"`
+	RevokeBrowserToken    bool   `json:"revoke_browser_token,omitempty"`
+}
+
+// CompanionStatusPayload is sent by the relay in COMPANION_STATUS frames
+// to confirm persisted Cloud Companion settings and off-site watchdog delivery state.
+type CompanionStatusPayload struct {
+	InstanceID            string `json:"instance_id"`
+	WatchdogEnabled       bool   `json:"watchdog_enabled"`
+	GraceSeconds          int    `json:"grace_seconds"`
+	WebhookConfigured     bool   `json:"webhook_configured"`
+	WebhookFormat         string `json:"webhook_format,omitempty"`
+	InstanceLabel         string `json:"instance_label,omitempty"`
+	State                 string `json:"state"`
+	LastDeliveryAt        string `json:"last_delivery_at,omitempty"`
+	LastDeliveryError     string `json:"last_delivery_error,omitempty"`
+	TestAlertResult       string `json:"test_alert_result,omitempty"`
+	BrowserRemoteEnabled  bool   `json:"browser_remote_enabled"`
+	BrowserTokenActive    bool   `json:"browser_token_active"`
+	BrowserTokenExpiresAt int64  `json:"browser_token_expires_at,omitempty"`
+	BrowserRemoteBaseURL  string `json:"browser_remote_base_url,omitempty"`
+	Error                 string `json:"error,omitempty"`
+}
+
+// CompanionHTTPRequest is sent by the relay to a connected instance in COMPANION_HTTP
+// frames for authenticated browser remote-access requests.
+type CompanionHTTPRequest struct {
+	ID      string              `json:"id"`
+	Method  string              `json:"method"`
+	Path    string              `json:"path"`
+	Headers map[string][]string `json:"headers,omitempty"`
+	Body    string              `json:"body,omitempty"` // base64-encoded
+}
+
+// CompanionHTTPResponse is sent by the instance to the relay in COMPANION_HTTP frames.
+// Large responses stream across multiple frames with Chunk=true until Done=true.
+type CompanionHTTPResponse struct {
+	ID      string              `json:"id"`
+	Status  int                 `json:"status,omitempty"`
+	Headers map[string][]string `json:"headers,omitempty"`
+	Body    string              `json:"body,omitempty"` // base64-encoded
+	Chunk   bool                `json:"chunk,omitempty"`
+	Done    bool                `json:"done,omitempty"`
+	Error   string              `json:"error,omitempty"`
 }
 
 // PushNotificationPayload is sent in PUSH_NOTIFICATION frames.

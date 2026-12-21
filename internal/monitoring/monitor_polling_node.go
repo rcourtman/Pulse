@@ -201,7 +201,21 @@ func (m *Monitor) pollPVENode(
 		if nodeErr != nil {
 			nodeFallbackReason = "node-status-unavailable"
 			// If we can't get node status, log but continue with data from /nodes endpoint
-			if node.Disk > 0 && node.MaxDisk > 0 {
+			if nodeReadPermissionDenied(nodeErr) {
+				event := log.Debug()
+				message := "Proxmox denied node status again - memory usage unavailable"
+				if m.nodeDeniedLog.warnDue(instanceName, node.Node, "status", time.Now()) {
+					event = log.Warn()
+					message = "Proxmox denied node status - check API token permissions for this node; memory usage unavailable, repeats logged at debug for an hour"
+				}
+				event.
+					Str("instance", instanceName).
+					Str("node", node.Node).
+					Err(nodeErr).
+					Uint64("disk", node.Disk).
+					Uint64("maxDisk", node.MaxDisk).
+					Msg(message)
+			} else if node.Disk > 0 && node.MaxDisk > 0 {
 				log.Warn().
 					Str("instance", instanceName).
 					Str("node", node.Node).
@@ -219,6 +233,7 @@ func (m *Monitor) pollPVENode(
 					Msg("Could not get node status - memory usage unavailable")
 			}
 		} else if nodeInfo != nil {
+			m.nodeDeniedLog.readSucceeded(instanceName, node.Node, "status")
 			if nodeInfo.Memory != nil {
 				nodeSnapshotRaw.Total = nodeInfo.Memory.Total
 				nodeSnapshotRaw.Used = nodeInfo.Memory.Used

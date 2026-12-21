@@ -18,6 +18,7 @@ import (
 )
 
 func TestCollectProxmoxLXCFilesystemsUsesBoundedRunningPctQueries(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	listOutput := fmt.Sprintf(
 		"%-10s %-10s %-12s %-20s\n%-10d %-10s %-12s %-20s\n%-10d %-10s %-12s %-20s\n%-10d %-10s %-12s %-20s\n",
@@ -109,6 +110,7 @@ mp0    tank:subvol-100-disk-0        1.0T 512.0G 512.0G 50.0 /srv/data
 }
 
 func TestCollectProxmoxLXCFilesystemsReportsTotalContainerFailure(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	listOutput := "VMID Status Lock Name\n100 running - web\n102 running - database\n"
 	collector := &mockCollector{
@@ -144,6 +146,7 @@ func TestCollectProxmoxLXCFilesystemsReportsTotalContainerFailure(t *testing.T) 
 // first handful. With a resolvable init PID the collector must answer from
 // statfs through /proc/<pid>/root and never spawn pct df.
 func TestCollectProxmoxLXCFilesystemsPrefersProcStatfsOverPctDF(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	const lxcInfoPath = "/usr/bin/lxc-info"
 	listOutput := fmt.Sprintf(
@@ -243,6 +246,7 @@ mp2: tank:snap-only,mp=/snap-only,size=5G
 }
 
 func TestCollectProxmoxLXCFilesystemsFallsBackToPctDFPerContainer(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	const lxcInfoPath = "/usr/bin/lxc-info"
 	listOutput := fmt.Sprintf(
@@ -312,6 +316,7 @@ rootfs local-lvm:vm-102-disk-0       8.0G   2.0G   6.0G 25.0 /
 }
 
 func TestCollectProxmoxLXCFilesystemsFallsBackAfterPartialStatfsFailure(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	const lxcInfoPath = "/usr/bin/lxc-info"
 	const listOutput = "VMID Status Lock Name\n100 running - web\n"
@@ -384,6 +389,7 @@ mp0    tank:subvol-100-disk-0        1.0T 512.0G 512.0G 50.0 /srv/data
 }
 
 func TestParseProxmoxLXCConfigMountsStopsAtSectionsAndValidates(t *testing.T) {
+	t.Parallel()
 	mounts := parseProxmoxLXCConfigMounts(`# comment
 arch: amd64
 rootfs: local-lvm:vm-100-disk-0,size=8G
@@ -411,6 +417,7 @@ mp5: tank:snap-only,mp=/snap-only,size=5G
 }
 
 func TestParseLXCInfoPID(t *testing.T) {
+	t.Parallel()
 	if pid, err := parseLXCInfoPID("Name:  100\nPID:            4242\n"); err != nil || pid != 4242 {
 		t.Fatalf("pid = %d, err = %v", pid, err)
 	}
@@ -426,6 +433,7 @@ func TestParseLXCInfoPID(t *testing.T) {
 }
 
 func TestParseProxmoxLXCFilesystemsValidatesAndBoundsInput(t *testing.T) {
+	t.Parallel()
 	list := fmt.Sprintf(
 		"%-10s %-10s %-12s %-20s\n%-10d %-10s %-12s %-20s\n%-10d %-10s %-12s %-20s\n",
 		"VMID", "Status", "Lock", "Name",
@@ -447,6 +455,7 @@ func TestParseProxmoxLXCFilesystemsValidatesAndBoundsInput(t *testing.T) {
 // (pve-container src/PVE/CLI/pct.pm). Blank output is a complete empty
 // inventory; any non-blank line still needs the header first.
 func TestParseProxmoxLXCRunningContainersEmptyNode(t *testing.T) {
+	t.Parallel()
 	for name, output := range map[string]string{
 		"empty":           "",
 		"whitespace only": " \n\t\r\n\n",
@@ -482,6 +491,7 @@ func TestParseProxmoxLXCRunningContainersEmptyNode(t *testing.T) {
 }
 
 func TestCollectProxmoxLXCFilesystemsEmptyNodeIsComplete(t *testing.T) {
+	t.Parallel()
 	const pctPath = "/usr/sbin/pct"
 	var commands []string
 	collector := &mockCollector{
@@ -659,6 +669,7 @@ func (h *fakeProxmoxLXCHost) collector(t *testing.T) (*mockCollector, *int) {
 }
 
 func TestProxmoxLXCConfigNameMatchesPctList(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		config string
 		want   string
@@ -676,6 +687,7 @@ func TestProxmoxLXCConfigNameMatchesPctList(t *testing.T) {
 }
 
 func TestDiscoverRunningProxmoxLXCContainersFindsInitWithoutSockets(t *testing.T) {
+	t.Parallel()
 	h := newFakeProxmoxLXCHost()
 	// Alpine guest running Docker: a nested container's PID 1 shares the
 	// guest's cgroup listing and comes first, but is not the guest's init.
@@ -718,6 +730,7 @@ func TestDiscoverRunningProxmoxLXCContainersFindsInitWithoutSockets(t *testing.T
 // hands the whole node back to pct, which works for root installs and is
 // reported as degraded inside the helper.
 func TestDiscoverRunningProxmoxLXCContainersLeavesUnestablishedStateToPct(t *testing.T) {
+	t.Parallel()
 	running := func() *fakeProxmoxLXCHost {
 		h := newFakeProxmoxLXCHost()
 		h.config(126, "hostname: web\n")

@@ -67,6 +67,7 @@ func TestReceiptFailureLogsDiagnosticAliasForEmail(t *testing.T) {
 }
 
 func TestResolvedJobsRequireReceiptForSameOccurrenceAndDestination(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer manager.Stop()
 	start := time.Date(2026, 7, 13, 9, 0, 0, 0, time.UTC)
@@ -91,6 +92,7 @@ func TestResolvedJobsRequireReceiptForSameOccurrenceAndDestination(t *testing.T)
 }
 
 func TestResolvedJobsDoNotReuseReceiptAfterWebhookURLChanges(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer manager.Stop()
 	start := time.Date(2026, 7, 13, 9, 0, 0, 0, time.UTC)
@@ -110,6 +112,7 @@ func TestResolvedJobsDoNotReuseReceiptAfterWebhookURLChanges(t *testing.T) {
 }
 
 func TestDeliveryReceiptPersistsAndIsClearedAfterRecovery(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	start := time.Date(2026, 7, 13, 9, 0, 0, 0, time.UTC)
 	alert := &alerts.Alert{ID: "disk-critical-1", StartTime: start}
@@ -134,6 +137,7 @@ func TestDeliveryReceiptPersistsAndIsClearedAfterRecovery(t *testing.T) {
 // A delayed recovery for an earlier occurrence must consume only its own
 // destination receipt, even when a recurrence has already fired before restart.
 func TestDelayedRecoveryPreservesRecurringAndOtherDestinationReceipts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	start := time.Date(2026, 9, 8, 1, 0, 0, 123, time.UTC)
 	old := &alerts.Alert{ID: "cpu-critical-1", StartTime: start}

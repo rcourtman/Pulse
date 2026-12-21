@@ -25,6 +25,7 @@ var (
 	mockGraph       = emptyFixtureGraph()
 	mockConfig      = DefaultConfig
 	enabled         atomic.Bool
+	modeGeneration  atomic.Uint64
 	fixtureRevision atomic.Uint64
 	// fixtureDataVersion advances on EVERY observable mock-graph change:
 	// metric ticks as well as the structural changes that bump
@@ -172,6 +173,13 @@ func SetReleaseFixturesAuthorized(authorized bool) {
 }
 
 // SetEnabled enables or disables mock mode.
+// ModeGeneration returns a monotonically increasing counter incremented
+// before (odd) and after (even) every mock-mode transition so readers can
+// detect in-flight or completed transitions without locking.
+func ModeGeneration() uint64 {
+	return modeGeneration.Load()
+}
+
 func SetEnabled(enable bool) error {
 	return setEnabled(enable, false)
 }
@@ -198,6 +206,7 @@ func setEnabled(enable bool, fromInit bool) error {
 	config := mockConfig
 	dataMu.RUnlock()
 
+	modeGeneration.Add(1)
 	if enable {
 		enableMockMode(config, fromInit)
 	} else {
@@ -205,6 +214,12 @@ func setEnabled(enable bool, fromInit bool) error {
 	}
 
 	mockruntime.SetEnabled(enable)
+	modeGeneration.Add(1)
+	if enable {
+		// Drain any already-admitted telemetry HTTP dispatches before returning
+		// from SetEnabled(true) so no ping begins after mock mode is active.
+		DrainTelemetryDispatchGuard()
+	}
 
 	if !fromInit && shouldSyncEnvFlag() {
 		setEnvFlag(enable)
@@ -755,4 +770,21 @@ func AddMockAlertIncidentNote(alertIdentifier, incidentID, note, user string) bo
 
 func cloneState(state models.StateSnapshot) models.StateSnapshot {
 	return state.Clone()
+}
+
+var telemetryDispatchGuard sync.RWMutex
+
+// AcquireTelemetryDispatchGuard enters the shared read guard held across
+// outbound telemetry HTTP dispatches so enabling mock mode drains every
+// already-admitted dispatch before returning.
+func AcquireTelemetryDispatchGuard() func() {
+	telemetryDispatchGuard.RLock()
+	return telemetryDispatchGuard.RUnlock
+}
+
+// DrainTelemetryDispatchGuard waits for every already-admitted telemetry HTTP
+// dispatch to finish or abort before SetEnabled(true) returns.
+func DrainTelemetryDispatchGuard() {
+	telemetryDispatchGuard.Lock()
+	telemetryDispatchGuard.Unlock()
 }

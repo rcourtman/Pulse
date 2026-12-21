@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "75c08c64e61255f2d1c213a091dd82c2e87ba443",
+  "verified_at": "2026-12-02T20:04:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "13b6d6995718bf48e689781524cef99134430c49861abe5269907e38f827b706"
+  },
+  "routes": [
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 540
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light and dark: identical Linux lm-sensors scans through the original and repaired agent collectors, with both drives, DIMMs, fans and ambient readings checked on the repaired Machines view.",
+    "Desktop control with identical corrected sensor payload on both frontends: the seventh Other Sensors reading replaces the lone overflow label without changing the tooltip rectangle.",
+    "Four-section desktop inventory: every previous reading retained in the same geometry, three multi-reading overflow counts preserved, and one extra fan reading exposed. The pre-existing vertical clip at 1280x540 is unchanged.",
+    "Narrow dark: the Temp column stays hidden; Details > Machine > Thermals shows separately labelled chips, fans and ambient without horizontal overflow."
+  ],
+  "interactions": [
+    "Open Machines View and enable the existing Temp column, hover and focus the trigger, and verify it closes on blur.",
+    "Reload Machines through a second valid scan and one with missing or invalid sibling readings; check remaining addresses and current values without phantom rows.",
+    "Open the machine and expand Details and the Machine section, then scroll to Thermals on desktop and narrow."
+  ]
+}

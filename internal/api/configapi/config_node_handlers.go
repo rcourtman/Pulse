@@ -231,6 +231,7 @@ func (h *ConfigHandlers) handleGetNodes(w http.ResponseWriter, r *http.Request) 
 				HasToken:           true,
 				Fingerprint:        "",
 				VerifySSL:          false,
+				MonitorBackups:     true,
 				MonitorDatastores:  true,
 				MonitorSyncJobs:    true,
 				MonitorVerifyJobs:  true,
@@ -831,11 +832,30 @@ func (rec *nodeTestOutcomeRecorder) failed() bool {
 // tally is advisory, so a write failure is logged and never surfaced to the
 // caller: a broken counter must not break a connection test.
 func (h *ConfigHandlers) recordNodeTestOutcome(ctx context.Context, failed bool) {
-	persistence := h.getPersistence(ctx)
+	if h == nil || mock.IsMockEnabled() {
+		return
+	}
+	h.stateMu.RLock()
+	rootPersistence := h.defaultPersistence
+	mtPersistence := h.mtPersistence
+	h.stateMu.RUnlock()
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	var persistence *config.ConfigPersistence
+	if orgID == "" || orgID == "default" {
+		persistence = rootPersistence
+	} else if mtPersistence != nil {
+		if p, err := mtPersistence.GetPersistenceReadOnly(orgID); err == nil {
+			persistence = p
+		}
+	}
 	if persistence == nil {
 		return
 	}
-	if err := persistence.RecordNodeTestOutcome(failed, time.Now()); err != nil {
+	if rootPersistence == nil {
+		rootPersistence = persistence
+	}
+	gen := config.TelemetryConsentGeneration()
+	if _, err := persistence.RecordNodeTestOutcomeWithRootConsent(rootPersistence, failed, time.Now(), gen); err != nil {
 		log.Warn().Err(err).Msg("Failed to record node connection test outcome")
 	}
 }
@@ -908,8 +928,18 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Check for authentication
-	hasAuth := (user != "" && req.Password != "") || (tokenName != "" && req.TokenValue != "")
+	proxyAgentID := ""
+	if req.ProxyAgentID != nil {
+		proxyAgentID = strings.TrimSpace(*req.ProxyAgentID)
+		if len(proxyAgentID) > 128 || strings.ContainsAny(proxyAgentID, "\x00\r\n") {
+			http.Error(w, "Invalid proxyAgentId", http.StatusBadRequest)
+			return
+		}
+	}
+	useAgentProxy := proxyAgentID != "" && (req.Type == "pve" || req.Type == "pbs")
+
+	// Check for authentication (optional when proxying through an agent that holds its own local read-only token)
+	hasAuth := useAgentProxy || (user != "" && req.Password != "") || (tokenName != "" && req.TokenValue != "")
 	if !hasAuth {
 		http.Error(w, "Authentication credentials required", http.StatusBadRequest)
 		return
@@ -920,7 +950,7 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if refuseTenantOutboundDestination(w, r, normalizedHost) {
+	if !useAgentProxy && refuseTenantOutboundDestination(w, r, normalizedHost) {
 		return
 	}
 
@@ -933,6 +963,61 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 	testRecorder := newNodeTestOutcomeRecorder(w)
 	w = testRecorder
 	defer func() { h.recordNodeTestOutcome(r.Context(), testRecorder.failed()) }()
+
+	if useAgentProxy {
+		transport := h.agentProxyTransport(r.Context(), proxyAgentID, req.Type)
+		if transport == nil {
+			http.Error(w, "Agent proxy transport unavailable", http.StatusBadGateway)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if req.Type == "pve" {
+			clientCfg := proxmox.ClientConfig{
+				Host:    "https://127.0.0.1:8006",
+				Timeout: 10 * time.Second,
+			}
+			tempClient, err := proxmox.NewClientWithTransport(ctx, clientCfg, transport)
+			if err != nil {
+				http.Error(w, sanitizeErrorMessage(err, "create_client"), http.StatusBadRequest)
+				return
+			}
+			nodes, err := tempClient.GetNodes(ctx)
+			if err != nil {
+				http.Error(w, sanitizeErrorMessage(err, "connection"), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"status":       "success",
+				"message":      fmt.Sprintf("Nodes reported via agent proxy: %d.", len(nodes)),
+				"nodeCount":    len(nodes),
+				"proxyAgentId": proxyAgentID,
+			})
+			return
+		}
+		pbsCfg := pbs.ClientConfig{
+			Host:    "https://127.0.0.1:8007",
+			Timeout: 10 * time.Second,
+		}
+		tempClient, err := pbs.NewClientWithTransport(ctx, pbsCfg, transport)
+		if err != nil {
+			http.Error(w, sanitizeErrorMessage(err, "create_client"), http.StatusBadRequest)
+			return
+		}
+		version, err := tempClient.GetVersion(ctx)
+		if err != nil {
+			http.Error(w, sanitizeErrorMessage(err, "connection"), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":       "success",
+			"message":      fmt.Sprintf("PBS connected via agent proxy (version %s).", version.Version),
+			"proxyAgentId": proxyAgentID,
+		})
+		return
+	}
 
 	// Test connection based on type
 	if req.Type == "pve" {
@@ -1591,13 +1676,22 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			updated.Name = req.Name
 		}
 
+		if req.ProxyAgentID != nil {
+			proxyID := strings.TrimSpace(*req.ProxyAgentID)
+			if len(proxyID) > 128 || strings.ContainsAny(proxyID, "\x00\r\n") {
+				http.Error(w, "Invalid proxyAgentId", http.StatusBadRequest)
+				return
+			}
+			updated.ProxyAgentID = proxyID
+		}
+
 		if req.Host != "" {
 			host, err := normalizeNodeHost(req.Host, nodeType)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			if refuseTenantOutboundDestination(w, r, host) {
+			if updated.ProxyAgentID == "" && refuseTenantOutboundDestination(w, r, host) {
 				return
 			}
 			updated.Host = host
@@ -1690,13 +1784,22 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			updated.Name = req.Name
 		}
 
+		if req.ProxyAgentID != nil {
+			proxyID := strings.TrimSpace(*req.ProxyAgentID)
+			if len(proxyID) > 128 || strings.ContainsAny(proxyID, "\x00\r\n") {
+				http.Error(w, "Invalid proxyAgentId", http.StatusBadRequest)
+				return
+			}
+			updated.ProxyAgentID = proxyID
+		}
+
 		if req.Host != "" {
 			host, err := normalizeNodeHost(req.Host, nodeType)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			if refuseTenantOutboundDestination(w, r, host) {
+			if updated.ProxyAgentID == "" && refuseTenantOutboundDestination(w, r, host) {
 				return
 			}
 			updated.Host = host
@@ -2191,7 +2294,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 	clientConfig.Fingerprint = fingerprint
 
 	// Force cluster re-detection (ignore existing endpoints)
-	isCluster, clusterName, clusterEndpoints := detectPVEClusterContext(ctx, clientConfig, original.Name, clusterEndpointsWithSavedTrust(original, cfg.Discovery))
+	isCluster, clusterName, clusterEndpoints := h.detectPVEClusterContext(ctx, clientConfig, original.Name, clusterEndpointsWithSavedTrust(original, cfg.Discovery))
 	if ctx.Err() != nil {
 		return
 	}

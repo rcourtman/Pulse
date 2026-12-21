@@ -4,11 +4,18 @@ name: Security Scan
 # pushes means no run — and newly disclosed vulnerabilities or delivery drift
 # land against unchanged code. The six-hour schedule cheaply verifies that the
 # advertised stable release remains locked and bound to its activation marker.
-# The weekly schedule re-scans every dependency and performs the full public
-# delivery verification. A failed scheduled run emails the repository owner.
+# The daily schedule re-scans every Go module and npm workspace on main, so a
+# newly published advisory (including a Go standard-library fix that needs a
+# toolchain move) is reported the day it appears rather than first failing a
+# release build. In December 2026 five Go 1.26.11 standard-library advisories
+# repeatedly stopped beta preparation at the paid build's scan while this
+# public scan was still days from its weekly run. The weekly schedule also performs
+# the full public delivery verification and container lifecycle checks.
+# A failed scheduled run emails the repository owner.
 on:
   schedule:
     - cron: '17 */6 * * *' # six-hour stable release lock and activation watch
+    - cron: '45 4 * * *' # daily dependency advisory scans only
     - cron: '30 5 * * 1' # weekly, Monday 05:30 UTC, before the 06:00 triage run
   workflow_dispatch:
   workflow_run:
@@ -27,7 +34,9 @@ jobs:
     # advertised stable channel. The six-hour schedule stops after release and
     # activation identity resolution; weekly, manual, and convergence runs
     # continue through every artifact and customer-facing delivery surface.
-    if: ${{ github.event_name != 'workflow_run' || !contains(github.event.workflow_run.display_title, '-') }}
+    # The daily advisory schedule leaves release continuity to the six-hour
+    # lock watch and the weekly full verification.
+    if: ${{ (github.event_name != 'workflow_run' || !contains(github.event.workflow_run.display_title, '-')) && github.event.schedule != '45 4 * * *' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -38,7 +47,7 @@ jobs:
 
       - name: Set up Go
         if: ${{ github.event.schedule != '17 */6 * * *' }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -125,7 +134,8 @@ jobs:
           done
           # The server image is public on both registries. The control-plane
           # image is publicly enumerable only on GHCR, so an unauthenticated
-          # continuity audit must not depend on Docker Hub credentials.
+          # continuity audit must not depend on Docker Hub credentials. The
+          # container identity and alias steps below use the same public scope.
           fetch_registry_tags \
             docker.io \
             "https://auth.docker.io/token?service=registry.docker.io&scope=repository:rcourtman/pulse:pull" \
@@ -208,15 +218,48 @@ jobs:
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
         run: |
           set -euo pipefail
-          proof="$(./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")"
+          record_comparison() {
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              printf 'activation_digest_comparison=%s\n' "$1" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container activation comparison." >&2
+            fi
+          }
+          # Keep the verifier away from GitHub's command file. Only these
+          # exact diagnostic records may cross the local output boundary.
+          diagnostics=""
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            diagnostics="$(mktemp)" || echo "Could not create container diagnostics file." >&2
+          fi
+          verifier_status=0
+          proof="$(CONTAINER_REGISTRY_SCOPE=public VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
+          if [ -n "${diagnostics}" ]; then
+            while IFS='=' read -r key value; do
+              case "${key}" in
+                server_verification|control_plane_verification) ;;
+                *) continue ;;
+              esac
+              case "${value}" in
+                access_refused|manifest_read_failed|invalid_manifest_digest|exact_tags_disagree|attestation_failed|tags_and_provenance_verified) ;;
+                *) continue ;;
+              esac
+              printf '%s=%s\n' "${key}" "${value}" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container verification diagnostic." >&2
+            done < "${diagnostics}"
+            unlink "${diagnostics}" || echo "Could not remove container diagnostics file." >&2
+          fi
+          if [ "${verifier_status}" -ne 0 ]; then
+            exit "${verifier_status}"
+          fi
           printf '%s\n' "${proof}"
           server_digest="$(awk -F= '$1 == "server_digest" {print $2}' <<<"${proof}")"
           control_plane_digest="$(awk -F= '$1 == "control_plane_digest" {print $2}' <<<"${proof}")"
           if [ "${server_digest}" != "${EXPECTED_SERVER_DIGEST}" ] || \
              [ "${control_plane_digest}" != "${EXPECTED_CONTROL_PLANE_DIGEST}" ]; then
             echo "::error::Exact-version container identities moved from the committed activation marker."
+            record_comparison mismatch
             exit 1
           fi
+          record_comparison match
 
       - name: Verify stable container discovery aliases
         id: aliases
@@ -228,6 +271,8 @@ jobs:
           EXPECTED_SERVER_DIGEST: ${{ steps.activation.outputs.server_image_digest }}
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
+          # This audit is unauthenticated, like a customer pull.
+          CONTAINER_REGISTRY_SCOPE: public
         run: >-
           ./scripts/verify-stable-container-aliases.sh
           "${TAG}" "${EXPECTED_SERVER_DIGEST}" "${EXPECTED_CONTROL_PLANE_DIGEST}"
@@ -271,6 +316,9 @@ jobs:
           PACKET_RESULT: ${{ steps.packet.outcome }}
           ASSET_RESULT: ${{ steps.assets.outcome }}
           CONTAINER_RESULT: ${{ steps.containers.outcome }}
+          SERVER_VERIFICATION: ${{ steps.containers.outputs.server_verification }}
+          CONTROL_PLANE_VERIFICATION: ${{ steps.containers.outputs.control_plane_verification }}
+          CONTAINER_ACTIVATION_COMPARISON: ${{ steps.containers.outputs.activation_digest_comparison }}
           ALIAS_RESULT: ${{ steps.aliases.outcome }}
           HELM_RESULT: ${{ steps.helm.outcome }}
         run: |
@@ -333,6 +381,9 @@ jobs:
             --arg packet_result "${PACKET_RESULT}" \
             --arg asset_result "${ASSET_RESULT}" \
             --arg container_result "${CONTAINER_RESULT}" \
+            --arg server_verification "${SERVER_VERIFICATION:-not_observed}" \
+            --arg control_plane_verification "${CONTROL_PLANE_VERIFICATION:-not_observed}" \
+            --arg container_activation_comparison "${CONTAINER_ACTIVATION_COMPARISON:-not_observed}" \
             --arg alias_result "${ALIAS_RESULT}" \
             --arg helm_result "${HELM_RESULT}" \
             '{
@@ -367,7 +418,12 @@ jobs:
                   stable_refs: $stable_refs_collection,
                   releases: $releases_collection
                 },
-                activation_binding: $activation_diagnostic[0]
+                activation_binding: $activation_diagnostic[0],
+                exact_version_containers: {
+                  server: $server_verification,
+                  control_plane: $control_plane_verification,
+                  activation_digest_comparison: $container_activation_comparison
+                }
               },
               checks: {
                 release_resolution: $release_result,
@@ -393,7 +449,7 @@ jobs:
 
   container-lifecycle:
     name: Container trust and support window
-    if: ${{ github.event_name != 'workflow_run' && github.event.schedule != '17 */6 * * *' }}
+    if: ${{ github.event_name != 'workflow_run' && github.event.schedule != '17 */6 * * *' && github.event.schedule != '45 4 * * *' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -403,7 +459,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -430,7 +486,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -467,7 +523,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 

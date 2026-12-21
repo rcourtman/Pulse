@@ -52,6 +52,7 @@ import type { TrueNASConnection } from '@/api/truenas';
 import type { VMwareConnection } from '@/api/vmware';
 import type { NodeConfig, NodeConfigWithStatus } from '@/types/nodes';
 import { InfrastructureDiscoverySettingsDialog } from './InfrastructureDiscoverySettingsDialog';
+import { AptPermission, aptAgents, aptStatus, canExplainApt } from '../AptChecks';
 import { InfrastructureAgentDoctorPage } from './InfrastructureAgentDoctorPage';
 import {
   InfrastructureInstallerSection,
@@ -101,7 +102,7 @@ import {
 } from './infrastructureSettingsModel';
 import type { NodeImportPlanCandidate } from './infrastructureImportPlanModel';
 
-export type InfrastructureWorkspaceProps = InfrastructurePlatformSettingsProps;
+type InfrastructureWorkspaceProps = InfrastructurePlatformSettingsProps;
 
 type ManagedAddTypeStep = Exclude<InfrastructureAddStep, 'detect'>;
 
@@ -558,7 +559,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
 
   const renderAgentAddSlot = () => (
     <div class="space-y-4">
-      <Show when={runtimeCapabilitiesLoaded() && hasFeature('agent_profiles')}>
+      <Show
+        when={
+          runtimeCapabilitiesLoaded() &&
+          (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces())
+        }
+      >
         <div class="flex items-center justify-end">
           <Button
             type="button"
@@ -636,7 +642,16 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     </Show>
   );
 
+  const aptInventory = createMemo(() => aptAgents(props.agentStateResources()));
+  const aptEntries = createMemo(() =>
+    Array.from(aptInventory().values()).sort(
+      (a, b) =>
+        Number(b.aptCheckState === 'disabled-after-upgrade') -
+        Number(a.aptCheckState === 'disabled-after-upgrade'),
+    ),
+  );
   const renderAgentConnectionDetails = (connection: Connection) => {
+    const agent = () => aptInventory().get(connection.id);
     const removePending = () => rowActions.pendingAction(connection.id) === 'remove';
     const removeConfirming = () => rowActions.confirmingRemove(connection.id);
     const error = () => rowActions.actionError(connection.id);
@@ -716,6 +731,23 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
               {infoCard('Remote commands', 'Enabled')}
             </Show>
           </div>
+
+          <Show when={agent()}>
+            {(entry) => (
+              <Show
+                when={canExplainApt(entry())}
+                fallback={
+                  <div class="mt-4">
+                    {infoCard('Package update checks (APT)', aptStatus(entry()))}
+                  </div>
+                }
+              >
+                <div class="mt-4">
+                  <AptPermission agents={[entry()]} individual />
+                </div>
+              </Show>
+            )}
+          </Show>
 
           <Show when={connection.lastError?.message}>
             <div class="mt-4 rounded-md border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/25 dark:bg-rose-950/25 dark:text-rose-200">
@@ -1286,6 +1318,10 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             readOnly() ? undefined : (server) => reviewDiscoveredSource(server)
           }
         />
+
+        <Show when={aptEntries().some(canExplainApt)}>
+          <AptPermission agents={aptEntries()} />
+        </Show>
 
         <Show when={showMspReferral()}>
           <div

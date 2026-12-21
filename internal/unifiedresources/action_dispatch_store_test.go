@@ -13,6 +13,7 @@ import (
 )
 
 func TestSQLiteActionDispatchBindingMigrationKeepsLegacyReceiptPendingInert(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "resources", "unified_resources.db")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -73,6 +74,7 @@ func admitDispatchTestAction(t *testing.T, store ResourceStore, id string, now t
 }
 
 func TestMemoryStoreActionStateQueryDeepCopiesPolicyProvenance(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := policyProvenanceTestRecord(t, "act_state_policy_copy")
 	if _, created, err := store.CreateActionAudit(record, policyProvenanceInitialEvents(record)); err != nil || !created {
@@ -118,10 +120,12 @@ func runActionDispatchCrashBoundaries(t *testing.T, store ResourceStore) {
 }
 
 func TestMemoryStoreActionDispatchCrashBoundaries(t *testing.T) {
+	t.Parallel()
 	runActionDispatchCrashBoundaries(t, NewMemoryStore())
 }
 
 func TestSQLiteActionDispatchCrashBoundaries(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -162,10 +166,12 @@ func runConcurrentActionDispatchClaimHasOneWinner(t *testing.T, store ResourceSt
 }
 
 func TestMemoryStoreConcurrentActionDispatchClaimHasOneWinner(t *testing.T) {
+	t.Parallel()
 	runConcurrentActionDispatchClaimHasOneWinner(t, NewMemoryStore())
 }
 
 func TestSQLiteConcurrentActionDispatchClaimHasOneWinner(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +181,7 @@ func TestSQLiteConcurrentActionDispatchClaimHasOneWinner(t *testing.T) {
 }
 
 func TestSQLiteActionDispatchAdmissionRollsBackAuditAndOutboxTogether(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +212,7 @@ func TestSQLiteActionDispatchAdmissionRollsBackAuditAndOutboxTogether(t *testing
 }
 
 func TestSQLiteActionDispatchReceiptIsIdempotentAndCorrelatedAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(dir, "default")
@@ -257,10 +265,12 @@ func runEarlyActionDispatchReceiptIsRejected(t *testing.T, store ResourceStore) 
 }
 
 func TestMemoryStoreEarlyActionDispatchReceiptIsRejected(t *testing.T) {
+	t.Parallel()
 	runEarlyActionDispatchReceiptIsRejected(t, NewMemoryStore())
 }
 
 func TestSQLiteEarlyActionDispatchReceiptIsRejected(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -291,6 +301,7 @@ func prepareCorrelatedDispatchCompletion(t *testing.T, store ResourceStore, id s
 }
 
 func TestSQLiteCorrelatedDispatchCompletionRollsBackReceiptOnTerminalWriteFailure(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -318,6 +329,7 @@ func TestSQLiteCorrelatedDispatchCompletionRollsBackReceiptOnTerminalWriteFailur
 }
 
 func TestSQLiteCorrelatedDispatchCompletionSurvivesRestartWithoutReceiptOnlyState(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(dir, "default")
@@ -347,6 +359,7 @@ func TestSQLiteCorrelatedDispatchCompletionSurvivesRestartWithoutReceiptOnlyStat
 }
 
 func TestComposeDeploymentHistoryScopesBeforeLimiting(t *testing.T) {
+	t.Parallel()
 	sql, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)

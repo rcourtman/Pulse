@@ -11,6 +11,7 @@ import (
 // node inherits only its own named endpoint's fingerprint, and ambiguous or
 // absent records stay unknown rather than asserting identity.
 func TestPVENodeTLSFingerprint(t *testing.T) {
+	t.Parallel()
 	standalone := &config.PVEInstance{Fingerprint: "AA:BB"}
 	if got := pveNodeTLSFingerprint(standalone, "pve01"); got != "AA:BB" {
 		t.Fatalf("standalone fingerprint = %q, want AA:BB", got)

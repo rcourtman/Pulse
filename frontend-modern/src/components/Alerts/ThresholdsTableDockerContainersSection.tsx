@@ -1,9 +1,14 @@
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import Boxes from 'lucide-solid/icons/boxes';
 
 import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
-import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
+import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
+import {
+  formatMetricValue,
+  getDockerMemoryLimitValidationError,
+  type ThresholdPairIssue,
+} from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import {
   getAlertThresholdsDefaultsSummary,
@@ -22,6 +27,8 @@ const DOCKER_CONTAINER_THRESHOLD_COLUMNS = [
 
 // Restart and memory-limit columns are summarized as whole rules instead.
 const DOCKER_CONTAINER_METRIC_SUMMARY_COLUMNS = ['CPU %', 'Memory %', 'Disk %'];
+// Per-container overrides persist only CPU and Memory (matching alertResourceSupportsMetric).
+const DOCKER_CONTAINER_BULK_EDIT_COLUMNS = ['CPU %', 'Memory %'];
 
 export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
@@ -33,6 +40,35 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
     restartWindow: tableProps.dockerDefaults.restartWindow,
     memoryWarnPct: tableProps.dockerDefaults.memoryWarnPct,
     memoryCriticalPct: tableProps.dockerDefaults.memoryCriticalPct,
+  });
+
+  const memoryPairIssues = createMemo<ThresholdPairIssue[]>(() => {
+    const warn = tableProps.dockerDefaults.memoryWarnPct;
+    const crit = tableProps.dockerDefaults.memoryCriticalPct;
+    const message = getDockerMemoryLimitValidationError(warn, crit);
+    if (!message) return [];
+    return [
+      {
+        id: 'docker-memory-limit',
+        message,
+        quickFixes: [
+          {
+            label: `Set critical to ${warn}%`,
+            apply: () => {
+              tableProps.setDockerDefaults((prev) => ({ ...prev, memoryCriticalPct: warn }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+          {
+            label: `Set warning to ${crit}%`,
+            apply: () => {
+              tableProps.setDockerDefaults((prev) => ({ ...prev, memoryWarnPct: crit }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+        ],
+      },
+    ];
   });
 
   return (
@@ -50,11 +86,20 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         onToggle={() => state.toggleSection('dockerContainers')}
         icon={<Boxes class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerContainers()}
-        emptyMessage={state.CONTAINERS_FILTER_EMPTY_STATE}
+        emptyMessage={
+          memoryPairIssues().length > 0 ? undefined : state.CONTAINERS_FILTER_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">
+          <ThresholdPairValidationBanner
+            issues={memoryPairIssues()}
+            class="mb-3"
+            hideQuickFixes={tableProps.canWritePolicy?.() === false}
+          />
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.dockerContainersGroupedByHost()}
             groupHeaderMeta={state.dockerHostGroupMeta()}
@@ -72,9 +117,7 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, ['CPU %', 'Memory %', 'Disk %', 'Temp °C'])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, DOCKER_CONTAINER_BULK_EDIT_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={containerDefaults()}

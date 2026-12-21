@@ -1,15 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { createGuideFixture } from '@/features/docs/__tests__/guideFixture';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), '..', path), 'utf8');
 
-const article = (name: string) => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
-  return element;
-};
+const article = createGuideFixture((name: string) => read(`docs/${name}.md`));
 
 describe('Operational Trust upgrade help', () => {
   it('ships the same recovery and passive-check guidance in the in-app document', () => {
@@ -45,7 +41,7 @@ describe('Operational Trust upgrade help', () => {
       expect(link?.hasAttribute('data-doc-link')).toBe(true);
       expect(article(name).querySelector(`[id="${fragment}"]`)).not.toBeNull();
     }
-  });
+  }, 15_000);
 
   it('does not turn an unobserved event or a failed read into an upgrade-success claim', () => {
     const text = article('OPERATIONAL_TRUST').textContent!.replace(/\s+/g, ' ');

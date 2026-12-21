@@ -3,12 +3,93 @@ package api
 import (
 	"context"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 )
+
+type heldAlertRoster struct {
+	hold func()
+}
+
+func (*heldAlertRoster) Type() monitoring.InstanceType { return monitoring.InstanceTypeAvailability }
+func (*heldAlertRoster) ListInstances(*monitoring.Monitor) []string {
+	return []string{"held-check"}
+}
+func (*heldAlertRoster) BaseInterval(*monitoring.Monitor) time.Duration { return time.Minute }
+func (*heldAlertRoster) BuildPollTask(*monitoring.Monitor, string) (monitoring.PollTask, error) {
+	return monitoring.PollTask{}, nil // No worker is started by this fixture.
+}
+func (r *heldAlertRoster) DescribeInstances(*monitoring.Monitor) []monitoring.PollProviderInstanceInfo {
+	if r.hold != nil {
+		r.hold()
+	}
+	return []monitoring.PollProviderInstanceInfo{{Name: "held-check"}}
+}
+
+func TestPlatformAlertInputsCompleteWhileSchedulerHealthRosterWaits(t *testing.T) {
+	t.Setenv("PULSE_LEGACY_KEY_PATH", t.TempDir()+"/absent")
+	m, err := monitoring.New(&config.Config{DataPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var armed atomic.Bool
+	signal := sync.OnceFunc(func() { close(entered) })
+	roster := &heldAlertRoster{hold: func() {
+		if armed.Load() {
+			signal()
+			<-release
+		}
+	}}
+	if err := m.RegisterPollProvider(roster); err != nil {
+		t.Fatal(err)
+	}
+	armed.Store(true)
+
+	var calls sync.WaitGroup
+	defer func() {
+		close(release)
+		calls.Wait()
+	}()
+	full := make(chan monitoring.SchedulerHealthResponse, 1)
+	calls.Go(func() { full <- m.SchedulerHealth() })
+	select {
+	case <-entered: // The unchanged full health endpoint still reads the roster.
+	case <-time.After(3 * time.Second):
+		t.Fatal("Scheduler Health never reached the Availability roster")
+	}
+
+	cfg := &config.Config{PBSInstances: []config.PBSInstance{{Name: "peer", Host: "https://pbs.example.test"}}}
+	lean := make(chan []alerts.ConnectionSnapshot, 1)
+	calls.Go(func() {
+		inputs := buildAggregatorInputsWithRuntimeSources(t.Context(), cfg, nil, m, aggregatorRuntimeSources{platformRowsOnly: true})
+		lean <- snapshotConnectionsForAlerts(buildConnections(inputs))
+	})
+	select {
+	case snapshots := <-lean:
+		if len(snapshots) != 1 || snapshots[0].ID != "pbs:peer" ||
+			snapshots[0].State != alerts.ConnectionStatePending || !snapshots[0].Enabled {
+			t.Fatalf("platform snapshot = %+v, want enabled PBS peer awaiting its first poll", snapshots)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("platform alert inputs blocked behind the Availability health roster")
+	}
+	select {
+	case <-full:
+		t.Fatal("full Scheduler Health returned before the held provider was released")
+	default:
+	}
+}
 
 func TestPlatformAlertInputsDoNotLoadAvailabilityChecks(t *testing.T) {
 	t.Setenv("PULSE_DEV", "true")

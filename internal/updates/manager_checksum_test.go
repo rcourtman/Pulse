@@ -16,6 +16,8 @@ import (
 )
 
 func TestManagerVerifyChecksum(t *testing.T) {
+	t.Parallel()
+
 	tarballPath := filepath.Join(t.TempDir(), "pulse.tar.gz")
 	if err := os.WriteFile(tarballPath, []byte("payload"), 0600); err != nil {
 		t.Fatalf("write tarball: %v", err)
@@ -42,6 +44,8 @@ func TestManagerVerifyChecksum(t *testing.T) {
 }
 
 func TestManagerVerifyChecksumRejectsOversizedChecksumFile(t *testing.T) {
+	t.Parallel()
+
 	tarballPath := filepath.Join(t.TempDir(), "pulse.tar.gz")
 	if err := os.WriteFile(tarballPath, []byte("payload"), 0600); err != nil {
 		t.Fatalf("write tarball: %v", err)
@@ -67,6 +71,8 @@ func TestManagerVerifyChecksumRejectsOversizedChecksumFile(t *testing.T) {
 }
 
 func TestUpdaterPrepareUpdateInstructions(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	docker := NewDockerUpdater()

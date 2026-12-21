@@ -5,7 +5,7 @@ import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import type { SelectedResource } from '@/components/Settings/ResourcePicker';
 import { hasFeature, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { loadRuntimeCapabilities } from '@/stores/license';
 import {
   getReportingCatalogErrorMessage,
@@ -127,7 +127,7 @@ export const useReportingPanelState = (isCurrentReader: () => boolean = () => tr
   const [deletingScheduleID, setDeletingScheduleID] = createSignal('');
   const [updatingSchedule, setUpdatingSchedule] = createSignal(false);
   const reportingFeatureId = () => reportingCatalog()?.id ?? '';
-  const showUpgradePrompts = () => !presentationPolicyHidesUpgradePrompts();
+  const showUpgradePrompts = () => !presentationPolicyHidesCommercialSurfaces();
 
   const isLocked = () =>
     runtimeCapabilitiesLoaded() && reportingFeatureId() !== '' && !hasFeature(reportingFeatureId());

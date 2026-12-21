@@ -8,6 +8,7 @@ import (
 )
 
 func TestDemoTransactionConnectedRecoveryControls(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("python3", repoFile(".github", "scripts", "tests", "test_demo_runtime_transaction.py"))
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -20,6 +21,7 @@ func TestDemoTransactionConnectedRecoveryControls(t *testing.T) {
 }
 
 func TestDemoTransactionKeepsSignedAdmissionAndVerificationOnlyReadOnly(t *testing.T) {
+	t.Parallel()
 	workflow, err := os.ReadFile(repoFile(".github", "workflows", "update-demo-server.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +62,7 @@ func TestDemoTransactionKeepsSignedAdmissionAndVerificationOnlyReadOnly(t *testi
 }
 
 func TestDemoNativeAcceptanceIsSecretFreeDisposableAndKeepsRealWindows(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(repoFile(".github", "workflows", "demo-runtime-native.yml"))
 	if err != nil {
 		t.Fatal(err)

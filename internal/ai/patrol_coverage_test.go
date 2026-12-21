@@ -51,6 +51,7 @@ func (m *mockChatService) GetExecutor() *tools.PulseToolExecutor {
 
 // TestPatrolService_RunPatrol_FullCoverage tests the main patrol loop including findings generation
 func TestPatrolService_RunPatrol_FullCoverage(t *testing.T) {
+	t.Parallel()
 	// Setup dependencies
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
@@ -153,6 +154,7 @@ func TestPatrolService_RunPatrol_FullCoverage(t *testing.T) {
 
 // TestPatrolService_Setters_Coverage tests setter methods not covered in existing tests
 func TestPatrolService_Setters_Coverage(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Test Start/Stop with config change
@@ -176,6 +178,7 @@ func TestPatrolService_Setters_Coverage(t *testing.T) {
 
 // TestPatrol_RunPatrol_AIRequired verifies specific behaviors when AI is/isn't available
 func TestPatrol_RunPatrol_AIRequired(t *testing.T) {
+	t.Parallel()
 	stateProvider := &mockStateProvider{
 		state: models.StateSnapshot{
 			Nodes: []models.Node{
@@ -206,6 +209,7 @@ func TestPatrol_RunPatrol_AIRequired(t *testing.T) {
 }
 
 func TestPatrol_RunPatrol_AIUnavailableUsesProviderSettingsGuidance(t *testing.T) {
+	t.Parallel()
 	stateProvider := &mockStateProvider{
 		state: models.StateSnapshot{
 			Nodes: []models.Node{
@@ -224,6 +228,7 @@ func TestPatrol_RunPatrol_AIUnavailableUsesProviderSettingsGuidance(t *testing.T
 }
 
 func TestPatrol_RunPatrol_BlocksNotReadyRuntimeBeforeLLM(t *testing.T) {
+	t.Parallel()
 	stateProvider := &mockStateProvider{
 		state: models.StateSnapshot{
 			Nodes: []models.Node{
@@ -268,6 +273,7 @@ func TestPatrol_RunPatrol_BlocksNotReadyRuntimeBeforeLLM(t *testing.T) {
 }
 
 func TestPatrol_RunScopedPatrol_BlocksNotReadyRuntimeBeforeLLM(t *testing.T) {
+	t.Parallel()
 	stateProvider := &mockStateProvider{
 		state: models.StateSnapshot{
 			Nodes: []models.Node{

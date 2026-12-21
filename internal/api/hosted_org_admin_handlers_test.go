@@ -13,6 +13,9 @@ import (
 )
 
 func TestHostedOrganizationsList_HostedModeGate(t *testing.T) {
+	resetFailedLogins()
+	t.Cleanup(resetFailedLogins)
+
 	hashed, err := internalauth.HashPassword("Password!1")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
@@ -36,6 +39,9 @@ func TestHostedOrganizationsList_HostedModeGate(t *testing.T) {
 }
 
 func TestHostedOrganizationsList_ReturnsSummaries(t *testing.T) {
+	resetFailedLogins()
+	t.Cleanup(resetFailedLogins)
+
 	baseDir := t.TempDir()
 	mtp := config.NewMultiTenantPersistence(baseDir)
 	hashed, err := internalauth.HashPassword("Password!1")

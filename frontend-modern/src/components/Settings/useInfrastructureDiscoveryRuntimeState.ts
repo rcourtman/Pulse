@@ -1,5 +1,6 @@
 import { Accessor, Setter, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanDiscoverNodes } from '@/stores/sessionSettingsCapabilities';
 import { logger } from '@/utils/logger';
 import { SettingsAPI } from '@/api/settings';
 import type { EventDataMap, EventType } from '@/stores/events';
@@ -168,6 +169,9 @@ export const useInfrastructureDiscoveryRuntimeState = ({
 
   const loadDiscoveredNodes = async () => {
     if (!canReadInfrastructure()) {
+      return;
+    }
+    if (!sessionCanDiscoverNodes()) {
       return;
     }
     try {

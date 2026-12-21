@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -801,18 +802,33 @@ func (h *DeployHandlers) MintBootstrapTokenForTarget(req deploy.BootstrapTokenRe
 	}
 
 	config.Mu.Lock()
-	previousTokens := append([]config.APITokenRecord(nil), h.config.APITokens...)
-	h.config.UpsertAPIToken(*record)
-	if h.persistence != nil {
-		if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
-			h.config.APITokens = previousTokens
-			h.config.SortAPITokens()
-			config.Mu.Unlock()
-			log.Error().Err(err).Msg("Failed to persist bootstrap token")
-			return "", "", fmt.Errorf("persist bootstrap token: %w", err)
+	var persistErr error
+	_ = h.persistence.WithAPITokenWriteLock(func() error {
+		if h.persistence != nil {
+			if err := h.persistence.SyncPendingRootImportTokensAlreadyLocked(h.config); err != nil {
+				persistErr = err
+				return nil
+			}
 		}
-	}
+		previousTokens := append([]config.APITokenRecord(nil), h.config.APITokens...)
+		h.config.UpsertAPIToken(*record)
+		if h.persistence != nil {
+			if err := h.persistence.SaveAPITokensAlreadyLocked(h.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					h.config.APITokens = previousTokens
+					h.config.SortAPITokens()
+				}
+				persistErr = err
+				return nil
+			}
+		}
+		return nil
+	})
 	config.Mu.Unlock()
+	if persistErr != nil {
+		log.Error().Err(persistErr).Msg("Failed to persist bootstrap token")
+		return "", "", fmt.Errorf("persist bootstrap token: %w", persistErr)
+	}
 
 	return raw, record.ID, nil
 }
@@ -932,7 +948,18 @@ func (h *DeployHandlers) HandleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErrorResponse(w, http.StatusInternalServerError, "token_error", "Failed to create runtime token", nil)
 		return
 	}
-	runtimeRecord.OrgID = bootstrapToken.OrgID
+	boundOrgs := bootstrapToken.GetBoundOrgs()
+	if len(boundOrgs) > 1 {
+		writeErrorResponse(w, http.StatusUnauthorized, "invalid_token",
+			"Bootstrap token has ambiguous organization binding", nil)
+		return
+	}
+	effectiveOrg := strings.TrimSpace(bootstrapToken.OrgID)
+	if len(boundOrgs) == 1 {
+		effectiveOrg = strings.TrimSpace(boundOrgs[0])
+	}
+	runtimeRecord.OrgID = effectiveOrg
+	runtimeRecord.OrgIDs = nil
 	// Bind the runtime token to the deployed node's hostname only. The
 	// agent's identity is the machine-derived ID its reports carry, which
 	// Pulse acknowledges and the agent persists, so the first command-channel
@@ -952,27 +979,105 @@ func (h *DeployHandlers) HandleEnroll(w http.ResponseWriter, r *http.Request) {
 	// concurrent enrollment from consuming the same token and prevents unrelated
 	// token mutations from being omitted from the saved snapshot.
 	config.Mu.Lock()
-	previousTokens := append([]config.APITokenRecord(nil), h.config.APITokens...)
-	removed := h.config.RemoveAPIToken(bootstrapToken.ID)
-	if removed == nil {
-		config.Mu.Unlock()
+	var (
+		consumedErr         bool
+		invalidBootstrapErr bool
+		persistErr          error
+	)
+	_ = h.persistence.WithAPITokenWriteLock(func() error {
+		if h.persistence != nil {
+			if err := h.persistence.SyncPendingRootImportTokensAlreadyLocked(h.config); err != nil {
+				persistErr = err
+				return nil
+			}
+		}
+		h.config.SortAPITokens()
+		var live *config.APITokenRecord
+		liveIdx := -1
+		hashMatches := 0
+		for i := range h.config.APITokens {
+			candidate := &h.config.APITokens[i]
+			if !constantTimeStringEqual(candidate.Hash, bootstrapToken.Hash) {
+				continue
+			}
+			hashMatches++
+			if hashMatches > 1 {
+				// Fail closed when multiple records share the bootstrap hash so
+				// consuming one record never exposes a shadowed record to the old bearer.
+				invalidBootstrapErr = true
+				return nil
+			}
+			if candidate.ID != bootstrapToken.ID {
+				invalidBootstrapErr = true
+				return nil
+			}
+			live = candidate
+			liveIdx = i
+		}
+		if live == nil || liveIdx < 0 {
+			for i := range h.config.APITokens {
+				if h.config.APITokens[i].ID == bootstrapToken.ID {
+					invalidBootstrapErr = true
+					return nil
+				}
+			}
+			consumedErr = true
+			return nil
+		}
+		// Reject ambiguous duplicate IDs before mutating the inventory so enrollment
+		// can never delete an unrelated credential carrying the same ID.
+		for j := range h.config.APITokens {
+			if j != liveIdx && h.config.APITokens[j].ID == bootstrapToken.ID {
+				invalidBootstrapErr = true
+				return nil
+			}
+		}
+		if live.Hash != bootstrapToken.Hash ||
+			live.IsExpired() ||
+			!live.HasScope(config.ScopeAgentEnroll) ||
+			live.OrgID != bootstrapToken.OrgID ||
+			!slices.Equal(live.GetBoundOrgs(), bootstrapToken.GetBoundOrgs()) ||
+			apiTokenOwnerUserID(*live) != apiTokenOwnerUserID(*bootstrapToken) ||
+			live.Metadata[deploy.MetaKeyJobID] != jobID ||
+			live.Metadata[deploy.MetaKeyTargetID] != targetID ||
+			live.Metadata[deploy.MetaKeyExpectedNode] != expectedNode {
+			invalidBootstrapErr = true
+			return nil
+		}
+		previousTokens := append([]config.APITokenRecord(nil), h.config.APITokens...)
+		// Consume the exact validated index rather than scanning by ID.
+		h.config.APITokens = append(h.config.APITokens[:liveIdx], h.config.APITokens[liveIdx+1:]...)
+		h.config.SortAPITokens()
+		h.config.UpsertAPIToken(*runtimeRecord)
+		if h.persistence != nil {
+			if err := h.persistence.SaveAPITokensAlreadyLocked(h.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					h.config.APITokens = previousTokens
+					h.config.SortAPITokens()
+				}
+				persistErr = err
+				return nil
+			}
+		}
+		return nil
+	})
+	config.Mu.Unlock()
+	if invalidBootstrapErr {
+		writeErrorResponse(w, http.StatusUnauthorized, "invalid_token",
+			"Bootstrap token is no longer valid for this enrollment", nil)
+		return
+	}
+	if consumedErr {
 		writeErrorResponse(w, http.StatusConflict, "token_already_consumed",
 			"Bootstrap token has already been used", nil)
 		return
 	}
-	h.config.UpsertAPIToken(*runtimeRecord)
-	if h.persistence != nil {
-		if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
-			h.config.APITokens = previousTokens
-			h.config.SortAPITokens()
-			config.Mu.Unlock()
-			log.Error().Err(err).Msg("Failed to persist deploy enrollment token replacement")
-			writeErrorResponse(w, http.StatusInternalServerError, "token_persistence_error",
-				"Failed to persist enrollment credentials", nil)
-			return
-		}
+	if persistErr != nil {
+		log.Error().Err(persistErr).Msg("Failed to persist deploy enrollment token replacement")
+		writeErrorResponse(w, http.StatusInternalServerError, "token_persistence_error",
+			"Failed to persist enrollment credentials", nil)
+		return
 	}
-	config.Mu.Unlock()
 
 	// 9. Update target status to VERIFYING.
 	_ = h.store.UpdateTargetStatus(ctx, targetID, deploy.TargetVerifying, "")

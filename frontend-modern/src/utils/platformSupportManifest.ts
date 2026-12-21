@@ -53,7 +53,7 @@ import {
 } from '@/utils/platformSupportManifest.generated';
 
 export type SourcePlatformManifestEntry = GeneratedSourcePlatformManifestEntry;
-export type SourceAgentHostProfileManifestEntry = GeneratedAgentHostProfileManifestEntry;
+type SourceAgentHostProfileManifestEntry = GeneratedAgentHostProfileManifestEntry;
 export type {
   AgentHostProfileGovernanceState,
   AgentHostProfileReadinessStage,

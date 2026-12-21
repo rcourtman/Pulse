@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewImportTransaction(t *testing.T) {
+	t.Parallel()
 	t.Run("creates staging directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -103,6 +104,7 @@ func TestNewImportTransaction(t *testing.T) {
 }
 
 func TestImportTransaction_StageFile(t *testing.T) {
+	t.Parallel()
 	t.Run("stages file successfully", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -256,6 +258,7 @@ func TestImportTransaction_StageFile(t *testing.T) {
 }
 
 func TestImportTransaction_Commit(t *testing.T) {
+	t.Parallel()
 	t.Run("applies staged files", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -455,6 +458,7 @@ func TestImportTransaction_Commit(t *testing.T) {
 }
 
 func TestImportTransaction_Rollback(t *testing.T) {
+	t.Parallel()
 	t.Run("removes staged files", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -552,6 +556,7 @@ func TestImportTransaction_Rollback(t *testing.T) {
 }
 
 func TestImportTransaction_Cleanup(t *testing.T) {
+	t.Parallel()
 	t.Run("removes staging directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -616,6 +621,7 @@ func TestImportTransaction_Cleanup(t *testing.T) {
 }
 
 func TestImportTransaction_CommitRestoreOnFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("restores backups on commit failure", func(t *testing.T) {
 		tmpDir := t.TempDir()
 
@@ -667,6 +673,7 @@ func TestImportTransaction_CommitRestoreOnFailure(t *testing.T) {
 }
 
 func TestStageFile_Success(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	tx, err := newImportTransaction(tmpDir)
 	if err != nil {
@@ -689,6 +696,7 @@ func TestStageFile_Success(t *testing.T) {
 }
 
 func TestStageFile_AlreadyCommitted(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	tx, err := newImportTransaction(tmpDir)
 	if err != nil {
@@ -710,6 +718,7 @@ func TestStageFile_AlreadyCommitted(t *testing.T) {
 }
 
 func TestStageFile_ReplacesExistingStaged(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	tx, err := newImportTransaction(tmpDir)
 	if err != nil {
@@ -745,6 +754,7 @@ func TestStageFile_ReplacesExistingStaged(t *testing.T) {
 }
 
 func TestStageFile_EmptyBasename(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	tx, err := newImportTransaction(tmpDir)
 	if err != nil {

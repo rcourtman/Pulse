@@ -85,4 +85,30 @@ describe('apiClient structured error extraction', () => {
       feature: 'relay',
     });
   });
+
+  it('preserves authoritative failureClass and detail from notification test error responses', async () => {
+    const error = await apiErrorFromResponse(
+      new Response(
+        JSON.stringify({
+          error:
+            'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+          detail: 'read smtp response: EOF',
+          failureClass: 'connectivity',
+        }),
+        {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+      'Fallback message',
+    );
+
+    expect(error).toMatchObject({
+      message:
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+      detail: 'read smtp response: EOF',
+      failureClass: 'connectivity',
+      status: 400,
+    });
+  });
 });

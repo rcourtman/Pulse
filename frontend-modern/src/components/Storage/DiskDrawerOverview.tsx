@@ -17,6 +17,7 @@ import {
   GUEST_DRAWER_HISTORY_DEFAULT_RANGE,
   type GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import {
@@ -30,7 +31,9 @@ import {
   isDiskDrawerIOAvailable,
 } from '@/features/storageBackups/diskDrawerPresentation';
 import {
+  PHYSICAL_DISK_POLL_FAILED,
   getPhysicalDiskStaleDetail,
+  hasPhysicalDiskCollectionFailure,
   type PhysicalDiskPresentationData,
 } from '@/features/storageBackups/diskPresentation';
 import type { Alert } from '@/types/api';
@@ -53,6 +56,7 @@ interface DiskDrawerOverviewProps {
   alerts?: Alert[];
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
 }
@@ -85,7 +89,8 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
     ),
   );
 
-  const healthSection = createMemo(() => buildDiskDrawerHealthSection(props.diskData));
+  const staleNow = () => (props.diskData.freshness === 'stale' ? now() : undefined);
+  const healthSection = createMemo(() => buildDiskDrawerHealthSection(props.diskData, staleNow()));
   const detailSections = createMemo(() =>
     buildDiskDrawerDetailSections(props.diskData, props.disk),
   );
@@ -105,34 +110,51 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
   );
   const notices = createMemo(() => getDiskDrawerNotices(props.diskData));
   const facts = createMemo(() => getDiskDrawerFacts(props.diskData, props.disk));
+  const isCollectionFailure = () => hasPhysicalDiskCollectionFailure(props.diskData);
   const staleDetail = createMemo(() => {
-    const detail = getPhysicalDiskStaleDetail(props.diskData);
+    const raw = getPhysicalDiskStaleDetail(props.diskData, staleNow());
+    const prefix = `${PHYSICAL_DISK_POLL_FAILED}. `;
+    const detail = isCollectionFailure() && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
     return detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail;
   });
 
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject: cleanText(alert.resourceName) || props.diskData.model || props.disk.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
+
   return (
-    <div class="space-y-3" data-testid="disk-drawer-overview">
+    <div class="space-y-2.5" data-testid="disk-drawer-overview">
       <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject: cleanText(alert.resourceName) || props.diskData.model || props.disk.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
+        items={attentionItems()}
+        drawerSubject={props.diskData.model || props.disk.name}
       />
 
       <Show when={props.diskData.freshness === 'stale'}>
         <div data-testid="disk-drawer-stale-notice">
           <InlineNotice tone="warning" role="status">
-            <span class="font-medium">Stale data.</span> {staleDetail()} Health, temperature, and
-            SMART readings reflect the last report received and may no longer be current.
+            <span class="font-medium">
+              {isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'}
+            </span>{' '}
+            <span aria-live="off">{staleDetail()}</span> Health, temperature, and{' '}
+            <span>
+              SMART readings reflect the last report received and may no longer be current.
+            </span>
           </InlineNotice>
         </div>
       </Show>
 
-      <DrawerExceptionList testId="disk-drawer-exceptions" rows={exceptionRows()} />
+      <DrawerExceptionList
+        testId="disk-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       {/* What the collector could not read says so once, above the charts it
           affects, rather than as an empty chart. */}
@@ -155,10 +177,11 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
             target={historyTarget()}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             groups={historyGroups()}
             currentMetrics={getDiskDrawerCurrentMetrics(props.diskData)}
-            deferredMetrics={getDiskDrawerDeferredMetrics(props.diskData)}
+            deferredMetrics={getDiskDrawerDeferredMetrics(props.diskData, staleNow())}
             alerts={chartAlerts()}
           />
         </Suspense>

@@ -1,11 +1,13 @@
 name: Reclaim closed PR CI capacity
 
-# A closed pull request no longer needs its requested, waiting, pending, queued
-# or running verdicts. Run in the base repository context so fork closures can
-# release hosted capacity too;
-# no pull-request code, artifact, cache, or secret enters this privileged job.
+# An abandoned (closed, unmerged) pull request no longer needs its requested,
+# waiting, pending, queued or running verdicts. This uses pull_request, not
+# pull_request_target: anyone who can push a same-repository head can already
+# author a workflow with this token, so the cleanup crosses no trust boundary.
+# Fork close events receive a read-only token and are skipped. No pull-request
+# code, artifact, cache, or secret enters this job.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -16,12 +18,16 @@ permissions:
 jobs:
   cancel:
     name: Cancel obsolete pull request runs
+    # Merged PRs keep their post-merge verdict runs; forks cannot cancel.
+    if: github.event.pull_request.merged == false && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out the reviewed cancellation helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Load the reviewed helper from the default branch, never the PR.
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: .github/scripts/reclaim-closed-pr-capacity.cjs
           sparse-checkout-cone-mode: false

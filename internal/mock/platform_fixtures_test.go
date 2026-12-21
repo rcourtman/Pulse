@@ -24,9 +24,7 @@ import (
 )
 
 func TestUnifiedResourceSnapshotIncludesPlatformFixtures(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	graph := CurrentFixtureGraph()
 	legacyName := ""
@@ -84,6 +82,7 @@ func TestUnifiedResourceSnapshotIncludesPlatformFixtures(t *testing.T) {
 }
 
 func TestGenerateDisksForNodeUsesStableRealisticHealthEvidence(t *testing.T) {
+	t.Parallel()
 	totals := map[string]int{}
 	reportedWearout := 0
 	unreportedWearout := 0
@@ -158,9 +157,7 @@ func TestGenerateDisksForNodeUsesStableRealisticHealthEvidence(t *testing.T) {
 }
 
 func TestUnifiedResourceSnapshotIncludesRuntimeNativeTabFixtures(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	resources, _ := UnifiedResourceSnapshot()
 	counts := make(map[unifiedresources.ResourceType]int)
@@ -196,9 +193,7 @@ func TestUnifiedResourceSnapshotIncludesRuntimeNativeTabFixtures(t *testing.T) {
 }
 
 func TestUnifiedResourceSnapshotParentsDemoProxmoxWorkloads(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	resources, _ := UnifiedResourceSnapshot()
 	agentsByID := make(map[string]unifiedresources.Resource)
@@ -240,9 +235,7 @@ func TestUnifiedResourceSnapshotParentsDemoProxmoxWorkloads(t *testing.T) {
 }
 
 func TestSupplementalRecordsNormalizesVMwareAlias(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	records := SupplementalRecords(unifiedresources.DataSource("vmware-vsphere"))
 	if len(records) == 0 {
@@ -272,9 +265,7 @@ func TestSupplementalFixturesServeNothingOutsideMockMode(t *testing.T) {
 }
 
 func TestSupplementalChangesNormalizesVMwareAlias(t *testing.T) {
-	previous := IsMockEnabled()
-	mustSetEnabled(t, true)
-	t.Cleanup(func() { mustSetEnabled(t, previous) })
+	enableCompactMockForTest(t)
 
 	changes := SupplementalChanges(unifiedresources.DataSource("vmware-vsphere"))
 	if len(changes) == 0 {
@@ -286,9 +277,10 @@ func TestSupplementalChangesNormalizesVMwareAlias(t *testing.T) {
 }
 
 func TestFixtureGraphProjectsAvailabilityFixturesAsNetworkEndpoints(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 	resources, freshness := graph.UnifiedResourceSnapshot()
 	if freshness.IsZero() {
 		t.Fatal("expected non-zero unified resource freshness")
@@ -343,6 +335,7 @@ func TestFixtureGraphProjectsAvailabilityFixturesAsNetworkEndpoints(t *testing.T
 }
 
 func TestAvailabilityFixtureRecordOmitsUnknownProbeTimes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 	record, ok := availabilityFixtureRecord(AvailabilityFixture{
 		Target: AvailabilityTargetFixture{
@@ -369,9 +362,10 @@ func TestAvailabilityFixtureRecordOmitsUnknownProbeTimes(t *testing.T) {
 }
 
 func TestFixtureGraphAttachesServiceAvailabilityFixturesToServiceResources(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 	resources, _ := graph.UnifiedResourceSnapshot()
 
 	// A configured check does not collapse into the resource it matches. It
@@ -479,8 +473,9 @@ func TestFixtureGraphAttachesServiceAvailabilityFixturesToServiceResources(t *te
 // estate, so mock mode keeps the row the live rebuild keeps instead of the one
 // a pass per source happens to leave.
 func TestFixtureGraphAppliesManualLinksAtTheRebuildsBoundary(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 	unlinked, _ := graph.UnifiedResourceSnapshot()
 
 	t.Run("an availability check follows the fold onto the primary", func(t *testing.T) {
@@ -624,14 +619,16 @@ func TestUnifiedResourceSnapshotWithLinksLeavesTheSharedSnapshotUnlinked(t *test
 	if previous {
 		mustSetEnabled(t, false)
 	}
-	testConfig := previousConfig
+	testConfig := compactMockTestConfig()
 	testConfig.UpdateInterval = 5 * time.Minute
 	SetMockConfig(testConfig)
 	mustSetEnabled(t, true)
 	t.Cleanup(func() {
 		mustSetEnabled(t, false)
 		SetMockConfig(previousConfig)
-		mustSetEnabled(t, previous)
+		if previous {
+			mustSetEnabled(t, true)
+		}
 	})
 
 	shared, _ := UnifiedResourceSnapshot()
@@ -678,9 +675,10 @@ func hasChecksEdgeTo(check *unifiedresources.Resource, matchedID string) bool {
 }
 
 func TestBuildFixtureGraphRebasesPlatformFixtureTimestampsForDemoRuntime(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.March, 31, 17, 30, 0, 0, time.UTC)
 
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 
 	if got := trueNASCollectedAt(graph.PlatformFixtures.TrueNAS); !got.Equal(now) {
 		t.Fatalf("expected TrueNAS collectedAt %s, got %s", now, got)
@@ -703,7 +701,8 @@ func TestBuildFixtureGraphRebasesPlatformFixtureTimestampsForDemoRuntime(t *test
 }
 
 func TestFixtureGraphUpdateMetricsKeepsPlatformFixtureFreshnessCurrent(t *testing.T) {
-	cfg := DefaultConfig
+	t.Parallel()
+	cfg := compactMockTestConfig()
 	cfg.RandomMetrics = false
 
 	start := time.Date(2026, time.March, 31, 17, 30, 0, 0, time.UTC)
@@ -730,9 +729,12 @@ func TestFixtureGraphUpdateMetricsKeepsPlatformFixtureFreshnessCurrent(t *testin
 }
 
 func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *testing.T) {
+	// Not parallel: this compares the graph against the global SampleMetric,
+	// whose persona registry every parallel fixture build replaces (including
+	// mid-build, between the registry sync and the metric refresh).
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 
 	system := graph.PlatformFixtures.TrueNAS.System
 	if got, want := system.CPUPercent, SampleMetric("agent", system.Hostname, "cpu", now); math.Abs(got-want) > 1e-9 {
@@ -833,9 +835,12 @@ func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *t
 }
 
 func TestBuildFixtureGraphRefreshesStateMetricsFromCanonicalModel(t *testing.T) {
+	// Not parallel: this compares the graph against the global SampleMetric,
+	// whose persona registry every parallel fixture build replaces (including
+	// mid-build, between the registry sync and the metric refresh).
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
-	graph := buildFixtureGraph(DefaultConfig, now)
+	graph := buildFixtureGraph(compactMockTestConfig(), now)
 
 	node := graph.State.Nodes[0]
 	if got, want := node.CPU*100, SampleMetric("node", node.ID, "cpu", now); math.Abs(got-want) > 1e-9 {
@@ -908,6 +913,7 @@ func TestBuildFixtureGraphRefreshesStateMetricsFromCanonicalModel(t *testing.T) 
 }
 
 func TestCloneTrueNASFixtureSnapshotIsolatesPoolHealthEvidence(t *testing.T) {
+	t.Parallel()
 	original := truenas.FixtureSnapshot{Pools: []truenas.Pool{{
 		Name: "tank",
 		Scan: &truenas.PoolScan{
@@ -937,6 +943,7 @@ func TestCloneTrueNASFixtureSnapshotIsolatesPoolHealthEvidence(t *testing.T) {
 }
 
 func TestFixtureGraphMetricCohortsBoundPVEChurnAndCoverTheEstate(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 10
 	cfg.VMsPerNode = 2
@@ -1232,6 +1239,7 @@ func TestFixtureGraphSlowTicksKeepProxmoxClusterSightingsFresh(t *testing.T) {
 }
 
 func TestFixtureGraphMetricCohortProducesSparseUnifiedResourceChanges(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 50
 	cfg.VMsPerNode = 10
@@ -1318,7 +1326,7 @@ func smallMockEstateForTest(t *testing.T, nodes int) MockConfig {
 	t.Helper()
 	previous := GetConfig()
 	t.Cleanup(func() { SetMockConfig(previous) })
-	small := previous
+	small := compactMockTestConfig()
 	small.NodeCount = nodes
 	SetMockConfig(small)
 	return small
@@ -1561,10 +1569,18 @@ func countCalls(fn *ast.FuncDecl, receiver, method string) int {
 }
 
 func TestFixtureGraphMatchesMonitorSupplementalFreshness(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
+	cfg := compactMockTestConfig()
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 1
+	cfg.LXCsPerNode = 0
+	cfg.DockerHostCount = 0
+	cfg.K8sClusterCount = 0
 	for _, age := range []time.Duration{0, 2 * time.Hour} {
 		t.Run(age.String(), func(t *testing.T) {
-			graph := buildFixtureGraph(DefaultConfig, now.Add(-age))
+			t.Parallel()
+			graph := buildFixtureGraph(cfg, now.Add(-age))
 			owned := SupplementalOwnedSources()
 			records := make(map[unifiedresources.DataSource][]unifiedresources.IngestRecord, len(owned))
 			for _, source := range owned {

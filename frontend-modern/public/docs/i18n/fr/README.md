@@ -8,13 +8,18 @@ l'interface sont volontairement conservés sans traduction.
 
 ## Qu'est-ce que Pulse ?
 
-Pulse est un espace de supervision auto-hébergé pour Proxmox, Docker,
-Kubernetes, TrueNAS et l'infrastructure associée. Community inclut gratuitement
-la supervision de base, 90 jours d'historique, le SSO et Pulse Patrol en mode
-observation seule avec votre propre fournisseur ou modèle local. Pro ajoute
-l'analyse des causes racines par Patrol, des workflows de remédiation
-sécurisés, le RBAC, l'audit logging, les rapports et les profils d'agents
-centralisés.
+Pulse est un espace de supervision pour Proxmox, Docker, Kubernetes, TrueNAS et
+l'infrastructure associée, auto-hébergé ou hébergé sur **Pulse Cloud**.
+Community inclut gratuitement la supervision de base, 90 jours d'historique, le
+SSO et Pulse Patrol en mode observation seule avec votre propre fournisseur ou
+modèle local. Pro ajoute l'analyse des causes racines par Patrol, des workflows
+de remédiation sécurisés, le RBAC (jusqu'à 3 postes d'équipe), l'audit logging,
+les rapports et les profils d'agents centralisés. Business inclut toutes les
+fonctions Pro sans plafond de postes pour les équipes ainsi que la
+personnalisation de marque dans l'application et les rapports PDF. Pour les
+prestataires de services gérés, **MSP** fournit des espaces de travail isolés
+par client, en auto-hébergement ou gérés via **Pulse Cloud hosted MSP**
+([guide MSP](../../MSP.md)).
 
 Relay n'est plus commercialisé. Les abonnés Relay existants bénéficient des
 fonctions Pro à leur tarif actuel tant que leur abonnement se poursuit. Les
@@ -25,18 +30,29 @@ un tunnel. Pour recevoir les alertes sur votre téléphone, ajoutez une
 destination ntfy, Gotify ou Pushover et ouvrez Pulse dans le navigateur de
 votre téléphone.
 
-## Clients payants Relay, Pro et legacy
+## Clients payants Relay, Pro, Business, MSP et legacy
 
 Les assets des GitHub Releases et l'image Docker publique `rcourtman/pulse`
 sont des builds Community. Activez votre licence dans
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) pour débloquer les fonctions Pro.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**) pour débloquer les fonctions Pro, Business ou MSP.
 
 Ces builds Community n'incluent pas les hooks d'exécution privés de Pulse Pro
-pour Audit Log, Audit Webhooks, RBAC et governed remediation. Pour cette
-version, utilisez <https://pulserelay.pro/download.html> avec une
-**v6 activation key**. Une v6 activation key commence par `ppk_live_`. Une clé
-v5 ou legacy n'est pas une activation key `ppk_live_` et ne fonctionnera pas sur
-cette page de téléchargement.
+pour Audit Log, Audit Webhooks, RBAC et governed remediation. Après activation,
+les installations systemd et Proxmox LXC compatibles affichent **Switch this
+install to Pulse Pro** (**Switch to Pulse Pro**) dans **Settings → System →
+Plans & Billing** pour basculer sur place avec téléchargement signé. Les
+installations Docker affichent **Switch this container to Pulse Pro** avec une
+séquence guidée : se connecter d'abord au registre privé Pro, enregistrer
+`PULSE_IMAGE` épinglé par digest dans le fichier `.env` à côté de
+`docker-compose.yml` (afin qu'un `docker compose up -d` ultérieur ne revienne
+pas sur Community), puis récupérer l'image et recréer le conteneur. Les installations preview (`beta`/`rc`) résolvent automatiquement le canal
+preview (`rc`) correspondant de Pulse Pro. Voir
+[Switching from Community to the Pulse Pro Runtime](../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Pour le téléchargement manuel, utilisez
+<https://pulserelay.pro/download.html> avec une **v6 activation key**. Une v6
+activation key commence par `ppk_live_`. Une clé v5 ou legacy n'est pas une
+activation key `ppk_live_` et ne fonctionnera pas sur cette page de
+téléchargement.
 
 ## Démarrage rapide : Proxmox LXC
 
@@ -45,7 +61,7 @@ native pour Pulse. Il installe le serveur Pulse. Exécutez ce bloc sur votre hô
 Proxmox : il vérifie l'installateur signé et ne le lance qu'ensuite :
 
 ```bash
-export PULSE_VERSION=v6.9.0
+export PULSE_VERSION=v6.10.0
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -75,7 +91,7 @@ docker run -d \
   -p 7655:7655 \
   -v pulse_data:/data \
   --restart unless-stopped \
-  rcourtman/pulse:v6.9.0
+  rcourtman/pulse:v6.10.0
 ```
 
 Ouvrez ensuite Pulse sur `http://<your-ip>:7655`.
@@ -86,7 +102,7 @@ images Pro privées s'il utilise la variable `PULSE_IMAGE` :
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.9.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.10.0}
     container_name: pulse
     restart: unless-stopped
     ports:
@@ -177,8 +193,14 @@ sauvegarde et ne désactivez pas le gel pour tester un problème de supervision.
 - [Configuration](../../CONFIGURATION.md) pour l'authentification, les
   notifications et les paramètres système.
 - [Troubleshooting](../../TROUBLESHOOTING.md) pour les journaux et les problèmes
-  courants.
+  courants, dont [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
+  [Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server),
+  [Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)
+  et [Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 - [Agent Security](../../AGENT_SECURITY.md) pour les privilèges des agents, les
   options Proxmox API-only et la vérification des signatures.
-- [Plans and entitlements](../../PULSE_PRO.md) pour Community, Relay, Pro et
-  Cloud.
+- [Plans and entitlements](../../PULSE_PRO.md) pour Community, Pro, Business,
+  Relay, Cloud et MSP ([guide MSP](../../MSP.md)).

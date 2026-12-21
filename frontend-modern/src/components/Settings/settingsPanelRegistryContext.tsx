@@ -124,6 +124,9 @@ export function buildSettingsPanelRegistryContext(
     getRelayPanelProps: () => ({
       canManage: settingsCapabilities()?.relayWrite === true,
     }),
+    getCloudCompanionPanelProps: () => ({
+      canManage: settingsCapabilities()?.relayWrite === true,
+    }),
     getReportingPanelProps: () => ({
       currentUser: currentUser(),
       // Non-secret identity facts only; equal scope sets keep the same workspace.

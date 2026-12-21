@@ -14,7 +14,7 @@ export interface PatrolCommandAccessHost {
   name: string;
 }
 
-export interface PatrolCommandAccessSummary {
+interface PatrolCommandAccessSummary {
   /** Hosts with a reporting Pulse agent, the only hosts this can be judged for. */
   total: number;
   /** Of those, the hosts whose agent accepts commands. */
@@ -74,7 +74,7 @@ export function patrolModeNeedsCommandAccess(level: PatrolAutonomyLevel): boolea
   return level !== 'monitor';
 }
 
-export interface PatrolCommandAccessHandover {
+interface PatrolCommandAccessHandover {
   title: string;
   step: string;
   actionLabel: string;
@@ -84,7 +84,7 @@ export interface PatrolCommandAccessHandover {
 /** The install command that grants command access, with the option ticked. */
 export const PATROL_COMMAND_ACCESS_ACTION_LABEL = 'Get install command';
 
-export function patrolCommandAccessStep(hostName: string): string {
+function patrolCommandAccessStep(hostName: string): string {
   return `To allow them, run the Pulse install command on ${hostName} again with "${getUnifiedAgentCommandAccessOptionLabel()}" ticked.`;
 }
 
@@ -130,7 +130,7 @@ const GUEST_START_REFUSALS = new Set([
  * command access. Stopping or restarting a guest needs the action runner and
  * is not what this is about: a guest that died is what Patrol hands back.
  */
-export interface PatrolGuestActionAccessSummary {
+interface PatrolGuestActionAccessSummary {
   /** Nodes where the server refuses to start a stopped guest, by name. */
   cannotStart: PatrolCommandAccessHost[];
 }
@@ -175,7 +175,7 @@ export function buildPatrolGuestActionAccessSummary(
   return { cannotStart };
 }
 
-export interface PatrolGuestActionsHandover {
+interface PatrolGuestActionsHandover {
   title: string;
   detail: string;
 }

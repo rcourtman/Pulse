@@ -60,6 +60,17 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # Hosted runners can carry a rejected Docker Hub login. The QEMU and
+      # Buildx setup pull public images before our own login, so start this
+      # job with an empty Docker client configuration. Our logins below then
+      # write only to it. A provider refusal stays terminal: no retry.
+      - name: Isolate Docker client from runner registry logins
+        run: |
+          set -euo pipefail
+          docker_config="$RUNNER_TEMP/pulse-release-docker"
+          mkdir -m 700 "$docker_config"
+          echo "DOCKER_CONFIG=$docker_config" >> "$GITHUB_ENV"
+
       - name: Extract version from release tag
         id: version
         env:
@@ -135,6 +146,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # actions/attest pushes attestations with the credentials in the home
+      # Docker client configuration and ignores DOCKER_CONFIG. Run 49943263055
+      # pushed the images, then every attestation got a 401 because that home
+      # file still held the runner's rejected Docker Hub login. Give it exactly
+      # the project logins above; the last step removes the copy.
+      - name: Share project registry logins with attestation
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.docker"
+          install -m 600 "$DOCKER_CONFIG/config.json" "$HOME/.docker/config.json"
 
       - name: Assemble and push Pulse server image (multi-arch)
         if: matrix.image == 'server'
@@ -231,6 +253,10 @@ jobs:
           fi
           echo "Floating aliases are promoted separately at the activation barrier."
 
+      - name: Remove shared registry logins
+        if: always()
+        run: rm -f "$HOME/.docker/config.json"
+
   verify:
     environment: release
     name: Verify exact image identities and provenance
@@ -248,6 +274,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Hosted runners can carry a rejected Docker Hub login. The QEMU and
+      # Buildx setup pull public images before our own login, so start this
+      # job with an empty Docker client configuration. Our logins below then
+      # write only to it. A provider refusal stays terminal: no retry.
+      - name: Isolate Docker client from runner registry logins
+        run: |
+          set -euo pipefail
+          docker_config="$RUNNER_TEMP/pulse-release-docker"
+          mkdir -m 700 "$docker_config"
+          echo "DOCKER_CONFIG=$docker_config" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0

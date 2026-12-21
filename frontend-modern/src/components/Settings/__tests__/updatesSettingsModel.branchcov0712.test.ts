@@ -276,16 +276,27 @@ describe('buildUpdateInstallGuide', () => {
       'curl',
       false,
     );
-    // The dockerUpdate arm overrides introText with the two-command copy.
-    expect(guide?.introText).toBe('Run these two commands on the Docker host to update:');
-    expect(guide?.steps).toHaveLength(2);
+    // The dockerUpdate arm overrides introText with the Docker host copy.
+    expect(guide?.introText).toBe(
+      'Run these steps on the Docker host, in the folder that holds your compose file:',
+    );
+    // The image is saved in .env first, or a later plain `docker compose up -d`
+    // would put the container back on the previous image.
+    expect(guide?.steps).toHaveLength(3);
     expect(guide?.steps[0]).toStrictEqual({
+      id: 'docker-pro-env',
+      title: 'Save the new image in .env',
+      command: `PULSE_IMAGE=${pinnedRef}`,
+      commandCodeClass: expect.any(String),
+      note: expect.stringContaining('.env file beside your compose file'),
+    });
+    expect(guide?.steps[1]).toStrictEqual({
       id: 'docker-pro-pull',
       title: 'Pull the new Pulse Pro image (pinned to this release\u2019s digest)',
       command: dockerUpdate.composePullCommand,
       commandCodeClass: expect.any(String),
     });
-    expect(guide?.steps[1]).toStrictEqual({
+    expect(guide?.steps[2]).toStrictEqual({
       id: 'docker-pro-up',
       title: 'Recreate the container on the new image',
       command: dockerUpdate.composeUpCommand,
@@ -306,8 +317,11 @@ describe('buildUpdateInstallGuide', () => {
       'curl',
       false,
     );
-    expect(guide?.steps).toHaveLength(2);
-    expect(guide?.steps.map((s) => s.id)).toStrictEqual(['docker-pro-pull', 'docker-pro-up']);
+    expect(guide?.steps.map((s) => s.id)).toStrictEqual([
+      'docker-pro-env',
+      'docker-pro-pull',
+      'docker-pro-up',
+    ]);
     expect(guide?.registryLogin).toBeUndefined();
   });
 
@@ -323,7 +337,8 @@ describe('buildUpdateInstallGuide', () => {
       'curl',
       false,
     );
-    expect(guide?.steps[0]?.id).toBe('docker-pro-pull');
+    expect(guide?.steps[0]?.id).toBe('docker-pro-env');
+    expect(guide?.steps[1]?.id).toBe('docker-pro-pull');
     expect(guide?.headerSummary).toBe('Version v6.0.5 is ready to install');
   });
 

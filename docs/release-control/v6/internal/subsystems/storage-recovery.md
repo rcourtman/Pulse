@@ -21,6 +21,21 @@
 
 ## Purpose
 
+### Cloud Companion trial persistence leaves backup and recovery unchanged (16 December 2026)
+
+`internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.
+
+### First backup connection
+
+Backup ingestion and cleanup may open the same recovery database concurrently.
+Table creation, column inspection, migrations and dependent indexes share one
+SQLite write transaction. A failed migration leaves the previous schema intact.
+The recovery store tests cover concurrent opens and retry after an index conflict.
+
+### Cloud Companion settings persist inside encrypted relay.enc (1 December 2026)
+
+`internal/api/companion_handlers.go` persists off-site watchdog configuration and SHA-256 browser remote token hashes inside existing encrypted `relay.enc` storage via `SaveRelayConfig` without altering backup polling or recovery exports. Covered by `internal/api/companion_handlers_test.go`.
+
 The Compose deployment history read reports an unavailable action store through
 the existing audit-history error. An unreadable store cannot confirm that an
 application has no previous deployments.
@@ -64,6 +79,25 @@ persistence, damaged/valid/default inputs and native HTTP continuation with the
 same saved organization across suspension, unsuspension and soft deletion.
 This does not claim live hosted recovery or restore
 previously lost state.
+
+### Docker network checks run before update backup creation
+
+A direct image update that would disconnect another container is refused
+before Pulse pulls the image if visible during preflight, or before the
+stop if the dependency appeared during the pull. The readiness index
+lives only for the current inventory pass. It creates no recovery record,
+backup container or rollback authority. The live check still applies after
+a refresh and is covered by `TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents`.
+The temporary rollback container remains bound to the original ID.
+The cleanup check retains a backup if it was renamed, restarted, or cannot
+be identified. Removing a backup never removes its volumes.
+The agent's periodic cleanup of `_pulse_backup_` containers older than 15
+minutes applies the same ownership rule. It re-inspects each backup by ID
+just before removal and keeps it when the name changed, the name has no Pulse
+timestamp, it is running, its start time is unreadable or not before that
+timestamp (started after the update, even if stopped again), or the inspect
+fails. It removes without force, so a backup started after the inspect
+survives. Covered by `TestPeriodicBackupCleanupKeepsOperatorOwnedBackups`.
 
 ### Docker-port creation preserves saved checks on stale review
 
@@ -2549,6 +2583,22 @@ milestone as a local daily count in its own tally file. It opens no storage,
 backup or recovery read or write path and changes no projection. The
 security-privacy contract owns the tally and the schema v24 fields.
 
+### Topology API, CLI and MCP read-day telemetry is adjacent metadata (30 November 2026)
+
+Server-recorded daily topology read markers in
+`internal/api/telemetry_infrastructure_map.go` and
+`internal/config/infrastructure_map_topology_tally.go` use dedicated root
+files (`infrastructure_map_topology_tally.json` and optional
+`infrastructure_map_topology_tally.degraded.json`), round `LastSaved` to the
+UTC day, validate the v1 structure and reject duplicate JSON keys at every
+depth without overwriting invalid files, read degradation and counts under
+one lock, distinguish runtime history loss (`history_lost_day` and
+`tally_missing`) from single missed writes across restarts on both write and
+snapshot paths, reconcile all outstanding in-window failed days on recovery,
+skip identical sidecar rewrites, and remove expired-only sidecars. They open
+no storage, backup, or recovery read or write path and change no projection.
+The security-privacy contract owns the tally and the schema v26 fields.
+
 ## Canonical Files
 
 1. `internal/recovery/index.go`
@@ -2561,7 +2611,6 @@ security-privacy contract owns the tally and the schema v24 fields.
 8. `frontend-modern/src/routing/resourceLinks.ts`
 9. `frontend-modern/src/types/recovery.ts`
 10. `frontend-modern/src/utils/recoveryDatePresentation.ts`
-11. `frontend-modern/src/utils/recoveryTimelinePresentation.ts`
 12. `frontend-modern/src/utils/textPresentation.ts`
 13. `frontend-modern/src/utils/storageSummaryCache.ts`
 14. `frontend-modern/src/components/Storage/useStorageSummaryCharts.ts`
@@ -2583,6 +2632,27 @@ security-privacy contract owns the tally and the schema v24 fields.
 30. `frontend-modern/src/components/Storage/useStoragePoolsTableWindowing.ts`
 
 ## Shared Boundaries
+
+The MSP evaluation window and receipt live in the provider control plane.
+A restart preserves both and must not reopen the window. Missing or invalid
+activity files cannot establish a successful report. Restoring a schedule
+or reading report history must never create a new generation event.
+
+A check result valid across the backup does not prove a reading occurred
+during it. Require current-revision readings inside the recorded guest
+window for both successful and failed results. Context cannot supply them.
+
+Coverage must withhold a comparison when the newest completed backup for
+the workload is later than the recorded task end. An online source can
+return an incomplete task list while its backup repository still lists
+new points. Keep both records and direct the operator to task history.
+Scheduled guest clocks follow `docs/BACKUP_TASK_TIMELINE_CONTRACT.md`.
+
+For an unambiguous latest guest task, Coverage can compare recorded
+endpoints with an independently selected check. Keep the backup outcome
+separate. An estimated guest interval, gap, earlier check definition or
+inconclusive reading cannot establish continuous reachability. A failure
+starting at completion falls outside the half-open backup interval.
 
 The shared public OIDC login POST rejects oversized or ambiguous JSON before
 IdP discovery or pending-state creation, preserving any existing login. Its
@@ -2773,6 +2843,14 @@ coverage and recovery still depend on ordinary collection from the applied
 runtime, not the configuration response.
 
 ## Extension Points
+
+The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
+reads existing unified resource reports, including package information
+reported for backup servers. An agent that stops sharing package counts
+after an upgrade has no backup or recovery fault on that basis. Opening
+the page or the local permission instructions cannot trigger a refresh on
+a monitored machine, run package commands or change backup and recovery
+settings. The development switch does not grant agent permissions.
 
 Diagnostic source-build identity is not a recovery checkpoint or a schema
 transition. A build-injected test version retains the current data and config
@@ -3814,6 +3892,7 @@ recovery scope, or a storage/recovery-owned secret source.
    canonical Docker host, agent, or workload rows when sharing the unified
    resource endpoint.
    That same adjacent API boundary now also owns SSO outbound discovery and metadata fetch trust: storage- and recovery-adjacent surfaces may share `internal/api/sso_outbound.go`, `internal/api/saml_service.go`, and `internal/api/oidc_service.go`, but they must not fork separate metadata/discovery HTTP clients, redirect policies, or credential-file read rules when they depend on shared backend auth helpers.
+   The `PULSE_SSO_TRUSTED_ORIGINS` loopback/link-local opt-in in `internal/api/sso_outbound.go` stays scoped to SSO identity-provider fetches: storage, backup and recovery probes must not read that variable or pass `LocalAddressOrigins` to their own outbound clients, so a trusted SSO origin never widens where storage or recovery work can connect.
    That same adjacent security-status boundary now also owns paid prompt
    suppression for storage/recovery-adjacent primitives. History and recovery
    copy may describe unavailable local capability, but ordinary self-hosted v6
@@ -3826,6 +3905,9 @@ recovery scope, or a storage/recovery-owned secret source.
    when the policy exposes them, and they must not add edition- or
    license-sniffing of their own to re-suppress or re-expose paid prompts.
 3. Route canonical storage/recovery resource selection through `frontend-modern/src/hooks/useUnifiedResources.ts` and the owning `unified-resources` contract
+   A projection seeded from all resources may reuse the current realtime
+   generation without replaying each row. This does not establish scoped
+   REST freshness, grant recovery authority or suppress a subsequent change.
    REST projection retains its validated source list on `resource.sources` as
    well as platform metadata, so owning-snapshot consumers keep the same
    provider context as websocket consumers. That provenance describes inventory;
@@ -3875,6 +3957,20 @@ recovery scope, or a storage/recovery-owned secret source.
    touching any of them forces the full merge path, and no
    storage/recovery-visible field may change value, presence, or merge
    semantics because of the fast path.
+   Since 4 December 2026 the allow-list also holds `sourceStatus`, `health`,
+   `relationships` and the `kubernetes` and `docker` facets with their
+   `platformData` mirrors, so a polled storage or disk row, whose delta always
+   carries its sources' last-seen times, now takes the fast path where it
+   used to take the full merge on every refresh. The bound above is
+   unchanged, and two rules hold it for these rows: a row is patched only
+   when the delta merge itself built its previous display row (a storage row
+   seen for the first time, or after a full snapshot, still owes the merge
+   work no patch names, such as dropping the agent mirror canonicalization
+   synthesized, and takes the full merge once more), and a store commits key
+   by key only onto the row the patch was applied to. Each hook instance
+   reconciles the rows whose cache object differs from the one its own store
+   last took in, so a storage/recovery projection is never left behind the
+   cache by another instance on the same cache key having run first.
    Shared chart transports in `internal/api/chartapi/service.go` must follow the same
    rule in mock mode: `/api/storage-charts` and adjacent infrastructure chart
    payloads must read through `GetUnifiedReadStateOrSnapshot()` so storage and
@@ -4686,6 +4782,24 @@ Singleton aliases and unknown fields remain compatible. Explicit clear/restore
 and tenant-scoped access/entitlement remain unchanged. The executable controls
 in `internal/api/audit_handlers_test.go` preserve selected destinations after
 rejection; they establish neither receiver delivery nor installed recovery.
+Audit webhook URL validation in `internal/api/activity_audit_handlers.go` also
+refuses cloud metadata hostnames and addresses and judges IPv4 destinations
+embedded in IPv6 transition addresses, and `/api/alerts/` now attaches the
+tenant outbound policy so External watchdog saves by organization
+administrators are checked (14 December 2026). Neither change alters agent
+operations or storage and backup recovery.
+A tenant administrator's configuration import in
+`internal/api/configapi/config_import_tenant_limits.go` now also refuses an
+archived External watchdog ping URL that the tenant outbound policy excludes
+(15 December 2026). The refusal precedes staging, so no section of that backup
+is restored and the saved watchdog is unchanged; instance-authority and
+self-hosted private-network restores, and every other recovery path, are
+unchanged.
+`/api/monitoring/scheduler/health` in
+`internal/api/router_routes_monitoring.go` now also requires
+`monitoring:read` for API tokens (15 December 2026); browser sessions are
+unchanged. The route reads scheduler state only, so neither agent
+operations nor storage and backup recovery change.
 
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a
@@ -5170,6 +5284,18 @@ vdev layout is reported` in
     `pkg/auth/sqlite_manager_test.go`.
 
 ## Current State
+
+The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
+
+The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
+
+APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.
+
+Replaying an installed kernel inventory to Pulse or an observer requires both original permissions and both current permissions on a development agent. Revoking inventory alone removes the image records and their consent marker while retaining the ordinary APT observation. Revoking APT removes the entire package observation. A build change to release also strips the development evidence.
+
+Agent continuity stores the APT permission transition alongside the agent version. No package inventory is retained in that journal. Missing capability evidence is unknown until the collector reports.
+
+- Persisted system settings and graceful shutdown touchpoint (2026-11-30): `system.json` adds `autoUpdateProConsent` through `internal/api/system_settings.go` and `configapi`, while `internal/api/router.go` routes in-app update restarts through `pkg/server/server.go`'s graceful shutdown drain so open stores and background workers flush cleanly before restart.
 
 ### Docker update pull truth opens no storage or recovery path
 
@@ -7486,11 +7612,9 @@ implementation detail: `frontend-modern/src/hooks/useRecoveryPoints.ts` and
 `recovery-product-surface` proof path, as do the shared recovery helpers that
 survived the page: `frontend-modern/src/types/recovery.ts`,
 `frontend-modern/src/utils/recoveryDatePresentation.ts`,
-`frontend-modern/src/utils/recoveryOutcomePresentation.ts`,
-`frontend-modern/src/utils/recoveryTimelinePresentation.ts`, and
-`frontend-modern/src/utils/recoveryTimelineChartPresentation.ts`. They must not
+and `frontend-modern/src/utils/recoveryOutcomePresentation.ts`. They must not
 inherit release-control coverage only through the platform tabs that render
-them. They hold only what those tabs read: the date and timeline helpers serve
+them. They hold only what those tabs read: the date helpers serve
 the Proxmox Backups tab and the outcome helper the TrueNAS Protection tab.
 Exports no tab reads, and `recoveryArtifactModePresentation.ts`, which only
 those exports read, have been removed.
@@ -8620,6 +8744,8 @@ than drifting into "has ever used"
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+Organization deletion closes the recovery store before removing its directory.
+A reported close failure retains the directory and returns HTTP 503.
 
 ### Report-ack version echo persists nothing
 
@@ -8794,6 +8920,22 @@ operations remain governed by their existing resource capabilities and action
 lifecycle contracts.
 
 ### Docker action verification remains separate from recovery truth
+
+Development VPN group operations reserve `docker-network-update.json` in
+the agent state directory before stopping anything. The synced record holds
+the reviewed IDs, names, digests and replacement progress, never environment
+values or create payloads. A leftover record blocks further typed Docker
+mutations on that agent. Never replay it. Inspect the listed original and
+replacement IDs locally. Stop replacement clients before their provider.
+Restore original names, confirm VPN health and each original client's exact
+network reference, then start only previously running clients. Archive the
+record outside that path only after verifying the whole group. Retained
+containers do not undo writes to mounted data.
+
+The unified Docker field `vpnStart` describes the last refused start
+and current readiness. It grants no recovery authority. A retry requests
+one new Start and remains subject to the same journal lock. It cannot
+clear an interrupted update, replay a mutation or restore stored data.
 
 The shared Docker / Podman action executor performs its post-mutation daemon
 observation through a separately request-bound typed protocol. It may project
@@ -9049,6 +9191,12 @@ Malformed, oversized, symlink and non-regular archive paths fail visibly. Missin
 archives remain distinguishable from a valid archive with no matching window.
 The original recording times and historical status must never establish current
 source freshness or active recording.
+
+### Missing guest identity during a link request
+
+Development-only placeholder IDs for previously identified guests do
+not accept durable links. An absent UID cannot connect an old agent's
+storage observations to a replacement. No backup or recovery key changes.
 
 ### Proxmox guest action runner authority
 
@@ -9535,6 +9683,7 @@ matching the disk's unified keys, its Proxmox disk alias and its agent's disk
 temperature key, never a sibling, machine or node alert), then "Worth
 checking" for a bad state, reduced protection, ZFS pool and scrub errors,
 devices that are not online, linked disks with errors or reallocated sectors,
+linked disks whose own source stopped refreshing while the pool is current,
 out-of-range SMART attributes and low SSD life. Charts use the shared drawer
 history at 24 hours with the range picker in their toolbar (pool usage; disk
 temperature, I/O and wear), then a facts line, content cards (ZFS pool and
@@ -9544,6 +9693,25 @@ pool chart, the disk drawer's own History and Live I/O sections and the
 pool-local range picker are retired; no field was dropped. The guest drawer's
 embedded physical-disk detail (`GuestPhysicalDisks` -> `DiskDetail`) keeps its
 existing layout for now.
+
+A current pool's linked disks can still be stale: the pool's platform source
+is refreshing while the source that reports the disks, such as a host agent
+past its lease, is not. `getStoragePoolLinkedDisks` gives each such disk a
+`staleDetail` from the same `extractPhysicalDiskFreshness` and
+`getPhysicalDiskStaleDetail` decision the Physical Disks table and disk drawer
+use, and `buildStoragePoolDrawerExceptionRows` lifts one warning "Disk data"
+row into Worth checking that names every stale disk ("2 of 3 disks (/dev/sda,
+/dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins
+ago. <source error>"), falling back to the generic reason when the stale disks
+disagree. The row is omitted when the pool record is itself stale, because the
+pool-level freshness cue already covers every reading. Each stale linked-disk
+row's hover summary appends the same "Stale data:" reason. This is
+presentation only: disk values, history, alert evaluation and the pool's own
+health judgement are unchanged. Verification:
+`storagePoolDetailPresentation.test.ts`,
+`storagePoolDrawerPresentation.test.ts` and the storage product surface proof
+`storagePoolsTablePresentation.test.ts`, which carries disk resources through
+both presenters.
 
 The Backups record drawers follow the shared record panel. Replication jobs
 lead with a failure, then Job, Route and Schedule, keyed by job id and linking
@@ -10256,3 +10424,48 @@ backup, and recovery persistence paths are unchanged.
 ### Per-direction rate observation timestamps during REST hydration (27 November 2026)
 
 `frontend-modern/src/hooks/useUnifiedResources.ts` maps optional `netInObservedAt`, `netOutObservedAt`, `diskReadObservedAt`, and `diskWriteObservedAt` timestamps from `/api/resources` onto `ResourceNetwork` and `ResourceDiskIO`, and `internal/unifiedresources/` preserves those per-direction timestamps across registry merges and presentation coalescing. Storage, backup, and recovery persistence formats and read/write paths are unchanged.
+
+
+### Topology projection of live storage versus backup consumers (29 November 2026)
+
+`internal/unifiedresources/topology.go` and `internal/api/agent_topology.go` expose read-only storage relationships in `GET /api/agent/topology`: live storage pool consumers emit `stores_on` (`observed`), PBS backup datastores emit `protected_by` (`observed`) so backup targets are never misreported as live VM disk pools, and inferred filesystem-size correlations emit canonical pool-to-guest `mounted_to` (`inferred`). Storage, backup, and recovery persistence formats and read/write paths are unchanged. Verified by `internal/unifiedresources/topology_test.go` and `internal/api/agent_topology_test.go`.
+
+### Additive system settings persistence compatibility (30 November 2026)
+
+`SystemSettings.AutoUpdatePreviewConsent` (`json:"autoUpdatePreviewConsent,omitempty"`) in `internal/config/persistence.go` is additive and defaults to `false` when absent in existing `system.json` files or recovery backups, preserving backward compatibility across restores and rollbacks.
+
+### Failed-payment banner mounted in the app shell (5 December 2026)
+
+`frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
+admin-only global banners. It adds no route and reads commercial posture only.
+Storage, backup, and recovery paths are unchanged.
+
+### Notification email config `hasPassword` read projection (20 December 2026)
+
+`GET /api/notifications/email` (`internal/api/alerting/notifications.go`)
+projects `hasPassword` in memory from the loaded `EmailConfig` without changing
+persisted configuration files, backup archives, or recovery restore paths.
+
+### Notification test `failureClass` response projection (20 December 2026)
+
+`POST /api/notifications/test` and `POST /api/notifications/webhooks/test`
+(`internal/api/alerting/notifications.go`) project `failureClass` in memory on
+ephemeral test-send error responses without changing persisted configuration
+files, notification queue storage, backup archives, or recovery restore paths.
+
+### Proxmox Backups disabled collection truthfulness (20 December 2026)
+
+`ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`,
+`ProxmoxBackupServersTable.tsx`, `proxmoxBackupInventory.ts`, and
+`proxmoxBackupCollection.ts` consume `meta.collection` from `/api/backups/pve`
+and `/api/backups/pbs` so Proxmox Backups never looks active while global backup
+polling or per-connection backup collection (`monitorBackups: false` or PBS
+`monitorDatastores: false`) is turned off. The surface renders a warning banner
+with capability-gated Settings links (hidden in read-only/restricted sessions),
+downgrades `protected` verdicts and `PBS reachable` dots to warning tones while
+preserving numeric counts, marks affected PBS servers and datastore rows with
+`Backup snapshots off` / `Backup polling off` / `Datastore monitoring off` cues
+and drawer context, and qualifies empty restore-point states rather than showing
+`"No backups yet"`. Verified by `proxmoxBackupInventory.test.ts`,
+`proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`,
+`ProxmoxBackupsTable.test.tsx`, and comparable Chromium captures.

@@ -1,4 +1,4 @@
-export interface SearchTip {
+interface SearchTip {
   code: string;
   description: string;
 }

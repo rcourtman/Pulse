@@ -20,6 +20,7 @@ import (
 )
 
 func TestLogDockerReportSizeUsesSharedContract(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                string
 		encodedBytes        int64
@@ -184,6 +185,7 @@ func incompressibleText(size int) string {
 }
 
 func TestDeliverReportWithholdsMetadataOfOversizedObjects(t *testing.T) {
+	t.Parallel()
 	server := newReportSizeContractServer(t)
 	var output bytes.Buffer
 	agent := &Agent{
@@ -227,6 +229,7 @@ func TestDeliverReportWithholdsMetadataOfOversizedObjects(t *testing.T) {
 }
 
 func TestWithholdReportMetadata(t *testing.T) {
+	t.Parallel()
 	small := map[string]string{"tier": "web"}
 	large := map[string]string{"notes": strings.Repeat("x", 40*1024)}
 	report := agentsdocker.Report{
@@ -273,6 +276,7 @@ func TestWithholdReportMetadata(t *testing.T) {
 }
 
 func TestDeliverReportDoesNotBufferReportRefusedAsTooLarge(t *testing.T) {
+	t.Parallel()
 	server := newReportSizeContractServer(t)
 	var output bytes.Buffer
 	agent := &Agent{
@@ -306,6 +310,7 @@ func TestDeliverReportDoesNotBufferReportRefusedAsTooLarge(t *testing.T) {
 }
 
 func TestFlushBufferDropsReportRefusedAsTooLarge(t *testing.T) {
+	t.Parallel()
 	server := newReportSizeContractServer(t)
 	agent := &Agent{
 		logger:       zerolog.Nop(),
@@ -330,6 +335,7 @@ func TestFlushBufferDropsReportRefusedAsTooLarge(t *testing.T) {
 }
 
 func TestDeliverReportWithholdsOversizedPortsWhenOverLimit(t *testing.T) {
+	t.Parallel()
 	server := newReportSizeContractServer(t)
 	agent := &Agent{
 		logger:       zerolog.Nop(),

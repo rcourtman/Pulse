@@ -142,12 +142,18 @@ func TestPatrolGovernedFixesStayProFeature(t *testing.T) {
 	}
 }
 
-func TestWhiteLabelBrandingRemainsExplicitEnterpriseEntitlement(t *testing.T) {
+func TestWhiteLabelBrandingRemainsBusinessAndEnterpriseEntitlement(t *testing.T) {
 	if TierHasFeature(TierFree, FeatureWhiteLabel) {
 		t.Fatal("community tier must not include white_label report branding")
 	}
+	if TierHasFeature(TierPro, FeatureWhiteLabel) {
+		t.Fatal("pro tier must not include white_label report branding")
+	}
 	if TierHasFeature(TierMSP, FeatureWhiteLabel) {
 		t.Fatal("MSP tier defaults must not imply white_label unless the license grants it")
+	}
+	if !TierHasFeature(TierBusiness, FeatureWhiteLabel) {
+		t.Fatal("business tier must include white_label application and report branding")
 	}
 	if !TierHasFeature(TierEnterprise, FeatureWhiteLabel) {
 		t.Fatal("enterprise tier must keep white_label report branding entitlement")
@@ -814,20 +820,19 @@ func TestPriceIDToPlanVersion_AllMapToKnownPlans(t *testing.T) {
 	}
 }
 
-// TestBusinessTierContractShape pins the dormant Business tier's contract:
-// Pro's exact feature set (differentiation is by max_users limit, retention,
-// and support, never by features), 365-day history, uncapped self-hosted core
-// monitoring, recognized plan versions, and the Business display name. See
-// cloud-paid Extension Point 26.
+// TestBusinessTierContractShape pins the Business tier's contract:
+// Pro's feature set plus white_label for custom application and report
+// branding, uncapped self-hosted core monitoring, recognized plan versions,
+// and the Business display name.
 func TestBusinessTierContractShape(t *testing.T) {
-	proSet := TierFeatures[TierPro]
+	wantBusinessSet := appendFeatures(TierFeatures[TierPro], FeatureWhiteLabel)
 	businessSet := TierFeatures[TierBusiness]
-	if len(proSet) != len(businessSet) {
-		t.Fatalf("Business features (%d) must equal Pro features (%d)", len(businessSet), len(proSet))
+	if len(wantBusinessSet) != len(businessSet) {
+		t.Fatalf("Business features (%d) must equal Pro features + white_label (%d)", len(businessSet), len(wantBusinessSet))
 	}
-	for i, feature := range proSet {
+	for i, feature := range wantBusinessSet {
 		if businessSet[i] != feature {
-			t.Fatalf("Business feature[%d] = %q, want Pro's %q", i, businessSet[i], feature)
+			t.Fatalf("Business feature[%d] = %q, want %q", i, businessSet[i], feature)
 		}
 	}
 

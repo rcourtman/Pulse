@@ -4,7 +4,7 @@ ARG APPRISE_VERSION=1.12.0
 
 # Build stage for frontend (must be built first for embedding)
 # Force amd64 platform to avoid slow QEMU emulation during multi-arch builds
-FROM --platform=linux/amd64 node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS frontend-builder
+FROM --platform=linux/amd64 node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend-builder
 
 WORKDIR /app/frontend-modern
 
@@ -18,6 +18,7 @@ COPY frontend-modern/ ./
 COPY scripts/exclusive-lock.mjs /app/scripts/exclusive-lock.mjs
 COPY docs/ /app/docs/
 COPY SECURITY.md TERMS.md /app/
+COPY ARCHITECTURE.md CONTRIBUTING.md /app/
 
 # Build frontend
 RUN --mount=type=cache,id=pulse-npm-cache,target=/root/.npm \
@@ -26,7 +27,7 @@ RUN --mount=type=cache,id=pulse-npm-cache,target=/root/.npm \
 # Build stage for Go backend
 # Force amd64 platform - Go cross-compiles for all targets anyway,
 # and this avoids slow QEMU emulation during multi-arch builds
-FROM --platform=linux/amd64 golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS backend-builder
+FROM --platform=linux/amd64 golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS backend-builder
 
 ARG BUILD_AGENT
 ARG VERSION
@@ -53,12 +54,34 @@ RUN --mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod \
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY pkg/ ./pkg/
+COPY frontend-modern/src/utils/registry.go ./frontend-modern/src/utils/
+COPY frontend-modern/src/utils/featureReleases.json ./frontend-modern/src/utils/
 COPY scripts/release_ldflags.sh ./scripts/release_ldflags.sh
 COPY scripts/release_update_key.go ./scripts/release_update_key.go
 COPY scripts/render_installers.go ./scripts/render_installers.go
 COPY scripts/install.sh ./scripts/install.sh
 COPY scripts/install.ps1 ./scripts/install.ps1
 COPY VERSION ./
+
+# Pre-warm the Go build cache for all dependencies of cmd/pulse, pkg/server,
+# and internal/api that do not transitively depend on internal/api's embedded
+# frontend dist while frontend-builder runs npm ci and npm run build in parallel.
+ARG TARGETARCH
+RUN --mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod \
+    --mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build \
+    set -eu && \
+    candidates="$(CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
+      go list -e -tags "${GO_BUILD_TAGS}" -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/pulse ./pkg/server ./internal/api \
+      | grep -Ev '^(C|unsafe)$' \
+      | sort -u)" && \
+    pkgs="$(CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
+      go list -e -tags "${GO_BUILD_TAGS}" -f '{{if and (not .Error) (not .DepsErrors) (ne .Name "main")}}{{.ImportPath}}{{end}}' ${candidates})" && \
+    [ -n "${pkgs}" ] && \
+    CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" go build \
+      -tags "${GO_BUILD_TAGS}" \
+      -buildvcs=false \
+      -trimpath \
+      ${pkgs}
 
 # Copy the synced embed artifact from the frontend builder stage.
 COPY --from=frontend-builder /app/internal/api/frontend-modern/dist ./internal/api/frontend-modern/dist

@@ -1,4 +1,5 @@
 import { escapeAttribute, escapeText } from './billing_view';
+import { getPortalServerNow, subscribePortalServerClock } from './server_clock';
 import type { PortalStore } from './store';
 import type { PortalAccountSummary } from './types';
 
@@ -157,8 +158,8 @@ function renderCycleToggle(cycle: 'monthly' | 'annual', hasMonthly: boolean, has
     button('annual', hasAnnual ? 'Annual, 2 months free' : 'Annual (not listed)', hasAnnual) + '</div>';
 }
 
-function renderCatalogueRecovery(view: ProviderPlanView, message: string, now: number): string {
-  var waiting = (view.reloadReadyAt || 0) > now;
+function renderCatalogueRecovery(view: ProviderPlanView, message: string, localNow = Date.now()): string {
+  var waiting = (view.reloadReadyAt || 0) > localNow;
   return '<div class="provider-plan-catalogue-notice" data-provider-plan-catalogue-warning>' +
     '<p>' + escapeText(message) + '</p>' +
     '<button class="btn-secondary btn-compact" type="button" data-provider-plan-action="reload-plans"' +
@@ -186,7 +187,7 @@ function renderOffer(option: ProviderPlanOption, canManage: boolean, busy: strin
   );
 }
 
-export function renderProviderPlanHTML(view: ProviderPlanView, canManage: boolean, inUse = -1, now = Date.now()): string {
+export function renderProviderPlanHTML(view: ProviderPlanView, canManage: boolean, inUse = -1, now = getPortalServerNow()): string {
   var plan = view.plan;
   var choosing = !!plan && (plan.evaluation || planEnded(plan, now));
   var problem = view.error || (choosing && plan!.plans_error) || '';
@@ -203,7 +204,7 @@ export function renderProviderPlanHTML(view: ProviderPlanView, canManage: boolea
     return parts.join('');
   }
   if (view.error && !view.plan) {
-    parts.push(renderCatalogueRecovery(view, view.error, now));
+    parts.push(renderCatalogueRecovery(view, view.error));
     return parts.join('');
   }
   if (!plan) return parts.join('');
@@ -246,7 +247,7 @@ export function renderProviderPlanHTML(view: ProviderPlanView, canManage: boolea
   if (problem || incomplete) {
     parts.push(renderCatalogueRecovery(view, problem || (plan.plans_complete === false
       ? 'Some plans or billing periods could not be loaded. You can still choose an offer shown above.'
-      : 'The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable.'), now));
+      : 'The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable.')));
   }
   return parts.join('');
 }
@@ -549,6 +550,11 @@ export function installProviderPlan(deps: ProviderPlanDeps): ProviderPlanControl
   // The shell re-renders on bootstrap changes; put the panel back.
   deps.store.subscribeBootstrap(function() {
     render();
+  });
+
+  // Re-evaluate expiry and grace copy when server-clock calibration updates.
+  subscribePortalServerClock(function() {
+    if (view.plan) render();
   });
 
   var search = deps.locationSearch ? deps.locationSearch() : window.location.search;

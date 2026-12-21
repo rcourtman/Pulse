@@ -1,7 +1,7 @@
-export const GROUPED_TABLE_ROW_CLASS = 'grouped-table-row';
-export const GROUPED_TABLE_ROW_BASE_CLASS = `${GROUPED_TABLE_ROW_CLASS} transition-colors`;
-export const GROUPED_TABLE_ROW_INTERACTIVE_CLASS = `${GROUPED_TABLE_ROW_BASE_CLASS} cursor-pointer select-none duration-150`;
-export const GROUPED_TABLE_ROW_CELL_CLASS =
+const GROUPED_TABLE_ROW_CLASS = 'grouped-table-row';
+const GROUPED_TABLE_ROW_BASE_CLASS = `${GROUPED_TABLE_ROW_CLASS} transition-colors`;
+const GROUPED_TABLE_ROW_INTERACTIVE_CLASS = `${GROUPED_TABLE_ROW_BASE_CLASS} cursor-pointer select-none duration-150`;
+const GROUPED_TABLE_ROW_CELL_CLASS =
   'px-2! py-1! align-middle text-[12px] sm:text-sm font-semibold text-base-content';
 export const GROUPED_TABLE_ROW_META_CLASS = 'text-[10px] font-medium text-muted';
 export const GROUPED_TABLE_ROW_BADGE_CLASS =

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -98,6 +99,15 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
 func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	cluster, err := m.applyKubernetesReport(report, tokenRecord)
+	completed = err == nil
+	return cluster, err
+}
+
+func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing a real cluster into the fixture fabric.
@@ -158,30 +168,33 @@ func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		}
 
 		m.mu.Lock()
-		if boundAgentID, exists := m.kubernetesTokenBindings[tokenID]; exists {
-			if boundAgentID != agentID {
-				m.mu.Unlock()
-				tokenHint := tokenHintFromRecord(tokenRecord)
-				if tokenHint != "" {
-					tokenHint = " (" + tokenHint + ")"
-				}
-				log.Warn().
-					Str("tokenID", tokenID).
-					Str("tokenHint", tokenHint).
-					Str("reportingAgentID", agentID).
-					Str("boundAgentID", boundAgentID).
-					Msg("Rejecting Kubernetes report: token already bound to different agent")
-				return models.KubernetesCluster{}, fmt.Errorf("API token%s is already in use by agent %q. Each Kubernetes agent must use a unique API token. Generate a new token for this agent", tokenHint, boundAgentID)
-			}
-		} else {
+		boundAgentID, exists := m.kubernetesTokenBindings[tokenID]
+		if !exists {
 			m.kubernetesTokenBindings[tokenID] = agentID
+		}
+		// A diagnostic write must not hold up other work using the monitor lock.
+		m.mu.Unlock()
+
+		if exists && boundAgentID != agentID {
+			tokenHint := tokenHintFromRecord(tokenRecord)
+			if tokenHint != "" {
+				tokenHint = " (" + tokenHint + ")"
+			}
+			log.Warn().
+				Str("tokenID", tokenID).
+				Str("tokenHint", tokenHint).
+				Str("reportingAgentID", agentID).
+				Str("boundAgentID", boundAgentID).
+				Msg("Rejecting Kubernetes report: token already bound to different agent")
+			return models.KubernetesCluster{}, fmt.Errorf("API token%s is already in use by agent %q. Each Kubernetes agent must use a unique API token. Generate a new token for this agent", tokenHint, boundAgentID)
+		}
+		if !exists {
 			log.Debug().
 				Str("tokenID", tokenID).
 				Str("agentID", agentID).
 				Str("clusterID", identifier).
 				Msg("Bound Kubernetes agent token to agent identity")
 		}
-		m.mu.Unlock()
 	}
 
 	receivedAt := time.Now()
@@ -425,6 +438,9 @@ func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	}
 
 	m.state.UpsertKubernetesCluster(cluster)
+	if tokenRecord != nil && tokenRecord.ID != "" && cluster.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
 	m.recordKubernetesPodMetrics(cluster, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
@@ -599,14 +615,15 @@ func convertKubernetesIngresses(ingresses []agentsk8s.Ingress) []models.Kubernet
 	out := make([]models.KubernetesIngress, 0, len(ingresses))
 	for _, ingress := range ingresses {
 		out = append(out, models.KubernetesIngress{
-			UID:       strings.TrimSpace(ingress.UID),
-			Name:      strings.TrimSpace(ingress.Name),
-			Namespace: strings.TrimSpace(ingress.Namespace),
-			ClassName: strings.TrimSpace(ingress.ClassName),
-			Hosts:     append([]string(nil), ingress.Hosts...),
-			Addresses: append([]string(nil), ingress.Addresses...),
-			CreatedAt: ingress.CreatedAt,
-			Labels:    cloneStringMap(ingress.Labels),
+			UID:          strings.TrimSpace(ingress.UID),
+			Name:         strings.TrimSpace(ingress.Name),
+			Namespace:    strings.TrimSpace(ingress.Namespace),
+			ClassName:    strings.TrimSpace(ingress.ClassName),
+			Hosts:        append([]string(nil), ingress.Hosts...),
+			ServiceNames: append([]string(nil), ingress.ServiceNames...),
+			Addresses:    append([]string(nil), ingress.Addresses...),
+			CreatedAt:    ingress.CreatedAt,
+			Labels:       cloneStringMap(ingress.Labels),
 		}.NormalizeCollections())
 	}
 	return out
@@ -1181,10 +1198,6 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	m.removedKubernetesClusters[clusterID] = removedAt
 	if cluster.TokenID != "" {
 		delete(m.kubernetesTokenBindings, cluster.TokenID)
-		log.Debug().
-			Str("tokenID", cluster.TokenID).
-			Str("k8sClusterID", clusterID).
-			Msg("Unbound Kubernetes agent token from removed cluster")
 	}
 	m.mu.Unlock()
 
@@ -1196,6 +1209,13 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	})
 
 	m.state.RemoveConnectionHealth(kubernetesConnectionPrefix + clusterID)
+
+	if cluster.TokenID != "" {
+		log.Debug().
+			Str("tokenID", cluster.TokenID).
+			Str("k8sClusterID", clusterID).
+			Msg("Unbound Kubernetes agent token from removed cluster")
+	}
 
 	log.Info().
 		Str("k8sClusterID", clusterID).

@@ -9,6 +9,8 @@ import (
 )
 
 func TestBootstrapProviderMSPCreatesOwnerAccountAndMagicLink(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBootstrapConfig(t)
 
 	result, err := BootstrapProviderMSP(context.Background(), cfg, ProviderMSPBootstrapOptions{
@@ -77,6 +79,8 @@ func TestBootstrapProviderMSPCreatesOwnerAccountAndMagicLink(t *testing.T) {
 }
 
 func TestBootstrapProviderMSPIsIdempotentForExistingMSPAccount(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBootstrapConfig(t)
 
 	first, err := BootstrapProviderMSP(context.Background(), cfg, ProviderMSPBootstrapOptions{
@@ -102,6 +106,8 @@ func TestBootstrapProviderMSPIsIdempotentForExistingMSPAccount(t *testing.T) {
 }
 
 func TestBootstrapProviderMSPAcceptsPulseHostedMSPMode(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBootstrapConfig(t)
 	cfg.ControlPlaneMode = ControlPlaneModePulseHostedMSP
 	cfg.BaseURL = "https://acme.msp.pulserelay.pro"
@@ -119,6 +125,8 @@ func TestBootstrapProviderMSPAcceptsPulseHostedMSPMode(t *testing.T) {
 }
 
 func TestBootstrapProviderMSPRejectsPulseHostedMode(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBootstrapConfig(t)
 	cfg.ControlPlaneMode = ControlPlaneModePulseHosted
 

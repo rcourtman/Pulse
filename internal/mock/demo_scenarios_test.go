@@ -7,13 +7,73 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
+func TestDemoPackageReportsFollowReleaseAndRefresh(t *testing.T) {
+	cfg := DefaultConfig
+	cfg.RandomMetrics = false
+	now := time.Now().UTC().Truncate(time.Minute)
+	graph := buildFixtureGraph(cfg, now)
+	verify := func(at time.Time) {
+		t.Helper()
+		resources, _ := graph.UnifiedResourceSnapshot()
+		found := 0
+		for _, r := range resources {
+			a := r.Agent
+			if a == nil || (a.PackageUpdates == nil && a.APTCheckState == "") {
+				continue
+			}
+			found++
+			if a.CommandsEnabled {
+				t.Fatalf("package example enabled commands on %s", a.Hostname)
+			}
+			p := a.PackageUpdates
+			if a.Hostname == "pve4" {
+				if p != nil || a.APTCheckState != "disabled" {
+					t.Fatal("disabled fixture exposed package data")
+				}
+				continue
+			}
+			if p == nil || a.APTCheckState != "enabled" || !p.Supported || p.Manager != "apt" ||
+				!p.CheckedAt.Equal(at.Truncate(30*time.Minute)) || !p.ObservedAt.Equal(p.CheckedAt) ||
+				p.APTRefreshMarkerAt.IsZero() || p.PendingCount != len(p.Packages) {
+				t.Fatalf("unexpected report for %s: %+v", a.Hostname, p)
+			}
+			stale := at.Sub(p.APTRefreshMarkerAt) > 24*time.Hour
+			switch a.Hostname {
+			case "pve1":
+				if stale || p.PendingCount != 2 || !p.RebootRequired || p.Packages[0].Name != "curl" {
+					t.Fatal("missing updates or restart")
+				}
+			case "pve2", "pve3":
+				if stale != (a.Hostname == "pve3") || p.PendingCount != 0 || p.RebootRequired {
+					t.Fatalf("wrong freshness or package count for %s", a.Hostname)
+				}
+			default:
+				t.Fatalf("unexpected package fixture on %s", a.Hostname)
+			}
+		}
+		want := 0
+		if featurerelease.SoftwareUpdates() {
+			want = 4
+		}
+		if found != want {
+			t.Fatalf("got %d package examples, want %d", found, want)
+		}
+	}
+	verify(now)
+	later := now.Add(48 * time.Hour)
+	graph.UpdateMetricCohort(cfg, later, 0, 4)
+	verify(later)
+}
+
 func TestBuildFixtureGraphAppliesCuratedDemoScenarioAcrossEstate(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -95,6 +155,7 @@ func TestBuildFixtureGraphAppliesCuratedDemoScenarioAcrossEstate(t *testing.T) {
 }
 
 func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -160,6 +221,7 @@ func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
 }
 
 func TestCuratedDemoProtectionStoriesProduceRepresentativePostures(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -245,6 +307,7 @@ func TestCuratedDemoProtectionStoriesProduceRepresentativePostures(t *testing.T)
 }
 
 func TestFixtureGraphUpdateMetricsKeepsProtectionCadenceAnchoredToRefresh(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = true
 
@@ -293,6 +356,7 @@ func TestFixtureGraphUpdateMetricsKeepsProtectionCadenceAnchoredToRefresh(t *tes
 // degraded scenario, so four cluster screenshots don't look like four
 // copies of the same one.
 func TestKubernetesDemoClustersTellDistinctStories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	graph := buildFixtureGraph(cfg, time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
 
@@ -400,6 +464,7 @@ func clusterHasNotReadyNode(cluster models.KubernetesCluster) bool {
 }
 
 func TestDemoScenarioStorageNamingHandlesScaledNodeCount(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 6
 	cfg.RandomMetrics = false
@@ -415,6 +480,7 @@ func TestDemoScenarioStorageNamingHandlesScaledNodeCount(t *testing.T) {
 }
 
 func TestFixtureGraphUpdateMetricsPreservesCuratedDemoScenario(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -450,7 +516,58 @@ func TestFixtureGraphUpdateMetricsPreservesCuratedDemoScenario(t *testing.T) {
 	}
 }
 
+// The disconnected Docker host has to read as not reporting from the first
+// snapshot. It used to be generated as seen within the last minute and never
+// refreshed, so its source crossed the Docker staleness threshold a minute or
+// two after start and its containers changed state, and their place on the
+// map, under a page that was open.
+func TestDemoOfflineDockerHostIsPastTheStalenessThresholdFromTheStart(t *testing.T) {
+	t.Parallel()
+	cfg := DefaultConfig
+	cfg.RandomMetrics = false
+	// The registry's default for a Docker source.
+	const dockerStaleAfter = 2 * time.Minute
+
+	start := time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
+	graph := buildFixtureGraph(cfg, start)
+
+	offline := func() models.DockerHost {
+		t.Helper()
+		for _, host := range graph.State.DockerHosts {
+			if host.Hostname == "field-office-edge-01" {
+				return host
+			}
+		}
+		t.Fatal("expected the curated disconnected docker host")
+		return models.DockerHost{}
+	}
+
+	if host := offline(); host.Status != "offline" || start.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("disconnected host was last seen %s before the first snapshot (status %q), want more than %s",
+			start.Sub(host.LastSeen), host.Status, dockerStaleAfter)
+	}
+
+	// The sampler's ticks leave it there.
+	now := start
+	for tick := 0; tick < 12; tick++ {
+		now = now.Add(2 * time.Second)
+		graph.UpdateMetricCohort(cfg, now, tick, 6)
+	}
+	if host := offline(); now.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("sampler ticks refreshed the disconnected host: last seen %s ago", now.Sub(host.LastSeen))
+	}
+
+	// So does a full refresh.
+	later := start.Add(45 * time.Minute)
+	graph.UpdateMetrics(cfg, later)
+	if host := offline(); host.Status != "offline" || later.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("full refresh made the disconnected host look recently seen: %s ago (status %q)",
+			later.Sub(host.LastSeen), host.Status)
+	}
+}
+
 func TestFixtureGraphUpdateMetricsRestoresStableDemoInfrastructurePosture(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = true
 
@@ -565,6 +682,7 @@ func dockerHostNameExists(graph FixtureGraph, want string) bool {
 // The demo estate has to state how its containers are connected in the shape
 // a real agent reports it, or the map has nothing true to draw there.
 func TestDemoDockerScenarioStatesHowContainersAreConnected(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 	now := time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
@@ -1048,7 +1166,12 @@ func demoProxmoxNodeIsOffline(graph FixtureGraph, nodeName string) bool {
 }
 
 func TestDemoDockerContainerNamesAreUniquePerHost(t *testing.T) {
-	cfg := DefaultConfig
+	t.Parallel()
+	cfg := compactMockTestConfig()
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 0
+	cfg.LXCsPerNode = 0
+	cfg.K8sClusterCount = 0
 	cfg.DockerHostCount = 3
 	cfg.DockerContainersPerHost = 8
 
@@ -1072,6 +1195,7 @@ func TestDemoDockerContainerNamesAreUniquePerHost(t *testing.T) {
 }
 
 func TestDemoKubernetesWorkloadNamesAreUniquePerNamespace(t *testing.T) {
+	t.Parallel()
 	curatedPods := map[string]struct{}{}
 	for _, profile := range demoKubernetesPodProfiles {
 		curatedPods[profile.Name] = struct{}{}
@@ -1087,7 +1211,12 @@ func TestDemoKubernetesWorkloadNamesAreUniquePerNamespace(t *testing.T) {
 		{name: "many replicas", deployments: 15, pods: 631},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			cfg := DefaultConfig
+			cfg.NodeCount = 1
+			cfg.VMsPerNode = 0
+			cfg.LXCsPerNode = 0
+			cfg.DockerHostCount = 0
 			cfg.RandomMetrics = false
 			cfg.K8sDeploymentsPerCluster = tc.deployments
 			cfg.K8sPodsPerCluster = tc.pods

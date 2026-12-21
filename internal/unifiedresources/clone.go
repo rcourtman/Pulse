@@ -326,6 +326,7 @@ func cloneAgentPackageUpdateMeta(in *AgentPackageUpdateMeta) *AgentPackageUpdate
 	}
 	out := *in
 	out.Packages = append([]AgentPackageUpdate(nil), in.Packages...)
+	out.KernelInventory = in.KernelInventory.Clone()
 	return &out
 }
 
@@ -366,6 +367,7 @@ func cloneDockerData(in *DockerData) *DockerData {
 	out.Accelerators = cloneStringSlice(in.Accelerators)
 	out.Filesystems = filesystem.Clone(in.Filesystems)
 	out.UpdateStatus = cloneDockerUpdateStatusMeta(in.UpdateStatus)
+	out.NetworkUpdate = in.NetworkUpdate.Clone()
 	out.ComposeUpdate = in.ComposeUpdate.Clone()
 	out.BlockIO = cloneDockerContainerBlockIOMeta(in.BlockIO)
 	out.Podman = cloneDockerPodmanContainerMeta(in.Podman)
@@ -1421,4 +1423,470 @@ func zeroTimeToPtr(in time.Time) *time.Time {
 	}
 	out := in
 	return &out
+}
+
+type cloneSlab[T any] struct {
+	buf []T
+}
+
+func (s *cloneSlab[T]) alloc(chunkCap int) *T {
+	if chunkCap <= 1 {
+		return new(T)
+	}
+	if len(s.buf) == cap(s.buf) {
+		s.buf = make([]T, 0, chunkCap)
+	}
+	i := len(s.buf)
+	s.buf = s.buf[:i+1]
+	return &s.buf[i]
+}
+
+func (s *cloneSlab[T]) allocSlice(n, chunkCap int) []T {
+	if n == 0 {
+		return make([]T, 0)
+	}
+	if chunkCap <= 1 {
+		return make([]T, n)
+	}
+	rem := cap(s.buf) - len(s.buf)
+	if n > rem {
+		if n > chunkCap/2 {
+			return make([]T, n)
+		}
+		s.buf = make([]T, 0, chunkCap)
+	}
+	start := len(s.buf)
+	end := start + n
+	s.buf = s.buf[:end]
+	return s.buf[start:end:end]
+}
+
+func cloneArenaPtr[T any](s *cloneSlab[T], in *T, chunkCap int) *T {
+	if in == nil {
+		return nil
+	}
+	out := s.alloc(chunkCap)
+	*out = *in
+	return out
+}
+
+func cloneArenaSlice[T any](s *cloneSlab[T], in []T, chunkCap int, nilIfEmpty bool) []T {
+	if in == nil {
+		return nil
+	}
+	if len(in) == 0 {
+		if nilIfEmpty {
+			return nil
+		}
+		return make([]T, 0)
+	}
+	out := s.allocSlice(len(in), chunkCap)
+	copy(out, in)
+	return out
+}
+
+// resourceCloneArena amortizes heap allocations across bulk Resource clones while
+// lazily allocating bounded slabs per field type and capping slices to len == cap.
+type resourceCloneArena struct {
+	remaining int
+
+	canonicals         cloneSlab[CanonicalIdentity]
+	policies           cloneSlab[ResourcePolicy]
+	redactions         cloneSlab[ResourceRedactionHint]
+	discoveryTargets   cloneSlab[DiscoveryTarget]
+	metricsTargets     cloneSlab[MetricsTarget]
+	metrics            cloneSlab[ResourceMetrics]
+	metricValues       cloneSlab[MetricValue]
+	virtualMachines    cloneSlab[VirtualMachineData]
+	proxmox            cloneSlab[ProxmoxData]
+	docker             cloneSlab[DockerData]
+	k8s                cloneSlab[K8sData]
+	storage            cloneSlab[StorageMeta]
+	memories           cloneSlab[models.Memory]
+	agentMemories      cloneSlab[AgentMemoryMeta]
+	cpuInfos           cloneSlab[CPUInfo]
+	netIfaces          cloneSlab[NetworkInterface]
+	disks              cloneSlab[DiskInfo]
+	dockerStorageUsage cloneSlab[DockerStorageUsageMeta]
+	dockerBlockIO      cloneSlab[DockerContainerBlockIOMeta]
+	dockerPodman       cloneSlab[DockerPodmanContainerMeta]
+	dockerHealthProbes cloneSlab[DockerHealthProbe]
+	dockerUpdates      cloneSlab[DockerUpdateStatusMeta]
+	dockerSwarms       cloneSlab[DockerSwarmInfo]
+	dockerCmds         cloneSlab[models.DockerHostCommandStatus]
+	dockerSecurity     cloneSlab[models.DockerHostSecurity]
+	dockerIDConflicts  cloneSlab[models.DockerHostIdentityConflict]
+	dockerPorts        cloneSlab[DockerPortMeta]
+	dockerNetworks     cloneSlab[DockerNetworkMeta]
+	dockerMounts       cloneSlab[DockerMountMeta]
+	dockerSubnets      cloneSlab[DockerNetworkSubnetMeta]
+	dockerContainers   cloneSlab[models.DockerContainer]
+	dockerImages       cloneSlab[models.DockerImage]
+	dockerVolumes      cloneSlab[models.DockerVolume]
+	dockerNetworksRaw  cloneSlab[models.DockerNetwork]
+	dockerServices     cloneSlab[models.DockerService]
+	dockerTasks        cloneSlab[models.DockerTask]
+	dockerNodes        cloneSlab[models.DockerNode]
+	dockerSecrets      cloneSlab[models.DockerSecret]
+	dockerConfigs      cloneSlab[models.DockerConfig]
+	k8sServicePorts    cloneSlab[K8sServicePort]
+	k8sEndpointPorts   cloneSlab[K8sEndpointPort]
+	k8sPodContainers   cloneSlab[K8sPodContainer]
+	k8sMetricCaps      cloneSlab[K8sMetricCapabilities]
+	storageConsumers   cloneSlab[StorageConsumerMeta]
+	storageRisks       cloneSlab[StorageRisk]
+	storageRiskReasons cloneSlab[StorageRiskReason]
+	poolHealths        cloneSlab[PoolHealth]
+	zfsPools           cloneSlab[models.ZFSPool]
+	zfsDevices         cloneSlab[models.ZFSDevice]
+	zfsDatasets        cloneSlab[models.ZFSDataset]
+	zfsScans           cloneSlab[models.ZFSScan]
+	dataSources        cloneSlab[DataSource]
+	incidents          cloneSlab[ResourceIncident]
+	relationships      cloneSlab[ResourceRelationship]
+	linkFolds          cloneSlab[ManualLinkFold]
+	strings            cloneSlab[string]
+	float64s           cloneSlab[float64]
+	times              cloneSlab[time.Time]
+	int64s             cloneSlab[int64]
+	bools              cloneSlab[bool]
+}
+
+func newResourceCloneArena(countHint int) *resourceCloneArena {
+	if countHint < 0 {
+		countHint = 0
+	}
+	return &resourceCloneArena{remaining: countHint}
+}
+
+func (a *resourceCloneArena) setRemaining(remaining int) {
+	if remaining < 1 {
+		remaining = 1
+	}
+	a.remaining = remaining
+}
+
+func (a *resourceCloneArena) cap(perItem, maxChunk int) int {
+	if a.remaining <= 1 {
+		return 1
+	}
+	c := a.remaining * perItem
+	if c > maxChunk {
+		return maxChunk
+	}
+	if c < 1 {
+		return 1
+	}
+	return c
+}
+
+func (a *resourceCloneArena) cloneStringSlice(in []string, nilIfEmpty bool) []string {
+	return cloneArenaSlice(&a.strings, in, a.cap(4, 1024), nilIfEmpty)
+}
+
+func (a *resourceCloneArena) cloneDataSourceSlice(in []DataSource) []DataSource {
+	return cloneArenaSlice(&a.dataSources, in, a.cap(2, 512), false)
+}
+
+func (a *resourceCloneArena) cloneTimePtr(in *time.Time) *time.Time {
+	return cloneArenaPtr(&a.times, in, a.cap(1, 256))
+}
+
+func (a *resourceCloneArena) cloneInt64Ptr(in *int64) *int64 {
+	return cloneArenaPtr(&a.int64s, in, a.cap(2, 512))
+}
+
+func (a *resourceCloneArena) cloneFloat64Ptr(in *float64) *float64 {
+	return cloneArenaPtr(&a.float64s, in, a.cap(1, 256))
+}
+
+func (a *resourceCloneArena) cloneBoolPtr(in *bool) *bool {
+	return cloneArenaPtr(&a.bools, in, a.cap(1, 256))
+}
+
+func (a *resourceCloneArena) cloneStringPtr(in *string) *string {
+	return cloneArenaPtr(&a.strings, in, a.cap(1, 256))
+}
+
+func (a *resourceCloneArena) cloneMaterializedResource(in *Resource) Resource {
+	if in == nil {
+		return Resource{}
+	}
+	out := a.cloneResourceData(in)
+	if in.Canonical != nil {
+		canonical := cloneArenaPtr(&a.canonicals, in.Canonical, a.cap(1, 256))
+		canonical.Aliases = a.cloneStringSlice(in.Canonical.Aliases, false)
+		canonical.SupersededIDs = a.cloneStringSlice(in.Canonical.SupersededIDs, false)
+		out.Canonical = canonical
+	}
+	if in.Policy != nil {
+		policy := cloneArenaPtr(&a.policies, in.Policy, a.cap(1, 256))
+		policy.Routing.Redact = cloneArenaSlice(&a.redactions, in.Policy.Routing.Redact, a.cap(2, 512), true)
+		out.Policy = policy
+	}
+	return out
+}
+
+func (a *resourceCloneArena) cloneResourceData(in *Resource) Resource {
+	out := *in
+	out.DiscoveryTarget = cloneArenaPtr(&a.discoveryTargets, in.DiscoveryTarget, a.cap(1, 256))
+	out.MetricsTarget = cloneArenaPtr(&a.metricsTargets, in.MetricsTarget, a.cap(1, 256))
+	out.SupersededCanonicalIDs = a.cloneStringSlice(in.SupersededCanonicalIDs, false)
+	out.PlatformScopes = a.cloneStringSlice(in.PlatformScopes, false)
+	out.Sources = a.cloneDataSourceSlice(in.Sources)
+	out.SourceStatus = cloneSourceStatusMap(in.SourceStatus)
+	out.Identity = a.cloneResourceIdentity(in.Identity)
+	out.Metrics = a.cloneResourceMetrics(in.Metrics)
+	out.ParentID = a.cloneStringPtr(in.ParentID)
+	out.parentBySource = cloneParentBySourceMap(in.parentBySource)
+	out.linkFolds = a.cloneManualLinkFolds(in.linkFolds)
+	out.Tags = a.cloneStringSlice(in.Tags, false)
+	out.Incidents = cloneArenaSlice(&a.incidents, in.Incidents, a.cap(1, 256), true)
+	out.Relationships = cloneArenaSlice(&a.relationships, in.Relationships, a.cap(2, 512), true)
+	out.Proxmox = a.cloneProxmoxData(in.Proxmox)
+	out.Storage = a.cloneStorageMeta(in.Storage)
+	out.Agent = cloneAgentData(in.Agent)
+	out.Docker = a.cloneDockerData(in.Docker)
+	out.PBS = clonePBSData(in.PBS)
+	out.PMG = clonePMGData(in.PMG)
+	out.Kubernetes = a.cloneK8sData(in.Kubernetes)
+	out.PhysicalDisk = clonePhysicalDiskMeta(in.PhysicalDisk)
+	out.Ceph = cloneCephMeta(in.Ceph)
+	out.TrueNAS = cloneTrueNASData(in.TrueNAS)
+	out.VMware = cloneVMwareData(in.VMware)
+	out.VirtualMachine = cloneArenaPtr(&a.virtualMachines, in.VirtualMachine, a.cap(1, 128))
+	out.Availability = cloneAvailabilityData(in.Availability)
+	out.AvailabilityChecks = cloneAvailabilityDataSlice(in.AvailabilityChecks)
+	out.FacetCounts = resourceFacetCounts(out)
+	return out
+}
+
+func (a *resourceCloneArena) cloneResourceIdentity(in ResourceIdentity) ResourceIdentity {
+	out := in
+	out.Hostnames = a.cloneStringSlice(in.Hostnames, false)
+	out.IPAddresses = a.cloneStringSlice(in.IPAddresses, false)
+	out.MACAddresses = a.cloneStringSlice(in.MACAddresses, false)
+	return out
+}
+
+func (a *resourceCloneArena) cloneMetricValue(in *MetricValue) *MetricValue {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.metricValues, in, a.cap(4, 512))
+	out.Used = a.cloneInt64Ptr(in.Used)
+	out.Total = a.cloneInt64Ptr(in.Total)
+	return out
+}
+
+func (a *resourceCloneArena) cloneResourceMetrics(in *ResourceMetrics) *ResourceMetrics {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.metrics, in, a.cap(1, 256))
+	out.CPU = a.cloneMetricValue(in.CPU)
+	out.Memory = a.cloneMetricValue(in.Memory)
+	out.Disk = a.cloneMetricValue(in.Disk)
+	out.NetIn = a.cloneMetricValue(in.NetIn)
+	out.NetOut = a.cloneMetricValue(in.NetOut)
+	out.DiskRead = a.cloneMetricValue(in.DiskRead)
+	out.DiskWrite = a.cloneMetricValue(in.DiskWrite)
+	out.NetInObservedAt = a.cloneTimePtr(in.NetInObservedAt)
+	out.NetOutObservedAt = a.cloneTimePtr(in.NetOutObservedAt)
+	out.DiskReadObservedAt = a.cloneTimePtr(in.DiskReadObservedAt)
+	out.DiskWriteObservedAt = a.cloneTimePtr(in.DiskWriteObservedAt)
+	return out
+}
+
+func (a *resourceCloneArena) cloneManualLinkFolds(in []ManualLinkFold) []ManualLinkFold {
+	if in == nil {
+		return nil
+	}
+	if len(in) == 0 {
+		return make([]ManualLinkFold, 0)
+	}
+	out := a.linkFolds.allocSlice(len(in), a.cap(1, 128))
+	for i, fold := range in {
+		fold.Sources = a.cloneDataSourceSlice(fold.Sources)
+		fold.HolderOwn = a.cloneDataSourceSlice(fold.HolderOwn)
+		fold.FoldedOwn = a.cloneDataSourceSlice(fold.FoldedOwn)
+		out[i] = fold
+	}
+	return out
+}
+
+func (a *resourceCloneArena) cloneNetworkInterfaces(in []NetworkInterface) []NetworkInterface {
+	if in == nil {
+		return nil
+	}
+	if len(in) == 0 {
+		return make([]NetworkInterface, 0)
+	}
+	out := a.netIfaces.allocSlice(len(in), a.cap(2, 256))
+	for i := range in {
+		out[i] = in[i]
+		out[i].Addresses = a.cloneStringSlice(in[i].Addresses, false)
+		out[i].SpeedMbps = a.cloneInt64Ptr(in[i].SpeedMbps)
+		out[i].LinkUp = a.cloneBoolPtr(in[i].LinkUp)
+	}
+	return out
+}
+
+func (a *resourceCloneArena) cloneProxmoxData(in *ProxmoxData) *ProxmoxData {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.proxmox, in, a.cap(1, 256))
+	out.Memory = cloneArenaPtr(&a.memories, in.Memory, a.cap(1, 256))
+	out.Temperature = a.cloneFloat64Ptr(in.Temperature)
+	out.TemperatureDetails = cloneTemperature(in.TemperatureDetails)
+	out.CPUInfo = cloneArenaPtr(&a.cpuInfos, in.CPUInfo, a.cap(1, 128))
+	out.LoadAverage = cloneArenaSlice(&a.float64s, in.LoadAverage, a.cap(1, 256), false)
+	out.NodeAliases = a.cloneStringSlice(in.NodeAliases, false)
+	out.NetworkInterfaces = a.cloneNetworkInterfaces(in.NetworkInterfaces)
+	out.Accelerators = a.cloneStringSlice(in.Accelerators, false)
+	out.DockerCheckedAt = a.cloneTimePtr(in.DockerCheckedAt)
+	out.TemperatureMonitoringEnabled = a.cloneBoolPtr(in.TemperatureMonitoringEnabled)
+	out.PendingUpdatesCheckedAt = a.cloneTimePtr(in.PendingUpdatesCheckedAt)
+	out.SensorSetupOutdated = a.cloneBoolPtr(in.SensorSetupOutdated)
+	return out
+}
+
+func (a *resourceCloneArena) cloneStorageMeta(in *StorageMeta) *StorageMeta {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.storage, in, a.cap(1, 128))
+	out.ContentTypes = a.cloneStringSlice(in.ContentTypes, false)
+	out.AliasIDs = a.cloneStringSlice(in.AliasIDs, false)
+	out.Nodes = a.cloneStringSlice(in.Nodes, false)
+	out.ConsumerTypes = a.cloneStringSlice(in.ConsumerTypes, false)
+	out.TopConsumers = cloneArenaSlice(&a.storageConsumers, in.TopConsumers, a.cap(2, 256), true)
+	if in.Risk != nil {
+		risk := cloneArenaPtr(&a.storageRisks, in.Risk, a.cap(1, 64))
+		risk.Reasons = cloneArenaSlice(&a.storageRiskReasons, in.Risk.Reasons, a.cap(2, 128), true)
+		out.Risk = risk
+	}
+	if in.PoolHealth != nil {
+		ph := cloneArenaPtr(&a.poolHealths, in.PoolHealth, a.cap(1, 64))
+		ph.EvidenceCodes = a.cloneStringSlice(in.PoolHealth.EvidenceCodes, false)
+		out.PoolHealth = ph
+	}
+	if in.ZFSPool != nil {
+		zfs := cloneArenaPtr(&a.zfsPools, in.ZFSPool, a.cap(1, 64))
+		zfs.Devices = cloneArenaSlice(&a.zfsDevices, in.ZFSPool.Devices, a.cap(2, 128), true)
+		zfs.Datasets = cloneArenaSlice(&a.zfsDatasets, in.ZFSPool.Datasets, a.cap(2, 128), true)
+		if in.ZFSPool.ScanDetails != nil {
+			scan := cloneArenaPtr(&a.zfsScans, in.ZFSPool.ScanDetails, a.cap(1, 64))
+			scan.StartedAt = a.cloneTimePtr(in.ZFSPool.ScanDetails.StartedAt)
+			scan.EndedAt = a.cloneTimePtr(in.ZFSPool.ScanDetails.EndedAt)
+			zfs.ScanDetails = scan
+		}
+		out.ZFSPool = zfs
+	}
+	return out
+}
+
+func (a *resourceCloneArena) cloneDockerData(in *DockerData) *DockerData {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.docker, in, a.cap(1, 128))
+	out.Memory = cloneArenaPtr(&a.agentMemories, in.Memory, a.cap(1, 128))
+	out.OOMKilled = a.cloneBoolPtr(in.OOMKilled)
+	out.Temperature = a.cloneFloat64Ptr(in.Temperature)
+	out.LoadAverage = cloneArenaSlice(&a.float64s, in.LoadAverage, a.cap(1, 128), false)
+	out.TokenLastUsedAt = a.cloneTimePtr(in.TokenLastUsedAt)
+	out.UpdatesLastCheckedAt = a.cloneTimePtr(in.UpdatesLastCheckedAt)
+	out.ImagesUsage = cloneArenaPtr(&a.dockerStorageUsage, in.ImagesUsage, a.cap(1, 64))
+	out.ContainersUsage = cloneArenaPtr(&a.dockerStorageUsage, in.ContainersUsage, a.cap(1, 64))
+	out.VolumesUsage = cloneArenaPtr(&a.dockerStorageUsage, in.VolumesUsage, a.cap(1, 64))
+	out.BuildCacheUsage = cloneArenaPtr(&a.dockerStorageUsage, in.BuildCacheUsage, a.cap(1, 64))
+	out.Ports = cloneArenaSlice(&a.dockerPorts, in.Ports, a.cap(2, 256), false)
+	out.HealthcheckTargets = a.cloneStringSlice(in.HealthcheckTargets, false)
+	out.HealthProbe = cloneArenaPtr(&a.dockerHealthProbes, in.HealthProbe, a.cap(1, 64))
+	out.FailureLog = in.FailureLog.Clone()
+	out.Labels = cloneStringMap(in.Labels)
+	out.EngineLabels = cloneStringMap(in.EngineLabels)
+	out.Networks = cloneArenaSlice(&a.dockerNetworks, in.Networks, a.cap(1, 256), false)
+	out.Mounts = cloneArenaSlice(&a.dockerMounts, in.Mounts, a.cap(1, 256), false)
+	out.Accelerators = a.cloneStringSlice(in.Accelerators, false)
+	out.Filesystems = filesystem.Clone(in.Filesystems)
+	out.UpdateStatus = cloneArenaPtr(&a.dockerUpdates, in.UpdateStatus, a.cap(1, 128))
+	out.NetworkUpdate = in.NetworkUpdate.Clone()
+	out.ComposeUpdate = in.ComposeUpdate.Clone()
+	out.BlockIO = cloneArenaPtr(&a.dockerBlockIO, in.BlockIO, a.cap(1, 128))
+	out.Podman = cloneArenaPtr(&a.dockerPodman, in.Podman, a.cap(1, 64))
+	out.RepoTags = a.cloneStringSlice(in.RepoTags, false)
+	out.RepoDigests = a.cloneStringSlice(in.RepoDigests, false)
+	out.Options = cloneStringMap(in.Options)
+	out.Subnets = cloneArenaSlice(&a.dockerSubnets, in.Subnets, a.cap(1, 128), false)
+	out.StartedAt = a.cloneTimePtr(in.StartedAt)
+	out.FinishedAt = a.cloneTimePtr(in.FinishedAt)
+	out.CompletedAt = a.cloneTimePtr(in.CompletedAt)
+	out.ObjectCreatedAt = a.cloneTimePtr(in.ObjectCreatedAt)
+	out.ObjectUpdatedAt = a.cloneTimePtr(in.ObjectUpdatedAt)
+	out.Command = cloneArenaPtr(&a.dockerCmds, in.Command, a.cap(1, 64))
+	if in.Security != nil {
+		sec := cloneArenaPtr(&a.dockerSecurity, in.Security, a.cap(1, 64))
+		sec.AuthorizationPlugins = a.cloneStringSlice(in.Security.AuthorizationPlugins, true)
+		out.Security = sec
+	}
+	if in.IdentityConflict != nil {
+		ic := cloneArenaPtr(&a.dockerIDConflicts, in.IdentityConflict, a.cap(1, 64))
+		ic.Hostnames = a.cloneStringSlice(in.IdentityConflict.Hostnames, true)
+		ic.MachineIDs = a.cloneStringSlice(in.IdentityConflict.MachineIDs, true)
+		out.IdentityConflict = ic
+	}
+	out.Swarm = cloneArenaPtr(&a.dockerSwarms, in.Swarm, a.cap(1, 64))
+	out.NetworkInterfaces = a.cloneNetworkInterfaces(in.NetworkInterfaces)
+	out.Disks = cloneArenaSlice(&a.disks, in.Disks, a.cap(1, 128), false)
+	out.Containers = cloneArenaSlice(&a.dockerContainers, in.Containers, a.cap(2, 128), true)
+	out.Images = cloneArenaSlice(&a.dockerImages, in.Images, a.cap(2, 128), true)
+	out.Volumes = cloneArenaSlice(&a.dockerVolumes, in.Volumes, a.cap(2, 128), true)
+	out.NetworksRaw = cloneArenaSlice(&a.dockerNetworksRaw, in.NetworksRaw, a.cap(2, 128), true)
+	out.Services = cloneArenaSlice(&a.dockerServices, in.Services, a.cap(2, 128), true)
+	out.Tasks = cloneArenaSlice(&a.dockerTasks, in.Tasks, a.cap(2, 128), true)
+	out.Nodes = cloneArenaSlice(&a.dockerNodes, in.Nodes, a.cap(1, 64), true)
+	out.Secrets = cloneArenaSlice(&a.dockerSecrets, in.Secrets, a.cap(1, 64), true)
+	out.Configs = cloneArenaSlice(&a.dockerConfigs, in.Configs, a.cap(1, 64), true)
+	return out
+}
+
+func (a *resourceCloneArena) cloneK8sData(in *K8sData) *K8sData {
+	if in == nil {
+		return nil
+	}
+	out := cloneArenaPtr(&a.k8s, in, a.cap(1, 128))
+	out.Roles = a.cloneStringSlice(in.Roles, false)
+	out.Temperature = a.cloneFloat64Ptr(in.Temperature)
+	out.Labels = cloneStringMap(in.Labels)
+	out.ExternalIPs = a.cloneStringSlice(in.ExternalIPs, false)
+	out.ServicePorts = cloneArenaSlice(&a.k8sServicePorts, in.ServicePorts, a.cap(1, 128), false)
+	out.Selector = cloneStringMap(in.Selector)
+	out.LastScheduleTime = a.cloneTimePtr(in.LastScheduleTime)
+	out.LastSuccessfulTime = a.cloneTimePtr(in.LastSuccessfulTime)
+	out.StartTime = a.cloneTimePtr(in.StartTime)
+	out.CompletionTime = a.cloneTimePtr(in.CompletionTime)
+	out.Hosts = a.cloneStringSlice(in.Hosts, false)
+	out.Addresses = a.cloneStringSlice(in.Addresses, false)
+	out.EndpointPorts = cloneArenaSlice(&a.k8sEndpointPorts, in.EndpointPorts, a.cap(1, 128), false)
+	out.PolicyTypes = a.cloneStringSlice(in.PolicyTypes, false)
+	out.AllowVolumeExpansion = a.cloneBoolPtr(in.AllowVolumeExpansion)
+	out.ParameterKeys = a.cloneStringSlice(in.ParameterKeys, false)
+	out.DataKeys = a.cloneStringSlice(in.DataKeys, false)
+	out.BinaryDataKeys = a.cloneStringSlice(in.BinaryDataKeys, false)
+	out.AutomountServiceAccountToken = a.cloneBoolPtr(in.AutomountServiceAccountToken)
+	out.ImagePullSecrets = a.cloneStringSlice(in.ImagePullSecrets, false)
+	out.Hard = cloneStringMap(in.Hard)
+	out.Used = cloneStringMap(in.Used)
+	out.LimitTypes = a.cloneStringSlice(in.LimitTypes, false)
+	out.MetricTypes = a.cloneStringSlice(in.MetricTypes, false)
+	out.AccessModes = a.cloneStringSlice(in.AccessModes, false)
+	out.FirstSeen = a.cloneTimePtr(in.FirstSeen)
+	out.EventTime = a.cloneTimePtr(in.EventTime)
+	out.CreatedAt = a.cloneTimePtr(in.CreatedAt)
+	out.MetricCapabilities = cloneArenaPtr(&a.k8sMetricCaps, in.MetricCapabilities, a.cap(1, 128))
+	out.PodContainers = cloneArenaSlice(&a.k8sPodContainers, in.PodContainers, a.cap(2, 256), false)
+	return out
 }

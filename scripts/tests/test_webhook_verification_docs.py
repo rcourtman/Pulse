@@ -222,9 +222,14 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ('webhook.Headers["Title"]', delivery),
             ('webhook.Headers["Priority"]', delivery),
             ('webhook.Headers["Tags"]', delivery),
+            ("device: specific device name (optional, defaults to all devices)", templates),
+            ("retry: seconds between emergency retries for priority 2 (optional, default 60, min 30)", templates),
+            ("expire: seconds before emergency retries stop for priority 2 (optional, default 3600, max 10800)", templates),
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
+
+        self.assertNotIn("overrides ResourceName", templates)
 
         for phrase in (
             "| **Mattermost** | `https://{your-mattermost-server}/hooks/{webhook_id}` |",
@@ -236,6 +241,381 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_webhook_timeouts_rate_limit_and_proxy_bypass_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        notifications_go = (
+            ROOT / "internal/notifications/notifications.go"
+        ).read_text(encoding="utf-8")
+        delivery = (
+            ROOT / "internal/notifications/webhook_delivery.go"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("WebhookTimeout          = 30 * time.Second", notifications_go),
+            ("WebhookTestTimeout      = 10 * time.Second", notifications_go),
+            ("webhookDNSLookupTimeout = 5 * time.Second", notifications_go),
+            ("WebhookRateLimitWindow = 1 * time.Minute", notifications_go),
+            ("WebhookRateLimitMax    = 10", notifications_go),
+            ("Proxy intentionally nil", delivery),
+            ("DialPinnedIPs(ctx, network, port, []net.IP{ip}, 10*time.Second)", delivery),
+            ("func (n *NotificationManager) checkWebhookRateLimit(", delivery),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "Alert webhook deliveries time out after **30 seconds** (**10 seconds** for **Test** sends), with a **5-second** DNS lookup timeout and **10-second** TCP dial timeout.",
+            "limits each webhook URL to **10 requests per minute**",
+            "Deliveries past that local cap fail with `rate_limited` and retry through the queue rather than flooding the receiver.",
+            "Alert webhooks and Apprise HTTP requests deliberately ignore `HTTP_PROXY` and `HTTPS_PROXY` and dial pinned resolved IP addresses directly so an outbound proxy cannot bypass private-IP SSRF checks.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_recent_delivery_activity_and_rehearsal_diagnostics_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery_log_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_rehearsal = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("problems: 'Failures & retries'", delivery_log_card),
+            ("held: 'Held & deferred'", delivery_log_card),
+            ("sent: 'Sent'", delivery_log_card),
+            ("cancelled: 'Cancelled'", delivery_log_card),
+            ("Show all activity", delivery_log_card),
+            ("aria-expanded={isBatchExpanded(row.entry.notificationId)}", delivery_log_card),
+            ("{row.entry.attempts} attempts", delivery_log_card),
+            ("describeAlertEventReason(row.event.reason)", delivery_log_card),
+            ("getAlertDeliveryLogFailureClassLabel(failureClass())", delivery_rehearsal),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "The list interleaves delivery attempts with held and deferred notification events newest first.",
+            "outcome filters (**All**, **Failures & retries**, **Held & deferred**, **Sent**, and **Cancelled**)",
+            "**Show all activity** to reset an empty filter view",
+            "plain-language failure category (matching **Delivery rehearsal**) and attempt count when more than one attempt was made",
+            "held and deferred rows show their reason and explanation inline without hover",
+            "grouped multi-alert deliveries expand to list every alert ID in the batch",
+            "Both **Recent delivery activity** and active alert cards in **Alerts → Overview** render plain-language suppression reasons (**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted**, and **Flapping** with its pause end time when available) rather than raw `snake_case` tokens.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        presentation = (
+            ROOT / "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "return 'Snoozed';",
+            "return 'Grouped under primary alert';",
+            "return 'Awaiting backup check';",
+            "return 'Maintenance window';",
+            "return 'Resource muted';",
+            "return 'Resource retired';",
+            "return 'Expected offline';",
+            "return 'Container runtime muted';",
+            "Flapping: notifications paused until ${until}",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation)
+
+    def test_webhook_form_safeguards_and_delivery_health_summary_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        webhook_presentation = (
+            ROOT / "frontend-modern/src/utils/alertWebhookPresentation.ts"
+        ).read_text(encoding="utf-8")
+        webhook_form = (
+            ROOT / "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx"
+        ).read_text(encoding="utf-8")
+        webhook_list = (
+            ROOT / "frontend-modern/src/components/Alerts/WebhookConfigList.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_health_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            (
+                "Could not load service presets. You can still configure a Generic webhook manually.",
+                webhook_presentation,
+            ),
+            ("Enable this webhook to send a test.", webhook_presentation),
+            ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete'", webhook_presentation),
+            ("(required)", webhook_form),
+            ("getAlertWebhookMissingRequiredMessage(missingRequiredLabels())", webhook_form),
+            ("ALERT_WEBHOOK_TEST_DISABLED_HINT", webhook_list),
+            ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL", webhook_list),
+            ("Most common: {failureBreakdown()[0].label}", delivery_health_card),
+            ("Most common failure (${windowDays}d): ${dominant.label}", destinations_presentation),
+            ('data-testid="delivery-health-not-retried"', delivery_health_card),
+            ('data-testid="delivery-health-not-retried-note"', delivery_health_card),
+            ("Not retried", delivery_health_card),
+            ("ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE", delivery_health_card),
+            ("DELIVERY_FAILURE_CLASSES_NOT_RETRIED", destinations_presentation),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.",
+            "Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`).",
+            "Inline guidance names any missing required field before saving or testing.",
+            "**Test** is disabled while the destination is switched off (**Enable this webhook to send a test**)",
+            "**Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.",
+            "the delivery health summary highlights the **Most common** terminal failure over the reporting window (default 7 days) using plain-language failure causes rather than raw internal tokens",
+            "In its **Failure causes** breakdown, authentication, TLS, configuration, and rejected failures carry a **Not retried** tag with one shared note beneath the list reminding you to fix the cause before retrying, while retryable causes (including unknown failures) stay untagged.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_retained_delivery_confirmations_and_rehearsal_controls_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery_health_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+        delivery_log_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_rehearsal = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL = 'Confirm retry'", destinations_presentation),
+            ("ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss'", destinations_presentation),
+            ("ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel'", destinations_presentation),
+            ('aria-label="Confirm retained delivery action"', delivery_health_card),
+            ("alertTypeDisplayLabel(event.alertType)", delivery_log_card),
+            ('data-testid="rehearsal-summary-status"', delivery_rehearsal),
+            ("In progress", delivery_rehearsal),
+            ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
+            ('aria-label="Send recovery and finish rehearsal"', delivery_rehearsal),
+            ("Cause (recent list):", delivery_log_card),
+            ("isDeliveryFailureClassNotRetried", delivery_log_card),
+            ("Retained deliveries keep the settings saved when they were queued", destinations_presentation),
+            ("Wait until provider rate limits clear before retrying rate-limited deliveries.", destinations_presentation),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "Selecting a cause in **Failure causes** (7-day queue totals) or using the **Cause (recent list)** filter chips in **Recent delivery activity** (counts for the attempts listed below) narrows the list to matching attempts.",
+            "non-retryable failed rows also carry a per-row **Not retried** tag before `Cause:`.",
+            "held and deferred rows show their reason and explanation inline without hover alongside readable alert-type labels",
+            "**Rehearse alert delivery**, an **In progress** badge stays visible on the collapsed disclosure while a rehearsal is active, runs show formatted severity badges, and **Send recovery and finish rehearsal** closes the active rehearsal.",
+            "Before choosing **Retry retained deliveries** or **Dismiss retained failures**",
+            "Both actions open an inline confirmation panel (**Confirm retry** / **Cancel** or **Confirm dismiss** / **Cancel**) showing the retained-failure count before running.",
+            "When non-retryable causes are present, the retry confirmation also warns that retained deliveries keep the settings saved at queue time and should be dismissed if you updated destination settings inside Pulse.",
+            "When rate-limited deliveries are queued, it advises waiting for provider rate limits to clear before retrying.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_psa_webhook_templates_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        templates = (
+            ROOT / "internal/notifications/webhook_templates.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'Service:     "halopsa"',
+            'Label:       "HaloPSA"',
+            'URLPattern:  "https://{your-tenant}.halopsa.com/api/tickets"',
+            'Service:     "connectwise"',
+            'Label:       "ConnectWise PSA"',
+            'URLPattern:  "https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, templates)
+
+        for phrase in (
+            "| **HaloPSA** | `https://{your-tenant}.halopsa.com/api/tickets` |",
+            "| **ConnectWise PSA** | `https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets` |",
+            "**HaloPSA** (`halopsa`):",
+            "**ConnectWise PSA** (`connectwise`):",
+            "Built-in webhook templates include **HaloPSA** (`halopsa`), **ConnectWise PSA** (`connectwise`), Gotify, PagerDuty, Slack, and Generic.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertNotIn("Use the Generic webhook for systems that accept custom inbound payloads, including ConnectWise", text)
+
+    def test_audit_webhook_setup_tracks_transition_addresses_and_overlay_boundary(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "IPv6 transition addresses (NAT64, 6to4, Teredo, ISATAP) embedding blocked IPv4 destinations",
+            "does not apply Pulse Cloud's tenant-only special-use block",
+            "non-metadata receiver in `100.64.0.0/10`",
+            "(AUDIT_LOGGING.md#audit-webhook-destination-rules)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        audit_webhook = (ROOT / "pkg/audit/webhook.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.EmbeddedIPv4Candidates(ip)", audit_webhook)
+        self.assertNotIn("TreatSpecialUseAsPrivate", audit_webhook)
+
+    def test_ntfy_headers_and_static_custom_header_rules_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery = (
+            ROOT / "internal/notifications/webhook_delivery.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'priority = "urgent"',
+            'priority = "high"',
+            'priority := "default"',
+            'severityTag = "rotating_light"',
+            'severityTag = "warning"',
+            'severityTag := "information_source"',
+            'tags := "white_check_mark,pulse,resolved"',
+            'tags = "arrow_right,pulse,resolved"',
+            'title = fmt.Sprintf("MOVED: %s", a.ResourceName)',
+            'if strings.Contains(value, "{{") {',
+            "setWebhookIntegrityHeaders(req, webhook.SigningSecret, opts.eventID, payload)",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, delivery)
+
+        for phrase in (
+            "### ntfy headers, priorities, and tags",
+            "`Priority` is `urgent` for critical, `high` for warning, and `default` for info.",
+            "using `rotating_light` for critical, `warning` for warning, and `information_source` for info",
+            "`Tags: white_check_mark,pulse,resolved`",
+            "`Tags: arrow_right,pulse,resolved`",
+            "`MOVED: <resource>`",
+            "Pulse signs the exact plain-text wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.",
+            "Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`.",
+            "Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_teams_webhook_templates_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        templates = (
+            ROOT / "internal/notifications/webhook_templates.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'Service:            "teams"',
+            'Label:              "Microsoft Teams"',
+            '"@type": "MessageCard"',
+            '{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}',
+            '{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"}',
+            'Service:            "teams-adaptive"',
+            'Label:              "Teams (Adaptive)"',
+            '"contentType": "application/vnd.microsoft.card.adaptive"',
+            '"version": "1.4"',
+            '"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"',
+            '"type": "Action.OpenUrl"',
+            '{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"}',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, templates)
+
+        for phrase in (
+            "### Microsoft Teams: Adaptive Card vs legacy MessageCard",
+            "choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs.",
+            "Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format.",
+            "Adaptive Card v1.4 envelope (`\"type\": \"message\"` with `\"contentType\": \"application/vnd.microsoft.card.adaptive\"`)",
+            "The built-in Adaptive Card template does not render `{{.Mention}}`, so customize the payload template if you need mentions. Its `Current Value` and `Threshold` facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.",
+            "renders optional `{{.Mention}}` in `text`, shows `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
+            "Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.",
+            "It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`, and `°C` for `temperature` and `diskTemperature`. Other alert types such as offline, backup-age, and restart-loop carry no unit. Every built-in service template renders these fields.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_inline_webhook_url_service_mismatch_and_ntfy_header_checks_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertWebhookPresentation.ts"
+        ).read_text(encoding="utf-8")
+        state = (
+            ROOT / "frontend-modern/src/components/Alerts/useWebhookConfigState.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "actionLabel: 'Use /sendMessage'",
+            "actionLabel: 'Add /sendMessage'",
+            "This is a Discord channel link, not a webhook URL.",
+            "Include a topic name in the ntfy URL path",
+            "actionLabel: 'Switch to Teams (Adaptive)'",
+            "actionLabel: 'Add /message'",
+            "ALERT_WEBHOOK_NTFY_MANAGED_HEADERS",
+            "will not override firing notifications.",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation)
+
+        self.assertIn("previousTemplateDefaults", state)
+
+        for phrase in (
+            "### Inline URL validation and service-mismatch quick-fixes",
+            "if **Service Type** is left as **Generic** with no custom payload template and you paste a known Discord, Slack, Telegram, Pushover, PagerDuty, `ntfy.sh`, or Microsoft Teams URL",
+            "If **Service Type** is set to legacy **Microsoft Teams** (`teams`) with a Teams Workflows / Power Automate URL, Pulse warns that Workflows URLs require Adaptive Cards and reject legacy MessageCard payloads, offering **Switch to Teams (Adaptive)**.",
+            "Switching services preserves custom headers you added and replaces only the previous template's default headers (such as `Content-Type`).",
+            "Pasting a `/getUpdates` URL offers a **Use `/sendMessage`** quick-fix, and omitting `/sendMessage` after `/bot<token>` offers an **Add `/sendMessage`** quick-fix.",
+            "blocks Discord channel links (`/channels/...`) before save or test and points to **Server Settings → Integrations → Webhooks**.",
+            "blocks bare URLs that omit a topic path (for example, `https://ntfy.sh`) before save or test, and warns inline if you add custom `Title`, `Priority`, or `Tags` headers that built-in **ntfy** overwrites on firing alerts.",
+            "warns inline when the URL omits `/message` and offers an **Add `/message`** quick-fix alongside the `?token=` / `X-Gotify-Key` reminder.",
+            "When you add a custom `Title`, `Priority`, or `Tags` header on a built-in **ntfy** webhook, Pulse also warns inline in the form that firing notifications overwrite those headers.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_webhook_quick_setup_routes_delivery_rehearsal_and_escalation_recovery(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        alerting = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+
+        self.assertIn("### Rehearse the saved delivery path", alerting)
+        self.assertIn("## Control reminders and handle an incident", alerting)
+
+        for phrase in (
+            "Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**).",
+            "[read inline destination test results](ALERTING.md#read-inline-destination-test-results)",
+            "expand **Rehearse alert delivery** in **Alerts → Notifications**.",
+            "Failing rows show inline failure categories, **Not retried**, **Disabled**, and **Removed** badges, **Open settings** links, and a **Recovery delivery** summary once recovery starts.",
+            "[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path)",
+            "When you disable or delete a webhook that an escalation level still targets, open **Alerts → Schedule → Alert escalation** to repair the level with **Use enabled destinations**, **Remove unavailable**, or **Open Notifications**.",
+            "[control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        self.assertIn("### Read inline destination test results", alerting)
 
 
 if __name__ == "__main__":

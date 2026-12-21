@@ -15,6 +15,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	"github.com/rs/zerolog/log"
 
 	_ "modernc.org/sqlite"
@@ -373,7 +374,7 @@ func Open(dbPath string) (*Store, error) {
 			"foreign_keys(ON)",
 		},
 	}.Encode()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open recovery db: %w", err)
 	}
@@ -676,6 +677,31 @@ func (s *Store) initSchema() error {
 	if err := s.ensureInitialized(); err != nil {
 		return err
 	}
+	if err := s.migrateSchema(context.Background()); err != nil {
+		return err
+	}
+	return s.correctTrueNASSnapshotCollectionTimes()
+}
+
+func (s *Store) migrateSchema(ctx context.Context) (err error) {
+	// Enrollment and backup cleanup can open independent handles to the same
+	// database. Reserve the writer before inspecting columns so no other
+	// opener can add a column between table_info and ALTER TABLE.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_, rollbackErr := conn.ExecContext(context.Background(), "ROLLBACK")
+			err = errors.Join(err, rollbackErr)
+		}
+	}()
 
 	schema := backupHistorySchema + `
 		CREATE TABLE IF NOT EXISTS recovery_points (
@@ -723,9 +749,6 @@ func (s *Store) initSchema() error {
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_completed
 		ON recovery_points(subject_resource_id, completed_at_ms);
 
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_completed
-		ON recovery_points(subject_key, completed_at_ms);
-
 		CREATE TABLE IF NOT EXISTS protection_provider_observations (
 			id TEXT PRIMARY KEY,
 			provider TEXT NOT NULL,
@@ -738,6 +761,7 @@ func (s *Store) initSchema() error {
 			observed_at_ms INTEGER NOT NULL,
 			ingested_at_ms INTEGER NOT NULL,
 			evidence_json TEXT NOT NULL,
+			unread_scopes_json TEXT,
 			created_at_ms INTEGER NOT NULL,
 			updated_at_ms INTEGER NOT NULL
 		);
@@ -764,27 +788,27 @@ func (s *Store) initSchema() error {
 			PRIMARY KEY (scope, subject_resource_id)
 		);
 	`
-	if _, err := s.db.Exec(schema); err != nil {
+	if _, err := conn.ExecContext(ctx, schema); err != nil {
 		return err
 	}
 
 	// Migration: subject_key/repository_key were added after initial rollout.
-	if err := s.ensureColumn("recovery_points", "subject_key", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "subject_key", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "repository_key", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "repository_key", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "provider_scope", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "provider_scope", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "evidence_id", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "evidence_id", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "evidence_json", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "evidence_json", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("protection_provider_observations", "unread_scopes_json", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "protection_provider_observations", "unread_scopes_json", "TEXT"); err != nil {
 		return err
 	}
 
@@ -804,7 +828,7 @@ func (s *Store) initSchema() error {
 		{"repository_label", "TEXT"},
 		{"details_summary", "TEXT"},
 	} {
-		if err := s.ensureColumn("recovery_points", col.name, col.typ); err != nil {
+		if err := ensureColumn(ctx, conn, "recovery_points", col.name, col.typ); err != nil {
 			return err
 		}
 	}
@@ -812,6 +836,9 @@ func (s *Store) initSchema() error {
 	// Indexes on migrated columns — must run AFTER ensureColumn so pre-existing
 	// databases that lack these columns don't crash with "no such column".
 	postMigrationIndexes := `
+		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_completed
+		ON recovery_points(subject_key, completed_at_ms);
+
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_item_type_completed
 		ON recovery_points(item_type, completed_at_ms);
 
@@ -830,16 +857,15 @@ func (s *Store) initSchema() error {
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_provider_scope
 		ON recovery_points(provider, provider_scope, completed_at_ms);
 	`
-	if _, err := s.db.Exec(postMigrationIndexes); err != nil {
+	if _, err := conn.ExecContext(ctx, postMigrationIndexes); err != nil {
 		return err
 	}
-	return s.correctTrueNASSnapshotCollectionTimes()
+	_, err = conn.ExecContext(ctx, "COMMIT")
+	committed = err == nil
+	return err
 }
 
-func (s *Store) ensureColumn(table string, column string, typeSQL string) error {
-	if err := s.ensureInitialized(); err != nil {
-		return err
-	}
+func ensureColumn(ctx context.Context, conn *sql.Conn, table string, column string, typeSQL string) error {
 	table = strings.TrimSpace(table)
 	column = strings.TrimSpace(column)
 	typeSQL = strings.TrimSpace(typeSQL)
@@ -847,7 +873,7 @@ func (s *Store) ensureColumn(table string, column string, typeSQL string) error 
 		return fmt.Errorf("invalid column migration: table=%q column=%q type=%q", table, column, typeSQL)
 	}
 
-	rows, err := s.db.Query("PRAGMA table_info(" + table + ")")
+	rows, err := conn.QueryContext(ctx, "PRAGMA table_info("+table+")")
 	if err != nil {
 		return err
 	}
@@ -873,7 +899,7 @@ func (s *Store) ensureColumn(table string, column string, typeSQL string) error 
 		return err
 	}
 
-	_, err = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + typeSQL)
+	_, err = conn.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+column+" "+typeSQL)
 	return err
 }
 
@@ -1360,6 +1386,7 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 	defer stmt.Close()
 
 	affectedSubjectKeys := make(map[string]struct{}, len(points)*2)
+	var replicationFinishes trueNASReplicationFinishes
 	for _, p := range points {
 		adoptHistoricalProxmoxPBSGuestIdentity(&p, proxmoxPBSIdentities, proxmoxPBSLooseIdentities)
 
@@ -1459,6 +1486,8 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 			return err
 		}
 
+		replicationFinishes.record(p, providerScope)
+
 		if proxmoxPBSIdentities != nil {
 			if key, identity := historicalSubjectIdentityFromPoint(p); key != "" {
 				current, exists := proxmoxPBSIdentities[key]
@@ -1469,6 +1498,9 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 		}
 	}
 
+	if err := replicationFinishes.retireSuperseded(ctx, tx, affectedSubjectKeys); err != nil {
+		return fmt.Errorf("reconcile TrueNAS running replication: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -1817,18 +1849,7 @@ func repositoryFilterSQL(filters []recovery.RepositoryFilter) (string, []any) {
 	return "(" + strings.Join(clauses, " OR ") + ")", args
 }
 
-func (s *Store) ListPoints(ctx context.Context, opts recovery.ListPointsOptions) ([]recovery.RecoveryPoint, int, error) {
-	if err := s.ensureInitialized(); err != nil {
-		return nil, 0, err
-	}
-
-	limit := normalizeLimit(opts.Limit)
-	page := normalizePage(opts.Page)
-	offset := (page - 1) * limit
-
-	where := make([]string, 0, 8)
-	args := make([]any, 0, 16)
-
+func appendCommonPointFilters(where []string, args []any, opts recovery.ListPointsOptions, tsExpr string, nullableCompleted bool) ([]string, []any) {
 	if strings.TrimSpace(string(opts.Provider)) != "" {
 		where = append(where, "provider = ?")
 		args = append(args, string(opts.Provider))
@@ -1847,7 +1868,6 @@ func (s *Store) ListPoints(ctx context.Context, opts recovery.ListPointsOptions)
 	}
 	if strings.TrimSpace(opts.RollupID) != "" {
 		rid := strings.TrimSpace(opts.RollupID)
-		// Accept raw unified resource IDs by mapping them to the rollup key format.
 		if !strings.HasPrefix(rid, "res:") && !strings.HasPrefix(rid, "ext:") {
 			rid = "res:" + rid
 		}
@@ -1857,13 +1877,24 @@ func (s *Store) ListPoints(ctx context.Context, opts recovery.ListPointsOptions)
 		where = append(where, "subject_resource_id = ?")
 		args = append(args, strings.TrimSpace(opts.SubjectResourceID))
 	}
-	if opts.From != nil && !opts.From.IsZero() {
-		where = append(where, "(completed_at_ms IS NULL OR completed_at_ms >= ?)")
-		args = append(args, opts.From.UTC().UnixMilli())
-	}
-	if opts.To != nil && !opts.To.IsZero() {
-		where = append(where, "(completed_at_ms IS NULL OR completed_at_ms <= ?)")
-		args = append(args, opts.To.UTC().UnixMilli())
+	if nullableCompleted {
+		if opts.From != nil && !opts.From.IsZero() {
+			where = append(where, "(completed_at_ms IS NULL OR completed_at_ms >= ?)")
+			args = append(args, opts.From.UTC().UnixMilli())
+		}
+		if opts.To != nil && !opts.To.IsZero() {
+			where = append(where, "(completed_at_ms IS NULL OR completed_at_ms <= ?)")
+			args = append(args, opts.To.UTC().UnixMilli())
+		}
+	} else {
+		if opts.From != nil && !opts.From.IsZero() {
+			where = append(where, tsExpr+" >= ?")
+			args = append(args, opts.From.UTC().UnixMilli())
+		}
+		if opts.To != nil && !opts.To.IsZero() {
+			where = append(where, tsExpr+" <= ?")
+			args = append(args, opts.To.UTC().UnixMilli())
+		}
 	}
 	if strings.TrimSpace(opts.ClusterLabel) != "" {
 		where = append(where, "cluster_label = ?")
@@ -1898,6 +1929,19 @@ func (s *Store) ListPoints(ctx context.Context, opts recovery.ListPointsOptions)
 			where = append(where, "verified IS NULL")
 		}
 	}
+	return where, args
+}
+
+func (s *Store) ListPoints(ctx context.Context, opts recovery.ListPointsOptions) ([]recovery.RecoveryPoint, int, error) {
+	if err := s.ensureInitialized(); err != nil {
+		return nil, 0, err
+	}
+
+	limit := normalizeLimit(opts.Limit)
+	page := normalizePage(opts.Page)
+	offset := (page - 1) * limit
+
+	where, args := appendCommonPointFilters(make([]string, 0, 8), make([]any, 0, 16), opts, "", true)
 	if q := strings.ToLower(strings.TrimSpace(opts.Query)); q != "" {
 		// Best-effort search across normalized columns (keep it deterministic).
 		needle := "%" + q + "%"
@@ -2086,86 +2130,19 @@ func (s *Store) ListRollups(ctx context.Context, opts recovery.ListPointsOptions
 	page := normalizePage(opts.Page)
 	offset := (page - 1) * limit
 
-	where := make([]string, 0, 10)
-	args := make([]any, 0, 16)
-
-	where = append(where, "subject_key IS NOT NULL", "subject_key != ''")
-
-	if strings.TrimSpace(string(opts.Provider)) != "" {
-		where = append(where, "provider = ?")
-		args = append(args, string(opts.Provider))
-	}
-	if strings.TrimSpace(string(opts.Kind)) != "" {
-		where = append(where, "kind = ?")
-		args = append(args, string(opts.Kind))
-	}
-	if strings.TrimSpace(string(opts.Mode)) != "" {
-		where = append(where, "mode = ?")
-		args = append(args, string(opts.Mode))
-	}
-	if strings.TrimSpace(string(opts.Outcome)) != "" {
-		where = append(where, "outcome = ?")
-		args = append(args, string(opts.Outcome))
-	}
-	if strings.TrimSpace(opts.RollupID) != "" {
-		rid := strings.TrimSpace(opts.RollupID)
-		if !strings.HasPrefix(rid, "res:") && !strings.HasPrefix(rid, "ext:") {
-			rid = "res:" + rid
-		}
-		where = append(where, "subject_key = ?")
-		args = append(args, rid)
-	} else if strings.TrimSpace(opts.SubjectResourceID) != "" {
-		where = append(where, "subject_resource_id = ?")
-		args = append(args, strings.TrimSpace(opts.SubjectResourceID))
-	}
-
 	// An undated TrueNAS snapshot has no native attempt time. Its insertion
 	// time is collection evidence, not a snapshot creation or backup attempt.
 	// Preserve the historical fallback for other recovery producers.
 	tsExpr := `CASE WHEN provider = 'truenas' AND kind = 'snapshot' AND mode = 'snapshot'
 		THEN COALESCE(completed_at_ms, started_at_ms)
 		ELSE COALESCE(completed_at_ms, started_at_ms, created_at_ms) END`
-	if opts.From != nil && !opts.From.IsZero() {
-		where = append(where, tsExpr+" >= ?")
-		args = append(args, opts.From.UTC().UnixMilli())
-	}
-	if opts.To != nil && !opts.To.IsZero() {
-		where = append(where, tsExpr+" <= ?")
-		args = append(args, opts.To.UTC().UnixMilli())
-	}
-	if strings.TrimSpace(opts.ClusterLabel) != "" {
-		where = append(where, "cluster_label = ?")
-		args = append(args, strings.TrimSpace(opts.ClusterLabel))
-	}
-	if strings.TrimSpace(opts.NodeHostLabel) != "" {
-		where = append(where, "node_host_label = ?")
-		args = append(args, strings.TrimSpace(opts.NodeHostLabel))
-	}
-	if strings.TrimSpace(opts.NamespaceLabel) != "" {
-		where = append(where, "namespace_label = ?")
-		args = append(args, strings.TrimSpace(opts.NamespaceLabel))
-	}
-	if strings.TrimSpace(opts.ItemType) != "" {
-		where = append(where, "item_type = ?")
-		args = append(args, strings.TrimSpace(opts.ItemType))
-	}
-	if clause, clauseArgs := repositoryFilterSQL(opts.Repositories); clause != "" {
-		where = append(where, clause)
-		args = append(args, clauseArgs...)
-	}
-	if opts.WorkloadOnly {
-		where = append(where, "is_workload = 1")
-	}
-	if v := strings.ToLower(strings.TrimSpace(opts.Verification)); v != "" {
-		switch v {
-		case "verified":
-			where = append(where, "verified = 1")
-		case "unverified":
-			where = append(where, "verified = 0")
-		case "unknown":
-			where = append(where, "verified IS NULL")
-		}
-	}
+	where, args := appendCommonPointFilters(
+		[]string{"subject_key IS NOT NULL", "subject_key != ''"},
+		make([]any, 0, 16),
+		opts,
+		tsExpr,
+		false,
+	)
 	if q := strings.ToLower(strings.TrimSpace(opts.Query)); q != "" {
 		needle := "%" + q + "%"
 		where = append(where, `

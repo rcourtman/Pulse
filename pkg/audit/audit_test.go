@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 )
 
 func TestConsoleLogger_Log(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	event := Event{
@@ -33,6 +35,7 @@ func TestConsoleLogger_Log(t *testing.T) {
 }
 
 func TestConsoleLogger_Log_Failed(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	event := Event{
@@ -53,6 +56,7 @@ func TestConsoleLogger_Log_Failed(t *testing.T) {
 }
 
 func TestConsoleLogger_Query(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	events, err := logger.Query(QueryFilter{})
@@ -66,6 +70,7 @@ func TestConsoleLogger_Query(t *testing.T) {
 }
 
 func TestConsoleLogger_Count(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	count, err := logger.Count(QueryFilter{})
@@ -79,6 +84,7 @@ func TestConsoleLogger_Count(t *testing.T) {
 }
 
 func TestConsoleLogger_Close(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	err := logger.Close()
@@ -88,6 +94,7 @@ func TestConsoleLogger_Close(t *testing.T) {
 }
 
 func TestConsoleLogger_Webhooks(t *testing.T) {
+	t.Parallel()
 	logger := NewConsoleLogger()
 
 	if urls := logger.GetWebhookURLs(); len(urls) != 0 {
@@ -100,6 +107,7 @@ func TestConsoleLogger_Webhooks(t *testing.T) {
 }
 
 func TestAppendRealtimeAuditDetailFields(t *testing.T) {
+	t.Parallel()
 	const details = "Authorization header token=top-secret"
 
 	sum := sha256.Sum256([]byte(details))
@@ -124,6 +132,7 @@ func TestAppendRealtimeAuditDetailFields(t *testing.T) {
 }
 
 func TestAppendRealtimeAuditIdentityFieldsOmitsRawIdentity(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	event := Event{User: "alice@example.com", IP: "192.0.2.10", Path: "/api/login"}
 	logger := appendRealtimeAuditIdentityFields(zerolog.New(&buf).With(), event).Logger()
@@ -139,6 +148,13 @@ func TestAppendRealtimeAuditIdentityFieldsOmitsRawIdentity(t *testing.T) {
 }
 
 func TestSetLogger_GetLogger(t *testing.T) {
+	loggerMu.RLock()
+	origLogger := globalLogger
+	loggerMu.RUnlock()
+	t.Cleanup(func() {
+		SetLogger(origLogger)
+	})
+
 	// Create a custom logger for testing
 	customLogger := NewConsoleLogger()
 
@@ -153,8 +169,16 @@ func TestSetLogger_GetLogger(t *testing.T) {
 func TestGetLogger_DefaultsToConsole(t *testing.T) {
 	// Reset global state for this test
 	loggerMu.Lock()
+	origLogger := globalLogger
 	globalLogger = nil
+	loggerOnce = sync.Once{}
 	loggerMu.Unlock()
+	t.Cleanup(func() {
+		loggerMu.Lock()
+		globalLogger = origLogger
+		loggerOnce = sync.Once{}
+		loggerMu.Unlock()
+	})
 
 	logger := GetLogger()
 	if logger == nil {

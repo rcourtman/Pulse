@@ -10,6 +10,7 @@ import (
 )
 
 func TestInfrastructureIncidentSynthesisGroupsSupportedDeliverySymptoms(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
 	observedAt := startedAt.Add(time.Minute)
@@ -73,6 +74,7 @@ func TestInfrastructureIncidentSynthesisGroupsSupportedDeliverySymptoms(t *testi
 }
 
 func TestInfrastructureIncidentSynthesisPreservesContradictionAsObservationSet(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
 	hostID := "agent:edge-1"
@@ -104,6 +106,7 @@ func TestInfrastructureIncidentSynthesisPreservesContradictionAsObservationSet(t
 }
 
 func TestInfrastructureIncidentSynthesisRequiresOrderedBoundedTiming(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
 	hostID := "agent:edge-1"
@@ -131,6 +134,7 @@ func TestInfrastructureIncidentSynthesisRequiresOrderedBoundedTiming(t *testing.
 }
 
 func TestInfrastructureIncidentSynthesisPreservesExistingSharedSystemCorrelation(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
 	hostID := "agent:edge-1"
@@ -163,6 +167,7 @@ func TestInfrastructureIncidentSynthesisPreservesExistingSharedSystemCorrelation
 }
 
 func TestInfrastructureIncidentSynthesisPersistsAcrossReconciliation(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	configureUnifiedEvalManager(t, manager, unifiedEvalBaseConfig())
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
@@ -207,6 +212,7 @@ func TestInfrastructureIncidentSynthesisPersistsAcrossReconciliation(t *testing.
 }
 
 func TestInfrastructureIncidentSynthesisShowsPartialRecovery(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	startedAt := time.Date(2026, 8, 30, 18, 0, 0, 0, time.UTC)
 	hostID := "agent:edge-1"
@@ -236,6 +242,7 @@ func TestInfrastructureIncidentSynthesisShowsPartialRecovery(t *testing.T) {
 }
 
 func TestSupportedSymptomNotifiesWhenPrimaryRecoversButSymptomPersists(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	configureUnifiedEvalManager(t, manager, unifiedEvalBaseConfig())
 	startedAt := time.Date(2026, 9, 29, 18, 0, 0, 0, time.UTC)
@@ -289,6 +296,7 @@ func TestSupportedSymptomNotifiesWhenPrimaryRecoversButSymptomPersists(t *testin
 }
 
 func TestPreviouslyNotifiedSymptomDoesNotDuplicateWhenPrimaryRecovers(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	configureUnifiedEvalManager(t, manager, unifiedEvalBaseConfig())
 	startedAt := time.Date(2026, 9, 29, 18, 0, 0, 0, time.UTC)
@@ -343,6 +351,7 @@ func TestPreviouslyNotifiedSymptomDoesNotDuplicateWhenPrimaryRecovers(t *testing
 }
 
 func TestClassifyIncidentFailureSeparatesApplicationCertificateAndCoverage(t *testing.T) {
+	t.Parallel()
 	applicationResource := unifiedresources.Resource{Availability: &unifiedresources.AvailabilityData{
 		AggregateState: "unavailable", TransportOutcome: "reachable", ApplicationOutcome: "failed",
 	}}
@@ -361,6 +370,7 @@ func TestClassifyIncidentFailureSeparatesApplicationCertificateAndCoverage(t *te
 }
 
 func TestSupportedInfrastructureSymptomUsesPrimaryNotification(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	deliveries := 0
 	manager.SetAlertCallback(func(*Alert) { deliveries++ })
@@ -391,6 +401,7 @@ func TestSupportedInfrastructureSymptomUsesPrimaryNotification(t *testing.T) {
 }
 
 func TestSupportedInfrastructureSymptomDoesNotEscalateOrRepeat(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Date(2026, 9, 29, 19, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return now }
@@ -441,6 +452,7 @@ func TestSupportedInfrastructureSymptomDoesNotEscalateOrRepeat(t *testing.T) {
 }
 
 func TestQueuedEscalationRejectsNewlySupportedInfrastructureSymptom(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.Enabled = true
@@ -474,6 +486,7 @@ func TestQueuedEscalationRejectsNewlySupportedInfrastructureSymptom(t *testing.T
 }
 
 func TestComposeGroupsFailingContainersWithinExactRuntime(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	resources := map[string]unifiedresources.Resource{}
 	desired := map[string]*Alert{}

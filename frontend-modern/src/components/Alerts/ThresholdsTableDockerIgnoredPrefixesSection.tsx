@@ -6,6 +6,7 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 
 export function ThresholdsTableDockerIgnoredPrefixesSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   return (
     <Card padding="md" tone="card" class="mb-6">
@@ -18,7 +19,7 @@ export function ThresholdsTableDockerIgnoredPrefixesSection(props: ThresholdsTab
             {state.dockerIgnoredPrefixesPresentation.description}
           </p>
         </div>
-        <Show when={(tableProps.dockerIgnoredPrefixes().length ?? 0) > 0}>
+        <Show when={!isReadOnly() && (tableProps.dockerIgnoredPrefixes().length ?? 0) > 0}>
           <button
             type="button"
             class="inline-flex items-center justify-center rounded-md border border-transparent px-3 py-1 text-xs font-medium transition hover:bg-surface-alt"
@@ -32,8 +33,12 @@ export function ThresholdsTableDockerIgnoredPrefixesSection(props: ThresholdsTab
         label={state.dockerIgnoredPrefixesPresentation.title}
         labelClass="sr-only"
         fieldBaseClass="contents"
+        disabled={isReadOnly()}
         value={state.dockerIgnoredInput()}
-        onInput={(event) => state.handleDockerIgnoredChange(event.currentTarget.value)}
+        onInput={(event) => {
+          if (isReadOnly()) return;
+          state.handleDockerIgnoredChange(event.currentTarget.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.stopPropagation();

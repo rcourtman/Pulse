@@ -1,6 +1,6 @@
 import { splitProps, type JSX } from 'solid-js';
 
-export type ExternalTextLinkVariant =
+type ExternalTextLinkVariant =
   | 'inline'
   | 'inlineSubtle'
   | 'muted'
@@ -20,7 +20,7 @@ interface ExternalTextLinkProps extends Omit<
   class?: string;
 }
 
-export const EXTERNAL_TEXT_LINK_REL = 'noopener noreferrer';
+const EXTERNAL_TEXT_LINK_REL = 'noopener noreferrer';
 
 export const EXTERNAL_TEXT_LINK_BASE_CLASS =
   'underline-offset-2 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60';

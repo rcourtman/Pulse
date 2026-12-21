@@ -130,6 +130,7 @@ func TestPrivilegedUpdateFailsClosedBeforeActivation(t *testing.T) {
 }
 
 func TestPendingPrivilegedUpdateHandoffIsDurableAndStrict(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := securityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -167,6 +168,7 @@ func TestPendingPrivilegedUpdateHandoffIsDurableAndStrict(t *testing.T) {
 }
 
 func TestPendingPrivilegedUpdateHandoffRejectsUnsafeState(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := securityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)

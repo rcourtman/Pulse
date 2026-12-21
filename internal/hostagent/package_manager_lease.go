@@ -30,21 +30,23 @@ func newPackageManagerLease() *packageManagerLease {
 	return lease
 }
 
-func configurePackageManagers(platform string, updates *packageUpdateManager, cleanup *storageCleanupManager) (packageUpdateReporter, *storageCleanupManager) {
+func configurePackageManagers(platform string, allowAPTChecks bool, updates *packageUpdateManager, cleanup *storageCleanupManager) (packageUpdateReporter, *storageCleanupManager) {
 	lease := newPackageManagerLease()
-	var reporter packageUpdateReporter
-	if updates == nil {
-		reporter = newPackageUpdateInspector(platform, lease)
-	} else {
-		updates.lease = lease
-		reporter = updates
-	}
 	if cleanup == nil {
 		cleanup = newStorageCleanupManager(platform, lease)
 	} else {
 		cleanup.lease = lease
 	}
-	return reporter, cleanup
+	// Withhold the reporter itself so neither background nor one-shot
+	// collection can resolve or launch APT without local permission.
+	if !allowAPTChecks {
+		return nil, cleanup
+	}
+	if updates == nil {
+		return newPackageUpdateInspector(platform, lease), cleanup
+	}
+	updates.lease = lease
+	return updates, cleanup
 }
 
 func (l *packageManagerLease) init() {

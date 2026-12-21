@@ -16,7 +16,7 @@ export const SECURITY_AUTH_RESTART_FOOTER =
 export const SECURITY_AUTH_RESTART_TIP =
   "Tip: Make sure you've saved your credentials before restarting!";
 
-export interface SecurityAuthRestartInstruction {
+interface SecurityAuthRestartInstruction {
   label: string;
   command?: string;
 }

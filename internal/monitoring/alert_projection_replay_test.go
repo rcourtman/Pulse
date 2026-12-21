@@ -56,6 +56,7 @@ func importReplaySnapshots(t *testing.T, manager *alerts.Manager, snapshots []al
 }
 
 func TestImportedTimelineReplayDoesNotReadDiscardedProjections(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -121,6 +122,7 @@ func (s *replayCheckpointRecorder) RecordChange(change unifiedresources.Resource
 }
 
 func TestImportedTimelineReplayCheckpointAndCacheRecovery(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	start := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)

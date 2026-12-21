@@ -22,6 +22,7 @@ import (
 )
 
 func TestAttentionHandlersReceiptsUseVerifiedPatrolActionsBeforeLimit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
 	resources := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	store, err := resources.getStore("default")
@@ -93,6 +94,7 @@ func TestAttentionHandlersReceiptsUseVerifiedPatrolActionsBeforeLimit(t *testing
 }
 
 func TestAttentionHandlersReceiptsRejectInvalidLimit(t *testing.T) {
+	t.Parallel()
 	handler := &AttentionHandlers{}
 	request := httptest.NewRequest(
 		http.MethodGet,
@@ -136,6 +138,7 @@ func attentionReceiptTestRecord(
 }
 
 func TestAttentionHandlersListUsesCanonicalCountAndFilters(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 6, 0, 0, 0, time.UTC)
 	handler := &AttentionHandlers{
 		readAlerts: func(context.Context) ([]alerts.Alert, []alerts.Alert, error) {
@@ -175,6 +178,7 @@ func TestAttentionHandlersListUsesCanonicalCountAndFilters(t *testing.T) {
 }
 
 func TestAttentionHandlersSummaryAndDetailShareOneProjection(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 7, 0, 0, 0, time.UTC)
 	handler := &AttentionHandlers{
 		readAlerts: func(context.Context) ([]alerts.Alert, []alerts.Alert, error) {
@@ -224,6 +228,7 @@ func TestAttentionHandlersSummaryAndDetailShareOneProjection(t *testing.T) {
 }
 
 func TestAttentionHandlersDetailSupportsCanonicalIDsContainingSlashes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 7, 30, 0, 0, time.UTC)
 	const recordID = "agent:node-1/disk:mnt-disk2::metric-threshold:disk"
 	handler := &AttentionHandlers{
@@ -254,6 +259,7 @@ func TestAttentionHandlersDetailSupportsCanonicalIDsContainingSlashes(t *testing
 }
 
 func TestAttentionHandlersFailClosedWhenLifecycleUnavailable(t *testing.T) {
+	t.Parallel()
 	handler := &AttentionHandlers{
 		readAlerts: func(context.Context) ([]alerts.Alert, []alerts.Alert, error) {
 			return nil, nil, errors.New("collector state unavailable")
@@ -276,6 +282,7 @@ func TestAttentionHandlersFailClosedWhenLifecycleUnavailable(t *testing.T) {
 }
 
 func TestAttentionHandlersRejectInvalidOrUnboundedQueries(t *testing.T) {
+	t.Parallel()
 	handler := &AttentionHandlers{
 		readAlerts: func(context.Context) ([]alerts.Alert, []alerts.Alert, error) {
 			return nil, nil, nil
@@ -297,6 +304,7 @@ func TestAttentionHandlersRejectInvalidOrUnboundedQueries(t *testing.T) {
 }
 
 func TestParseAttentionActionPlanPathPreservesOperationalIDsContainingSlashes(t *testing.T) {
+	t.Parallel()
 	itemID, capability, ok := parseAttentionActionPlanPath(
 		"/agent:node-1/disk:mnt-disk2::metric-threshold:disk/actions/restart/plan",
 	)
@@ -308,6 +316,7 @@ func TestParseAttentionActionPlanPathPreservesOperationalIDsContainingSlashes(t 
 }
 
 func TestAttentionEvidenceDetailIsBoundedAndReportsExpiredRetention(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 8, 0, 0, 0, time.UTC)
 	const recordID = "agent:node-1/disk:mnt-disk2::metric-threshold:disk"
 	alert := attentionHandlerAlert(recordID, operationaltrust.OperationalOpen, now)
@@ -358,6 +367,7 @@ func TestAttentionEvidenceDetailIsBoundedAndReportsExpiredRetention(t *testing.T
 }
 
 func TestAttentionMutationPathPreservesOperationalIDsContainingSlashes(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []attentionMutationKind{
 		attentionMutationAcknowledge,
 		attentionMutationUnacknowledge,
@@ -376,6 +386,7 @@ func TestAttentionMutationPathPreservesOperationalIDsContainingSlashes(t *testin
 }
 
 func TestAttentionLifecycleMutationsRefreshTheCanonicalProjection(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	alert := attentionHandlerAlert(
 		"agent:node-1/disk:mnt-disk2::metric-threshold:disk",
@@ -469,6 +480,7 @@ func TestAttentionLifecycleMutationsRefreshTheCanonicalProjection(t *testing.T) 
 }
 
 func TestAttentionSuppressionReasonIsBounded(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	alert := attentionHandlerAlert(
 		"agent:node-1/disk:mnt-disk2::metric-threshold:disk",

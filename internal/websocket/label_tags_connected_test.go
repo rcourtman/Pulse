@@ -166,6 +166,7 @@ func applyLabelTagMergePatch(previous map[string]any, patch map[string]any) map[
 }
 
 func TestLabelTagsConnectedRebuildsAreQuiet(t *testing.T) {
+	t.Parallel()
 	labels := labelTagValues()
 	before := maps.Clone(labels)
 	seed := labelTagInventory(time.Now().UTC(), labels)
@@ -218,6 +219,7 @@ func TestLabelTagsConnectedRebuildsAreQuiet(t *testing.T) {
 }
 
 func TestLabelTagsConnectedChangesAndClearsRemainVisible(t *testing.T) {
+	t.Parallel()
 	labels := labelTagValues()
 	now := time.Now().UTC()
 	projection := newLabelTagProjection(labelTagInventory(now, labels))
@@ -285,6 +287,7 @@ func TestLabelTagsConnectedChangesAndClearsRemainVisible(t *testing.T) {
 }
 
 func TestLabelTagsFleetHeartbeatDeltas(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	labels := labelTagValues()
 	seed := models.StateSnapshot{LastUpdate: now, KubernetesClusters: []models.KubernetesCluster{{ID: "fleet", Name: "fleet", Status: "online", LastSeen: now}}}

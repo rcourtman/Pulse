@@ -11,6 +11,7 @@ import (
 )
 
 func TestCalculateAlertQualitySnapshotBucketsAndOutcomes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	resolvedAt := now.Add(-time.Hour)
 	resolved := Alert{
@@ -68,6 +69,7 @@ func TestCalculateAlertQualitySnapshotBucketsAndOutcomes(t *testing.T) {
 }
 
 func TestCalculateAlertQualitySnapshotUnsnoozePreventsEffectiveResolution(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	resolvedAt := now.Add(-time.Hour)
 	alert := Alert{
@@ -92,6 +94,7 @@ func TestCalculateAlertQualitySnapshotUnsnoozePreventsEffectiveResolution(t *tes
 }
 
 func TestAlertQualityAggregationDoesNotCreateCrossTenantRepeats(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	privateLocalIdentity := "resource-42|cpu"
 	tenantOccurrence := func(startedAt time.Time) Alert {
@@ -114,6 +117,7 @@ func TestAlertQualityAggregationDoesNotCreateCrossTenantRepeats(t *testing.T) {
 }
 
 func TestAlertQualityTelemetrySnapshotReportsAdoptionAndPersistenceHealth(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	manager := NewManagerWithDataDir(dataDir, WithDurableAlertStore())
 	defer manager.Stop()
@@ -143,6 +147,7 @@ func TestAlertQualityTelemetrySnapshotReportsAdoptionAndPersistenceHealth(t *tes
 }
 
 func TestAlertQualityTelemetrySnapshotRespectsHistoryReset(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	manager.historyManager.AddAlert(Alert{
@@ -162,6 +167,7 @@ func TestAlertQualityTelemetrySnapshotRespectsHistoryReset(t *testing.T) {
 }
 
 func TestAlertQualityResolutionDurationBoundaries(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	durations := []time.Duration{
 		15*time.Minute - time.Nanosecond,
@@ -195,6 +201,7 @@ func TestAlertQualityResolutionDurationBoundaries(t *testing.T) {
 func alertQualityTimePtr(value time.Time) *time.Time { return &value }
 
 func TestPBSMissingMetricsDoNotResolve(t *testing.T) {
+	t.Parallel()
 	m := newUnifiedEvalParityManager(t)
 	m.UpdateConfig(AlertConfig{Enabled: true, PBSDefaults: ThresholdConfig{
 		CPU:    &HysteresisThreshold{Trigger: 80, Clear: 75},
@@ -240,6 +247,7 @@ func TestPBSMissingMetricsDoNotResolve(t *testing.T) {
 // Availability must gate utilisation evidence, not explicit policy or the
 // independent connectivity lifecycle. Seed real incidents rather than map entries.
 func TestPBSMissingMetricsPreservePolicyAndOutagePrecedence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		configure   func(*AlertConfig)

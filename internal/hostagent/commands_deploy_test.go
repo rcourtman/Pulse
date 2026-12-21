@@ -27,6 +27,7 @@ func (m stubKnownHostsManager) Path() string { return m.path }
 var _ sshknownhosts.Manager = stubKnownHostsManager{}
 
 func TestShellescape(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -47,6 +48,7 @@ func TestShellescape(t *testing.T) {
 }
 
 func TestValidateNodeIP(t *testing.T) {
+	t.Parallel()
 	valid := []string{"10.0.0.1", "192.168.1.100", "::1", "fe80::1"}
 	for _, ip := range valid {
 		if err := validateNodeIP(ip); err != nil {
@@ -63,6 +65,7 @@ func TestValidateNodeIP(t *testing.T) {
 }
 
 func TestNormalizeDeploySSHUser(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -97,6 +100,7 @@ func TestNormalizeDeploySSHUser(t *testing.T) {
 }
 
 func TestMakeSemaphore(t *testing.T) {
+	t.Parallel()
 	// Zero/negative defaults to 1.
 	sem := makeSemaphore(0)
 	if cap(sem) != 1 {
@@ -120,6 +124,7 @@ func TestMakeSemaphore(t *testing.T) {
 }
 
 func TestMarshalPreflightResult(t *testing.T) {
+	t.Parallel()
 	data := marshalPreflightResult(true, true, false, "amd64", "")
 	if data == "" {
 		t.Fatal("expected non-empty JSON")
@@ -131,6 +136,7 @@ func TestMarshalPreflightResult(t *testing.T) {
 }
 
 func TestMarshalInstallResult(t *testing.T) {
+	t.Parallel()
 	data := marshalInstallResult(0, "success")
 	if data == "" {
 		t.Fatal("expected non-empty JSON")
@@ -224,6 +230,7 @@ func TestRunInstallSSH_IncludesEnrollAndEnableCommands(t *testing.T) {
 }
 
 func TestRunInstallSSH_RejectsPublicPlainHTTP(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{
 		logger:        zerolog.New(zerolog.NewTestWriter(t)),
 		sshKnownHosts: stubKnownHostsManager{path: "/tmp/pulse-test-known-hosts"},

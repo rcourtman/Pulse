@@ -244,6 +244,20 @@ func (h *NotificationHandlers) getReadState(ctx context.Context) unifiedresource
 	return fallback
 }
 
+// emailConfigResponse is the API projection of an EmailConfig. The stored
+// password never leaves the server; callers only learn whether one is saved,
+// matching how the Apprise handler reports hasApiKey.
+type emailConfigResponse struct {
+	notifications.EmailConfig
+	HasPassword bool `json:"hasPassword"`
+}
+
+func redactEmailConfig(config notifications.EmailConfig) emailConfigResponse {
+	response := emailConfigResponse{EmailConfig: config, HasPassword: config.Password != ""}
+	response.Password = ""
+	return response
+}
+
 // GetEmailConfig returns the current email configuration
 func (h *NotificationHandlers) GetEmailConfig(w http.ResponseWriter, r *http.Request) {
 	monitor := h.requireConfiguredMonitor(w, r)
@@ -252,11 +266,8 @@ func (h *NotificationHandlers) GetEmailConfig(w http.ResponseWriter, r *http.Req
 	}
 	config := monitor.GetNotificationManager().GetEmailConfig()
 
-	// For security, don't return the password
-	config.Password = ""
-
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(config)
+	json.NewEncoder(w).Encode(redactEmailConfig(config))
 }
 
 // UpdateEmailConfig updates the email configuration
@@ -964,7 +975,10 @@ func classifyNotificationError(err error) (summary, detail string) {
 // writeTestNotificationError writes a JSON error response for test notification failures.
 func writeTestNotificationError(w http.ResponseWriter, err error, statusCode int) {
 	summary, detail := classifyNotificationError(err)
-	resp := map[string]string{"error": summary}
+	resp := map[string]string{
+		"error":        summary,
+		"failureClass": string(notifications.ClassifyNotificationFailureError(err)),
+	}
 	if detail != "" {
 		resp["detail"] = detail
 	}
@@ -1251,7 +1265,12 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 
 	if err != nil {
 		summary, detail := classifyNotificationError(err)
+		failureClass := notifications.ClassifyNotificationFailureError(err)
+		if failureClass == notifications.NotificationFailureUnknown && status != 0 && (status < 200 || status >= 300) {
+			failureClass = notifications.ClassFromHTTPStatus(status)
+		}
 		result["error"] = summary
+		result["failureClass"] = string(failureClass)
 		if detail != "" {
 			result["detail"] = detail
 		}
@@ -1259,6 +1278,7 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 	} else if status < 200 || status >= 300 {
 		// HTTP error from webhook endpoint
 		result["error"] = fmt.Sprintf("Webhook returned HTTP %d: %s", status, response)
+		result["failureClass"] = string(notifications.ClassFromHTTPStatus(status))
 		result["success"] = false
 		w.WriteHeader(http.StatusBadRequest)
 	} else {

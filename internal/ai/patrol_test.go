@@ -20,6 +20,7 @@ func patrolRuntimeStateForTest(ps *PatrolService, snap models.StateSnapshot) pat
 }
 
 func TestPatrolConfig_GetInterval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   PatrolConfig
@@ -58,6 +59,7 @@ func TestPatrolConfig_GetInterval(t *testing.T) {
 }
 
 func TestDefaultPatrolConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultPatrolConfig()
 
 	if !cfg.Enabled {
@@ -90,6 +92,7 @@ func TestDefaultPatrolConfig(t *testing.T) {
 }
 
 func TestNewPatrolService(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	if ps == nil {
@@ -115,6 +118,7 @@ func TestNewPatrolService(t *testing.T) {
 }
 
 func TestPatrolService_SetConfig(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	newConfig := PatrolConfig{
@@ -139,6 +143,7 @@ func TestPatrolService_SetConfig(t *testing.T) {
 }
 
 func TestPatrolService_SetThresholdProvider(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	provider := &mockThresholdProvider{
@@ -170,6 +175,7 @@ func TestPatrolService_SetThresholdProvider(t *testing.T) {
 }
 
 func TestPatrolService_SetProactiveMode(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	provider := &mockThresholdProvider{
@@ -225,6 +231,7 @@ func TestPatrolService_SetProactiveMode(t *testing.T) {
 }
 
 func TestPatrolService_GetStatus(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	status := ps.GetStatus()
@@ -248,6 +255,7 @@ func TestPatrolService_GetStatus(t *testing.T) {
 }
 
 func TestPatrolService_filterStateByScope_DockerContainer(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -280,6 +288,7 @@ func TestPatrolService_filterStateByScope_DockerContainer(t *testing.T) {
 }
 
 func TestPatrolService_filterStateByScope_KubernetesClusterType(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -302,6 +311,7 @@ func TestPatrolService_filterStateByScope_KubernetesClusterType(t *testing.T) {
 }
 
 func TestPatrolService_filterStateByScope_PBSDatastoreIDWithCanonicalPBSType(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -330,6 +340,7 @@ func TestPatrolService_filterStateByScope_PBSDatastoreIDWithCanonicalPBSType(t *
 }
 
 func TestPatrolService_GetStatus_WithFindings(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Add a warning finding
@@ -353,6 +364,7 @@ func TestPatrolService_GetStatus_WithFindings(t *testing.T) {
 }
 
 func TestPatrolService_StreamSubscription(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Subscribe
@@ -383,6 +395,7 @@ func TestPatrolService_StreamSubscription(t *testing.T) {
 }
 
 func TestPatrolService_Broadcast(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ch := ps.SubscribeToStream()
@@ -411,6 +424,7 @@ func TestPatrolService_Broadcast(t *testing.T) {
 }
 
 func TestPatrolService_SetStreamPhase(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Default phase
@@ -448,6 +462,7 @@ func TestPatrolService_SetStreamPhase(t *testing.T) {
 }
 
 func TestPatrolService_GetCurrentStreamOutput(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ps.setStreamPhase("analyzing")
@@ -465,6 +480,7 @@ func TestPatrolService_GetCurrentStreamOutput(t *testing.T) {
 }
 
 func TestPatrolService_SetMemoryProviders(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Test SetChangeDetector
@@ -489,6 +505,7 @@ func TestPatrolService_SetMemoryProviders(t *testing.T) {
 }
 
 func TestPatrolRunRecord(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	record := PatrolRunRecord{
 		ID:               "test-run-1",
@@ -540,6 +557,7 @@ func TestPatrolRunRecord(t *testing.T) {
 }
 
 func TestPatrolRunRecordJSONCanonicalOutput(t *testing.T) {
+	t.Parallel()
 	record := PatrolRunRecord{
 		ID:              "run-1",
 		AlertIdentifier: "instance:node:100::metric/cpu",
@@ -604,6 +622,7 @@ func TestPatrolRunRecordJSONCanonicalOutput(t *testing.T) {
 }
 
 func TestPatrolStatus_Fields(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	next := now.Add(15 * time.Minute)
 
@@ -660,6 +679,7 @@ func TestPatrolStatus_Fields(t *testing.T) {
 }
 
 func TestPatrolService_GetFindingsForResource(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Add findings for specific resources
@@ -703,6 +723,7 @@ func TestPatrolService_GetFindingsForResource(t *testing.T) {
 }
 
 func TestPatrolService_GetFindingsSummary(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Add findings
@@ -724,6 +745,7 @@ func TestPatrolService_GetFindingsSummary(t *testing.T) {
 }
 
 func TestPatrolService_GetFindingsTrustSummary(t *testing.T) {
+	t.Parallel()
 	// PatrolService.GetFindingsTrustSummary delegates to the FindingsStore-
 	// level method. This verifies the accessor is wired correctly so
 	// patrol-status responses can include the snapshot without callers
@@ -753,6 +775,7 @@ func TestPatrolService_GetFindingsTrustSummary(t *testing.T) {
 }
 
 func TestPatrolService_GetRunHistory(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Add some run records
@@ -774,6 +797,7 @@ func TestPatrolService_GetRunHistory(t *testing.T) {
 }
 
 func TestPatrolService_GetPatternDetector(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Initially nil
@@ -791,6 +815,7 @@ func TestPatrolService_GetPatternDetector(t *testing.T) {
 }
 
 func TestPatrolService_GetCorrelationDetector(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Initially nil
@@ -808,6 +833,7 @@ func TestPatrolService_GetCorrelationDetector(t *testing.T) {
 }
 
 func TestPatrolService_GetBaselineStore(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Initially nil
@@ -825,6 +851,7 @@ func TestPatrolService_GetBaselineStore(t *testing.T) {
 }
 
 func TestJoinParts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    []string
 		expected string
@@ -844,6 +871,7 @@ func TestJoinParts(t *testing.T) {
 }
 
 func TestPatrolService_GetAllFindings(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Add findings with different severities
@@ -884,6 +912,7 @@ func TestPatrolService_GetAllFindings(t *testing.T) {
 }
 
 func TestPatrolService_GetFindingsHistory(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	now := time.Now()
@@ -920,6 +949,7 @@ func TestPatrolService_GetFindingsHistory(t *testing.T) {
 }
 
 func TestPatrolService_ResolveFinding_Errors(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Test empty ID
@@ -936,6 +966,7 @@ func TestPatrolService_ResolveFinding_Errors(t *testing.T) {
 }
 
 func TestPatrolService_SetFindingsPersistence_Nil(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Setting nil persistence should not error
@@ -946,6 +977,7 @@ func TestPatrolService_SetFindingsPersistence_Nil(t *testing.T) {
 }
 
 func TestPatrolService_SetRunHistoryPersistence_Nil(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Setting nil persistence should not error
@@ -971,6 +1003,7 @@ func (m *mockFindingsPersistence) LoadFindings() (map[string]*Finding, error) {
 }
 
 func TestPatrolService_SetFindingsPersistence(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	err := ps.SetFindingsPersistence(&mockFindingsPersistence{})
@@ -980,6 +1013,7 @@ func TestPatrolService_SetFindingsPersistence(t *testing.T) {
 }
 
 func TestPatrolService_SetFindingsPersistence_Error(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	err := ps.SetFindingsPersistence(&mockFindingsPersistence{loadErr: errors.New("load failed")})
@@ -989,6 +1023,7 @@ func TestPatrolService_SetFindingsPersistence_Error(t *testing.T) {
 }
 
 func TestPatrolService_SetRunHistoryPersistence(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	mockPersistence := &mockPatrolHistoryPersistence{
 		runs: []PatrolRunRecord{{ID: "run-1"}},
@@ -1001,6 +1036,7 @@ func TestPatrolService_SetRunHistoryPersistence(t *testing.T) {
 }
 
 func TestPatrolService_SetRunHistoryPersistence_Error(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	mockPersistence := &mockPatrolHistoryPersistence{
 		loadErr: errors.New("load failed"),
@@ -1013,6 +1049,7 @@ func TestPatrolService_SetRunHistoryPersistence_Error(t *testing.T) {
 }
 
 func TestPatrolService_IncidentStore(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	store := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	ps.SetIncidentStore(store)
@@ -1023,6 +1060,7 @@ func TestPatrolService_IncidentStore(t *testing.T) {
 }
 
 func TestPatrolService_GetThresholds(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	thresholds := ps.GetThresholds()
 	if thresholds.StorageWarning == 0 {
@@ -1031,6 +1069,7 @@ func TestPatrolService_GetThresholds(t *testing.T) {
 }
 
 func TestPatrolService_GetIntelligence(t *testing.T) {
+	t.Parallel()
 	svc := &Service{orgID: "org-1"}
 	canonicalStore := ur.NewMemoryStore()
 	if err := canonicalStore.RecordChange(ur.ResourceChange{
@@ -1091,6 +1130,7 @@ func TestPatrolService_GetIntelligence(t *testing.T) {
 }
 
 func TestPatrolService_StopWhileOperatorStateLookupBlocked(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	persistence := config.NewConfigPersistence(t.TempDir())
 	if err := ps.SetFindingsPersistence(NewFindingsPersistenceAdapter(persistence)); err != nil {
@@ -1153,6 +1193,7 @@ func TestPatrolService_StopWhileOperatorStateLookupBlocked(t *testing.T) {
 }
 
 func TestPatrolService_Stop(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Stop should no-op when not running
@@ -1181,6 +1222,7 @@ func TestPatrolService_Stop(t *testing.T) {
 // ========================================
 
 func TestNormalizeFindingKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string

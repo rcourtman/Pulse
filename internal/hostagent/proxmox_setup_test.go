@@ -1727,18 +1727,6 @@ type mockConn struct {
 func (m *mockConn) LocalAddr() net.Addr { return m.localAddr }
 func (m *mockConn) Close() error        { return nil }
 
-type mockTransport struct {
-	statusCode int
-}
-
-func (m *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: m.statusCode,
-		Body:       http.NoBody,
-		Header:     make(http.Header),
-	}, nil
-}
-
 // combinedProxmoxHostServer answers the RunAll traffic of a host running both
 // PVE and PBS. blockedTypes are the products whose bootstrap grant the server
 // refuses, so the same fixture drives both the clean combined install and the

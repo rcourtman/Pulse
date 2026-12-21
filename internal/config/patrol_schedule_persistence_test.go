@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatrolScheduleAndHistoryWritersPreserveEachOther(t *testing.T) {
+	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	runs := []config.PatrolRunRecord{{ID: "kept", Type: "patrol", StartedAt: now.Add(-time.Minute), CompletedAt: now, Status: "healthy"}}
@@ -55,6 +56,7 @@ func TestPatrolScheduleAndHistoryWritersPreserveEachOther(t *testing.T) {
 }
 
 func TestPatrolScheduleWritePreservesUnreadableHistory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cp := config.NewConfigPersistence(dir)
 	path := filepath.Join(dir, "ai_patrol_runs.json")

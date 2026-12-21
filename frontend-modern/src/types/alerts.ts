@@ -49,7 +49,7 @@ export type RawOverrideConfig = AlertThresholds & {
   // NOTE: To disable individual metrics, set threshold to -1
 };
 
-export interface CustomAlertRule {
+interface CustomAlertRule {
   id: string;
   name: string;
   description?: string;
@@ -129,6 +129,7 @@ export type ActivationState = 'pending_review' | 'active' | 'snoozed';
 
 export interface AlertConfig {
   identitySchemaVersion?: number;
+  packageUpdateMinimum?: number;
   enabled: boolean;
   activationState?: ActivationState;
   observationWindowHours?: number;
@@ -241,7 +242,7 @@ export interface AlertConfig {
   disableAllDockerHostsOffline?: boolean;
 }
 
-export interface DeadManInterruption {
+interface DeadManInterruption {
   from: string;
   to: string;
   durationSeconds: number;

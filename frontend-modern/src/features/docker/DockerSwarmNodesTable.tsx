@@ -8,6 +8,7 @@ import {
   PlatformResponsiveTableLabel,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -31,6 +32,7 @@ import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
   DockerStaleDataCue,
+  DockerSwarmStaleSourcesBanner,
   dockerDetailToneForVariant,
   dockerLabelsSection,
   dockerReportedBySection,
@@ -195,6 +197,11 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
       }
     >
       <div class="space-y-3">
+        <DockerSwarmStaleSourcesBanner
+          section="nodes"
+          resources={tableState.filtered}
+          active={() => props.resources.length > 0}
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -210,6 +217,8 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="nodes"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -220,6 +229,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
               icon={props.emptyIcon}
               title="No Swarm nodes match current filters"
               description="Adjust the search or status filter to see more Docker Swarm nodes."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
@@ -256,7 +266,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                   kind="text"
                   sort={sort}
                   sortKey="reachability"
-                  class="platform-table-mobile-w-15 w-[15%] md:w-[14%]"
+                  class="platform-table-mobile-w-25 w-[25%] md:w-[14%]"
                 >
                   Reachability
                 </PlatformSortableTableHead>
@@ -330,6 +340,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                                 scope="swarm-node"
                               />
                             }
+                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

@@ -10,8 +10,40 @@ trap 'rm -rf "${WORK_DIR}"' EXIT
 mkdir -p "${WORK_DIR}/bin" "${WORK_DIR}/candidate" "${WORK_DIR}/baseline"
 cat > "${WORK_DIR}/bin/fixture.test" <<'EOF'
 #!/usr/bin/env bash
+if [[ "$1" == -test.list ]]; then
+  [[ "${FAKE_GO_BENCH_LIST_FAIL:-0}" == 0 ]] || exit 1
+  if [[ "${FAKE_GO_BENCH_LIST_EMPTY:-0}" == 1 ]]; then
+    exit 0
+  fi
+  if [[ "${FAKE_GO_BENCH_LIST_SINGLE:-0}" == 1 ]]; then
+    printf 'BenchmarkSolo\n'
+    exit 0
+  fi
+  case "${0##*/}" in
+    monitoring.test)
+      printf 'BenchmarkMetadataMonitorProjection\nBenchmarkBroadcastMetricsSnapshot\nBenchmarkPMGBackupReadPoll\n'
+      if [[ "${FAKE_GO_BENCH_DIFF:-0}" == 1 ]]; then
+        if [[ "$PWD" == */candidate* ]]; then
+          printf 'BenchmarkCandidateOnly\n'
+        else
+          printf 'BenchmarkBaselineOnly\n'
+        fi
+      fi
+      ;;
+    unifiedresources.test)
+      printf 'BenchmarkRegistryProjectionSnapshot\nBenchmarkHistoryIdentityQuery\nBenchmarkFindCandidates\n'
+      ;;
+    *)
+      printf 'BenchmarkExample\n'
+      ;;
+  esac
+  exit 0
+fi
 [[ "$1" == -test.bench=* ]] || exit 91
 [[ "${FAKE_BINARY_FAIL:-0}" == 0 ]] || exit 23
+if [[ -n "${FAKE_EXEC_LOG:-}" ]]; then
+  printf '%s\t%s\t%s\n' "$PWD" "${0##*/}" "$*" >> "${FAKE_EXEC_LOG}"
+fi
 filter="${1#-test.bench=}"
 if [[ "${filter}" == '.' ]]; then
   echo 'BenchmarkExample-4  1  100 ns/op  0 B/op  0 allocs/op'
@@ -58,6 +90,25 @@ if [[ "$1" == list ]]; then
     exit 1
   fi
   [[ "${package}" == pkg/auth ]] || echo "$PWD/internal/shared"
+  exit 0
+fi
+if [[ "$1" == test && "$2" == -c ]]; then
+  [[ "${FAKE_GO_COMPILE_FAIL:-0}" == 0 ]] || exit 1
+  printf '%s\t%s\n' "$PWD" "$*" >> "${FAKE_GO_LOG}"
+  out_arg="$4"
+  if [[ "${out_arg}" == */ && -d "${out_arg%/}" ]]; then
+    out_dir="${out_arg%/}"
+    for pkg in "${@:5}"; do
+      pkg_rel="${pkg#./}"
+      pkg_rel="${pkg_rel%/}"
+      pkg_base="${pkg_rel##*/}"
+      cp "${FAKE_BINARY}" "${out_dir}/${pkg_base}.test"
+      chmod +x "${out_dir}/${pkg_base}.test"
+    done
+  else
+    cp "${FAKE_BINARY}" "${out_arg}"
+    chmod +x "${out_arg}"
+  fi
   exit 0
 fi
 if [[ "$1" == test && "$2" == -list ]]; then
@@ -123,23 +174,34 @@ chmod +x "${WORK_DIR}/bin/go"
   cd "${WORK_DIR}/candidate"
   PATH="${WORK_DIR}/bin:${PATH}" \
     FAKE_GO_LOG="${WORK_DIR}/go.log" \
+    FAKE_EXEC_LOG="${WORK_DIR}/exec.log" \
     PULSE_BENCH_CURRENT_DIR="${WORK_DIR}/candidate" \
     PULSE_BENCH_BASELINE_DIR="${WORK_DIR}/baseline" \
     PULSE_BENCH_SAMPLE_COUNT=2 \
     bash "${ROOT_DIR}/scripts/run-ci-benchmarks.sh" >/dev/null
 )
 
-[[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-baseline.txt")" == 2 ]]
-[[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == 2 ]]
+[[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-baseline.txt")" == 18 ]]
+[[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == 18 ]]
 
-# Warm-up is baseline then candidate. Measured rounds must alternate which tree
-# goes first, avoiding a permanent order advantage.
-mapfile -t calls < "${WORK_DIR}/go.log"
-[[ "${#calls[@]}" == 6 ]]
-[[ "${calls[2]}" == "${WORK_DIR}/baseline"$'\t'* ]]
-[[ "${calls[3]}" == "${WORK_DIR}/candidate"$'\t'* ]]
-[[ "${calls[4]}" == "${WORK_DIR}/candidate"$'\t'* ]]
-[[ "${calls[5]}" == "${WORK_DIR}/baseline"$'\t'* ]]
+# Paired runs batch all selected packages into one `go test -c -o <dir>/`
+# invocation per tree so Go compiles shared dependencies and links binaries in
+# parallel instead of invoking `go test` per package or per round.
+mapfile -t compile_calls < "${WORK_DIR}/go.log"
+[[ "${#compile_calls[@]}" == 2 ]]
+[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+
+# Warm-up is baseline then candidate (9 packages each). Measured rounds must
+# alternate which tree goes first, avoiding a permanent order advantage.
+mapfile -t exec_calls < "${WORK_DIR}/exec.log"
+[[ "${#exec_calls[@]}" == 54 ]]
+[[ "${exec_calls[0]}" == "${WORK_DIR}/baseline"* ]]
+[[ "${exec_calls[9]}" == "${WORK_DIR}/candidate"* ]]
+[[ "${exec_calls[18]}" == "${WORK_DIR}/baseline"* ]]
+[[ "${exec_calls[27]}" == "${WORK_DIR}/candidate"* ]]
+[[ "${exec_calls[36]}" == "${WORK_DIR}/candidate"* ]]
+[[ "${exec_calls[45]}" == "${WORK_DIR}/baseline"* ]]
 
 metadata="${WORK_DIR}/candidate/bench-metadata.txt"
 grep -qFx 'samples=2' "${metadata}"
@@ -154,9 +216,10 @@ grep -qFx 'baseline.go=go version go1.26.7 linux/amd64' "${metadata}"
 ! grep -qF "${WORK_DIR}" "${metadata}"
 digest="$(sha256sum "${FAKE_BINARY}")"
 digest="${digest%% *}"
-[[ "$(grep -c '^binary=' "${metadata}")" == 4 ]]
+[[ "$(grep -c '^binary=' "${metadata}")" == 36 ]]
 for tuple in baseline,1 candidate,1 candidate,2 baseline,2; do
-  grep -qFx "binary=${tuple},fixture.test,${digest}" "${metadata}"
+  grep -qFx "binary=${tuple},monitoring.test,${digest}" "${metadata}"
+  grep -qFx "binary=${tuple},dockeragent.test,${digest}" "${metadata}"
 done
 
 # Real Git roots retain exact identities and measure only the packages whose
@@ -204,6 +267,25 @@ grep -qFx "baseline.tree=$(git -C "${WORK_DIR}/baseline" rev-parse 'HEAD^{tree}'
 [[ "$(grep -c '^list -m ' "${list_log}")" == 1 ]]
 [[ "$(grep -cv '^list -m ' "${list_log}")" == 9 ]]
 
+# Each hosted shard walks only its own closures (including both owners of
+# split packages): 11 package reads across the matrix instead of 27.
+for shard in 0 1 2; do
+  case "${shard}" in
+    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/) ;;
+    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/) ;;
+    2) expected=(./pkg/metrics/ ./internal/monitoring/) ;;
+  esac
+  : > "${list_log}"
+  FAKE_GO_LIST_LOG="${list_log}" PULSE_BENCH_SHARD="${shard}" run_paired
+  grep -qFx 'selection=affected' "${metadata}"
+  grep -qFx 'packages=' "${metadata}"
+  [[ ! -s "${WORK_DIR}/go.log" ]]
+  [[ "$(grep -c '^list -m ' "${list_log}")" == 1 ]]
+  mapfile -t looked_up < <(awk '/^list -deps -test / {print $NF}' "${list_log}")
+  [[ "${looked_up[*]}" == "${expected[*]}" ]]
+done
+
+
 # A benchmark package's own test file selects that package alone.
 change internal/api/handler_test.go api-test
 commit candidate
@@ -212,9 +294,9 @@ grep -qFx 'packages=./internal/api/' "${metadata}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == 1 ]]
 mapfile -t calls < "${WORK_DIR}/go.log"
-[[ "${#calls[@]}" == 4 ]]
+[[ "${#calls[@]}" == 2 ]]
 for call in "${calls[@]}"; do
-  [[ "${call}" == *' ./internal/api/' && "${call}" != *pkg/metrics* ]]
+  [[ "${call}" == *$'\ttest -c -o '*' ./internal/api/' && "${call}" != *pkg/metrics* ]]
 done
 
 # Package selection is intersected with the fixed shard, not expanded. A shard
@@ -245,15 +327,15 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # A late partial graph must discard any earlier narrowed selection, even if
 # stdout holds a directory and none of the visible dirs matches the diff.
-FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=2 run_paired
+FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 
 # Several main modules cannot safely be compared against one directory root.
 FAKE_GO_MULTI_ROOT=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
 
 # Uncommitted edits are measured but invisible to the committed trees.
 echo '// local edit' >> "${WORK_DIR}/baseline/internal/api/handler.go"
@@ -279,23 +361,34 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 for shard in 0 1 2; do
   case "${shard}" in
     0)
-      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/'
-      expected_unsplit='./internal/dockeragent/'
+      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
+      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
       calls_per_tree=3
+      pkg_count=5
+      unsplit_count=3
+      sample_binary='dockeragent.test'
       ;;
     1)
-      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./internal/hostagent/'
-      expected_unsplit='./pkg/auth/ ./internal/api/ ./internal/hostagent/'
+      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/'
+      expected_unsplit='./pkg/auth/ ./internal/api/ ./cmd/pulse-agent/'
       calls_per_tree=2
+      pkg_count=4
+      unsplit_count=3
+      sample_binary='api.test'
       ;;
     2)
-      expected='./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
-      expected_unsplit='./pkg/metrics/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
+      expected='./pkg/metrics/ ./internal/monitoring/'
+      expected_unsplit='./pkg/metrics/'
       calls_per_tree=2
+      pkg_count=2
+      unsplit_count=1
+      sample_binary='metrics.test'
       ;;
   esac
   : > "${WORK_DIR}/go.log"
+  : > "${WORK_DIR}/exec.log"
   PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
+    FAKE_EXEC_LOG="${WORK_DIR}/exec.log" \
     PULSE_BENCH_CURRENT_DIR="${WORK_DIR}/candidate" \
     PULSE_BENCH_BASELINE_DIR="${WORK_DIR}/baseline" PULSE_BENCH_SAMPLE_COUNT=10 \
     PULSE_BENCH_SHARD="${shard}" \
@@ -304,9 +397,9 @@ for shard in 0 1 2; do
   grep -qFx "packages=${expected}" "${metadata}"
   printf '%s\n' "${expected_unsplit}" | tr ' ' '\n' >> "${WORK_DIR}/unsplit-partition"
   [[ "$(grep -c '^sample=' "${metadata}")" == 20 ]]
-  [[ "$(grep -c '^binary=' "${metadata}")" == $((20 * calls_per_tree)) ]]
-  [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-baseline.txt")" == 10 ]]
-  [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == 10 ]]
+  [[ "$(grep -c '^binary=' "${metadata}")" == $((20 * pkg_count)) ]]
+  [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-baseline.txt")" == $((10 * unsplit_count)) ]]
+  [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == $((10 * unsplit_count)) ]]
   if [[ "${shard}" == 0 || "${shard}" == 2 ]]; then
     mon_filter="$(awk -F, '$1 == "bench_filter=./internal/monitoring/" { print $2 }' "${metadata}")"
     [[ "${mon_filter}" == ^\(*\)\$ ]]
@@ -319,18 +412,24 @@ for shard in 0 1 2; do
     inner="${ur_filter#^(}"; inner="${inner%)\$}"
     printf '%s\n' "${inner}" | tr '|' '\n' >> "${WORK_DIR}/ur-partition"
   fi
-  mapfile -t calls < "${WORK_DIR}/go.log"
-  [[ "${#calls[@]}" == $((22 * calls_per_tree)) ]]
+  # Paired runs batch all selected packages into one `go test -c -o <dir>/`
+  # invocation per tree, not per package or per round.
+  mapfile -t compile_calls < "${WORK_DIR}/go.log"
+  [[ "${#compile_calls[@]}" == 2 ]]
+  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ${expected}" ]]
+  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ${expected}" ]]
+  mapfile -t exec_calls < "${WORK_DIR}/exec.log"
+  [[ "${#exec_calls[@]}" == $((22 * pkg_count)) ]]
   for ((round=1; round<=10; round++)); do
     first=baseline; second=candidate
     if ((round % 2 == 0)); then first=candidate; second=baseline; fi
-    base_idx=$((2 * round * calls_per_tree))
-    for ((offset=0; offset<calls_per_tree; offset++)); do
-      [[ "${calls[base_idx + offset]}" == "${WORK_DIR}/${first}"$'\t'* ]]
-      [[ "${calls[base_idx + calls_per_tree + offset]}" == "${WORK_DIR}/${second}"$'\t'* ]]
+    base_idx=$((2 * round * pkg_count))
+    for ((offset=0; offset<pkg_count; offset++)); do
+      [[ "${exec_calls[base_idx + offset]}" == "${WORK_DIR}/${first}"* ]]
+      [[ "${exec_calls[base_idx + pkg_count + offset]}" == "${WORK_DIR}/${second}"* ]]
     done
     for label in baseline candidate; do
-      grep -qFx "binary=${label},${round},fixture.test,${digest}" "${metadata}"
+      grep -qFx "binary=${label},${round},${sample_binary},${digest}" "${metadata}"
     done
   done
   # Branch collection partitions the same inventory using Go's ten counts per
@@ -375,17 +474,18 @@ FAKE_GO_BENCH_LIST_SINGLE=1 PULSE_BENCH_SHARD=2 run_paired
 
 # Failed or empty benchmark discovery for a split package fails closed before
 # running any timed benchmark.
-for bad_env in FAKE_GO_BENCH_LIST_FAIL=1 FAKE_GO_BENCH_LIST_EMPTY=1; do
-  : > "${WORK_DIR}/go.log"
+for bad_env in FAKE_GO_BENCH_LIST_FAIL=1 FAKE_GO_BENCH_LIST_EMPTY=1 FAKE_GO_COMPILE_FAIL=1; do
+  : > "${WORK_DIR}/exec.log"
   set +e
   output="$(env "${bad_env}" PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
+    FAKE_EXEC_LOG="${WORK_DIR}/exec.log" \
     PULSE_BENCH_CURRENT_DIR="${WORK_DIR}/candidate" \
     PULSE_BENCH_BASELINE_DIR="${WORK_DIR}/baseline" PULSE_BENCH_SAMPLE_COUNT=1 \
     PULSE_BENCH_SHARD=0 bash "${ROOT_DIR}/scripts/run-ci-benchmarks.sh" 2>&1)"
   status=$?
   set -e
   [[ "${status}" != 0 ]]
-  [[ ! -s "${WORK_DIR}/go.log" ]]
+  [[ ! -s "${WORK_DIR}/exec.log" ]]
 done
 
 # A malformed shard is a collection error, never a silent no-op or an all-tree
@@ -406,7 +506,7 @@ done
 # A newly added inventory member without a fixed assignment fails rather than
 # disappearing from all three jobs. Exercise the actual collector, not a model
 # of the partition function.
-sed '/^PACKAGES=(/a\  ./internal/new-benchmark/' \
+sed '/^BENCHMARK_INVENTORY=(/a\  ./internal/new-benchmark/' \
   "${ROOT_DIR}/scripts/run-ci-benchmarks.sh" > "${WORK_DIR}/unassigned.sh"
 : > "${WORK_DIR}/go.log"
 set +e
@@ -416,7 +516,7 @@ output="$(PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
 status=$?
 set -e
 [[ "${status}" == 2 ]]
-grep -qFx 'Benchmark package has no shard: ./internal/new-benchmark/' <<<"${output}"
+grep -qFx 'Benchmark package has no valid shard: ./internal/new-benchmark/' <<<"${output}"
 [[ ! -s "${WORK_DIR}/go.log" ]]
 
 # A nested archive has no identity of its own; never attribute its parent's SHA.
@@ -455,7 +555,7 @@ status=$?
 set -e
 [[ "${status}" == 1 ]]
 grep -qF 'Benchmark budget exceeded: 1 of 3 paired rounds' <<<"${output}"
-grep -qE '^ +1\.5  example\.test/bench$' <<<"${output}"
+grep -qE '^ +[0-9]+\.[0-9]  \./internal/monitoring/$' <<<"${output}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
   PULSE_BENCH_CURRENT_DIR="${WORK_DIR}/candidate" \
@@ -533,6 +633,26 @@ UnsignedRegression-4  100.0n ± 1%  111.0n ± 1%  11.00% (p=0.001 n=10)
 UnsignedRoundTen-4  100.0n ± 1%  110.0n ± 1%  10% (p=0.001 n=10)
 UnsignedFraction-4  100.0n ± 1%  100.5n ± 1%  0.50% (p=0.001 n=10)
 EOF
+
+# Benchstat prints only the measured column for a one-sided series. It is
+# missing evidence, not a measured regression or malformed comparison.
+cat > "${WORK_DIR}/incomplete.txt" <<'EOF'
+                          │ bench-baseline.txt │ bench-results.txt │
+                          │ sec/op            │ sec/op vs base   │
+GuestNICReportRead-4                             267.0n ± 26%
+OldName-4                   100.0n ± ∞ ¹
+Broken-4                    100.0n ± 1%  105.0n ± 1%  ~ (p=unknown n=10)
+EOF
+status=0
+output="$(bash "${ROOT_DIR}/scripts/check-bench-regression.sh" "${WORK_DIR}/incomplete.txt" 2>&1)" || status=$?
+[[ "${status}" == 1 ]]
+grep -qF 'BENCHMARK EVIDENCE INSUFFICIENT' <<<"${output}"
+grep -qF 'Missing paired measurement: GuestNICReportRead-4' <<<"${output}"
+grep -qF 'Missing paired measurement: OldName-4' <<<"${output}"
+grep -qF 'Unpaired or malformed benchmark: Broken-4' <<<"${output}"
+[[ "$(grep -cF 'Check bench-baseline.txt and bench-results.txt' <<<"${output}")" == 1 ]]
+! grep -qF 'BENCHMARK REGRESSION DETECTED' <<<"${output}"
+
 cat > "${WORK_DIR}/complete.txt" <<'EOF'
 goos: linux
 goarch: amd64

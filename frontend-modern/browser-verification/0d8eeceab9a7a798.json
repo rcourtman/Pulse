@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "1e41ce39fde977da9e733420bd94d130e6e7c7df",
+  "verified_at": "2026-12-11T16:24:46Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "c5189d91cccddd866f73ddede4d74fe96ed1186427fd083702894673dadd4b9e",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "714995cec1383f6af004377b3f037189a33fa45becc46c103052de43a8cb6101"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Compared assigned base 1cc6fef0e452728af9364e1423240dacd92a8556 with resolved source 1e41ce39fde977da9e733420bd94d130e6e7c7df; same synthetic estate, viewport, theme, action sequence and clock progression per pair. Opened all twelve captures for pixel review.",
+    "One rejected first poll shows only the collection failure warning. Adding stale nodes keeps that warning separate and names 10-hour-old VE data despite a current linked agent, plus a node with no recorded reading time.",
+    "Five stale nodes show the three oldest known ages and count two more. Guest-only staleness reports one affected guest and keeps the row's own stale age. Fresh VE with stale linked agent clears both warnings.",
+    "Desktop adds one line; phone detail wraps. Node and guest rows, metric bars, and controls remain visible and no pair has horizontal document overflow."
+  ],
+  "interactions": [
+    "Exercised the real Proxmox page, Overview, node and guest tables, unified-resource adapter and WebSocket store in paired offline Vite fixture builds. Sent REST and successive WebSocket snapshots without page reload.",
+    "Selected and cleared guest scope with Enter on desktop and touch at narrow width. Guest remained visible. Advanced the clock on both variants; candidate age changed from 42 to 43 minutes without another snapshot. Ticking detail is outside the status region."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

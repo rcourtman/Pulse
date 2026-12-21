@@ -198,10 +198,12 @@ func pbsTaskStatusOutcome(status string) string {
 	}
 }
 
-// pbsJobKey identifies one job across polls. PBS job ids are only unique
+// pbsJobIdentity identifies one job across polls. PBS job ids are only unique
 // within a family, so a sync and a verify job may share one.
-func pbsJobKey(entry models.PBSJobHealthEvidence) string {
-	return strings.ToLower(strings.TrimSpace(entry.Family)) + "\x00" + strings.TrimSpace(entry.ID)
+type pbsJobIdentity struct{ family, id string }
+
+func pbsJobKey(entry models.PBSJobHealthEvidence) pbsJobIdentity {
+	return pbsJobIdentity{strings.ToLower(strings.TrimSpace(entry.Family)), strings.TrimSpace(entry.ID)}
 }
 
 // carryPBSJobFailures keeps a job's last completed failure known while PBS
@@ -211,47 +213,76 @@ func pbsJobKey(entry models.PBSJobHealthEvidence) string {
 // as recovery would clear a failed-job alert and raise it again on the next
 // poll. A carried failure clears only when the job's newest run is observed to
 // succeed or warn, or when a complete read no longer lists the job (removed),
-// or lists it disabled.
+// or lists it disabled. An unread history query cannot retire a failure
+// observed only in that history; it is not authority over configured jobs.
 func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFailed bool) []models.PBSJobHealthEvidence {
-	failed := make(map[string]models.PBSJobHealthEvidence)
-	for _, entry := range previous {
-		if entry.Posture == "critical" && entry.PostureReason == "last-run-failed" && strings.TrimSpace(entry.ID) != "" {
-			failed[pbsJobKey(entry)] = entry
-		}
-	}
+	failed := latestPBSJobFailures(previous)
 	if len(failed) == 0 {
 		return current
 	}
 
+	type historyScope struct{ family, store string }
 	unreadFamilies := make(map[string]bool)
+	unreadHistory := make(map[historyScope]bool)
 	for _, entry := range current {
+		if strings.TrimSpace(entry.Error) == "" {
+			continue
+		}
 		family := strings.ToLower(strings.TrimSpace(entry.Family))
-		if strings.TrimSpace(entry.Error) != "" && entry.ID == family+":partial" &&
-			entry.EvidenceSource == pbs.JobEvidenceSourcePBSPartialRead {
+		if entry.ID == family+":partial" && entry.EvidenceSource == pbs.JobEvidenceSourcePBSPartialRead {
 			unreadFamilies[family] = true
+		}
+		if entry.EvidenceSource == pbs.JobEvidenceSourcePBSTaskHistory &&
+			entry.EvidenceScope == pbs.JobEvidenceScopePartialRead &&
+			(entry.Confidence == pbs.JobEvidenceConfidencePartialError || entry.Confidence == pbs.JobEvidenceConfidencePartialPermission) {
+			unreadHistory[historyScope{family, strings.TrimSpace(entry.Store)}] = true
 		}
 	}
 
-	out := make([]models.PBSJobHealthEvidence, 0, len(current)+len(failed))
-	seen := make(map[string]bool, len(current))
-	for _, entry := range current {
-		key := pbsJobKey(entry)
-		seen[key] = true
-		if prior, ok := failed[key]; ok && entry.Enabled && !pbsJobReportsOutcome(entry) {
-			out = append(out, prior)
-			continue
+	// Most polls already contain authoritative results. Copy the roster
+	// only when replacing a row or appending an unobserved failure.
+	var out []models.PBSJobHealthEvidence
+	copyPrefix := func(n int) {
+		if out == nil {
+			out = make([]models.PBSJobHealthEvidence, n, len(current)+len(failed))
+			copy(out, current)
 		}
-		out = append(out, entry)
+	}
+	// Only prior failures can be carried. Keep them available for repeated
+	// observations of the same job without indexing unrelated history.
+	seen := make(map[pbsJobIdentity]bool, min(len(current), len(failed)))
+	for i, entry := range current {
+		key := pbsJobKey(entry)
+		if prior, ok := failed[key]; ok {
+			seen[key] = true
+			if entry.Enabled && !pbsJobReportsOutcome(entry) {
+				copyPrefix(i)
+				entry = prior
+			}
+		}
+		if out != nil {
+			out = append(out, entry)
+		}
 	}
 	for key, prior := range failed {
 		if seen[key] {
 			continue
 		}
-		if readFailed || unreadFamilies[strings.ToLower(strings.TrimSpace(prior.Family))] {
+		family := strings.ToLower(strings.TrimSpace(prior.Family))
+		historyUnread := prior.EvidenceScope == pbs.JobEvidenceScopeObservedTask &&
+			(unreadHistory[historyScope{family, ""}] || unreadHistory[historyScope{family, strings.TrimSpace(prior.Store)}])
+		if readFailed || unreadFamilies[family] || historyUnread {
+			copyPrefix(len(current))
 			out = append(out, prior)
 		}
 	}
-	return out
+	if out != nil {
+		return out
+	}
+	if current == nil {
+		return []models.PBSJobHealthEvidence{}
+	}
+	return current
 }
 
 // carryPBSJobFailuresForInstance carries failures from the instance's last
@@ -264,8 +295,15 @@ func (m *Monitor) carryPBSJobFailuresForInstance(instanceID, host string, curren
 		previous = m.pbsJobFailureStore.Get(instanceID, host)
 	}
 	carried := carryPBSJobFailures(previous, current, readFailed)
-	if err := m.pbsJobFailureStore.Set(instanceID, host, carried); err != nil {
-		log.Warn().Err(err).Str("instance", instanceID).Msg("Failed to record PBS job failures")
+	if m.pbsJobFailureStore != nil {
+		latest := latestPBSJobFailures(carried)
+		failures := make([]models.PBSJobHealthEvidence, 0, len(latest))
+		for _, entry := range latest {
+			failures = append(failures, entry)
+		}
+		if err := m.pbsJobFailureStore.Set(instanceID, host, failures); err != nil {
+			log.Warn().Err(err).Str("instance", instanceID).Msg("Failed to record PBS job failures")
+		}
 	}
 	config.Mu.RLock()
 	var configured []string
@@ -282,6 +320,44 @@ func (m *Monitor) carryPBSJobFailuresForInstance(instanceID, host string, curren
 		}
 	}
 	return carried
+}
+
+// History can report several completed runs of the same job in one poll.
+// Never persist or revive an older failure after observing a newer outcome.
+func latestPBSJobFailures(entries []models.PBSJobHealthEvidence) map[pbsJobIdentity]models.PBSJobHealthEvidence {
+	failures := make(map[pbsJobIdentity]models.PBSJobHealthEvidence)
+	latestFailedRun := make(map[pbsJobIdentity]int)
+	for i, entry := range entries {
+		if entry.Posture != "critical" || entry.PostureReason != "last-run-failed" || strings.TrimSpace(entry.ID) == "" {
+			continue
+		}
+		key := pbsJobKey(entry)
+		if entry.EvidenceScope != pbs.JobEvidenceScopeObservedTask {
+			failures[key] = entry
+			continue
+		}
+		if j, exists := latestFailedRun[key]; !exists || !entry.Freshness.LastRunEndTime.Before(entries[j].Freshness.LastRunEndTime) {
+			latestFailedRun[key] = i
+		}
+	}
+	if len(latestFailedRun) != 0 {
+		for i, entry := range entries {
+			if entry.EvidenceScope != pbs.JobEvidenceScopeObservedTask || entry.Posture == "critical" || !pbsJobReportsOutcome(entry) {
+				continue
+			}
+			key := pbsJobKey(entry)
+			if j, exists := latestFailedRun[key]; exists {
+				failedAt, endedAt := entries[j].Freshness.LastRunEndTime, entry.Freshness.LastRunEndTime
+				if endedAt.After(failedAt) || (endedAt.Equal(failedAt) && i > j) {
+					delete(latestFailedRun, key)
+				}
+			}
+		}
+		for key, i := range latestFailedRun {
+			failures[key] = entries[i]
+		}
+	}
+	return failures
 }
 
 // pbsJobReportsOutcome says whether this poll observed how the job's newest
@@ -304,12 +380,28 @@ func pbsJobReportsOutcome(entry models.PBSJobHealthEvidence) bool {
 func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, client *pbs.Client) {
 	start := time.Now()
 	debugEnabled := logging.IsLevelEnabled(zerolog.DebugLevel)
-	var pollErr error
+	var pollErr, readErr error
 	var pbsInst models.PBSInstance
 	publishResult := false
 	skipped := false
+	// Keep one line per reading, not per datastore or job. This message is
+	// shown on Connections and can enter alert metadata, so use fixed text
+	// rather than copying upstream responses or request URLs.
+	var failedReads map[string]bool
+	noteReadFailure := func(operation string) {
+		if failedReads[operation] {
+			return
+		}
+		if failedReads == nil {
+			failedReads = make(map[string]bool)
+		}
+		failedReads[operation] = true
+		readErr = stderrors.Join(readErr, fmt.Errorf("%s failed on PBS: See Pulse logs for details.", operation))
+	}
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pbs")
+		// Keep the poll visible until outcome accounting and publication finish.
+		defer m.pollMetrics.DecInFlight("pbs")
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -321,14 +413,11 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				Stack().
 				Msg("Recovered from panic in monitoring goroutine")
 		}
-		if m.pollMetrics != nil {
-			m.pollMetrics.DecInFlight("pbs")
-		}
 		if skipped {
 			return
 		}
 
-		m.recordTaskResult(InstanceTypePBS, instanceName, pollErr)
+		m.recordTaskOutcome(InstanceTypePBS, instanceName, pollErr, readErr)
 		if m.stalenessTracker != nil {
 			if pollErr == nil {
 				m.stalenessTracker.UpdateSuccess(InstanceTypePBS, instanceName, nil)
@@ -344,6 +433,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				InstanceName: instanceName,
 				InstanceType: "pbs",
 				Success:      pollErr == nil,
+				Partial:      pollErr == nil && readErr != nil,
 				Error:        pollErr,
 				StartTime:    start,
 				EndTime:      time.Now(),
@@ -361,12 +451,6 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				snapshot := cfg
 				snapshot.ExcludeDatastores = append([]string(nil), cfg.ExcludeDatastores...)
 				instanceCfg = &snapshot
-				if debugEnabled {
-					log.Debug().
-						Str("instance", instanceName).
-						Bool("monitorDatastores", snapshot.MonitorDatastores).
-						Msg("Found PBS instance config")
-				}
 				break
 			}
 		}
@@ -376,6 +460,14 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		pollErr = fmt.Errorf("PBS instance config %q not found", instanceName)
 		log.Error().Str("instance", instanceName).Msg("PBS instance config not found")
 		return
+	}
+	// A slow log sink must not hold the shared config lock. The diagnostic
+	// describes the same snapshot that this poll will use.
+	if debugEnabled {
+		log.Debug().
+			Str("instance", instanceName).
+			Bool("monitorDatastores", instanceCfg.MonitorDatastores).
+			Msg("Found PBS instance config")
 	}
 	if instanceCfg.Disabled {
 		skipped = true
@@ -503,6 +595,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			pollErr = stderrors.Join(ctxErr, err)
 			return
 		}
+		noteReadFailure("pbs_node_metrics")
 		if debugEnabled {
 			log.Debug().Err(err).Str("instance", instanceName).Msg("could not get PBS node status (may need Sys.Audit permission)")
 		}
@@ -540,6 +633,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		}
 		if err != nil {
 			datastoreDiscoveryErr = err
+			noteReadFailure("pbs_datastore_discovery")
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				pollErr = stderrors.Join(ctxErr, err)
 				if !stderrors.Is(ctxErr, context.Canceled) && !stderrors.Is(datastoreDiscoveryErr, context.Canceled) {
@@ -568,6 +662,11 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 						Str("datastore", ds.Store).
 						Msg("Skipping excluded datastore")
 					continue
+				}
+				// A datastore may report an unavailable status on a valid read.
+				// Error is set by the client when the status read failed.
+				if ds.Error != "" {
+					noteReadFailure("pbs_datastore_status")
 				}
 				total := ds.Total
 				if total == 0 && ds.TotalSpace > 0 {
@@ -613,6 +712,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 						return
 					}
 					namespaceErrors[ds.Store] = err
+					noteReadFailure("pbs_namespace_discovery")
 					log.Warn().Err(err).
 						Str("instance", instanceName).
 						Str("datastore", ds.Store).
@@ -675,9 +775,19 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			return
 		}
 		if err != nil {
+			noteReadFailure("pbs_job_health")
 			log.Warn().Err(err).
 				Str("instance", instanceName).
 				Msg("Failed to collect PBS job health evidence")
+		}
+		// Inspect new facts, not carried job failures or the intentional
+		// history page cap. A failed job is data, not a failed read.
+		for _, fact := range jobFacts {
+			if fact.Confidence == pbs.JobEvidenceConfidencePartialError ||
+				fact.Confidence == pbs.JobEvidenceConfidencePartialPermission {
+				noteReadFailure("pbs_job_health")
+				break
+			}
 		}
 		pbsInst.JobHealthEvidence = m.carryPBSJobFailuresForInstance(
 			pbsInst.ID,
@@ -754,7 +864,22 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 // discovery is not absence evidence. Keeping failure/empty publication inside
 // this admission prevents it from racing an older in-flight backup worker.
 func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, instanceCfg *config.PBSInstance, datastores []models.PBSDatastore, namespaceErrors map[string]error, discoveryErr error) {
-	if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {
+	m.pollPBSBackupsAsyncWithLogger(instanceName, client, instanceCfg, datastores, namespaceErrors, discoveryErr, &log.Logger)
+}
+
+func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs.Client, instanceCfg *config.PBSInstance, datastores []models.PBSDatastore, namespaceErrors map[string]error, discoveryErr error, logger *zerolog.Logger) {
+	logSkip := func(reason string) {
+		logger.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
+	}
+	switch {
+	case !instanceCfg.MonitorBackups:
+		logSkip("backup collection disabled for this connection")
+		return
+	case !instanceCfg.MonitorDatastores:
+		logSkip("datastore monitoring disabled for this connection")
+		return
+	case !m.backupPollingEnabledSetting():
+		logSkip("backup polling globally disabled")
 		return
 	}
 	now := time.Now()
@@ -763,27 +888,37 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 	m.mu.RUnlock()
 	shouldPoll, reason, newLast := m.shouldRunBackupPoll(lastPoll, now)
 	if !shouldPoll {
-		log.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
+		logSkip(reason)
 		return
 	}
 
-	datastoreSnapshot := append([]models.PBSDatastore(nil), datastores...)
-	for i := range datastoreSnapshot {
-		datastoreSnapshot[i].Namespaces = append([]models.PBSNamespace(nil), datastores[i].Namespaces...)
-	}
-	namespaceErrorSnapshot := make(map[string]error, len(namespaceErrors))
-	for name, err := range namespaceErrors {
-		namespaceErrorSnapshot[name] = err
-	}
-	owner := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
+	owner, reason := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
 	if owner == nil {
-		log.Debug().Str("instance", instanceName).Msg("PBS backup polling already in progress")
+		logSkip(reason)
 		return
+	}
+
+	// Copy the caller-owned inventory only when an admitted worker will
+	// consume it. A slow scan can keep the slot after the next run is due;
+	// foreground polls must not pay for another snapshot on each refusal.
+	var datastoreSnapshot []models.PBSDatastore
+	var namespaceErrorSnapshot map[string]error
+	if discoveryErr == nil {
+		datastoreSnapshot = append([]models.PBSDatastore(nil), datastores...)
+		for i := range datastoreSnapshot {
+			datastoreSnapshot[i].Namespaces = append([]models.PBSNamespace(nil), datastores[i].Namespaces...)
+		}
+		namespaceErrorSnapshot = make(map[string]error, len(namespaceErrors))
+		for name, err := range namespaceErrors {
+			namespaceErrorSnapshot[name] = err
+		}
 	}
 
 	go func() {
-		defer recoverFromPanic(fmt.Sprintf("pollPBSBackups-%s", instanceName))
+		// Keep the claim and its progress marker until panic recovery returns,
+		// just as for the ordinary completion diagnostic below.
 		defer m.finishPBSBackupPoll(instanceName, owner)
+		defer recoverFromPanic(fmt.Sprintf("pollPBSBackups-%s", instanceName))
 
 		// The main polling loop cancels its per-cycle context after returning.
 		// Backup work keeps the existing independent, runtime-scoped deadline.
@@ -794,30 +929,44 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 			return
 		}
 		if discoveryErr != nil {
-			unlock, current := m.beginPBSBackupPublication(backupCtx, instanceName)
+			current, err := m.publishPBSBackupDiscoveryFailure(backupCtx, instanceName, discoveryErr)
 			if !current {
 				return
 			}
-			defer unlock()
-			// One unreadable discovery scope, not a guessed datastore count.
-			// Only actual authentication/authorization status establishes denial.
-			denied := 0
-			if status, ok := pbs.HTTPStatus(discoveryErr); ok && (status == 401 || status == 403) {
-				denied = 1
-			}
-			observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, time.Now().UTC())
 			if err != nil {
-				log.Warn().Err(err).Str("instance", instanceName).Msg("Failed to build PBS discovery failure observation")
+				logger.Warn().Err(err).Str("instance", instanceName).Msg("Failed to build PBS discovery failure observation")
 				return
 			}
-			m.ingestProtectionProviderObservationsAsync([]recovery.ProtectionProviderObservation{observation})
 		} else {
 			// The explicit empty list is authoritative and reconciles only this
 			// connection; the ordinary poller also drops its live rows/cache.
 			m.pollPBSBackups(backupCtx, instanceName, client, datastoreSnapshot, namespaceErrorSnapshot)
 		}
-		log.Info().Str("instance", instanceName).Dur("duration", time.Since(now)).Msg("Completed background PBS backup polling")
+		logger.Info().Str("instance", instanceName).Dur("duration", time.Since(now)).Msg("Completed background PBS backup polling")
 	}()
+}
+
+// Keep the ownership check and enqueue ordered with client replacement, but
+// release the publication fence before writing the worker's diagnostics.
+func (m *Monitor) publishPBSBackupDiscoveryFailure(ctx context.Context, instanceName string, discoveryErr error) (current bool, err error) {
+	unlock, current := m.beginPBSBackupPublication(ctx, instanceName)
+	if !current {
+		return false, nil
+	}
+	defer unlock()
+
+	// One unreadable discovery scope, not a guessed datastore count.
+	// Only actual authentication/authorization status establishes denial.
+	denied := 0
+	if status, ok := pbs.HTTPStatus(discoveryErr); ok && (status == 401 || status == 403) {
+		denied = 1
+	}
+	observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, time.Now().UTC())
+	if err != nil {
+		return true, err
+	}
+	m.ingestProtectionProviderObservationsAsync([]recovery.ProtectionProviderObservation{observation})
+	return true, nil
 }
 
 const pbsNodeMetricsFamily = "pbs"
@@ -888,6 +1037,7 @@ func (m *Monitor) publishPBSConnectionOutcome(instance models.PBSInstance, pollE
 		Msg("PBS instance updated in state")
 
 	if m.alertManager != nil {
+		m.ensurePBSInstancePublishedForAlerts(instance)
 		m.alertManager.CheckPBS(instance)
 	}
 }
@@ -989,6 +1139,8 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 	skipped := false
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pmg")
+		// Keep the poll visible until scheduler and freshness accounting finish.
+		defer m.pollMetrics.DecInFlight("pmg")
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -999,9 +1151,6 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				Interface("panic", recovered).
 				Stack().
 				Msg("Recovered from panic in monitoring goroutine")
-		}
-		if m.pollMetrics != nil {
-			m.pollMetrics.DecInFlight("pmg")
 		}
 		if skipped {
 			return
@@ -1019,6 +1168,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				InstanceName: instanceName,
 				InstanceType: "pmg",
 				Success:      pollErr == nil,
+				Partial:      pollErr == nil && readErr != nil,
 				Error:        pollErr,
 				StartTime:    start,
 				EndTime:      time.Now(),

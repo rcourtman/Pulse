@@ -15,6 +15,7 @@ import (
 )
 
 func TestHandleUpdateNode(t *testing.T) {
+	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "pulse-update-node-test")
 	if err != nil {
 		t.Fatal(err)
@@ -248,6 +249,7 @@ func TestHandleUpdateNode_AllowsProjectedNetNewSystemWithoutPaidLimit(t *testing
 }
 
 func TestHandleUpdateNode_PreservesPVESecretsAndConnectionFieldsWhenOmitted(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{
@@ -288,6 +290,7 @@ func TestHandleUpdateNode_PreservesPVESecretsAndConnectionFieldsWhenOmitted(t *t
 }
 
 func TestHandleUpdateNode_ClusterEndpointOverrides(t *testing.T) {
+	t.Parallel()
 	newClusterConfig := func(t *testing.T) *config.Config {
 		t.Helper()
 		return &config.Config{
@@ -387,6 +390,7 @@ func TestHandleUpdateNode_ClusterEndpointOverrides(t *testing.T) {
 // A stored password or token value may be kept while editing the same origin,
 // but must never follow an address edit to another server.
 func TestHandleUpdateNode_StoredSecretDoesNotFollowAddressChange(t *testing.T) {
+	t.Parallel()
 	newConfig := func(t *testing.T) *config.Config {
 		t.Helper()
 		return &config.Config{
@@ -496,6 +500,7 @@ func TestHandleUpdateNode_StoredSecretDoesNotFollowAddressChange(t *testing.T) {
 }
 
 func TestNormalizeClusterEndpointIPOverride(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in      string
 		want    string
@@ -536,6 +541,7 @@ func TestNormalizeClusterEndpointIPOverride(t *testing.T) {
 }
 
 func TestHandleUpdateNode_RejectsTokenNameChangeWithoutNewSecret(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{
@@ -565,6 +571,7 @@ func TestHandleUpdateNode_RejectsTokenNameChangeWithoutNewSecret(t *testing.T) {
 }
 
 func TestHandleUpdateNode_RejectsTokenNameWithoutPreservedSecret(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{
@@ -594,6 +601,7 @@ func TestHandleUpdateNode_RejectsTokenNameWithoutPreservedSecret(t *testing.T) {
 }
 
 func TestHandleUpdateNode_UserOnlyEditDoesNotClearProxmoxTokenAuth(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PBSInstances: []config.PBSInstance{{
@@ -663,6 +671,7 @@ func TestHandleUpdateNode_UserOnlyEditDoesNotClearProxmoxTokenAuth(t *testing.T)
 // normalizePVEConfigState, which folds the standalone into the cluster; the
 // disabled setting must survive that consolidation.
 func TestHandleUpdateNodePreservesDisabledVerifySSLThroughConsolidation(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{
 		DataPath: tempDir,

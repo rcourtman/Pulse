@@ -1405,9 +1405,7 @@ func (v HostView) PackageUpdates() *AgentPackageUpdateMeta {
 	if v.r == nil || v.r.Agent == nil || v.r.Agent.PackageUpdates == nil {
 		return nil
 	}
-	copy := *v.r.Agent.PackageUpdates
-	copy.Packages = append([]AgentPackageUpdate(nil), v.r.Agent.PackageUpdates.Packages...)
-	return &copy
+	return cloneAgentPackageUpdateMeta(v.r.Agent.PackageUpdates)
 }
 
 func (v HostView) StorageCleanup() *AgentStorageCleanupMeta {
@@ -4202,6 +4200,13 @@ func (v DockerContainerView) HostSourceID() string {
 		return ""
 	}
 	return strings.TrimSpace(v.r.Docker.HostSourceID)
+}
+
+func (v DockerContainerView) NetworkMode() string {
+	if v.r == nil || v.r.Docker == nil {
+		return ""
+	}
+	return v.r.Docker.NetworkMode
 }
 
 func (v DockerContainerView) Image() string {

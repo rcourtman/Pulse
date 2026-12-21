@@ -655,35 +655,43 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 		// updating runtime state. Systemd root installs also write an override
 		// below, but the canonical file keeps config reloads and recovery
 		// independent of service-name detection.
-		envPath, err := writeAuthEnvFile(r.config.ConfigPath, r.config.DataPath, authEnvContent)
+		config.Mu.RLock()
+		configPathSnap := r.config.ConfigPath
+		dataPathSnap := r.config.DataPath
+		config.Mu.RUnlock()
+		unlockEnv := config.LockAuthEnvFiles(resolveAuthEnvWritePaths(configPathSnap, dataPathSnap)...)
+		envPath, err := writeAuthEnvFile(configPathSnap, dataPathSnap, authEnvContent)
 		if err != nil {
+			unlockEnv()
 			log.Error().Err(err).Msg("Failed to write authentication configuration")
 			http.Error(w, "Failed to save security configuration", http.StatusInternalServerError)
 			return
 		}
 
+		// Update runtime config immediately with hashed token - no restart needed!
+		config.Mu.Lock()
 		if r.config.HasAPITokens() && r.config.AuthUser == "" && r.config.AuthPass == "" {
 			// We had API-only access before, now replacing with full security
 			log.Info().Msg("Replacing API-only token with new secure token")
 		}
-
-		// Update runtime config immediately with hashed token - no restart needed!
-		config.Mu.Lock()
 		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
 		previousAuthUser := r.config.AuthUser
 		r.config.AuthUser = setupRequest.Username
-		// Keep permission-gated routes aligned with the configured administrator
-		// immediately, including when token persistence below fails after the
-		// password configuration has already been saved.
 		r.syncConfiguredAdminAuthorizer()
 		r.config.AuthPass = hashedPassword
+		_ = os.Setenv("PULSE_AUTH_USER", setupRequest.Username)
+		_ = os.Setenv("PULSE_AUTH_PASS", hashedPassword)
+		config.AdvanceAuthEnvRevision()
 		r.config.APITokens = []config.APITokenRecord{*tokenRecord}
 		r.config.SortAPITokens()
 		if r.persistence != nil {
-			if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-				r.config.APITokens = previousTokens
-				r.config.SortAPITokens()
+			if err := r.persistence.SaveAPITokensReplaceInventory(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = previousTokens
+					r.config.SortAPITokens()
+				}
 				config.Mu.Unlock()
+				unlockEnv()
 				// The password is already replaced, so its sessions end here too.
 				invalidateAdminCredentialSessions(previousAuthUser, setupRequest.Username)
 				log.Error().Err(err).Msg("Failed to persist API tokens during security setup")
@@ -692,6 +700,7 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 			}
 		}
 		config.Mu.Unlock()
+		unlockEnv()
 		// Sessions opened with the replaced login must not outlive it, as after
 		// a password change or first-run reset. The caller gets a new session
 		// below.
@@ -948,20 +957,51 @@ func (r *Router) HandleRegenerateAPIToken(w http.ResponseWriter, rq *http.Reques
 	setAPITokenOwnerUserID(tokenRecord, apiTokenOwnerUserIDForRequest(r.config, rq))
 
 	config.Mu.Lock()
-	previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
-	r.config.APITokens = []config.APITokenRecord{*tokenRecord}
-	r.config.SortAPITokens()
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			r.config.APITokens = previousTokens
-			r.config.SortAPITokens()
-			config.Mu.Unlock()
-			log.Error().Err(err).Msg("Failed to persist regenerated API token")
-			http.Error(w, "Failed to save token", http.StatusInternalServerError)
-			return
+	var (
+		regenAfter func()
+		regenDone  bool
+	)
+	_ = r.withTokenMutationWriteLocks(rq, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(rq, lockState)
+		if failure != nil {
+			regenAfter = func() {
+				failure.write(w)
+			}
+			return nil
 		}
-	}
+		if callerToken != nil && !tokenHasInstanceWideAuthority(callerToken) {
+			regenAfter = func() {
+				http.Error(w, "Regenerating API tokens replaces every token, so it needs a full-access token that is not bound to any non-default organization. Use POST /api/security/tokens/{id}/rotate to replace one token.", http.StatusForbidden)
+			}
+			return nil
+		}
+		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
+		r.config.APITokens = []config.APITokenRecord{*tokenRecord}
+		r.config.SortAPITokens()
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = previousTokens
+					r.config.SortAPITokens()
+				}
+				saveErr := err
+				regenAfter = func() {
+					log.Error().Err(saveErr).Msg("Failed to persist regenerated API token")
+					http.Error(w, "Failed to save token", http.StatusInternalServerError)
+				}
+				return nil
+			}
+		}
+		regenDone = true
+		return nil
+	})
 	config.Mu.Unlock()
+	if !regenDone {
+		if regenAfter != nil {
+			regenAfter()
+		}
+		return
+	}
 	log.Info().Msg("Runtime config updated with new API token - active immediately")
 
 	log.Info().Msg("API token regenerated successfully")
@@ -1041,7 +1081,10 @@ func (r *Router) HandleValidateAPIToken(w http.ResponseWriter, rq *http.Request)
 	// and validation share the exclusive writer. Never hold it while replying.
 	config.Mu.Lock()
 	tokensConfigured := r.config.HasAPITokens()
-	_, isValid := r.config.ValidateAPIToken(validateRequest.Token)
+	isValid := false
+	if !config.HasPendingRootTokensImportForConfig(r.config) {
+		_, isValid = r.config.ValidateAPIToken(validateRequest.Token)
+	}
 	config.Mu.Unlock()
 	if !tokensConfigured {
 		w.Header().Set("Content-Type", "application/json")

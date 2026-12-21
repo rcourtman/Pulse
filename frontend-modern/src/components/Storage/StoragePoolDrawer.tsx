@@ -2,10 +2,13 @@ import { Component, Show, createMemo, createSignal } from 'solid-js';
 import type { HistoryTimeRange } from '@/api/charts';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import type { PhysicalDiskAlertResourceIdResolver } from '@/features/storageBackups/diskPresentation';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import { getStoragePoolStateIndicator } from '@/features/storageBackups/rowPresentation';
@@ -32,38 +35,42 @@ const StoragePoolDrawerContent: Component<StoragePoolDrawerProps> = (props) => {
   const headingId = () => `storage-pool-drawer-heading-${props.record.id}`;
   // The same judgement that colours the row's State cell.
   const headerIndicator = createMemo(() => getStoragePoolStateIndicator(props.record));
+  const historyWindow = createHistoryWindowControl();
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()} data-testid="storage-pool-drawer">
-      <ObjectDrawerHeader
-        collapseLabel={`Collapse ${props.record.name} details`}
-        onCollapse={props.onClose}
-      >
-        <DrawerSubjectHeading
-          headingId={headingId()}
-          title={props.record.name}
-          statusVariant={headerIndicator().variant}
-          statusLabel={headerIndicator().label}
-        />
-      </ObjectDrawerHeader>
-
+    <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="storage-pool-drawer">
       <Subtabs
-        class="mb-1"
         ariaLabel="Storage pool drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
         value={activeTab()}
         onChange={(value) => setActiveTab(value as StoragePoolDrawerTab)}
         tabs={[
           { value: 'overview', label: 'Overview' },
           { value: 'manage', label: 'Manage' },
         ]}
+        leading={
+          <DrawerSubjectHeading
+            headingId={headingId()}
+            title={props.record.name}
+            statusVariant={headerIndicator().variant}
+            statusLabel={headerIndicator().label}
+          />
+        }
         trailing={
           <Show when={activeTab() === 'overview'}>
             <GuestDrawerHistoryRangeSelect
               range={historyRange()}
               onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
+              windowControl={historyWindow}
             />
           </Show>
+        }
+        actions={
+          <ObjectDrawerCollapseButton
+            collapseLabel={`Collapse ${props.record.name} details`}
+            onCollapse={props.onClose}
+          />
         }
       />
 
@@ -76,6 +83,7 @@ const StoragePoolDrawerContent: Component<StoragePoolDrawerProps> = (props) => {
           getDiskAlertResourceIds={props.getDiskAlertResourceIds}
           alerts={props.alerts}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyEnabled={activeTab() === 'overview'}
         />
       </div>

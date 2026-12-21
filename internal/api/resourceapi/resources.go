@@ -8,6 +8,8 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -39,6 +42,8 @@ type QueryService struct {
 	registryCache       map[string]registryCacheEntry
 	supplementalMu      sync.RWMutex
 	supplementalRecords map[unified.DataSource]SupplementalRecordsProvider
+	providerMu          sync.RWMutex
+	providerGeneration  uint64
 	stateProvider       SnapshotProvider
 	tenantStateProvider TenantStateProvider
 	actionAvailability  actionlifecycle.AvailabilityChecker
@@ -47,6 +52,12 @@ type QueryService struct {
 // SnapshotProvider supplies the legacy monitoring snapshot used while callers
 // migrate to the canonical unified-resource snapshot contract.
 type SnapshotProvider = models.SnapshotProvider
+
+// ActiveAlertsProvider supplies active alerts without cloning the full
+// monitoring state snapshot when implemented by a StateProvider.
+type ActiveAlertsProvider interface {
+	ActiveAlertsSnapshot() []models.Alert
+}
 
 // TenantStateProvider is the tenant-scoped resource read contract.
 type TenantStateProvider interface {
@@ -82,11 +93,38 @@ type TenantUnifiedResourceSnapshotWithStaleThresholdsProvider interface {
 	UnifiedResourceSnapshotWithStaleThresholdsForTenant(orgID string) ([]unified.Resource, time.Time, map[unified.DataSource]time.Duration)
 }
 
+// RegistryProvenance describes whether a built resource registry carries
+// affirmative monitor provenance, reflects mock or transitioning data, or came
+// from an unresolved monitor. Live-only telemetry requires affirmative live
+// provenance without altering API responses for legacy providers.
+type RegistryProvenance struct {
+	MockMode           bool
+	MonitorUnavailable bool
+	ProvenanceVerified bool
+}
+
+// LiveTelemetryEligible reports whether the registry reflects a
+// provenance-verified, settled, live, resolved monitor snapshot.
+func (p RegistryProvenance) LiveTelemetryEligible() bool {
+	return p.ProvenanceVerified && !p.MockMode && !p.MonitorUnavailable
+}
+
+type UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider interface {
+	UnifiedResourceSnapshotWithStaleThresholdsAndProvenance() ([]unified.Resource, time.Time, map[unified.DataSource]time.Duration, bool)
+}
+
+type TenantUnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider interface {
+	UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant(orgID string) ([]unified.Resource, time.Time, map[unified.DataSource]time.Duration, bool, bool)
+}
+
 type registrySeed struct {
-	snapshot      models.StateSnapshot
-	resources     []unified.Resource
-	lastUpdate    time.Time
-	unifiedSource bool
+	snapshot           models.StateSnapshot
+	resources          []unified.Resource
+	lastUpdate         time.Time
+	unifiedSource      bool
+	mockMode           bool
+	monitorUnavailable bool
+	provenanceVerified bool
 	// staleThresholds are those the seed's registry judged it by; nil
 	// means the registry defaults.
 	staleThresholds map[unified.DataSource]time.Duration
@@ -130,21 +168,52 @@ func NewQueryService(cfg *config.Config) *QueryService {
 	}
 }
 
-// SetStateProvider sets the state provider for on-demand population.
+// SetStateProvider sets (or clears when nil) the state provider for on-demand
+// population and invalidates cached registries so a retired monitor cannot stay
+// certified across reload.
 func (h *QueryService) SetStateProvider(provider SnapshotProvider) {
+	h.providerMu.Lock()
 	h.stateProvider = provider
+	h.providerGeneration++
+	h.providerMu.Unlock()
+
+	h.cacheMu.Lock()
+	h.registryCache = make(map[string]registryCacheEntry)
+	h.cacheMu.Unlock()
 }
 
-// SetTenantStateProvider sets the tenant-aware provider.
+// SetTenantStateProvider sets (or clears when nil) the tenant-aware provider
+// and invalidates cached registries.
 func (h *QueryService) SetTenantStateProvider(provider TenantStateProvider) {
+	h.providerMu.Lock()
 	h.tenantStateProvider = provider
+	h.providerGeneration++
+	h.providerMu.Unlock()
+
+	h.cacheMu.Lock()
+	h.registryCache = make(map[string]registryCacheEntry)
+	h.cacheMu.Unlock()
 }
 
 // SetActionAvailabilityChecker configures the read-only projection of action
 // readiness onto resource responses. Mutation lifecycle ownership remains in
 // the API composition layer.
 func (h *QueryService) SetActionAvailabilityChecker(checker actionlifecycle.AvailabilityChecker) {
+	h.providerMu.Lock()
 	h.actionAvailability = checker
+	h.providerMu.Unlock()
+}
+
+func (h *QueryService) currentProviders() (SnapshotProvider, TenantStateProvider, uint64) {
+	h.providerMu.RLock()
+	defer h.providerMu.RUnlock()
+	return h.stateProvider, h.tenantStateProvider, h.providerGeneration
+}
+
+func (h *QueryService) currentProviderGeneration() uint64 {
+	h.providerMu.RLock()
+	defer h.providerMu.RUnlock()
+	return h.providerGeneration
 }
 
 // SetSupplementalRecordsProvider configures additional records for a source.
@@ -160,7 +229,12 @@ func (h *QueryService) SetSupplementalRecordsProvider(source unified.DataSource,
 	}
 	h.supplementalMu.Unlock()
 
-	// Provider changes alter ingestion inputs, so clear all cached registries.
+	// Provider changes alter ingestion inputs; advance provider generation and
+	// clear cached registries so an in-flight build cannot republish stale data.
+	h.providerMu.Lock()
+	h.providerGeneration++
+	h.providerMu.Unlock()
+
 	h.cacheMu.Lock()
 	h.registryCache = make(map[string]registryCacheEntry)
 	h.cacheMu.Unlock()
@@ -183,31 +257,69 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 	// Filters, facets and structural aggregations only read the shared
 	// generation. Decorate a request-owned page below, not the entire fleet.
 	allResources := sharedResources
-	if unsupported := unsupportedResourceTypeFilterTokens(r.URL.Query().Get("type")); len(unsupported) > 0 {
-		http.Error(w, "unsupported type filter token(s): "+strings.Join(unsupported, ", "), http.StatusBadRequest)
-		return
+	var filters listFilters
+	if r.URL.RawQuery == "" {
+		filters = defaultListFilters()
+	} else {
+		query := r.URL.Query()
+		if unsupported := unsupportedResourceTypeFilterTokens(query.Get("type")); len(unsupported) > 0 {
+			http.Error(w, "unsupported type filter token(s): "+strings.Join(unsupported, ", "), http.StatusBadRequest)
+			return
+		}
+		filters = parseListFiltersFromValues(query)
 	}
 
-	filters := parseListFilters(r)
 	facetFilters := filters
 	// Type facets drive evidence-gated workflow navigation. They must honor the
 	// rest of the request scope (especially source and excludeSource) while
 	// ignoring the active route's type selection, otherwise a storage-only
 	// query could never prove that an Images or Networks workflow also exists.
 	facetFilters.types = nil
-	facets := buildResourceListFacets(allResources, facetFilters)
-	resources := applyFilters(allResources, filters)
-	applySorting(resources, filters.sortField, filters.sortOrder)
+	var facets ResourceListFacets
+	if facetFilters.isUnfiltered() {
+		facets = h.sharedUnfilteredResourceListFacets(orgID, registry, allResources)
+	} else {
+		facets = buildResourceListFacets(allResources, facetFilters)
+	}
 
-	paged, meta := paginate(resources, filters.page, filters.limit)
+	var paged []unified.Resource
+	var meta ResourcesMeta
+	if isDefaultNameSort(filters.sortField) && filters.sortOrder == "asc" {
+		nameOrder := h.sharedPresentationNameOrder(orgID, registry, allResources)
+		if filters.isUnfiltered() {
+			start, end, pageMeta := paginateBounds(len(nameOrder), filters.page, filters.limit)
+			meta = pageMeta
+			paged = materializeIndexedResources(allResources, nameOrder[start:end])
+		} else {
+			matched := filterResourceIndicesFromOrder(allResources, nameOrder, filters)
+			start, end, pageMeta := paginateBounds(len(matched), filters.page, filters.limit)
+			meta = pageMeta
+			paged = materializeIndexedResources(allResources, matched[start:end])
+		}
+	} else {
+		var indices []int
+		if filters.isUnfiltered() {
+			indices = make([]int, len(allResources))
+			for i := range indices {
+				indices[i] = i
+			}
+		} else {
+			indices = filterResourceIndices(allResources, filters)
+		}
+		sortResourceIndices(allResources, indices, filters.sortField, filters.sortOrder)
+		start, end, pageMeta := paginateBounds(len(indices), filters.page, filters.limit)
+		meta = pageMeta
+		paged = materializeIndexedResources(allResources, indices[start:end])
+	}
+
 	// Health and action readiness remain live per request, including when the
 	// registry and its structural counts are unchanged. Neither participates
 	// in filtering, ordering, facets or the structural aggregation contract.
-	paged = unified.AttachResourceHealth(paged, h.resourceHealthAlerts(orgID), time.Now().UTC())
+	unified.AttachResourceHealthInPlace(paged, h.resourceHealthAlerts(orgID), time.Now().UTC())
 	h.applyActionAvailability(r.Context(), paged)
 	attachDiscoveryTargets(paged)
 	attachMetricsTargets(paged, registry)
-	paged = unified.RefreshCanonicalMetadataSlice(paged)
+	unified.RefreshCanonicalMetadataInPlace(paged)
 	pruneResourcesForListResponse(paged)
 
 	// Build aggregations from the same presentation resource set returned by
@@ -226,19 +338,34 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 	json.NewEncoder(w).Encode(response.NormalizeCollections())
 }
 
+// ResourceHealthAlerts returns the current org-scoped active alert summaries
+// used to evaluate live unified resource health verdicts.
+func (h *QueryService) ResourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
+	return h.resourceHealthAlerts(orgID)
+}
+
 func (h *QueryService) resourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
-	if provider, ok := h.tenantStateProvider.(TenantResourceHealthAlertProvider); ok {
+	stateProvider, tenantStateProvider, _ := h.currentProviders()
+	if provider, ok := tenantStateProvider.(TenantResourceHealthAlertProvider); ok {
 		return provider.ResourceHealthAlertsForTenant(orgID)
 	}
 	if orgID != "" && orgID != "default" {
 		return nil
 	}
-	if h.stateProvider == nil {
+	if stateProvider == nil {
 		return nil
 	}
-	snapshot := h.stateProvider.ReadSnapshot()
-	out := make([]unified.ResourceHealthAlert, 0, len(snapshot.ActiveAlerts))
-	for _, alert := range snapshot.ActiveAlerts {
+	var alerts []models.Alert
+	if provider, ok := stateProvider.(ActiveAlertsProvider); ok {
+		alerts = provider.ActiveAlertsSnapshot()
+	} else {
+		alerts = stateProvider.ReadSnapshot().ActiveAlerts
+	}
+	if len(alerts) == 0 {
+		return nil
+	}
+	out := make([]unified.ResourceHealthAlert, 0, len(alerts))
+	for _, alert := range alerts {
 		out = append(out, unified.ResourceHealthAlert{
 			ResourceID: alert.ResourceID,
 			Level:      alert.Level,
@@ -825,6 +952,10 @@ func (h *QueryService) HandleLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := store.AddLink(link); err != nil {
+		if errors.Is(err, unified.ErrUnverifiedGuest) {
+			http.Error(w, "Wait for Proxmox to confirm the guest identity before linking resources.", http.StatusConflict)
+			return
+		}
 		http.Error(w, sanitizeError(err, "Internal server error"), http.StatusInternalServerError)
 		return
 	}
@@ -1049,23 +1180,45 @@ func (h *QueryService) HandleReportMerge(w http.ResponseWriter, r *http.Request)
 
 // buildRegistry constructs a registry for the current tenant.
 func (h *QueryService) buildRegistry(orgID string) (*unified.ResourceRegistry, error) {
+	registry, _, err := h.buildRegistryWithProvenance(orgID)
+	return registry, err
+}
+
+func (h *QueryService) buildRegistryWithProvenance(orgID string) (*unified.ResourceRegistry, RegistryProvenance, error) {
 	store, err := h.getStore(orgID)
 	if err != nil {
-		return nil, err
+		return nil, RegistryProvenance{}, err
 	}
 	key := cacheKey(orgID)
 
-	seed, err := h.registrySeed(orgID)
+	genBefore := mock.ModeGeneration()
+	mockBefore := mock.IsMockEnabled()
+	seed, providerGenBefore, err := h.registrySeed(orgID)
+	mockAfterSeed := mock.IsMockEnabled()
+	genAfterSeed := mock.ModeGeneration()
 	if err != nil {
-		return nil, err
+		return nil, RegistryProvenance{}, err
 	}
+	settled := genBefore&1 == 0 && genAfterSeed&1 == 0 && genBefore == genAfterSeed
+	seedMock := seed.mockMode || mockBefore || mockAfterSeed || !settled
 
 	h.cacheMu.Lock()
 	entry, ok := h.registryCache[key]
 	if ok && entry.registry != nil && !seed.lastUpdate.IsZero() && entry.lastUpdate.Equal(seed.lastUpdate) &&
-		maps.Equal(entry.staleThresholds, seed.staleThresholds) {
+		maps.Equal(entry.staleThresholds, seed.staleThresholds) &&
+		settled && entry.settled &&
+		entry.mockMode == seedMock &&
+		entry.monitorUnavailable == seed.monitorUnavailable &&
+		entry.provenanceVerified == seed.provenanceVerified &&
+		entry.mockGeneration == genBefore &&
+		entry.providerGeneration == providerGenBefore &&
+		h.currentProviderGeneration() == providerGenBefore {
 		h.cacheMu.Unlock()
-		return entry.registry, nil
+		return entry.registry, RegistryProvenance{
+			MockMode:           entry.mockMode,
+			MonitorUnavailable: entry.monitorUnavailable,
+			ProvenanceVerified: entry.provenanceVerified,
+		}, nil
 	}
 	h.cacheMu.Unlock()
 
@@ -1119,14 +1272,43 @@ func (h *QueryService) buildRegistry(orgID string) (*unified.ResourceRegistry, e
 		}
 	}
 
+	genAfterBuild := mock.ModeGeneration()
+	builtSettled := settled && genAfterBuild&1 == 0 && genBefore == genAfterBuild
+	builtMock := seedMock || mock.IsMockEnabled() || !builtSettled
+
+	providerStillCurrent := false
 	h.cacheMu.Lock()
-	if h.registryCache == nil {
-		h.registryCache = make(map[string]registryCacheEntry)
+	if h.currentProviderGeneration() == providerGenBefore {
+		providerStillCurrent = true
+		if h.registryCache == nil {
+			h.registryCache = make(map[string]registryCacheEntry)
+		}
+		h.registryCache[key] = registryCacheEntry{
+			registry:           registry,
+			lastUpdate:         seed.lastUpdate,
+			staleThresholds:    seed.staleThresholds,
+			mockMode:           builtMock,
+			monitorUnavailable: seed.monitorUnavailable,
+			provenanceVerified: seed.provenanceVerified,
+			mockGeneration:     genAfterBuild,
+			providerGeneration: providerGenBefore,
+			settled:            builtSettled,
+		}
 	}
-	h.registryCache[key] = registryCacheEntry{registry: registry, lastUpdate: seed.lastUpdate, staleThresholds: seed.staleThresholds}
 	h.cacheMu.Unlock()
 
-	return registry, nil
+	monitorUnavailable := seed.monitorUnavailable
+	provenanceVerified := seed.provenanceVerified
+	if !providerStillCurrent {
+		monitorUnavailable = true
+		provenanceVerified = false
+	}
+
+	return registry, RegistryProvenance{
+		MockMode:           builtMock,
+		MonitorUnavailable: monitorUnavailable,
+		ProvenanceVerified: provenanceVerified,
+	}, nil
 }
 
 // BuildRegistry returns the canonical tenant resource registry. It is exposed
@@ -1134,6 +1316,13 @@ func (h *QueryService) buildRegistry(orgID string) (*unified.ResourceRegistry, e
 // lifecycle decisions against the same durable store.
 func (h *QueryService) BuildRegistry(orgID string) (*unified.ResourceRegistry, error) {
 	return h.buildRegistry(orgID)
+}
+
+// BuildRegistryWithProvenance returns the canonical tenant resource registry
+// along with affirmative provenance indicating whether a provenance-aware
+// monitor supplied a settled live snapshot.
+func (h *QueryService) BuildRegistryWithProvenance(orgID string) (*unified.ResourceRegistry, RegistryProvenance, error) {
+	return h.buildRegistryWithProvenance(orgID)
 }
 
 func sortedSupplementalSources(
@@ -1155,25 +1344,49 @@ func sortedSupplementalSources(
 	return sources
 }
 
-func (h *QueryService) registrySeed(orgID string) (registrySeed, error) {
+func (h *QueryService) registrySeed(orgID string) (registrySeed, uint64, error) {
 	seed := registrySeed{}
 
+	stateProvider, tenantStateProvider, providerGen := h.currentProviders()
 	if orgID != "" && orgID != "default" {
-		if h.tenantStateProvider == nil {
-			return seed, errors.New("tenant state provider unavailable")
+		if tenantStateProvider == nil {
+			return seed, providerGen, errors.New("tenant state provider unavailable")
 		}
-		if provider, ok := any(h.tenantStateProvider).(TenantUnifiedResourceSnapshotWithStaleThresholdsProvider); ok {
+		if prov, ok := any(tenantStateProvider).(TenantUnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider); ok {
+			var thresholds map[unified.DataSource]time.Duration
+			var monitorAvailable bool
+			seed.resources, seed.lastUpdate, thresholds, seed.mockMode, monitorAvailable = prov.UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant(orgID)
+			seed.monitorUnavailable = !monitorAvailable
+			seed.provenanceVerified = true
+			seed.staleThresholds = maps.Clone(thresholds)
+		} else if provider, ok := any(tenantStateProvider).(TenantUnifiedResourceSnapshotWithStaleThresholdsProvider); ok {
 			var thresholds map[unified.DataSource]time.Duration
 			seed.resources, seed.lastUpdate, thresholds = provider.UnifiedResourceSnapshotWithStaleThresholdsForTenant(orgID)
 			seed.staleThresholds = maps.Clone(thresholds)
 		} else {
-			seed.resources, seed.lastUpdate = h.tenantStateProvider.UnifiedResourceSnapshotForTenant(orgID)
+			seed.resources, seed.lastUpdate = tenantStateProvider.UnifiedResourceSnapshotForTenant(orgID)
 		}
 		seed.unifiedSource = true
-		return seed, nil
+		return seed, providerGen, nil
 	}
 
-	if provider, ok := any(h.stateProvider).(UnifiedResourceSnapshotWithStaleThresholdsProvider); ok {
+	if stateProvider == nil {
+		seed.monitorUnavailable = true
+		return seed, providerGen, nil
+	}
+
+	if prov, ok := any(stateProvider).(UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider); ok {
+		resources, lastUpdate, thresholds, isMock := prov.UnifiedResourceSnapshotWithStaleThresholdsAndProvenance()
+		seed.mockMode = isMock
+		if len(resources) > 0 || !lastUpdate.IsZero() {
+			seed.resources = resources
+			seed.lastUpdate = lastUpdate
+			seed.unifiedSource = true
+			seed.provenanceVerified = true
+			seed.staleThresholds = maps.Clone(thresholds)
+			return seed, providerGen, nil
+		}
+	} else if provider, ok := any(stateProvider).(UnifiedResourceSnapshotWithStaleThresholdsProvider); ok {
 		resources, lastUpdate, thresholds := provider.UnifiedResourceSnapshotWithStaleThresholds()
 		if len(resources) > 0 || !lastUpdate.IsZero() {
 			seed.resources = resources
@@ -1181,23 +1394,21 @@ func (h *QueryService) registrySeed(orgID string) (registrySeed, error) {
 			seed.unifiedSource = true
 			// Owned copy: the cache compares it with the next seed's.
 			seed.staleThresholds = maps.Clone(thresholds)
-			return seed, nil
+			return seed, providerGen, nil
 		}
-	} else if provider, ok := any(h.stateProvider).(UnifiedResourceSnapshotProvider); ok {
+	} else if provider, ok := any(stateProvider).(UnifiedResourceSnapshotProvider); ok {
 		resources, lastUpdate := provider.UnifiedResourceSnapshot()
 		if len(resources) > 0 || !lastUpdate.IsZero() {
 			seed.resources = resources
 			seed.lastUpdate = lastUpdate
 			seed.unifiedSource = true
-			return seed, nil
+			return seed, providerGen, nil
 		}
 	}
 
-	if h.stateProvider != nil {
-		seed.snapshot = h.stateProvider.ReadSnapshot()
-		seed.lastUpdate = seed.snapshot.LastUpdate
-	}
-	return seed, nil
+	seed.snapshot = stateProvider.ReadSnapshot()
+	seed.lastUpdate = seed.snapshot.LastUpdate
+	return seed, providerGen, nil
 }
 
 func supplementalSnapshotOwnedSources(providers map[unified.DataSource]SupplementalRecordsProvider, orgID string) []unified.DataSource {
@@ -1346,7 +1557,18 @@ func NormalizeDataSourceAlias(source unified.DataSource) unified.DataSource {
 	return normalizeDataSourceAlias(source)
 }
 
+func (h *QueryService) dataDir() string {
+	if h == nil || h.cfg == nil {
+		return ""
+	}
+	config.Mu.RLock()
+	dir := h.cfg.DataPath
+	config.Mu.RUnlock()
+	return dir
+}
+
 func (h *QueryService) getStore(orgID string) (unified.ResourceStore, error) {
+	dataDir := h.dataDir()
 	h.storeLifecycle.RLock()
 	defer h.storeLifecycle.RUnlock()
 	key := cacheKey(orgID)
@@ -1364,10 +1586,6 @@ func (h *QueryService) getStore(orgID string) (unified.ResourceStore, error) {
 	value, err, _ := h.storeOpening.Do(key, func() (any, error) {
 		if store, ok := lookup(); ok {
 			return store, nil
-		}
-		dataDir := ""
-		if h.cfg != nil {
-			dataDir = h.cfg.DataPath
 		}
 		open := h.openStore
 		if open == nil {
@@ -1403,6 +1621,47 @@ func (h *QueryService) InvalidateCache(orgID string) {
 // queries and API mutation services.
 func (h *QueryService) Store(orgID string) (unified.ResourceStore, error) {
 	return h.getStore(orgID)
+}
+
+// StoreReadOnly returns an already-open cached resource store under
+// storeLifecycle.RLock, or on a cold cache miss opens a read-only handle via
+// unified.NewSQLiteResourceStoreReadOnly (which coordinates per-database-path
+// ownership across QueryService, internal/ai, and internal/ai/chat without
+// holding a service-wide lock or blocking unrelated tenants). When no store
+// exists or an external writer holds an active WAL, it returns (nil, noop, nil).
+// Callers MUST invoke the returned close function when finished.
+func (h *QueryService) StoreReadOnly(orgID string) (unified.ReadOnlyResourceStore, func(), error) {
+	noop := func() {}
+	if h == nil {
+		return nil, noop, nil
+	}
+	key := cacheKey(orgID)
+	h.storeLifecycle.RLock()
+	h.storeMu.Lock()
+	store, ok := h.stores[key]
+	h.storeMu.Unlock()
+	if ok && store != nil {
+		var once sync.Once
+		return unified.NewReadOnlyResourceStore(store), func() {
+			once.Do(func() { h.storeLifecycle.RUnlock() })
+		}, nil
+	}
+	h.storeLifecycle.RUnlock()
+
+	dataDir := h.dataDir()
+	roStore, err := unified.NewSQLiteResourceStoreReadOnly(dataDir, key)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, noop, nil
+		}
+		return nil, noop, err
+	}
+	var once sync.Once
+	return roStore, func() {
+		once.Do(func() {
+			_ = roStore.Close()
+		})
+	}, nil
 }
 
 // CloseTenantStore closes and evicts one org's cached resource store.
@@ -1651,8 +1910,14 @@ type StorageIncidentSection struct {
 }
 
 type registryCacheEntry struct {
-	registry   *unified.ResourceRegistry
-	lastUpdate time.Time
+	registry           *unified.ResourceRegistry
+	lastUpdate         time.Time
+	mockMode           bool
+	monitorUnavailable bool
+	provenanceVerified bool
+	mockGeneration     uint64
+	providerGeneration uint64
+	settled            bool
 	// staleThresholds are those the registry was built with; a seed judged
 	// by others needs a rebuild even at the same lastUpdate.
 	staleThresholds map[unified.DataSource]time.Duration
@@ -1665,7 +1930,9 @@ type registryCacheEntry struct {
 	presentation []unified.Resource
 	// Structural only, derived from this presentation generation. All nested
 	// maps/pointers are read-only; live health/readiness are never stored here.
-	contractStats *unified.ResourceStats
+	contractStats    *unified.ResourceStats
+	unfilteredFacets *ResourceListFacets
+	nameOrder        []int
 }
 
 // sharedPresentationResources returns the org's cached presentation-shape
@@ -1720,6 +1987,64 @@ func (h *QueryService) sharedResourceContractStats(orgID string, registry *unifi
 	}
 	h.cacheMu.Unlock()
 	return stats
+}
+
+func cloneResourceListFacets(facets ResourceListFacets) ResourceListFacets {
+	out := ResourceListFacets{
+		IncidentCount: facets.IncidentCount,
+		ByType:        maps.Clone(facets.ByType),
+	}
+	if out.ByType == nil {
+		out.ByType = make(map[unified.ResourceType]int)
+	}
+	return out
+}
+
+func (h *QueryService) sharedUnfilteredResourceListFacets(orgID string, registry *unified.ResourceRegistry, resources []unified.Resource) ResourceListFacets {
+	key := cacheKey(orgID)
+	h.cacheMu.Lock()
+	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.unfilteredFacets != nil {
+		cached := *entry.unfilteredFacets
+		h.cacheMu.Unlock()
+		return cloneResourceListFacets(cached)
+	}
+	h.cacheMu.Unlock()
+
+	facets := buildResourceListFacets(resources, listFilters{})
+	cachedCopy := cloneResourceListFacets(facets)
+
+	h.cacheMu.Lock()
+	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
+		entry.unfilteredFacets = &cachedCopy
+		h.registryCache[key] = entry
+	}
+	h.cacheMu.Unlock()
+	return facets
+}
+
+func (h *QueryService) sharedPresentationNameOrder(orgID string, registry *unified.ResourceRegistry, resources []unified.Resource) []int {
+	key := cacheKey(orgID)
+	h.cacheMu.Lock()
+	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.nameOrder != nil {
+		order := entry.nameOrder
+		h.cacheMu.Unlock()
+		return order
+	}
+	h.cacheMu.Unlock()
+
+	order := make([]int, len(resources))
+	for i := range order {
+		order[i] = i
+	}
+	sortResourceIndices(resources, order, "name", "asc")
+
+	h.cacheMu.Lock()
+	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
+		entry.nameOrder = order
+		h.registryCache[key] = entry
+	}
+	h.cacheMu.Unlock()
+	return order
 }
 
 // sharedRawResources is sharedPresentationResources for the raw (uncoalesced)
@@ -2100,21 +2425,77 @@ type listFilters struct {
 	sortOrder       string
 }
 
+func defaultListFilters() listFilters {
+	return listFilters{
+		page:      1,
+		limit:     50,
+		sortField: "name",
+		sortOrder: "asc",
+	}
+}
+
+func (f listFilters) isUnfiltered() bool {
+	return len(f.types) == 0 &&
+		len(f.sources) == 0 &&
+		len(f.excludedSources) == 0 &&
+		len(f.statuses) == 0 &&
+		f.parent == "" &&
+		f.cluster == "" &&
+		f.namespace == "" &&
+		f.query == "" &&
+		len(f.tags) == 0
+}
+
 func parseListFilters(r *http.Request) listFilters {
-	filters := listFilters{
-		types:           parseResourceTypes(r.URL.Query().Get("type")),
-		sources:         parseSources(r.URL.Query().Get("source")),
-		excludedSources: parseSources(r.URL.Query().Get("excludeSource")),
-		statuses:        parseStatuses(r.URL.Query().Get("status")),
-		parent:          strings.TrimSpace(r.URL.Query().Get("parent")),
-		cluster:         strings.TrimSpace(r.URL.Query().Get("cluster")),
-		namespace:       strings.TrimSpace(r.URL.Query().Get("namespace")),
-		query:           strings.TrimSpace(strings.ToLower(r.URL.Query().Get("q"))),
-		tags:            parseTags(r.URL.Query().Get("tags")),
-		page:            parseIntDefault(r.URL.Query().Get("page"), 1),
-		limit:           parseIntDefault(r.URL.Query().Get("limit"), 50),
-		sortField:       strings.TrimSpace(r.URL.Query().Get("sort")),
-		sortOrder:       strings.TrimSpace(strings.ToLower(r.URL.Query().Get("order"))),
+	if r == nil || r.URL == nil || r.URL.RawQuery == "" {
+		return defaultListFilters()
+	}
+	return parseListFiltersFromValues(r.URL.Query())
+}
+
+func parseListFiltersFromValues(query url.Values) listFilters {
+	filters := defaultListFilters()
+	if len(query) == 0 {
+		return filters
+	}
+	if rawType := query.Get("type"); strings.TrimSpace(rawType) != "" {
+		filters.types = parseResourceTypes(rawType)
+	}
+	if rawSource := query.Get("source"); strings.TrimSpace(rawSource) != "" {
+		filters.sources = parseSources(rawSource)
+	}
+	if rawExcluded := query.Get("excludeSource"); strings.TrimSpace(rawExcluded) != "" {
+		filters.excludedSources = parseSources(rawExcluded)
+	}
+	if rawStatus := query.Get("status"); strings.TrimSpace(rawStatus) != "" {
+		filters.statuses = parseStatuses(rawStatus)
+	}
+	if rawParent := query.Get("parent"); rawParent != "" {
+		filters.parent = strings.TrimSpace(rawParent)
+	}
+	if rawCluster := query.Get("cluster"); rawCluster != "" {
+		filters.cluster = strings.TrimSpace(rawCluster)
+	}
+	if rawNamespace := query.Get("namespace"); rawNamespace != "" {
+		filters.namespace = strings.TrimSpace(rawNamespace)
+	}
+	if rawQuery := query.Get("q"); rawQuery != "" {
+		filters.query = strings.TrimSpace(strings.ToLower(rawQuery))
+	}
+	if rawTags := query.Get("tags"); strings.TrimSpace(rawTags) != "" {
+		filters.tags = parseTags(rawTags)
+	}
+	if rawPage := query.Get("page"); rawPage != "" {
+		filters.page = parseIntDefault(rawPage, 1)
+	}
+	if rawLimit := query.Get("limit"); rawLimit != "" {
+		filters.limit = parseIntDefault(rawLimit, 50)
+	}
+	if rawSort := strings.TrimSpace(query.Get("sort")); rawSort != "" {
+		filters.sortField = rawSort
+	}
+	if rawOrder := strings.TrimSpace(strings.ToLower(query.Get("order"))); rawOrder == "desc" {
+		filters.sortOrder = "desc"
 	}
 	if filters.page < 1 {
 		filters.page = 1
@@ -2125,13 +2506,94 @@ func parseListFilters(r *http.Request) listFilters {
 	if filters.limit > 100 {
 		filters.limit = 100
 	}
-	if filters.sortField == "" {
-		filters.sortField = "name"
-	}
-	if filters.sortOrder != "desc" {
-		filters.sortOrder = "asc"
-	}
 	return filters
+}
+
+func isDefaultNameSort(field string) bool {
+	return field != "status" && field != "type" && field != "lastSeen"
+}
+
+func filterResourceIndices(resources []unified.Resource, filters listFilters) []int {
+	out := make([]int, 0, len(resources))
+	for i := range resources {
+		if resourceMatchesFilters(&resources[i], filters) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func filterResourceIndicesFromOrder(resources []unified.Resource, order []int, filters listFilters) []int {
+	out := make([]int, 0, len(order))
+	for _, idx := range order {
+		if resourceMatchesFilters(&resources[idx], filters) {
+			out = append(out, idx)
+		}
+	}
+	return out
+}
+
+func compareResourceSortValues(a, b *unified.Resource, field, order string) int {
+	comparison := 0
+	switch field {
+	case "status":
+		comparison = strings.Compare(string(a.Status), string(b.Status))
+	case "type":
+		comparison = strings.Compare(string(a.Type), string(b.Type))
+	case "lastSeen":
+		if a.LastSeen.Before(b.LastSeen) {
+			comparison = -1
+		} else if b.LastSeen.Before(a.LastSeen) {
+			comparison = 1
+		}
+	default:
+		comparison = unified.CompareResourcesByCanonicalName(*a, *b)
+	}
+	if comparison == 0 {
+		comparison = unified.CompareResourcesByCanonicalName(*a, *b)
+	}
+	if order == "desc" {
+		return -comparison
+	}
+	return comparison
+}
+
+func sortResourceIndices(resources []unified.Resource, indices []int, field, order string) {
+	sort.SliceStable(indices, func(i, j int) bool {
+		return compareResourceSortValues(&resources[indices[i]], &resources[indices[j]], field, order) < 0
+	})
+}
+
+func paginateBounds(total, page, limit int) (int, int, ResourcesMeta) {
+	start := (page - 1) * limit
+	if start > total {
+		start = total
+	}
+	end := start + limit
+	if end > total {
+		end = total
+	}
+	totalPages := total / limit
+	if total%limit != 0 {
+		totalPages++
+	}
+	return start, end, ResourcesMeta{
+		Page:       page,
+		Limit:      limit,
+		Total:      total,
+		TotalPages: totalPages,
+	}
+}
+
+func materializeIndexedResources(resources []unified.Resource, indices []int) []unified.Resource {
+	if len(indices) == 0 {
+		return []unified.Resource{}
+	}
+	out := make([]unified.Resource, len(indices))
+	for i, idx := range indices {
+		out[i] = resources[idx]
+	}
+	return out
 }
 
 func applyFilters(resources []unified.Resource, filters listFilters) []unified.Resource {
@@ -2265,28 +2727,8 @@ func applySorting(resources []unified.Resource, field, order string) {
 }
 
 func paginate(resources []unified.Resource, page, limit int) ([]unified.Resource, ResourcesMeta) {
-	total := len(resources)
-	start := (page - 1) * limit
-	if start > total {
-		start = total
-	}
-	end := start + limit
-	if end > total {
-		end = total
-	}
-
-	paged := resources[start:end]
-	totalPages := total / limit
-	if total%limit != 0 {
-		totalPages++
-	}
-	meta := ResourcesMeta{
-		Page:       page,
-		Limit:      limit,
-		Total:      total,
-		TotalPages: totalPages,
-	}
-	return paged, meta
+	start, end, meta := paginateBounds(len(resources), page, limit)
+	return resources[start:end], meta
 }
 
 func parseResourceTypes(raw string) map[unified.ResourceType]struct{} {

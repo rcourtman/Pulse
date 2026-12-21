@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "239ee1968bb229bbd28e18954618e9ab75ba7351",
+  "verified_at": "2026-12-06T04:33:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "15105f956939297758befd56c6fac05cea6db719b6ecf15b94ff3da8ff3b520e",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "48e9ff61bdc68517254b2e2652c93d848a4160a8adc984e24a92879f410c7e13",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "60cf6e22072e6b76beec61db5ed7e9382ba19a9b6dea4995640ee05354ac38d0",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts": "fb1f1ab6a8dddc7e071636bf4763f2521e93665e9dbb2c514e6952344b3ff59b",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "561c7ace68752a0457ed5afbb44bbc001c4241112ae8fa01b4c68a018fd6bacc"
+  },
+  "routes": [
+    "/docker/applications",
+    "/docker/images",
+    "/docker/storage",
+    "/docker/networks",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base 239ee1968b (before) vs candidate build (after) at fixed clock 2026-12-06T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (40 captures, 0px horizontal overflow, 0 page/console errors).",
+    "/docker/applications Compose Applications list and billing-stack ApplicationDetail: before showed static Stale data pills/cues and omitted silence age on ApplicationDetail; after ticks billing-stack status pill (Stale data \u00b7 25m -> 26m), jobs-stack inline cue (Stale data \u00b7 12m -> 13m desktop; compact Stale \u00b7 12m -> 13m mobile), and open ApplicationDetail notice (No Docker report for 26m -> 27m) in lockstep with the top banner while ignoring fresh linked agent timestamps and keeping Go zero-time dr-stack cleanly at Stale data.",
+    "/docker/images, /docker/storage (Engine Storage Usage + Volumes), /docker/networks (including expanded attached stale-running and stale-unhealthy container cards), and /docker/swarm (Services + open DockerNativeDetailPanel): before showed static Stale data row cues and omitted silence ages in open drawer notices; after ticks row cues (Stale data \u00b7 25m -> 26m desktop; compact Stale \u00b7 25m -> 26m mobile), collection-error cues (Stale data \u00b7 18m -> 19m), attachment state cells (Stale data \u00b7 25m -> 26m), and open drawer notices (No Docker report for 25m -> 26m) in lockstep with the top banners while keeping Go zero-time alpine:3.20 cleanly at Stale data / Stale and healthy resources unsubscribed.",
+    "Pixel inspection of paired desktop and mobile captures in both light and dark themes via native image reads caught and resolved narrow-screen Name-column truncation by shortening inline row cues below sm to Stale \u00b7 <age>, preserving readable resource names, crisp contrast, and zero horizontal overflow."
+  ],
+  "interactions": [
+    "Loaded /docker/applications, /docker/images, /docker/storage, /docker/networks, and /docker/swarm in light and dark themes at 1440x900 and 390x900 for both unmodified base and candidate production builds.",
+    "Expanded stale image, storage-usage, network (showing attached containers), and Swarm service drawers, navigated into billing-stack ApplicationDetail, and fast-forwarded the Playwright clock by 60 seconds to confirm live silence-age updates across row cues, status pills, attachment states, drawer notices, and top stale banners."
+  ]
+}

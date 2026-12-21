@@ -426,8 +426,26 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
               />
               <div>
                 <div>Datastores</div>
-                <p class="text-xs text-muted mt-1">
-                  Capacity, usage, deduplication, and backup snapshots.
+                <p class="text-xs text-muted mt-1">Capacity, usage, and deduplication.</p>
+              </div>
+            </label>
+
+            <label class="flex items-start gap-2 text-sm text-base-content">
+              <input
+                type="checkbox"
+                aria-labelledby={`${descriptionId}-pbs-backups-label`}
+                aria-describedby={`${descriptionId}-pbs-backups-help`}
+                checked={state.formData().monitorBackups}
+                onChange={(event) =>
+                  state.updateField('monitorBackups', event.currentTarget.checked)
+                }
+                class={formCheckbox + ' mt-0.5 shrink-0'}
+              />
+              <div>
+                <div id={`${descriptionId}-pbs-backups-label`}>Backup snapshots</div>
+                <p id={`${descriptionId}-pbs-backups-help`} class="text-xs text-muted mt-1">
+                  Backup groups and snapshots in each monitored datastore. Collected only while
+                  Datastores is on.
                 </p>
               </div>
             </label>

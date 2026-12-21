@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "156de7e48d3af0e7330dd7c0f49138447766f8ed",
+  "verified_at": "2026-12-09T18:10:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Kubernetes/K8sNamespacesDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Kubernetes/K8sNamespacesDrawer.tsx": "08de9f4bb3fbb41371d421dcf7a702857181c8773a1e197cee22527bf97b0054",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "3793fb75a5a0a1a7291403150471c01221ff02defd6b0a3322d1814a39896674",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx": "5512d62b38ca3835db1339c36bf63fe9e45da38d93188f1cbfa0abf38006a75f",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx": "cbdcf461ce03ba4123a16480a97c145ba26d1ecd03c71e25bc99e3cc1e6eedc9",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "d12db803343e4080e54b25487b1c930d8616ddb84245ab13835517b8d6471e8c"
+  },
+  "routes": [
+    "/truenas",
+    "/kubernetes",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "TrueNAS Storage archive pool drawer with deduplicated multi-alert Pool State cards and history source notice below Capacity chart",
+    "Kubernetes Development EU cluster drawer Namespaces tab with untruncated left-aligned search input and right-aligned Open all workloads button",
+    "Governed Action Review dialog in desktop light and dark modes fitting full Action plan, Safety and authority, and Policy evidence without scrolling",
+    "Mobile 390x844 Governed Action Review dialog with zero horizontal overflow"
+  ],
+  "interactions": [
+    "Opened TrueNAS Storage tab and expanded archive pool drawer",
+    "Expanded Kubernetes Development EU cluster drawer and switched to Namespaces tab",
+    "Opened Actions page and clicked Review on the first governed action in desktop light, desktop dark, and 390x844 mobile viewports"
+  ]
+}

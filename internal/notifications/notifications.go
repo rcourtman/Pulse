@@ -235,7 +235,8 @@ type NotificationManager struct {
 	webhookRateMu         sync.Mutex                   // Separate mutex for webhook rate limiting
 	webhookRateCleanup    time.Time                    // Last cleanup time for webhook rate limit entries
 	appriseExec           appriseExecFunc
-	queue                 *NotificationQueue                              // Persistent notification queue
+	queue                 *NotificationQueue // Persistent notification queue
+	occurrenceLifecycle   func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	tenantID              string                                          // Tenant identity stamped into webhook payloads (env default)
 	tenantName            string                                          // Tenant display name stamped into webhook payloads (env default)
 	tenantResolver        func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)
@@ -625,12 +626,12 @@ func (n *NotificationManager) GetAppriseConfig() AppriseConfig {
 
 // SetCooldown updates the cooldown duration
 func (n *NotificationManager) SetCooldown(minutes int) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
 	if minutes < 0 {
 		minutes = 0
 	}
+	n.mu.Lock()
 	n.cooldown = time.Duration(minutes) * time.Minute
+	n.mu.Unlock()
 	log.Info().Int("minutes", minutes).Msg("updated notification cooldown")
 }
 
@@ -680,12 +681,12 @@ func (n *NotificationManager) GetNotifyOnResolve() bool {
 
 // SetGroupingWindow updates the grouping window duration
 func (n *NotificationManager) SetGroupingWindow(seconds int) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
 	if seconds < 0 {
 		seconds = 0
 	}
+	n.mu.Lock()
 	n.groupWindow = time.Duration(seconds) * time.Second
+	n.mu.Unlock()
 	log.Info().Int("seconds", seconds).Msg("updated notification grouping window")
 }
 
@@ -757,9 +758,9 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 // SetGroupingOptions updates grouping options
 func (n *NotificationManager) SetGroupingOptions(byNode, byGuest bool) {
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	n.groupByNode = byNode
 	n.groupByGuest = byGuest
+	n.mu.Unlock()
 	log.Info().Bool("byNode", byNode).Bool("byGuest", byGuest).Msg("updated notification grouping options")
 }
 
@@ -1383,37 +1384,46 @@ func (n *NotificationManager) cleanupOldNotificationRecords() {
 	for {
 		select {
 		case <-ticker.C:
-			n.mu.Lock()
-			now := time.Now()
-			cutoff := now.Add(-24 * time.Hour)
-			cleaned := 0
-
-			for key, record := range n.deliveryCooldown {
-				if record.lastSent.Before(cutoff) {
-					delete(n.deliveryCooldown, key)
-				}
-			}
-
-			for alertID, record := range n.lastNotified {
-				// Remove entries older than 24 hours
-				if record.lastSent.Before(cutoff) {
-					delete(n.lastNotified, alertID)
-					cleaned++
-				}
-			}
-
-			if cleaned > 0 {
-				log.Debug().
-					Int("cleaned", cleaned).
-					Int("remaining", len(n.lastNotified)).
-					Msg("cleaned up old notification cooldown records")
-			}
-			n.mu.Unlock()
+			n.cleanupOldNotificationRecordsAndLog(time.Now())
 		case <-n.stopCleanup:
 			// Stop cleanup when manager is stopped
 			return
 		}
 	}
+}
+
+func (n *NotificationManager) cleanupOldNotificationRecordsAndLog(now time.Time) {
+	cleaned, remaining := n.cleanupOldNotificationRecordsOnce(now)
+	if cleaned > 0 {
+		log.Debug().
+			Int("cleaned", cleaned).
+			Int("remaining", remaining).
+			Msg("cleaned up old notification cooldown records")
+	}
+}
+
+func (n *NotificationManager) cleanupOldNotificationRecordsOnce(now time.Time) (int, int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	cutoff := now.Add(-24 * time.Hour)
+	cleaned := 0
+
+	for key, record := range n.deliveryCooldown {
+		if record.lastSent.Before(cutoff) {
+			delete(n.deliveryCooldown, key)
+		}
+	}
+
+	for alertID, record := range n.lastNotified {
+		// Remove entries older than 24 hours
+		if record.lastSent.Before(cutoff) {
+			delete(n.lastNotified, alertID)
+			cleaned++
+		}
+	}
+
+	return cleaned, len(n.lastNotified)
 }
 
 // Stop gracefully stops the notification manager

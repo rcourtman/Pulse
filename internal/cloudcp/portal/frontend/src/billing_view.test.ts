@@ -272,7 +272,7 @@ describe('services view', function() {
       'Pulse Account will return completed checkout directly to the Plans page in Pulse.',
     );
     expect(document.getElementById('upgrade-billing-root')?.innerHTML).toContain(
-      'Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Relay or Pro purchases return to the right Plans page automatically.',
+      'Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Pro purchases return to the right Plans page automatically.',
     );
     expect(document.getElementById('upgrade-billing-root')?.innerHTML).toContain(
       'Community keeps core monitoring free. Relay gets your Pulse web UI securely reachable from anywhere. Pro adds Patrol control, alert investigation, verified fixes, and 90-day history.',

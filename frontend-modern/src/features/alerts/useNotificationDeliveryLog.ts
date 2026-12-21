@@ -5,6 +5,7 @@ import { NotificationsAPI, type NotificationDeliveryLog } from '@/api/notificati
 import type { AlertEvent } from '@/types/api';
 import { logger } from '@/utils/logger';
 import type { APIContextOptions } from '@/utils/apiClient';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 const HELD_EVENT_TYPES = ['notification_suppressed', 'notification_deferred'];
 const HELD_EVENT_WINDOW_DAYS = 7;
@@ -46,7 +47,7 @@ export function useNotificationDeliveryLog(options?: {
     setRefreshingHeldEvents(true);
     try {
       const since = new Date(
-        Date.now() - HELD_EVENT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+        getServerNow() - HELD_EVENT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
       ).toISOString();
       const events = await AlertsAPI.getEvents(
         {

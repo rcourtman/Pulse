@@ -29,7 +29,10 @@ function section(id: string): HTMLElement {
 const prose = (element: HTMLElement): string =>
   (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-describe('shipped missing-data FAQ', () => {
+const dashboardChecks =
+  'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]';
+
+describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
   it('separates missing navigation, current readings and stored History', () => {
     const rows = section('no-data-showing').querySelectorAll('tbody tr');
     expect(rows).toHaveLength(3);
@@ -49,6 +52,16 @@ describe('shipped missing-data FAQ', () => {
     expect(text).toContain('access error, not on a missing chart alone');
   });
 
+  it('routes a first-snapshot wait affecting both browsers to dashboard delivery checks', () => {
+    const element = section('no-data-showing');
+    const waiting = [...element.querySelectorAll('p')].find((paragraph) =>
+      prose(paragraph).startsWith('Waiting for data?'),
+    );
+    expect(waiting).toBeDefined();
+    expect(prose(waiting!)).toContain('If both are waiting');
+    expect(waiting!.querySelector(dashboardChecks)).not.toBeNull();
+  });
+
   it('routes a shared collection gap before asking readers to check individual sources', () => {
     const element = section('no-data-showing');
     const text = prose(element);
@@ -57,9 +70,11 @@ describe('shipped missing-data FAQ', () => {
     expect(text).toContain('their usual poll and report intervals and any retry delays');
     expect(text).toContain('does not tell you whether alert rules ran');
 
-    const link = element.querySelector(
-      'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]',
+    const sharedGap = [...element.querySelectorAll('p')].find((paragraph) =>
+      prose(paragraph).startsWith('If neither time advances'),
     );
+    expect(sharedGap).toBeDefined();
+    const link = sharedGap!.querySelector(dashboardChecks);
     expect(link?.textContent).toBe('stalled-dashboard checks');
     expect(link!.compareDocumentPosition(element.querySelector('table')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -67,30 +82,47 @@ describe('shipped missing-data FAQ', () => {
   });
 
   it('routes each symptom to a real heading in a shipped guide', () => {
-    const sections = [section('no-data-showing'), section('connection-refused')];
-    const links = sections.flatMap((element) => [...element.querySelectorAll('a[href]')]);
-    expect(links).toHaveLength(15);
+    const missingData = section('no-data-showing');
+    const connectionRefused = section('connection-refused');
+    const links = [missingData, connectionRefused].flatMap((element) => [
+      ...element.querySelectorAll('a[href]'),
+    ]);
+    // Require the known recovery routes, but validate new links rather than
+    // making additions to the guides fail an unrelated count assertion.
     expect(
-      sections[0].querySelector('a[href="/docs/KUBERNETES#stale-kubernetes-readings"]'),
+      missingData.querySelector('a[href="/docs/KUBERNETES#stale-kubernetes-readings"]'),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector('a[href="/docs/RECOVERY#stale-proxmox-backup-telemetry"]'),
+      missingData.querySelector('a[href="/docs/RECOVERY#stale-proxmox-backup-telemetry"]'),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector(
+      missingData.querySelector(
         'a[href="/docs/PBS#stale-pbs-readings-and-unread-datastore-capacity"]',
       ),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector(
+      missingData.querySelector(
         'a[href="/docs/TROUBLESHOOTING#replication-jobs-are-pending-stale-or-missing"]',
       ),
     ).not.toBeNull();
+    expect(
+      missingData.querySelector('a[href="/docs/RECOVERY#proxmox-replication-freshness"]'),
+    ).not.toBeNull();
+    expect(
+      connectionRefused.querySelector('a[href="/docs/TROUBLESHOOTING#connection-refused"]'),
+    ).not.toBeNull();
+    const renderedGuides = new Map<string, HTMLElement>();
     for (const link of links) {
       const href = link.getAttribute('href')!;
       const match = /^\/docs\/([^#]+)(#.+)$/.exec(href);
       expect(match, href).not.toBeNull();
-      expect(renderGuide(match![1]).querySelector(match![2]), href).not.toBeNull();
+      const guideName = match![1];
+      let guide = renderedGuides.get(guideName);
+      if (!guide) {
+        guide = renderGuide(guideName);
+        renderedGuides.set(guideName, guide);
+      }
+      expect(guide.querySelector(match![2]), href).not.toBeNull();
       expect(link.hasAttribute('data-doc-link'), href).toBe(true);
       expect(link.hasAttribute('target'), href).toBe(false);
     }

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
 import { DockerAlertsTable } from '../DockerAlertsTable';
@@ -165,6 +165,7 @@ describe('DockerAlertsTable', () => {
   });
 
   it('surfaces stale-reading cues, search matches, and drawer warning on stale Docker alerts and clears them on recovery', async () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
     const staleContainer = makeResource({
       id: 'ctr-payments',
       type: 'app-container',
@@ -172,11 +173,12 @@ describe('DockerAlertsTable', () => {
       displayName: 'payments-worker',
       docker: { hostname: 'edge-01', runtime: 'docker' },
       sourceStatus: {
-        docker: { status: 'error', error: 'daemon socket timed out' },
+        docker: { status: 'stale', lastSeen: minutesAgo(14) },
+        agent: { status: 'stale', lastSeen: minutesAgo(56) },
       },
       health: {
-        verdict: 'stale',
-        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        verdict: 'critical',
+        reasons: [{ code: 'telemetry_stale', detail: '56m' }],
       },
       incidents: [
         { code: 'docker_container_oom', severity: 'critical', summary: 'Container OOMKilled' },
@@ -189,7 +191,12 @@ describe('DockerAlertsTable', () => {
       displayName: 'web-proxy',
       docker: { hostname: 'edge-02', runtime: 'docker' },
       sourceStatus: {
-        docker: { status: 'online' },
+        docker: { status: 'online', lastSeen: minutesAgo(1) },
+        agent: { status: 'stale', lastSeen: minutesAgo(43) },
+      },
+      health: {
+        verdict: 'attention',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
       },
       incidents: [
         { code: 'docker_container_restarting', severity: 'warning', summary: 'Restart loop' },
@@ -198,8 +205,11 @@ describe('DockerAlertsTable', () => {
 
     const [resources, setResources] = createSignal([staleContainer, freshContainer]);
     const allIncidents = buildDockerIncidentRows(resources());
-    expect(filterDockerIncidents(allIncidents, 'daemon socket timed out', 'all')).toHaveLength(1);
-    expect(filterDockerIncidents(allIncidents, 'stale data', 'all')).toHaveLength(1);
+    expect(
+      filterDockerIncidents(allIncidents, 'stale data', 'all').map((row) => row.resourceId),
+    ).toEqual(['ctr-payments']);
+    expect(filterDockerIncidents(allIncidents, 'no docker report', 'all')).toHaveLength(1);
+    expect(filterDockerIncidents(allIncidents, '56m', 'all')).toHaveLength(0);
 
     renderInRouter(() => (
       <DockerAlertsTable
@@ -213,18 +223,18 @@ describe('DockerAlertsTable', () => {
 
     const staleRow = screen.getByText('Container OOMKilled').closest('tr')!;
     const freshRow = screen.getByText('Restart loop').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Stale data · 14m')).toHaveAttribute(
       'data-platform-alert-stale',
       'docker',
     );
     expect(within(staleRow).getByTitle('Critical')).toHaveClass('bg-red-500');
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('docker-alert-stale-readings-notice');
     expect(notice).toHaveTextContent('Stale data.');
     expect(notice).toHaveTextContent('No Docker report for 14m');
-    expect(notice).toHaveTextContent('daemon socket timed out');
+    expect(notice).not.toHaveTextContent('56m');
     expect(notice).toHaveTextContent(
       'This alert reflects the last report received and may no longer be current.',
     );
@@ -232,15 +242,195 @@ describe('DockerAlertsTable', () => {
     setResources([
       makeResource({
         ...staleContainer,
-        sourceStatus: { docker: { status: 'online' } },
-        health: { verdict: 'critical', reasons: [] },
+        sourceStatus: {
+          ...staleContainer.sourceStatus,
+          docker: { status: 'online', lastSeen: minutesAgo(0) },
+        },
       }),
       freshContainer,
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
+      const recoveredRow = screen
+        .getByRole('button', { name: 'Collapse details for payments-worker' })
+        .closest('tr')!;
+      expect(within(recoveredRow).getByTitle('Critical')).toHaveClass('bg-red-500');
+      expect(screen.getByTestId('docker-alert-detail')).toBeInTheDocument();
     });
+  });
+
+  it('ticks Docker alert stale cues and open drawer notices live from sourceStatus.docker.lastSeen', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleContainer = makeResource({
+        id: 'ctr-live-alert',
+        type: 'app-container',
+        name: 'billing-worker',
+        displayName: 'billing-worker',
+        docker: { hostname: 'docker-eu-01', runtime: 'docker' },
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'docker_container_oom', severity: 'critical', summary: 'Container OOMKilled' },
+        ],
+      });
+
+      renderInRouter(() => (
+        <DockerAlertsTable
+          incidents={buildDockerIncidentRows([staleContainer])}
+          emptyIcon={<span />}
+          emptyTitle="No Docker alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const row = screen.getByText('Container OOMKilled').closest('tr')!;
+      expect(within(row).getByText('Stale data · 25m')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      await fireEvent.click(row);
+      const notice = screen.getByTestId('docker-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Docker report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(row).getByText('Stale data · 26m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('No Docker report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('distinguishes Docker collection-error alert rows from quiet stale alerts, ticks their Docker report age live, and clears on recovery', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const collectionFailed = makeResource({
+        id: 'ctr-err-timed',
+        type: 'app-container',
+        name: 'checkout-api',
+        displayName: 'checkout-api',
+        docker: { hostname: 'docker-prod-01', runtime: 'docker' },
+        sourceStatus: {
+          docker: {
+            status: 'error',
+            lastSeen: new Date(now - 18 * 60_000).toISOString(),
+            error: 'dial unix /var/run/docker.sock: permission denied',
+          },
+          agent: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+        health: { verdict: 'critical', reasons: [{ code: 'telemetry_stale', detail: '55m' }] },
+        incidents: [
+          { code: 'docker_container_oom', severity: 'critical', summary: 'Checkout OOMKilled' },
+        ],
+      });
+      const collectionFailedUnaged = makeResource({
+        id: 'ctr-err-unaged',
+        type: 'app-container',
+        name: 'auth-proxy',
+        displayName: 'auth-proxy',
+        docker: { hostname: 'docker-prod-02', runtime: 'docker' },
+        sourceStatus: {
+          docker: {
+            status: 'unauthorized',
+            lastSeen: '0001-01-01T00:00:00Z',
+          },
+        },
+        incidents: [
+          {
+            code: 'docker_container_restarting',
+            severity: 'warning',
+            summary: 'Auth restart loop',
+          },
+        ],
+      });
+      const quietStale = makeResource({
+        id: 'ctr-quiet-stale',
+        type: 'app-container',
+        name: 'cache-worker',
+        displayName: 'cache-worker',
+        docker: { hostname: 'docker-prod-03', runtime: 'docker' },
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 14 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'docker_container_unhealthy', severity: 'warning', summary: 'Cache unhealthy' },
+        ],
+      });
+
+      const [resources, setResources] = createSignal([
+        collectionFailed,
+        collectionFailedUnaged,
+        quietStale,
+      ]);
+      const allIncidents = buildDockerIncidentRows(resources());
+      expect(
+        filterDockerIncidents(allIncidents, 'collection error', 'all').map((r) => r.resourceId),
+      ).toEqual(['ctr-err-timed', 'ctr-err-unaged']);
+      expect(
+        filterDockerIncidents(allIncidents, 'stale data', 'all').map((r) => r.resourceId),
+      ).toEqual(['ctr-quiet-stale']);
+
+      renderInRouter(() => (
+        <DockerAlertsTable
+          incidents={buildDockerIncidentRows(resources())}
+          emptyIcon={<span />}
+          emptyTitle="No Docker alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const timedRow = screen.getByText('Checkout OOMKilled').closest('tr')!;
+      const unagedRow = screen.getByText('Auth restart loop').closest('tr')!;
+      const staleRow = screen.getByText('Cache unhealthy').closest('tr')!;
+
+      expect(within(timedRow).getByText('Collection error · 18m')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      expect(within(timedRow).getByTitle('Critical')).toHaveClass('bg-red-500');
+      expect(within(unagedRow).getByText('Collection error')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      expect(within(staleRow).getByText('Stale data · 14m')).toBeInTheDocument();
+
+      await fireEvent.click(timedRow);
+      const notice = screen.getByTestId('docker-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('Collection error.');
+      expect(notice).toHaveTextContent('dial unix /var/run/docker.sock: permission denied');
+      expect(notice).toHaveTextContent('Last Docker report: 18m ago');
+      expect(notice).not.toHaveTextContent('55m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(timedRow).getByText('Collection error · 19m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('Last Docker report: 19m ago');
+
+      setResources([
+        makeResource({
+          ...collectionFailed,
+          sourceStatus: {
+            ...collectionFailed.sourceStatus,
+            docker: { status: 'online', lastSeen: new Date(now + 60_000).toISOString() },
+          },
+        }),
+        collectionFailedUnaged,
+        quietStale,
+      ]);
+
+      expect(within(timedRow).queryByText(/Collection error|Stale data/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('docker-alert-detail')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

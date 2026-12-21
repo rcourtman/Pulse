@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -54,6 +55,15 @@ import {
   type VmwareActivityStateBucket,
   type VmwareActivityStatusFilter,
 } from './vmwarePageModel';
+import {
+  VsphereStaleBanner,
+  createLiveStaleClock,
+  createLiveStaleValue,
+  createVsphereStaleTableState,
+  formatVsphereStaleLabel,
+  getVsphereRowStaleLabel,
+  isVsphereCollectionFailure,
+} from './vsphereStaleHelpers';
 
 const VSPHERE_ACTIVITY_STATUS_OPTIONS: PlatformTableFilterOption<VmwareActivityStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -150,7 +160,16 @@ const buildActivityDetailSections = (activity: VmwareActivityRow): DetailSection
 };
 
 const ActivityDetail: Component<{ activity: VmwareActivityRow; onClose: () => void }> = (props) => {
-  const staleNotice = () => getPlatformResourceStaleNotice('vmware', props.activity.resource);
+  const baseStaleNotice = createMemo(() =>
+    getPlatformResourceStaleNotice('vmware', props.activity.resource),
+  );
+  const readStaleNow = createLiveStaleClock(() => baseStaleNotice()?.lastReadingMs !== undefined);
+  const staleNotice = createLiveStaleValue(
+    baseStaleNotice,
+    (base) => Boolean(base?.lastReadingMs),
+    (nowMs) => getPlatformResourceStaleNotice('vmware', props.activity.resource, nowMs),
+    readStaleNow,
+  );
   return (
     <InlineDetailPanel
       testId="vsphere-activity-detail"
@@ -179,9 +198,12 @@ const ActivityDetail: Component<{ activity: VmwareActivityRow; onClose: () => vo
         {(stale) => (
           <div data-testid="vsphere-activity-stale-readings-notice">
             <InlineNotice tone="warning" role="status">
-              <span class="font-medium">{stale().label}.</span>{' '}
-              {ensureStaleNoticeSentence(stale().detail)} Activity records reflect the last report
-              received and newer vCenter tasks or events may be missing.
+              <span class="font-medium">
+                {`${getVsphereRowStaleLabel(isVsphereCollectionFailure(props.activity.resource))}.`}
+              </span>{' '}
+              <span aria-live="off">{ensureStaleNoticeSentence(stale().detail)}</span>{' '}
+              {'Activity records reflect the last report '}
+              {'received and newer vCenter tasks or events may be missing.'}
             </InlineNotice>
           </div>
         )}
@@ -257,6 +279,10 @@ export const VsphereActivityTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereActivitySortValue),
   );
+  const staleState = createVsphereStaleTableState(
+    () => tableState.filtered().map((row) => row.resource),
+    (resource) => getPlatformResourceStaleNotice('vmware', resource),
+  );
 
   return (
     <Show
@@ -270,6 +296,22 @@ export const VsphereActivityTable: Component<{
       }
     >
       <div class="space-y-3">
+        <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-activity-collection-banner"
+          detailTestId="vsphere-activity-collection-banner-detail"
+          title="Some vSphere activity collections failed."
+          body="Affected tasks and events reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Newer vCenter activity may be missing. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
+          when={staleState.hasStale()}
+          summary={staleState.summary()}
+          testId="vsphere-activity-stale-banner"
+          detailTestId="vsphere-activity-stale-banner-detail"
+          title="Some vSphere activity readings are stale."
+          body="Affected tasks and events reflect the last successful vCenter poll. Newer vCenter activity may be missing."
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -285,6 +327,8 @@ export const VsphereActivityTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="events"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -295,6 +339,11 @@ export const VsphereActivityTable: Component<{
               icon={props.emptyIcon}
               title="No activity matches current filters"
               description="Adjust the search or activity filter to see more vCenter tasks and events."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
@@ -369,8 +418,12 @@ export const VsphereActivityTable: Component<{
                   {(activity) => {
                     const meta = () => activity.resource.vmware;
                     const tone = () => ACTIVITY_STATE_TONE[activity.stateBucket];
-                    const staleNotice = () =>
-                      getPlatformResourceStaleNotice('vmware', activity.resource);
+                    const staleNotice = createLiveStaleValue(
+                      () => getPlatformResourceStaleNotice('vmware', activity.resource),
+                      (base) => Boolean(base?.lastReadingMs),
+                      (nowMs) => getPlatformResourceStaleNotice('vmware', activity.resource, nowMs),
+                      staleState.readNow,
+                    );
                     const detailRowId = () => drawer.detailRowId(activity);
                     const isExpanded = () => drawer.isExpanded(activity);
                     return (
@@ -430,7 +483,12 @@ export const VsphereActivityTable: Component<{
                                       title={stale().detail}
                                       data-vsphere-activity-stale="true"
                                     >
-                                      {stale().label}
+                                      {formatVsphereStaleLabel(
+                                        getVsphereRowStaleLabel(
+                                          isVsphereCollectionFailure(activity.resource),
+                                        ),
+                                        stale().age,
+                                      )}
                                     </span>
                                   )}
                                 </Show>

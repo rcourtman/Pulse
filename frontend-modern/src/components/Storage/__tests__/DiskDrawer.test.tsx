@@ -322,8 +322,8 @@ describe('DiskDrawer', () => {
     expect(screen.getByTestId('drawer-history')).toHaveAttribute('data-enabled', 'false');
   });
 
-  it('shows the stale-readings notice without duplicating Worth checking, preserves faults, and clears on recovery', () => {
-    const staleHealthy = {
+  it('shows the Poll failed notice without duplicating Worth checking, preserves faults, and clears on recovery', () => {
+    const failedPollHealthy = {
       ...buildDisk({ diskType: 'ssd', wearout: 94, temperature: 44 }),
       sourceStatus: {
         proxmox: {
@@ -333,31 +333,47 @@ describe('DiskDrawer', () => {
         },
       },
     } as unknown as Resource;
-    const [disk, setDisk] = createSignal<Resource>(staleHealthy);
+    const [disk, setDisk] = createSignal<Resource>(failedPollHealthy);
     renderDrawer(disk);
 
-    expect(screen.getByLabelText('Stale').className).toContain('amber');
-    expect(screen.getByTestId('disk-drawer-stale-notice')).toHaveTextContent('Stale data.');
-    expect(screen.getByTestId('disk-drawer-stale-notice')).toHaveTextContent(
-      'Proxmox node unreachable',
-    );
+    expect(screen.getByLabelText('Poll failed').className).toContain('amber');
+    const notice = screen.getByTestId('disk-drawer-stale-notice');
+    expect(notice).toHaveTextContent('Poll failed. Retained last-known disk readings.');
+    expect(notice.textContent).not.toContain('Poll failed. Poll failed.');
+    expect(notice).toHaveTextContent('Proxmox node unreachable');
     expect(screen.queryByTestId('disk-drawer-exceptions')).toBeNull();
     const card = screen.getByTestId('disk-drawer-health-card');
-    expect(within(card).getByText('Stale')).toBeInTheDocument();
+    expect(within(card).getByText('Poll failed')).toBeInTheDocument();
     expect(within(card).getByText('Last known temperature')).toBeInTheDocument();
 
-    // A stale failing disk keeps Replace Now in Worth checking alongside the stale banner.
+    // A failing disk with a failed poll keeps Replace Now in Worth checking alongside the Poll failed banner.
     setDisk({
-      ...staleHealthy,
-      physicalDisk: { ...staleHealthy.physicalDisk!, health: 'FAILED' },
+      ...failedPollHealthy,
+      physicalDisk: { ...failedPollHealthy.physicalDisk!, health: 'FAILED' },
     } as unknown as Resource);
     expect(screen.getByLabelText('Replace Now').className).toContain('red');
-    expect(screen.getByTestId('disk-drawer-stale-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('disk-drawer-stale-notice')).toHaveTextContent('Poll failed.');
     expect(screen.getByTestId('disk-drawer-exceptions')).toHaveTextContent('Replace Now');
+
+    // A quiet stale source keeps Stale and Stale data.
+    setDisk({
+      ...failedPollHealthy,
+      sourceStatus: {
+        proxmox: {
+          status: 'stale',
+          lastSeen: Date.now() - 18 * 60_000,
+        },
+      },
+    } as unknown as Resource);
+    expect(screen.getByLabelText('Stale').className).toContain('amber');
+    expect(screen.getByTestId('disk-drawer-stale-notice')).toHaveTextContent('Stale data.');
+    expect(
+      within(screen.getByTestId('disk-drawer-health-card')).getByText('Stale'),
+    ).toBeInTheDocument();
 
     // Live recovery clears the stale banner and returns live temperature framing.
     setDisk({
-      ...staleHealthy,
+      ...failedPollHealthy,
       sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
     } as unknown as Resource);
     expect(screen.queryByTestId('disk-drawer-stale-notice')).toBeNull();
@@ -365,5 +381,51 @@ describe('DiskDrawer', () => {
     expect(
       within(screen.getByTestId('disk-drawer-health-card')).getByText('Temperature'),
     ).toBeInTheDocument();
+  });
+
+  it('ticks the open disk drawer stale notice live and honors backend reportedAge on Go zero-time', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+
+      const timedStale = {
+        ...buildDisk({ temperature: 42, health: 'PASSED' }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: {
+            status: 'stale',
+            lastSeen: new Date(baseNow - 25 * 60_000).toISOString(),
+            error: 'PVE poll stalled',
+          },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const [disk, setDisk] = createSignal<Resource>(timedStale);
+      renderDrawer(disk);
+
+      const notice = screen.getByTestId('disk-drawer-stale-notice');
+      expect(notice).toHaveTextContent('Last successful refresh 25 mins ago.');
+      expect(notice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'Last successful refresh 25 mins ago.',
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(notice).toHaveTextContent('Last successful refresh 26 mins ago.');
+
+      // Go zero-time timestamp falls back to backend reportedAge without dropping the age.
+      setDisk({
+        ...buildDisk({ temperature: 40, health: 'PASSED' }),
+        lastSeen: baseNow,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource);
+      expect(notice).toHaveTextContent('Last successful refresh 18m ago.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

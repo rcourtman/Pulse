@@ -21,6 +21,7 @@ import {
   filterDockerResources,
   getDockerHostSystemBadge,
   getDockerPageTabSpecs,
+  getDockerResourceLastReadingMs,
   getDockerStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerSwarmEvidence,
@@ -32,6 +33,9 @@ import {
   mapDockerTaskReportedStatus,
   mapDockerTaskStatus,
   resolveDockerPageTabId,
+  resolveDockerStaleAge,
+  resolveDockerStaleNoticeAt,
+  summarizeStaleDockerApplicationHosts,
 } from '../dockerPageModel';
 
 const makeResource = (resource: Partial<Resource> & Pick<Resource, 'id' | 'type'>): Resource => ({
@@ -1327,6 +1331,7 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
       }),
     );
     expect(aged).toEqual({
+      kind: 'stale',
       label: 'Stale data',
       age: '18m',
       detail: 'No Docker report for 18m — showing the last values received.',
@@ -1346,10 +1351,39 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
       }),
     );
     expect(sourceError).toEqual({
-      label: 'Stale data',
+      kind: 'collection-error',
+      label: 'Collection error',
       age: null,
       detail:
         'Docker collection error — showing the last report received. Last error: daemon socket timeout',
+      lastReadingMs: Date.parse('2026-11-27T10:00:00Z'),
+      isErrorOnly: true,
+      sourceError: 'daemon socket timeout',
+    });
+
+    // Explicit collection errors stay Collection error even once backend health
+    // also marks telemetry_stale, without inventing an age from unrelated health staleness.
+    const erroredAndHealthStale = getDockerStaleNotice(
+      makeResource({
+        id: 'errored-stale',
+        type: 'docker-service',
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '45m' }] },
+        sourceStatus: {
+          docker: {
+            status: 'failed',
+            lastSeen: '0001-01-01T00:00:00Z',
+            error: 'permission denied',
+          },
+        },
+      }),
+    );
+    expect(erroredAndHealthStale).toEqual({
+      kind: 'collection-error',
+      label: 'Collection error',
+      age: null,
+      detail:
+        'Docker collection error — showing the last report received. Last error: permission denied',
+      sourceError: 'permission denied',
     });
 
     const platformFallback = getDockerStaleNotice(
@@ -1555,5 +1589,264 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
     expect(byId.get('c-stale-ok')?.searchText).toContain('stale data');
     expect(byId.get('c-stale-ok')?.searchText).toContain('15m');
     expect(byId.get('c-stale-bad')?.status).toEqual({ variant: 'danger', label: 'Unhealthy' });
+  });
+
+  it('reads only the impaired Docker/agent source timestamp and deduplicates stale Compose hosts longest silence first', () => {
+    const hybridHost = makeResource({
+      id: 'host-eu',
+      type: 'agent',
+      name: 'docker-eu-01',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: '2026-12-05T08:00:00Z' },
+        agent: { status: 'online', lastSeen: '2026-12-05T11:59:55Z' },
+      },
+    });
+    expect(getDockerResourceLastReadingMs(hybridHost)).toBe(Date.parse('2026-12-05T08:00:00Z'));
+
+    const agentImpairedHost = makeResource({
+      id: 'host-us',
+      type: 'agent',
+      name: 'docker-us-01',
+      sourceStatus: {
+        docker: { status: 'online', lastSeen: '2026-12-05T11:59:50Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-05T10:00:00Z' },
+      },
+    });
+    expect(getDockerResourceLastReadingMs(agentImpairedHost)).toBe(
+      Date.parse('2026-12-05T10:00:00Z'),
+    );
+
+    const zeroTimeHost = makeResource({
+      id: 'host-dr',
+      type: 'agent',
+      name: 'docker-dr-01',
+      displayName: 'docker-dr-01',
+      sourceStatus: { docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '22m' }] },
+    });
+    expect(getDockerResourceLastReadingMs(zeroTimeHost)).toBeNull();
+
+    const summary = summarizeStaleDockerApplicationHosts([
+      {
+        app: { hostId: 'host-us', host: agentImpairedHost, containers: [] },
+        hostLabel: 'docker-us-01',
+        staleness: getDockerStaleNotice(agentImpairedHost),
+      },
+      {
+        app: { hostId: 'host-us', host: agentImpairedHost, containers: [] },
+        hostLabel: 'docker-us-01',
+        staleness: getDockerStaleNotice(agentImpairedHost),
+      },
+      {
+        app: { hostId: 'host-dr', host: zeroTimeHost, containers: [] },
+        hostLabel: '—',
+        staleness: getDockerStaleNotice(zeroTimeHost),
+      },
+      {
+        app: { hostId: 'host-eu', host: hybridHost, containers: [] },
+        hostLabel: 'docker-eu-01',
+        staleness: getDockerStaleNotice(hybridHost),
+      },
+    ]);
+
+    expect(summary).toEqual([
+      {
+        id: 'host-eu',
+        name: 'docker-eu-01',
+        lastReadingMs: Date.parse('2026-12-05T08:00:00Z'),
+        reportedAge: null,
+      },
+      {
+        id: 'host-us',
+        name: 'docker-us-01',
+        lastReadingMs: Date.parse('2026-12-05T10:00:00Z'),
+        reportedAge: null,
+      },
+      {
+        id: 'host-dr',
+        name: 'docker-dr-01',
+        lastReadingMs: null,
+        reportedAge: '22m',
+      },
+    ]);
+  });
+
+  it('resolves live silence ages from impaired Docker/agent lastSeen, guards Go zero-time, and merges Compose app staleness', () => {
+    const now = Date.parse('2026-12-06T12:00:00.000Z');
+    const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+    expect(resolveDockerStaleAge(Date.parse(ago(25)), '12m', now)).toBe('25m');
+    expect(resolveDockerStaleAge(Date.parse(ago(5)), '12m', now)).toBe('12m');
+    expect(resolveDockerStaleAge(Date.parse('0001-01-01T00:00:00Z'), null, now)).toBeNull();
+    expect(resolveDockerStaleAge(Date.parse('0001-01-01T00:00:00Z'), '18m', now)).toBe('18m');
+
+    const staleWithFreshAgent = makeResource({
+      id: 'img-live-age',
+      type: 'docker-image',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: ago(25) },
+        agent: { status: 'online', lastSeen: ago(0.1) },
+      },
+    });
+    const baseNotice = getDockerStaleNotice(staleWithFreshAgent)!;
+    expect(baseNotice.lastReadingMs).toBe(Date.parse(ago(25)));
+    expect(resolveDockerStaleNoticeAt(baseNotice, now)).toEqual({
+      kind: 'stale',
+      label: 'Stale data',
+      cueLabel: 'Stale data · 25m',
+      age: '25m',
+      detail: 'No Docker report for 25m — showing the last values received.',
+    });
+    expect(resolveDockerStaleNoticeAt(baseNotice, now + 60_000)).toEqual({
+      kind: 'stale',
+      label: 'Stale data',
+      cueLabel: 'Stale data · 26m',
+      age: '26m',
+      detail: 'No Docker report for 26m — showing the last values received.',
+    });
+
+    const erroredWithTimestamp = makeResource({
+      id: 'svc-err-ts',
+      type: 'docker-service',
+      sourceStatus: {
+        docker: { status: 'error', lastSeen: ago(18), error: 'socket refused' },
+      },
+    });
+    const errNotice = getDockerStaleNotice(erroredWithTimestamp, now)!;
+    expect(errNotice.kind).toBe('collection-error');
+    expect(errNotice.label).toBe('Collection error');
+    expect(errNotice.age).toBe('18m');
+    expect(errNotice.detail).toBe(
+      'Docker collection error (last report 18m ago) — showing the last report received. Last error: socket refused',
+    );
+    expect(resolveDockerStaleNoticeAt(errNotice, now + 60_000)).toEqual({
+      kind: 'collection-error',
+      label: 'Collection error',
+      cueLabel: 'Collection error · 19m',
+      age: '19m',
+      detail:
+        'Docker collection error (last report 19m ago) — showing the last report received. Last error: socket refused',
+    });
+
+    const zeroTimeHost = makeResource({
+      id: 'host-zero',
+      type: 'agent',
+      sourceStatus: { docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+      docker: { hostSourceId: 'host-zero', hostname: 'zero-01' },
+    });
+    expect(getDockerStaleNotice(zeroTimeHost, now)).toEqual({
+      kind: 'stale',
+      label: 'Stale data',
+      age: null,
+      detail: 'Showing the last Docker report — no fresh update received recently.',
+    });
+
+    const newerContainer = makeResource({
+      id: 'c-newer',
+      type: 'app-container',
+      sourceStatus: { docker: { status: 'stale', lastSeen: ago(10) } },
+      docker: {
+        hostSourceId: 'host-zero',
+        hostname: 'zero-01',
+        labels: { 'com.docker.compose.project': 'merged-app' },
+      },
+    });
+    const olderContainer = makeResource({
+      id: 'c-older',
+      type: 'app-container',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: ago(45), error: 'daemon timed out' },
+      },
+      docker: {
+        hostSourceId: 'host-zero',
+        hostname: 'zero-01',
+        labels: { 'com.docker.compose.project': 'merged-app' },
+      },
+    });
+    const [mergedApp] = buildDockerComposeApplications(
+      [zeroTimeHost],
+      [newerContainer, olderContainer],
+    );
+    const mergedNotice = getDockerComposeApplicationStaleness(mergedApp, now)!;
+    expect(mergedNotice.lastReadingMs).toBe(Date.parse(ago(45)));
+    expect(mergedNotice.age).toBe('45m');
+    expect(mergedNotice.detail).toBe(
+      'No Docker report for 45m — showing the last values received. Last error: daemon timed out',
+    );
+  });
+
+  it('keeps collection-error Compose host summaries on Docker timestamps without unrelated health staleness ages', () => {
+    const now = Date.parse('2026-12-12T20:00:00.000Z');
+    const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+    const failHost = makeResource({
+      id: 'docker:host-fail',
+      type: 'docker-host',
+      name: 'docker-fail',
+      sourceStatus: {
+        docker: { status: 'error', error: 'permission denied', lastSeen: ago(18) },
+        agent: { status: 'online', lastSeen: ago(0.2) },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '55m' }] },
+      docker: { hostSourceId: 'host-fail', hostname: 'docker-fail' },
+    });
+    const failContainer = makeResource({
+      id: 'ctr:payments-api',
+      type: 'app-container',
+      sourceStatus: failHost.sourceStatus,
+      health: failHost.health,
+      docker: {
+        hostSourceId: 'host-fail',
+        hostname: 'docker-fail',
+        labels: { 'com.docker.compose.project': 'payments-stack' },
+      },
+    });
+    const authHost = makeResource({
+      id: 'docker:host-auth',
+      type: 'docker-host',
+      name: 'docker-auth',
+      sourceStatus: {
+        docker: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale', lastSeen: ago(120) },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '2h' }] },
+      docker: { hostSourceId: 'host-auth', hostname: 'docker-auth' },
+    });
+    const authContainer = makeResource({
+      id: 'ctr:auth-proxy',
+      type: 'app-container',
+      sourceStatus: authHost.sourceStatus,
+      health: authHost.health,
+      docker: {
+        hostSourceId: 'host-auth',
+        hostname: 'docker-auth',
+        labels: { 'com.docker.compose.project': 'auth-stack' },
+      },
+    });
+
+    const apps = buildDockerComposeApplications(
+      [failHost, authHost],
+      [failContainer, authContainer],
+    );
+    const entries = apps.map((app) => ({
+      app,
+      hostLabel: app.host?.name ?? app.hostId,
+      staleness: getDockerComposeApplicationStaleness(app),
+    }));
+
+    expect(summarizeStaleDockerApplicationHosts(entries)).toEqual([
+      {
+        id: 'host-auth',
+        name: 'docker-auth',
+        lastReadingMs: null,
+        reportedAge: null,
+      },
+      {
+        id: 'host-fail',
+        name: 'docker-fail',
+        lastReadingMs: Date.parse(ago(18)),
+        reportedAge: null,
+      },
+    ]);
   });
 });

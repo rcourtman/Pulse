@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import { beforeAll, beforeEach, expect } from 'vitest';
-import { needsJestDomForSource, needsNonEnglishLocalesForSource } from './vitest.projects';
+import { installLazyJsdomComputedStyle } from './vitest.setup.computed-style';
+import {
+  needsFastWaitForForSource,
+  needsJestDomForSource,
+  needsNonEnglishLocalesForSource,
+} from './vitest.setup.helpers';
+import { installFastTestingLibraryWaitFor } from './vitest.setup.wait-for';
 
 type StorageValue = string | null;
 
@@ -83,10 +89,37 @@ const readTestSource = (testPath: string | undefined): string | null => {
   }
 };
 
+const ensureWindowScrollTo = () => {
+  if (typeof window === 'undefined') return;
+  // JSDOM's default window.scrollTo allocates and prints an Error stack trace
+  // via virtualConsole on every @solidjs/router mount/navigation. Provide a
+  // writable, configurable no-op so tests remain free to spy on or replace it.
+  Object.defineProperty(window, 'scrollTo', {
+    value: () => {},
+    writable: true,
+    configurable: true,
+  });
+};
+
 ensureLocalStorage();
+if (typeof window !== 'undefined') {
+  ensureWindowScrollTo();
+  installLazyJsdomComputedStyle(window);
+}
 
 const initialTestPath = expect.getState().testPath;
 const initialTestSource = readTestSource(initialTestPath);
+
+// Install fast microtask/macrotask waitFor settlement before any test or shared
+// Solid setup imports @solidjs/testing-library so ESM re-exports pick it up.
+if (
+  typeof window !== 'undefined' &&
+  (initialTestPath === undefined ||
+    initialTestSource === null ||
+    needsFastWaitForForSource(initialTestPath, initialTestSource))
+) {
+  installFastTestingLibraryWaitFor();
+}
 
 // Load jest-dom matchers only for DOM-backed tests that use them (or fall back
 // to loading when the current test file cannot be determined).
@@ -99,16 +132,18 @@ if (
   await import('./vitest.setup.jestdom');
 }
 
-beforeAll(async () => {
-  const currentTestPath = expect.getState().testPath ?? initialTestPath;
-  const source =
-    currentTestPath === initialTestPath ? initialTestSource : readTestSource(currentTestPath);
-  if (source !== null && !needsNonEnglishLocalesForSource(source)) {
-    return;
-  }
-  const { FIRST_LOCALIZATION_LOCALES, loadLocaleCatalog } = await import('@/i18n');
-  await Promise.all(FIRST_LOCALIZATION_LOCALES.map((locale) => loadLocaleCatalog(locale)));
-});
+if (initialTestSource === null || needsNonEnglishLocalesForSource(initialTestSource)) {
+  beforeAll(async () => {
+    const currentTestPath = expect.getState().testPath ?? initialTestPath;
+    const source =
+      currentTestPath === initialTestPath ? initialTestSource : readTestSource(currentTestPath);
+    if (source !== null && !needsNonEnglishLocalesForSource(source)) {
+      return;
+    }
+    const { FIRST_LOCALIZATION_LOCALES, loadLocaleCatalog } = await import('@/i18n');
+    await Promise.all(FIRST_LOCALIZATION_LOCALES.map((locale) => loadLocaleCatalog(locale)));
+  });
+}
 
 beforeEach(() => {
   ensureLocalStorage();

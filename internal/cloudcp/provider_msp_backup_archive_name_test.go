@@ -7,6 +7,8 @@ import "testing"
 // escape downstream, but this gate must reject traversal on its own so a
 // future caller that skips the join check does not inherit a hole.
 func TestCleanProviderMSPArchiveNameRejectsTraversal(t *testing.T) {
+	t.Parallel()
+
 	unsafe := []string{
 		"..",
 		"../",
@@ -32,6 +34,8 @@ func TestCleanProviderMSPArchiveNameRejectsTraversal(t *testing.T) {
 }
 
 func TestCleanProviderMSPArchiveNameAcceptsLegitimateEntries(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]string{
 		"control-plane/state.json":        "control-plane/state.json",
 		"./control-plane/state.json":      "control-plane/state.json",

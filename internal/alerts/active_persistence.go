@@ -92,8 +92,19 @@ func (m *Manager) runActiveAlertsSaveWorker(save func() error) {
 func (m *Manager) SaveActiveAlerts() error {
 	// Serialize snapshots and writes so concurrent async saves cannot
 	// overwrite newer state with an older snapshot.
+	var savedMessage string
+	var savedCount int
+	var diagnostics notificationPolicyDiagnostics
 	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
+	defer func() {
+		m.saveMu.Unlock()
+		diagnostics.emit()
+		// The checkpoint is already complete. Do not make another save
+		// (for example the periodic checkpoint) wait for its diagnostic.
+		if savedMessage != "" {
+			log.Debug().Int("count", savedCount).Msg(savedMessage)
+		}
+	}()
 
 	const maxCheckpointAttempts = 8
 	for attempt := 0; attempt < maxCheckpointAttempts; attempt++ {
@@ -102,7 +113,7 @@ func (m *Manager) SaveActiveAlerts() error {
 		if store != nil && (m.activeStateDegraded() || m.activeRecoveryIncomplete()) {
 			boundary := store.JournalBoundary()
 			alerts := m.snapshotActiveAlerts()
-			markerErr, mirrorErr := m.writeDegradedActiveState(alerts, errors.New("SQLite active alert state remains degraded"), boundary)
+			markerErr, mirrorErr := m.writeDegradedActiveStateWithDiagnostics(alerts, errors.New("SQLite active alert state remains degraded"), &diagnostics, boundary)
 			intentErr := m.saveIntentPendingSnapshot()
 			if err := errors.Join(markerErr, mirrorErr, intentErr); err != nil {
 				return fmt.Errorf("failed to checkpoint degraded active alert recovery state: %w", err)
@@ -116,7 +127,7 @@ func (m *Manager) SaveActiveAlerts() error {
 			if err != nil {
 				boundary := store.JournalBoundary()
 				alerts := m.snapshotActiveAlerts()
-				markerErr, mirrorErr := m.writeDegradedActiveState(alerts, err, boundary)
+				markerErr, mirrorErr := m.writeDegradedActiveStateWithDiagnostics(alerts, err, &diagnostics, boundary)
 				if recoveryErr := errors.Join(markerErr, mirrorErr); recoveryErr != nil {
 					return errors.Join(err, recoveryErr)
 				}
@@ -126,19 +137,19 @@ func (m *Manager) SaveActiveAlerts() error {
 
 		boundary := store.JournalBoundary()
 		alerts := m.snapshotActiveAlerts()
-		mirrorErr := m.writeActiveAlertsRecoveryMirror(alerts, boundary)
+		mirrorErr := m.writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts, &diagnostics, boundary)
 		intentErr := m.saveIntentPendingSnapshot()
 		if store == nil {
 			if err := errors.Join(mirrorErr, intentErr); err != nil {
 				return err
 			}
-			log.Debug().Int("count", len(alerts)).Msg("saved active alert recovery mirror")
+			savedMessage, savedCount = "saved active alert recovery mirror", len(alerts)
 			return nil
 		}
 
 		snapshots, err := activeStateSnapshots(alerts)
 		if err != nil {
-			markerErr, degradedMirrorErr := m.writeDegradedActiveState(alerts, err, boundary)
+			markerErr, degradedMirrorErr := m.writeDegradedActiveStateWithDiagnostics(alerts, err, &diagnostics, boundary)
 			if recoveryErr := errors.Join(markerErr, degradedMirrorErr); recoveryErr != nil {
 				return errors.Join(err, recoveryErr)
 			}
@@ -146,7 +157,7 @@ func (m *Manager) SaveActiveAlerts() error {
 		}
 		replaced, err := store.ReplaceActiveStateIfRevision(snapshots, revision)
 		if err != nil {
-			markerErr, degradedMirrorErr := m.writeDegradedActiveState(alerts, err, boundary)
+			markerErr, degradedMirrorErr := m.writeDegradedActiveStateWithDiagnostics(alerts, err, &diagnostics, boundary)
 			if recoveryErr := errors.Join(markerErr, degradedMirrorErr); recoveryErr != nil {
 				return errors.Join(err, recoveryErr)
 			}
@@ -167,7 +178,7 @@ func (m *Manager) SaveActiveAlerts() error {
 		if err := errors.Join(mirrorErr, intentErr); err != nil {
 			return fmt.Errorf("SQLite active alert checkpoint succeeded but recovery persistence failed: %w", err)
 		}
-		log.Debug().Int("count", len(alerts)).Msg("saved active alerts to durable state and recovery mirror")
+		savedMessage, savedCount = "saved active alerts to durable state and recovery mirror", len(alerts)
 		return nil
 	}
 
@@ -181,30 +192,48 @@ func (m *Manager) snapshotActiveAlerts() []*Alert {
 		if alert == nil {
 			continue
 		}
-		clone := alert.Clone()
-		backfillCanonicalIdentity(clone)
-		clone.ID = exportedAlertID(clone, clone.ID)
-		// The live status changes on every poll while a threshold alert
-		// holds; keeping it out of the checkpoint keeps an unchanged alert
-		// set byte-identical, so the recovery mirror is not rewritten.
-		clone.MetricStatus = nil
-		alerts = append(alerts, clone)
+		alerts = append(alerts, cloneDurableActiveAlert(alert))
 	}
 	m.mu.RUnlock()
 	return alerts
 }
 
+// cloneDurableActiveAlert owns the recovery fields without copying the live
+// metric status. That status changes with every observation; it belongs only
+// in the live projection and must not make an unchanged checkpoint differ.
+func cloneDurableActiveAlert(alert *Alert) *Alert {
+	durable := *alert
+	durable.MetricStatus = nil
+	clone := durable.Clone()
+	backfillCanonicalIdentity(clone)
+	clone.ID = exportedAlertID(clone, clone.ID)
+	return clone
+}
+
 func (m *Manager) writeActiveAlertsRecoveryMirror(alerts []*Alert, boundaries ...eventlog.JournalBoundary) error {
+	return m.writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts, nil, boundaries...)
+}
+
+func (m *Manager) writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts []*Alert, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
+	var localDiagnostics notificationPolicyDiagnostics
+	target := diagnostics
+	if target == nil {
+		target = &localDiagnostics
+	}
 	m.recoveryMirrorMu.Lock()
-	defer m.recoveryMirrorMu.Unlock()
-	return m.writeActiveAlertsRecoveryMirrorLocked(alerts, boundaries...)
+	err := m.writeActiveAlertsRecoveryMirrorLocked(alerts, target, boundaries...)
+	m.recoveryMirrorMu.Unlock()
+	if diagnostics == nil {
+		localDiagnostics.emit()
+	}
+	return err
 }
 
 // activeAlertsWithinRecoveryFileLimit returns the alerts a recovery file can
 // carry, given the encoded size of the file that holds all of them. Startup
 // refuses a marker or mirror above maxActiveAlertsFileSizeBytes, so a writer
 // must never produce one. The largest records are left out until the rest fits.
-func activeAlertsWithinRecoveryFileLimit(alerts []*Alert, encoded int) []*Alert {
+func activeAlertsWithinRecoveryFileLimit(alerts []*Alert, encoded int, diagnostics *notificationPolicyDiagnostics) []*Alert {
 	excess := int64(encoded) - maxActiveAlertsFileSizeBytes
 	if excess <= 0 || len(alerts) == 0 {
 		return alerts
@@ -240,15 +269,15 @@ func activeAlertsWithinRecoveryFileLimit(alerts []*Alert, encoded int) []*Alert 
 			kept = append(kept, alert)
 		}
 	}
-	log.Warn().
-		Int("omitted", omittedCount).
-		Int("kept", len(kept)).
-		Int64("maxBytes", maxActiveAlertsFileSizeBytes).
-		Msg("Active alerts exceed the recovery file size limit; largest alerts left out of the recovery checkpoint")
+	diagnostics.add("Active alerts exceed the recovery file size limit; largest alerts left out of the recovery checkpoint",
+		log.Warn().
+			Int("omitted", omittedCount).
+			Int("kept", len(kept)).
+			Int64("maxBytes", maxActiveAlertsFileSizeBytes))
 	return kept
 }
 
-func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundaries ...eventlog.JournalBoundary) error {
+func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
 	if m.activeRecoveryWriteBlock.Load() {
 		return fmt.Errorf("active alert recovery mirror is write-blocked because its startup source was unreadable")
 	}
@@ -287,11 +316,11 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundar
 		return fmt.Errorf("failed to marshal active alerts: %w", err)
 	}
 	if int64(len(data)) > maxActiveAlertsFileSizeBytes {
-		kept := activeAlertsWithinRecoveryFileLimit(alerts, len(data))
+		kept := activeAlertsWithinRecoveryFileLimit(alerts, len(data), diagnostics)
 		if len(kept) == len(alerts) {
 			kept = []*Alert{}
 		}
-		return m.writeActiveAlertsRecoveryMirrorLocked(kept, boundaries...)
+		return m.writeActiveAlertsRecoveryMirrorLocked(kept, diagnostics, boundaries...)
 	}
 
 	finalFile := filepath.Join(alertsDir, "active-alerts.json")
@@ -304,8 +333,9 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundar
 			existing, readErr := io.ReadAll(io.LimitReader(file, int64(len(data))+1))
 			closeErr := file.Close()
 			if readErr == nil && closeErr == nil && bytes.Equal(existing, data) {
-				// Also retry a directory sync that failed after an earlier rename.
-				if err := syncActiveAlertsDirectory(alertsDir); err != nil {
+				// Retry a directory sync that failed after an earlier rename,
+				// without calling fsync on every unchanged periodic checkpoint.
+				if err := m.syncActiveRecoveryDir(alertsDir, false); err != nil {
 					return err
 				}
 				return m.writeActiveRecoveryCapture(data, boundaries...)
@@ -327,7 +357,7 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundar
 			return
 		}
 		if err := os.Remove(tmpName); err != nil && !os.IsNotExist(err) {
-			log.Warn().Err(err).Str("file", tmpName).Msg("Failed to remove temp active alerts file")
+			diagnostics.add("Failed to remove temp active alerts file", log.Warn().Err(err).Str("file", tmpName))
 		}
 	}()
 
@@ -341,7 +371,7 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundar
 	}
 	if err := tmpFile.Chmod(alertsFilePerm); err != nil {
 		if closeErr := tmpFile.Close(); closeErr != nil {
-			log.Warn().Err(closeErr).Str("file", tmpName).Msg("Failed to close temp file after chmod error")
+			diagnostics.add("Failed to close temp file after chmod error", log.Warn().Err(closeErr).Str("file", tmpName))
 		}
 		return fmt.Errorf("failed to set active alerts temp file permissions: %w", err)
 	}
@@ -355,26 +385,63 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, boundar
 		return fmt.Errorf("failed to close active alerts temp file %s: %w", tmpName, err)
 	}
 
+	m.markActiveRecoveryDirDirty()
 	if err := replaceActiveAlertsFile(tmpName, finalFile); err != nil {
 		return fmt.Errorf("failed to rename active alerts file from %s to %s: %w", tmpName, finalFile, err)
 	}
 	if err := os.Chmod(finalFile, alertsFilePerm); err != nil {
 		return fmt.Errorf("failed to set active alerts file permissions: %w", err)
 	}
-	if err := syncActiveAlertsDirectory(alertsDir); err != nil {
+	if err := m.syncActiveRecoveryDir(alertsDir, true); err != nil {
 		return err
 	}
 	return m.writeActiveRecoveryCapture(data, boundaries...)
+}
+
+func (m *Manager) markActiveRecoveryDirDirty() {
+	if m == nil {
+		return
+	}
+	m.activeRecoveryDirSyncMu.Lock()
+	m.activeRecoveryDirDirtyGen++
+	m.activeRecoverySyncedDir = ""
+	m.activeRecoveryDirSyncMu.Unlock()
+}
+
+func (m *Manager) syncActiveRecoveryDir(alertsDir string, force bool) error {
+	var observedGen uint64
+	syncFn := syncActiveAlertsDirectory
+	if m != nil {
+		m.activeRecoveryDirSyncMu.Lock()
+		if !force && m.activeRecoverySyncedDir == alertsDir && alertsDir != "" {
+			m.activeRecoveryDirSyncMu.Unlock()
+			return nil
+		}
+		observedGen = m.activeRecoveryDirDirtyGen
+		if m.activeRecoveryDirSync != nil {
+			syncFn = m.activeRecoveryDirSync
+		}
+		m.activeRecoveryDirSyncMu.Unlock()
+	}
+	if err := syncFn(alertsDir); err != nil {
+		m.markActiveRecoveryDirDirty()
+		return err
+	}
+	if m != nil {
+		m.activeRecoveryDirSyncMu.Lock()
+		if m.activeRecoveryDirDirtyGen == observedGen {
+			m.activeRecoverySyncedDir = alertsDir
+		}
+		m.activeRecoveryDirSyncMu.Unlock()
+	}
+	return nil
 }
 
 func (m *Manager) setActiveRecoveryAlert(alert *Alert, fallback string, control ...string) {
 	if m == nil || alert == nil {
 		return
 	}
-	clone := alert.Clone()
-	backfillCanonicalIdentity(clone)
-	clone.ID = exportedAlertID(clone, clone.ID)
-	clone.MetricStatus = nil
+	clone := cloneDurableActiveAlert(alert)
 	storageKey := activeAlertStorageKey(clone, fallback)
 	if storageKey == "" {
 		return
@@ -462,28 +529,52 @@ func (m *Manager) resetActiveRecoveryState() {
 }
 
 func (m *Manager) checkpointActiveRecoveryAfterDurableFailure(cause error) error {
+	return m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause, nil)
+}
+
+func (m *Manager) checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause error, diagnostics *notificationPolicyDiagnostics) error {
 	if m == nil {
 		return nil
+	}
+	var localDiagnostics notificationPolicyDiagnostics
+	target := diagnostics
+	if target == nil {
+		target = &localDiagnostics
 	}
 	m.recoveryMirrorMu.Lock()
 	boundary := m.eventLogStore().JournalBoundary()
 	alerts := m.activeRecoverySnapshot()
-	markerErr := m.writeActiveStateDegradedRecovery(alerts, cause, boundary)
-	mirrorErr := m.writeActiveAlertsRecoveryMirrorLocked(alerts, boundary)
+	markerErr := m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, target, boundary)
+	mirrorErr := m.writeActiveAlertsRecoveryMirrorLocked(alerts, target, boundary)
 	m.recoveryMirrorMu.Unlock()
 	m.activeStateAuthoritative.Store(false)
+	if diagnostics == nil {
+		localDiagnostics.emit()
+	}
 	return errors.Join(markerErr, mirrorErr)
 }
 
 func (m *Manager) writeDegradedActiveState(alerts []*Alert, cause error, boundaries ...eventlog.JournalBoundary) (markerErr, mirrorErr error) {
+	return m.writeDegradedActiveStateWithDiagnostics(alerts, cause, nil, boundaries...)
+}
+
+func (m *Manager) writeDegradedActiveStateWithDiagnostics(alerts []*Alert, cause error, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) (markerErr, mirrorErr error) {
 	if m == nil {
 		return nil, nil
 	}
+	var localDiagnostics notificationPolicyDiagnostics
+	target := diagnostics
+	if target == nil {
+		target = &localDiagnostics
+	}
 	m.activeStateAuthoritative.Store(false)
 	m.recoveryMirrorMu.Lock()
-	defer m.recoveryMirrorMu.Unlock()
-	markerErr = m.writeActiveStateDegradedRecovery(alerts, cause, boundaries...)
-	mirrorErr = m.writeActiveAlertsRecoveryMirrorLocked(alerts, boundaries...)
+	markerErr = m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, target, boundaries...)
+	mirrorErr = m.writeActiveAlertsRecoveryMirrorLocked(alerts, target, boundaries...)
+	m.recoveryMirrorMu.Unlock()
+	if diagnostics == nil {
+		localDiagnostics.emit()
+	}
 	return markerErr, mirrorErr
 }
 
@@ -525,9 +616,11 @@ func (m *Manager) LoadActiveAlerts() error {
 }
 
 func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, replace bool) error {
+	var diagnostics notificationPolicyDiagnostics
 	m.mu.Lock()
 	if replace {
 		m.activeAlerts = make(map[string]*Alert)
+		m.packageChecks = nil
 		m.resetActiveRecoveryState()
 		m.restoredBackupNotifications = nil
 		m.activeAlertAlias = make(map[string]string)
@@ -543,7 +636,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	restoredCritical := make([]*Alert, 0)
 
 	for _, alert := range alerts {
-		if alert == nil {
+		if alert == nil || (alert.Type == packageUpdateAlert && !packageAlertsAvailable) {
 			continue
 		}
 		alert.Level = NormalizeAlertLevel(alert.Level)
@@ -567,11 +660,10 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 					}
 
 					if newResourceID != "" && newResourceID != alert.ResourceID {
-						log.Info().
+						diagnostics.add("Migrating active alert from legacy guest ID format", log.Info().
 							Str("oldID", alert.ResourceID).
 							Str("newID", newResourceID).
-							Str("alertType", alert.Type).
-							Msg("Migrating active alert from legacy guest ID format")
+							Str("alertType", alert.Type))
 
 						oldResourceID := alert.ResourceID
 						alert.ResourceID = newResourceID
@@ -597,7 +689,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 
 		if seen[alert.ID] {
 			duplicateCount++
-			log.Warn().Str("alertID", alert.ID).Msg("skipping duplicate alert during restore")
+			diagnostics.add("skipping duplicate alert during restore", log.Warn().Str("alertID", alert.ID))
 			continue
 		}
 		seen[alert.ID] = true
@@ -637,6 +729,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	}
 	if err := m.loadIntentPendingNoLock(); err != nil {
 		m.mu.Unlock()
+		diagnostics.emit()
 		return err
 	}
 	// Rebuild the reducer from the exact restored active set. Active incidents
@@ -645,6 +738,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	m.seedReducerCoreNoLock()
 	m.mu.Unlock()
 
+	diagnostics.emit()
 	log.Info().
 		Int("restored", restoredCount).
 		Int("total", len(alerts)).
@@ -710,11 +804,13 @@ func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 				Str("resource", a.ResourceName).
 				Msg("Attempting to send notification for restored critical alert")
 
+			var dispatchLogs notificationPolicyDiagnostics
 			m.mu.Lock()
 			if active, ok := m.getActiveAlertNoLock(a.ID); ok && active.StartTime.Equal(a.StartTime) {
-				m.dispatchAlert(active, false)
+				m.dispatchAlertLocked(active, false, &dispatchLogs)
 			}
 			m.mu.Unlock()
+			dispatchLogs.emit()
 		case <-m.escalationStop:
 			log.Debug().
 				Str("alertID", a.ID).

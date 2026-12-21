@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "ddd816d461c7478e3ece759f43af3737a5538fa2",
+  "verified_at": "2026-12-19T19:48:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "1c3ab326e4d54660e693a09a21ec03aae1b14da5229911b441204faa7793b895"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox#backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Offline production Vite dist bundles for base (918f316728) and repaired change served via pulse-worker-browser (Chromium 141.0.7390.37) against identical synthetic Proxmox cluster fixture (pve1/pve2, daily-web VM 101, weekly-archive VM 105 with saved 192h/216h backup freshness override, monthly-db Container 202) across light and dark themes at desktop 1440x900 and mobile 390x844",
+    "Before (base): Recovery section renders Global Defaults (24h/72h/7d/14d) and Orphaned backups with no per-guest backup freshness card (hasPerGuestCard=false, 0px overflow, 0 page errors)",
+    "After (change): Recovery section renders Per-guest backup freshness card with shared FormSelect guest picker (hasFormSelectChevron=true, 224x32px desktop / 286x44px mobile, aligned with Add guest button) listing daily-web and monthly-db alongside saved weekly-archive row (hasPerGuestCard=true, cardWidth 950px desktop / 312px mobile, 0px document overflow, 0 page errors across all 4 viewport/theme combinations)",
+    "Partial override state (monthly-db Fresh Hours=720, Stale Hours blank) displays Effective: 720h fresh \u00b7 720h stale",
+    "Inverted pair state (monthly-db Fresh Hours=720, Stale Hours=100) displays inline ThresholdPairValidationBanner alert with Set Stale Hours to 720 and Set Fresh Hours to 100 quick-fix buttons"
+  ],
+  "interactions": [
+    "Opened /alerts/thresholds/proxmox#backups at 1440x900 and 390x844 in light and dark themes and visually inspected all 11 before/after PNG captures including focused mobile card captures",
+    "Selected monthly-db (Container 202) in the shared FormSelect Choose a guest to override backup freshness picker and clicked Add guest",
+    "Entered 720 into Fresh Hours for monthly-db and verified effective freshness hint",
+    "Entered 100 into Stale Hours for monthly-db, verified inline validation alert, clicked Set Stale Hours to 720 quick fix and verified alert cleared",
+    "Entered 768 into Stale Hours for monthly-db, clicked Save Changes, and verified PUT /api/alerts/config persisted overrides['guest:pve-cluster:202'].backup={enabled:true,warningDays:0,criticalDays:0,freshHours:720,staleHours:768} while preserving overrides['guest:pve-cluster:105'].backup"
+  ]
+}

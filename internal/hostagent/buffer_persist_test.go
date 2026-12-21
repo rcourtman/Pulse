@@ -13,6 +13,7 @@ import (
 )
 
 func TestPersistAndLoadBuffer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	agent := &Agent{
@@ -71,6 +72,7 @@ func TestPersistAndLoadBuffer(t *testing.T) {
 }
 
 func TestPersistBuffer_EmptyBuffer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	agent := &Agent{
@@ -89,6 +91,7 @@ func TestPersistBuffer_EmptyBuffer(t *testing.T) {
 }
 
 func TestPersistBuffer_NoStateDir(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		logger:       zerolog.Nop(),
 		stateDir:     "",
@@ -102,6 +105,7 @@ func TestPersistBuffer_NoStateDir(t *testing.T) {
 }
 
 func TestLoadPersistedBuffer_CorruptFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	path := filepath.Join(dir, bufferFileName)
@@ -128,6 +132,7 @@ func TestLoadPersistedBuffer_CorruptFile(t *testing.T) {
 }
 
 func TestLoadPersistedBuffer_MissingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	agent := &Agent{
@@ -145,6 +150,7 @@ func TestLoadPersistedBuffer_MissingFile(t *testing.T) {
 }
 
 func TestPersistBuffer_AtomicWrite(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	agent := &Agent{

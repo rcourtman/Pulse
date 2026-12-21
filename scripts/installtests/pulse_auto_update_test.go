@@ -1298,15 +1298,18 @@ curl() {
   arg="$1"; shift
   case "$arg" in -o) out="$1"; shift ;; https://*) url="$arg" ;; esac
  done
- [[ "$out" != - ]] || out=/dev/stdout
+ local src="$FIXTURE_DIR/installer"
  printf '%s\n' "$url" >> "$FIXTURE_DIR/downloads"
  if [[ "$url" == *.sshsig ]]; then
   [[ "$FAULT" != download_signature ]] || return 1
-  command cp "$FIXTURE_DIR/installer.sig" "$out"
+  src="$FIXTURE_DIR/installer.sig"
  else
   [[ "$FAULT" != download_installer ]] || return 1
-  command cp "$FIXTURE_DIR/installer" "$out"
  fi
+ # The updater streams "-o -" into a pipe. Write that stream directly:
+ # cp to /dev/stdout stats the device path, which macOS runners have
+ # intermittently refused with EBADF ("cannot stat '/dev/stdout'").
+ if [[ "$out" == - ]]; then command cat "$src"; else command cp "$src" "$out"; fi
 }
 # Pure-function manager doubles stay in this shell; the Python fixture uses
 # real timeout with an external confined manager to test actual deadlines.
@@ -1336,6 +1339,8 @@ cleanup_fixture() {
  fi
 }
 trap cleanup_fixture EXIT
+# A runner inside a systemd unit must not select the unit-exit notice.
+unset INVOCATION_ID
 result=failure
 if perform_update v6.5.0; then result=success; fi
 [[ "$result" == "$EXPECTED_RESULT" ]] || { echo "unexpected result: $result"; exit 1; }
@@ -1429,6 +1434,16 @@ printf 'TRANSACTION_ASSERTIONS_PASSED\n'
 		if !strings.Contains(string(out), observed) {
 			t.Fatalf("missing observed pipeline exits %q after signed installer execution:\n%s", observed, out)
 		}
+	}
+	// A retained /tmp copy does not outlive a PrivateTmp unit; the log must
+	// say how long it lasts and name the release to recover, and only then.
+	notice := "Retained backup "
+	if retained {
+		if !strings.Contains(string(out), notice) || !strings.Contains(string(out), "Previous release: Pulse v6.4.5.") {
+			t.Fatalf("retained backup lacks its lifetime and previous-release notice:\n%s", out)
+		}
+	} else if strings.Contains(string(out), notice) {
+		t.Fatalf("lifetime notice without a retained backup:\n%s", out)
 	}
 }
 
@@ -1551,4 +1566,118 @@ func TestInstallAutoUpdateAssetPublication(t *testing.T) {
 		"test_both_optional_callers_complete_without_enable_or_start_after_refusal",
 		"test_cleanup_failure_retains_owned_stages_and_primary_failure",
 	}, 45*time.Second, "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
+}
+
+func TestVersionGreaterThanMatchesGoSemVerContract(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		v1, v2 string
+		want   bool
+	}{
+		{"v6.10.0-beta.10", "v6.10.0-beta.9", true},
+		{"v6.10.0-beta.9", "v6.10.0-beta.10", false},
+		{"v6.10.0-rc.1", "v6.10.0-beta.12", true},
+		{"v6.10.0-beta.1", "v6.10.0-alpha.9", true},
+		{"v6.10.0", "v6.10.0-rc.4", true},
+		{"v6.10.0-rc.4", "v6.10.0", false},
+		{"v6.11.0-alpha.1", "v6.10.0", true},
+		{"v6.10.0", "v6.11.0-alpha.1", false},
+		{"v6.10.0-beta.3", "v6.10.0-beta.3", false},
+		{"v6.10.0-rc.10", "v6.10.0-rc.2", true},
+		{"v6.10.0", "unknown", false},
+		{"malformed", "v6.10.0", false},
+	}
+
+	fn := extractAutoUpdateFunction(t, "version_greater_than")
+	for _, tc := range cases {
+		t.Run(tc.v1+"_vs_"+tc.v2, func(t *testing.T) {
+			t.Parallel()
+			script := "set -u\n" + fn + "\nif version_greater_than " + tc.v1 + " " + tc.v2 + "; then echo GT; else echo LE; fi\n"
+			out, err := exec.Command("bash", "-c", script).CombinedOutput()
+			if err != nil {
+				t.Fatalf("bash error: %v\n%s", err, out)
+			}
+			got := strings.TrimSpace(string(out)) == "GT"
+			if got != tc.want {
+				t.Fatalf("version_greater_than(%q, %q) = %t, want %t", tc.v1, tc.v2, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGetLatestPreviewVersionSelectsHighestEligibleAndRejectsMismatches(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Fatal("jq is required")
+	}
+	payload := `[
+		{"tag_name":"v6.11.0-beta.1","draft":true,"prerelease":true},
+		{"tag_name":"v6.12.0-rc.1","draft":false,"prerelease":false},
+		{"tag_name":"v6.12.0","draft":false,"prerelease":true},
+		{"tag_name":"v6.10.0-nightly.99","draft":false,"prerelease":true},
+		{"tag_name":"v6.10.0-beta.01","draft":false,"prerelease":true},
+		{"tag_name":"v6.10.0-beta.9","draft":false,"prerelease":true},
+		{"tag_name":"v6.10.0-beta.10","draft":false,"prerelease":true},
+		{"tag_name":"v6.9.0","draft":false,"prerelease":false}
+	]`
+	script := `set -u
+GITHUB_REPO="rcourtman/Pulse"
+log() { :; }
+curl() { printf '%s' "$MOCK_PAYLOAD"; }
+` + extractAutoUpdateFunction(t, "is_prerelease_tag") + "\n" +
+		extractAutoUpdateFunction(t, "is_published_preview_tag") + "\n" +
+		extractAutoUpdateFunction(t, "is_eligible_preview_tag") + "\n" +
+		extractAutoUpdateFunction(t, "version_greater_than") + "\n" +
+		extractAutoUpdateFunction(t, "pick_highest_preview_tag") + "\n" +
+		extractAutoUpdateFunction(t, "get_latest_preview_version") + "\n" +
+		"get_latest_preview_version\n"
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append(os.Environ(), "MOCK_PAYLOAD="+payload)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash error: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "v6.10.0-beta.10" {
+		t.Fatalf("get_latest_preview_version() = %q, want %q", got, "v6.10.0-beta.10")
+	}
+
+	stablePayload := `[
+		{"tag_name":"v6.10.0-rc.4","draft":false,"prerelease":true},
+		{"tag_name":"v6.10.0","draft":false,"prerelease":false}
+	]`
+	cmd2 := exec.Command("bash", "-c", script)
+	cmd2.Env = append(os.Environ(), "MOCK_PAYLOAD="+stablePayload)
+	out2, err := cmd2.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash error: %v\n%s", err, out2)
+	}
+	if got := strings.TrimSpace(string(out2)); got != "v6.10.0" {
+		t.Fatalf("get_latest_preview_version() = %q, want %q", got, "v6.10.0")
+	}
+}
+
+func TestPerformUpdateRefusesIneligiblePreviewTagOnRCChannel(t *testing.T) {
+	t.Parallel()
+	script := `
+set -u
+GITHUB_REPO="rcourtman/Pulse"
+INSTALL_DIR="/tmp/pulse-nonexistent-test-install"
+log() { echo "[$1] $2"; }
+detect_service_name() { echo pulse; }
+curl() { echo "FAIL: curl invoked"; exit 99; }
+` + extractAutoUpdateFunction(t, "is_prerelease_tag") + "\n" +
+		extractAutoUpdateFunction(t, "perform_update") + `
+if perform_update v6.10.0-nightly.1 rc; then
+  echo "UNEXPECTED_SUCCESS"
+else
+  echo "REFUSED"
+fi
+`
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "REFUSED") || strings.Contains(string(out), "FAIL:") {
+		t.Fatalf("expected refusal without curl, got:\n%s", out)
+	}
 }

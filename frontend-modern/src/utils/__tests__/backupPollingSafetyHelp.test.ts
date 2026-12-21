@@ -3,17 +3,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
 const guide = read('docs/CONFIGURATION.md');
 const fragment = 'backup-polling-and-guest-safety';
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, slug: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, slug);
-  return article;
+  const key = `${slug}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = renderSharedGuideArticle(slug, markdown);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 function help() {

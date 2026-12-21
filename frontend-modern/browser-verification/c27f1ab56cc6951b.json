@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "277cba4e5612509d10a117adea726b73265b5e06",
+  "verified_at": "2026-12-03T09:50:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/utils/patrolRunPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "251874aa5255b65afe5af8822705eeadf36d2fda4c6f1bb8b6f0f67654bb966a",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "83f19de61833c18d20eb38514ab2862b339cff49ef0bdb54d80e597cdcf6de71",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "e64e159d566723775f0e4591eec3dd8b027bccc6df1ace9028c42295a9e7598a",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "ce500210a089f85d31ebc9ab919a5fab74369e17e10f03905789e0e9eeade06d",
+    "frontend-modern/src/utils/patrolRunPresentation.ts": "1bfc732bf34e61c2761cf022a659779bd6af18c3b537888f15a578c4325b6c65"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Empty Inbox showing the last observed 99%-full mount on a single host",
+    "Empty Inbox for a healthy control and for a check that ended with a coverage or provider error",
+    "Existing alert in the Inbox and selected History details for an observation or a healthy check"
+  ],
+  "interactions": [
+    "Inspected both Inbox layouts and the named mount after reload. Confirmed the observation heading stayed visible and the healthy control still showed its all-clear state",
+    "Used the keyboard to open an existing alert and read its detail, then navigated to Activity and History",
+    "Selected the observation with Enter, refreshed and reselected it, and inspected its coverage and mount summary. Confirmed the detail offered no model settings action",
+    "Inspected screenshots at both widths and checked for horizontal overflow"
+  ]
+}

@@ -19,7 +19,7 @@ import {
   type InfrastructureInstallStateOptions,
 } from './useInfrastructureInstallState';
 
-export type InfrastructureOperationsStateOptions = InfrastructureInstallStateOptions;
+type InfrastructureOperationsStateOptions = InfrastructureInstallStateOptions;
 
 // Uninstall commands only need the host identity flags, so callers without a
 // full inventory row (e.g. Agent Doctor's removed diagnostics) can hand one in.
@@ -224,7 +224,7 @@ export const useInfrastructureOperationsState = (
   };
 };
 
-export type InfrastructureOperationsState = ReturnType<typeof useInfrastructureOperationsState>;
+type InfrastructureOperationsState = ReturnType<typeof useInfrastructureOperationsState>;
 
 const InfrastructureOperationsStateContext = createContext<InfrastructureOperationsState>();
 

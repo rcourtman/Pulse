@@ -431,10 +431,27 @@ class OIDCSessionDocsTest(unittest.TestCase):
         for expected in (
             "different lifetimes", "does not guarantee a 30- or 90-day",
             "actually issue a refresh token", "SSO can work without",
+            "browser session cookie", "__Host-pulse_session", "pulse_session",
             "24-hour lifetime", "sliding expiry", "not extend the browser cookie",
+            "pulse_csrf", "3 hours 55 minutes", "4-hour server-side CSRF token TTL",
+            "up to 8 active tokens per session", "GET /api/*",
+            "proactively rotates valid cookies with less than 30 minutes remaining",
+            "coalesced over 30 seconds",
             "request-driven, not continuous polling", "before refresh completes",
         ):
             self.assertIn(expected, text)
+        self.assertNotIn("browser cookies with a **24-hour lifetime**", text)
+        saml_text = guide_section("### SAML browser binding, sessions, and Single Logout", "## 🔧 Troubleshooting")
+        self.assertIn("24-hour browser session cookie and 3-hour 55-minute `pulse_csrf` cookie lifecycle", saml_text)
+        csrf_store = (ROOT / "internal/api/csrf_store.go").read_text(encoding="utf-8")
+        for marker in (
+            "maxCSRFTokensPerSession = 8",
+            "csrfTokenTTL            = 4 * time.Hour",
+            "csrfCookieGraceWindow   = 5 * time.Minute",
+            "csrfProactiveRefreshWindow  = 30 * time.Minute",
+            "csrfProactiveCoalesceWindow = 30 * time.Second",
+        ):
+            self.assertIn(marker, csrf_store)
 
     def test_token_exchange_failure_is_not_confused_with_missing_provider(self):
         text = guide_section("### Sessions and `offline_access`", "#### Changing or removing access")
@@ -454,7 +471,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "does **not** re-evaluate", "existing Pulse session or role assignments",
             "Disabling or deleting a provider", "must not be treated as revoking",
             "independent administrator login", "Block future sign-ins",
-            "Pro RBAC", "RBAC.md#removing-user-access", "provider-scoped identity",
+            "Pro/Business RBAC", "RBAC.md#removing-user-access", "provider-scoped identity",
             "active Pulse sessions", "later authorised SSO login can recreate",
             "not proof that an old session lost access", "targeted user removal is unavailable",
             "network or authenticated reverse-proxy access boundary",
@@ -476,12 +493,13 @@ class OIDCSessionDocsTest(unittest.TestCase):
         self.assertNotIn("LOG_LEVEL=debug", GUIDE.read_text())
 
     def test_session_and_refresh_claims_match_source(self):
-        router = (ROOT / "internal/api/router.go").read_text()
+        router = (ROOT / "internal/api/router_auth.go").read_text()
         session = router.split("func (r *Router) establishOIDCSession(", 1)[1].split(
             "// handleLogin", 1
         )[0]
         self.assertIn("24*time.Hour", session)
-        self.assertEqual(session.count("MaxAge:   86400") + session.count("MaxAge: 86400"), 2)
+        self.assertEqual(session.count("MaxAge:   86400") + session.count("MaxAge: 86400"), 1)
+        self.assertIn("MaxAge: csrfCookieMaxAge(24 * time.Hour)", session)
         store = (ROOT / "internal/api/session_store.go").read_text()
         sliding = store.split("func (s *SessionStore) ValidateAndExtendSession(", 1)[1]
         self.assertIn("now.After(session.ExpiresAt)", sliding)
@@ -666,11 +684,287 @@ class OIDCSessionDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, saml_cb)
 
+    def test_saml_setup_binding_slo_and_security_headers_match_source(self):
+        saml_section = guide_section("## SAML 2.0 Single Sign-On", "## 🔧 Troubleshooting")
+        for expected in (
+            "/api/saml/{id}/metadata",
+            "/api/saml/{id}/acs",
+            "/api/saml/{id}/login",
+            "<public-url>/saml/{id}",
+            "Check SAML metadata",
+            "Check the IdP SSO URL format only",
+            "signRequests",
+            "10 minutes",
+            "1,024 outstanding entries",
+            "__Host-pulse_saml_login",
+            "pulse_saml_login",
+            "one-time same-origin repost form",
+            "Allow IdP-initiated SSO",
+            "24-hour browser session cookie",
+            "missing_subject",
+            "saml_role_assignment",
+            "invalid_state",
+            "POST /api/saml/{id}/logout",
+            "/api/saml/{id}/slo",
+            "IdP-initiated Single Logout",
+            "IdP-initiated logout not supported",
+        ):
+            self.assertIn(expected, saml_section)
+
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for expected in ("saml_validation_failed", "missing_subject", "provider_not_initialized"):
+            self.assertIn(expected, troubleshoot)
+
+        rbac = " ".join((ROOT / "docs/RBAC.md").read_text(encoding="utf-8").split())
+        self.assertIn("`sso_oidc_role_assignment` events for OIDC providers and `saml_role_assignment` events for SAML providers", rbac)
+
+        security_doc = " ".join((ROOT / "SECURITY.md").read_text(encoding="utf-8").split())
+        for expected in (
+            "upgrade-insecure-requests",
+            "Strict-Transport-Security: `max-age=31536000; includeSubDomains; preload`",
+            "PULSE_TRUSTED_PROXY_CIDRS",
+            "[SAML 2.0 SSO guide](docs/OIDC.md#saml-20-single-sign-on)",
+        ):
+            self.assertIn(expected, security_doc)
+
+        saml_service = (ROOT / "internal/api/saml_service.go").read_text(encoding="utf-8")
+        for marker in (
+            "samlRequestTTL        = 10 * time.Minute",
+            "maxSAMLRequestEntries = 1024",
+            'endpoints.entityID = baseURL + "/saml/" + providerID',
+            'acsPath = "/api/saml/" + providerID + "/acs"',
+            'metadataPath = "/api/saml/" + providerID + "/metadata"',
+            '"/api/saml/" + providerID + "/slo"',
+            "if s.config.SignRequests {",
+        ):
+            self.assertIn(marker, saml_service)
+
+        saml_handlers = (ROOT / "internal/api/saml_handlers.go").read_text(encoding="utf-8")
+        for marker in (
+            'cookieNameSAMLLogin       = "pulse_saml_login"',
+            'cookieNameSAMLLoginSecure = "__Host-pulse_saml_login"',
+            "writeSAMLACSRepost(w, req)",
+            '"saml_validation_failed"',
+            '"missing_subject"',
+            '"provider_not_initialized"',
+            '"saml_role_assignment"',
+            '"IdP-initiated logout not supported"',
+            "24*time.Hour",
+        ):
+            self.assertIn(marker, saml_handlers)
+
+        sso_handlers = (ROOT / "internal/api/identity_sso_handlers.go").read_text(encoding="utf-8")
+        for marker in (
+            "Only the SAML SSO URL format was checked. Certificates and sign-in have not been tested.",
+            "SAML metadata includes an IdP identity and an SSO URL. Sign-in has not been tested.",
+            "No signing certificate could be read from the IdP metadata. Check that it includes an X.509 signing certificate. Sign-in has not been tested.",
+        ):
+            self.assertIn(marker, sso_handlers)
+
+        security_go = (ROOT / "internal/api/security.go").read_text(encoding="utf-8")
+        for marker in (
+            '"upgrade-insecure-requests"',
+            'w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload")',
+            "if shouldSetHSTS(r) {",
+        ):
+            self.assertIn(marker, security_go)
+
+    def test_oidc_outbound_network_boundaries_match_runtime(self):
+        guide = GUIDE.read_text(encoding="utf-8")
+        self.assertIn("### Outbound network boundaries for IdP fetches", guide)
+        self.assertIn("(#outbound-network-boundaries-for-idp-fetches)", guide)
+        for phrase in (
+            "public and private LAN/VLAN addresses",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`)",
+            "`169.254.169.254`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "redirects must stay on the same origin",
+            "rootless Podman",
+        ):
+            self.assertIn(phrase, guide)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:      []string{"http", "https"}',
+            "AllowPrivateIPs:     true",
+            "AllowLoopback:       allowLoopbackSSOFetch",
+            "LocalAddressOrigins: ssoTrustedOrigins()",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+        ):
+            self.assertIn(marker, outbound_http)
+
+    def test_same_host_provider_guidance_matches_runtime_opt_in(self):
+        section = guide_section(
+            "### Outbound network boundaries for IdP fetches", "### Safe diagnosis"
+        )
+        for phrase in (
+            "is rejected by default",
+            "is listening on it and Pulse can reach it from inside its container",
+            "rootless Podman's default `pasta` networking",
+            "Use **Test** in the provider editor to check an address before you save it.",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "**Exact `https://` origins only:**",
+            "TLS verification stays on",
+            "cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin",
+            "there is no API or UI setting",
+            "Hosted Pulse Cloud ignores it.",
+            "also add the provider's host to `NO_PROXY`",
+            "the opt-in never applies to the proxy connection",
+            "plus the provider's CA bundle file if one is set",
+        ):
+            self.assertIn(phrase, section)
+        self.assertNotIn("Pulse has no setting to allow these addresses for SSO.", section)
+
+        # The loopback test exception stays test-only: the only runtime route
+        # to loopback or link-local SSO destinations is the environment opt-in.
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("var allowLoopbackSSOFetch bool", sso_outbound)
+        self.assertIn('ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound)
+        self.assertIn("LocalAddressOrigins: ssoTrustedOrigins(),", sso_outbound)
+        self.assertIn("if hosted {", sso_outbound)
+        assignment = re.compile(r"allowLoopbackSSOFetch\s*=[^=]")
+        env_reads = re.compile(r"ssoTrustedOriginsEnv|PULSE_SSO_TRUSTED_ORIGINS")
+        for path in sorted((ROOT / "internal").rglob("*.go")) + sorted((ROOT / "pkg").rglob("*.go")):
+            if path.name.endswith("_test.go"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertIsNone(assignment.search(text))
+                if path.name != "sso_outbound.go":
+                    self.assertIsNone(env_reads.search(text))
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertNotIn("AllowLinkLocal", outbound_http)
+        # Metadata and credential endpoints are refused ahead of the opt-in.
+        never_allowed = outbound_http.index("isNeverAllowedOutboundIP(ip)")
+        self.assertLess(never_allowed, outbound_http.index("!localAddressOrigin"))
+        # The dialer relaxes only on the round tripper's full-origin decision,
+        # never on host and port alone.
+        self.assertIn(
+            "dialAllowsLocalAddressOrigin(ctx, opts.LocalAddressOrigins, host, port)",
+            outbound_http,
+        )
+        self.assertNotIn("opts.LocalAddressOrigins.allowsHostPort(host, port))", outbound_http)
+        self.assertIn("withLocalAddressOriginDecision(req, r.opts.LocalAddressOrigins)", outbound_http)
+        origins = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
+        for marker in (
+            'must use https://',
+            "isMetadataServiceHostname(host)",
+            "isNeverAllowedOutboundIP(ip)",
+        ):
+            self.assertIn(marker, origins)
+
+    def test_oidc_idp_request_timeout_matches_runtime(self):
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for phrase in (
+            "IdP request or key-refresh timeout",
+            "15-second per-request timeout",
+            "OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes",
+            "matching the 15-second sign-in callback deadline",
+            "both default and custom CA bundle clients",
+            "retries a fresh fetch automatically without restarting Pulse",
+            "15-second OIDC IdP request timeout",
+            "A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.",
+        ):
+            self.assertIn(phrase, troubleshoot)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        for marker in (
+            "const oidcHTTPClientTimeout = 15 * time.Second",
+            "newOIDCHTTPClient(cfg.CABundle, httpTimeout)",
+            "newSSOHTTPClient(timeout, nil)",
+            "newSSOHTTPClient(timeout, tlsConfig)",
+        ):
+            self.assertIn(marker, oidc_service)
+
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("context.WithTimeout(req.Context(), 15*time.Second)", oidc_handlers)
+
+    def test_sso_management_authority_and_saml_fetch_limits_match_runtime(self):
+        outbound = guide_section("### Outbound network boundaries for IdP fetches", "### Safe diagnosis")
+        for phrase in (
+            "30-second SAML metadata fetch timeout and 1 MiB cap",
+            "SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.",
+        ):
+            self.assertIn(phrase, outbound)
+
+        authority = guide_section(
+            "### Provider management authority",
+            "### `invalid_client` after saving an OIDC provider",
+        )
+        for phrase in (
+            "`admin` permission on users",
+            "`GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read`",
+            "`POST /api/security/sso/providers/test` requires `settings:write`",
+            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization.",
+            "A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.",
+        ):
+            self.assertIn(phrase, authority)
+
+        saml_service = (ROOT / "internal/api/saml_service.go").read_text(encoding="utf-8")
+        self.assertIn("return newSSOHTTPClient(30*time.Second, nil)", saml_service)
+        self.assertIn("io.LimitReader(resp.Body, 1<<20)", saml_service)
+
+        routes = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("/api/security/sso/providers/test", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            'r.mux.HandleFunc("/api/security/sso/providers/metadata/preview", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            "if !ensureSSOProviderWrite(r.config, w, req)",
+        ):
+            self.assertIn(marker, routes)
+
+        security_setup = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        for marker in (
+            "func ensureSSOProviderWrite(",
+            "!tokenHasInstanceWideAuthority(callerToken)",
+            "http.StatusForbidden",
+        ):
+            self.assertIn(marker, security_setup)
+
+    def test_sso_return_error_codes_match_backend_redirects(self):
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        saml_handlers = (ROOT / "internal/api/saml_handlers.go").read_text(encoding="utf-8")
+        frontend_errors = (ROOT / "frontend-modern/src/components/SSOReturnError.tsx").read_text(
+            encoding="utf-8"
+        )
+
+        backend_codes = set(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', oidc_handlers)
+        )
+        backend_codes.update(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', saml_handlers)
+        )
+        backend_codes.update(re.findall(r'errorCode\s*:?=\s*"([a-z0-9_]+)"', oidc_handlers))
+        self.assertGreaterEqual(len(backend_codes), 20)
+
+        frontend_cases = set(re.findall(r"case '([a-z0-9_]+)':", frontend_errors))
+        missing = sorted(backend_codes - frontend_cases)
+        self.assertEqual(missing, [], f"Unmapped backend SSO redirect codes in SSOReturnError.tsx: {missing}")
+
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for expected in ("missing_subject", "oidc_init_failed", "nonce_mismatch"):
+            self.assertIn(expected, troubleshoot)
+
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())
         self.assertEqual(
             (ROOT / "docs/RBAC.md").read_bytes(),
             (ROOT / "frontend-modern/public/docs/RBAC.md").read_bytes(),
+        )
+        self.assertEqual(
+            (ROOT / "SECURITY.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
         )
 
 

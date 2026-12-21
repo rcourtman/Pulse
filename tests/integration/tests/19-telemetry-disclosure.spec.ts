@@ -10,7 +10,7 @@ import {
 import { createAuthenticatedStorageState } from "./helpers";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EXPECTED_TELEMETRY_SCHEMA_VERSION = 24;
+const EXPECTED_TELEMETRY_SCHEMA_VERSION = 26;
 
 type WorkerFixtures = {
   authStorageStatePath: string;
@@ -59,6 +59,7 @@ async function expectPopupDoc(
   await expect(popup.locator("body")).toContainText("Independent investigation measurements (schema v23)");
   await expect(popup.locator("body")).toContainText("pulse_intelligence_patrol_investigation_handoff_missing_evidence_30d");
   await expect(popup.locator("body")).toContainText("Schema v24 adds three infrastructure map counts");
+  await expect(popup.locator("body")).toContainText("Schema v26 adds an availability flag and four bounded distinct-day counts");
   await popup.getByText("Schema v23 starts", { exact: false }).scrollIntoViewIfNeeded();
   await popup.screenshot({ path: test.info().outputPath("privacy-history-counter.png") });
   await popup.setViewportSize({ width: 390, height: 844 });
@@ -88,6 +89,11 @@ async function readTelemetryPreview(page: Page) {
     pulse_intelligence_patrol_investigation_telemetry_available: boolean;
     pulse_intelligence_patrol_investigation_observation_days: number;
     pulse_intelligence_patrol_investigation_runs_30d: number;
+    infrastructure_map_topology_telemetry_available: boolean;
+    infrastructure_map_topology_read_days_30d: number;
+    infrastructure_map_topology_cli_days_30d: number;
+    infrastructure_map_topology_mcp_days_30d: number;
+    infrastructure_map_topology_anonymized_days_30d: number;
   };
 }
 
@@ -234,13 +240,48 @@ test.describe("Telemetry disclosure", () => {
     expect(typeof initialPreview.update_available).toBe("boolean");
     expect(initialPreview.successful_history_reads_over_7d_30d).toBe(0);
     expect(initialPreview.reporting_generated_backup_health_30d).toBe(0);
-    expect(initialPreview.reporting_telemetry_available).toBe(true);
-    expect(initialPreview.reporting_observation_days).toBeGreaterThanOrEqual(1);
+    // Read-only Settings preview never creates reporting_activity.json on a
+    // fresh install, so reporting telemetry is unavailable (0 observation days)
+    // until real reporting activity or a periodic heartbeat initializes it.
+    expect(typeof initialPreview.reporting_telemetry_available).toBe("boolean");
+    if (initialPreview.reporting_telemetry_available) {
+      expect(initialPreview.reporting_observation_days).toBeGreaterThanOrEqual(1);
+    } else {
+      expect(initialPreview.reporting_observation_days).toBe(0);
+    }
+    expect(typeof initialPreview.infrastructure_map_topology_telemetry_available).toBe("boolean");
+    for (const val of [
+      initialPreview.infrastructure_map_topology_read_days_30d,
+      initialPreview.infrastructure_map_topology_cli_days_30d,
+      initialPreview.infrastructure_map_topology_mcp_days_30d,
+      initialPreview.infrastructure_map_topology_anonymized_days_30d,
+    ]) {
+      expect(Number.isInteger(val)).toBe(true);
+      expect(val).toBeGreaterThanOrEqual(0);
+      expect(val).toBeLessThanOrEqual(30);
+    }
+    if (!initialPreview.infrastructure_map_topology_telemetry_available) {
+      expect(initialPreview.infrastructure_map_topology_read_days_30d).toBe(0);
+    }
+    expect(initialPreview.infrastructure_map_topology_cli_days_30d).toBeLessThanOrEqual(
+      initialPreview.infrastructure_map_topology_read_days_30d,
+    );
+    expect(initialPreview.infrastructure_map_topology_mcp_days_30d).toBeLessThanOrEqual(
+      initialPreview.infrastructure_map_topology_read_days_30d,
+    );
+    expect(initialPreview.infrastructure_map_topology_anonymized_days_30d).toBeLessThanOrEqual(
+      initialPreview.infrastructure_map_topology_read_days_30d,
+    );
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.getByRole("button", { name: "Copy JSON" }).click();
     const copiedPayload = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
     expect(copiedPayload.schema_version).toBe(EXPECTED_TELEMETRY_SCHEMA_VERSION);
     expect(copiedPayload.pulse_intelligence_patrol_investigation_runs_30d).toBe(initialPreview.pulse_intelligence_patrol_investigation_runs_30d);
+    expect(copiedPayload.infrastructure_map_topology_telemetry_available).toBe(initialPreview.infrastructure_map_topology_telemetry_available);
+    expect(copiedPayload.infrastructure_map_topology_read_days_30d).toBe(initialPreview.infrastructure_map_topology_read_days_30d);
+    expect(copiedPayload.infrastructure_map_topology_cli_days_30d).toBe(initialPreview.infrastructure_map_topology_cli_days_30d);
+    expect(copiedPayload.infrastructure_map_topology_mcp_days_30d).toBe(initialPreview.infrastructure_map_topology_mcp_days_30d);
+    expect(copiedPayload.infrastructure_map_topology_anonymized_days_30d).toBe(initialPreview.infrastructure_map_topology_anonymized_days_30d);
     await page.getByRole("button", { name: "Refresh payload" }).click();
     expect((await readTelemetryPreview(page)).successful_history_reads_over_7d_30d).toBe(0);
     // Fixture data must not create real extended-history usage.

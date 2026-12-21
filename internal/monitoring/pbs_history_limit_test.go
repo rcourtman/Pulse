@@ -116,6 +116,7 @@ func (f *pbsHistoryLimitFixture) guestPoints(t *testing.T) []recovery.RecoveryPo
 }
 
 func TestPBSBackupHistoryInstanceLimitRetainsEvidence(t *testing.T) {
+	t.Parallel()
 	// The normal 5,000-row collection limit is covered separately by
 	// TestPollPBSBackupsBoundsLargeTopologyAcrossPolls. Here the persisted
 	// evidence matters, and the transitions only need a handful of rows.
@@ -211,6 +212,7 @@ func TestPBSBackupHistoryInstanceLimitRetainsEvidence(t *testing.T) {
 }
 
 func TestPBSBackupHistoryLimitPreservesQueuedBudget(t *testing.T) {
+	t.Parallel()
 	const liveLimit = 6
 	f := newPBSHistoryLimitFixture(t, liveLimit)
 	warm := pbsHistoryLimitGroup{kind: "vm", id: "100", times: pbsHistoryLimitTimes(f.backupAt, 3)}
@@ -239,6 +241,7 @@ func TestPBSBackupHistoryLimitPreservesQueuedBudget(t *testing.T) {
 }
 
 func TestPBSBackupHistoryGroupLimitCountChangeRequiresRead(t *testing.T) {
+	t.Parallel()
 	f := newPBSHistoryLimitFixture(t, pbsBackupLiveStateLimit)
 	times := pbsHistoryLimitTimes(f.backupAt, pbsBackupSnapshotsPerGroupLimit+1)
 	collect := func(times []int64) {

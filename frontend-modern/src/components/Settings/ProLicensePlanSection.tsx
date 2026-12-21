@@ -1,16 +1,22 @@
 import { Component, For, Show } from 'solid-js';
 import CheckIcon from 'lucide-solid/icons/check';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
-import type { ProRuntimeSwitch, UpdateStatus } from '@/api/updates';
+import type { DockerUpdateCommands, ProRuntimeSwitch, UpdateStatus } from '@/api/updates';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice, type InlineNoticeTone } from '@/components/shared/InlineNotice';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
-import { getBrokerRegistryLoginPrompt } from '@/components/Settings/updatesSettingsModel';
+import {
+  getBrokerRegistryLoginPrompt,
+  getDockerImageEnvLine,
+} from '@/components/Settings/updatesSettingsModel';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { licenseEntitlementsLoadError } from '@/stores/licenseEntitlements';
 import {
+  formatPaymentGraceEnd,
   getLicenseStatusLoadingState,
   getNoActiveSelfHostedActivationState,
+  PULSE_PRO_MANAGE_BILLING_URL,
   type SelfHostedPatrolControlActionIntent,
   type SelfHostedPlanComparisonCardPresentation,
 } from '@/utils/licensePresentation';
@@ -80,6 +86,7 @@ interface ProLicensePlanSectionProps {
   entitlements: {
     in_grace_period?: boolean;
     grace_period_end?: string | null;
+    payment_failed?: boolean;
   } | null;
   grandfatheredPriceNotice: Notice | null;
   hasLicenseDetails: boolean;
@@ -160,6 +167,59 @@ const getProRuntimeSwitchRefusalCopy = (info: ProRuntimeSwitch): string => {
     default:
       return 'Install the private Pulse Pro runtime from downloads to unlock Pro-only features on this server.';
   }
+};
+
+interface DockerSwitchStep {
+  id: string;
+  title: string;
+  lead?: string;
+  command?: string;
+  note?: string;
+}
+
+// A community container has never signed in to the Pulse Pro registry, so the
+// pull is refused until it does: sign-in is a step here, not a fallback. The
+// broker's pull and recreate commands set PULSE_IMAGE for one command only, so
+// the image is also saved in .env or the next plain `docker compose up -d`
+// would put the container back on the community image.
+const getDockerSwitchSteps = (docker: DockerUpdateCommands): DockerSwitchStep[] => {
+  const loginPrompt = getBrokerRegistryLoginPrompt(docker);
+  const envLine = getDockerImageEnvLine(docker);
+  return [
+    loginPrompt
+      ? {
+          id: 'login',
+          title: 'Sign in to the Pulse Pro registry',
+          command: loginPrompt,
+          note: 'Enter your activation key at Docker’s hidden Password prompt. The pull is refused until you have signed in.',
+        }
+      : {
+          id: 'login',
+          title: 'Sign in to the Pulse Pro registry',
+          note: 'Use the sign-in command on the Pulse Pro downloads page. The pull is refused until you have signed in.',
+        },
+    ...(envLine
+      ? [
+          {
+            id: 'env',
+            title: 'Save the Pulse Pro image in .env',
+            lead: 'Put this line in the .env file beside your compose file, replacing any PULSE_IMAGE line already there.',
+            command: envLine,
+            note: 'Without it, a later plain docker compose up -d puts this container back on the community image. If your compose file has a fixed image: line, set that line to this image instead.',
+          },
+        ]
+      : []),
+    {
+      id: 'pull',
+      title: 'Pull the Pulse Pro image',
+      command: docker.composePullCommand,
+    },
+    {
+      id: 'up',
+      title: 'Recreate the container on the Pulse Pro image',
+      command: docker.composeUpCommand,
+    },
+  ];
 };
 
 const clampProgress = (progress?: number): number => {
@@ -294,7 +354,25 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
           </For>
           <Show when={props.entitlements?.in_grace_period}>
             <span class="text-xs text-amber-700 dark:text-amber-300">
-              Grace until {formatDate(props.entitlements?.grace_period_end)}
+              <Show
+                when={props.entitlements?.payment_failed}
+                fallback={<>Grace until {formatDate(props.entitlements?.grace_period_end)}</>}
+              >
+                Last payment failed.{' '}
+                <Show
+                  when={formatPaymentGraceEnd(props.entitlements?.grace_period_end)}
+                  fallback="Pro switches off soon."
+                >
+                  {(until) => <>Pro stays on until {until()}.</>}
+                </Show>{' '}
+                <ExternalTextLink
+                  href={PULSE_PRO_MANAGE_BILLING_URL}
+                  variant="inlineInherit"
+                  class="font-semibold"
+                >
+                  Update your payment method
+                </ExternalTextLink>
+              </Show>
             </span>
           </Show>
         </div>
@@ -439,39 +517,31 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                           </div>
                           <p class="text-xs text-muted">
                             Docker containers cannot replace their own binary in place. Run these
-                            digest-pinned commands on your Docker host to switch to the Pulse Pro
-                            image:
+                            steps on your Docker host, in the folder that holds your compose file.
                           </p>
-                          <div class="space-y-2">
-                            <p class="text-xs font-medium text-base-content">
-                              1. Pull the Pulse Pro image
-                            </p>
-                            <CopyCommandBlock
-                              command={docker().composePullCommand}
-                              codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
-                            />
-                          </div>
-                          <div class="space-y-2">
-                            <p class="text-xs font-medium text-base-content">
-                              2. Recreate the container on the Pulse Pro image
-                            </p>
-                            <CopyCommandBlock
-                              command={docker().composeUpCommand}
-                              codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
-                            />
-                          </div>
-                          <Show when={getBrokerRegistryLoginPrompt(docker())}>
-                            {(loginPrompt) => (
-                              <p class="text-xs text-muted">
-                                If the pull is denied, run{' '}
-                                <code class="rounded-sm bg-surface-alt px-1 py-0.5 font-mono text-[11px] text-base-content [overflow-wrap:anywhere]">
-                                  {loginPrompt()}
-                                </code>{' '}
-                                on the Docker host and enter your activation key at Docker’s hidden
-                                Password prompt, then retry the pull.
-                              </p>
+                          <For each={getDockerSwitchSteps(docker())}>
+                            {(step, index) => (
+                              <div class="space-y-2" data-testid={`pro-docker-switch-${step.id}`}>
+                                <p class="text-xs font-medium text-base-content">
+                                  {index() + 1}. {step.title}
+                                </p>
+                                <Show when={step.lead}>
+                                  <p class="text-xs text-muted">{step.lead}</p>
+                                </Show>
+                                <Show when={step.command}>
+                                  {(command) => (
+                                    <CopyCommandBlock
+                                      command={command()}
+                                      codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
+                                    />
+                                  )}
+                                </Show>
+                                <Show when={step.note}>
+                                  <p class="text-xs text-muted">{step.note}</p>
+                                </Show>
+                              </div>
                             )}
-                          </Show>
+                          </For>
                           <div class="flex flex-wrap items-center gap-2">
                             <ButtonLink
                               href={action().actionUrl}
@@ -618,61 +688,71 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
         )}
       </Show>
       <Show when={props.planComparisonSummary.cards.length > 0}>
-        <For each={props.planComparisonSummary.cards}>
-          {(card) => (
-            <section
-              class="mb-4 overflow-hidden rounded-lg border border-blue-200 bg-surface dark:border-blue-900"
-              aria-label={`${card.title} plan`}
-            >
-              <div class="flex flex-col gap-4 border-b border-blue-100 bg-blue-50 p-5 sm:flex-row sm:items-start sm:justify-between dark:border-blue-900 dark:bg-blue-950/30">
-                <div class="min-w-0">
-                  <p class="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                    {SELF_HOSTED_PRO_BILLING_PRESENTATION.planComparisonSectionTitle}
-                  </p>
-                  <h3 class="mt-1 text-lg font-semibold text-base-content">{card.title}</h3>
-                  <p class="mt-1 text-sm text-muted">{card.tagline}</p>
-                </div>
-                <div class="flex shrink-0 flex-col gap-3 sm:items-end sm:text-right">
-                  <div>
-                    <p class="text-2xl font-semibold text-base-content">{card.price}</p>
-                    <p class="text-xs text-muted">{card.priceNote}</p>
+        <div class="mb-4 space-y-4">
+          <p class="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+            {SELF_HOSTED_PRO_BILLING_PRESENTATION.planComparisonSectionTitle}
+          </p>
+          <For each={props.planComparisonSummary.cards}>
+            {(card) => (
+              <section
+                class="overflow-hidden rounded-lg border border-blue-200 bg-surface dark:border-blue-900"
+                aria-label={`${card.title} plan`}
+              >
+                <div class="flex flex-col gap-4 border-b border-blue-100 bg-blue-50 p-5 sm:flex-row sm:items-start sm:justify-between dark:border-blue-900 dark:bg-blue-950/30">
+                  <div class="min-w-0">
+                    <h3 class="text-lg font-semibold text-base-content">{card.title}</h3>
+                    <p class="mt-1 text-sm text-muted">{card.tagline}</p>
                   </div>
-                  <Show when={props.planComparisonSummary.action}>
-                    {(action) => (
-                      <UpgradeButtonLink variant="primary" destination={action().destination}>
-                        {action().label}
-                      </UpgradeButtonLink>
-                    )}
-                  </Show>
-                </div>
-              </div>
-              <div class="grid gap-5 p-5 sm:grid-cols-3">
-                <For each={card.groups}>
-                  {(group) => (
-                    <div class="min-w-0">
-                      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                        {group.title}
-                      </p>
-                      <ul class="mt-2 space-y-2">
-                        <For each={group.items}>
-                          {(item) => (
-                            <li class="flex gap-2 text-sm text-base-content">
-                              <CheckIcon
-                                class="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
-                                aria-hidden="true"
-                              />
-                              <span>{item}</span>
-                            </li>
-                          )}
-                        </For>
-                      </ul>
+                  <div class="flex shrink-0 flex-col gap-3 sm:items-end sm:text-right">
+                    <div>
+                      <p class="text-2xl font-semibold text-base-content">{card.price}</p>
+                      <p class="text-xs text-muted">{card.priceNote}</p>
                     </div>
-                  )}
-                </For>
-              </div>
-            </section>
-          )}
-        </For>
+                    <Show when={props.planComparisonSummary.action}>
+                      {(action) => (
+                        <UpgradeButtonLink variant="primary" destination={action().destination}>
+                          {card.actionLabel ?? action().label}
+                        </UpgradeButtonLink>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+                <div class="grid gap-5 p-5 sm:grid-cols-3">
+                  <For each={card.groups}>
+                    {(group) => (
+                      <div class="min-w-0">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                          {group.title}
+                        </p>
+                        <ul class="mt-2 space-y-2">
+                          <For each={group.items}>
+                            {(item) => (
+                              <li class="flex gap-2 text-sm text-base-content">
+                                <CheckIcon
+                                  class="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
+                                  aria-hidden="true"
+                                />
+                                <span>{item}</span>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </div>
+                    )}
+                  </For>
+                </div>
+                <Show when={card.runtimeNote}>
+                  <p
+                    class="border-t border-blue-100 px-5 py-3 text-xs text-muted dark:border-blue-900"
+                    data-testid="plan-card-runtime-note"
+                  >
+                    {card.runtimeNote}
+                  </p>
+                </Show>
+              </section>
+            )}
+          </For>
+        </div>
       </Show>
       <Show when={props.commercialMigrationNotice}>
         {(notice) => (

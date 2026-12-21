@@ -80,6 +80,7 @@ func serviceForStore(t *testing.T, store unified.ResourceStore, resource unified
 }
 
 func TestWithPolicyMutationConcurrentFirstUseSharesCoordinator(t *testing.T) {
+	t.Parallel()
 	const writers = 64
 
 	service := &Service{}
@@ -192,10 +193,12 @@ func runConcurrentPlanReplayCannotRewindTerminalAction(t *testing.T, store unifi
 }
 
 func TestConcurrentPlanReplayCannotRewindTerminalActionMemoryStore(t *testing.T) {
+	t.Parallel()
 	runConcurrentPlanReplayCannotRewindTerminalAction(t, unified.NewMemoryStore())
 }
 
 func TestConcurrentPlanReplayCannotRewindTerminalActionSQLiteStore(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -240,6 +243,7 @@ func runConcurrentExecuteAdmitsExecutorExactlyOnce(t *testing.T, store unified.R
 // dispatch is in flight and after the action settled; the call that ran the
 // action still gets its own result.
 func TestExecuteReplaysStoredRecordOnlyToReviewers(t *testing.T) {
+	t.Parallel()
 	executor := &blockingExecutor{entered: make(chan struct{}), release: make(chan struct{})}
 	service := serviceForStore(t, unified.NewMemoryStore(), testResource(time.Now().UTC(), unified.ApprovalNone), executor)
 	service.DecisionAuthorizer = DecisionAuthorizerFunc(func(_ context.Context, _ string, _ unified.ActionAuditRecord, decision unified.ActionDecision) error {
@@ -294,10 +298,12 @@ func TestExecuteReplaysStoredRecordOnlyToReviewers(t *testing.T) {
 }
 
 func TestConcurrentExecuteAdmitsExecutorExactlyOnceMemoryStore(t *testing.T) {
+	t.Parallel()
 	runConcurrentExecuteAdmitsExecutorExactlyOnce(t, unified.NewMemoryStore())
 }
 
 func TestConcurrentExecuteAdmitsExecutorExactlyOnceSQLiteStore(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -335,10 +341,12 @@ func runConcurrentDuplicateExecuteAtClaimBoundaryCallsExecutorOnce(t *testing.T,
 }
 
 func TestMemoryStoreConcurrentDuplicateExecuteAtClaimBoundaryCallsExecutorOnce(t *testing.T) {
+	t.Parallel()
 	runConcurrentDuplicateExecuteAtClaimBoundaryCallsExecutorOnce(t, unified.NewMemoryStore())
 }
 
 func TestSQLiteConcurrentDuplicateExecuteAtClaimBoundaryCallsExecutorOnce(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -348,6 +356,7 @@ func TestSQLiteConcurrentDuplicateExecuteAtClaimBoundaryCallsExecutorOnce(t *tes
 }
 
 func TestPlanReplayReturnsAuthoritativeApprovedExecutingAndTerminalRecords(t *testing.T) {
+	t.Parallel()
 	states := []unified.ActionState{unified.ActionStateApproved, unified.ActionStateExecuting, unified.ActionStateRejected, unified.ActionStateCompleted, unified.ActionStateFailed}
 	for _, state := range states {
 		t.Run(string(state), func(t *testing.T) {
@@ -396,6 +405,7 @@ func TestPlanReplayReturnsAuthoritativeApprovedExecutingAndTerminalRecords(t *te
 }
 
 func TestPlanReplayRejectsConflictingOriginForDeterministicActionID(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalAdmin), &stubExecutor{})
 	first := PlanOptions{Actor: testActionActor("requester", "default"), Origin: &unified.ActionOrigin{Surface: "patrol", FindingID: "finding-1", InvestigationID: "inv-1", ProposalID: "proposal-1"}}
@@ -410,6 +420,7 @@ func TestPlanReplayRejectsConflictingOriginForDeterministicActionID(t *testing.T
 }
 
 func TestExecutePublishesPersistedExecutingTransition(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{result: &unified.ExecutionResult{Success: true}}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)
@@ -434,6 +445,7 @@ func TestExecutePublishesPersistedExecutingTransition(t *testing.T) {
 }
 
 func TestExecuteAfterSQLiteRestartDoesNotReadmitExecutingAction(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -464,6 +476,7 @@ func TestExecuteAfterSQLiteRestartDoesNotReadmitExecutingAction(t *testing.T) {
 }
 
 func TestExecuteTimeoutAfterSendWaitsForCorrelatedLateResponseWithoutResend(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &reconcilingExecutor{executeErr: context.DeadlineExceeded, result: &unified.ExecutionResult{Success: true}}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)
@@ -498,6 +511,7 @@ func TestExecuteTimeoutAfterSendWaitsForCorrelatedLateResponseWithoutResend(t *t
 }
 
 func TestSQLiteRestartRecoveryReconcilesReceiptPendingWithoutResend(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 	first, err := unified.NewSQLiteResourceStore(dir, "default")
@@ -537,6 +551,7 @@ func TestSQLiteRestartRecoveryReconcilesReceiptPendingWithoutResend(t *testing.T
 }
 
 func TestSQLiteRestartRecoveryNotFoundRemainsReceiptPendingWithoutResend(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 	store, err := unified.NewSQLiteResourceStore(dir, "default")
@@ -576,6 +591,7 @@ func TestSQLiteRestartRecoveryNotFoundRemainsReceiptPendingWithoutResend(t *test
 }
 
 func TestActionDetailAndInboxMaterializeExplicitExpiry(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 14, 0, 0, 0, time.UTC)
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(now, unified.ApprovalAdmin), &stubExecutor{})
@@ -652,9 +668,11 @@ func runPolicyAdmissionCommitsAtomically(t *testing.T, store unified.ResourceSto
 }
 
 func TestPolicyAdmissionCommitsApprovalAndExecutingAtomicallyMemoryStore(t *testing.T) {
+	t.Parallel()
 	runPolicyAdmissionCommitsAtomically(t, unified.NewMemoryStore())
 }
 func TestPolicyAdmissionCommitsApprovalAndExecutingAtomicallySQLite(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -664,6 +682,7 @@ func TestPolicyAdmissionCommitsApprovalAndExecutingAtomicallySQLite(t *testing.T
 }
 
 func TestExecuteUnderPolicyRefusesLostReadinessBeforeAutomaticAdmission(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{
@@ -795,9 +814,11 @@ func runPolicyBarrierRevocations(t *testing.T, storeFactory func(t *testing.T) u
 }
 
 func TestExecuteUnderPolicyBarrierRevocationsMemoryStore(t *testing.T) {
+	t.Parallel()
 	runPolicyBarrierRevocations(t, func(*testing.T) unified.ResourceStore { return unified.NewMemoryStore() })
 }
 func TestExecuteUnderPolicyBarrierRevocationsSQLite(t *testing.T) {
+	t.Parallel()
 	runPolicyBarrierRevocations(t, func(t *testing.T) unified.ResourceStore {
 		store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 		if err != nil {
@@ -824,9 +845,11 @@ func runHumanApprovalSurvivesPolicyRevocation(t *testing.T, store unified.Resour
 	}
 }
 func TestHumanApprovalSurvivesAutomaticPolicyRevocationMemoryStore(t *testing.T) {
+	t.Parallel()
 	runHumanApprovalSurvivesPolicyRevocation(t, unified.NewMemoryStore())
 }
 func TestHumanApprovalSurvivesAutomaticPolicyRevocationSQLite(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -868,9 +891,11 @@ func runEmergencyStopBlocksHumanAndPolicy(t *testing.T, store unified.ResourceSt
 	}
 }
 func TestEmergencyStopBlocksHumanAndPolicyAdmissionMemoryStore(t *testing.T) {
+	t.Parallel()
 	runEmergencyStopBlocksHumanAndPolicy(t, unified.NewMemoryStore())
 }
 func TestEmergencyStopBlocksHumanAndPolicyAdmissionSQLite(t *testing.T) {
+	t.Parallel()
 	store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -880,6 +905,7 @@ func TestEmergencyStopBlocksHumanAndPolicyAdmissionSQLite(t *testing.T) {
 }
 
 func TestLegacyPolicyApprovalWithoutLeaseFailsClosedAfterRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -920,6 +946,7 @@ func TestLegacyPolicyApprovalWithoutLeaseFailsClosedAfterRestart(t *testing.T) {
 }
 
 func TestQueuedPolicyActionRevalidatesAfterSQLiteRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := unified.NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -989,6 +1016,7 @@ func (e *reconcilingExecutor) ReconcileActionDispatch(_ context.Context, record 
 }
 
 func TestLegacyUnboundReceiptPendingAttemptIsInertForBindingOwnedExecutor(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := unified.NewMemoryStore()
 	executor := &bindingReconcilingExecutor{}
@@ -1125,6 +1153,7 @@ func restartRequest() unified.ActionRequest {
 }
 
 func TestPlanPersistsPendingAuditAndLifecycle(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1165,6 +1194,7 @@ func TestPlanPersistsPendingAuditAndLifecycle(t *testing.T) {
 }
 
 func TestPlanFollowsAdvertisedLifecycleSynonym(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1200,6 +1230,7 @@ func TestPlanFollowsAdvertisedLifecycleSynonym(t *testing.T) {
 }
 
 func TestPlanFailsClosedOnUnknownResourceAndCapability(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1238,6 +1269,7 @@ func TestPlanFailsClosedOnUnknownResourceAndCapability(t *testing.T) {
 }
 
 func TestPlanAvailabilityRefusalPersistsNothing(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	env.executor.readiness = &unified.ResourceActionReadiness{
@@ -1265,6 +1297,7 @@ func TestPlanAvailabilityRefusalPersistsNothing(t *testing.T) {
 }
 
 func TestPlanAgentFeasibilityRefusalPersistsNothing(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	env.executor.feasibility = &unified.ResourceActionReadiness{
@@ -1283,6 +1316,7 @@ func TestPlanAgentFeasibilityRefusalPersistsNothing(t *testing.T) {
 }
 
 func TestDecideApprovesPendingAction(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1317,6 +1351,7 @@ func TestDecideApprovesPendingAction(t *testing.T) {
 }
 
 func TestApprovalRequiresCurrentReadinessButRejectionRemainsAvailable(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -1351,6 +1386,7 @@ func TestApprovalRequiresCurrentReadinessButRejectionRemainsAvailable(t *testing
 }
 
 func TestApprovalRechecksAgentFeasibilityBeforePersistingDecision(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -1372,6 +1408,7 @@ func TestApprovalRechecksAgentFeasibilityBeforePersistingDecision(t *testing.T) 
 }
 
 func TestApprovalRechecksAuthorityAfterTheAgentCheck(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -1400,6 +1437,7 @@ func TestApprovalRechecksAuthorityAfterTheAgentCheck(t *testing.T) {
 }
 
 func TestRefreshReplacesExpiredPlanAndPreservesTrustedOrigin(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	origin := &unified.ActionOrigin{Surface: "operational_trust_attention", OperationalRecordID: "attention-1", EvidenceIDs: []string{"evidence-1"}}
@@ -1449,6 +1487,7 @@ func mustActionRecord(t *testing.T, service *Service, actionID string) unified.A
 // event only to the organization it is tagged with. The service must hand the
 // publisher the organization whose store holds the action.
 func TestCompletionPublisherReceivesOwningOrganization(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{result: &unified.ExecutionResult{Success: true, Output: "restarted"}}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)
@@ -1468,6 +1507,7 @@ func TestCompletionPublisherReceivesOwningOrganization(t *testing.T) {
 }
 
 func TestExecuteRunsApprovedActionToTerminalAudit(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1505,6 +1545,7 @@ func TestExecuteRunsApprovedActionToTerminalAudit(t *testing.T) {
 }
 
 func TestExecuteRefusesLostReadinessBeforeAdmission(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 	env.executor.readiness = &unified.ResourceActionReadiness{Name: "restart", Available: true}
@@ -1543,6 +1584,7 @@ func TestExecuteRefusesLostReadinessBeforeAdmission(t *testing.T) {
 }
 
 func TestExecuteRechecksAuthorityAfterTheAgentCheck(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -1585,6 +1627,7 @@ func TestExecuteRechecksAuthorityAfterTheAgentCheck(t *testing.T) {
 }
 
 func TestExecuteRefusesUnapprovedActionWithoutDispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -1601,6 +1644,7 @@ func TestExecuteRefusesUnapprovedActionWithoutDispatch(t *testing.T) {
 }
 
 func TestExecuteRefusesRemediationLockedResource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 
@@ -1636,6 +1680,7 @@ func TestExecuteRefusesRemediationLockedResource(t *testing.T) {
 // registry the lifecycle consults still lists the old ID. The lock the
 // operator set on it has moved with its row; the gates must still find it.
 func TestLockMovedBySuccessionStillRefusesTheIDThePreviousGenerationLists(t *testing.T) {
+	t.Parallel()
 	locks := map[string]unified.ResourceOperatorState{
 		"never auto-remediate": {NeverAutoRemediate: true},
 		"retired":              {LifecycleState: unified.LifecycleStateRetired},
@@ -1685,6 +1730,7 @@ func TestLockMovedBySuccessionStillRefusesTheIDThePreviousGenerationLists(t *tes
 }
 
 func TestExecuteRefusesRetiredResourceWithoutDispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 
@@ -1862,10 +1908,12 @@ func waitFor(t *testing.T, done <-chan struct{}, what string) {
 }
 
 func TestExecuteAdmissionLinearizesWithOperatorLockSaveMemoryStore(t *testing.T) {
+	t.Parallel()
 	runExecuteAdmissionLinearizesWithOperatorLockSave(t, func(*testing.T) unified.ResourceStore { return unified.NewMemoryStore() })
 }
 
 func TestExecuteAdmissionLinearizesWithOperatorLockSaveSQLite(t *testing.T) {
+	t.Parallel()
 	runExecuteAdmissionLinearizesWithOperatorLockSave(t, func(t *testing.T) unified.ResourceStore {
 		store, err := unified.NewSQLiteResourceStore(t.TempDir(), "default")
 		if err != nil {
@@ -1881,6 +1929,7 @@ func TestExecuteAdmissionLinearizesWithOperatorLockSaveSQLite(t *testing.T) {
 // dispatch, so Execute may not hold the admission coordinator across the
 // executor call.
 func TestExecuteAdmittedDispatchIsNotRecalledByLaterOperatorLock(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := unified.NewMemoryStore()
 	executor := &dispatchHookExecutor{stubExecutor: &stubExecutor{result: &unified.ExecutionResult{Success: true, Output: "restarted"}}}
@@ -1922,6 +1971,7 @@ func TestExecuteAdmittedDispatchIsNotRecalledByLaterOperatorLock(t *testing.T) {
 // unsent work would need an atomic pre-send terminalization the stores do not
 // have, so this pins the contract instead of leaving it implicit.
 func TestRecoverExecutingActionsDoesNotRecallQueuedAttemptAfterOperatorLock(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := unified.NewMemoryStore()
 	executor := &stubExecutor{result: &unified.ExecutionResult{Success: true, Output: "restarted"}}
@@ -1960,6 +2010,7 @@ func TestRecoverExecutingActionsDoesNotRecallQueuedAttemptAfterOperatorLock(t *t
 }
 
 func TestExecuteRefusesDriftedPlan(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 
@@ -1987,6 +2038,7 @@ func TestExecuteRefusesDriftedPlan(t *testing.T) {
 }
 
 func TestExecuteFailsClosedWithoutExecutor(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 
@@ -2001,6 +2053,7 @@ func TestExecuteFailsClosedWithoutExecutor(t *testing.T) {
 }
 
 func TestLifecycleFailsClosedWithoutStore(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 	env.service.Store = func(string) (Store, error) { return nil, errors.New("db offline") }
@@ -2017,6 +2070,7 @@ func TestLifecycleFailsClosedWithoutStore(t *testing.T) {
 }
 
 func TestCapabilitiesUsesSameRegistryResolutionAsPlanning(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -2035,6 +2089,7 @@ func TestCapabilitiesUsesSameRegistryResolutionAsPlanning(t *testing.T) {
 }
 
 func TestPlanWithOptionsPersistsOriginAcrossLifecycle(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 
@@ -2088,6 +2143,7 @@ func TestPlanWithOptionsPersistsOriginAcrossLifecycle(t *testing.T) {
 }
 
 func TestOnActionTransitionFiresAfterEachPersistedState(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	var transitions []unified.ActionState
@@ -2125,6 +2181,7 @@ func TestOnActionTransitionFiresAfterEachPersistedState(t *testing.T) {
 }
 
 func TestOnActionTransitionFiresForPersistedRefusals(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	env := newServiceEnv(t, testResource(now, unified.ApprovalNone))
 	var transitions []unified.ActionState
@@ -2153,6 +2210,7 @@ func TestOnActionTransitionFiresForPersistedRefusals(t *testing.T) {
 }
 
 func TestActionPolicyProvenanceParticipatesInFreshnessWithoutAuthorizingDispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 21, 0, 0, 0, time.UTC)
 	env := newServiceEnv(t, testResource(now, unified.ApprovalAdmin))
 	factor := unified.ActionPolicyAuthorityFactor{
@@ -2188,6 +2246,7 @@ func TestActionPolicyProvenanceParticipatesInFreshnessWithoutAuthorizingDispatch
 // now self-heals the known stranded shapes; ForceFail is the manual override
 // for anything left, and it must refuse to rewrite settled truth.
 func TestIssue1649ForceFailTerminalizesWedgedExecutingActionWithAudit(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	executor := &reconcilingExecutor{executeErr: context.DeadlineExceeded, found: false}
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), executor)
@@ -2253,6 +2312,7 @@ func TestIssue1649ForceFailTerminalizesWedgedExecutingActionWithAudit(t *testing
 }
 
 func TestIssue1649ForceFailRefusesTerminalAndUndispatchedActions(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalNone), &stubExecutor{result: &unified.ExecutionResult{Success: true, Output: "restarted"}})
 	plan, err := service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
@@ -2285,6 +2345,7 @@ func TestIssue1649ForceFailRefusesTerminalAndUndispatchedActions(t *testing.T) {
 // surface that projects actions tells the replaced plan's later transitions
 // from its replacement's.
 func TestRefreshedActionIDNamesTheReplacedAction(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 23, 18, 0, 0, 0, time.UTC)
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(now, unified.ApprovalAdmin), &stubExecutor{})
@@ -2315,6 +2376,7 @@ func TestRefreshedActionIDNamesTheReplacedAction(t *testing.T) {
 // such as a Patrol finding's queued fix, does not outlive the plan. Each expiry
 // is published once.
 func TestExpirySweepsPublishEachExpiredPlan(t *testing.T) {
+	t.Parallel()
 	sweeps := map[string]func(*Service) error{
 		"inbox": func(s *Service) error {
 			_, err := s.List("default", ActionListPending, 100)
@@ -2362,6 +2424,7 @@ func TestExpirySweepsPublishEachExpiredPlan(t *testing.T) {
 // A proposing surface reads Capabilities. It must not list what planning would
 // refuse, while policy still reads the declaration of a refused capability.
 func TestCapabilityCatalogSplitsDeclaredCapabilitiesByAvailability(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := testResource(now, unified.ApprovalAdmin)
 	resource.Capabilities = append(resource.Capabilities, unified.ResourceCapability{
@@ -2394,6 +2457,7 @@ func TestCapabilityCatalogSplitsDeclaredCapabilitiesByAvailability(t *testing.T)
 }
 
 func TestHostCommandsDisabledJudgesOnlyAReportingPulseAgent(t *testing.T) {
+	t.Parallel()
 	agent := func(edit func(*unified.Resource)) *unified.Resource {
 		host := &unified.Resource{
 			Type: unified.ResourceTypeAgent, Sources: []unified.DataSource{unified.SourceAgent},
@@ -2443,6 +2507,7 @@ func (e *capabilityRefusingExecutor) CheckActionAvailable(_ context.Context, req
 // Each has to say what Pulse cannot do, what is missing and what to do now,
 // and none may hand anyone a step that does not exist as one step.
 func TestProxmoxGuestActionRefusalsSayWhatIsMissingAndWhatToDoNow(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		reason func(string) string
@@ -2508,6 +2573,7 @@ func TestProxmoxGuestActionRefusalsSayWhatIsMissingAndWhatToDoNow(t *testing.T) 
 // this how the node is set up. A commands-off node is not in that set, because
 // it has its own fact and its own step.
 func TestProxmoxGuestActionUnavailableReasonCodes(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{ReasonCodeActionRunnerUnavailable, ReasonCodeGuestStartAgentNotConnected, ReasonCodeGuestStartAgentUnconfirmed, ReasonCodeGuestStartAgentUpdateRequired, ReasonCodeGuestStartUnavailable} {
 		if !IsProxmoxGuestActionUnavailableReasonCode(" " + code + " ") {
 			t.Fatalf("%q is a guest action set-up refusal", code)

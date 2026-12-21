@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 import {
   getAlertResourceMetricDisplayValue,
   isAlertResourceMetricOff,
@@ -16,8 +16,7 @@ function article() {
     .split('### Metric thresholds, Off and inheritance')[1]
     ?.split('### VM and container powered-off tolerance')[0];
   expect(section, 'metric threshold help must be present').toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(section!, 'CONFIGURATION');
+  const element = renderSharedGuideArticle('CONFIGURATION', section!);
   return element;
 }
 

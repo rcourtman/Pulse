@@ -24,6 +24,7 @@ vi.mock('@/stores/licenseCommercial', () => ({
 }));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => true,
+  presentationPolicyHidesCommercialSurfaces: () => true,
 }));
 vi.mock('../ResourcePicker', () => ({
   ResourcePicker: () => <input aria-label="Fixture resource search" />,

@@ -57,18 +57,25 @@ func (r *Router) handleResetFirstRunSecurity(w http.ResponseWriter, req *http.Re
 	// Remove restart-time password configuration before committing token
 	// revocation. Runtime authentication remains unchanged until both durable
 	// operations succeed.
-	authEnvSnapshots, err := snapshotAuthEnvFiles(r.config.ConfigPath, r.config.DataPath)
+	config.Mu.RLock()
+	configPathSnap := r.config.ConfigPath
+	dataPathSnap := r.config.DataPath
+	config.Mu.RUnlock()
+	unlockEnv := config.LockAuthEnvFiles(resolveAuthEnvWritePaths(configPathSnap, dataPathSnap)...)
+	authEnvSnapshots, err := snapshotAuthEnvFiles(configPathSnap, dataPathSnap)
 	if err != nil {
+		unlockEnv()
 		rollbackBootstrap()
 		log.Warn().Err(err).Msg("Failed to snapshot auth env files during first-run reset")
 		http.Error(w, "Failed to read persisted auth configuration", http.StatusInternalServerError)
 		return
 	}
-	if err := removeAuthEnvFiles(r.config.ConfigPath, r.config.DataPath); err != nil {
-		rollbackBootstrap()
+	if err := removeAuthEnvFiles(configPathSnap, dataPathSnap); err != nil {
 		if restoreErr := restoreAuthEnvFiles(authEnvSnapshots); restoreErr != nil {
 			log.Error().Err(restoreErr).Msg("Failed to restore auth env files after first-run reset failure")
 		}
+		unlockEnv()
+		rollbackBootstrap()
 		log.Warn().Err(err).Msg("Failed to remove auth env files during first-run reset")
 		http.Error(w, "Failed to remove persisted auth configuration", http.StatusInternalServerError)
 		return
@@ -77,12 +84,20 @@ func (r *Router) handleResetFirstRunSecurity(w http.ResponseWriter, req *http.Re
 	config.Mu.Lock()
 	previousAuthUser := strings.TrimSpace(r.config.AuthUser)
 	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens([]config.APITokenRecord{}); err != nil {
+		if err := r.persistence.SaveAPITokensReplaceInventory([]config.APITokenRecord{}); err != nil {
+			if config.IsDurablePublishSyncError(err) {
+				// Rename already published the empty token inventory on disk:
+				// clear the live slice so withdrawn credentials cannot continue
+				// authenticating while returning the durability error.
+				r.config.APIToken = ""
+				r.config.APITokens = nil
+			}
 			config.Mu.Unlock()
-			rollbackBootstrap()
 			if restoreErr := restoreAuthEnvFiles(authEnvSnapshots); restoreErr != nil {
 				log.Error().Err(restoreErr).Msg("Failed to restore auth env files after API token reset failure")
 			}
+			unlockEnv()
+			rollbackBootstrap()
 			log.Warn().Err(err).Msg("Failed to clear persisted API tokens during first-run reset")
 			http.Error(w, "Failed to clear persisted API tokens", http.StatusInternalServerError)
 			return
@@ -91,10 +106,6 @@ func (r *Router) handleResetFirstRunSecurity(w http.ResponseWriter, req *http.Re
 	r.config.AuthUser = ""
 	r.syncConfiguredAdminAuthorizer()
 	r.config.AuthPass = ""
-	r.config.APIToken = ""
-	r.config.APITokens = nil
-	config.Mu.Unlock()
-
 	for _, key := range []string{
 		"PULSE_AUTH_USER",
 		"PULSE_AUTH_PASS",
@@ -102,6 +113,11 @@ func (r *Router) handleResetFirstRunSecurity(w http.ResponseWriter, req *http.Re
 	} {
 		_ = os.Unsetenv(key)
 	}
+	config.AdvanceAuthEnvRevision()
+	r.config.APIToken = ""
+	r.config.APITokens = nil
+	config.Mu.Unlock()
+	unlockEnv()
 
 	if previousAuthUser != "" {
 		InvalidateUserSessions(previousAuthUser)

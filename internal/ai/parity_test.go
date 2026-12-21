@@ -10,6 +10,7 @@ import (
 )
 
 func TestParityVMFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	vm := models.VM{
@@ -111,6 +112,7 @@ func TestParityVMFields(t *testing.T) {
 }
 
 func TestParityContainerFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	ct := models.Container{
@@ -198,6 +200,7 @@ func TestParityContainerFields(t *testing.T) {
 }
 
 func TestParityNodeFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	temp := &models.Temperature{
@@ -275,6 +278,7 @@ func TestParityNodeFields(t *testing.T) {
 }
 
 func TestParityHostFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	hostTemp := 62.25
@@ -356,6 +360,7 @@ func TestParityHostFields(t *testing.T) {
 }
 
 func TestParityDockerHostFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	dockerTemp := 55.0
@@ -446,6 +451,7 @@ func TestParityDockerHostFields(t *testing.T) {
 }
 
 func TestParityStorageFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	node := models.Node{
@@ -526,6 +532,7 @@ func TestParityStorageFields(t *testing.T) {
 }
 
 func TestParityPBSInstanceFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	pbs := models.PBSInstance{
@@ -581,6 +588,7 @@ func TestParityPBSInstanceFields(t *testing.T) {
 }
 
 func TestParityPMGInstanceFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	queueUpdated := now.Add(-2 * time.Minute)
 	statsUpdated := now.Add(-5 * time.Minute)
@@ -697,6 +705,7 @@ func TestParityPMGInstanceFields(t *testing.T) {
 }
 
 func TestParityWorkloadCounts(t *testing.T) {
+	t.Parallel()
 	snapshot := testStateSnapshot()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(snapshot)
@@ -707,6 +716,7 @@ func TestParityWorkloadCounts(t *testing.T) {
 }
 
 func TestParityResourceCounts(t *testing.T) {
+	t.Parallel()
 	snapshot := testStateSnapshot()
 
 	// Add host agent records, including one mutually-linked node+agent pair
@@ -784,6 +794,7 @@ func TestParityResourceCounts(t *testing.T) {
 }
 
 func TestExpectedDeltaHostMerge(t *testing.T) {
+	t.Parallel()
 	// Expected behavior change: Host identity resolution merges Proxmox nodes with their
 	// linked host agents into a single unified resource. This means consumers see fewer
 	// resources via ReadState than via raw StateSnapshot, but each resource has richer
@@ -844,6 +855,7 @@ func TestExpectedDeltaHostMerge(t *testing.T) {
 }
 
 func TestExpectedDeltaNodesThroughTwoViews(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	node := models.Node{

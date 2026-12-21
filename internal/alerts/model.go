@@ -184,6 +184,13 @@ func (a *Alert) Clone() *Alert {
 		return nil
 	}
 
+	clone := a.cloneValue()
+	return &clone
+}
+
+// cloneValue detaches an alert for callers that store values instead of
+// pointers. The receiver must be non-nil.
+func (a *Alert) cloneValue() Alert {
 	clone := *a
 
 	if a.AckTime != nil {
@@ -236,7 +243,7 @@ func (a *Alert) Clone() *Alert {
 		}
 	}
 
-	return &clone
+	return clone
 }
 
 func cloneMetadata(src map[string]interface{}) map[string]interface{} {

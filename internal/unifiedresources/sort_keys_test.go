@@ -21,6 +21,7 @@ func sortKeyFixture(count int) []Resource {
 	return rows
 }
 func TestPrecomputedResourceSortMatchesCanonicalStableOrder(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 1, 2, 17, 1236} {
 		rows := sortKeyFixture(count)
 		want := append([]Resource(nil), rows...)
@@ -40,6 +41,7 @@ type sortTestView struct {
 func (v sortTestView) Name() string { return v.name }
 func (v sortTestView) ID() string   { return v.id }
 func TestPrecomputedViewSortMatchesCanonicalStableOrder(t *testing.T) {
+	t.Parallel()
 	rows := []sortTestView{{" B ", "z", 0}, {"b", "a", 1}, {"b", "a", 2}, {"A", "c", 3}, {"", "d", 4}, {"İ", "e", 5}}
 	want := append([]sortTestView(nil), rows...)
 	sort.SliceStable(want, func(i, j int) bool {

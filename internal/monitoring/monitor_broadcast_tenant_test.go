@@ -20,6 +20,7 @@ func (f *fakeStateBroadcaster) BroadcastStateToTenant(orgID string, _ interface{
 }
 
 func TestMonitorBroadcastStateUsesTenantChannelForDefaultOrg(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.SetOrgID("default")
 
@@ -35,6 +36,7 @@ func TestMonitorBroadcastStateUsesTenantChannelForDefaultOrg(t *testing.T) {
 }
 
 func TestMonitorBroadcastStateUsesGlobalChannelForLegacyMonitor(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 
 	broadcaster := &fakeStateBroadcaster{}
@@ -49,6 +51,7 @@ func TestMonitorBroadcastStateUsesGlobalChannelForLegacyMonitor(t *testing.T) {
 }
 
 func TestMonitorBroadcastStateIgnoresTypedNilHub(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.SetOrgID("default")
 
@@ -57,6 +60,7 @@ func TestMonitorBroadcastStateIgnoresTypedNilHub(t *testing.T) {
 }
 
 func TestMonitorSetOrgIDTrimsWhitespace(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.SetOrgID("  org-a  ")
 

@@ -8,7 +8,8 @@ import (
 )
 
 func TestDisableAllNodesOfflinePreventsOfflineAlert(t *testing.T) {
-	manager := NewManager()
+	t.Parallel()
+	manager := newTestManager(t)
 
 	// Reset state to avoid interference from persisted alerts.
 	manager.mu.Lock()
@@ -43,7 +44,8 @@ func TestDisableAllNodesOfflinePreventsOfflineAlert(t *testing.T) {
 }
 
 func TestUpdateConfigClearsExistingNodeOfflineAlerts(t *testing.T) {
-	manager := NewManager()
+	t.Parallel()
+	manager := newTestManager(t)
 
 	manager.mu.Lock()
 	manager.activeAlerts = make(map[string]*Alert)
@@ -80,7 +82,8 @@ func TestUpdateConfigClearsExistingNodeOfflineAlerts(t *testing.T) {
 }
 
 func TestUpdateConfigClearsDockerContainerAlertsWhenDisabled(t *testing.T) {
-	manager := NewManager()
+	t.Parallel()
+	manager := newTestManager(t)
 
 	containerResourceID := "docker:host-1/container-1"
 	containerAlertIDs := []string{
@@ -125,7 +128,8 @@ func TestUpdateConfigClearsDockerContainerAlertsWhenDisabled(t *testing.T) {
 }
 
 func TestUpdateConfigClearsDockerServiceAlertsWhenDisabled(t *testing.T) {
-	manager := NewManager()
+	t.Parallel()
+	manager := newTestManager(t)
 
 	serviceResourceID := "docker:host-2/service/frontend"
 	serviceAlertID := "docker-service-health-" + serviceResourceID

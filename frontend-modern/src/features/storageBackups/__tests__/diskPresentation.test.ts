@@ -28,6 +28,8 @@ import {
   getPhysicalDiskFieldStatusMessage,
   getPhysicalDiskHealthCompactLabel,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskHealthIndicator,
+  isPhysicalDiskCollectionInStandby,
   getPhysicalDiskHealthSummary,
   getPhysicalDiskHostLabel,
   getPhysicalDiskLastKnownTemperatureTitle,
@@ -40,6 +42,7 @@ import {
   getPhysicalDiskRoleFilterValue,
   getPhysicalDiskSourceKey,
   getPhysicalDiskSourceBadgePresentation,
+  getPhysicalDiskStaleDetail,
   getPhysicalDiskTableLayoutModeForContainer,
   getPhysicalDiskTemperaturePresentation,
   getPhysicalDiskTemperatureThresholds,
@@ -781,6 +784,63 @@ describe('diskPresentation', () => {
     });
   });
 
+  it('reads a disk the agent left asleep as Standby, not as unreported health (#6451)', () => {
+    // smartctl -n standby on a Synology/TrueNAS/Linux agent: no SMART verdict,
+    // serial and temperature marked unavailable because the disk is asleep.
+    const standbyResource = {
+      id: 'nas-sdb',
+      type: 'physical_disk',
+      name: 'sdb',
+      platformType: 'agent',
+      status: 'online',
+      physicalDisk: {
+        devPath: '/dev/sdb',
+        model: 'WDC WD40EFRX',
+        health: '',
+        collection: {
+          serial: { state: 'unavailable', source: 'smartctl', reason: 'disk is in standby' },
+          temperature: { state: 'unavailable', source: 'smartctl', reason: 'disk is in standby' },
+        },
+      },
+    } as unknown as Resource;
+    const standby = extractPhysicalDiskPresentationData(standbyResource);
+
+    expect(isPhysicalDiskCollectionInStandby(standbyResource.physicalDisk?.collection)).toBe(true);
+    expect(standby.spunDown).toBe(true);
+    expect(getPhysicalDiskHealthStatus(standby)).toEqual({
+      label: 'Standby',
+      summary:
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
+      tone: 'text-base-content',
+    });
+    expect(getPhysicalDiskHealthIndicator(standby)).toEqual({ variant: 'muted', label: 'Standby' });
+    // Its health is still not known, so it stays out of both Healthy and Attention.
+    expect(getPhysicalDiskNormalizedHealth(standbyResource, standby)).toBe('unknown');
+
+    // A disk whose probe simply returned nothing keeps the unreported reading.
+    const noData = makeDiskData({
+      health: 'UNKNOWN',
+      collection: {
+        temperature: {
+          state: 'unavailable',
+          source: 'smartctl',
+          reason: 'SMART probe returned no usable temperature data',
+        },
+      },
+    });
+    expect(isPhysicalDiskCollectionInStandby(noData.collection)).toBe(false);
+    expect(getPhysicalDiskHealthStatus(noData).label).toBe('Unknown');
+
+    // A reported verdict outranks standby: a known-good disk stays Healthy,
+    // a failed one still says Replace Now.
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'PASSED', spunDown: true })).label,
+    ).toBe('Healthy');
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'FAILED', spunDown: true })).label,
+    ).toBe('Replace Now');
+  });
+
   it('keeps Unraid disks with missing SMART data out of attention unless Unraid reports a fault', () => {
     const spunDownUnraidDisk = makeDiskData({
       health: 'UNKNOWN',
@@ -1024,7 +1084,7 @@ describe('wearout evidence boundary', () => {
       PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS,
     );
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 0, type: 'ssd' }))).toBe(
-      'text-red-600 dark:text-red-400',
+      'text-red-700 dark:text-red-300',
     );
   });
 });
@@ -1220,5 +1280,107 @@ describe('physical disk source freshness', () => {
       true,
     );
     expect(matchesPhysicalDiskSearch(freshResource, byId.get('disk-fresh')!, 'stale')).toBe(false);
+  });
+
+  it('qualifies backend health-stale physical disks and ignores availability-only staleness when primary source is online', () => {
+    const healthStaleDisk = makeResource({
+      id: 'disk-health-stale',
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    });
+    expect(extractPhysicalDiskFreshness(healthStaleDisk)).toMatchObject({
+      freshness: 'stale',
+      freshnessError: 'No report for 14m',
+    });
+
+    const presentation = extractPhysicalDiskPresentationData(healthStaleDisk);
+    expect(getPhysicalDiskHealthStatus(presentation)).toMatchObject({
+      label: 'Stale',
+      tone: 'text-amber-700 dark:text-amber-300',
+    });
+    expect(getPhysicalDiskStaleDetail(presentation)).toContain('No report for 14m');
+    expect(getPhysicalDiskNormalizedHealth(healthStaleDisk, presentation)).toBe('warning');
+
+    const availabilityOnly = makeResource({
+      id: 'disk-avail-only',
+      sourceStatus: {
+        availability: { status: 'stale' },
+        proxmox: { status: 'online', lastSeen: isoAgo(0) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    });
+    expect(extractPhysicalDiskFreshness(availabilityOnly).freshness).toBe('fresh');
+  });
+
+  it('keeps silent disk source timestamps separate from an online sibling source and ignores Go zero-time', () => {
+    const maskedDisk = makeResource({
+      id: 'disk-masked',
+      lastSeen: Date.parse('2026-12-05T05:00:00Z'),
+      sourceStatus: {
+        proxmox: {
+          status: 'stale',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'SMART poll stalled',
+        },
+        agent: {
+          status: 'online',
+          lastSeen: '2026-12-05T05:00:00Z',
+        },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '22m' }],
+      },
+    });
+
+    expect(extractPhysicalDiskFreshness(maskedDisk)).toEqual({
+      freshness: 'stale',
+      freshnessWarning: 'stale',
+      freshnessError: 'SMART poll stalled',
+      observedAt: undefined,
+      reportedAge: '22m',
+    });
+  });
+
+  it('classifies disk collection failure statuses separately from silent staleness', () => {
+    const failedDisk = makeResource({
+      id: 'disk-failed',
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: '2026-12-05T04:00:00Z' },
+        proxmox: {
+          status: 'failed',
+          lastSeen: '2026-12-05T04:45:00Z',
+          error: 'smartctl permission denied',
+        },
+      },
+    });
+
+    expect(extractPhysicalDiskFreshness(failedDisk)).toEqual({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'smartctl permission denied',
+      observedAt: Date.parse('2026-12-05T04:45:00Z'),
+      reportedAge: undefined,
+    });
+    const failedData = extractPhysicalDiskPresentationData(failedDisk);
+    expect(failedData.freshnessWarning).toBe('collection');
+    expect(getPhysicalDiskHealthStatus(failedData, Date.parse('2026-12-05T05:00:00Z'))).toEqual({
+      label: 'Poll failed',
+      summary:
+        'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl permission denied',
+      tone: 'text-amber-700 dark:text-amber-300',
+    });
+    expect(getPhysicalDiskHealthIndicator(failedData)).toEqual({
+      variant: 'warning',
+      label: 'Poll failed',
+    });
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'poll failed')).toBe(true);
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'collection failed')).toBe(true);
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'stale')).toBe(true);
   });
 });

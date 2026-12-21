@@ -283,22 +283,27 @@ class CompletionScopeTest(unittest.TestCase):
         self.assertNotIn("if", job)
         self.assertNotIn("continue-on-error", job)
         steps = {step["name"]: step for step in job["steps"]}
-        required = {
-            "Run canonical completion guard against changed commits": "scripts/release_control/canonical_completion_guard.py",
-            "Run canonical completion guard unit tests": "python3 scripts/release_control/canonical_completion_guard_test.py",
-            "Run canonical completion history unit tests": "python3 scripts/release_control/canonical_completion_history_test.py",
-            "Run registry audit": "python3 scripts/release_control/registry_audit.py --check --repo-scope pulse",
-            "Run contract audit": "python3 scripts/release_control/contract_audit.py --check --repo-scope pulse",
-            "Run status audit unit tests": "python3 scripts/release_control/status_audit_test.py",
-            "Run subsystem lookup unit tests": "python3 scripts/release_control/subsystem_lookup_test.py",
-        }
-        for name, command in required.items():
-            with self.subTest(step=name):
-                self.assertIn(command, steps[name]["run"])
-                self.assertNotIn("if", steps[name])
-                self.assertNotIn("continue-on-error", steps[name])
-        self.assertIn("scripts/release_control/canonical_completion_history.py",
-                      steps["Run canonical completion guard against changed commits"]["run"])
+        guard_step = steps["Run canonical completion guard against changed commits"]
+        self.assertIn("scripts/release_control/canonical_completion_guard.py", guard_step["run"])
+        self.assertIn("scripts/release_control/canonical_completion_history.py", guard_step["run"])
+        self.assertNotIn("if", guard_step)
+        self.assertNotIn("continue-on-error", guard_step)
+
+        parallel_step = steps["Run governance audits and unit tests"]
+        self.assertIn("scripts/release_control/run_parallel_checks.py", parallel_step["run"])
+        self.assertNotIn("if", parallel_step)
+        self.assertNotIn("continue-on-error", parallel_step)
+        required_parallel = (
+            "python3 scripts/release_control/canonical_completion_guard_test.py",
+            "python3 scripts/release_control/canonical_completion_history_test.py",
+            "python3 scripts/release_control/registry_audit.py --check --repo-scope pulse",
+            "python3 scripts/release_control/contract_audit.py --check --repo-scope pulse",
+            "python3 scripts/release_control/status_audit_test.py",
+            "python3 scripts/release_control/subsystem_lookup_test.py",
+        )
+        for command in required_parallel:
+            with self.subTest(command=command):
+                self.assertIn(command, parallel_step["run"])
 
 
 class GitTreeScopeTest(unittest.TestCase):
@@ -309,7 +314,7 @@ class GitTreeScopeTest(unittest.TestCase):
         self.git("init", "-q", "--initial-branch=main")
         # Match the real checkout when the selector imports a sibling module.
         self.write(".gitignore", "__pycache__/\n")
-        for name in ("scripts/ci_browser_proof_only.py", "scripts/ci_component_only.py", "scripts/ci_triage_only.py",
+        for name in ("scripts/ci_browser_proof_only.py", "scripts/ci_component_only.py", "scripts/ci_docs_only.py", "scripts/ci_triage_only.py",
                      "scripts/ci_completion_only.py",
                      "scripts/go-test-compile-required.sh"):
             path = self.repo / name
@@ -416,8 +421,9 @@ class GitTreeScopeTest(unittest.TestCase):
         self.assertEqual(self.component_scope(admitted, self.commit()), "only=true")
         self.assertEqual(self.component_scope(admitted, admitted), "only=false")
         self.assertEqual(self.component_scope("0" * 40, admitted), "only=false")
-        for path in ("frontend-modern/src/components/Settings/model.ts",
-                     "frontend-modern/src/types/resource.ts", "frontend-modern/package-lock.json",
+        for path in ("frontend-modern/src/components/Settings/types.d.ts",
+                     "frontend-modern/src/api/connections.ts", "frontend-modern/src/routing/resourceLinks.ts",
+                     "frontend-modern/package-lock.json",
                      "frontend-modern/src/App.tsx", "go.mod", "install.sh", "internal/api/server.go",
                      ".github/workflows/build-and-test.yml", "scripts/ci_component_only.py",
                      "frontend-modern/src/components/Bad\nName.tsx"):
@@ -459,7 +465,7 @@ class GitTreeScopeTest(unittest.TestCase):
         self.assertEqual(jobs["changes"]["outputs"]["component_only"], "${{ steps.component.outputs.only }}")
         for name in ("frontend-build", "frontend-unit", "frontend-checks", "frontend", "script-smoke", "scripts-and-build"):
             self.assertNotIn("component_only", str(jobs[name]))
-        self.assertNotIn("strategy", jobs["frontend-unit"])
+        self.assertEqual(jobs["frontend-unit"]["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(jobs["script-smoke"]["strategy"]["matrix"]["shard"], [0, 1])
 
     def test_component_rest_shards_run_the_source_reading_packages_and_propagate_failures(self):
@@ -689,21 +695,22 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertNotIn("passed", result.stdout)
         for key in ("CHANGE_RESULT", "CODE_CHANGED", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
             self.assertNotEqual(run(frontend, {**env, key: ""}).returncode, 0)
-        for job in ("backend", "backend-api"):
-            command = step_script(job_block(workflow, job), "Require compiled backend tests")
-            admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",
-                        "COMPILE_RESULT": "skipped"}
-            self.assertEqual(run(command, admitted).returncode, 0)
-            for key in ("CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT"):
-                self.assertNotEqual(run(command, {**admitted, key: ""}).returncode, 0)
+        command = step_script(job_block(workflow, "backend"), "Require compiled backend tests")
+        admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",
+                    "COMPILE_RESULT": "skipped"}
+        self.assertEqual(run(command, admitted).returncode, 0)
+        for key in ("CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT"):
+            self.assertNotEqual(run(command, {**admitted, key: ""}).returncode, 0)
         api = step_script(job_block(workflow, "backend-api-verdict"), "Require every internal/api shard")
-        api_env = {**env, "API_SHARDS_RESULT": "success"}
+        api_env = {**env, "COMPILE_REQUIRED": "false", "COMPILE_RESULT": "skipped", "API_SHARDS_RESULT": "skipped"}
         result = run(api, api_env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("no internal/api tests ran", result.stdout)
         self.assertNotIn("passed", result.stdout)
-        for state in ("skipped", "failure", "cancelled", ""):
+        for state in ("success", "failure", "cancelled", ""):
             self.assertNotEqual(run(api, {**api_env, "API_SHARDS_RESULT": state}).returncode, 0)
+        for key in ("CHANGE_RESULT", "CODE_CHANGED", "COMPILE_REQUIRED", "COMPILE_RESULT", "API_SHARDS_RESULT"):
+            self.assertNotEqual(run(api, {**api_env, key: ""}).returncode, 0)
 
     def test_triage_check_runs_locked_real_tests_without_mutation_or_tolerant_exit(self):
         workflow = BUILD.read_text()
@@ -713,14 +720,14 @@ class WorkflowScopeTest(unittest.TestCase):
         for required in (
             "needs: changes", "if: needs.changes.outputs.triage_helper == 'true'",
             "runs-on: ubuntu-24.04", "timeout-minutes: 5", "contents: read",
-            "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
             "persist-credentials: false",
-            "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
             "node-version: '24'", "package-manager-cache: false",
             "npm ci --ignore-scripts --no-audit --no-fund --prefix .github/scripts",
             "npm run test:triage --prefix .github/scripts",
         ):
             self.assertIn(required, job)
+        self.assertRegex(job, r"uses: actions/checkout@[0-9a-f]{40}\b")
+        self.assertRegex(job, r"uses: actions/setup-node@[0-9a-f]{40}\b")
         for forbidden in ("secrets.", "write", "create-github-app-token", "github-script@",
                           "continue-on-error", "|| true", "issue-version-triage.cjs",
                           "workflow_call", "self-hosted"):
@@ -760,15 +767,17 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_scope_is_checked_before_runtime_and_preserves_required_governance(self):
         e2e = E2E.read_text()
         scope = job_block(e2e, "scope")
-        self.assertIn("fetch-depth: 0", scope)
+        self.assertIn("fetch-depth: 1", scope)
+        self.assertNotIn("fetch-depth: 0", scope)
+        self.assertIn("Fetch exact comparison base", scope)
         self.assertIn("persist-credentials: false", scope)
         self.assertIn("timeout-minutes: 5", scope)
         self.assertIn('proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")', scope)
         self.assertNotIn("continue-on-error", scope)
-        for name in ("tier-selection", "offline-org-provisioning"):
+        for name in ("tier-selection", "offline-org-provisioning", "test-images"):
             job = job_block(e2e, name)
             self.assertIn("needs: scope", job)
-            self.assertIn("if: needs.scope.outputs.proof_only != 'true'", job)
+            self.assertIn("if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'", job)
         e2e_events = yaml.safe_load(e2e)[True]  # PyYAML reads the workflow key "on" as True.
         build_pr = yaml.safe_load(BUILD.read_text())[True]["pull_request"]
         self.assertEqual(set(build_pr), {"branches"})
@@ -776,12 +785,16 @@ class WorkflowScopeTest(unittest.TestCase):
         for event in ("pull_request", "push"):
             paths = e2e_events[event]["paths"]
             self.assertIn("scripts/ci_browser_proof_only.py", paths)
+            self.assertIn("scripts/ci_docs_only.py", paths)
             self.assertEqual("scripts/tests/test_ci_browser_proof_only.py" in paths, event == "push")
+            self.assertEqual("scripts/tests/test_ci_docs_only.py" in paths, event == "push")
         verdict = job_block(e2e, "e2e-verdict")
         self.assertIn("      - scope\n", verdict)
         self.assertIn("if: always()", verdict)
         self.assertIn("PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}", verdict)
+        self.assertIn("DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}", verdict)
         self.assertNotIn("${{ needs.scope.outputs.proof_only }}", step_script(verdict, "Check E2E results"))
+        self.assertNotIn("${{ needs.scope.outputs.docs_only }}", step_script(verdict, "Check E2E results"))
         build = BUILD.read_text()
         classifier = yaml.safe_load(job_block(build, "changes"))["steps"]
         classifier = next(step for step in classifier if step.get("id") == "filter")
@@ -799,12 +812,12 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertIn("scripts/release_control/browser_verification_guard.py", governance)
         self.assertNotIn("ci_browser_proof_only", governance)
 
-    def verdict(self, proof_only, results, scope="success"):
+    def verdict(self, proof_only, results, scope="success", docs_only="false"):
         script = step_script(job_block(E2E.read_text(), "e2e-verdict"), "Check E2E results")
         script = interpolate(script, {"needs.scope.result": scope,
                                       **{f"needs.{job}.result": value for job, value in results.items()}})
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only})
+                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only, "DOCS_ONLY": docs_only})
 
     def test_actual_verdict_names_receipt_skip_without_claiming_runtime_pass(self):
         result = self.verdict("true", dict.fromkeys(JOBS, "skipped"))
@@ -818,6 +831,18 @@ class WorkflowScopeTest(unittest.TestCase):
                 with self.subTest(job=job, state=state):
                     self.assertNotEqual(self.verdict("true", results).returncode, 0)
 
+    def test_actual_verdict_names_docs_skip_without_claiming_runtime_pass(self):
+        result = self.verdict("false", dict.fromkeys(JOBS, "skipped"), docs_only="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not applicable", result.stdout)
+        self.assertNotIn("passed", result.stdout)
+        for job in JOBS:
+            for state in ("success", "failure", "cancelled", ""):
+                results = dict.fromkeys(JOBS, "skipped")
+                results[job] = state
+                with self.subTest(job=job, state=state):
+                    self.assertNotEqual(self.verdict("false", results, docs_only="true").returncode, 0)
+
     def test_actual_runtime_verdict_still_requires_every_existing_success(self):
         results = dict.fromkeys(JOBS, "success")
         self.assertEqual(self.verdict("false", results).returncode, 0)
@@ -830,10 +855,12 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_unknown_or_failed_scope_cannot_report_runtime_success(self):
         for proof in ("", "unknown", "true\nfalse"):
             self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, "success")).returncode, 0)
+        for docs in ("", "unknown", "true\nfalse"):
+            self.assertNotEqual(self.verdict("false", dict.fromkeys(JOBS, "success"), docs_only=docs).returncode, 0)
         for scope in ("failure", "cancelled", "skipped", ""):
-            for proof, state in (("true", "skipped"), ("false", "success")):
-                with self.subTest(scope=scope, proof=proof):
-                    self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, state), scope).returncode, 0)
+            for proof, docs, state in (("true", "false", "skipped"), ("false", "true", "skipped"), ("false", "false", "success")):
+                with self.subTest(scope=scope, proof=proof, docs=docs):
+                    self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, state), scope, docs_only=docs).returncode, 0)
 
 
 if __name__ == "__main__":

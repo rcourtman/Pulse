@@ -174,10 +174,56 @@ func (a *AgenticLoop) SetExecutionID(executionID string) {
 	a.mu.Unlock()
 }
 
+// TurnUsage captures token usage reported by a single completed provider response.
+type TurnUsage struct {
+	InputTokens              int
+	OutputTokens             int
+	CacheCreationInputTokens int
+	CacheReadInputTokens     int
+}
+
 // SetBudgetChecker sets a function called after each agentic turn to enforce
 // token spending limits. If the checker returns an error, the loop stops.
 func (a *AgenticLoop) SetBudgetChecker(fn func() error) {
 	a.budgetChecker = fn
+}
+
+// SetTurnUsageRecorder registers a callback invoked once per completed provider
+// response before the mid-run budget check executes.
+func (a *AgenticLoop) SetTurnUsageRecorder(fn func(TurnUsage)) {
+	a.turnUsageRecorder = fn
+}
+
+func (a *AgenticLoop) recordDoneUsage(data providers.DoneEvent) {
+	a.recordTurnUsage(TurnUsage{
+		InputTokens:              data.InputTokens,
+		OutputTokens:             data.OutputTokens,
+		CacheCreationInputTokens: data.CacheCreationInputTokens,
+		CacheReadInputTokens:     data.CacheReadInputTokens,
+	})
+}
+
+func (a *AgenticLoop) recordTurnUsage(usage TurnUsage) {
+	a.totalInputTokens += usage.InputTokens
+	a.totalCacheCreationTokens += usage.CacheCreationInputTokens
+	a.totalCacheReadTokens += usage.CacheReadInputTokens
+	a.totalOutputTokens += usage.OutputTokens
+	if usage.InputTokens > 0 || usage.OutputTokens > 0 || usage.CacheCreationInputTokens > 0 || usage.CacheReadInputTokens > 0 {
+		a.recordedTurns = append(a.recordedTurns, usage)
+		if a.turnUsageRecorder != nil {
+			a.turnUsageRecorder(usage)
+		}
+	}
+}
+
+// GetTurnUsages returns a copy of per-response token usage records observed by this loop.
+func (a *AgenticLoop) GetTurnUsages() []TurnUsage {
+	if len(a.recordedTurns) == 0 {
+		return nil
+	}
+	out := make([]TurnUsage, len(a.recordedTurns))
+	copy(out, a.recordedTurns)
+	return out
 }
 
 // GetTotalInputTokens returns the accumulated input tokens across all turns.
@@ -225,5 +271,6 @@ func (a *AgenticLoop) ResetTokenCounts() {
 	a.totalOutputTokens = 0
 	a.totalCacheCreationTokens = 0
 	a.totalCacheReadTokens = 0
+	a.recordedTurns = nil
 	a.totalToolCalls = 0
 }

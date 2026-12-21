@@ -52,7 +52,7 @@ describe('auditLogPresentation', () => {
   it('returns paid-runtime feature gate copy when Pro hooks are unavailable', () => {
     expect(getAuditLogFeatureGateCopy({ paidRuntimeRequired: true })).toMatchObject({
       title: 'Pulse Pro runtime required',
-      body: expect.stringContaining('private Pulse Pro runtime'),
+      body: expect.stringContaining('Switch this install to Pulse Pro'),
     });
   });
 

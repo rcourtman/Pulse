@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "b1d8bd903aba63146930e69e9077e91eb9e2cafa",
+  "verified_at": "2026-12-16T22:57:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/license.ts",
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts",
+    "frontend-modern/src/utils/selfHostedPlans.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/license.ts": "42a74673a39c78b5c243b393dad0b4e4ffbe866d78a5f3da85c2b47f6bb3ba7e",
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx": "2ce3f6f45819e57a3ebfe7f17ca48f2f9a032009822830da2a8c61fe088e732a",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts": "4e8e88cc964bd47624d93824a5b7b0dd564052c5d4b0b52d57c8aa3ff7c192a6",
+    "frontend-modern/src/utils/selfHostedPlans.ts": "973d72a6fd5c1b78474199f328f31eaa87e9848c7e451900a4a30d264e8db0f8"
+  },
+  "routes": [
+    "/settings/system-cloud-companion"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Community locked idle state with Cloud Companion 14-day free trial card in light theme (1440x900)",
+    "Email address entry step with send verification code and cancel actions (1440x900)",
+    "6-digit verification code step with sent status notice and resend action (1440x900)",
+    "Invalid verification code danger alert rendered inline in mobile dark theme without session logout (390x844)",
+    "Trial activated in place with success notice and unlocked Off-Site Dead-Man Watchdog configuration (1440x900)"
+  ],
+  "interactions": [
+    "Clicked Start 14-day free trial button to expand the email entry form",
+    "Submitted email address via Send verification code and verified transition to the 6-digit code step",
+    "Submitted invalid code 000000 via Activate 14-day trial and verified inline error alert without horizontal overflow",
+    "Submitted valid code 123456 via Activate 14-day trial and verified in-place unlock of Cloud Companion controls without page reload"
+  ]
+}

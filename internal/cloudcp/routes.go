@@ -124,7 +124,45 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	mux.HandleFunc("/favicon.ico", handleControlPlaneFaviconICO)
 
 	// Status and metrics are private by default.
-	statusHandler := http.HandlerFunc(admin.HandleStatusWithRuntime(deps.Registry, deps.Version, runtimeStatus(deps.Config)))
+	statusRuntime := runtimeStatus(deps.Config)
+	if !deps.Config.PublicStatus && deps.Registry != nil && portalSetupFacts != nil {
+		statusRuntime.UsageReader = func() *admin.TenantUsageSummary {
+			tenants, err := deps.Registry.List()
+			if err != nil {
+				return nil
+			}
+			summary := &admin.TenantUsageSummary{}
+			for _, tenant := range tenants {
+				if tenant == nil {
+					continue
+				}
+				switch tenant.State {
+				case registry.TenantStateDeleting, registry.TenantStateDeleted, registry.TenantStateCanceled:
+					continue
+				}
+				facts := portalSetupFacts.FactsForWorkspace(tenant.ID)
+				summary.InspectedWorkspaces++
+				if facts.AgentCount != nil && *facts.AgentCount > 0 {
+					summary.WorkspacesWithAgents++
+					summary.TotalAgents += *facts.AgentCount
+				}
+				if facts.AlertRouteCount != nil {
+					summary.TotalAlertRoutes += *facts.AlertRouteCount
+				}
+				if facts.ReportScheduleCount != nil {
+					summary.TotalReportSchedules += *facts.ReportScheduleCount
+				}
+				if facts.ActiveCriticalAlertCount != nil {
+					summary.ActiveCriticalAlerts += *facts.ActiveCriticalAlertCount
+				}
+				if facts.ActiveWarningAlertCount != nil {
+					summary.ActiveWarningAlerts += *facts.ActiveWarningAlertCount
+				}
+			}
+			return summary
+		}
+	}
+	statusHandler := http.HandlerFunc(admin.HandleStatusWithRuntime(deps.Registry, deps.Version, statusRuntime))
 	if deps.Config.PublicStatus {
 		mux.Handle("/status", statusHandler)
 	} else {
@@ -318,8 +356,9 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	if deps.Config.UsesStripeBilling() {
 		// Stripe Customer Portal redirect (session + account-membership authenticated)
 		billingCfg := portal.BillingPortalConfig{
-			StripeAPIKey: deps.Config.StripeAPIKey,
-			ReturnURL:    buildCPURL(deps.Config.BaseURL, portal.PortalPagePath, nil),
+			StripeAPIKey:       deps.Config.StripeAPIKey,
+			ReturnURL:          buildCPURL(deps.Config.BaseURL, portal.PortalPagePath, nil),
+			MSPConfigurationID: deps.Config.StripeMSPPortalConfigurationID,
 		}
 		mux.Handle(portal.PortalBillingPath, portalAPILimiter.Middleware(accountSessionAuth(accountIDFromPortalRequest, portal.HandleBillingPortalRedirect(deps.Registry, billingCfg))))
 	}
@@ -330,6 +369,10 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	// MSP/Cloud portal HTML page — self-authenticating (shows login form if no session)
 	portalPageLimiter := NewCPRateLimiter(60, time.Minute)
 	mux.Handle(portal.PortalPagePath, portalPageLimiter.Middleware(http.HandlerFunc(portal.HandlePortalPageWithEnvironment(deps.MagicLinks, deps.Registry, portalCommercialLookup, controlPlaneFaviconHref(), portalEnv, portalSetupFacts))))
+	// Bare origin visits redirect to /portal rather than serving a dead 404.
+	mux.Handle("GET /{$}", portalPageLimiter.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, portal.PortalPagePath, http.StatusFound)
+	})))
 }
 
 // NewHostedEntitlementsService builds the entitlement service with the

@@ -10,6 +10,7 @@ import (
 // --- IncidentCategoryForResource ---
 
 func TestIncidentCategoryForResource_NilResource(t *testing.T) {
+	t.Parallel()
 	got := IncidentCategoryForResource(nil, ResourceIncident{Code: "any"})
 	if got != IncidentCategoryHealth {
 		t.Errorf("nil resource should default to %q, got %q", IncidentCategoryHealth, got)
@@ -17,6 +18,7 @@ func TestIncidentCategoryForResource_NilResource(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_ProtectionCodes(t *testing.T) {
+	t.Parallel()
 	protectionCodes := []string{
 		"raid_degraded", "raid_unavailable",
 		"unraid_invalid_disks", "unraid_disabled_disks",
@@ -33,6 +35,7 @@ func TestIncidentCategoryForResource_ProtectionCodes(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_RebuildCodes(t *testing.T) {
+	t.Parallel()
 	rebuildCodes := []string{"raid_rebuilding", "unraid_sync_active"}
 	resource := &Resource{ID: "r-1"}
 	for _, code := range rebuildCodes {
@@ -44,6 +47,7 @@ func TestIncidentCategoryForResource_RebuildCodes(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_CapacityRunwayLow_RegularStorage(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypeStorage,
@@ -58,6 +62,7 @@ func TestIncidentCategoryForResource_CapacityRunwayLow_RegularStorage(t *testing
 }
 
 func TestIncidentCategoryForResource_CapacityRunwayLow_BackupStorage(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypeStorage,
@@ -72,6 +77,7 @@ func TestIncidentCategoryForResource_CapacityRunwayLow_BackupStorage(t *testing.
 }
 
 func TestIncidentCategoryForResource_CapacityRunwayLow_PBSResource(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypePBS,
@@ -83,6 +89,7 @@ func TestIncidentCategoryForResource_CapacityRunwayLow_PBSResource(t *testing.T)
 }
 
 func TestIncidentCategoryForResource_PBSDatastoreCodes(t *testing.T) {
+	t.Parallel()
 	codes := []string{"pbs_datastore_state", "pbs_datastore_error", "backup_target_degraded"}
 	resource := &Resource{ID: "r-1"}
 	for _, code := range codes {
@@ -94,6 +101,7 @@ func TestIncidentCategoryForResource_PBSDatastoreCodes(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_DiskHealthCodes(t *testing.T) {
+	t.Parallel()
 	codes := []string{"disk_failed", "disk_unavailable", "disk_smart_failed", "disk_wearout", "disk_health"}
 	resource := &Resource{ID: "r-1"}
 	for _, code := range codes {
@@ -105,6 +113,7 @@ func TestIncidentCategoryForResource_DiskHealthCodes(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_PhysicalDiskFallback(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypePhysicalDisk,
@@ -116,6 +125,7 @@ func TestIncidentCategoryForResource_PhysicalDiskFallback(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_PBSFallback(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypePBS,
@@ -127,6 +137,7 @@ func TestIncidentCategoryForResource_PBSFallback(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_BackupStorageFallback(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypeStorage,
@@ -141,6 +152,7 @@ func TestIncidentCategoryForResource_BackupStorageFallback(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_StorageFallback(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:      "r-1",
 		Type:    ResourceTypeStorage,
@@ -153,6 +165,7 @@ func TestIncidentCategoryForResource_StorageFallback(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_DefaultFallback(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypeVM,
@@ -164,6 +177,7 @@ func TestIncidentCategoryForResource_DefaultFallback(t *testing.T) {
 }
 
 func TestIncidentCategoryForResource_TrimmedCodeMatches(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{ID: "r-1"}
 	got := IncidentCategoryForResource(resource, ResourceIncident{Code: " raid_degraded "})
 	if got != IncidentCategoryProtection {
@@ -172,6 +186,7 @@ func TestIncidentCategoryForResource_TrimmedCodeMatches(t *testing.T) {
 }
 
 func TestZFSIncidentActionsRequireNativeEvidenceBeforeReplacement(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{ID: "pool:tank", Type: ResourceTypeStorage}
 	for _, incident := range []ResourceIncident{
 		{Code: "zfs_pool_state", Severity: storagehealth.RiskCritical},
@@ -192,6 +207,7 @@ func TestZFSIncidentActionsRequireNativeEvidenceBeforeReplacement(t *testing.T) 
 // --- incidentSummaryPreference ---
 
 func TestIncidentSummaryPreference_EmptySummary(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{ID: "r-1"}
 	got := incidentSummaryPreference(resource, ResourceIncident{Summary: ""})
 	if got != 0 {
@@ -200,6 +216,7 @@ func TestIncidentSummaryPreference_EmptySummary(t *testing.T) {
 }
 
 func TestIncidentSummaryPreference_NilResource(t *testing.T) {
+	t.Parallel()
 	got := incidentSummaryPreference(nil, ResourceIncident{Summary: "something"})
 	if got != 0 {
 		t.Errorf("nil resource should have preference 0, got %d", got)
@@ -207,6 +224,7 @@ func TestIncidentSummaryPreference_NilResource(t *testing.T) {
 }
 
 func TestIncidentSummaryPreference_MatchesStorageRiskSummary(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Storage: &StorageMeta{
@@ -220,6 +238,7 @@ func TestIncidentSummaryPreference_MatchesStorageRiskSummary(t *testing.T) {
 }
 
 func TestIncidentSummaryPreference_NoMatch(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Storage: &StorageMeta{
@@ -235,6 +254,7 @@ func TestIncidentSummaryPreference_NoMatch(t *testing.T) {
 // --- refreshResourceIncidentRollup (extended) ---
 
 func TestRefreshResourceIncidentRollup_SummaryPreferenceBreaksTie(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Storage: &StorageMeta{
@@ -252,6 +272,7 @@ func TestRefreshResourceIncidentRollup_SummaryPreferenceBreaksTie(t *testing.T) 
 }
 
 func TestRefreshResourceIncidentRollup_SetsCategory(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID:   "r-1",
 		Type: ResourceTypeStorage,
@@ -266,6 +287,7 @@ func TestRefreshResourceIncidentRollup_SetsCategory(t *testing.T) {
 }
 
 func TestRefreshResourceIncidentRollup_AlphabeticBreaksLastTie(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		ID: "r-1",
 		Incidents: []ResourceIncident{

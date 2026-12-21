@@ -368,7 +368,7 @@ func TestRegisterRoutes_PublicMSPSignupRoutes(t *testing.T) {
 	if mspPageRec.Code != http.StatusOK {
 		t.Fatalf("GET /cloud/msp/signup status=%d, want %d", mspPageRec.Code, http.StatusOK)
 	}
-	if !strings.Contains(mspPageRec.Body.String(), "Request Pulse MSP Access") {
+	if !strings.Contains(mspPageRec.Body.String(), "Start Hosted Pulse MSP") {
 		t.Fatalf("expected public MSP signup page body")
 	}
 
@@ -757,5 +757,35 @@ func TestRegisterRoutesMemberRemovalAndDemotionReachWorkspaceOrganization(t *tes
 	}
 	if got := stored.GetMemberRoleByUserID("u-removed"); got != models.OrgRoleEditor {
 		t.Fatalf("re-invited member has workspace role %q, want %q", got, models.OrgRoleEditor)
+	}
+}
+
+func TestRootPathRedirectsToPortalAndUnknownPathReturns404(t *testing.T) {
+	dir := t.TempDir()
+	reg, err := registry.NewTenantRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.Close()
+
+	mux := http.NewServeMux()
+	RegisterRoutes(mux, &Deps{
+		Config:   &CPConfig{DataDir: dir, BaseURL: "https://cloud.example.com", AdminKey: "fixture-only"},
+		Registry: reg,
+	})
+
+	rootRes := httptest.NewRecorder()
+	mux.ServeHTTP(rootRes, httptest.NewRequest(http.MethodGet, "https://cloud.example.com/", nil))
+	if rootRes.Code != http.StatusFound {
+		t.Fatalf("GET / = %d, want %d", rootRes.Code, http.StatusFound)
+	}
+	if loc := rootRes.Header().Get("Location"); loc != "/portal" {
+		t.Fatalf("GET / Location = %q, want %q", loc, "/portal")
+	}
+
+	unknownRes := httptest.NewRecorder()
+	mux.ServeHTTP(unknownRes, httptest.NewRequest(http.MethodGet, "https://cloud.example.com/does-not-exist", nil))
+	if unknownRes.Code != http.StatusNotFound {
+		t.Fatalf("GET /does-not-exist = %d, want %d", unknownRes.Code, http.StatusNotFound)
 	}
 }

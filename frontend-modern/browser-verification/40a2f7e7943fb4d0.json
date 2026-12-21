@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "291c852170c43c672d275084b7aa63aaa6fed687",
+  "verified_at": "2026-12-09T21:15:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "594b48fc76fc086a7bf29296b6b2ec21108910be75817617f3cb73360b88ad98"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Mobile 390x844 with Map button in header-left-slot (balanced between Map and controls)",
+    "Mobile 390x844 with empty header-left-slot hidden below sm (brand lockup flush-left at header left edge)",
+    "Desktop 1280x900 with 3-column grid (brand lockup dead-center at header center)"
+  ],
+  "interactions": [
+    "Authenticated login into local mock-mode Pulse build on /proxmox/overview",
+    "Measured header-left-slot, pulse-brand-lockup and header-controls bounding boxes across mobile and desktop viewports and inspected screenshots"
+  ]
+}

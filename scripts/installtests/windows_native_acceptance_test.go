@@ -62,6 +62,7 @@ func windowsNativeAcceptanceContract(harness string, steps []nativeWindowsExitSt
 }
 
 func TestWindowsAgentLifecycleRequiresExactEngineAndIndependentAbsence(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +129,7 @@ func TestWindowsAgentLifecycleRequiresExactEngineAndIndependentAbsence(t *testin
 }
 
 func TestWindowsAgentLifecycleAcceptancePreservesBoundariesWithCRLF(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -155,6 +157,7 @@ func TestWindowsAgentLifecycleAcceptancePreservesBoundariesWithCRLF(t *testing.T
 }
 
 func TestWindowsAgentLifecycleObservationRuntime(t *testing.T) {
+	t.Parallel()
 	powerShell := nativeInstallerPowerShell(t)
 	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
 		repoFile("scripts", "installtests", "windows_lifecycle_observation_controls.ps1"),

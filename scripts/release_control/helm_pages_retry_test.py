@@ -350,9 +350,32 @@ class HelmPagesRetryTests(unittest.TestCase):
 
 
 class PublicReceiptTests(unittest.TestCase):
-    # Keep the real workflow shell and separate executables on PATH. In a
-    # deadline case the workflow makes hundreds of synthetic clock/probe calls;
-    # use shell builtins in those stand-ins rather than starting Python for each.
+    # The fixture clock is private to each shell, not a provider command.
+    # Model it in Bash to avoid launching date/sleep stand-ins thousands of
+    # times. Keep the real loop, external provider tools, and file checks.
+    clock = r"""date() {
+    local now
+    read -r now < clock
+    printf '%s\000' "$now" date "$#" "$@" >> calls.nul
+    if [[ "$#" != 1 || "$1" != '+%s' ]]; then
+        printf 'Unexpected date arguments\n' >> fixture-error
+        return 97
+    fi
+    printf '%s\n' "$now"
+}
+
+sleep() {
+    local now
+    read -r now < clock
+    printf '%s\000' "$now" sleep "$#" "$@" >> calls.nul
+    if [[ "$#" != 1 || ! "$1" =~ ^([1-9]|10)$ ]]; then
+        printf 'Unexpected sleep arguments\n' >> fixture-error
+        return 97
+    fi
+    printf '%s\n' "$(( now + $1 ))" > clock
+}
+"""
+
     tools = r"""#!/bin/sh
 set -eu
 read -r now < clock
@@ -366,15 +389,6 @@ unexpected() {
 }
 
 case "$tool" in
-    date)
-        [ "$#" -eq 1 ] && [ "$1" = '+%s' ] || unexpected
-        printf '%s\n' "$now"
-        ;;
-    sleep)
-        [ "$#" -eq 1 ] || unexpected
-        [ "$1" -ge 1 ] && [ "$1" -le 10 ] || unexpected
-        printf '%s\n' "$(( now + $1 ))" > clock
-        ;;
     curl)
         limit=$FETCH_SECONDS
         output=
@@ -455,8 +469,9 @@ esac
             tools.write_text(self.tools)
             tools.chmod(0o700)
             for name in ('curl', 'helm', 'date', 'sleep'):
+                # Fail closed if the workflow bypasses the fake clock functions.
                 (root / name).symlink_to(tools.name)
-            result = subprocess.run(['bash', '-c', script], cwd=root,
+            result = subprocess.run(['bash', '-c', self.clock + script], cwd=root,
                                     env={'PATH': f"{root}:{os.environ['PATH']}",
                                          'VERSION': '6.4.3', 'MODE': mode,
                                          'READY_AFTER': str(ready_after),

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "44aee4e9b85319d0912783a9b43f7879558803ad",
+  "verified_at": "2026-12-06T17:53:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/utils/alertBulkEditPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "7fe4274c28e2805d38978d195c8e572dae3b724258fc1f401690a13d84055e3b",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx": "0aefbf9307458717659ec024e48c09490a30c8ea95d6e0a0f341ccfc6ff5edbf",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "899772b4d74354a23570453dfda87f7fdc6f7fb11a04969416da669957db5cfd",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "af27e029d4f52065a15275e1e77663346838b3942cc552951f05669ca053e79e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx": "efbd0c3af00d43717bfb71512098cb1b273547f7a488554f15d2297e60ee496d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "10a7ad052eea8e3eeb9baba65f2bbd3983c49f26507c0f2d66e196f34c44f367",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "f7f617c6cd5640b70687835d059fd1badd9ef84f1aa54aeee9b1d11479681650",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "cd33eda9195126f1b463eb76e57b9a6b3780370eaa35b308b4ac2a40e088a689",
+    "frontend-modern/src/utils/alertBulkEditPresentation.ts": "3d728c6751a333b3c536db8d3ad9df7ad3245f6807924667fb02639eebfd1359"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/kubernetes"
+  ],
+  "viewports": [
+    {
+      "width": 2400,
+      "height": 1080
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base 44aee4e9b8) vs after production builds across /alerts/thresholds/{proxmox,docker,systems,kubernetes} in light and dark themes at desktop (2400x1080 wide tables, 1440x900 modals) and narrow mobile (390x900) viewports (32 captures total: 16 before + 16 after, visually inspected via native multimodal image reads, 0 console/page errors, 0px horizontal overflow)",
+    "Proxmox VMs (vm-web-01, vm-db-02) persist bulk-edited CPU % = 92 overrides with Custom badges, reset actions, and VMs & Containers 2 custom summary pill instead of silently dropping all selected guests",
+    "PBS Servers Bulk Edit dialog renders only CPU % and Memory % instead of 4 phantom I/O inputs (Disk R/W MB/s, Net In/Out MB/s)",
+    "Docker Containers Bulk Edit dialog renders only CPU % and Memory % (dropping unsupported Disk % and Temp °C) and persists CPU % = 91 overrides to selected containers",
+    "Machines (Agent Hosts) Bulk Edit dialog renders Disk Temp °C with a temperature slider instead of Temp °C and persists 64°C overrides directly into the Disk Temp °C column",
+    "Machine Disks (Agent Disks) Bulk Edit dialog renders only Disk % instead of 6 wrong CPU/Memory/I/O fields",
+    "BulkEditDialog numeric range validation displays inline role=alert error (Enter a value between 0.01 and 10000.), Clear action, and Fix 1 out-of-range value before applying. status on out-of-range throughput input instead of silently ignoring invalid text",
+    "Zero-column Kubernetes Namespaces table renders 0 bulk selection checkboxes instead of opening an empty Bulk Edit dialog"
+  ],
+  "interactions": [
+    "selected vm-web-01 and vm-db-02 on /alerts/thresholds/proxmox, opened Bulk Edit Settings, entered 0 in Disk R MB/s to verify inline range validation at 1440x900 and 390x900, cleared the error, dragged CPU % to 92, clicked Apply to 2 items, and verified both VM rows updated to 92% with Custom badges",
+    "selected pbs-primary and pbs-offsite on /alerts/thresholds/proxmox, opened Bulk Edit Settings, and verified only CPU % and Memory % rendered",
+    "selected nginx-proxy and postgres-db on /alerts/thresholds/docker, opened Bulk Edit Settings, verified only CPU % and Memory % rendered, applied CPU % = 91, and verified both container rows updated to 91%",
+    "selected app-host-01 and app-host-02 on /alerts/thresholds/systems, opened Bulk Edit Settings, verified Disk Temp °C slider, applied 64°C, and verified both host rows updated to 64°C; then selected /var/data under Machine Disks and verified only Disk % rendered at 1440x900 and 390x900",
+    "expanded Namespaces on /alerts/thresholds/kubernetes and verified 0 bulk selection checkboxes rendered"
+  ]
+}

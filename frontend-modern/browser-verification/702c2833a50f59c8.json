@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "5bbf16d9cd890a5dde9faa9b753952df1863e27f",
+  "verified_at": "2026-12-19T19:11:06.706074Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "5b331b32561fa372eea1f08dcabe1a8a8810775d0302a5d510688729c2f86315"
+  },
+  "routes": [
+    "/alerts/notifications (Webhooks -> Add Webhook -> Pushover; real GetWebhookTemplates() JSON from base vs change served to production dist bundle)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Headless Chromium 141.0.7390.37 via pulse-worker-browser across desktop 1440x900 and mobile 390x844 in light and dark themes (0 page errors, 0px horizontal overflow on all 8 base/change runs; all 9 final PNG captures visually inspected).",
+    "Base (5bbf16d9cd) renders stale instruction bullet \"device: specific device name (optional, overrides ResourceName)\" with no emergency retry/expire guidance.",
+    "Change renders updated Pushover Setup Instructions from GetWebhookTemplates(): \"device: specific device name (optional, defaults to all devices)\", \"retry: seconds between emergency retries for priority 2 (optional, default 60, min 30)\", and \"expire: seconds before emergency retries stop for priority 2 (optional, default 3600, max 10800)\" with clean wrapping and contrast on both desktop and 390px phone.",
+    "Synthetic local browser fixture verifies UI rendering, inline validation, and POST /api/notifications/webhooks payload; it does not send live Pushover API requests."
+  ],
+  "interactions": [
+    "Open /alerts/notifications, click + Add Webhook, open Service Type picker, select Pushover, verify Setup Instructions and Use default URL quick-fill.",
+    "Enter Name, Application Token, User Key, priority=2, and invalid retry=15; confirm inline role=alert error appears and Add Webhook stays disabled.",
+    "Correct retry=60 and enter invalid expire=20000; confirm inline expire error appears and Add Webhook stays disabled.",
+    "Correct expire=3600; confirm inline errors clear, Add Webhook enables, and clicking Add Webhook posts service=pushover with customFields {token, user, priority: \"2\", retry: \"60\", expire: \"3600\"} and no device key."
+  ]
+}

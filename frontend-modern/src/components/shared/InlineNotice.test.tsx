@@ -119,4 +119,23 @@ describe('InlineNotice', () => {
       expect(onAction).toHaveBeenCalledOnce();
     },
   );
+
+  it('uses an opaque surface backdrop when surface is solid', () => {
+    const onAction = vi.fn();
+    render(() => (
+      <InlineNotice
+        tone="success"
+        surface="solid"
+        actionLabel="See what's new"
+        actionOnClick={onAction}
+        data-testid="solid-notice"
+      >
+        Pulse updated to v6.12.0
+      </InlineNotice>
+    ));
+
+    const notice = screen.getByTestId('solid-notice');
+    expect(notice).toHaveClass('bg-surface', 'border-emerald-300', 'dark:border-emerald-700/80');
+    expect(notice).not.toHaveClass('dark:bg-emerald-900/20');
+  });
 });

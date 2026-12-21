@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"sort"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
@@ -37,9 +39,13 @@ type keyedFieldSnapshot struct {
 }
 
 type clientStateSnapshot struct {
-	fields        map[string]json.RawMessage
-	resources     map[string]json.RawMessage
-	resourceOrder []string
+	fields              map[string]json.RawMessage
+	resources           map[string]json.RawMessage
+	frontendIndex       map[string]int32
+	frontendBacking     []models.ResourceFrontend
+	frontendLabelSlab   []frontendLabelKV
+	frontendLabelRanges []frontendLabelRange
+	resourceOrder       []string
 	// Keyed snapshots by field name; a field is present only when every
 	// entry keyed by id.
 	keyed map[string]*keyedFieldSnapshot
@@ -105,6 +111,25 @@ func buildClientStateSnapshot(state interface{}) (*clientStateSnapshot, error) {
 	return buildGenericClientStateSnapshot(state)
 }
 
+const (
+	maxSnapshotScratchBytes   = 4 << 20
+	maxSnapshotScratchEntries = 16384
+)
+
+type frontendSnapshotScratch struct {
+	buf  bytes.Buffer
+	enc  *json.Encoder
+	ends []int
+}
+
+var frontendSnapshotScratchPool = sync.Pool{
+	New: func() any {
+		s := &frontendSnapshotScratch{}
+		s.enc = json.NewEncoder(&s.buf)
+		return s
+	},
+}
+
 func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapshot, error) {
 	resources := state.Resources
 	// Encode the rest through the existing generic path so future top-level
@@ -117,28 +142,49 @@ func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapsho
 	}
 	snapshot.resources = make(map[string]json.RawMessage, len(resources))
 	snapshot.resourceOrder = make([]string, 0, len(resources))
+	if len(resources) == 0 {
+		return snapshot, nil
+	}
+
+	scratch := frontendSnapshotScratchPool.Get().(*frontendSnapshotScratch)
+	scratch.buf.Reset()
+	scratch.ends = scratch.ends[:0]
+
 	for i := range resources {
-		encoded, err := json.Marshal(&resources[i])
-		if err != nil {
-			return nil, fmt.Errorf("marshal state resource: %w", err)
-		}
-		// Identity still comes from EVERY encoded entry, never a source-ID hint.
-		// json.Marshal owns this buffer; it can be retained directly as immutable
-		// snapshot data without whole-state and RawMessage decoding copies.
-		var identity struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(encoded, &identity); err != nil {
-			return nil, fmt.Errorf("decode state resource identity: %w", err)
-		}
-		if identity.ID == "" {
+		id := resources[i].ID
+		if id == "" {
 			return nil, fmt.Errorf("state resource entry is missing id")
 		}
-		if _, exists := snapshot.resources[identity.ID]; exists {
-			return nil, fmt.Errorf("state resource id %q is duplicated", identity.ID)
+		if _, exists := snapshot.resources[id]; exists {
+			return nil, fmt.Errorf("state resource id %q is duplicated", id)
 		}
-		snapshot.resources[identity.ID] = encoded
-		snapshot.resourceOrder = append(snapshot.resourceOrder, identity.ID)
+		// models.ResourceFrontend is a concrete struct whose json:"id" field is
+		// read directly, avoiding an extra json.Unmarshal per row. Encode all rows
+		// into a pooled scratch buffer and copy out one exact-sized slab at the end.
+		prevLen := scratch.buf.Len()
+		if err := scratch.enc.Encode(&resources[i]); err != nil {
+			return nil, fmt.Errorf("marshal state resource: %w", err)
+		}
+		if n := scratch.buf.Len(); n > prevLen && scratch.buf.Bytes()[n-1] == '\n' {
+			scratch.buf.Truncate(n - 1)
+		}
+		snapshot.resources[id] = nil
+		snapshot.resourceOrder = append(snapshot.resourceOrder, id)
+		scratch.ends = append(scratch.ends, scratch.buf.Len())
+	}
+
+	raw := make([]byte, scratch.buf.Len())
+	copy(raw, scratch.buf.Bytes())
+	prev := 0
+	for i, end := range scratch.ends {
+		snapshot.resources[snapshot.resourceOrder[i]] = raw[prev:end:end]
+		prev = end
+	}
+
+	if scratch.buf.Cap() <= maxSnapshotScratchBytes && cap(scratch.ends) <= maxSnapshotScratchEntries {
+		scratch.buf.Reset()
+		scratch.ends = scratch.ends[:0]
+		frontendSnapshotScratchPool.Put(scratch)
 	}
 	return snapshot, nil
 }
@@ -219,7 +265,7 @@ func buildKeyedArrayDelta(
 		}
 	}
 	sort.Strings(payload.Removed)
-	if !reflect.DeepEqual(previousOrder, currentOrder) {
+	if !slices.Equal(previousOrder, currentOrder) {
 		payload.Order = append([]string(nil), currentOrder...)
 	}
 	return payload, nil
@@ -246,13 +292,27 @@ func buildClientStateDelta(previous, current *clientStateSnapshot) (map[string]i
 		}
 	}
 
-	resourceDelta, err := buildKeyedArrayDelta(
-		previous.resources,
-		current.resources,
-		previous.resourceOrder,
-		current.resourceOrder,
-		"resource",
-	)
+	var resourceDelta resourceDeltaPayload
+	var err error
+	if previous.frontendIndex != nil && current.frontendIndex != nil {
+		resourceDelta, err = buildFrontendResourceArrayDelta(previous, current)
+	} else {
+		prevRaw, errPrev := previous.ensureRawResources()
+		if errPrev != nil {
+			return nil, errPrev
+		}
+		currRaw, errCurr := current.ensureRawResources()
+		if errCurr != nil {
+			return nil, errCurr
+		}
+		resourceDelta, err = buildKeyedArrayDelta(
+			prevRaw,
+			currRaw,
+			previous.resourceOrder,
+			current.resourceOrder,
+			"resource",
+		)
+	}
 	if err != nil {
 		return nil, err
 	}

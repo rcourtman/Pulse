@@ -16,6 +16,7 @@ import (
 // a patrol run creates a critical finding, which triggers investigation, and the
 // finding's investigation status transitions from pending → running.
 func TestLifecycle_FindingToInvestigationToApproval(t *testing.T) {
+	t.Parallel()
 	// Setup AI service with mock provider
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
@@ -132,6 +133,7 @@ func TestLifecycle_FindingToInvestigationToApproval(t *testing.T) {
 // TestLifecycle_StuckInvestigationRecovery verifies that findings stuck in "running"
 // status for too long are recovered to "failed" with outcome "timed_out".
 func TestLifecycle_StuckInvestigationRecovery(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{
@@ -215,6 +217,7 @@ func TestLifecycle_StuckInvestigationRecovery(t *testing.T) {
 // to "monitor" mode, retryTimedOutInvestigations() calls MaybeInvestigateFinding
 // but the finding is NOT investigated because monitor mode blocks investigation.
 func TestLifecycle_AutonomyLevelRecheckOnRetry(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	// Start with "full" autonomy

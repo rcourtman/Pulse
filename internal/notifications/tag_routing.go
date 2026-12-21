@@ -15,6 +15,10 @@ const (
 	notificationMinimumSeverityAll      = "all"
 	notificationMinimumSeverityWarning  = "warning"
 	notificationMinimumSeverityCritical = "critical"
+	// Warning-only is an exclusive band rather than a minimum: it lets a
+	// lower-priority destination receive warnings without mirroring the
+	// critical alerts that a separate critical-only destination handles (#2430).
+	notificationMinimumSeverityWarningOnly = "warning-only"
 )
 
 func normalizeNotificationMinimumSeverity(raw string) string {
@@ -23,6 +27,8 @@ func normalizeNotificationMinimumSeverity(raw string) string {
 		return notificationMinimumSeverityWarning
 	case notificationMinimumSeverityCritical:
 		return notificationMinimumSeverityCritical
+	case notificationMinimumSeverityWarningOnly:
+		return notificationMinimumSeverityWarningOnly
 	default:
 		return notificationMinimumSeverityAll
 	}
@@ -152,6 +158,8 @@ func notificationAlertMeetsPreparedMinimumSeverity(alert *alerts.Alert, minimumS
 		return level == alerts.AlertLevelWarning || level == alerts.AlertLevelCritical
 	case notificationMinimumSeverityCritical:
 		return level == alerts.AlertLevelCritical
+	case notificationMinimumSeverityWarningOnly:
+		return level == alerts.AlertLevelWarning
 	default:
 		return false
 	}

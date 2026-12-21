@@ -27,6 +27,7 @@ func writeLegacyEncryptedAPITokens(t *testing.T, persistence *ConfigPersistence,
 }
 
 func TestLoadAPITokensDurablyReducesRoleScopeExcess(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	writeLegacyEncryptedAPITokens(t, persistence, []APITokenRecord{{
 		ID:        "collector-token",
@@ -56,6 +57,7 @@ func TestLoadAPITokensDurablyReducesRoleScopeExcess(t *testing.T) {
 }
 
 func TestLoadAPITokensRejectsRoleMissingMandatoryScope(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	writeLegacyEncryptedAPITokens(t, persistence, []APITokenRecord{{
 		ID:        "collector-token",
@@ -75,6 +77,7 @@ func TestLoadAPITokensRejectsRoleMissingMandatoryScope(t *testing.T) {
 }
 
 func TestSaveAPITokensRejectsNonCanonicalRoleAuthority(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	err := persistence.SaveAPITokens([]APITokenRecord{{
 		ID:        "collector-token",
@@ -91,6 +94,7 @@ func TestSaveAPITokensRejectsNonCanonicalRoleAuthority(t *testing.T) {
 }
 
 func TestLoadAPITokensPersistsCanonicalAuthorizationStateBeforeReturning(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	createdAt := time.Now().UTC().Add(-time.Hour)
 	writeLegacyEncryptedAPITokens(t, persistence, []APITokenRecord{{
@@ -116,6 +120,7 @@ func TestLoadAPITokensPersistsCanonicalAuthorizationStateBeforeReturning(t *test
 }
 
 func TestLoadAPITokensRejectsUnpersistedCanonicalAuthorizationState(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	original := writeLegacyEncryptedAPITokens(t, persistence, []APITokenRecord{{
 		Name:      "legacy agent",

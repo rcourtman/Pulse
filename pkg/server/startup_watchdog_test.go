@@ -9,6 +9,8 @@ import (
 )
 
 func TestStartupPhaseMarkAndCurrent(t *testing.T) {
+	t.Parallel()
+
 	var nilPhase *startupPhase
 	if got := nilPhase.current(); got != "unknown" {
 		t.Fatalf("nil phase current = %q, want unknown", got)
@@ -26,6 +28,8 @@ func TestStartupPhaseMarkAndCurrent(t *testing.T) {
 }
 
 func TestStartupWatchdogFiresAndNamesLastPhase(t *testing.T) {
+	t.Parallel()
+
 	var buf syncBuffer
 	logger := zerolog.New(&buf)
 
@@ -53,6 +57,8 @@ func TestStartupWatchdogFiresAndNamesLastPhase(t *testing.T) {
 }
 
 func TestStartupWatchdogStopIsIdempotentAndPreventsFire(t *testing.T) {
+	t.Parallel()
+
 	var buf syncBuffer
 	logger := zerolog.New(&buf)
 

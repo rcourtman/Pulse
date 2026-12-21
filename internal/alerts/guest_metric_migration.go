@@ -138,7 +138,39 @@ func guestSpecIDMatchesAcrossNodes(existingSpecID, existingResourceID, specID, r
 	return ok && existingSuffix == suffix
 }
 
-func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType string) *Alert {
+// Capture only immutable diagnostic fields during the move. The active and
+// historical occurrence, tracking state, and event recording still move under
+// the manager lock; writing diagnostic logs does not require that lock.
+type guestAlertMigrationDiagnostic struct {
+	oldTrackingKey, newTrackingKey string
+	resourceID, specID             string
+	matchCount                     int
+	eventLogs                      notificationPolicyDiagnostics
+}
+
+func (d guestAlertMigrationDiagnostic) emit() {
+	d.eventLogs.emit()
+	if d.matchCount == 0 {
+		return
+	}
+	if d.matchCount > 1 {
+		log.Warn().
+			Str("resourceID", d.resourceID).
+			Str("specID", d.specID).
+			Int("matches", d.matchCount).
+			Msg("Multiple guest alerts matched node-move identity; migrated the most recently seen alert")
+	}
+
+	log.Info().
+		Str("oldTrackingKey", d.oldTrackingKey).
+		Str("newTrackingKey", d.newTrackingKey).
+		Str("resourceID", d.resourceID).
+		Str("specID", d.specID).
+		Msg("Migrated guest alert to current node identity")
+
+}
+
+func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType string, diagnostic *guestAlertMigrationDiagnostic) *Alert {
 	if !isGuestAlertResourceType(resourceType) {
 		return nil
 	}
@@ -206,26 +238,17 @@ func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, 
 	applyCanonicalIdentity(matchedAlert, specID, kind)
 
 	if !m.setActiveAlertNoLock(storageKey, matchedAlert) {
-		m.recordAlertEvent(eventlog.TypeActiveRetired, previous, previous.ID, "identity-move-suppressed", "Previous active identity retired by suppressed guest migration.", nil)
+		m.recordAlertEventWithDiagnostics(eventlog.TypeActiveRetired, previous, previous.ID, "identity-move-suppressed", "Previous active identity retired by suppressed guest migration.", nil, &diagnostic.eventLogs)
 		return nil
 	}
 	m.moveAlertTrackingStateNoLock(oldTrackingKey, storageKey, matchedAlert)
-	m.recordAlertEvent(eventlog.TypeActiveMoved, matchedAlert, storageKey, "guest-node-migration", "Active alert identity moved with its guest; occurrence preserved.", map[string]string{"previousAlertId": effectiveAlertID(previous, matchedStorageKey)})
+	m.recordAlertEventWithDiagnostics(eventlog.TypeActiveMoved, matchedAlert, storageKey, "guest-node-migration", "Active alert identity moved with its guest; occurrence preserved.", map[string]string{"previousAlertId": effectiveAlertID(previous, matchedStorageKey)}, &diagnostic.eventLogs)
 
-	if matchCount > 1 {
-		log.Warn().
-			Str("resourceID", resourceID).
-			Str("specID", specID).
-			Int("matches", matchCount).
-			Msg("Multiple guest alerts matched node-move identity; migrated the most recently seen alert")
-	}
-
-	log.Info().
-		Str("oldTrackingKey", oldTrackingKey).
-		Str("newTrackingKey", storageKey).
-		Str("resourceID", resourceID).
-		Str("specID", specID).
-		Msg("Migrated guest alert to current node identity")
+	diagnostic.oldTrackingKey = oldTrackingKey
+	diagnostic.newTrackingKey = storageKey
+	diagnostic.resourceID = resourceID
+	diagnostic.specID = specID
+	diagnostic.matchCount = matchCount
 
 	return matchedAlert
 }
@@ -233,20 +256,22 @@ func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, 
 // rehomeStrandedGuestAlert re-homes a guest alert left under an old node-scoped
 // identity onto storageKey so that an immediately following clear/resolve by
 // the current identity can find it. No-op when storageKey is already active or
-// no stranded alert matches.
-func (m *Manager) rehomeStrandedGuestAlert(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType string) {
+// no stranded alert matches. The caller emits the diagnostic after the clear.
+func (m *Manager) rehomeStrandedGuestAlert(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType string) guestAlertMigrationDiagnostic {
+	var diagnostic guestAlertMigrationDiagnostic
 	if storageKey == "" {
-		return
+		return diagnostic
 	}
 	m.mu.Lock()
 	var migrated *Alert
 	if _, exists := m.getActiveAlertNoLock(storageKey); !exists {
-		migrated = m.migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType)
+		migrated = m.migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType, &diagnostic)
 	}
 	m.mu.Unlock()
 	if migrated != nil {
 		m.saveActiveAlertsAsync("guest alert node move")
 	}
+	return diagnostic
 }
 
 func (m *Manager) moveAlertTrackingStateNoLock(oldTrackingKey, newTrackingKey string, alert *Alert) {

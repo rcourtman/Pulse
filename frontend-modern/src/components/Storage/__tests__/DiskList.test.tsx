@@ -77,6 +77,8 @@ describe('DiskList', () => {
     selectedNode: string | null;
     searchTerm: string;
     getDiskAlertResourceIds?: (disk: Resource) => string[];
+    hasActiveFilters?: boolean;
+    onResetFilters?: () => void;
   }) =>
     render(() => {
       const [selectedDiskId, setSelectedDiskId] = createSignal<string | null>(null);
@@ -89,6 +91,8 @@ describe('DiskList', () => {
           searchTerm={props.searchTerm}
           selectedDiskId={selectedDiskId()}
           onSelectedDiskChange={setSelectedDiskId}
+          hasActiveFilters={props.hasActiveFilters}
+          onResetFilters={props.onResetFilters}
         />
       );
     });
@@ -119,7 +123,7 @@ describe('DiskList', () => {
       )!;
 
     expect(reading()).toHaveAttribute('data-temperature-reading', 'current');
-    expect(reading()).toHaveClass('text-red-600');
+    expect(reading()).toHaveClass('text-red-700');
     expect(reading()).not.toHaveAttribute('title');
     expect(reading()).toHaveTextContent(/^72°C$/);
 
@@ -147,7 +151,7 @@ describe('DiskList', () => {
     // A source that predates collection state still reads as current.
     setDisks([withTemperature(undefined)]);
     await waitFor(() => expect(reading()).toHaveAttribute('data-temperature-reading', 'current'));
-    expect(reading()).toHaveClass('text-red-600');
+    expect(reading()).toHaveClass('text-red-700');
   });
 
   it('refreshes keyed disk rows without losing the expanded detail or keyboard focus', async () => {
@@ -405,7 +409,7 @@ describe('DiskList', () => {
     );
     expect(hotRow.getByText('Hot')).toHaveClass('platform-table-label-compact', 'text-red-700');
     // The Temp cell beside it reads red too: the same SATA alert trigger.
-    expect(hotRow.getByText('56°C')).toHaveClass('text-red-600');
+    expect(hotRow.getByText('56°C')).toHaveClass('text-red-700');
     const failingRow = within(rows[0] as HTMLElement);
     expect(failingRow.getByText('Replace Now')).toHaveAttribute(
       'title',
@@ -414,7 +418,7 @@ describe('DiskList', () => {
     // An NVMe at 63C is under its 70C trigger and its 65C warning colour.
     const nvmeRow = within(rows[2] as HTMLElement);
     expect(nvmeRow.getByText('Healthy')).toBeInTheDocument();
-    expect(nvmeRow.getByText('63°C')).toHaveClass('text-green-600');
+    expect(nvmeRow.getByText('63°C')).toHaveClass('text-green-700');
   });
 
   it('follows a disk from warm to hot and back to healthy', async () => {
@@ -435,7 +439,7 @@ describe('DiskList', () => {
     ));
     const row = () => view.container.querySelector('[data-row-id="sda"]') as HTMLElement | null;
     // Warm: the Temp cell warns in amber, the verdict stays Healthy.
-    expect(within(row()!).getByText('52°C')).toHaveClass('text-amber-600');
+    expect(within(row()!).getByText('52°C')).toHaveClass('text-amber-700');
     expect(within(row()!).getByText('Healthy')).toBeInTheDocument();
     setHealthFilter('critical');
     await waitFor(() => expect(row()).toBeNull());
@@ -473,11 +477,11 @@ describe('DiskList', () => {
       // Factory thresholds until the user's configuration loads: 72C passes
       // the 70C NVMe trigger.
       expect(row().getByText('Running Hot')).toBeInTheDocument();
-      expect(row().getByText('72°C')).toHaveClass('text-red-600');
+      expect(row().getByText('72°C')).toHaveClass('text-red-700');
 
       await useAlertsActivation().refreshConfig();
       await waitFor(() => expect(row().getByText('Healthy')).toBeInTheDocument());
-      expect(row().getByText('72°C')).toHaveClass('text-amber-600');
+      expect(row().getByText('72°C')).toHaveClass('text-amber-700');
     } finally {
       getConfig.mockRestore();
       eventBus.emit('org_switched', 'default');
@@ -513,10 +517,10 @@ describe('DiskList', () => {
       await useAlertsActivation().refreshConfig();
       // pve3's 80C override puts 72C under its warning band: healthy and green.
       await waitFor(() => expect(row('nvme-pve3').getByText('Healthy')).toBeInTheDocument());
-      expect(row('nvme-pve3').getByText('72°C')).toHaveClass('text-green-600');
+      expect(row('nvme-pve3').getByText('72°C')).toHaveClass('text-green-700');
       // pve4 has no override, so the 70C NVMe trigger judges its disk.
       expect(row('nvme-pve4').getByText('Running Hot')).toBeInTheDocument();
-      expect(row('nvme-pve4').getByText('72°C')).toHaveClass('text-red-600');
+      expect(row('nvme-pve4').getByText('72°C')).toHaveClass('text-red-700');
       // pve5's alerts are switched off, so its disk is never judged hot.
       expect(row('nvme-pve5').queryByText('Running Hot')).not.toBeInTheDocument();
       expect(row('nvme-pve5').getByText('Healthy')).toBeInTheDocument();
@@ -699,9 +703,9 @@ describe('DiskList', () => {
     expect(screen.getByText('ext4')).toBeInTheDocument();
   });
 
-  it('surfaces Stale health and last-known metrics for stale sources, preserves faults with Stale data cue, and clears on recovery', async () => {
-    const healthyDisk = {
-      ...buildDisk('sda', 'pve-stale', {
+  it('surfaces Poll failed and Stale health with last-known metrics, preserves faults with inline cues, and clears on recovery', async () => {
+    const failedPollDisk = {
+      ...buildDisk('sda', 'pve-failed', {
         model: 'Samsung 870 EVO',
         diskType: 'ssd',
         wearout: 94,
@@ -716,7 +720,22 @@ describe('DiskList', () => {
         },
       },
     } as unknown as Resource;
-    const failedDisk = {
+    const failedPollFaultedDisk = {
+      ...buildDisk('sdc', 'pve-failed', {
+        model: 'Seagate Exos',
+        diskType: 'hdd',
+        temperature: 45,
+        health: 'FAILED',
+      }),
+      sourceStatus: {
+        proxmox: {
+          status: 'failed',
+          lastSeen: Date.now() - 15 * 60_000,
+          error: 'smartctl failed',
+        },
+      },
+    } as unknown as Resource;
+    const staleFaultedDisk = {
       ...buildDisk('sdb', 'pve-stale', {
         model: 'WDC Archive',
         diskType: 'hdd',
@@ -731,7 +750,11 @@ describe('DiskList', () => {
       },
     } as unknown as Resource;
 
-    const [disks, setDisks] = createSignal<Resource[]>([healthyDisk, failedDisk]);
+    const [disks, setDisks] = createSignal<Resource[]>([
+      failedPollDisk,
+      failedPollFaultedDisk,
+      staleFaultedDisk,
+    ]);
     const view = render(() => (
       <DiskList
         disks={disks()}
@@ -744,28 +767,37 @@ describe('DiskList', () => {
     ));
 
     const sdaRow = view.container.querySelector<HTMLElement>('[data-row-id="sda"]')!;
-    expect(within(sdaRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(sdaRow).getByText('Poll failed · 15m')).toBeInTheDocument();
     expect(sdaRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     const sdaTemp = sdaRow.querySelector<HTMLElement>('[data-temperature-reading]')!;
     expect(sdaTemp).toHaveAttribute('data-temperature-reading', 'last-known');
+    expect(sdaTemp).toHaveAttribute('title', expect.stringContaining('Poll failed.'));
     expect(sdaTemp).toHaveAttribute('title', expect.stringContaining('Proxmox poll timed out'));
     const sdaLife = sdaRow.querySelector<HTMLElement>('[data-life-reading]')!;
     expect(sdaLife).toHaveAttribute('data-life-reading', 'last-known');
     expect(sdaLife).toHaveTextContent('94%, last known');
 
+    const sdcRow = view.container.querySelector<HTMLElement>('[data-row-id="sdc"]')!;
+    expect(within(sdcRow).getByText('Replace Now')).toBeInTheDocument();
+    expect(sdcRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Poll failed · 15m');
+
     const sdbRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb"]')!;
     expect(within(sdbRow).getByText('Replace Now')).toBeInTheDocument();
-    expect(sdbRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data');
+    expect(sdbRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data · 15m');
 
     // Live recovery restores live verdict, temperature, and wearout styling.
     setDisks([
       {
-        ...healthyDisk,
-        physicalDisk: { ...healthyDisk.physicalDisk!, temperature: 36 },
+        ...failedPollDisk,
+        physicalDisk: { ...failedPollDisk.physicalDisk!, temperature: 36 },
         sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
       } as unknown as Resource,
       {
-        ...failedDisk,
+        ...failedPollFaultedDisk,
+        sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
+      } as unknown as Resource,
+      {
+        ...staleFaultedDisk,
         sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
       } as unknown as Resource,
     ]);
@@ -778,6 +810,167 @@ describe('DiskList', () => {
       'data-life-reading',
       'current',
     );
+    expect(sdcRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     expect(sdbRow.querySelector('[data-disk-stale-cue]')).toBeNull();
+  });
+
+  it('ticks stale disk row silence ages live and falls back to backend reportedAge on Go zero-time', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+
+      const timedClear = {
+        ...buildDisk('nvme0', 'pve-prod', {
+          model: 'Samsung 990 PRO',
+          diskType: 'nvme',
+          wearout: 94,
+          temperature: 42,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(baseNow - 25 * 60_000).toISOString() },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const timedFailed = {
+        ...buildDisk('sdb-fail', 'pve-edge', {
+          model: 'WDC Red Pro',
+          diskType: 'hdd',
+          temperature: 45,
+          health: 'FAILED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(baseNow - 12 * 60_000).toISOString() },
+        },
+      } as unknown as Resource;
+      const zeroReported = {
+        ...buildDisk('sdc-zero', 'truenas-01', {
+          model: 'Seagate Exos',
+          diskType: 'hdd',
+          temperature: 39,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const zeroNoAge = {
+        ...buildDisk('sdd-zero', 'pve-dr', {
+          model: 'HGST Ultrastar',
+          diskType: 'hdd',
+          temperature: 37,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+
+      const view = render(() => (
+        <DiskList
+          disks={[timedClear, timedFailed, zeroReported, zeroNoAge]}
+          nodes={[]}
+          selectedNode={null}
+          searchTerm=""
+          selectedDiskId={null}
+          onSelectedDiskChange={() => {}}
+        />
+      ));
+
+      const clearRow = view.container.querySelector<HTMLElement>('[data-row-id="nvme0"]')!;
+      const failedRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb-fail"]')!;
+      const reportedRow = view.container.querySelector<HTMLElement>('[data-row-id="sdc-zero"]')!;
+      const noAgeRow = view.container.querySelector<HTMLElement>('[data-row-id="sdd-zero"]')!;
+
+      expect(within(clearRow).getByText('Stale · 25m')).toBeInTheDocument();
+      expect(within(clearRow).getByText('25m')).toBeInTheDocument();
+      expect(failedRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent(
+        'Stale data · 12m',
+      );
+      expect(within(reportedRow).getByText('Stale · 18m')).toBeInTheDocument();
+      expect(within(noAgeRow).getByText('Stale')).toBeInTheDocument();
+      expect(noAgeRow.textContent).not.toContain('Stale ·');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(within(clearRow).getByText('Stale · 26m')).toBeInTheDocument();
+      expect(within(clearRow).getByText('26m')).toBeInTheDocument();
+      expect(failedRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent(
+        'Stale data · 13m',
+      );
+      expect(clearRow.querySelector('[data-temperature-reading]')).toHaveAttribute(
+        'title',
+        expect.stringContaining('26 mins ago'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renders an inline Reset filters button on zero-match filtered states and omits it when genuinely empty', () => {
+    const onResetFilters = vi.fn();
+    renderDiskList({
+      disks: [buildDisk('sda', 'pve1', { model: 'Samsung 870 EVO' })],
+      nodes: [buildNode('node-pve1', 'pve1')],
+      selectedNode: null,
+      searchTerm: 'nonexistent-disk-xyz',
+      hasActiveFilters: true,
+      onResetFilters,
+    });
+
+    expect(screen.getByText('No disks match these filters')).toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: 'Reset filters' });
+    fireEvent.click(resetButton);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    renderDiskList({
+      disks: [],
+      nodes: [buildNode('node-pve1', 'pve1')],
+      selectedNode: null,
+      searchTerm: '',
+      hasActiveFilters: false,
+      onResetFilters,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
+  });
+
+  it('does not treat a locked platform source scope as an active user filter when no disks exist', () => {
+    const [healthFilter, setHealthFilter] = createSignal<'all' | 'warning'>('warning');
+    const [hasActiveFilters, setHasActiveFilters] = createSignal(true);
+    render(() => (
+      <DiskList
+        disks={[]}
+        nodes={[buildNode('node-pve1', 'pve1')]}
+        selectedNode={null}
+        sourceFilter="proxmox-all"
+        sourceFilterLocked={true}
+        healthFilter={healthFilter()}
+        searchTerm=""
+        selectedDiskId={null}
+        onSelectedDiskChange={() => {}}
+        hasActiveFilters={hasActiveFilters()}
+        onResetFilters={() => {
+          setHealthFilter('all');
+          setHasActiveFilters(false);
+        }}
+      />
+    ));
+
+    expect(screen.getByText('No physical disks found')).toBeInTheDocument();
+    expect(screen.queryByText('Physical disk monitoring requirements:')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
   });
 });

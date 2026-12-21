@@ -11,6 +11,7 @@ import (
 // --- mergeHostAgentSMARTIntoDisks ---
 
 func TestMergeHostAgentSMARTIntoDisks_EmptyInputs(t *testing.T) {
+	t.Parallel()
 	// All combinations of empty inputs should return disks unchanged
 	disks := []models.PhysicalDisk{{ID: "d1"}}
 	if got := mergeHostAgentSMARTIntoDisks(nil, nil, nil, nil); got != nil {
@@ -28,6 +29,7 @@ func TestMergeHostAgentSMARTIntoDisks_EmptyInputs(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_MatchByWWN(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", DevPath: "/dev/sda", WWN: "0x5001234", Temperature: 0},
 	}
@@ -51,6 +53,7 @@ func TestMergeHostAgentSMARTIntoDisks_MatchByWWN(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_MatchBySerial(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SERIAL123", Temperature: 0},
 	}
@@ -74,6 +77,7 @@ func TestMergeHostAgentSMARTIntoDisks_MatchBySerial(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_MatchByDevPath(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", DevPath: "/dev/nvme0n1", Temperature: 0},
 	}
@@ -97,6 +101,7 @@ func TestMergeHostAgentSMARTIntoDisks_MatchByDevPath(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_SkipsStandby(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Temperature: 0},
 	}
@@ -120,6 +125,7 @@ func TestMergeHostAgentSMARTIntoDisks_SkipsStandby(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_MergesSMARTAttributes(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Temperature: 0},
 	}
@@ -149,6 +155,7 @@ func TestMergeHostAgentSMARTIntoDisks_MergesSMARTAttributes(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_DerivesWearoutFromSMARTAttributes(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Wearout: -1},
 	}
@@ -184,6 +191,7 @@ func TestMergeHostAgentSMARTIntoDisks_DerivesWearoutFromSMARTAttributes(t *testi
 }
 
 func TestMergeHostAgentSMARTIntoDisks_SMARTFailureAndWearoutOverrideCoarsePVEValues(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{
 		ID:      "d1",
 		Node:    "pve1",
@@ -218,6 +226,7 @@ func TestMergeHostAgentSMARTIntoDisks_SMARTFailureAndWearoutOverrideCoarsePVEVal
 }
 
 func TestMergeHostAgentSMARTIntoDisks_DoesNotReplaceFailureWithPassed(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{ID: "d1", Node: "pve1", Serial: "SER1", Health: "FAILED"}}
 	nodes := []models.Node{{Name: "pve1", LinkedAgentID: "host-1"}}
 	hosts := []models.Host{{
@@ -233,6 +242,7 @@ func TestMergeHostAgentSMARTIntoDisks_DoesNotReplaceFailureWithPassed(t *testing
 }
 
 func TestMergeHostAgentSMARTIntoDisks_DuplicateIdentityRequiresUniqueTopology(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{
 		ID:         "d1",
 		Node:       "pve1",
@@ -281,6 +291,7 @@ func TestMergeHostAgentSMARTIntoDisks_DuplicateIdentityRequiresUniqueTopology(t 
 }
 
 func TestMergeHostAgentSMARTIntoDisks_FillsMissingHealthFromHostSMART(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Health: "UNKNOWN"},
 	}
@@ -305,6 +316,7 @@ func TestMergeHostAgentSMARTIntoDisks_FillsMissingHealthFromHostSMART(t *testing
 }
 
 func TestMergeHostAgentSMARTIntoDisks_NoAgentLink(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Temperature: 0},
 	}
@@ -328,6 +340,7 @@ func TestMergeHostAgentSMARTIntoDisks_NoAgentLink(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_PreservesExistingTemp(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Temperature: 50}, // Already has temp
 	}
@@ -351,6 +364,7 @@ func TestMergeHostAgentSMARTIntoDisks_PreservesExistingTemp(t *testing.T) {
 }
 
 func TestMergeHostAgentSMARTIntoDisks_OriginalUnchanged(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{ID: "d1", Node: "pve1", Serial: "SER1", Temperature: 0},
 	}
@@ -372,12 +386,14 @@ func TestMergeHostAgentSMARTIntoDisks_OriginalUnchanged(t *testing.T) {
 // --- smartAttributesFromUnifiedMeta ---
 
 func TestSmartAttributesFromUnifiedMeta_Nil(t *testing.T) {
+	t.Parallel()
 	if smartAttributesFromUnifiedMeta(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestSmartAttributesFromUnifiedMeta_AllZero(t *testing.T) {
+	t.Parallel()
 	// No reported fields should return nil.
 	if smartAttributesFromUnifiedMeta(&unifiedresources.SMARTMeta{}) != nil {
 		t.Error("SMARTMeta with no reported fields should return nil")
@@ -385,6 +401,7 @@ func TestSmartAttributesFromUnifiedMeta_AllZero(t *testing.T) {
 }
 
 func TestSmartAttributesFromUnifiedMeta_PopulatesFields(t *testing.T) {
+	t.Parallel()
 	meta := &unifiedresources.SMARTMeta{
 		PowerOnHours:         smartInt64Pointer(12345),
 		PowerCycles:          smartInt64Pointer(500),
@@ -430,6 +447,7 @@ func smartInt64Pointer(value int64) *int64 { return &value }
 // --- getNodeDisplayName ---
 
 func TestGetNodeDisplayName_NilInstance(t *testing.T) {
+	t.Parallel()
 	got := getNodeDisplayName(nil, "pve1")
 	if got != "pve1" {
 		t.Errorf("expected 'pve1', got %q", got)
@@ -437,6 +455,7 @@ func TestGetNodeDisplayName_NilInstance(t *testing.T) {
 }
 
 func TestGetNodeDisplayName_EmptyNodeName(t *testing.T) {
+	t.Parallel()
 	got := getNodeDisplayName(nil, "")
 	if got != "unknown-node" {
 		t.Errorf("expected 'unknown-node', got %q", got)
@@ -444,6 +463,7 @@ func TestGetNodeDisplayName_EmptyNodeName(t *testing.T) {
 }
 
 func TestGetNodeDisplayName_FriendlyName(t *testing.T) {
+	t.Parallel()
 	inst := &config.PVEInstance{Name: "My Server"}
 	got := getNodeDisplayName(inst, "pve1")
 	if got != "My Server" {
@@ -452,6 +472,7 @@ func TestGetNodeDisplayName_FriendlyName(t *testing.T) {
 }
 
 func TestGetNodeDisplayName_ClusterUsesNodeName(t *testing.T) {
+	t.Parallel()
 	inst := &config.PVEInstance{Name: "cluster1", IsCluster: true}
 	got := getNodeDisplayName(inst, "node1")
 	if got != "node1" {
@@ -460,6 +481,7 @@ func TestGetNodeDisplayName_ClusterUsesNodeName(t *testing.T) {
 }
 
 func TestGetNodeDisplayName_ClusterWithEndpointLabel(t *testing.T) {
+	t.Parallel()
 	inst := &config.PVEInstance{
 		Name:      "cluster1",
 		IsCluster: true,

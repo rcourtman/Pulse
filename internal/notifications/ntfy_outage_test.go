@@ -15,6 +15,7 @@ import (
 // Provider rejection must preserve the firing receipt needed for recovery,
 // including when an operator retries the recovery after reopening SQLite.
 func TestQueuedNtfyRecoveryAfterProviderOutageAndRestart(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		status int

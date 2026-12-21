@@ -172,6 +172,27 @@ func NewCryptoManagerAt(dataDir string) (*CryptoManager, error) {
 	}, nil
 }
 
+// LoadCryptoManagerReadOnlyAt loads an existing encryption key from dataDir
+// without ever creating, chmodding, or migrating any file or directory. If no
+// key exists yet in dataDir, it returns (nil, nil).
+func LoadCryptoManagerReadOnlyAt(dataDir string) (*CryptoManager, error) {
+	_, keyPath, err := resolveEncryptionKeyPath(dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data directory: %w", err)
+	}
+	key, err := loadKeyFromFile(keyPath)
+	if err != nil {
+		if isMissingPathError(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load encryption key %q: %w", keyPath, err)
+	}
+	return &CryptoManager{
+		key:     key,
+		keyPath: keyPath,
+	}, nil
+}
+
 // getOrCreateKeyAt gets the encryption key or creates one if it doesn't exist
 func getOrCreateKeyAt(dataDir string) ([]byte, error) {
 	resolvedDataDir, keyPath, err := resolveEncryptionKeyPath(dataDir)

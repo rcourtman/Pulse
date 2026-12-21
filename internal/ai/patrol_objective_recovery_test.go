@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatrolObjectiveRecoveryRestoresSavedMissingObserver(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	dir := t.TempDir()
 	store, err := NewPatrolObjectiveStore(dir)
@@ -72,6 +73,7 @@ func TestPatrolObjectiveRecoveryRestoresSavedMissingObserver(t *testing.T) {
 }
 
 func TestPatrolObjectiveRecoveryRespectsRuntimeAndOperatorState(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"disabled", "blocked", "busy", "paused", "archived"} {
 		t.Run(state, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -113,6 +115,7 @@ func TestPatrolObjectiveRecoveryRespectsRuntimeAndOperatorState(t *testing.T) {
 }
 
 func TestPatrolObjectiveRecoveryRetainsIntentWhenQueueRejectsSetup(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	if _, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep services available", ResourceIDs: []string{"node-1"}}, now); err != nil {
@@ -135,6 +138,7 @@ func TestPatrolObjectiveRecoveryRetainsIntentWhenQueueRejectsSetup(t *testing.T)
 }
 
 func TestPatrolObjectiveRecoveryPacesDeliveredAttemptsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	dir := t.TempDir()
 	store, err := NewPatrolObjectiveStore(dir)
@@ -174,6 +178,7 @@ func TestPatrolObjectiveRecoveryPacesDeliveredAttemptsAcrossRestart(t *testing.T
 }
 
 func TestPatrolObjectiveRecoveryRejectsStaleQueuedIntent(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"edited", "paused", "deleted", "proposal", "attempted"} {
 		t.Run(change, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -220,6 +225,7 @@ func TestPatrolObjectiveRecoveryRejectsStaleQueuedIntent(t *testing.T) {
 }
 
 func TestPatrolObjectiveRecoveryReplansEditedObserverThenInstalls(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "node-1")
@@ -297,6 +303,7 @@ func TestPatrolObjectiveRecoveryClaimsAttemptAtomically(t *testing.T) {
 }
 
 func TestPatrolObjectiveRecoveryDoesNotCallProviderWithoutDurableAttempt(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep services available", ResourceIDs: []string{"node-1"}}, now)

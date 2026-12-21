@@ -14,6 +14,8 @@ import (
 const (
 	// FleetContextCapabilityName is the manifest-owned fleet triage read.
 	FleetContextCapabilityName = "get_fleet_context"
+	// GetTopologyCapabilityName is the manifest-owned live topology read.
+	GetTopologyCapabilityName = "get_topology"
 	// ResourceContextCapabilityName is the manifest-owned per-resource depth read.
 	ResourceContextCapabilityName = "get_resource_context"
 	// ListResourceCapabilitiesCapabilityName is the manifest-owned per-resource
@@ -46,6 +48,8 @@ const (
 	MetricHistoryCapabilityPath = "/api/agent/metric-history"
 	// FleetContextCapabilityPath is the manifest-owned fleet triage route.
 	FleetContextCapabilityPath = "/api/agent/fleet-context"
+	// TopologyCapabilityPath is the manifest-owned live topology route.
+	TopologyCapabilityPath = "/api/agent/topology"
 	// RecentChangesCapabilityPath is the manifest-owned fleet change route.
 	RecentChangesCapabilityPath = "/api/agent/changes"
 	// ResourceContextCapabilityPath is the manifest-owned per-resource context route.
@@ -554,10 +558,24 @@ func ProjectCapabilityCall(cap Capability, args map[string]any) (ProjectedCall, 
 		// string. Empty when no non-path arguments are supplied — preserving
 		// the prior unfiltered behavior.
 		pathParams := PathParameterSet(cap.Path)
+		schemaProps, hasSchema, disallowAdditional := parseQueryInputSchema(cap.InputSchema)
 		query := url.Values{}
 		for k, v := range PublicToolArguments(args) {
 			if pathParams[k] {
 				continue
+			}
+			if hasSchema {
+				if expectedType, declared := schemaProps[k]; declared {
+					encoded, err := encodeSchemaTypedQueryValue(k, expectedType, v)
+					if err != nil {
+						return ProjectedCall{}, err
+					}
+					query.Set(k, encoded)
+					continue
+				}
+				if disallowAdditional {
+					continue
+				}
 			}
 			switch value := v.(type) {
 			case string:
@@ -678,4 +696,126 @@ func isUnreservedPathByte(c byte) bool {
 		c == '.' ||
 		c == '_' ||
 		c == '~'
+}
+
+type querySchemaProp struct {
+	Type    string   `json:"type"`
+	Minimum *float64 `json:"minimum"`
+	Maximum *float64 `json:"maximum"`
+}
+
+func parseQueryInputSchema(raw json.RawMessage) (map[string]querySchemaProp, bool, bool) {
+	if len(raw) == 0 {
+		return nil, false, false
+	}
+	var schema struct {
+		Type                 string                     `json:"type"`
+		Properties           map[string]querySchemaProp `json:"properties"`
+		AdditionalProperties *bool                      `json:"additionalProperties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return nil, false, false
+	}
+	hasSchema := schema.Properties != nil || schema.AdditionalProperties != nil
+	if !hasSchema {
+		return nil, false, false
+	}
+	out := make(map[string]querySchemaProp, len(schema.Properties))
+	for k, prop := range schema.Properties {
+		prop.Type = strings.TrimSpace(prop.Type)
+		out[k] = prop
+	}
+	disallowAdditional := schema.AdditionalProperties != nil && !*schema.AdditionalProperties
+	return out, true, disallowAdditional
+}
+
+// CapabilityDeclaresBooleanQueryArg reports whether cap.InputSchema explicitly
+// declares name as a boolean property.
+func CapabilityDeclaresBooleanQueryArg(cap Capability, name string) bool {
+	props, hasSchema, _ := parseQueryInputSchema(cap.InputSchema)
+	if !hasSchema {
+		return false
+	}
+	prop, ok := props[name]
+	return ok && prop.Type == "boolean"
+}
+
+// ValidateStrictQueryArguments rejects unknown public arguments on GET/DELETE
+// capabilities whose InputSchema sets additionalProperties: false, including
+// empty-object schemas (properties: {}).
+func ValidateStrictQueryArguments(cap Capability, args map[string]any) error {
+	if CapabilityHasRequestBody(cap) {
+		return nil
+	}
+	schemaProps, hasSchema, disallowAdditional := parseQueryInputSchema(cap.InputSchema)
+	if !hasSchema || !disallowAdditional {
+		return nil
+	}
+	pathParams := PathParameterSet(cap.Path)
+	for k := range PublicToolArguments(args) {
+		if pathParams[k] {
+			continue
+		}
+		if _, ok := schemaProps[k]; !ok {
+			return fmt.Errorf("unknown query argument %q for %s", k, cap.Name)
+		}
+	}
+	return nil
+}
+
+func encodeSchemaTypedQueryValue(name string, prop querySchemaProp, v any) (string, error) {
+	switch prop.Type {
+	case "boolean":
+		switch val := v.(type) {
+		case bool:
+			return strconv.FormatBool(val), nil
+		case string:
+			if val == "true" || val == "false" {
+				return val, nil
+			}
+			return "", fmt.Errorf("invalid boolean argument %q: %q", name, val)
+		default:
+			return "", fmt.Errorf("argument %q must be a boolean", name)
+		}
+	case "integer":
+		var num int64
+		switch val := v.(type) {
+		case int:
+			num = int64(val)
+		case float64:
+			if math.IsNaN(val) || math.IsInf(val, 0) || val != math.Trunc(val) || math.Abs(val) > 1<<53 {
+				return "", fmt.Errorf("argument %q must be an integer", name)
+			}
+			num = int64(val)
+		default:
+			return "", fmt.Errorf("argument %q must be an integer", name)
+		}
+		if prop.Minimum != nil && float64(num) < *prop.Minimum {
+			return "", fmt.Errorf("argument %q must be at least %d", name, int64(*prop.Minimum))
+		}
+		if prop.Maximum != nil && float64(num) > *prop.Maximum {
+			return "", fmt.Errorf("argument %q must be at most %d", name, int64(*prop.Maximum))
+		}
+		return strconv.FormatInt(num, 10), nil
+	case "string":
+		val, ok := v.(string)
+		if !ok {
+			return "", fmt.Errorf("argument %q must be a string", name)
+		}
+		return val, nil
+	default:
+		switch val := v.(type) {
+		case string:
+			return val, nil
+		case bool:
+			return strconv.FormatBool(val), nil
+		case int:
+			return strconv.Itoa(val), nil
+		case float64:
+			if !math.IsNaN(val) && !math.IsInf(val, 0) && val == math.Trunc(val) && math.Abs(val) <= 1<<53 {
+				return strconv.FormatInt(int64(val), 10), nil
+			}
+		}
+		return "", fmt.Errorf("unsupported value for argument %q", name)
+	}
 }

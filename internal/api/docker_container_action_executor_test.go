@@ -218,6 +218,7 @@ func dockerActionHostAgentResources(t *testing.T, hosts ...models.Host) *Resourc
 }
 
 func TestDockerCommandSessionResolutionUsesTenantAndProvesReportIdentity(t *testing.T) {
+	t.Parallel()
 	agents := &scopedFakeDockerActionAgentCommander{
 		fakeDockerActionAgentCommander: &fakeDockerActionAgentCommander{
 			connected:   map[string]bool{"canonical-agent": true, "stale-agent": true},
@@ -278,6 +279,7 @@ func TestDockerCommandSessionResolutionUsesTenantAndProvesReportIdentity(t *test
 }
 
 func TestDockerContainerActionExecutorDispatchesPodmanRestartAndVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -312,6 +314,7 @@ func TestDockerContainerActionExecutorDispatchesPodmanRestartAndVerification(t *
 }
 
 func TestDockerContainerActionExecutorUsesProductionDaemonObservationForIndependentTruth(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -344,6 +347,7 @@ func TestDockerContainerActionExecutorUsesProductionDaemonObservationForIndepend
 // The post-action daemon observation must be asked of the session in the
 // action's own organization, as the mutation it verifies was.
 func TestDockerContainerPostconditionObserverAsksTheActionsOwnOrganization(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServerWithAdmissionValidator(
 		func(token, agentID, hostname string) (agentexec.AgentAdmission, bool) {
 			return agentexec.AgentAdmission{OrganizationID: token, TokenID: token, AgentID: agentID, Hostname: hostname}, true
@@ -422,6 +426,7 @@ func TestDockerContainerPostconditionObserverAsksTheActionsOwnOrganization(t *te
 }
 
 func TestDockerContainerActionExecutorReachesOwnAgentUnderAcknowledgedID(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	resource.Docker.AgentID = "pinned-agent-id"
@@ -468,6 +473,7 @@ func TestDockerContainerActionExecutorReachesOwnAgentUnderAcknowledgedID(t *test
 // A hostname lookup that finds one agent is not proof it is this resource's. That
 // agent can be on another machine, with this machine's own agent offline (#2681).
 func TestDockerCommandSessionOnlyReachesTheResourcesOwnAgent(t *testing.T) {
+	t.Parallel()
 	const namesake = "namesake-agent"
 	tests := []struct {
 		name        string
@@ -636,6 +642,7 @@ func TestDockerCommandSessionOnlyReachesTheResourcesOwnAgent(t *testing.T) {
 }
 
 func TestDockerCommandSessionRefusesAmbiguousTokenHosts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	realHost := unified.Resource{
 		ID: "docker-host:shop", Type: unified.ResourceTypeAgent, Name: "shop-host", LastSeen: now,
@@ -671,6 +678,7 @@ func TestDockerCommandSessionRefusesAmbiguousTokenHosts(t *testing.T) {
 }
 
 func TestDockerContainerActionExecutorDoesNotDispatchToANamesake(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	resource.Docker.AgentID = "docker-source-1"
@@ -703,6 +711,7 @@ func TestDockerContainerActionExecutorDoesNotDispatchToANamesake(t *testing.T) {
 }
 
 func TestDockerContainerActionExecutorNamesTheFixForAGuestDiscoveredHost(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:frigate", "docker", "running", now)
 	resource.Docker.AgentID = "proxmox-lxc-docker:pve-a:node-a:141"
@@ -743,6 +752,7 @@ func TestDockerContainerActionExecutorNamesTheFixForAGuestDiscoveredHost(t *test
 
 // A real snapshot host, not a seeded resource, proves the token reaches the executor.
 func TestDockerContainerActionExecutorRoutesASnapshotContainerByItsHostToken(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := unified.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{DockerHosts: []models.DockerHost{{
@@ -770,6 +780,7 @@ func TestDockerContainerActionExecutorRoutesASnapshotContainerByItsHostToken(t *
 }
 
 func TestDockerContainerActionExecutorFailsWhenCapabilityNoLongerAdvertised(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	resource.Capabilities = nil
@@ -791,6 +802,7 @@ func TestDockerContainerActionExecutorFailsWhenCapabilityNoLongerAdvertised(t *t
 }
 
 func TestDockerContainerActionExecutorAvailabilityRequiresConnectedAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
@@ -817,6 +829,7 @@ func TestDockerContainerActionExecutorAvailabilityRequiresConnectedAgent(t *test
 }
 
 func TestDockerContainerActionExecutorStaleFixtureIsTripleZero(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	resource.SourceStatus[unified.SourceDocker] = unified.SourceStatus{Status: "stale", LastSeen: now.Add(-time.Hour)}
@@ -831,6 +844,7 @@ func TestDockerContainerActionExecutorStaleFixtureIsTripleZero(t *testing.T) {
 }
 
 func TestDockerContainerActionExecutorCallbackLossReconcilesReceiptWithoutRedispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	startedAt := now.Add(-time.Minute)
@@ -864,6 +878,7 @@ func TestDockerContainerActionExecutorCallbackLossReconcilesReceiptWithoutRedisp
 }
 
 func TestHandlePlanActionRejectsDisconnectedDockerContainerAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -908,6 +923,7 @@ func TestHandlePlanActionRejectsDisconnectedDockerContainerAgent(t *testing.T) {
 }
 
 func TestResourceResponsesFilterDisconnectedDockerLifecycleCapabilities(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -961,6 +977,7 @@ func TestResourceResponsesFilterDisconnectedDockerLifecycleCapabilities(t *testi
 }
 
 func TestHandleExecuteActionRejectsNeverAutoRemediateBeforeExecutor(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 14, 0, 0, 0, time.UTC)
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -1053,6 +1070,7 @@ func TestHandleExecuteActionRejectsNeverAutoRemediateBeforeExecutor(t *testing.T
 // lower-cases the ID and the daemon resolves a prefix, so any spelling but the
 // full lower-case one is a second, unlocked resource for the same container.
 func TestDockerContainerActionExecutorRefusesAnotherSpellingOfAContainerID(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	fullID := dockerContainerActionResource("app-container:api", "docker", "running", now).Docker.ContainerID
 	for name, tc := range map[string]struct {
@@ -1177,6 +1195,7 @@ func dockerContainerUpdateActionResource(id, runtime string, now time.Time) unif
 }
 
 func TestDockerContainerActionExecutorDispatchesTypedUpdate(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -1209,6 +1228,7 @@ func TestDockerContainerActionExecutorDispatchesTypedUpdate(t *testing.T) {
 }
 
 func TestDockerContainerActionExecutorRefusesUpdateThroughLifecycleHandler(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := dockerContainerActionResource("app-container:api", "docker", "running", now)
 	resource.Docker.Image = "ghcr.io/example/api:latest"
@@ -1234,6 +1254,7 @@ func TestDockerContainerActionExecutorRefusesUpdateThroughLifecycleHandler(t *te
 }
 
 func TestDockerContainerActionAvailabilityDetailNamesMissedLookup(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	request := unified.ActionRequest{
 		RequestID:      "req-detail",
@@ -1284,6 +1305,7 @@ func TestDockerContainerActionAvailabilityDetailNamesMissedLookup(t *testing.T) 
 }
 
 func TestHandlePlanActionRefusalEnvelopeCarriesDetail(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{

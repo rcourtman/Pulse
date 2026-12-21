@@ -6,7 +6,10 @@ Pulse includes built-in templates for popular services and a generic JSON templa
 
 1. Go to **Alerts → Notifications**.
 2. Click **Add Webhook**.
-3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL.
+3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
+4. Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`). Inline guidance names any missing required field before saving or testing.
+5. On a saved webhook, **Test** is disabled while the destination is switched off (**Enable this webhook to send a test**), and **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
+6. Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**). See [read inline destination test results](ALERTING.md#read-inline-destination-test-results).
 
 A successful **Test** is not proof of queued alert delivery. For missing alerts
 or rejected requests, follow the [notification troubleshooting guide](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
@@ -15,21 +18,44 @@ replace the settings saved in an old queued delivery; a retry can still use its
 original URL and credentials. For built-in Telegram's "message text is empty"
 error despite a successful Test, see the [Telegram delivery checks](TROUBLESHOOTING.md#telegram-test-works-but-real-alerts-say-message-text-is-empty).
 
+To verify saved webhooks through the real persistent queue and recovery path
+without waiting for an outage, expand **Rehearse alert delivery** in
+**Alerts → Notifications**. Failing rows show inline failure categories,
+**Not retried**, **Disabled**, and **Removed** badges, **Open settings** links,
+and a **Recovery delivery** summary once recovery starts. See
+[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path).
+When you disable or delete a webhook that an escalation level still targets,
+open **Alerts → Schedule → Alert escalation** to repair the level with
+**Use enabled destinations**, **Remove unavailable**, or **Open Notifications**.
+See [control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
+
 ## 📝 Service URLs
 
 | Service | URL Format |
 |---------|------------|
 | **Discord** | `https://discord.com/api/webhooks/{id}/{token}` |
 | **Slack** | `https://hooks.slack.com/services/...` |
-| **Teams** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` |
-| **Teams (Adaptive Card)** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` |
+| **Teams** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` (legacy MessageCard) |
+| **Teams (Adaptive Card)** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` or Teams Workflows webhook URL |
 | **Telegram** | `https://api.telegram.org/bot{bot_token}/sendMessage?chat_id={chat_id}` |
 | **PagerDuty** | `https://events.pagerduty.com/v2/enqueue` |
 | **Pushover** | `https://api.pushover.net/1/messages.json` |
 | **Gotify** | `https://gotify.example.com/message?token={token}` |
 | **ntfy** | `https://ntfy.sh/{topic}` |
 | **Mattermost** | `https://{your-mattermost-server}/hooks/{webhook_id}` |
+| **HaloPSA** | `https://{your-tenant}.halopsa.com/api/tickets` |
+| **ConnectWise PSA** | `https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets` |
 | **Generic** | `https://example.com/webhook` |
+
+### Inline URL validation and service-mismatch quick-fixes
+
+Before you save or test a webhook in **Alerts → Notifications**, Pulse checks for common provider URL and service mistakes (when the URL does not contain `{{` template placeholders):
+
+- **Service-mismatch quick-fixes**: if **Service Type** is left as **Generic** with no custom payload template and you paste a known Discord, Slack, Telegram, Pushover, PagerDuty, `ntfy.sh`, or Microsoft Teams URL, Pulse shows a one-click **Switch to \<Service\>** button (for Teams URLs, **Switch to Teams (Adaptive)**). If **Service Type** is set to legacy **Microsoft Teams** (`teams`) with a Teams Workflows / Power Automate URL, Pulse warns that Workflows URLs require Adaptive Cards and reject legacy MessageCard payloads, offering **Switch to Teams (Adaptive)**. Switching services preserves custom headers you added and replaces only the previous template's default headers (such as `Content-Type`).
+- **Telegram** (`api.telegram.org`): requires `/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>` before save or test. Pasting a `/getUpdates` URL offers a **Use `/sendMessage`** quick-fix, and omitting `/sendMessage` after `/bot<token>` offers an **Add `/sendMessage`** quick-fix.
+- **Discord**: blocks Discord channel links (`/channels/...`) before save or test and points to **Server Settings → Integrations → Webhooks**.
+- **ntfy**: blocks bare URLs that omit a topic path (for example, `https://ntfy.sh`) before save or test, and warns inline if you add custom `Title`, `Priority`, or `Tags` headers that built-in **ntfy** overwrites on firing alerts.
+- **Gotify**: warns inline when the URL omits `/message` and offers an **Add `/message`** quick-fix alongside the `?token=` / `X-Gotify-Key` reminder.
 
 ## 🎨 Custom Templates
 
@@ -48,23 +74,37 @@ For generic webhooks, use Go templates to format the JSON payload.
 - `{{.Mention}}` (platform-specific mention, if configured)
 
 **Convenience fields:**
-- `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}`
+- `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}` (value and threshold with the
+  alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
+  `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
+  It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
+  and `°C` for `temperature` and `diskTemperature`. Other alert types such as
+  offline, backup-age, and restart-loop carry no unit. Every built-in service
+  template renders these fields.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
   inspect each member's `.Resolution` for its reason and successor)
 
-**Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`
+**Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
 
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**
-- **Telegram**: include `chat_id` in the URL query string.
-- **Telegram templates**: `{{.ChatID}}` is populated from the URL query string.
-- **PagerDuty**: set `routing_key` as a custom field (or header) in the webhook config.
-- **Pushover**: add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.
-- **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
+- **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
+- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
+- **Microsoft Teams**: choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs. Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format. See [Microsoft Teams: Adaptive Card vs legacy MessageCard](#microsoft-teams-adaptive-card-vs-legacy-messagecard).
+- **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
+  or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
+  that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
+- **Telegram templates**: `{{.ChatID}}` is populated from the URL query string for the built-in Telegram service only. See [Telegram formatting and long messages](#telegram-formatting-and-long-messages).
+- **PagerDuty**: choose **PagerDuty** in the service picker rather than **Generic** so Pulse applies its Events API v2 payload protections, and set `routing_key` as a custom field (or header) in the webhook config. See [PagerDuty Events API v2 limits and deduplication](#pagerduty-events-api-v2-limits-and-deduplication).
+- **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
+- **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
+- **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
 - **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
+- **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
+- **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
 **Example Payload:**
 ```json
@@ -82,6 +122,278 @@ This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)
 when a receiver needs those fields; do not use the summary alone to deduplicate
 incidents or close tickets.
+
+### Telegram formatting and long messages
+
+Telegram rejects a message with HTTP 400 when its formatting does not parse or
+its text is longer than 4,096 characters. From v6.9.0, the built-in Telegram
+webhook (service **Telegram** with no custom template) handles both for you:
+
+- It sends HTML and escapes the alert text, resource, node and other values it
+  inserts. Characters such as `_`, `*`, `<` and `&` arrive as ordinary text, so
+  a message like `poll_nodes failed` can no longer break the formatting.
+- A grouped notification that would be too long is sent as several messages,
+  in the original order, before the first send attempt. Each part is a separate
+  delivery, so Telegram rejecting one part does not take the alerts in the
+  other parts with it.
+- A single alert whose message is too long is shortened with `…` in Telegram.
+  The alert itself is unchanged in Pulse.
+
+These protections do not apply in three cases:
+
+- **A custom template.** Pulse sends exactly what your template renders. It does
+  not escape, split or shorten the text.
+- **A URL containing template placeholders (`{{`).** The URL can choose a
+  different chat for each group, so the group is not split.
+- **A delivery that was already attempted.** Retrying an old failed or parked
+  group sends it with its original membership. It is not split afterwards.
+
+To send your own Telegram format, add a **Generic** webhook with the same
+`sendMessage?chat_id=...` URL, because only Generic shows the custom template
+field. `{{.ChatID}}` is filled in only for the built-in Telegram service, so put
+your numeric chat ID in the template itself. With `"parse_mode": "HTML"`, pass
+every inserted text value through `html` and then `jsonString`, in that order:
+
+```json
+{
+  "chat_id": "123456789",
+  "text": "<b>{{.Level | title | html | jsonString}}: {{.ResourceName | html | jsonString}}</b>\n{{.Message | html | jsonString}}",
+  "parse_mode": "HTML"
+}
+```
+
+Pulse has no escaping helper for Telegram Markdown. For plain text, leave
+`parse_mode` out. A custom template must also stay under 4,096 characters,
+including for a grouped notification, so keep what it renders for `{{.Alerts}}`
+short.
+
+### Discord embed limits and long messages
+
+Discord rejects a whole webhook message with HTTP 400 when any embed field
+name or value is empty, or when an embed exceeds Discord's character or count
+limits. Pulse records HTTP 400 as a terminal `rejected` failure that retries
+cannot fix. On releases through `v6.11.0`, Pulse's own system alerts (such as
+stalled monitoring, watchdog, notification delivery, or metrics persistence
+alerts, which have no node) could send an empty Node field, and large grouped
+alerts could overrun Discord's 4,096-character description limit.
+
+Starting in `v6.12.0`, every **Discord** webhook send (live, grouped, resolved,
+and **Test**, with either the built-in format or a custom template) is fitted
+to Discord's limits before delivery:
+
+- Embed fields whose name or value is empty or whitespace are dropped, so
+  system alerts without a node reach Discord instead of failing with HTTP 400.
+- Over-limit text is shortened with `…` (`content` 2,000, `title` 256,
+  `description` 4,096, field `name` 256, field `value` 1,024, `footer` 2,048,
+  and `author` 256 characters).
+- Payloads keep at most 10 embeds and 25 fields per embed, and combined embed
+  text stays within 6,000 characters (descriptions shrink first, then trailing
+  fields, then trailing embeds).
+- Payloads already within Discord's limits are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a grouped notification's description would exceed 4,096 characters,
+  Pulse lists whole alert lines while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized Discord groups are not split into multiple
+  queued messages.
+
+These protections apply only when the webhook service is set to **Discord**. If
+you leave the service as **Generic** with a `discord.com/api/webhooks/...` URL,
+Pulse sends whatever your template renders without dropping empty fields or
+shortening oversized embeds.
+
+### Pushover payload limits and emergency priority
+
+Pushover rejects a whole Messages API request with HTTP 400 when `device` is
+invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
+is blank or longer than 1,024 characters, `title`, `url`, or `url_title` exceed
+their limits, or emergency `priority: 2` omits `retry` and `expire`. Pulse
+records HTTP 400 as a terminal `rejected` failure that retries cannot fix. On
+releases through `v6.11.0`, the built-in Pushover template sent the resource
+name as `device` when no `device` custom field was set, sent an RFC3339
+timestamp string instead of a Unix integer, omitted configured `device` values
+on resolved alerts, and had no length fitting or emergency `retry`/`expire`
+defaults.
+
+Starting in `v6.12.0`, every **Pushover** webhook send (live, grouped,
+resolved, and **Test**, with either the built-in format or a custom template)
+is fitted to Pushover's Messages API rules before delivery:
+
+- Built-in firing and resolved templates emit `device` only when the `device`
+  custom field is configured, omit empty `Node` bullets on system alerts, and
+  forward optional `retry` and `expire` custom fields on firing alerts. Blank
+  `device` values are omitted automatically.
+- `timestamp` strings (RFC3339 or numeric) are converted to Unix integers, and
+  unparseable timestamp strings are dropped so Pushover uses receive time.
+- Over-limit text is shortened with `…` (`message` 1,024, `title` 250, and
+  `url_title` 100 characters) without splitting UTF-8 characters. A `url`
+  longer than 512 characters is dropped together with `url_title` rather than
+  sending a broken link, and a blank `message` falls back to the title or
+  `"Pulse Alert"`.
+- Emergency `priority: 2` alerts supply or clamp integer `retry` (default 60
+  seconds, minimum 30 seconds) and `expire` (default 3,600 seconds, maximum
+  10,800 seconds).
+- Payloads already within Pushover's rules are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a built-in grouped notification and its details footer would exceed
+  1,024 characters, Pulse lists whole alert entries while they fit and ends
+  with `… and K more not shown`, keeping the details footer intact. Every alert
+  stays in Pulse's alert list. Unlike built-in Telegram, oversized Pushover
+  groups are not split into multiple queued messages.
+
+These protections apply only when the webhook service is set to **Pushover**.
+If you leave the service as **Generic** with an
+`api.pushover.net/1/messages.json` URL, Pulse sends whatever your template
+renders without fitting timestamps, limits, or emergency `retry`/`expire`
+fields.
+
+### Slack Block Kit limits and long messages
+
+Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
+(`invalid_blocks` or `no_text`) when any block exceeds Slack's character or
+element caps or contains an empty text object. Pulse records HTTP 400 as a
+terminal `rejected` failure that retries cannot fix.
+
+Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
+and **Test**, with either the built-in format or a custom template) is fitted
+to Slack's Block Kit limits before delivery:
+
+- The built-in firing template omits the `View in Pulse | ` link prefix when
+  `AlertURL` is empty.
+- Over-limit text is shortened with `…` (`header` 150, `section` text 3,000,
+  section `fields` 2,000, `context` elements 3,000, and top-level fallback
+  `text` 40,000 characters), empty text objects are dropped, and block and
+  element counts stay within Slack's limits (50 blocks, 10 section fields, and
+  10 context elements).
+- Payloads already within Slack's limits are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a built-in grouped firing or recovery message would exceed 3,000
+  characters, Pulse keeps whole alert entries while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized Slack groups are not split into multiple queued
+  messages.
+
+These protections apply only when the webhook service is set to **Slack**. If
+you leave the service as **Generic** with a `hooks.slack.com/services/...` URL,
+Pulse sends whatever your template renders without dropping blank text objects
+or shortening oversized blocks.
+
+### PagerDuty Events API v2 limits and deduplication
+
+PagerDuty Events API v2 rejects a request with HTTP 400 when `payload.summary`
+is blank or longer than 1,024 characters, `payload.source` is blank,
+`dedup_key` exceeds 255 characters, or `client_url` or `links[].href` is blank
+or not a valid HTTP(S) URL. Pulse records HTTP 400 as a terminal `rejected`
+failure that retries cannot fix.
+
+Starting in `v6.12.0`, every **PagerDuty** webhook send (live, grouped,
+resolved, and **Test**, with either the built-in format or a custom template)
+is fitted to PagerDuty's Events API v2 rules before delivery:
+
+- The built-in firing template falls back from `Node` to `ResourceName` to
+  `pulse-monitoring` for `payload.source` (so system alerts without a node
+  still trigger) and emits `client_url` and `links` only when `AlertURL` is
+  non-empty.
+- `dedup_key` values longer than 255 characters are deterministically shortened
+  with a SHA-256 suffix so trigger and resolve events keep the exact same
+  `dedup_key` and still auto-resolve the incident.
+- Invalid or blank `client_url`, `links[].href`, `images[].src`, and
+  `payload.timestamp` values are omitted instead of triggering HTTP 400.
+  `payload.summary` is kept non-empty and within 1,024 characters, and
+  `payload.severity` is normalized to `critical`, `error`, `warning`, or
+  `info`.
+- Payloads already within PagerDuty's rules are sent byte-for-byte unchanged,
+  so valid custom templates keep their exact layout.
+- When a built-in grouped firing summary would exceed 1,024 characters, Pulse
+  lists whole alert lines while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized PagerDuty groups are not split into multiple
+  queued messages.
+
+These protections apply only when the webhook service is set to **PagerDuty**.
+If you leave the service as **Generic** with an
+`events.pagerduty.com/v2/enqueue` URL, Pulse sends whatever your template
+renders without fitting summaries, `dedup_key`, or optional link fields.
+
+### ntfy headers, priorities, and tags
+
+Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
+`Priority`, and `Tags` headers rather than JSON:
+
+- **Firing alerts (single, grouped, and Test)**: `Priority` is `urgent` for
+  critical, `high` for warning, and `default` for info. `Tags` is
+  `<severity>,pulse,<type>`, using `rotating_light` for critical, `warning` for
+  warning, and `information_source` for info, paired with the alert type on a
+  single alert or `grouped` on a grouped batch. `Title` is
+  `<LEVEL>: <resource> on <node>` (or `<LEVEL>: <resource>` when there is no
+  node) for a single alert, or `<LEVEL>: <N> alerts` for a grouped batch. Pulse
+  writes `Content-Type`, `Title`, `Priority`, and `Tags` for firing sends, so
+  custom headers with those names do not override the built-in firing values.
+  When you add a custom `Title`, `Priority`, or `Tags` header on a built-in
+  **ntfy** webhook, Pulse also warns inline in the form that firing
+  notifications overwrite those headers.
+- **Resolved alerts**: `Priority` is `default`. Normal recoveries send
+  `Tags: white_check_mark,pulse,resolved` with `Title: RESOLVED: <resource>`
+  (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
+  close such as `moved_to_agent`, Pulse sends `Tags: arrow_right,pulse,resolved`
+  instead of a green check mark, and titles a single moved alert
+  `MOVED: <resource>`.
+- **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
+  wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
+
+### ntfy message size limit
+
+ntfy publishes a request body as a notification message only when it is valid
+UTF-8 and no larger than the server's `message-size-limit`, which defaults to
+4,096 bytes. A larger body becomes a file attachment instead. On ntfy.sh the
+phone then shows "You received a file: attachment.txt" rather than the alert.
+A self-hosted server without an attachment cache rejects the publish with
+HTTP 400, which Pulse records as a terminal `rejected` failure that retries
+cannot fix.
+
+Every **ntfy** webhook send (single, grouped, resolved, and **Test**, with
+either the built-in format or a custom template) is fitted to that default
+limit before delivery:
+
+- Bodies that are already valid UTF-8 and at most 4,096 bytes are sent byte for
+  byte unchanged.
+- When a built-in grouped firing body would exceed the limit, Pulse lists whole
+  alert lines while they fit and ends with `… and K more not shown`. The
+  heading, `Alert Details` block, and `View in Pulse` link are kept. A single
+  alert with a very long message has its message shortened with `…`, again
+  keeping the details and link.
+- When a grouped recovery would exceed the limit, Pulse keeps whole
+  `- <alert>` lines and ends with `… and K more not shown`.
+- Any other body, including one rendered from a custom template, has invalid
+  UTF-8 replaced with `�`. If it is still too large, it is cut at a character
+  boundary and ends with `…`.
+- The signature covers the fitted bytes ntfy receives.
+
+Every alert stays in Pulse's alert list. Oversized ntfy groups are not split
+into multiple messages. If your server raises `message-size-limit`, Pulse still
+fits to 4,096 bytes, which matches ntfy's guidance for phone push delivery.
+
+### Microsoft Teams: Adaptive Card vs legacy MessageCard
+
+Pulse offers two built-in Microsoft Teams presets in the service picker:
+
+- **Teams (Adaptive)** (`teams-adaptive`): recommended for new setups and
+  required when posting to Microsoft Teams Workflows / Power Automate webhook
+  URLs. It sends an Adaptive Card v1.4 envelope (`"type": "message"` with
+  `"contentType": "application/vnd.microsoft.card.adaptive"`), colouring the
+  title `Attention` for critical, `Warning` for warning, and `Good` for info,
+  with `Accent` for non-recovery closes and `Good` for recoveries, plus an
+  `Action.OpenUrl` **View in Pulse** button on firing alerts. The built-in
+  Adaptive Card template does not render `{{.Mention}}`, so customize the
+  payload template if you need mentions. Its `Current Value` and `Threshold`
+  facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.
+- **Microsoft Teams** (`teams`): sends the legacy Office 365 Connector
+  `MessageCard` format (`"@type": "MessageCard"`), which Microsoft deprecated
+  in favour of Adaptive Cards. It sets `themeColor` to `FF0000` (critical),
+  `FFA500` (warning), `00FF00` (info), `0076D7` (non-recovery close), or
+  `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, shows
+  `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an
+  `OpenUri` **View in Pulse** button on firing alerts.
 
 ## 📦 Delivery Contract
 
@@ -115,9 +427,11 @@ Minimum severity and other delivery policies still apply.
 **Destination routing.** Email and each alert webhook apply minimum severity
 and resource tags together in **Alerts → Notifications**. An empty tag filter
 removes only the tag restriction, not minimum severity or other delivery
-policies. **Warnings and critical alerts** includes critical alerts; it is not
-a warning-only channel. Multiple destinations can match the same firing alert,
-and groups are filtered member by member. See the
+policies. **Warnings and critical alerts** includes critical alerts. Choose
+**Warning alerts only** (`"minimumSeverity": "warning-only"`) for a channel
+that should not duplicate a **Critical alerts only** destination. Multiple
+destinations can match the same firing alert, and groups are filtered member
+by member. See the
 [severity and tag routing guide](CONFIGURATION.md#destination-severity-and-tag-routing)
 for exact all/any matching and Docker label syntax. Recovery remains qualified
 by a successful firing-delivery receipt for the same occurrence and destination,
@@ -134,6 +448,16 @@ HTTP 429 or 503, a usable `Retry-After` can extend the usual wait up to
 `Retry-After` is absent or unusable, Pulse also accepts positive numeric seconds
 in `X-RateLimit-Reset-After` within the same 1-second to 15-minute cap.
 
+Alert webhook deliveries time out after **30 seconds** (**10 seconds** for
+**Test** sends), with a **5-second** DNS lookup timeout and **10-second** TCP
+dial timeout. Pulse also limits each webhook URL to **10 requests per minute**.
+Deliveries past that local cap fail with `rate_limited` and retry through the
+queue rather than flooding the receiver. Email/SMTP destinations that hit their
+configured local per-minute rate limit also stop immediately in the transport
+layer with `rate_limited` and hand the queue the one-minute window reset
+(rounded up to a whole second) as the retry delay, so bursts wait for the
+window to reopen instead of burning retry attempts in the same minute.
+
 | Observed failure | Automatic queue behaviour |
 | --- | --- |
 | Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure. |
@@ -149,11 +473,40 @@ Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
 A terminal failure means **no further automatic retry**, not that the delivery
-was successful or its history was deleted. In **Alerts → Notifications**, use
-**Recent delivery activity** to check the destination, timestamp, failure class
-and HTTP status. A pending or held delivery is not a terminal failure; quiet
-hours and other delivery policies can postpone it. There is no fixed delivery
-deadline promised by the attempt count.
+was successful or its history was deleted. In **Alerts → Notifications**, the
+delivery health summary highlights the **Most common** terminal failure over the
+reporting window (default 7 days) using plain-language failure causes rather
+than raw internal tokens. In its **Failure causes** breakdown, authentication,
+TLS, configuration, and rejected failures carry a **Not retried** tag with one
+shared note beneath the list reminding you to fix the cause before retrying,
+while retryable causes (including unknown failures) stay untagged. Selecting a
+cause in **Failure causes** (7-day queue totals) or using the **Cause (recent
+list)** filter chips in **Recent delivery activity** (counts for the attempts
+listed below) narrows the list to matching attempts. **Recent
+delivery activity** shows the per-attempt
+destination, timestamp, failure class and HTTP status. The list interleaves
+delivery attempts with held and deferred notification events newest first. When
+more than one category is present, use
+the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
+**Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
+reset an empty filter view. Failed rows show their plain-language failure
+category (matching **Delivery rehearsal**) and attempt count when more than one
+attempt was made, and non-retryable failed rows also carry a per-row **Not
+retried** tag before `Cause:`. In the same list, held and deferred rows show their reason and explanation
+inline without hover alongside readable alert-type labels, and grouped
+multi-alert deliveries expand to list every alert ID in the batch. Both
+**Recent delivery activity** and active alert cards in **Alerts → Overview**
+render plain-language suppression reasons (**Snoozed**, **Grouped under primary
+alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**,
+**Resource retired**, **Expected offline**, **Container runtime muted**, and
+**Flapping** with its pause end time when available) rather than raw
+`snake_case` tokens. When you use
+**Rehearse alert delivery**, an **In progress** badge stays visible on the
+collapsed disclosure while a rehearsal is active, runs show formatted severity
+badges, and **Send recovery and finish rehearsal** closes the active rehearsal.
+A pending or held delivery is not a terminal failure.
+Quiet hours and other delivery policies can postpone it. There is no fixed
+delivery deadline promised by the attempt count.
 
 When a later live alert or recovery succeeds for the **exact same saved
 destination configuration**, Pulse can automatically re-queue up to 25 recent
@@ -179,10 +532,17 @@ and screenshots private; follow the [delivery evidence precautions](TROUBLESHOOT
 before sharing a manually redacted excerpt. A `REDACTED` marker is not proof
 that the remaining text is safe to post.
 
-Before choosing **Retry retained deliveries**, follow
-[retained-failure recovery](TROUBLESHOOTING.md#recover-retained-delivery-failures).
-It acts on all retained terminal failures, not just one webhook, and keeps their
-original destination settings. A successful **Test** uses current settings and
+Before choosing **Retry retained deliveries** or **Dismiss retained failures**,
+follow [retained-failure recovery](TROUBLESHOOTING.md#recover-retained-delivery-failures).
+Both actions open an inline confirmation panel (**Confirm retry** / **Cancel**
+or **Confirm dismiss** / **Cancel**) showing the retained-failure count before
+running. When non-retryable causes are present, the retry confirmation also
+warns that retained deliveries keep the settings saved at queue time and should
+be dismissed if you updated destination settings inside Pulse. When
+rate-limited deliveries are queued, it advises waiting for provider rate limits
+to clear before retrying. **Retry retained deliveries** acts on all retained terminal failures,
+not just one webhook, and keeps their original destination settings. A
+successful **Test** uses current settings and
 does not validate or resend those saved deliveries. Do not repeat tests or
 batch retries to diagnose rate limiting. A receiver can see a duplicate if an
 earlier request was accepted but Pulse did not receive its response; preserve
@@ -195,7 +555,7 @@ destination can block queued work, but **does not recall a request already in
 flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
-controls do not stop the separate [audit forwarding route](#-audit-webhooks-prolegacy-procloud).
+controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,
@@ -347,44 +707,71 @@ actions. Do not cause a production outage or notification storm for this test.
 
 ## 🛡️ Security
 
-- **Private IPs**: By default, webhooks to private IPs are blocked. Allow them in **Settings → System → Network → Webhook Security**.
-- **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config.
+- **Private IPs**: By default, webhooks to private IPs are blocked, and the delivery fails as a configuration problem. To allow a receiver on your own network, add its address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**, then save. Cloud instance metadata and credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including trailing-dot hostnames, DNS answers, and IPv6 transition addresses that embed them) are refused ahead of the allowlist whatever it contains. A URL that names a link-local address (`169.254.0.0/16` or IPv6 link-local) directly is also refused whatever the list contains, but a hostname whose DNS answer is link-local is treated like other private addresses. Do not add link-local ranges to the list.
+- **A receiver on the Pulse machine itself**: Add `127.0.0.1` under **Webhook Security**, then use `http://localhost:<port>` or `http://127.0.0.1:<port>`. When `localhost` also resolves to the IPv6 address `::1`, Pulse still sends to `127.0.0.1`. A receiver that listens only on `::1` needs `::1` added as well. In Docker, `localhost` is the Pulse container itself, so a receiver running elsewhere on the host needs an address the container can reach.
+- **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config. Custom headers are sent as static values: Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`. Use URL templates (which evaluate `{{...}}` with helpers such as `urlquery` and `urlpath`) or the payload template when you need per-alert values. Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.
 - **Signing**: Prefer `signingSecret` (above) over bare bearer headers when the receiver supports verification — it authenticates the payload itself, not just the connection.
 - **Saved headers and custom fields**: Masked values in custom headers and custom fields stay preserved only while editing the same webhook URL origin. Changing the webhook address to a different scheme, host, or port requires entering those saved values again. A masked `signingSecret` can still be kept across URL edits because it only signs the payload and is never sent to the receiver.
-- **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures.
+- **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures. Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.
+- **Outbound HTTP/HTTPS proxies**: Alert webhooks and Apprise HTTP requests deliberately ignore `HTTP_PROXY` and `HTTPS_PROXY` and dial pinned resolved IP addresses directly so an outbound proxy cannot bypass private-IP SSRF checks. Ensure the Pulse host has a direct network route to the receiver, and allowlist private targets in **Settings → System → Network → Webhook Security** when intended.
 
-## 🧾 Audit Webhooks (Pro/legacy Pro+/Cloud)
+## 🧾 Audit Webhooks (Pro/Business/legacy Pro+/Cloud)
 
 Audit webhooks forward recorded security events, such as logins and settings
 changes, to an authorised receiver. They are separate from **Alerts →
 Notifications**: alert templates, signing secrets, retry policies and delivery
 activity do not configure or describe this sender.
 
-Delivery requires the `audit_logging` capability and a supporting runtime. An
-active licence on the public Community runtime does not enable these hooks;
-if the panel says **Pulse Pro runtime required**, follow **Download Pulse Pro**
-for that deployment. Do not buy another licence or reset data to clear the gate.
+Delivery requires the `audit_logging` capability and a supporting runtime
+(included on Pro, Business, legacy Pro+, Cloud, MSP, and Enterprise/custom
+licenses). On Community installs, **Settings → Security → Audit Webhooks**
+remains visible in Settings as a locked preview for discovery without adding
+prompts to monitoring pages. An active licence on the public Community runtime
+does not enable these hooks (`audit_logging` is blocked with
+`paid_runtime_required`). If the panel says **Pulse Pro runtime required**, use
+its **Switch to Pulse Pro** button to open **Settings → System → Plans &
+Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use
+**Switch this install to Pulse Pro** (systemd or Proxmox VE LXC), **Switch this
+container to Pulse Pro** (Docker), or **Download Pulse Pro**
+(`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
+switch (see
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+Your data and settings stay as they are. Do not buy another licence or reset
+data to clear the gate.
 
 ### Setup
-1. Sign in as an administrator and open **Settings → Security → Audit Webhooks**
-   in the intended organisation. Configuration is organisation-scoped.
+1. Sign in as an instance administrator (not a non-instance organization owner or
+   admin) and open **Settings → Security → Audit Webhooks** in the intended
+   organisation. Configuration is organisation-scoped, while access stays
+   instance administration.
 2. Add a receiver you control, using HTTPS with valid certificate trust, for
    example `https://audit.example.com/ingest/pulse`. This is a placeholder, not
    a destination to send real events to. Audit delivery blocks loopback,
-   private/reserved IPs, internal hostnames and public names resolving to those
-   addresses. The alert-webhook private-network setting does not relax this
-   audit restriction. Do not bypass it by changing DNS, TLS verification or
-   network isolation; a private-only SIEM needs a separately secured, authorised
+   private/reserved IPs (`RFC 1918`, `fc00::/7`, link-local, `0.0.0.0/8`),
+   IPv6 transition addresses (NAT64, 6to4, Teredo, ISATAP) embedding blocked
+   IPv4 destinations, internal/metadata hostnames, and public names resolving to
+   those addresses. It does not apply Pulse Cloud's tenant-only special-use
+   block, so a non-metadata receiver in `100.64.0.0/10` (such as Tailscale)
+   remains deliverable. See
+   [Audit Webhook Destination Rules](AUDIT_LOGGING.md#audit-webhook-destination-rules).
+   The alert-webhook private-network setting does not relax this audit
+   restriction. Do not bypass it by changing DNS, TLS verification or network
+   isolation. A private-only SIEM needs a separately secured, authorised
    ingress design, not the `.local` URL previously shown here.
 3. Saving the URL is configuration acceptance, not a delivery test. Check the
    receiver against an already-recorded event during normal operation. Do not
    create failed logins, change roles or trigger an alert just to test delivery.
 
-The API configuration route is `/api/admin/webhooks/audit`; it requires
-administrator access and the same licence capability, with `settings:read`
-for GET and `settings:write` for updates. Its write body is a **complete URL
-list**, not an append operation. Prefer the signed-in UI; do not copy bearer
-tokens or session cookies into commands, URLs or reports.
+The API configuration route is `/api/admin/webhooks/audit`. It requires
+instance **administrator access** (with RBAC `admin` permission on
+`audit_logs`) and the `audit_logging` licence capability, with `settings:read`
+for GET and `settings:write` for updates (`POST` or `PUT`). API tokens bound to
+a non-default organisation are refused with HTTP `403` (`Admin privileges
+required`), even with `settings:read` or `settings:write`, so programmatic
+updates for a non-default organisation need an instance-wide token paired with
+`X-Pulse-Org-ID`. Its write body is a **complete URL list**, not an append
+operation. Prefer the signed-in UI and do not copy bearer tokens or session
+cookies into commands, URLs or reports.
 
 ### Delivery and missing events
 
@@ -445,13 +832,13 @@ See [MSP.md](MSP.md) for the full provider operations guide (topology, ingress i
 
 Provider-hosted MSP runs one isolated Pulse runtime per client workspace. That means alert routes and webhook destinations are configured inside the client runtime, not in one shared cross-client alert table. A webhook for Client A only sees Client A alerts because Client A has its own Pulse runtime, data, tokens, and notification config.
 
-Built-in webhook templates include Gotify, PagerDuty, Slack, and Generic. Use the Generic webhook for systems that accept custom inbound payloads, including ConnectWise and similar PSA or ITSM tools. This is webhook routing, not a bespoke PSA integration.
+Built-in webhook templates include **HaloPSA** (`halopsa`), **ConnectWise PSA** (`connectwise`), Gotify, PagerDuty, Slack, and Generic. HaloPSA and ConnectWise PSA templates include alert and resolved ticket payloads with client/tenant tagging so tickets route to the right customer board. Use the Generic webhook for other PSA or ITSM tools that accept custom inbound payloads. This is webhook routing, not a bespoke PSA integration.
 
 Typical MSP setup:
 
 1. Open the client workspace from Pulse Account.
 2. Add that client's notification destinations in **Alerts → Notifications**.
-3. Use Gotify, PagerDuty, Slack, or Generic depending on where the client or provider team wants alerts to land.
+3. Use HaloPSA, ConnectWise PSA, Gotify, PagerDuty, Slack, or Generic depending on where the client or provider team wants alerts to land.
 4. Keep each destination scoped to the client runtime so alert payloads and resolved events never cross into another client's workflow.
 
 ## 🏢 Multi-tenant organization integrations
@@ -487,6 +874,7 @@ supply `X-Pulse-Org-ID`, it must name an organisation the token already allows.
 |---|---|
 | `400 invalid_org` | Confirm the Pulse instance and exact organisation ID. An ID from another installation is not a destination on this one. |
 | `403 access_denied` | Check the selected header/cookie and the token's organisation binding, or the signed-in user's membership. Adding scopes does not grant access to another organisation. |
+| `403 default_org_access_denied` | A signed-in user without an API token targeted `default` in shared-process multi-organisation mode without instance-administrator authority or explicit `default` membership. Switch to an organisation the user belongs to, or have an instance administrator grant `default` access. |
 | `403 org_suspended` | The organisation is suspended or pending deletion. Stop the integration change; renaming, recreating or re-enrolling it is not access recovery. |
 
 Read the error code and message locally: HTTP `403` alone does not distinguish
@@ -510,11 +898,16 @@ Do not label a moved close as recovery. Add authentication as a custom header
 in the settings form; keep its value private.
 
 Configure it from the UI (**Alerts → Notifications → Add Webhook**) in the
-intended organisation. The HTTP example below describes the API contract;
-its authentication values are placeholders, not a command to paste into a
-terminal. Programmatic creation needs an organisation-bound token with
-`settings:write` and the matching selection above. Keep the receiver's own
-credential private too; it is not a Pulse API token.
+intended organisation as an instance administrator or an owner/admin of that
+organisation. The HTTP example below describes the API contract, and its
+authentication values are placeholders rather than a command to paste into a
+terminal. Because notification destinations hold reusable webhook URLs and
+credentials, `/api/notifications/*` refuses API tokens bound to a non-default
+organisation with HTTP `403` (`Admin privileges required`) whatever scopes they
+hold. Programmatic creation for a non-default organisation therefore requires an
+**instance-wide** (non-org-bound) token with `settings:write` paired with
+`X-Pulse-Org-ID: <orgID>`. Keep the receiver's own credential private too, as it
+is not a Pulse API token.
 
 ```http
 POST /api/notifications/webhooks
@@ -656,12 +1049,16 @@ To acknowledge or clear from the PSA side, use a `monitoring:write` token: `POST
 
 ### Scope and targeting summary
 
-| Action | Endpoint | Scope |
-|--------|----------|-------|
-| Create per-org webhook | `POST /api/notifications/webhooks` | `settings:write` (admin) |
-| Update / delete per-org webhook | `PUT` / `DELETE /api/notifications/webhooks/<id>` | `settings:write` (admin) |
-| List per-org webhooks | `GET /api/notifications/webhooks` | `settings:read` (admin) |
-| Read active / historical alerts | `GET /api/alerts/active`, `GET /api/alerts/history` | `monitoring:read` |
-| Acknowledge / clear alerts | `POST /api/alerts/acknowledge`, `POST /api/alerts/clear` | `monitoring:write` |
+| Action | Endpoint | Authority & Scope |
+|--------|----------|-------------------|
+| Create per-org webhook | `POST /api/notifications/webhooks` | Instance or org admin session, or instance-wide token with `settings:write` (non-default org-bound tokens receive `403`) |
+| Update / delete per-org webhook | `PUT` / `DELETE /api/notifications/webhooks/<id>` | Instance or org admin session, or instance-wide token with `settings:write` (non-default org-bound tokens receive `403`) |
+| List per-org webhooks | `GET /api/notifications/webhooks` | Instance or org admin session, or instance-wide token with `settings:read` or `settings:write` (non-default org-bound tokens receive `403`) |
+| Read active / historical alerts | `GET /api/alerts/active`, `GET /api/alerts/history` | Signed-in user, or org-bound/instance-wide token with `monitoring:read` |
+| Acknowledge / clear alerts | `POST /api/alerts/acknowledge`, `POST /api/alerts/clear` | Signed-in user, or org-bound/instance-wide token with `monitoring:write` |
 
-Target an organization with the `X-Pulse-Org-ID: <orgID>` header or an org-bound API token. See [API.md](API.md) for the full endpoint and token reference.
+Target a non-default organization on `/api/notifications/*` with an
+instance-wide API token and `X-Pulse-Org-ID: <orgID>` (or use the UI with an
+instance or organization admin session). On `/api/alerts/*`, you can target an
+organization with either `X-Pulse-Org-ID: <orgID>` or an org-bound API token.
+See [API.md](API.md) for the full endpoint and token reference.

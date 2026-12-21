@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "3fddf8630c9e45d6cfd0beb0790c119f87b4ecf1",
+  "verified_at": "2026-12-12T09:25:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Workloads/LazyGuestDrawerHistory.ts",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "bfc914896bb1a9b0b958e5d63800e27d8e5da6a22b48113135619107b37bb9c1",
+    "frontend-modern/src/components/Workloads/LazyGuestDrawerHistory.ts": "d2a9aeded7c5164457f93d9d8c42f8e3392f7e1aea86418b7d126fcc301b7b2b",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx": "784adea3d48b93abc1dfb91d6c2f6ce61ff0a443e6ab49d33b720f6c48b4c317",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "4a9579f88f060e41456794ce907660d8c1f3abb642d1876514e44c8d1a6f1d74",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "b1bfe6a67809e9701c64340263c01a835112e91cf5aab557a9847d929cd1713b",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts": "0d757f9865ec911ecd97074f53f8fcb3c9c386ebe69a33c9d2d2681900e2fd1b"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/availability?view=table&check=availability%3Aafter",
+    "/proxmox/ceph",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production switch hidden, development test page, collapsed and expanded guest details, running or missing task, older task with a newer restore point, and unverified clocks.",
+    "Light, dark and system. One and 600 check options, no selection, no checks, loading, retryable error, expired readings, changed check definition, missing readings, and failures during or after a task.",
+    "Chromium and Firefox. Replayed scheduled guest interval and independent check readings. Monitoring-only sign-in with a failed demo task and a reachable service.",
+    "Ceph and storage pool history on desktop and phone widths, including loading, empty and populated chart states."
+  ],
+  "interactions": [
+    "Expand the guest by keyboard, hover and open the comparison, select a check and inspect the exact interval list. Switch checks while a read is pending, retry an error, clear selection, click outside, and close with Escape. Check focus, reopen and reload.",
+    "Confirm no history read when an older task cannot cover the latest backup. Follow the check link and confirm the selected Availability row opens.",
+    "Change the history range to seven days, collapse and reopen the Ceph and storage details. Inspect the result, chart, text and control fit at desktop and narrow widths."
+  ]
+}

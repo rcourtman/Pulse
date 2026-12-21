@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "e873bb0844621359a03ed1816827a7d46ad441a6",
+  "verified_at": "2026-11-29T03:56:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx",
+    "frontend-modern/src/components/Settings/BrandingSettingsCard.tsx",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx": "986e528e77f809f441d9a4553b8f8271dac3984085ef444eb843ecf0c49d8a40",
+    "frontend-modern/src/components/Settings/BrandingSettingsCard.tsx": "83498f3fa166c51ca1a07bb49c2f7db988410f52fa18d3cf25d662b6bcb8b96a",
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "13d6c63dd5afcfc477d171c2acd677430ee93c61f979b9ea3ff2d884129c019b",
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "e93bd8faf171ff227f86d4222d6b3d3f40ade3aee6593af274ae85ffd9cd032e",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx": "ba2ced7856c3a77cbca27b1b1d6ef22864b558c7efd83960523be1e768e5a29d",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx": "04e5cdd26d271f62408196f4e14d549d430794817235a13d6b1f7da6209d2fc8"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/docker",
+    "/docker/applications",
+    "/docker/applications?runtime=host-1&project=document-ingest",
+    "/kubernetes/configuration",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired before (e873bb0844) and after production builds on Chromium desktop 1440x940 dark/light and WebKit mobile 360x820 dark/light with reduced motion, 0px horizontal overflow, and zero console/page errors",
+    "Availability drawer history loading skeletons (bg-surface-alt dark:bg-surface-hover) visible inside InfoCardFrame in dark and light modes at desktop and narrow viewports, and status timeline track recessed with bg-page at desktop and narrow viewports",
+    "Docker Containers locked Update button keyboard focus-visible showing crisp 2px solid blue-500 outline with 2px offset across desktop and mobile dark/light",
+    "Docker Compose applications list hover color transition, detail All applications back link focus-visible outline, and Service deployments reviewed action link in WCAG AA blue across desktop and mobile",
+    "Kubernetes Configuration metadata-only Show all 6 toggle button in interactive blue with 2px blue focus-visible outline and expanded Hide routine metadata-only state across desktop and mobile",
+    "Settings General BrandingSettingsCard oversized 40 KB PNG upload rendering role=alert validation error in WCAG AA red (text-red-600 dark:text-red-400) across desktop and mobile"
+  ],
+  "interactions": [
+    "Opened API Gateway Health drawer on /availability?view=table while gating /api/availability-history to inspect loading skeletons, then released history response to verify status timeline across desktop and narrow widths",
+    "Keyboard-focused locked Update button on /docker and verified visible blue focus outline and read-only explanation tooltip",
+    "Hovered document-ingest link on /docker/applications, clicked into application detail, opened Service deployments disclosure, and keyboard-focused All applications back link",
+    "Keyboard-focused Show all 6 button on /kubernetes/configuration and clicked to expand routine metadata-only ConfigMaps and Secrets",
+    "Uploaded a 40 KB PNG file to #application-brand-logo on /settings/system-general and verified the role=alert size error renders in red"
+  ]
+}

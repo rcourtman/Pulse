@@ -310,6 +310,223 @@ describe('ProxmoxPageSurface contract', () => {
     );
   });
 
+  it.each(['agent', 'vm'] as const)(
+    'qualifies retained Overview readings when a %s has a stale VE source',
+    (type) => {
+      const lastSeen = '2026-12-01T18:45:00Z';
+      const row = makeResource({
+        id: 've-row',
+        type,
+        proxmox: { nodeName: 'pve1', instance: 'lab' },
+      });
+      const [resources, setSnapshot] = createSignal<Resource[]>([row]);
+      const applySourceStates = (proxmox: string, agent: string) =>
+        setSnapshot([
+          {
+            ...row,
+            sourceStatus: {
+              proxmox: { status: proxmox, lastSeen },
+              agent: { status: agent, lastSeen },
+            },
+          },
+        ]);
+      mockUseUnifiedResources.mockReturnValue({
+        resources,
+        loading: () => false,
+        error: () => null,
+        refetch: vi.fn(),
+      });
+      renderSurface();
+
+      const notice = () => screen.queryByTestId('pve-overview-stale-notice');
+      expect(notice()).not.toBeInTheDocument();
+      applySourceStates('pending', 'online');
+      expect(notice()).not.toBeInTheDocument();
+      applySourceStates('stale', 'online');
+      expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+      expect(screen.getByTestId('workloads-surface')).toBeVisible();
+      expect(screen.getByTestId('nodes-table')).toBeVisible();
+      applySourceStates('online', 'stale');
+      expect(notice()).not.toBeInTheDocument();
+    },
+  );
+
+  it('identifies same-named VE nodes across installations even with online linked agents', () => {
+    const node = (instance: string, staleHours?: number) =>
+      makeResource({
+        id: `agent:${instance}-pve1`,
+        name: 'pve1',
+        type: 'agent',
+        proxmox: { nodeName: 'pve1', instance },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date().toISOString() },
+          proxmox: {
+            status: staleHours ? 'stale' : 'online',
+            lastSeen: new Date(Date.now() - (staleHours ?? 0) * 3_600_000).toISOString(),
+          },
+        },
+      });
+    const [resources, setSnapshot] = createSignal([node('east', 10), node('west')]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    expect(detail().textContent).toBe('Last Proxmox VE reading: pve1 (east) 10 hours ago.');
+    expect(screen.queryByTestId('pve-overview-collection-notice')).not.toBeInTheDocument();
+
+    setSnapshot([node('west', 3), node('east', 10)]);
+    expect(detail().textContent).toBe(
+      'Last Proxmox VE reading: pve1 (east) 10 hours ago and pve1 (west) 3 hours ago.',
+    );
+  });
+
+  it('keeps VE collection failures and stale readings separate as sources recover', () => {
+    const node = makeResource({
+      id: 'pve-node-1',
+      type: 'agent',
+      proxmox: { nodeName: 'pve1', instance: 'lab' },
+    });
+    const [resources, setSnapshot] = createSignal<Resource[]>([node]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const notice = () => screen.queryByTestId('pve-overview-stale-notice');
+    const failure = () => screen.queryByTestId('pve-overview-collection-notice');
+    expect(notice()).not.toBeInTheDocument();
+    expect(failure()).not.toBeInTheDocument();
+
+    const failed = {
+      ...node,
+      sourceStatus: {
+        proxmox: { status: 'unauthorized', error: 'Proxmox API token rejected' },
+        agent: { status: 'online' },
+      },
+    };
+    setSnapshot([failed]);
+    expect(failure()).toHaveTextContent('Some Proxmox VE collections failed.');
+    expect(failure()).toHaveTextContent('may be missing or out of date');
+    const failureDetail = () => screen.getByTestId('pve-overview-collection-detail');
+    expect(failureDetail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
+    expect(failureDetail().closest('[role="status"]')).toBeNull();
+    expect(failure()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE collections failed.',
+    );
+    expect(notice()).not.toBeInTheDocument();
+
+    const dateAgo = (hours: number) =>
+      new Date(Date.now() - (hours + 0.1) * 3_600_000).toISOString();
+    const quietNode = (name: string, lastSeen?: string) =>
+      makeResource({
+        id: `agent:${name}`,
+        name,
+        type: 'agent',
+        proxmox: { nodeName: name, instance: 'lab' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen },
+          agent: { status: 'online', lastSeen: dateAgo(0) },
+        },
+      });
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    setSnapshot([
+      failed,
+      quietNode('pve2', dateAgo(2)),
+      quietNode('pve3', dateAgo(10)),
+      quietNode('pve4'),
+    ]);
+    expect(failure()).toBeVisible();
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve3 10 hours ago, pve2 2 hours ago and pve4 (no reading time reported).',
+    );
+    // The visible ticking detail is not part of the live status region.
+    expect(detail().closest('[role="status"]')).toBeNull();
+    expect(notice()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE readings are stale.',
+    );
+
+    setSnapshot([failed, ...[2, 3, 4, 5, 6].map((n) => quietNode(`pve${n}`, dateAgo(n)))]);
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve6 6 hours ago, pve5 5 hours ago, pve4 4 hours ago and 2 more nodes.',
+    );
+
+    const quietGuest = makeResource({
+      id: 'quiet-guest',
+      type: 'vm',
+      sourceStatus: {
+        proxmox: { status: 'stale', error: 'Older poll timed out' },
+        agent: { status: 'online' },
+      },
+    });
+    setSnapshot([failed, quietGuest]);
+    expect(failure()).toBeVisible();
+    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+    expect(detail()).toHaveTextContent('Affected: 1 guest.');
+
+    // VE is now online on the node. Linked agent staleness cannot keep the failure up.
+    setSnapshot([
+      {
+        ...node,
+        sourceStatus: { proxmox: { status: 'online' }, agent: { status: 'stale' } },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      },
+      quietGuest,
+    ]);
+    expect(failure()).not.toBeInTheDocument();
+    expect(notice()).toBeVisible();
+
+    // Backend health still qualifies readings when no connected or unrelated source refutes it.
+    setSnapshot([
+      {
+        ...node,
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      },
+    ]);
+    expect(notice()).toBeVisible();
+    expect(failure()).not.toBeInTheDocument();
+
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
+
+    // Pending with no error isn't a failure, even while another source has never reported.
+    setSnapshot([
+      {
+        ...node,
+        sourceStatus: { proxmox: { status: 'pending' } },
+      },
+    ]);
+    expect(notice()).not.toBeInTheDocument();
+    expect(failure()).not.toBeInTheDocument();
+
+    setSnapshot([
+      { ...node, sourceStatus: { proxmox: { status: 'pending', error: 'Initial read failed' } } },
+    ]);
+    expect(failure()).toBeVisible();
+    expect(notice()).not.toBeInTheDocument();
+
+    // Older snapshots can report an explicit failure through connection health alone.
+    setSnapshot([{ ...node, proxmox: { ...node.proxmox, connectionHealth: 'error' } }]);
+    expect(failure()).toBeVisible();
+    expect(notice()).not.toBeInTheDocument();
+  });
+
   it('toggles only the node scope when the selected node is activated again', () => {
     const node = makeResource({
       id: 'agent:pve1',

@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
+import type { FeatureId } from '@/utils/featureReleases';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import type { PlatformType } from '@/types/resource';
 import {
@@ -32,6 +33,7 @@ export type SettingsTab =
   | 'system-ai-patrol'
   | 'system-ai-agents'
   | 'system-relay'
+  | 'system-cloud-companion'
   | 'system-billing'
   | 'support-diagnostics'
   | 'support-reporting'
@@ -51,13 +53,10 @@ export type SettingsTab =
   | 'security-audit'
   | 'security-webhooks';
 
-export type InfrastructureSettingsTab = Extract<SettingsTab, 'infrastructure-systems'>;
+type InfrastructureSettingsTab = Extract<SettingsTab, 'infrastructure-systems'>;
 
 export type AgentKey = 'pve' | 'pbs' | 'pmg';
-export type ProxmoxPlatformType = Extract<
-  PlatformType,
-  'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg'
->;
+type ProxmoxPlatformType = Extract<PlatformType, 'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg'>;
 
 export type SettingsNavGroupId =
   | 'infrastructure'
@@ -95,6 +94,7 @@ export interface SettingsNavItem {
   hideWhenDemoMode?: boolean;
   hideWhenReadOnly?: boolean;
   requiredCapability?: keyof SecurityStatusSettingsCapabilities;
+  featureGate?: FeatureId;
   badge?: string;
   features?: string[];
   permissions?: string[];
@@ -118,8 +118,8 @@ export const DEFAULT_SETTINGS_TAB: SettingsTab = 'infrastructure-systems';
 const INFRASTRUCTURE_SYSTEMS_PREFIX = '/settings/infrastructure';
 const MONITORING_PREFIX = '/settings/monitoring';
 const MONITORING_AVAILABILITY_PREFIX = `${MONITORING_PREFIX}/availability`;
-export const SETTINGS_PULSE_INTELLIGENCE_PATH = '/settings/pulse-intelligence';
-export const SETTINGS_PROVIDER_MODELS_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/provider`;
+const SETTINGS_PULSE_INTELLIGENCE_PATH = '/settings/pulse-intelligence';
+const SETTINGS_PROVIDER_MODELS_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/provider`;
 const PULSE_INTELLIGENCE_PREFIX = SETTINGS_PULSE_INTELLIGENCE_PATH;
 const PULSE_INTELLIGENCE_PROVIDER_PREFIX = SETTINGS_PROVIDER_MODELS_PATH;
 const PULSE_INTELLIGENCE_PATROL_PREFIX = `${PULSE_INTELLIGENCE_PREFIX}/patrol`;
@@ -269,6 +269,7 @@ export function deriveTabFromPath(path: string): SettingsTab {
   if (canonicalPath.includes('/settings/system-recovery')) return 'system-recovery';
   if (canonicalPath.includes('/settings/system-ai')) return 'system-ai';
   if (canonicalPath.includes('/settings/system-relay')) return 'system-relay';
+  if (canonicalPath.includes('/settings/system-cloud-companion')) return 'system-cloud-companion';
   if (canonicalPath.includes(SELF_HOSTED_BILLING_PREFIX)) return 'system-billing';
   if (canonicalPath.startsWith(SUPPORT_LOGS_PREFIX)) return 'support-logs';
   if (canonicalPath.startsWith(SUPPORT_REPORTING_PREFIX)) return 'support-reporting';
@@ -359,6 +360,9 @@ export function deriveTabFromQuery(search: string): SettingsTab | null {
       return 'system-ai-agents';
     case 'system-relay':
       return 'system-relay';
+    case 'system-cloud-companion':
+    case 'cloud-companion':
+      return 'system-cloud-companion';
     case 'system-billing':
       return 'system-billing';
     case 'diagnostics':
@@ -438,6 +442,8 @@ export function settingsTabPath(tab: SettingsTab): string {
       return PULSE_INTELLIGENCE_AGENTS_PREFIX;
     case 'system-relay':
       return '/settings/system-relay';
+    case 'system-cloud-companion':
+      return '/settings/system-cloud-companion';
     case 'system-billing':
       return SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;
     case 'support-diagnostics':
@@ -463,6 +469,7 @@ const ROUTEABLE_SETTINGS_PATHS = new Set<string>([
   settingsTabPath('system-ai-patrol'),
   settingsTabPath('system-ai-agents'),
   settingsTabPath('system-relay'),
+  settingsTabPath('system-cloud-companion'),
   settingsTabPath('system-billing'),
   SELF_HOSTED_PRO_BILLING_USAGE_ROUTE,
   settingsTabPath('support-diagnostics'),

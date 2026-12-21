@@ -26,11 +26,17 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
         onToggle={() => state.toggleSection('pbs')}
         icon={<Database class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllPBS()}
-        emptyMessage={state.PBS_THRESHOLDS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.PBS_THRESHOLDS_FILTER_EMPTY_STATE
+            : state.PBS_THRESHOLDS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div id="threshold-section-pbs" ref={state.registerSection('pbs')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.pbsServersWithOverrides()}
             columns={PBS_THRESHOLD_COLUMNS}
@@ -48,16 +54,7 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, [
-                'CPU %',
-                'Memory %',
-                'Disk R MB/s',
-                'Disk W MB/s',
-                'Net In MB/s',
-                'Net Out MB/s',
-              ])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, PBS_THRESHOLD_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={tableProps.pbsDefaults ?? { cpu: 80, memory: 85 }}

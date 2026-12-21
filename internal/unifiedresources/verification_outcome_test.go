@@ -8,6 +8,7 @@ import (
 )
 
 func TestNormalizeVerificationOutcomeDefaultsToUnknown(t *testing.T) {
+	t.Parallel()
 	out := NormalizeVerificationOutcome(VerificationOutcome{})
 	if out.Status != VerificationUnknown {
 		t.Fatalf("empty status normalized to %q, want %q", out.Status, VerificationUnknown)
@@ -22,6 +23,7 @@ func TestNormalizeVerificationOutcomeDefaultsToUnknown(t *testing.T) {
 }
 
 func TestNormalizeVerificationOutcomeAcceptsClosedEnum(t *testing.T) {
+	t.Parallel()
 	for _, status := range []VerificationStatus{VerificationUnknown, VerificationVerified, VerificationUnverified, VerificationFailed} {
 		out := NormalizeVerificationOutcome(VerificationOutcome{Status: status, EvidenceSummary: "ok"})
 		if out.Status != status {
@@ -31,6 +33,7 @@ func TestNormalizeVerificationOutcomeAcceptsClosedEnum(t *testing.T) {
 }
 
 func TestNormalizeActionAuditRecordDefaultsVerificationOutcomeToUnknown(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 	record, err := NormalizeActionAuditRecord(ActionAuditRecord{
 		ID:        "act_verify",
@@ -51,6 +54,7 @@ func TestNormalizeActionAuditRecordDefaultsVerificationOutcomeToUnknown(t *testi
 }
 
 func TestVerificationOutcomeFromExecutionResult(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		result *ExecutionResult
@@ -76,6 +80,7 @@ func TestVerificationOutcomeFromExecutionResult(t *testing.T) {
 // blob omits the verificationOutcome field. After unmarshal + normalize, the
 // status must read as unknown so the closed enum holds for older audits.
 func TestActionAuditRecordJSONRoundtripWithMissingVerificationOutcome(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{
 		"id": "act_legacy",
 		"createdAt": "2026-04-01T00:00:00Z",
@@ -117,6 +122,7 @@ func TestActionAuditRecordJSONRoundtripWithMissingVerificationOutcome(t *testing
 }
 
 func TestActionAuditRecordRedactionPreservesVerificationOutcome(t *testing.T) {
+	t.Parallel()
 	rec := ActionAuditRecord{
 		ID:        "act_redact",
 		CreatedAt: time.Now().UTC(),

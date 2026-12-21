@@ -14,6 +14,7 @@ import {
   getSelfHostedFeatureCatalogEntry,
   isDisplayableSelfHostedFeatureKey,
 } from '@/utils/selfHostedFeatureCatalog.generated';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { titleCaseDelimitedLabel } from '@/utils/textPresentation';
 
 const TIER_LABELS: Record<string, string> = {
@@ -22,6 +23,7 @@ const TIER_LABELS: Record<string, string> = {
   pro: 'Pro',
   pro_plus: 'Legacy Pro+',
   pro_annual: 'Pro Annual',
+  business: 'Business',
   lifetime: 'Lifetime',
   cloud: 'Cloud',
   msp: 'MSP',
@@ -32,6 +34,7 @@ const SELF_HOSTED_PLAN_LABELS: Record<string, string> = {
   pro: 'Pulse Pro',
   pro_annual: 'Pulse Pro Annual',
   pro_plus: 'Legacy Pulse Pro+',
+  business: 'Pulse Business',
   lifetime: 'Pulse Pro Lifetime',
 };
 
@@ -45,46 +48,47 @@ const FEATURE_MIN_TIER_LABELS: Record<string, string> = {
   relay: 'Pro',
   mobile_app: 'Pro',
   push_notifications: 'Pro',
+  white_label: 'Business',
   multi_tenant: 'MSP',
 };
 
-export interface LicenseSubscriptionStatusPresentation {
+interface LicenseSubscriptionStatusPresentation {
   label: string;
   badgeClass: string;
 }
 
-export interface LicenseLoadingStateCopy {
+interface LicenseLoadingStateCopy {
   text: string;
 }
 
-export interface LicenseInlineNotice {
+interface LicenseInlineNotice {
   tone: string;
   title: string;
   body: string;
 }
 
-export interface BillingAdminOrganizationBadge {
+interface BillingAdminOrganizationBadge {
   label: string;
   badgeClass: string;
 }
 
-export interface SelfHostedActivationNoticeCopy {
+interface SelfHostedActivationNoticeCopy {
   title: string;
   body: string;
 }
 
-export interface LicenseExternalActionCopy {
+interface LicenseExternalActionCopy {
   actionLabel: string;
   actionUrl: string;
 }
 
 export type SelfHostedPatrolControlActionIntent = 'patrol_control';
 
-export interface SelfHostedPatrolControlAction extends LicenseExternalActionCopy {
+interface SelfHostedPatrolControlAction extends LicenseExternalActionCopy {
   actionIntent: SelfHostedPatrolControlActionIntent;
 }
 
-export interface SelfHostedRecoveryPresentation {
+interface SelfHostedRecoveryPresentation {
   disclosureLabel: string;
   disclosureDescription: string;
   fieldLabel: string;
@@ -100,7 +104,7 @@ export interface SelfHostedRecoveryPresentation {
   legacyNotice: SelfHostedActivationNoticeCopy;
 }
 
-export interface SelfHostedCurrentPlanPresentation {
+interface SelfHostedCurrentPlanPresentation {
   title: string;
   body: string;
   unlockedFeaturesLabel: string;
@@ -113,20 +117,20 @@ export interface SelfHostedCurrentPlanPresentation {
   patrolControlAction?: SelfHostedPatrolControlAction;
 }
 
-export interface SelfHostedPlanStatusItem {
+interface SelfHostedPlanStatusItem {
   label: string;
   statusLabel: string;
   state: 'active' | 'partial' | 'missing';
   detail: string;
 }
 
-export interface SelfHostedPlanStatusPresentation {
+interface SelfHostedPlanStatusPresentation {
   title: string;
   body: string;
   items: SelfHostedPlanStatusItem[];
 }
 
-export interface SelfHostedPatrolOperatorStatus {
+interface SelfHostedPatrolOperatorStatus {
   nextAction?: string;
   progressLabel?: string;
   patrolControlOperationsLoopStarterCount?: number;
@@ -159,7 +163,7 @@ export interface SelfHostedPatrolOperatorStatus {
   externalAgentReady: boolean;
 }
 
-export interface SelfHostedActivationSuccessPresentation extends LicenseInlineNotice {
+interface SelfHostedActivationSuccessPresentation extends LicenseInlineNotice {
   highlightsLabel: string;
   highlights: string[];
   actionLabel?: string;
@@ -167,17 +171,21 @@ export interface SelfHostedActivationSuccessPresentation extends LicenseInlineNo
   actionIntent?: SelfHostedPatrolControlActionIntent;
 }
 
-export type SelfHostedActivationSuccessSource = 'manual' | 'purchase';
+type SelfHostedActivationSuccessSource = 'manual' | 'purchase';
 
 export interface SelfHostedPlanComparisonCardPresentation {
   title: string;
   tagline: string;
   price: string;
   priceNote: string;
+  actionLabel?: string;
   groups: { title: string; items: string[] }[];
+  // Set on a community build only: paid features need the Pulse Pro build, and
+  // a buyer should read that before paying, not after.
+  runtimeNote?: string;
 }
 
-export interface SelfHostedPlanComparisonPresentation {
+interface SelfHostedPlanComparisonPresentation {
   cards: SelfHostedPlanComparisonCardPresentation[];
 }
 
@@ -203,12 +211,13 @@ const PRO_RUNTIME_REQUIRED_TIERS = new Set([
   'pro',
   'pro_annual',
   'pro_plus',
+  'business',
   'lifetime',
   'enterprise',
 ]);
 
 export const PULSE_PRO_DOWNLOAD_URL = 'https://pulserelay.pro/download.html';
-export const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
+const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
 export const PATROL_CONTROL_STARTER_URL = PATROL_CONTROL_PATH_WITH_STARTER;
 
 const PATROL_CONTROL_CAPABILITIES = new Set(['ai_autofix']);
@@ -359,7 +368,7 @@ export const requiresPulseProRuntime = (
   );
 };
 
-export const hasPulseProRuntime = (
+const hasPulseProRuntime = (
   entitlements?: Pick<LicenseCommercialEntitlements, 'runtime'> | null,
 ): boolean => (entitlements?.runtime?.build || '').trim().toLowerCase() === 'pro';
 
@@ -383,12 +392,17 @@ const getPulseProRuntimeMismatchSummary = (
     ? 'running the community runtime'
     : 'not reporting the private Pulse Pro runtime';
 
+// The current plan card carries the switch itself (one button, Docker steps,
+// or the reason it cannot switch plus a downloads link), so mismatch copy
+// points there instead of sending a paid user to the download page first.
+const PULSE_PRO_RUNTIME_SWITCH_DETAIL = `Switch it to Pulse Pro from the current plan card above. To install by hand instead, open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_). If you do not have one, issue it at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`;
+
 const getPulseProRuntimeMismatchDetail = (
   entitlements?: Pick<LicenseCommercialEntitlements, 'runtime'> | null,
 ): string =>
   getPulseProRuntimeBuild(entitlements) === 'community'
-    ? `This install reports the community runtime. Open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_) and install the private Pulse Pro runtime. If you do not have an activation key, issue one at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`
-    : `This install is not reporting a Pulse Pro runtime identity. Open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_) and install the private Pulse Pro runtime. If you do not have an activation key, issue one at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`;
+    ? `This install reports the community runtime. ${PULSE_PRO_RUNTIME_SWITCH_DETAIL}`
+    : `This install is not reporting a Pulse Pro runtime identity. ${PULSE_PRO_RUNTIME_SWITCH_DETAIL}`;
 
 const getPatrolControlAction = ({
   entitlements,
@@ -405,7 +419,7 @@ const getPatrolControlAction = ({
   if (normalizedState !== 'active' && normalizedState !== 'grace' && normalizedState !== 'trial') {
     return undefined;
   }
-  if (planDefinition?.tier !== 'pro') {
+  if (planDefinition?.tier !== 'pro' && planDefinition?.tier !== 'business') {
     return undefined;
   }
   if (!hasPatrolControlCapability(entitlements)) {
@@ -612,6 +626,12 @@ const getSelfHostedActivationPatrolControlBody = ({
   }
 };
 
+// The Plan tab does one of three things once a license is active on a community
+// build: switches the install in place, shows the Docker commands, or links the
+// downloads. The note promises only that.
+const getSelfHostedPlanRuntimeNote = (planName: string): string =>
+  `${planName} features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.`;
+
 export const getSelfHostedPlanComparisonPresentation = ({
   entitlements,
 }: {
@@ -620,12 +640,16 @@ export const getSelfHostedPlanComparisonPresentation = ({
   const normalizedTier = (entitlements?.tier || '').trim().toLowerCase();
   // Relay was retired on 29 September 2026: it is never offered, and existing
   // Relay subscribers already carry Pro entitlements, so they see no upsell.
+  // Free installs see both Pro (small teams) and Business (company teams with
+  // unlimited seats and custom branding).
   const comparisonTiers =
-    normalizedTier === 'free' || normalizedTier === 'community' || !normalizedTier ? ['pro'] : [];
+    normalizedTier === 'free' || normalizedTier === 'community' || !normalizedTier
+      ? ['pro', 'business']
+      : [];
 
   return {
     cards: comparisonTiers
-      .map((tier) => {
+      .map((tier): SelfHostedPlanComparisonCardPresentation | null => {
         const definition = getSelfHostedPlanDefinitionForBillingTier(tier);
         if (!definition) {
           return null;
@@ -641,7 +665,11 @@ export const getSelfHostedPlanComparisonPresentation = ({
           tagline: definition.comparisonTagline ?? definition.comparisonSummary,
           price: definition.price,
           priceNote: definition.subline,
+          ...(tier === 'business' ? { actionLabel: 'Choose Pulse Business' } : {}),
           groups,
+          ...(getPulseProRuntimeBuild(entitlements) === 'community'
+            ? { runtimeNote: getSelfHostedPlanRuntimeNote(definition.name) }
+            : {}),
         };
       })
       .filter((card): card is SelfHostedPlanComparisonCardPresentation => card !== null),
@@ -712,13 +740,13 @@ export const getSelfHostedCurrentPlanPresentation = ({
     if (runtimeMismatch) {
       supplementalBadges.push('Pro runtime missing');
       supplementalDetails.unshift(
-        'Public GitHub releases and the public Docker image are community builds. Open Pulse Pro downloads with your activation key to install the private Pulse Pro runtime and test Pro-only runtime hooks during the trial.',
+        'Public GitHub releases and the public Docker image are community builds. They can run the trial, but Pro-only runtime hooks are only in the private Pulse Pro runtime.',
       );
     }
     return {
       title: `Current plan: ${planLabel} Trial`,
       body: runtimeMismatch
-        ? `${planLabel} trial entitlement is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime to use Pro-only features.`
+        ? `${planLabel} trial entitlement is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Switch it to Pulse Pro below to use Pro-only features.`
         : unlockedFeatures.length > 0
           ? `${planLabel} trial capabilities are active on this instance right now.`
           : `${planLabel} trial entitlement is being confirmed for this instance.`,
@@ -762,7 +790,7 @@ export const getSelfHostedCurrentPlanPresentation = ({
       );
       return {
         title: `Current plan: ${planLabel}`,
-        body: `${planLabel} is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime to use Pro-only features such as Patrol mode, Audit Log, Audit Webhooks, and RBAC.`,
+        body: `${planLabel} is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Switch it to Pulse Pro below to use Pro-only features such as Patrol mode, Audit Log, Audit Webhooks, and RBAC.`,
         unlockedFeaturesLabel,
         unlockedFeatures,
         includedExtrasLabel: includedExtras.length > 0 ? 'Included extras' : undefined,
@@ -979,7 +1007,7 @@ export const getSelfHostedActivationSuccessPresentation = ({
     body:
       source === 'purchase'
         ? runtimeMismatch
-          ? `Checkout completed and the license is active. This install is ${getPulseProRuntimeMismatchSummary(current)}, so open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime before using Pro-only features.`
+          ? `Checkout completed and the license is active. This install is ${getPulseProRuntimeMismatchSummary(current)}, so switch it to Pulse Pro in the current plan card below before using Pro-only features.`
           : patrolControlAction
             ? getSelfHostedActivationPatrolControlBody({
                 actionStage: patrolControlActionStage,
@@ -988,7 +1016,7 @@ export const getSelfHostedActivationSuccessPresentation = ({
               })
             : `Checkout completed and this instance is now running ${planLabel}.`
         : runtimeMismatch
-          ? `The license key was accepted. This install is ${getPulseProRuntimeMismatchSummary(current)}, so open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime before using Pro-only features.`
+          ? `The license key was accepted. This install is ${getPulseProRuntimeMismatchSummary(current)}, so switch it to Pulse Pro in the current plan card below before using Pro-only features.`
           : patrolControlAction
             ? getSelfHostedActivationPatrolControlBody({
                 actionStage: patrolControlActionStage,
@@ -998,18 +1026,15 @@ export const getSelfHostedActivationSuccessPresentation = ({
             : `The license key was accepted and this instance is now running ${planLabel}.`,
     highlightsLabel: runtimeMismatch ? 'Licensed capabilities' : 'Available now on this instance',
     highlights,
-    ...(runtimeMismatch
+    // No action on a runtime mismatch: the switch is in the current plan card
+    // below, and a downloads button here would compete with it.
+    ...(patrolControlAction
       ? {
-          actionLabel: 'Open Pulse Pro downloads',
-          actionUrl: PULSE_PRO_DOWNLOAD_URL,
+          actionLabel: patrolControlAction.actionLabel,
+          actionUrl: patrolControlAction.actionUrl,
+          actionIntent: patrolControlAction.actionIntent,
         }
-      : patrolControlAction
-        ? {
-            actionLabel: patrolControlAction.actionLabel,
-            actionUrl: patrolControlAction.actionUrl,
-            actionIntent: patrolControlAction.actionIntent,
-          }
-        : {}),
+      : {}),
   };
 };
 
@@ -1030,6 +1055,53 @@ export const getCommercialMigrationActionText = (action?: string): string => {
     default:
       return 'Review the plan state from this instance before trying again.';
   }
+};
+
+// Where a customer updates the card or PayPal account on a subscription. The
+// page emails a one-time code to the licence address, then opens Stripe.
+export const PULSE_PRO_MANAGE_BILLING_URL = 'https://pulserelay.pro/manage';
+
+interface PaymentFailedNotice {
+  title: string;
+  // What happens to Pro and when. The action follows it as a link.
+  body: string;
+  actionLabel: string;
+  actionUrl: string;
+}
+
+/**
+ * The day paid features stop, written out in full so 11/12 cannot be read as
+ * either November or December. Null when the time is missing, unreadable or
+ * already past, so callers never promise a date they do not have.
+ */
+export const formatPaymentGraceEnd = (
+  value?: string | null,
+  now: Date = new Date(getServerNow()),
+): string | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.getTime() <= now.getTime()) return null;
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+/**
+ * Notice for a subscription whose last payment failed. The licence keeps
+ * paid features on for a grace period, so say when that ends and where the
+ * payment method is updated, before the customer finds Pro switched off.
+ */
+export const getPaymentFailedNotice = (
+  posture?: { payment_failed?: boolean; payment_grace_end?: string | null } | null,
+  now: Date = new Date(getServerNow()),
+): PaymentFailedNotice | null => {
+  if (!posture?.payment_failed) return null;
+
+  const until = formatPaymentGraceEnd(posture.payment_grace_end, now);
+  return {
+    title: 'Your last Pulse Pro payment failed',
+    body: until ? `Pro features stay on until ${until}.` : 'Pro features switch off soon.',
+    actionLabel: 'Update your payment method',
+    actionUrl: PULSE_PRO_MANAGE_BILLING_URL,
+  };
 };
 
 export const getCommercialMigrationNotice = (

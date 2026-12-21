@@ -6,6 +6,8 @@ import (
 )
 
 func TestReplaySessionRequiresExactOrderedCanonicalCalls(t *testing.T) {
+	t.Parallel()
+
 	report := RunReport{
 		RunID: "q-test-replay", Manifest: validTestManifest(),
 		Environment: Environment{Model: "provider:model"},
@@ -40,6 +42,8 @@ func TestReplaySessionRequiresExactOrderedCanonicalCalls(t *testing.T) {
 }
 
 func TestBuildReplayBundleMarksMalformedCapturedInputNonReplayable(t *testing.T) {
+	t.Parallel()
+
 	report := RunReport{
 		RunID: "q-truncated-input", Manifest: validTestManifest(),
 		PatrolRun: PatrolRun{ToolCalls: []ToolCall{{
@@ -62,6 +66,8 @@ func TestBuildReplayBundleMarksMalformedCapturedInputNonReplayable(t *testing.T)
 }
 
 func TestReplaySessionRejectsMissingCall(t *testing.T) {
+	t.Parallel()
+
 	session, err := NewReplaySession(ReplayBundle{SchemaVersion: ReplaySchemaVersion, Exchanges: []ToolExchange{{Sequence: 1, ToolName: "get_resource", CanonicalInput: `{}`}}})
 	if err != nil {
 		t.Fatal(err)

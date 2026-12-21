@@ -38,6 +38,7 @@ func snapshotDateJSON(t *testing.T, v any) []byte {
 }
 
 func TestSnapshotDateObservations(t *testing.T) {
+	t.Parallel()
 	invalid := map[string]time.Time{
 		"zero": {}, "epoch": time.Unix(0, 0), "negative": time.Unix(-1, 0), "future": time.Now().Add(24 * time.Hour),
 	}
@@ -45,6 +46,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 		for _, metric := range []string{"age", "size", "both"} {
 			for label, date := range invalid {
 				t.Run(kind+"/"+metric+"/"+label, func(t *testing.T) {
+					t.Parallel()
 					m := snapshotDateManager(t)
 					s, guests := snapshotDateFixture(kind)
 					if metric == "size" {
@@ -97,6 +99,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 
 	for _, policy := range []string{"global-disabled", "guest-disabled", "snapshot-disabled", "override-disabled", "threshold-raised", "no-alerts-tag", "removed"} {
 		t.Run("policy/"+policy, func(t *testing.T) {
+			t.Parallel()
 			m := snapshotDateManager(t)
 			s, guests := snapshotDateFixture("qemu")
 			m.CheckSnapshotsForInstance("east", []models.GuestSnapshot{s}, guests)
@@ -172,6 +175,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 
 // Actual manager output is the only alert payload used by the browser fixture.
 func TestSnapshotDateBrowserProducer(t *testing.T) {
+	t.Parallel()
 	m := snapshotDateManager(t)
 	s, guests := snapshotDateFixture("qemu")
 	frames := map[string]json.RawMessage{}

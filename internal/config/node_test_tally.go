@@ -2,9 +2,7 @@ package config
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -105,7 +103,7 @@ func (c *ConfigPersistence) nodeTestTallyPath() string {
 // counters are advisory telemetry and must never block a connection test.
 func (c *ConfigPersistence) loadNodeTestTallyLocked() *NodeTestTallyData {
 	data := &NodeTestTallyData{Version: nodeTestTallyVersion}
-	if raw, err := c.fs.ReadFile(c.nodeTestTallyPath()); err == nil && len(raw) > 0 {
+	if raw, err := readLimitedRegularFileFS(c.fs, c.nodeTestTallyPath(), maxSmallTallyFileSizeBytes); err == nil && len(raw) > 0 {
 		decoded := &NodeTestTallyData{}
 		if err := json.Unmarshal(raw, decoded); err == nil {
 			data = decoded
@@ -137,8 +135,23 @@ func (c *ConfigPersistence) LoadNodeTestTally() (*NodeTestTallyData, error) {
 // always means the target could not be reached or authenticated rather than
 // that the form was incomplete.
 func (c *ConfigPersistence) RecordNodeTestOutcome(failed bool, now time.Time) error {
+	_, err := c.recordNodeTestOutcome(nil, failed, now, false, 0)
+	return err
+}
+
+// RecordNodeTestOutcomeWithRootConsent persists a node connection test tally
+// entry ONLY inside AcquireRootActivityConsentBarrier after re-confirming root
+// telemetry consent at expectedConsentGen.
+func (c *ConfigPersistence) RecordNodeTestOutcomeWithRootConsent(root *ConfigPersistence, failed bool, now time.Time, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordNodeTestOutcome(root, failed, now, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordNodeTestOutcome(root *ConfigPersistence, failed bool, now time.Time, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if c == nil || c.configDir == "" {
-		return nil
+		return false, nil
 	}
 	if now.IsZero() {
 		now = time.Now()
@@ -147,6 +160,17 @@ func (c *ConfigPersistence) RecordNodeTestOutcome(failed bool, now time.Time) er
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if checkConsent {
+		consentOwner := root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		releaseActivityBarrier := AcquireRootActivityConsentBarrier(consentOwner.configDir)
+		defer releaseActivityBarrier()
+		if consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+			return false, nil
+		}
+	}
 
 	data := c.loadNodeTestTallyLocked()
 	day := NodeTestTallyDayKey(now)
@@ -160,22 +184,15 @@ func (c *ConfigPersistence) RecordNodeTestOutcome(failed bool, now time.Time) er
 
 	encoded, err := json.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("encode node test tally: %w", err)
+		return false, fmt.Errorf("encode node test tally: %w", err)
 	}
 
 	path := c.nodeTestTallyPath()
 	if err := c.fs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create node test tally directory: %w", err)
+		return false, fmt.Errorf("create node test tally directory: %w", err)
 	}
-	tmpPath := path + ".tmp"
-	if err := c.fs.WriteFile(tmpPath, encoded, 0o600); err != nil {
-		return fmt.Errorf("write temp node test tally: %w", err)
+	if err := writeConfigFileAtomic(c.fs, path, encoded, 0o600); err != nil {
+		return false, fmt.Errorf("commit node test tally: %w", err)
 	}
-	if err := c.fs.Rename(tmpPath, path); err != nil {
-		if removeErr := c.fs.Remove(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			log.Warn().Err(removeErr).Str("tmp_path", tmpPath).Msg("Failed to remove temporary node test tally after failed rename")
-		}
-		return fmt.Errorf("commit node test tally: %w", err)
-	}
-	return nil
+	return true, nil
 }

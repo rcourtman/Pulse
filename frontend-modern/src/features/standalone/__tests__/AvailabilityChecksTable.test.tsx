@@ -1,10 +1,18 @@
 import { Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import type { Resource } from '@/types/resource';
 import type { ProbeAgentOption } from '@/utils/availabilityProbeAgents';
 import { AvailabilityHistoryAPI } from '@/api/availabilityHistory';
+import { eventBus } from '@/stores/events';
 import { AvailabilityChecksTable, resolveAvailabilityChecksView } from '../AvailabilityChecksTable';
 
 vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
@@ -113,7 +121,9 @@ describe('AvailabilityChecksTable', () => {
         </Router>
       ));
       const search = screen.getByRole('textbox', { name: 'Search availability checks' });
-      fireEvent.click(screen.getByRole('button', { name: 'Open details for MQTT power meter' }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open details for MQTT power meter' }),
+      );
       screen.getByRole('button', { name: 'Collapse MQTT power meter details' }).focus();
 
       setResources(state === 'filtered' ? [other] : []);
@@ -488,7 +498,7 @@ describe('AvailabilityChecksTable', () => {
       expect(screen.getByText('99.73%')).toBeInTheDocument();
     });
   });
-  it('shows the Table and Fleet presentation switch directly in the toolbar and keeps the Add check CTA visible in Fleet view', () => {
+  it('shows the Table and Fleet presentation switch directly in the toolbar and keeps the Add check CTA visible in Fleet view', async () => {
     const onViewChange = vi.fn();
     render(() => (
       <Router>
@@ -517,6 +527,298 @@ describe('AvailabilityChecksTable', () => {
     expect(onViewChange).toHaveBeenCalledWith('table');
 
     // + Add check remains visible in Fleet view
-    expect(screen.getByRole('link', { name: /Add check/i })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Add check/i })).toBeInTheDocument();
+  });
+
+  it('qualifies stale, freshness-unknown, and unresolved checks visibly without dropping latency or location outcomes', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+
+    const { container } = renderTable(
+      [
+        availabilityResource({
+          id: 'availability:stale-multi',
+          name: 'Edge API gateway',
+          displayName: 'Edge API gateway',
+          availability: {
+            targetId: 'stale-multi',
+            protocol: 'https',
+            address: 'api.edge.lab.local',
+            path: '/health',
+            enabled: true,
+            available: true,
+            latencyMillis: 12,
+            lastChecked: new Date(now - 15 * 60_000).toISOString(),
+            pollIntervalSeconds: 60,
+            reportingLocations: 1,
+            expectedLocations: 2,
+            locations: [
+              { locationId: 'pulse', kind: 'pulse' },
+              { locationId: 'agent:host-edge-01', kind: 'agent', probeAgentId: 'host-edge-01' },
+            ],
+          } as unknown as Resource['availability'],
+        }),
+        availabilityResource({
+          id: 'availability:stale-offline',
+          name: 'Primary DNS resolver',
+          displayName: 'Primary DNS resolver',
+          status: 'offline',
+          availability: {
+            targetId: 'stale-offline',
+            protocol: 'dns',
+            address: '10.0.0.53',
+            port: 53,
+            enabled: true,
+            available: false,
+            lastError: 'i/o timeout',
+            lastChecked: new Date(now - 20 * 60_000).toISOString(),
+            pollIntervalSeconds: 60,
+            probeAgentId: 'host-edge-01',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:unknown-freshness',
+          name: 'MQTT power meter',
+          displayName: 'MQTT power meter',
+          availability: {
+            targetId: 'unknown-freshness',
+            protocol: 'tcp',
+            address: 'power-meter-01.lab.local',
+            port: 1883,
+            enabled: true,
+            available: true,
+            latencyMillis: 7,
+            lastChecked: new Date(now - 8 * 60_000).toISOString(),
+          },
+        }),
+        availabilityResource({
+          id: 'availability:never-checked',
+          name: 'Pending check',
+          displayName: 'Pending check',
+          status: 'unknown',
+          availability: {
+            targetId: 'never-checked',
+            protocol: 'https',
+            address: 'pending.lab.local',
+            enabled: true,
+          },
+        }),
+        availabilityResource({
+          id: 'availability:unresolved',
+          name: 'NAS web console',
+          displayName: 'NAS web console',
+          availability: {
+            targetId: 'unresolved',
+            protocol: 'https',
+            address: 'nas.lab.local',
+            enabled: true,
+            available: true,
+            latencyMillis: 19,
+            lastChecked: new Date(now - 30_000).toISOString(),
+            pollIntervalSeconds: 60,
+            correlationState: 'unresolved',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:ambiguous',
+          name: 'Shared proxy',
+          displayName: 'Shared proxy',
+          availability: {
+            targetId: 'ambiguous',
+            protocol: 'https',
+            address: 'proxy.lab.local',
+            enabled: true,
+            available: true,
+            latencyMillis: 21,
+            lastChecked: new Date(now - 30_000).toISOString(),
+            pollIntervalSeconds: 60,
+            correlationState: 'ambiguous',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:fresh-ok',
+          name: 'Core PostgreSQL',
+          displayName: 'Core PostgreSQL',
+          availability: {
+            targetId: 'fresh-ok',
+            protocol: 'tcp',
+            address: 'pg.lab.local',
+            port: 5432,
+            enabled: true,
+            available: true,
+            latencyMillis: 4,
+            lastChecked: new Date(now - 20_000).toISOString(),
+            pollIntervalSeconds: 60,
+          },
+        }),
+      ],
+      [{ id: 'host-edge-01', label: 'Edge 01' }],
+    );
+
+    const staleMulti = container.querySelector(
+      '[data-availability-check-row="availability:stale-multi"]',
+    )!;
+    expect(staleMulti.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale',
+    );
+    expect(staleMulti.textContent).toContain('1/2 locations reporting');
+    expect(staleMulti.textContent).toContain('12 ms');
+
+    const staleOffline = container.querySelector(
+      '[data-availability-check-row="availability:stale-offline"]',
+    )!;
+    expect(
+      staleOffline.querySelector('[data-availability-attention-cue="stale"]'),
+    ).toHaveTextContent('Stale');
+    expect(staleOffline.textContent).toContain('via Edge 01');
+    expect(staleOffline.textContent).toContain('timed out');
+
+    const unknownFreshness = container.querySelector(
+      '[data-availability-check-row="availability:unknown-freshness"]',
+    )!;
+    expect(
+      unknownFreshness.querySelector('[data-availability-attention-cue="freshness-unknown"]'),
+    ).toHaveTextContent('Freshness unknown');
+    const unknownResult = unknownFreshness
+      .querySelectorAll('td')[3]
+      ?.querySelector('span.shrink-0');
+    expect(unknownResult).toHaveTextContent('7 ms');
+    expect(unknownResult?.className).toContain('text-amber-');
+    expect(unknownResult?.className).not.toContain('emerald');
+
+    const neverChecked = container.querySelector(
+      '[data-availability-check-row="availability:never-checked"]',
+    )!;
+    expect(neverChecked.querySelector('[data-availability-attention-cue]')).toBeNull();
+    expect(neverChecked.textContent).toContain('not checked');
+
+    const unresolved = container.querySelector(
+      '[data-availability-check-row="availability:unresolved"]',
+    )!;
+    expect(
+      unresolved.querySelector('[data-availability-attention-cue="identity-unresolved"]'),
+    ).toHaveTextContent('Identity unresolved');
+    expect(unresolved.textContent).toContain('19 ms');
+
+    const ambiguous = container.querySelector(
+      '[data-availability-check-row="availability:ambiguous"]',
+    )!;
+    expect(
+      ambiguous.querySelector('[data-availability-attention-cue="identity-unresolved"]'),
+    ).toHaveTextContent('Ambiguous match');
+    expect(ambiguous.textContent).toContain('21 ms');
+
+    const freshOk = container.querySelector(
+      '[data-availability-check-row="availability:fresh-ok"]',
+    )!;
+    expect(freshOk.querySelector('[data-availability-attention-cue]')).toBeNull();
+    const freshResult = freshOk.querySelectorAll('td')[3]?.querySelector('span.shrink-0');
+    expect(freshResult).toHaveTextContent('4 ms');
+    expect(freshResult?.className).toContain('emerald');
+  });
+
+  it('offers Reset filters in the zero-match empty state, closes expanded check details on Escape, and tolerates malformed history payloads', async () => {
+    vi.mocked(AvailabilityHistoryAPI.batch).mockResolvedValueOnce({
+      start: '',
+      end: '',
+      targets: [undefined as never],
+    });
+
+    const { container } = renderTable([availabilityResource()]);
+
+    const row = container.querySelector(
+      '[data-availability-check-row="availability:mock-availability-mqtt-meter"]',
+    );
+    expect(row).toBeTruthy();
+
+    await fireEvent.click(row!);
+    expect(container.querySelector('[data-inline-detail-row]')).toBeInTheDocument();
+
+    // Escape inside an active dialog should not close the detail row.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const dialogButton = document.createElement('button');
+    dialog.appendChild(dialogButton);
+    document.body.appendChild(dialog);
+    try {
+      dialogButton.focus();
+      fireEvent.keyDown(dialogButton, { key: 'Escape' });
+      expect(container.querySelector('[data-inline-detail-row]')).toBeInTheDocument();
+    } finally {
+      dialog.remove();
+    }
+
+    // Escape outside dialogs and form inputs collapses the expanded detail row.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(container.querySelector('[data-inline-detail-row]')).not.toBeInTheDocument();
+
+    // Filtering down to zero matches exposes a one-click Reset filters button.
+    const search = screen.getByPlaceholderText('Search availability checks');
+    await fireEvent.input(search, { target: { value: 'no-such-endpoint' } });
+    expect(screen.getByText('No checks match current filters')).toBeInTheDocument();
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    await fireEvent.click(resetBtn);
+
+    expect(search).toHaveValue('');
+    expect(
+      container.querySelector(
+        '[data-availability-check-row="availability:mock-availability-mqtt-meter"]',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('surfaces table history load failures with role="alert", Retry recovery, and org-switch refresh', async () => {
+    const batchMock = vi.mocked(AvailabilityHistoryAPI.batch);
+    batchMock.mockClear();
+    batchMock
+      .mockRejectedValueOnce(new Error('History store offline'))
+      .mockResolvedValueOnce({
+        targets: [
+          {
+            targetId: 'mock-availability-mqtt-meter',
+            summary: {
+              reachableSeconds: 85_000,
+              unreachableSeconds: 1_400,
+              indeterminateSeconds: 0,
+              unknownSeconds: 0,
+              coveragePercent: 100,
+              availabilityPercent: 98.4,
+            },
+          },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        targets: [
+          {
+            targetId: 'mock-availability-mqtt-meter',
+            summary: {
+              reachableSeconds: 86_400,
+              unreachableSeconds: 0,
+              indeterminateSeconds: 0,
+              unknownSeconds: 0,
+              coveragePercent: 100,
+              availabilityPercent: 100,
+            },
+          },
+        ],
+      } as never);
+
+    renderTable([availabilityResource()]);
+
+    const alert = await screen.findByTestId('availability-table-history-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('History unavailable. Current health is unchanged.');
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText('98.4%')).toBeInTheDocument();
+    expect(screen.queryByTestId('availability-table-history-error')).not.toBeInTheDocument();
+
+    eventBus.emit('org_switched', 'org-b');
+    expect(await screen.findByText('100%')).toBeInTheDocument();
+    expect(batchMock).toHaveBeenCalledTimes(3);
   });
 });

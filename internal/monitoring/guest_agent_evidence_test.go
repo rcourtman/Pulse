@@ -8,6 +8,7 @@ import (
 )
 
 func TestHasRecentGuestAgentEvidenceAcceptsUnifiedReadStateStatus(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	prev := &models.VM{
@@ -24,6 +25,7 @@ func TestHasRecentGuestAgentEvidenceAcceptsUnifiedReadStateStatus(t *testing.T) 
 }
 
 func TestHasRecentGuestAgentEvidenceAcceptsGuestAgentStatus(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	prev := &models.VM{
@@ -40,6 +42,7 @@ func TestHasRecentGuestAgentEvidenceAcceptsGuestAgentStatus(t *testing.T) {
 }
 
 func TestHasRecentGuestAgentEvidenceRejectsStaleSnapshots(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	prev := &models.VM{

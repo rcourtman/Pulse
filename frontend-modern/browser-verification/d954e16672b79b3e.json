@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "27a157727ace7a8ceeadf66e0c3536a72b65797b",
+  "verified_at": "2026-12-12T07:55:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "6b893340ba8ba1e440342e65b78f51446055b8b73919aaef5caa473c47624be9",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "66c96641e26feffce7964d7da860c5a85ae95c9c8ab57b4a3d9f963b797aadb9"
+  },
+  "routes": [
+    "/proxmox/mail",
+    "/docs/MAIL_GATEWAY#when-readings-are-stale",
+    "/docs/UNIFIED_RESOURCES"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired light-theme Chromium checks with identical fixtures and fixed clock. The baseline misses one failed connection and dates the other using its failed attempt. Both offline failures are now visible, the attempted age is not shown as a reading, and the quiet gateway retains its 18-minute age.",
+    "The expanded row retains the timeout and says the failed poll did not return readings. The Offline last-seen status remains visible and distinct from reading age.",
+    "The Help renderer fetched both shipped Markdown assets. Mail Gateway and Unified Resources distinguish missing readings from retained stale readings. Inspected the before and after pixels at both widths; no document overflow or browser errors."
+  ],
+  "interactions": [
+    "Opened and closed the failed row by desktop disclosure and phone row tap, filtered to the quiet gateway and restored all rows.",
+    "Followed the Mail Gateway Help in-page link to When readings are stale and read the Unified Resources freshness guidance."
+  ]
+}

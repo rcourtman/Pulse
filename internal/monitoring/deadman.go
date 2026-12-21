@@ -20,6 +20,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -33,7 +34,7 @@ const (
 	deadManStateMaxBytes          int64 = 64 << 10
 	deadManStateDirPerm                 = 0o700
 	deadManStateFilePerm                = 0o600
-	deadManMonitoringStalledError       = "Pulse monitoring loop has stopped making progress"
+	deadManMonitoringStalledError       = "Pulse monitoring has stopped making progress"
 )
 
 // DeadManInterruption is the durable, privacy-preserving record of the most
@@ -185,26 +186,50 @@ func (d *deadManRuntime) run(
 			<-projected
 		}()
 	}
-	d.runCycle(ctx, configURL, monitorProgress)
+	// Restart bookkeeping must not hold the independent sender behind a slow
+	// data volume. One writer and one pending wake are enough: each write
+	// takes the latest snapshot, not a queued copy of an older cycle.
+	checkpointWake := make(chan struct{}, 1)
+	checkpointDone := make(chan struct{})
+	go func() {
+		defer close(checkpointDone)
+		for range checkpointWake {
+			d.writeCheckpoint()
+		}
+	}()
+	// Registered after the projection cleanup so any final write error can
+	// still be reported before the alert store is released.
+	defer func() {
+		close(checkpointWake)
+		<-checkpointDone
+	}()
+	checkpoint := func() {
+		select {
+		case checkpointWake <- struct{}{}:
+		default:
+		}
+	}
+	d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 
 	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			d.runCycle(ctx, configURL, monitorProgress)
+			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 		case <-d.wake:
-			d.runCycle(ctx, configURL, monitorProgress)
+			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func (d *deadManRuntime) runCycle(
+func (d *deadManRuntime) runCycleWithCheckpoint(
 	ctx context.Context,
 	configURL func() string,
 	monitorProgress func() time.Time,
+	checkpoint func(),
 ) {
 	// Register cancellation before taking the configuration snapshot. A
 	// save that supersedes that snapshot can then cancel even the part of
@@ -214,7 +239,6 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	defer d.finishSignal(generation)
-	now := d.now()
 	endpoint := ""
 	if configURL != nil {
 		endpoint = strings.TrimSpace(configURL())
@@ -223,7 +247,7 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	if endpoint == "" {
-		d.disable(ctx, now)
+		d.disable(ctx, d.now(), checkpoint)
 		return
 	}
 
@@ -232,49 +256,61 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	fingerprint := deadManEndpointFingerprint(endpoint)
-	if !d.ensureEndpoint(ctx, now, fingerprint) {
+	if !d.ensureEndpoint(ctx, fingerprint, checkpoint) {
 		return
 	}
 
-	progress := time.Time{}
-	if monitorProgress != nil {
-		progress = monitorProgress().UTC()
-	}
-	fresh := !progress.IsZero() && !progress.After(now.Add(5*time.Second)) && now.Sub(progress) <= d.progressFreshness
-	if !d.setMonitoringProgress(ctx, progress) {
-		return
-	}
-	if fresh {
-		if !d.recordHealthyProgress(ctx, progress) {
-			return
-		}
-	} else {
-		if !d.raiseMonitoringStalled(ctx, progress) {
-			return
-		}
-	}
-
-	message := ""
-	signalURL := endpoint
-	if !fresh {
-		signalURL = deadManFailureURL(endpoint)
-		message = "Pulse watchdog is alive, but the monitoring loop has stopped making progress."
-	} else if gap := d.pendingInterruption(); gap != nil {
-		message = deadManInterruptionMessage(gap)
-	}
-
-	if !d.setAttempt(ctx, d.now()) {
-		return
-	}
-	err := d.sendWithRetry(ctx, signalURL, message)
+	var fresh bool
+	err := d.sendWithRetry(ctx, func() error {
+		var err error
+		fresh, err = d.sendCurrentSignal(ctx, endpoint, monitorProgress, checkpoint)
+		return err
+	})
 	if err != nil {
 		d.recordSignalFailure(ctx, err.Error(), fresh)
 		return
 	}
-	d.recordSignalSuccess(ctx, d.now(), fresh)
+	d.recordSignalSuccess(ctx, d.now(), fresh, checkpoint)
 }
 
-func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fingerprint string) bool {
+// Read progress for each HTTP attempt, including retries. A slow read or
+// transport backoff can cross the freshness limit in either direction; do not
+// replay the previous attempt's healthy or stalled verdict.
+func (d *deadManRuntime) sendCurrentSignal(ctx context.Context, endpoint string, monitorProgress func() time.Time, checkpoint func()) (bool, error) {
+	progress := time.Time{}
+	if monitorProgress != nil {
+		progress = monitorProgress().UTC()
+	}
+	now := d.now()
+	fresh := !progress.IsZero() && !progress.After(now.Add(5*time.Second)) && now.Sub(progress) <= d.progressFreshness
+	if !d.setMonitoringProgress(ctx, progress) {
+		return false, context.Canceled
+	}
+
+	message := ""
+	signalURL := endpoint
+	if fresh {
+		if !d.recordHealthyProgress(ctx, progress, checkpoint) {
+			return false, context.Canceled
+		}
+		if gap := d.pendingInterruption(); gap != nil {
+			message = deadManInterruptionMessage(gap)
+		}
+	} else {
+		if !d.raiseMonitoringStalled(ctx, progress) {
+			return false, context.Canceled
+		}
+		signalURL = deadManFailureURL(endpoint)
+		message = "The watchdog is still running. " + deadManMonitoringStalledError + "."
+	}
+
+	if !d.setAttempt(ctx, d.now()) {
+		return false, context.Canceled
+	}
+	return fresh, d.sendSignal(ctx, signalURL, message)
+}
+
+func (d *deadManRuntime) ensureEndpoint(ctx context.Context, fingerprint string, checkpoint func()) bool {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -339,11 +375,7 @@ func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fing
 			Fingerprint: "state-load-failed",
 		})
 	}
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 	if gap != nil {
 		level := alerts.AlertLevelWarning
 		if !gap.CleanShutdown {
@@ -365,7 +397,7 @@ func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fing
 	return true
 }
 
-func (d *deadManRuntime) disable(ctx context.Context, now time.Time) {
+func (d *deadManRuntime) disable(ctx context.Context, now time.Time, checkpoint func()) {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -396,11 +428,7 @@ func (d *deadManRuntime) disable(ctx context.Context, now time.Time) {
 	d.mu.Unlock()
 
 	if wasEnabled {
-		if err := d.persistCurrentState(); err != nil {
-			d.alertProjection.raise(deadManPersistenceAlert(err))
-		} else {
-			d.alertProjection.clear(alerts.DeadManStateAlertType)
-		}
+		checkpoint()
 	}
 }
 
@@ -425,10 +453,11 @@ func (d *deadManRuntime) stop(now time.Time, manager *alerts.Manager) {
 		cancel()
 	}
 	if err := d.persistCurrentState(); err != nil {
-		input := deadManPersistenceAlert(err)
+		input, logFailure := deadManPersistenceAlert(err)
 		if manager != nil {
 			manager.RaiseSystemAlert(input)
 		}
+		logFailure()
 	}
 }
 
@@ -462,7 +491,7 @@ func (d *deadManRuntime) setMonitoringProgress(ctx context.Context, progress tim
 	return true
 }
 
-func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress time.Time) bool {
+func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress time.Time, checkpoint func()) bool {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -483,11 +512,7 @@ func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress tim
 	}
 	d.alertProjection.clear(alerts.DeadManMonitoringStalledAlertType)
 	d.mu.Unlock()
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 	return true
 }
 
@@ -559,7 +584,7 @@ func (d *deadManRuntime) recordSignalFailure(ctx context.Context, message string
 	}
 }
 
-func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, monitoringFresh bool) {
+func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, monitoringFresh bool, checkpoint func()) {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -584,11 +609,7 @@ func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, 
 	}
 	d.mu.Unlock()
 
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 }
 
 func (d *deadManRuntime) notifyConfigChanged() {
@@ -671,6 +692,16 @@ func (d *deadManRuntime) finishSignal(generation uint64) {
 	}
 }
 
+func (d *deadManRuntime) writeCheckpoint() {
+	if err := d.persistCurrentState(); err != nil {
+		input, logFailure := deadManPersistenceAlert(err)
+		d.alertProjection.raise(input)
+		logFailure()
+	} else {
+		d.alertProjection.clear(alerts.DeadManStateAlertType)
+	}
+}
+
 func (d *deadManRuntime) persistCurrentState() error {
 	if d == nil {
 		return nil
@@ -691,7 +722,7 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 	}
 	d.status.State = "monitor_stalled"
 	d.status.LastError = deadManMonitoringStalledError
-	message := "Pulse's external watchdog is running, but the monitoring loop has stopped making progress."
+	message := "The external watchdog is still running. " + deadManMonitoringStalledError + "."
 	metadata := map[string]interface{}{}
 	if !progress.IsZero() {
 		metadata["lastMonitoringProgress"] = progress
@@ -706,14 +737,15 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 	return true
 }
 
-func deadManPersistenceAlert(err error) alerts.SystemAlertInput {
-	log.Error().Err(err).Msg("failed to persist dead-man restart state")
+func deadManPersistenceAlert(err error) (alerts.SystemAlertInput, func()) {
 	return alerts.SystemAlertInput{
-		Type:        alerts.DeadManStateAlertType,
-		Level:       alerts.AlertLevelWarning,
-		Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
-		Fingerprint: "state-write-failed",
-	}
+			Type:        alerts.DeadManStateAlertType,
+			Level:       alerts.AlertLevelWarning,
+			Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
+			Fingerprint: "state-write-failed",
+		}, func() {
+			log.Error().Err(err).Msg("failed to persist dead-man restart state")
+		}
 }
 
 func deadManFailureURL(endpoint string) string {
@@ -760,20 +792,18 @@ func deadManInterruptionAlertMessage(gap *DeadManInterruption) string {
 	)
 }
 
-func (d *deadManRuntime) sendWithRetry(ctx context.Context, endpoint, message string) error {
-	var lastErr error
+func (d *deadManRuntime) sendWithRetry(ctx context.Context, send func() error) error {
 	for attempt := 0; ; attempt++ {
 		if ctx.Err() != nil {
 			return &deadManSignalError{message: "heartbeat cancelled"}
 		}
-		err := d.sendSignal(ctx, endpoint, message)
+		err := send()
 		if err == nil {
 			return nil
 		}
-		lastErr = err
 		signalErr, retryable := err.(*deadManSignalError)
 		if !retryable || !signalErr.retryable || attempt >= len(d.retryDelays) {
-			return lastErr
+			return err
 		}
 		timer := time.NewTimer(d.retryDelays[attempt])
 		select {
@@ -848,18 +878,20 @@ func deadManDialContext(ctx context.Context, network, address string) (net.Conn,
 	if err != nil {
 		return nil, fmt.Errorf("invalid watchdog address")
 	}
+	if pkgsecurityutil.IsCloudMetadataHostname(host) {
+		return nil, fmt.Errorf("watchdog host is a cloud metadata service")
+	}
 	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil || len(addresses) == 0 {
 		return nil, fmt.Errorf("resolve watchdog host")
 	}
 	for _, candidate := range addresses {
-		ip := candidate.IP
-		sameHost, localErr := notifications.IsDeadManSameHostIP(ip)
+		forbidden, reason, localErr := notifications.IsDeadManForbiddenIP(candidate.IP)
 		if localErr != nil {
 			return nil, fmt.Errorf("verify watchdog host separation")
 		}
-		if sameHost {
-			return nil, fmt.Errorf("watchdog host resolved to a same-host address")
+		if forbidden {
+			return nil, fmt.Errorf("watchdog host resolved to a %s", reason)
 		}
 	}
 

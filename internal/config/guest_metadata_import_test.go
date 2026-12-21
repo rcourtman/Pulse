@@ -109,6 +109,7 @@ func TestGuestMetadataImportOrdersPendingSnapshotsAndCopiesInput(t *testing.T) {
 }
 
 func TestGuestMetadataImportStageFailurePreservesMemory(t *testing.T) {
+	t.Parallel()
 	cp := seedImportValidationState(t)
 	store := cp.GetGuestMetadataStore()
 	before := store.GetAll()

@@ -12,6 +12,7 @@ import (
 )
 
 func TestRouterPublicPathsInventory(t *testing.T) {
+	t.Parallel()
 	literalPaths, dynamicPaths := parsePublicPaths(t)
 
 	expectedLiterals := sliceToSet(t, publicPathsAllowlist, "public paths allowlist")
@@ -125,6 +126,7 @@ var publicPathsAllowlist = []string{
 	"/api/agent/capabilities",
 	"/api/agent/version",
 	"/api/agent/ws",
+	"/api/agent/proxmox-proxy/ws",
 	"/api/server/info",
 	"/api/ai/oauth/callback",
 	"/auth/cloud-handoff",

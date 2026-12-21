@@ -18,6 +18,7 @@ import (
 const acceptedHistoryRow = `{"upid":"accepted","node":"member","type":"vzdump","id":"101","starttime":1700000000,"endtime":1700000060,"status":"OK"}`
 
 func TestBackupHistoryRejectsUnverifiedTaskInventory(t *testing.T) {
+	t.Parallel()
 	valid := `{"data":[` + acceptedHistoryRow + `]}`
 	for _, tc := range []struct {
 		name, body string
@@ -93,6 +94,7 @@ func TestBackupHistoryRejectsUnverifiedTaskInventory(t *testing.T) {
 }
 
 func TestBackupHistoryRequiresCompleteAuditEvidence(t *testing.T) {
+	t.Parallel()
 	valid := `{"data":{"/nodes/member":{"Sys.Audit":1}}}`
 	for _, tc := range []struct {
 		name, body string
@@ -139,6 +141,7 @@ func TestBackupHistoryRequiresCompleteAuditEvidence(t *testing.T) {
 }
 
 func TestBackupHistoryAcceptsExplicitInventoryAndScopedAuthority(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{"data":[]}`, `{"data":[],"errors":null,"total":0}`, `{"data":[` + acceptedHistoryRow + `],"provider-metadata":{"revision":1}}`, `{"data":[{"upid":"running","type":"vzdump","id":"","starttime":1700000000}]}`} {
 		t.Run(body, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -167,6 +170,7 @@ func TestBackupHistoryAcceptsExplicitInventoryAndScopedAuthority(t *testing.T) {
 }
 
 func TestBackupHistoryReadClosureAndStatus(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusNoContent, http.StatusPartialContent} {
 		resp := &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"data":[]}`))}
 		_, err := readBackupTaskInventory(resp, "member")
@@ -185,6 +189,7 @@ func TestBackupHistoryReadClosureAndStatus(t *testing.T) {
 }
 
 func TestBackupHistoryMalformedLaterPageDoesNotQualifyPrefix(t *testing.T) {
+	t.Parallel()
 	for _, second := range []string{`{}`, `{"data":null}`, `{"data":[{"upid":"invalid","type":"vzdump"}]}`} {
 		t.Run(second, func(t *testing.T) {
 			var auditReads atomic.Int32
@@ -218,6 +223,7 @@ func TestBackupHistoryMalformedLaterPageDoesNotQualifyPrefix(t *testing.T) {
 }
 
 func TestBackupHistoryPreservesTaskFields(t *testing.T) {
+	t.Parallel()
 	body := `{"data":[
 		{"\u0075pid":"completed","node":"member","pid":123,"pstart":9007199254740993,
 		 "starttime":1700000000,"endtime":1700000060,"type":"vzdump","id":"101",
@@ -238,6 +244,7 @@ func TestBackupHistoryPreservesTaskFields(t *testing.T) {
 // Native running tasks have no end time and may omit status. A result label
 // without its completion clock, or a running label with one, is unread evidence.
 func TestBackupHistoryTaskCompletionMustBeConsistent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, status string
 		end          int64

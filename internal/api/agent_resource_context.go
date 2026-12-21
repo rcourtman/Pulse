@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -360,13 +361,143 @@ func (agentApprovalStoreProvider) PendingApprovalCountsByResource(orgID string) 
 // access (those are the canonical accessors); the
 // agent-findings adapter is held here.
 type AgentContextHandler struct {
-	resources                      *ResourceHandlers
-	findingsProvider               AgentFindingsProvider
-	approvalsProvider              AgentApprovalsProvider
-	workflowPromptActivityProvider AgentWorkflowPromptActivityProvider
-	aiUsageProvider                AgentAIUsageProvider
-	externalAgentActivityProvider  AgentExternalAgentActivityProvider
-	externalAgentReadinessProvider AgentExternalAgentReadinessProvider
+	resources                             *ResourceHandlers
+	findingsProvider                      AgentFindingsProvider
+	approvalsProvider                     AgentApprovalsProvider
+	workflowPromptActivityProvider        AgentWorkflowPromptActivityProvider
+	aiUsageProvider                       AgentAIUsageProvider
+	externalAgentActivityProvider         AgentExternalAgentActivityProvider
+	externalAgentReadinessProvider        AgentExternalAgentReadinessProvider
+	topologyReadObserver                  func(req *http.Request, completedAt time.Time, telemetryConsented bool, anonymized bool, liveEligible bool)
+	topologyReadObserverWithConsentGen    func(completedAt time.Time, cli, mcp, anonymized bool, expectedConsentGen uint64)
+	topologyConsentSampler                func() (uint64, bool)
+	topologyConsentSamplerDetailed        func() (uint64, bool, bool)
+	topologyDegradedNotifier              func(completedAt time.Time, expectedConsentGen uint64)
+	topologyPendingBegin                  func(completedAt time.Time) (time.Time, func())
+	topologyFastEligibilityChecker        func(req *http.Request) bool
+	topologyCompletionTokenChecker        func(req *http.Request, completedAt time.Time) bool
+	topologyCompletionTokenFastChecker    func(req *http.Request, completedAt time.Time) topologyCompletionTokenCheckResult
+	topologyCompletionTokenBoundedChecker func(ctx context.Context, req *http.Request, completedAt time.Time) (topologyCompletionTokenCheckResult, bool)
+	topologyOrgMembershipBoundedChecker   func(ctx context.Context, token *config.APITokenRecord, orgID string) (allowed bool, indeterminate bool, timedOut bool)
+	topologyFastConsentChecker            func() bool
+	topologyObserverWG                    sync.WaitGroup
+}
+
+// SetTopologyReadObserver attaches a content-free callback invoked only after
+// HandleTopology's ResponseWriter accepts the complete 200 OK body while the
+// request context remains active, carrying the completion timestamp, whether
+// consent held continuously across the write, the validated anonymize flag,
+// and whether registry provenance is live-eligible.
+func (h *AgentContextHandler) SetTopologyReadObserver(fn func(req *http.Request, completedAt time.Time, telemetryConsented bool, anonymized bool, liveEligible bool)) {
+	if h == nil {
+		return
+	}
+	h.topologyReadObserver = fn
+}
+
+// SetTopologyReadObserverWithConsentGen attaches the generation-stamped
+// topology read observer so the recorder re-verifies consent at the persistence
+// boundary (after waiting for startup init or topologyMu) before touching disk.
+func (h *AgentContextHandler) SetTopologyReadObserverWithConsentGen(fn func(completedAt time.Time, cli, mcp, anonymized bool, expectedConsentGen uint64)) {
+	if h == nil {
+		return
+	}
+	h.topologyReadObserverWithConsentGen = fn
+}
+
+// SetTopologyConsentSampler attaches the generation-stamped consent sampler
+// checked before and after writing the topology body so neither an opt-in
+// during/after write nor an opt-out across write can record a marker.
+// SetTopologyFastConsentChecker attaches a pure in-memory pre-check that
+// returns false immediately when runtime config or PULSE_TELEMETRY already
+// disables telemetry, preventing opt-out requests from entering the bounded
+// disk consent-lookup pool or recording uncertainty watermarks on timeout.
+// SetTopologyCompletionTokenChecker attaches an in-memory completion-time
+// token expiry/scope check invoked before post-write saturation or timeout
+// paths can record a loss watermark.
+func (h *AgentContextHandler) SetTopologyCompletionTokenChecker(fn func(req *http.Request, completedAt time.Time) bool) {
+	if h == nil {
+		return
+	}
+	h.topologyCompletionTokenChecker = fn
+}
+
+func (h *AgentContextHandler) SetTopologyCompletionTokenFastChecker(
+	fast func(req *http.Request, completedAt time.Time) topologyCompletionTokenCheckResult,
+	bounded func(ctx context.Context, req *http.Request, completedAt time.Time) (topologyCompletionTokenCheckResult, bool),
+	membership func(ctx context.Context, token *config.APITokenRecord, orgID string) (bool, bool, bool),
+) {
+	if h == nil {
+		return
+	}
+	h.topologyCompletionTokenFastChecker = fast
+	h.topologyCompletionTokenBoundedChecker = bounded
+	h.topologyOrgMembershipBoundedChecker = membership
+}
+
+func (h *AgentContextHandler) SetTopologyFastConsentChecker(fn func() bool) {
+	if h == nil {
+		return
+	}
+	h.topologyFastConsentChecker = fn
+}
+
+func (h *AgentContextHandler) SetTopologyConsentSampler(fn func() (uint64, bool)) {
+	if h == nil {
+		return
+	}
+	h.topologyConsentSampler = fn
+	// Clear any detailed sampler when a test overrides the simple sampler.
+	h.topologyConsentSamplerDetailed = nil
+}
+
+// SetTopologyConsentSamplerDetailed attaches a 3-state consent sampler
+// returning (consentGen, enabled, indeterminate) so post-write transient
+// import fences or disk read errors record generation-tagged loss instead of
+// silently dropping a completed read into a false healthy zero.
+func (h *AgentContextHandler) SetTopologyConsentSamplerDetailed(fn func() (uint64, bool, bool)) {
+	if h == nil {
+		return
+	}
+	h.topologyConsentSamplerDetailed = fn
+}
+
+// SetTopologyDegradedNotifier attaches a non-blocking in-memory notifier called
+// when bounded consent sampling times out or saturates on a live eligible read,
+// so snapshots mark the affected UTC day unavailable instead of undercounting.
+func (h *AgentContextHandler) SetTopologyDegradedNotifier(fn func(completedAt time.Time, expectedConsentGen uint64)) {
+	if h == nil {
+		return
+	}
+	h.topologyDegradedNotifier = fn
+}
+
+// SetTopologyPendingWriteHooks attaches fast in-memory hooks invoked
+// synchronously before launching and after completing an async post-write
+// topology marker task so snapshots fail closed while a write is in-flight.
+func (h *AgentContextHandler) SetTopologyPendingWriteHook(begin func(completedAt time.Time) (time.Time, func())) {
+	if h == nil {
+		return
+	}
+	h.topologyPendingBegin = begin
+}
+
+// WaitTopologyObservers waits for any in-flight async topology observer tasks
+// started by HandleTopology to complete (used in tests and graceful shutdown).
+func (h *AgentContextHandler) WaitTopologyObservers() {
+	if h == nil {
+		return
+	}
+	h.topologyObserverWG.Wait()
+}
+
+// SetTopologyFastEligibilityChecker attaches cheap pre-I/O request checks so
+// first-party browser or unauthenticated requests skip settings I/O completely.
+func (h *AgentContextHandler) SetTopologyFastEligibilityChecker(fn func(req *http.Request) bool) {
+	if h == nil {
+		return
+	}
+	h.topologyFastEligibilityChecker = fn
 }
 
 // AgentWorkflowPromptActivityProvider loads content-free workflow prompt

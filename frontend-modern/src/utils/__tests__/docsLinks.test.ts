@@ -117,15 +117,29 @@ describe('docsLinks', () => {
       'CONFIGURATION.md',
       'METRICS_HISTORY.md',
       'MSP.md',
+      'RBAC.md',
     ]) {
       const shipped = readFileSync(path.join(frontendRoot, 'public/docs', guide), 'utf8');
       expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', guide), 'utf8'));
+      if (guide === 'RBAC.md') {
+        expect(shipped).toContain('locked plan preview');
+        expect(shipped).toContain(
+          'shared platform health notices (outdated agent and outdated sensor setup)',
+        );
+        expect(shipped).not.toContain('APT upgrade notices');
+      }
       if (guide === 'AVAILABILITY.md') {
         expect(shipped).toContain('Check that DNS answers correctly');
         expect(shipped).toContain('Query hostname');
       }
       if (guide === 'API.md') {
         expect(shipped).toContain('"queryName"');
+        expect(shipped).toContain(
+          "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
+        );
+        expect(shipped).toContain('`meta.collection`');
+        expect(shipped).toContain('"backups_disabled"');
+        expect(shipped).toContain('"datastores_disabled"');
       }
       if (guide === 'MSP.md') {
         expect(shipped).toContain('`VM.GuestAgent.Audit`');
@@ -726,7 +740,7 @@ describe('docsLinks', () => {
     const history = apiReference.split('`GET /api/metrics-store/history`')[1].split('\n---')[0];
     expect(history).toContain('Omitted or blank defaults to `24h`');
     expect(history).toContain('Maximum `365d` (`8760h`) per request');
-    expect(history).toContain('invalid or longer ranges return `400`');
+    expect(history).toContain('Invalid or longer ranges return `400`');
     expect(history).toContain('The same request limit applies on every plan');
   });
 
@@ -909,7 +923,7 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('`DELETE /api/admin/users/{username}`');
     expect(apiReference).toContain('`displayName`, `email`, `providerType`, `providerId`');
     expect(rbacGuide).toMatch(/revokes its active\s+sessions/);
-    expect(rbacGuide).toMatch(/Removal does not disable\s+the upstream IdP account/);
+    expect(rbacGuide).toMatch(/Removal\s+does\s+not\s+disable\s+the\s+upstream\s+IdP\s+account/);
   });
 
   it('ships the Community SSO and Pro RBAC role boundary', () => {
@@ -1014,13 +1028,16 @@ describe('docsLinks', () => {
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
       'utf8',
     );
+    const normalizedAPIReference = apiReference.replace(/\s+/g, ' ');
 
     expect(shippedAPIReference).toBe(apiReference);
     expect(apiReference).toContain('`GET /api/alerts/deadman/config`');
     expect(apiReference).toContain('`PUT /api/alerts/deadman/config`');
     expect(apiReference).toContain('`GET /api/alerts/deadman/status`');
     expect(apiReference).toContain('`pingUrl` is `***REDACTED***` when present');
-    expect(apiReference).toContain('never includes the URL or endpoint fingerprint');
+    expect(normalizedAPIReference).toMatch(
+      /never (?:includes|including) the URL or endpoint fingerprint/,
+    );
   });
 
   it('ships the truthful Patrol objective API contract', () => {

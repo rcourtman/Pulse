@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "7907c3e60feba1971ce3287e13261f6f1bdda26f",
+  "verified_at": "2026-12-01T15:54:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "9e943337042342a0b37d603d271252bb66956164a1bb3896cb8df96cf26fad27"
+  },
+  "routes": [
+    "Proxmox / Mail Gateway inventory: production table and filter controls in a local fixture preview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Before/after with identical fixed time and resource/alert fixtures, desktop light and narrow dark. Inspected all eight captures.",
+    "Full inventory: stale with critical deferred alert, stale and offline, online with current readings, and degraded. Status text distinguishes affected rows without changing stale notices or queued/deferred values.",
+    "Offline subset: the same stale offline gateway and retained readings remain; only the readable Offline label is added."
+  ],
+  "interactions": [
+    "Playwright 1.56.1 / Chromium 141.0.7390.37: choose Offline and return to All by keyboard Enter on desktop and touch through Filters on narrow. Both source versions preserved the filter counts, highlighted metric, and zero horizontal page overflow."
+  ]
+}

@@ -1128,8 +1128,8 @@ func TestPrereleaseUpdateCopyUsesPreviewFraming(t *testing.T) {
 		t.Fatalf("read pulse-auto-update.sh: %v", err)
 	}
 	autoUpdateScript := string(autoUpdate)
-	if !strings.Contains(autoUpdateScript, `Non-stable channel detected; unattended auto-updates run only on stable`) {
-		t.Fatalf("pulse-auto-update.sh missing non-stable channel log message")
+	if !strings.Contains(autoUpdateScript, `Preview channel detected without explicit preview auto-update consent; no unattended update attempted`) {
+		t.Fatalf("pulse-auto-update.sh missing preview consent log message")
 	}
 	if strings.Contains(autoUpdateScript, `RC channel detected; unattended auto-updates run only on stable`) {
 		t.Fatalf("pulse-auto-update.sh preserved stale release-candidate channel log message")

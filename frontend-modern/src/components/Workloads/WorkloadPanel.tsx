@@ -55,7 +55,9 @@ type WorkloadPanelProps = Pick<
   | 'workloadTableLayoutMode'
   | 'workloadTableVisibleColumnIds'
   | 'workloadColumnWidths'
->;
+> & {
+  workloadIOColorByRate?: () => boolean;
+};
 
 export function WorkloadPanel(props: WorkloadPanelProps) {
   return (
@@ -186,6 +188,7 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                         }
                         isExpanded={props.selectedGuestId() === guestId()}
                         isSummaryHighlighted={props.activeSummaryWorkloadId() === guestId()}
+                        ioColorByRate={props.workloadIOColorByRate?.()}
                         ioEmphasis={props.workloadIOEmphasis()}
                         metricDisplayMode={props.workloadMetricDisplayMode()}
                         metricHoverMode={props.workloadMetricHoverMode()}

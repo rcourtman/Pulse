@@ -3,6 +3,7 @@ package notifications
 import "testing"
 
 func TestEmailConfigKeepsSMTPServer(t *testing.T) {
+	t.Parallel()
 	saved := EmailConfig{SMTPHost: "smtp.operator.example", SMTPPort: 587, StartTLS: true}
 	cases := []struct {
 		name      string
@@ -30,6 +31,7 @@ func TestEmailConfigKeepsSMTPServer(t *testing.T) {
 }
 
 func TestAppriseConfigKeepsServer(t *testing.T) {
+	t.Parallel()
 	saved := AppriseConfig{Mode: AppriseModeHTTP, ServerURL: "https://apprise.operator.example"}
 	cases := []struct {
 		name      string
@@ -54,6 +56,7 @@ func TestAppriseConfigKeepsServer(t *testing.T) {
 }
 
 func TestWebhookURLKeepsOrigin(t *testing.T) {
+	t.Parallel()
 	const saved = "https://hooks.operator.example/alerts"
 	cases := []struct {
 		name      string

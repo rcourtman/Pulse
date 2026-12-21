@@ -254,6 +254,7 @@ func guidanceRunnerChildStopped(t *testing.T, childFile string) {
 }
 
 func TestGuidanceRecipeRunnerSeparatesPreparationFromCurl(t *testing.T) {
+	t.Parallel()
 	home, bin, _ := guidanceRunnerFixture(t, "printf 'synthetic-private-response'; exit 22\n")
 	limits := guidanceLimits{2 * time.Second, 200 * time.Millisecond, time.Second}
 	result, err := observeGuidanceRecipe(t, "sleep 0.5\ncurl --disable --max-time 15", home, bin, limits)
@@ -266,6 +267,7 @@ func TestGuidanceRecipeRunnerSeparatesPreparationFromCurl(t *testing.T) {
 }
 
 func TestGuidanceRecipeRunnerBoundsEachPhaseAndStopsOwnedChildren(t *testing.T) {
+	t.Parallel()
 	const child = "sleep 60 & child=$!; printf '%s\\n' \"$child\" > \"$CHILD_FILE\"; wait\n"
 	for _, phase := range []string{"preparation", "request", "completion"} {
 		t.Run(phase, func(t *testing.T) {
@@ -299,6 +301,7 @@ func TestGuidanceRecipeRunnerBoundsEachPhaseAndStopsOwnedChildren(t *testing.T) 
 }
 
 func TestGuidanceRecipeRunnerRejectsDuplicateAndPrivateMarkers(t *testing.T) {
+	t.Parallel()
 	for _, recipe := range []string{"curl --disable\ncurl --disable", "printf 'synthetic-private-marker\\n' >&3", "printf '%0200d\\n' 0 >&3"} {
 		home, bin, _ := guidanceRunnerFixture(t, "exit 0\n")
 		result, err := observeGuidanceRecipe(t, recipe, home, bin, guidanceLimits{time.Second, time.Second, time.Second})
@@ -309,6 +312,7 @@ func TestGuidanceRecipeRunnerRejectsDuplicateAndPrivateMarkers(t *testing.T) {
 }
 
 func TestGuidanceRecipeRunnerRetainsIncompletePipeResult(t *testing.T) {
+	t.Parallel()
 	home, bin, childFile := guidanceRunnerFixture(t, "exit 0\n")
 	recipe := "sleep 60 & child=$!; printf '%s\\n' \"$child\" > \"$CHILD_FILE\"; printf done\n"
 	result, err := observeGuidanceRecipe(t, recipe, home, bin, guidanceLimits{10 * time.Second, time.Second, time.Second}, "CHILD_FILE="+childFile)
@@ -319,6 +323,7 @@ func TestGuidanceRecipeRunnerRetainsIncompletePipeResult(t *testing.T) {
 }
 
 func TestGuidanceRecipeRunnerWatchdogsPreserveDocumentedLimits(t *testing.T) {
+	t.Parallel()
 	for _, duration := range []time.Duration{15 * time.Second, 20 * time.Second, 60 * time.Second} {
 		limits := guidanceRecipeLimits(duration)
 		if limits.request != duration+5*time.Second || limits.preparation != 30*time.Second || limits.completion != 5*time.Second {

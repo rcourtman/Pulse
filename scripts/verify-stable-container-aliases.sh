@@ -42,6 +42,19 @@ for command in docker jq; do
     fi
 done
 
+# `release` (the default) checks both images on Docker Hub and GHCR. `public`
+# checks only what customers can pull without credentials: the server image on
+# both registries and the control-plane image on GHCR. The Docker Hub
+# control-plane repository refuses anonymous reads.
+CONTAINER_REGISTRY_SCOPE="${CONTAINER_REGISTRY_SCOPE:-release}"
+case "$CONTAINER_REGISTRY_SCOPE" in
+    release|public) ;;
+    *)
+        echo "CONTAINER_REGISTRY_SCOPE must be release or public." >&2
+        exit 2
+        ;;
+esac
+
 IFS='.' read -r MAJOR MINOR _PATCH <<<"$VERSION"
 ALIASES=("${MAJOR}.${MINOR}" "${MAJOR}" latest)
 
@@ -61,9 +74,16 @@ resolve_digest() {
 verify_aliases() {
     local image="$1"
     local expected_digest="$2"
+    local include_docker_hub="$3"
     local registry alias reference observed_digest
+    local -a registries=()
 
-    for registry in "docker.io/rcourtman" "ghcr.io/${OWNER}"; do
+    if [ "$include_docker_hub" = yes ]; then
+        registries+=("docker.io/rcourtman")
+    fi
+    registries+=("ghcr.io/${OWNER}")
+
+    for registry in "${registries[@]}"; do
         for alias in "${ALIASES[@]}"; do
             reference="${registry}/${image}:${alias}"
             observed_digest="$(resolve_digest "$reference")"
@@ -76,5 +96,9 @@ verify_aliases() {
     done
 }
 
-verify_aliases pulse "$SERVER_DIGEST"
-verify_aliases pulse-control-plane "$CONTROL_PLANE_DIGEST"
+control_plane_docker_hub=yes
+if [ "$CONTAINER_REGISTRY_SCOPE" = public ]; then
+    control_plane_docker_hub=no
+fi
+verify_aliases pulse "$SERVER_DIGEST" yes
+verify_aliases pulse-control-plane "$CONTROL_PLANE_DIGEST" "$control_plane_docker_hub"

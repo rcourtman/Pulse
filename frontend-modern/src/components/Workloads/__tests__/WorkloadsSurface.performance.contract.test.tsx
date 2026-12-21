@@ -230,6 +230,7 @@ vi.mock('../GuestRow', () => {
     GuestRow: (props: {
       guest: { id?: string; name: string };
       isExpanded?: boolean;
+      parentNodeOnline?: boolean;
       nestedWorkloadContext?: { label: string; count: number };
       onClick?: () => void;
     }) => {
@@ -240,7 +241,11 @@ vi.mock('../GuestRow', () => {
         guestRowUnmountCount += 1;
       });
       return (
-        <tr data-guest-id={props.guest.id} data-testid={`guest-row-${props.guest.name}`}>
+        <tr
+          data-guest-id={props.guest.id}
+          data-testid={`guest-row-${props.guest.name}`}
+          data-parent-node-online={String(props.parentNodeOnline !== false)}
+        >
           <td>
             <button
               type="button"
@@ -467,6 +472,74 @@ describe('Workloads performance contract', () => {
       expect(dividers[1].querySelector('[role="img"][aria-label]')).toBeNull();
     });
 
+    it('keeps guests readable under a collection-errored parent node while still marking guests under a confirmed offline node as Node offline', async () => {
+      mockLocationSearch = '?type=all';
+      mockInfrastructureResources = [
+        {
+          id: 'agent-node-err',
+          type: 'agent',
+          name: 'pve-err',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          uptime: 7200,
+          proxmox: { instance: 'pve-err', node: 'pve-err', connectionHealth: 'error' },
+        } as Resource,
+        {
+          id: 'agent-node-off',
+          type: 'agent',
+          name: 'pve-off',
+          platformType: 'proxmox-pve',
+          status: 'offline',
+          uptime: 0,
+          proxmox: { instance: 'pve-off', node: 'pve-off', connectionHealth: 'offline' },
+        } as Resource,
+      ];
+      mockWorkloads = [
+        makeGuest(1, {
+          name: 'vm-under-err',
+          node: 'pve-err',
+          instance: 'pve-err',
+          status: 'running',
+          telemetryStale: {
+            kind: 'collection-error',
+            label: 'Collection error',
+            age: '14m',
+            detail:
+              'Proxmox collection error: 401 Unauthorized (last report 14m ago). Showing the last values received.',
+          },
+        }),
+        makeGuest(2, {
+          name: 'vm-under-off',
+          node: 'pve-off',
+          instance: 'pve-off',
+          status: 'running',
+        }),
+      ];
+
+      const { container } = render(() => (
+        <PageOwnedWorkloadsSurface forcedGroupingMode="grouped" />
+      ));
+
+      await waitFor(() => {
+        expect(
+          document.querySelector('[data-testid="guest-row-vm-under-err"]'),
+        ).toBeInTheDocument();
+        expect(
+          document.querySelector('[data-testid="guest-row-vm-under-off"]'),
+        ).toBeInTheDocument();
+      });
+
+      const errHeader = container.querySelector('[data-node-group-collection-error]');
+      expect(errHeader).not.toBeNull();
+      expect(errHeader).toHaveTextContent('Collection error');
+
+      const errRow = document.querySelector('[data-testid="guest-row-vm-under-err"]')!;
+      expect(errRow).toHaveAttribute('data-parent-node-online', 'true');
+
+      const offRow = document.querySelector('[data-testid="guest-row-vm-under-off"]')!;
+      expect(offRow).toHaveAttribute('data-parent-node-online', 'false');
+    });
+
     it('keeps the workloads route visible when websocket connectivity degrades but REST workload data is healthy', async () => {
       mockLocationSearch = '?type=all';
       wsConnected = false;
@@ -575,7 +648,8 @@ describe('Workloads performance contract', () => {
         expect(notice).not.toHaveTextContent('other-platform');
         expect(screen.queryByText('No workload inventory available')).not.toBeInTheDocument();
 
-        // A visible warning must not displace the result of the current search.
+        // A visible warning must not displace the result of the current search,
+        // and the compact filtered-empty card provides inline Reset filters recovery.
         fireEvent.click(screen.getByRole('button', { name: 'Search without a match' }));
         expect(screen.queryByTestId('guest-row-readable-guest')).not.toBeInTheDocument();
         const noMatch = screen.getByText('No guests match your search "no-such-guest"');
@@ -583,7 +657,8 @@ describe('Workloads performance contract', () => {
           noMatch.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Clear workload search' }));
+        const inlineReset = screen.getByRole('button', { name: 'Reset filters' });
+        fireEvent.click(inlineReset);
         const guest = screen.getByTestId('guest-row-readable-guest');
         setValue({ sources: [value().sources[2]] });
         expect(notice).not.toBeInTheDocument();
@@ -737,6 +812,69 @@ describe('Workloads performance contract', () => {
       expect(document.body).toHaveTextContent(
         'Contact a Pulse administrator to check source credentials, permissions, and collection status.',
       );
+      expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    });
+
+    it('offers inline Reset filters on zero-match filtered empty states and treats cluster filters as active', () => {
+      const onClusterChange = vi.fn();
+      const setSearch = vi.fn();
+      const setStatusMode = vi.fn();
+      render(() => (
+        <Router>
+          <Route
+            path="/"
+            component={() => (
+              <WorkloadsSurface
+                forcedPlatform="vmware-vsphere"
+                forcedViewMode="vm"
+                emptyStateTitle="No vSphere VMs"
+                emptyStateDescription="Check the vCenter connection's collection scope and status in Settings."
+                state={
+                  {
+                    setClearSurfaceRootRef: vi.fn(),
+                    surfaceConnected: () => true,
+                    surfaceInitialDataReceived: () => true,
+                    allGuests: () => [makeGuest(1, { name: 'vm-prod-01', clusterName: 'prod' })],
+                    filteredGuests: () => [],
+                    search: () => '',
+                    setSearch,
+                    viewMode: () => 'vm',
+                    setViewMode: vi.fn(),
+                    statusMode: () => 'all',
+                    setStatusMode,
+                    hostFilterConfig: () => undefined,
+                    platformFilterConfig: () => undefined,
+                    namespaceFilterConfig: () => undefined,
+                    clusterFilterConfig: () => ({
+                      value: 'cluster-empty',
+                      options: [
+                        { value: '', label: 'All clusters' },
+                        { value: 'prod', label: 'prod' },
+                        { value: 'cluster-empty', label: 'cluster-empty' },
+                      ],
+                      onChange: onClusterChange,
+                    }),
+                    containerRuntimeFilterConfig: () => undefined,
+                    workloadsGuestsEmptyState: () => ({
+                      title: 'No guests found',
+                      description: 'No guests match your current filters',
+                    }),
+                    workloadInventoryIssues: () => [],
+                  } as any
+                }
+              />
+            )}
+          />
+        </Router>
+      ));
+
+      expect(screen.getByText('No guests found')).toBeInTheDocument();
+      expect(screen.queryByText('No vSphere VMs')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      expect(onClusterChange).toHaveBeenCalledWith('');
+      expect(setSearch).toHaveBeenCalledWith('');
+      expect(setStatusMode).toHaveBeenCalledWith('all');
     });
 
     it('opens workload row drawers inline without route navigation', async () => {
@@ -875,6 +1013,22 @@ describe('Workloads performance contract', () => {
   });
 
   describe('Workload windowing contracts', () => {
+    it('mounts just the selected viewport on a cold guest deep link', async () => {
+      mockLocationSearch = '?type=all&resource=guest-1177';
+      mockWorkloads = makeGuests(PROFILES.M);
+
+      const { container } = render(() => <PageOwnedWorkloadsSurface />);
+      await waitFor(() => {
+        expect(container.querySelector('[data-guest-id="guest-1177"] button')).toHaveAttribute(
+          'aria-expanded',
+          'true',
+        );
+      });
+      expect(guestRowUnmountCount).toBe(0);
+      expect(guestRowMountCount).toBe(getGuestRowCount(container));
+      expect(guestRowMountCount).toBeLessThanOrEqual(Math.ceil(window.innerHeight / 32) + 32);
+    });
+
     it('Profile M: caps mounted guest rows when windowing is active', async () => {
       mockLocationSearch = '?type=all';
       mockWorkloads = makeGuests(PROFILES.M);
@@ -969,7 +1123,9 @@ describe('Workloads performance contract', () => {
 
         await waitFor(() => {
           expect(getGuestRowCount(container)).toBe(
-            expectedByMode[mode] > 140 ? 140 : expectedByMode[mode],
+            expectedByMode[mode] > 140
+              ? Math.ceil(window.innerHeight / 32) + 32
+              : expectedByMode[mode],
           );
         });
 

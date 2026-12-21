@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "a06bbef48b668b44a1756d2c6b4cb056010e629e",
+  "verified_at": "2026-12-08T19:28:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/license.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/stores/license.ts",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts",
+    "frontend-modern/src/stores/updates.ts",
+    "frontend-modern/src/types/config.ts",
+    "frontend-modern/src/useAppRuntimeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "a4c995a48bab29d901b99ea736ce6195e76bd7e7f87b556b325c2b44a239ccf1",
+    "frontend-modern/src/api/license.ts": "cde930aa5af93c5edb3c61d1fa03a14dbce2fdda05f08ba6cec8ef5aafbb3388",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts": "5fee7a69d027935a4da8b7998ef25b505a629fec9ce835f8403b6c06830f559c",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "46a309089074a4c2bdfd44df19c83ccd5eeb305a0279816a3050c7cacd0803f8",
+    "frontend-modern/src/stores/license.ts": "943916d4d8a69013f199ad16e04b849200354cb9d5ad3a54d7633b9f8f2dba3b",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "b42fd114e847b812a7d6f72728bd2d6ce67b59336627164a84f079c63e25264d",
+    "frontend-modern/src/stores/updates.ts": "80f0df61cd31e5c8c0fd34a5f9f9acd5b43b49c1b89f9a60d251d2b06351c929",
+    "frontend-modern/src/types/config.ts": "6ce6ccb8ef89af2eb8910de46b9d75774b0623aae1b50d97ee7cb5e508e5e851",
+    "frontend-modern/src/useAppRuntimeState.ts": "742de56fe2fbceacfd7c45d6eb56dabeecd25a154c78180538e80a8c4ac237f7"
+  },
+  "routes": [
+    "/settings/infrastructure",
+    "/alerts/overview",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "hosted MSP org-owner session with hosted_mode=true, cloud_portal_url=https://cloud.pulserelay.pro/portal, infrastructureRead=true, systemSettingsRead=false, discoveryRead=false, actionApprove=false",
+    "desktop 1280x800 and mobile 390x844 viewports with zero horizontal overflow",
+    "verified zero HTTP 403 responses and zero calls to /api/updates/check, /api/system/settings, /api/discover, /api/ai/approvals, and /api/actions/pending"
+  ],
+  "interactions": [
+    "loaded /settings/infrastructure and waited 2s for mount effects to settle, confirming top-left Portal link and empty forbidden-hits proof",
+    "navigated to /alerts/overview and Settings -> General (/settings/system-general), verifying Portal link remained visible with zero 403 requests",
+    "checked mobile 390x844 header layout and confirmed Portal link rendered without crowding or horizontal overflow"
+  ]
+}

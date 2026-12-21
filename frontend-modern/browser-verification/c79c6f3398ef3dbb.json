@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "c67ffb1dc5cde1acabe3c97cd257d84d1936d25e",
+  "verified_at": "2026-12-12T07:44:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "6b893340ba8ba1e440342e65b78f51446055b8b73919aaef5caa473c47624be9",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "a851019c66a993e2d1c0b5bd3f9c9dc115f3ec0884f64552f5359c33c9d395d8"
+  },
+  "routes": [
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared the full Pulse page on the baseline and receipt-parent production preview builds, with identical synthetic PMG resource replies, fixed time, and light theme in Chromium.",
+    "Both known PMG connection failures are listed without using a failed attempt as a reading. The Offline status remains visible alongside Poll failed, the separate quiet gateway retains its 18-minute reading age, and the healthy gateway retains its readings.",
+    "The expanded failed gateway identifies the version request timeout and that the poll did not return readings. The generic last-seen status remains distinct from reading age. Reviewed desktop and narrow captures; no document overflow, page errors or error console entries."
+  ],
+  "interactions": [
+    "Expanded and collapsed the failed gateway on desktop using the disclosure and on the narrow touch viewport by tapping the row.",
+    "Searched for the quiet gateway, which hides the unrelated failure warning, then cleared search to restore it."
+  ]
+}

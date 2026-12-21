@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "base_sha": "99057741b876cc68ee0a8bcb91aadaf98ef91e17",
+  "verified_at": "2026-12-12T22:48:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx": "d350743f158b67fce5596cdd566e192f34ab45d3167a810908751769dcd55c3b",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "b5655ee07fe095fcaedb106044d4d44b677e48fdbd2913a6b025d29eeb194f7b",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "0b9b52418126dac4b174e9cc679aeaa11f0ebf4e9fd4904a0ea02c17a8df90c7",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "e9b670a2ad1a641df074ff33755417235085639c5f282f0613e6852aab918da7",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx": "186b5e7384cd3ea52f2f4017ee906b2be0509ce18b1ff40f5583a1456b623753",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "ff3525ff7c8e61d1db4e333d32f1d42b770418a071db9d0c6c849a14eb437b01",
+    "frontend-modern/src/features/docker/DockerStorageUsageTable.tsx": "f2145435a1ac9dfdb36d8c47787fb1b312455dd1e957c6793389d509294c4744",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx": "9eab8cd5795d3320e2e7c99c8f5bd04865ac55ef3d93e59e0951c08f82ece218",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx": "ae1bff24c40c4b00840a1e314f46c97b7b45ef41fed7eab680e7c1007bb8b083",
+    "frontend-modern/src/features/docker/DockerVolumesTable.tsx": "ef8ffff3718b59f129a9fcae94a8043feeeaa457f2362b9002d644b629cc3cb5"
+  },
+  "routes": [
+    "/docker",
+    "/docker/applications",
+    "/docker/networks",
+    "/docker/storage",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Playwright 1.56.1 paired production builds (baseline b778dd072633 vs updated candidate) on Chromium 141.0.7390.37 across 13 views (26 paired PNGs) at desktop light (1440x900) and touch phone light/dark (390x844); all 26 PNGs visually inspected with 0 console errors, 0 page errors, 0px horizontal overflow, and 0 clipped cues.",
+    "/docker/networks (payments_net expanded) at 1440x900 light and 390x844 light: split collection-error and stale-reading banners; payments_net stays readable above Collection error · 18m on 390px without collapsing the name or clipping against the Attached column; single-line on 1440px.",
+    "/docker/storage (docker-fail expanded) at 1440x900 light and 390x844 light: split collection-error and stale-reading banners; docker-fail stays readable above Collection error · 18m on 390px while docker-live remains single-line; expanded drawer shows Collection error notice with socket error.",
+    "/docker/swarm at 1440x900 light and 390x844 light: split collection-error and stale-reading banners; payments-ingress and analytics-ingest stack Collection error · 18m and Stale · 25m below their full service names on 390px while edge-router stays single-line.",
+    "/docker Active Alerts expanded drawer and /docker Host Overview drawer (docker-fail with withheld live readings) at 1440x900 light and 390x844 light: Active Alerts leads with Collection error · 18m and Last Docker report: 18m ago; Host Overview drawer shows Collection error notice and Docker collection error. Showing its history only.",
+    "/docker/applications at 1440x900 light, 390x844 light, and 390x844 dark: split banners with Docker-only host timestamps, Compose status pills, and clean 390px cue stacking under payments-alert-stack."
+  ],
+  "interactions": [
+    "Loaded /docker/networks on 1440x900 light and 390x844 light and clicked payments_net to expand its inline drawer, verifying full network name visibility above Collection error · 18m on 390px, split banners, and drawer notice.",
+    "Loaded /docker/storage on 1440x900 light and 390x844 light and clicked docker-fail to expand its inline storage breakdown drawer, verifying full host name visibility above Collection error · 18m on 390px and split banners.",
+    "Loaded /docker/swarm on 1440x900 light and 390x844 light and scrolled service rows into view, verifying full service names above Collection error · 18m and Stale · 25m on 390px and split banners.",
+    "Loaded /docker on 1440x900 light and 390x844 light, expanded the docker-fail Host Overview drawer via its toggle button to verify Collection error notice and withheld-live-readings copy, and expanded the Container OOMKilled Active Alerts drawer.",
+    "Loaded /docker/applications on 1440x900 light, 390x844 light, and 390x844 dark, verifying split banners, status pills, and 390px stacking."
+  ]
+}

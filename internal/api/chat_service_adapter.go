@@ -33,6 +33,22 @@ func (a *chatServiceAdapter) ExecuteStream(ctx context.Context, req ai.ChatExecu
 	}, adaptCallback(callback))
 }
 
+func adaptPatrolTurnUsages(turns []chat.TurnUsage) []ai.PatrolTurnUsage {
+	if len(turns) == 0 {
+		return nil
+	}
+	out := make([]ai.PatrolTurnUsage, len(turns))
+	for i, t := range turns {
+		out[i] = ai.PatrolTurnUsage{
+			InputTokens:              t.InputTokens,
+			OutputTokens:             t.OutputTokens,
+			CacheCreationInputTokens: t.CacheCreationInputTokens,
+			CacheReadInputTokens:     t.CacheReadInputTokens,
+		}
+	}
+	return out
+}
+
 func (a *chatServiceAdapter) ExecutePatrolStream(ctx context.Context, req ai.PatrolExecuteRequest, callback ai.ChatStreamCallback) (*ai.PatrolStreamResponse, error) {
 	resp, err := a.svc.ExecutePatrolStream(ctx, adaptPatrolExecuteRequest(req), adaptCallback(callback))
 	if err != nil {
@@ -43,6 +59,8 @@ func (a *chatServiceAdapter) ExecutePatrolStream(ctx context.Context, req ai.Pat
 				OutputTokens:             resp.OutputTokens,
 				CacheCreationInputTokens: resp.CacheCreationInputTokens,
 				CacheReadInputTokens:     resp.CacheReadInputTokens,
+				UsageRecorded:            resp.UsageRecorded,
+				TurnUsages:               adaptPatrolTurnUsages(resp.TurnUsages),
 			}, err
 		}
 		return nil, err
@@ -53,6 +71,8 @@ func (a *chatServiceAdapter) ExecutePatrolStream(ctx context.Context, req ai.Pat
 		OutputTokens:             resp.OutputTokens,
 		CacheCreationInputTokens: resp.CacheCreationInputTokens,
 		CacheReadInputTokens:     resp.CacheReadInputTokens,
+		UsageRecorded:            resp.UsageRecorded,
+		TurnUsages:               adaptPatrolTurnUsages(resp.TurnUsages),
 	}, nil
 }
 

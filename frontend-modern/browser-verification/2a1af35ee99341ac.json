@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "404cbf83869de0f92502a24c75d81f194137df6e",
+  "verified_at": "2026-12-07T03:07:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/DiskList.tsx",
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/StorageContentCard.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolsTable.tsx",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/healthPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageDomain.ts",
+    "frontend-modern/src/features/storageBackups/storagePagePresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/utils/temperature.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/DiskList.tsx": "31ba361f6070e8f3ade4be18c40bc4d07212eb853c6606f461c877e3eed24fb4",
+    "frontend-modern/src/components/Storage/Storage.tsx": "8235b8c5411d5482fa39431edcee707a6fc79580cc2782f1b78e38f5c3783acd",
+    "frontend-modern/src/components/Storage/StorageContentCard.tsx": "1dece5e4662b073750a16e94967438862d56aa0b828a8b1294fbfac0075a3b15",
+    "frontend-modern/src/components/Storage/StoragePoolsTable.tsx": "ba5136603ca6602da838e678214da4707cd6af87a1a38b00a750d64338174a06",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "fd24c9cfa518d5ac84639042c292482a087afef34a5ab9966fd3b70f53e0a9eb",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "50ae1cd02ef1047b0855148aa523c2ca9a1a6e89a97f3a82e5b1d57298d814f6",
+    "frontend-modern/src/features/storageBackups/healthPresentation.ts": "869449e755759ad5c85eafdb0d81ea17cdb1edec5f7d57d82da1078b01b17b5b",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts": "444cbf1bfd40147612c49a78be5e1ccd5f04f793cf236e574843ce3f9872a3fb",
+    "frontend-modern/src/features/storageBackups/storageDomain.ts": "58d6e2f20310b41f4ae9c6c8b7a2effa5fb7dc6fae458c4147d16244d7ee22b1",
+    "frontend-modern/src/features/storageBackups/storagePagePresentation.ts": "3528c3d78ad75cbd6b7366e8f9d056dcaab1563135cb996a1ce368cde181f03d",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "448b1f6801e8bec0dc0ff4bca24e47c0fc22442a4aed831d73831fc7493746e6",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "efa8a8ef20cc17bed7355ea96c015fdb836bba9b0ffc3f624eb920f1a88c565e",
+    "frontend-modern/src/utils/temperature.ts": "330bd57f407218b89489396602369f5677313c4cc80fd7d1576969fdb8b8810e"
+  },
+  "routes": [
+    "/proxmox/storage?group=node",
+    "/proxmox/storage",
+    "/proxmox/storage?tab=disks",
+    "/truenas/storage?kind=disks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (5ed46541b0) and after (404cbf8386) production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (20 matched before/after pairs = 40 PNGs, 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/proxmox/storage?group=node: group warning count (1) and 24h storage capacity deltas (+42.5 GB amber, -18.4 GB sky) upgraded from failing light-mode 600 shades to WCAG AA 700 shades (dark 300 preserved)",
+    "/proxmox/storage: filtered zero-match empty state renders inline Reset filters button on desktop and mobile (light & dark) and restores pool rows on click",
+    "/proxmox/storage?tab=disks: physical disk wearout (88%, 35%, 12%) and temperature readings (42C, 66C, 58C) upgraded to WCAG AA 700 light / 300 dark shades; filtered zero-match empty state renders centered inline Reset filters button on desktop and mobile (light & dark) and restores disk rows on click",
+    "/truenas/storage?kind=disks: Endurance column header widened from 54px clipped ENDURANC (59px scrollWidth, 5px overflow) to 91px complete ENDURANCE (0px overflow) at 390x900 mobile in light and dark themes (and 132px on 1440x900 desktop) with Temp balanced at 72px"
+  ],
+  "interactions": [
+    "Typed zzznomatch into /proxmox/storage across all 4 viewport/theme combinations, verified inline Reset filters button appeared (0/4 before -> 4/4 after), clicked it, and verified search cleared and pool rows restored",
+    "Typed zzznomatch into /proxmox/storage?tab=disks across all 4 viewport/theme combinations, verified inline Reset filters button appeared (0/4 before -> 4/4 after), clicked it, and verified search cleared and disk rows restored",
+    "Inspected /truenas/storage?kind=disks header bounding boxes and rendered pixels across all 4 viewport/theme combinations to confirm zero header clipping on ENDURANCE and TEMP"
+  ]
+}

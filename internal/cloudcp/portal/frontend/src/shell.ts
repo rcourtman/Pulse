@@ -1,4 +1,5 @@
 import { renderAccountUI } from './account_view';
+import { subscribePortalServerClock } from './server_clock';
 import type { PortalStore } from './store';
 import {
   renderAuthenticatedPortalHTML,
@@ -36,8 +37,13 @@ export function installShell(deps: ShellDeps): void {
       var button = node as HTMLElement;
       var isActive = button.getAttribute('data-shell-section') === activeSection;
       button.classList.toggle('active', isActive);
-      if (isActive && button.classList.contains('portal-tab')) {
-        activeLink = button;
+      if (button.classList.contains('portal-tab')) {
+        if (isActive) {
+          button.setAttribute('aria-current', 'page');
+          activeLink = button;
+        } else {
+          button.removeAttribute('aria-current');
+        }
       }
     });
     revealActiveNavLink(activeLink);
@@ -111,6 +117,14 @@ export function installShell(deps: ShellDeps): void {
 
   deps.store.subscribeShell(function() {
     syncShellSection();
+  });
+
+  // Re-evaluate workspace health staleness and recency ages when a live
+  // control-plane response reveals browser clock skew.
+  subscribePortalServerClock(function() {
+    if (deps.store.getBootstrap().authenticated) {
+      renderPortalApp();
+    }
   });
 
   document.addEventListener('click', function(event) {

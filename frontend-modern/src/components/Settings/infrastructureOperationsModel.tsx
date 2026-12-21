@@ -7,10 +7,10 @@ import { buildInfrastructureWorkspacePath } from './infrastructureWorkspaceModel
 
 export const TOKEN_PLACEHOLDER = '<api-token>';
 
-export type PlatformConnectionsView = 'proxmox' | 'truenas' | 'vmware';
+type PlatformConnectionsView = 'proxmox' | 'truenas' | 'vmware';
 export type AgentPlatform = 'linux' | 'macos' | 'freebsd' | 'windows';
-export type UnifiedAgentStatus = 'active' | 'removed';
-export type ScopeCategory = 'default' | 'profile' | 'ai-managed' | 'na';
+type UnifiedAgentStatus = 'active' | 'removed';
+type ScopeCategory = 'default' | 'profile' | 'ai-managed' | 'na';
 export type InstallProfile = 'auto' | 'docker' | 'kubernetes' | 'proxmox-pve' | 'proxmox-pbs';
 
 export type SetupHandoffState = {
@@ -67,22 +67,7 @@ export type UnifiedAgentRow = {
   surfaces: UnifiedAgentSurface[];
 };
 
-export type InventoryActionType = 'stop-monitoring' | 'allow-reconnect';
-
-export type InventoryActionNotice = {
-  tone: 'success' | 'info';
-  title: string;
-  detail: string;
-  showRecoveryQueueLink?: boolean;
-};
-
-export type StopMonitoringDialogState = {
-  row: UnifiedAgentRow;
-  subject: string;
-  scopeLabel: string;
-};
-
-export type InstallProfileOption = {
+type InstallProfileOption = {
   value: InstallProfile;
   label: string;
   description: string;
@@ -91,7 +76,7 @@ export type InstallProfileOption = {
 
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 
-export type InfrastructureCommandSnippet = {
+type InfrastructureCommandSnippet = {
   label: string;
   command: string;
   note?: JSX.Element | string;
@@ -145,7 +130,7 @@ export const getReconnectActionLabel = (row: UnifiedAgentRow) => {
   return 'Allow host reconnect';
 };
 
-export const joinHumanList = (parts: string[]) => {
+const joinHumanList = (parts: string[]) => {
   if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0];
   if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
@@ -169,7 +154,7 @@ export const getRowReportingSummary = (row: UnifiedAgentRow) => {
   return `Pulse is receiving ${joinHumanList(reported)} from this item.`;
 };
 
-export const getRowSurfaceBreakdown = (row: UnifiedAgentRow) => row.surfaces;
+const getRowSurfaceBreakdown = (row: UnifiedAgentRow) => row.surfaces;
 
 export const getStopMonitoringSurfaces = (row: UnifiedAgentRow) => {
   const surfaces = getRowSurfaceBreakdown(row);

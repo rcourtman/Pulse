@@ -1,9 +1,11 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
   ALERT_CONFIG_SUMMARY_DESCRIPTION,
+  ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY,
   ALERT_CONFIG_SUMMARY_TITLE,
+  formatAlertQuietHoursDays,
   getAlertConfigSummaryAllDisabled,
   getAlertConfigSummaryCooldown,
   getAlertConfigSummaryDelivery,
@@ -12,11 +14,17 @@ import {
   getAlertConfigSummaryQuietHours,
   getAlertConfigSummaryRecoveryEnabled,
   getAlertConfigSummarySuppressing,
+  getAlertEscalationDestinationsSummaryIssues,
+  getAlertEscalationOrderingIssue,
+  getAlertInitialDeliveryWarning,
+  getQuietHoursSameTimeWarning,
 } from '@/utils/alertConfigPresentation';
 
+import { getQuietHoursValidationError } from './helpers';
 import type {
   CooldownConfig,
   EscalationConfig,
+  EscalationDestination,
   GroupingConfig,
   NotificationDeliveryTarget,
   QuietHoursConfig,
@@ -36,9 +44,23 @@ interface AlertScheduleSummarySectionProps {
   notifyOnResolve: boolean;
   escalation: EscalationConfig;
   quietHourSuppressOptions: QuietSuppressOption[];
+  destinations?: EscalationDestination[];
 }
 
 export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionProps) {
+  const quietHoursValidationError = () => getQuietHoursValidationError(props.quietHours);
+  const quietHoursSameTimeWarning = () =>
+    quietHoursValidationError() ? null : getQuietHoursSameTimeWarning(props.quietHours);
+  const quietDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
+  const initialDeliveryWarning = () =>
+    getAlertInitialDeliveryWarning(props.initialNotify, props.destinations);
+  const escalationOrderingIssue = () =>
+    props.escalation.enabled ? getAlertEscalationOrderingIssue(props.escalation.levels) : null;
+  const escalationDestinationIssues = () =>
+    props.escalation.enabled
+      ? getAlertEscalationDestinationsSummaryIssues(props.escalation.levels, props.destinations)
+      : [];
+
   return (
     <SettingsPanel
       title={ALERT_CONFIG_SUMMARY_TITLE}
@@ -49,17 +71,33 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
       class="lg:col-span-2"
     >
       <Show when={props.quietHours.enabled}>
-        <p>
-          {getAlertConfigSummaryQuietHours(
-            props.quietHours.start,
-            props.quietHours.end,
-            props.quietHours.timezone,
-          )}
-        </p>
+        <Show
+          when={!quietHoursValidationError()}
+          fallback={
+            <p class="font-medium text-amber-700 dark:text-amber-300">
+              • Quiet hours incomplete — {quietHoursValidationError()}
+            </p>
+          }
+        >
+          <p>
+            {getAlertConfigSummaryQuietHours(
+              props.quietHours.start,
+              props.quietHours.end,
+              props.quietHours.timezone,
+              quietDaysSummary(),
+            )}
+          </p>
+          <Show when={quietHoursSameTimeWarning()}>
+            {(warning) => (
+              <p class="font-medium text-amber-700 dark:text-amber-300">• {warning()}</p>
+            )}
+          </Show>
+        </Show>
       </Show>
       <Show
         when={
           props.quietHours.enabled &&
+          !quietHoursValidationError() &&
           (props.quietHours.suppress.performance ||
             props.quietHours.suppress.storage ||
             props.quietHours.suppress.offline)
@@ -85,12 +123,42 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
           )}
         </p>
       </Show>
-      <p>{getAlertConfigSummaryDelivery(props.initialNotify)}</p>
+      <Show
+        when={initialDeliveryWarning()}
+        fallback={<p>{getAlertConfigSummaryDelivery(props.initialNotify)}</p>}
+      >
+        {(warning) => (
+          <p class="font-medium text-amber-700 dark:text-amber-300">{warning().summaryMessage}</p>
+        )}
+      </Show>
       <Show when={props.notifyOnResolve}>
         <p>{getAlertConfigSummaryRecoveryEnabled()}</p>
       </Show>
-      <Show when={props.escalation.enabled && props.escalation.levels.length > 0}>
-        <p>{getAlertConfigSummaryEscalation(props.escalation.levels.length)}</p>
+      <Show when={props.escalation.enabled}>
+        <Show
+          when={props.escalation.levels.length > 0}
+          fallback={
+            <p class="font-medium text-amber-700 dark:text-amber-300">
+              {ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY}
+            </p>
+          }
+        >
+          <p>
+            {getAlertConfigSummaryEscalation(props.escalation.levels.length, {
+              delaysMinutes: props.escalation.levels.map((level) => level.after),
+              repeatCritical: props.escalation.repeatCritical,
+              repeatEvery: props.escalation.repeatEvery,
+            })}
+          </p>
+          <Show when={escalationOrderingIssue()}>
+            {(issue) => (
+              <p class="font-medium text-amber-700 dark:text-amber-300">{issue().summaryMessage}</p>
+            )}
+          </Show>
+          <For each={escalationDestinationIssues()}>
+            {(message) => <p class="font-medium text-amber-700 dark:text-amber-300">{message}</p>}
+          </For>
+        </Show>
       </Show>
       <Show
         when={

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -924,6 +926,57 @@ func TestHandleListUpdateHistory(t *testing.T) {
 	_ = json.NewDecoder(w.Body).Decode(&entries)
 	if len(entries) != 1 {
 		t.Errorf("Expected 1 entry, got %d", len(entries))
+	}
+}
+
+// #5422: after a forced container restart the update that the restart killed
+// must not be served as still running beside the attempt that later succeeded.
+func TestHandleListUpdateHistoryReportsAttemptStoppedByRestartAsInterrupted(t *testing.T) {
+	tmp := t.TempDir()
+	journal := strings.Join([]string{
+		`{"event_id":"killed-by-restart","timestamp":"2026-12-01T10:00:00Z","action":"update","channel":"stable","version_from":"6.9.0","version_to":"6.10.0","deployment_type":"proxmoxve","initiated_by":"user","initiated_via":"ui","status":"in_progress","duration_ms":0,"dry_run":false}`,
+		`{"event_id":"retried","timestamp":"2026-12-01T10:20:00Z","action":"update","channel":"stable","version_from":"6.9.0","version_to":"6.10.0","deployment_type":"proxmoxve","initiated_by":"user","initiated_via":"ui","status":"success","duration_ms":41000,"dry_run":false}`,
+		"",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(tmp, "update-history.jsonl"), []byte(journal), 0o600); err != nil {
+		t.Fatalf("write history journal: %v", err)
+	}
+
+	history, err := updates.NewUpdateHistory(tmp)
+	if err != nil {
+		t.Fatalf("NewUpdateHistory: %v", err)
+	}
+	h := NewUpdateHandlers(&MockUpdateManager{}, history)
+	w := httptest.NewRecorder()
+	h.HandleListUpdateHistory(w, httptest.NewRequest(http.MethodGet, "/updates/history", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
+	}
+
+	var entries []struct {
+		EventID string `json:"event_id"`
+		Status  string `json:"status"`
+		Error   *struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &entries); err != nil {
+		t.Fatalf("decode history: %v", err)
+	}
+	if len(entries) != 2 || entries[0].EventID != "retried" || entries[1].EventID != "killed-by-restart" {
+		t.Fatalf("entries = %+v, want retried then killed-by-restart", entries)
+	}
+	if entries[0].Status != "success" || entries[0].Error != nil {
+		t.Fatalf("retried attempt = %+v, want success without error", entries[0])
+	}
+	killed := entries[1]
+	if killed.Status != "failed" || killed.Error == nil || killed.Error.Code != "interrupted" ||
+		!strings.Contains(killed.Error.Message, "Pulse stopped before this update finished") {
+		t.Fatalf("attempt stopped by the restart = %+v (error %+v), want failed with interrupted reason", killed, killed.Error)
+	}
+	if strings.Contains(w.Body.String(), `"in_progress"`) {
+		t.Fatalf("history still reports an in_progress attempt after restart: %s", w.Body.String())
 	}
 }
 

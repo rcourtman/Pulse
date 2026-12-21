@@ -25,6 +25,7 @@ import (
 )
 
 func TestAgentInstalledProfileStagingKeepsUpdateAdvertisement(t *testing.T) {
+	t.Parallel()
 	const originalVersion = "6.0.0-native-profile.1"
 	fixture := newSecureRuntimeLabFixture([]byte("original"), "", []byte("helper"), []byte("runner"), originalVersion)
 	t.Cleanup(fixture.actionServer.Shutdown)
@@ -59,6 +60,7 @@ func TestAgentInstalledProfileStagingKeepsUpdateAdvertisement(t *testing.T) {
 }
 
 func TestAgentInstalledProfileUpdateAdvertisementControlsRealUpdater(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, current, advertised string
 		attempt                   bool
@@ -112,6 +114,7 @@ func TestAgentInstalledProfileUpdateAdvertisementControlsRealUpdater(t *testing.
 }
 
 func TestAgentInstalledProfileRecoveryBinaryIsBoundToOwnedTransaction(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	transaction := filepath.Join(root, "transaction-fixture")
 	if err := os.Mkdir(transaction, 0o700); err != nil {
@@ -146,6 +149,7 @@ func TestAgentInstalledProfileRecoveryBinaryIsBoundToOwnedTransaction(t *testing
 }
 
 func TestAgentInstalledProfileAdmission(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"PULSE_NATIVE_INSTALLED_PROFILE": "1", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_REPOSITORY": "rcourtman/Pulse", "EXPECTED_SOURCE_SHA": strings.Repeat("a", 40)}
 	if err := nativeProfileAdmission(env, "linux", 0, "systemd\n", nil); err != nil {
 		t.Fatal(err)
@@ -184,6 +188,7 @@ func TestAgentInstalledProfileAdmission(t *testing.T) {
 }
 
 func TestAgentInstalledProfileSetupUsesSupportedInstallerProfiles(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture([]byte("collector"), "", []byte("helper"), []byte("runner"), "fixture")
 	t.Cleanup(fixture.actionServer.Shutdown)
 	server := httptest.NewTLSServer(fixture)
@@ -225,6 +230,7 @@ func TestAgentInstalledProfileSetupUsesSupportedInstallerProfiles(t *testing.T) 
 }
 
 func TestAgentInstalledProfileLifecycleRequiresProtectedInstallParent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	parent := filepath.Join(dir, "bin")
 	if err := os.Mkdir(parent, 0o755); err != nil {
@@ -252,6 +258,7 @@ func TestAgentInstalledProfileLifecycleRequiresProtectedInstallParent(t *testing
 }
 
 func TestAgentInstalledProfileQuiescenceUsesUnitType(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		unit, active, pid string
 		quiescent         bool
@@ -274,6 +281,7 @@ func TestAgentInstalledProfileQuiescenceUsesUnitType(t *testing.T) {
 }
 
 func TestAgentInstalledProfileSnapshotsBindBytesAndMetadata(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "saved-state")
 	if err := os.WriteFile(path, []byte("original-history"), 0o600); err != nil {
 		t.Fatal(err)
@@ -301,6 +309,7 @@ func TestAgentInstalledProfileSnapshotsBindBytesAndMetadata(t *testing.T) {
 }
 
 func TestAgentInstalledProfileHistoryHandoffKeepsContentModeAndServiceOwner(t *testing.T) {
+	t.Parallel()
 	before := secureRuntimeFileIdentity{Present: true, Mode: 0o640, Hash: "original-history"}
 	after := before
 	after.UID, after.GID = 777, 778
@@ -339,6 +348,7 @@ func TestAgentInstalledProfileHistoryHandoffKeepsContentModeAndServiceOwner(t *t
 }
 
 func TestAgentInstalledProfileProtectedMetadataAndAbsenceStayExact(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := nativeProfileDirectory(t, dir)
 	if err := os.Chmod(dir, root.Mode^0o100); err != nil {
@@ -377,6 +387,7 @@ func TestAgentInstalledProfileProtectedMetadataAndAbsenceStayExact(t *testing.T)
 }
 
 func TestAgentInstalledProfileRollbackMetadataDoesNotReclaimDescendants(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	state, transaction := filepath.Join(dir, "state"), filepath.Join(dir, "transaction")
 	for _, path := range []string{state, transaction} {
@@ -418,6 +429,7 @@ safe_profile_restore_state_metadata "$SAFE_PROFILE_TRANSACTION_DIR" "$STATE_DIR"
 }
 
 func TestAgentInstalledProfileFixtureVerifiesTLS(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	t.Cleanup(fixture.actionServer.Shutdown)
 	server := httptest.NewTLSServer(fixture)
@@ -452,6 +464,7 @@ func TestAgentInstalledProfileFixtureVerifiesTLS(t *testing.T) {
 }
 
 func TestAgentInstalledProfileFixtureEnforcesRealInstallerSignatures(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	key := filepath.Join(dir, "fixture-key")
 	nativeProfileMust(t, nil, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
@@ -530,6 +543,7 @@ func nativeProfileWorkflowSteps(t *testing.T) []nativeAgentFrontendStep {
 }
 
 func TestNativeInstalledProfileWorkflow(t *testing.T) {
+	t.Parallel()
 	steps := nativeProfileWorkflowSteps(t)
 	var build, prepare, execute, retain *nativeAgentFrontendStep
 	prepareIndex, executeIndex := -1, -1
@@ -573,6 +587,7 @@ func TestNativeInstalledProfileWorkflow(t *testing.T) {
 }
 
 func TestNativeInstalledProfileTriggers(t *testing.T) {
+	t.Parallel()
 	content := secureRuntimeReadFile(t, repoFile(".github", "workflows", "unified-agent-native.yml"))
 	var workflow struct {
 		On map[string]struct{ Paths []string }

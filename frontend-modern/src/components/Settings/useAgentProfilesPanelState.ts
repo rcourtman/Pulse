@@ -15,7 +15,7 @@ import {
   runtimeCapabilitiesLoading,
 } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { loadRuntimeCapabilities } from '@/stores/license';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import type { ConnectedInfrastructureItem } from '@/types/api';
@@ -60,7 +60,7 @@ export const useAgentProfilesPanelState = () => {
 
   const checkingLicense = () => !runtimeCapabilitiesLoaded() || runtimeCapabilitiesLoading();
   const hasAgentProfiles = () => hasEntitlement('agent_profiles');
-  const showUpgradePrompts = () => !presentationPolicyHidesUpgradePrompts();
+  const showUpgradePrompts = () => !presentationPolicyHidesCommercialSurfaces();
 
   const aiAvailable = createMemo(() => aiAvailabilityStore.enabled === true);
   const [profiles, setProfiles] = createSignal<AgentProfile[]>([]);

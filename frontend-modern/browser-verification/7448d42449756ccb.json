@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "base_sha": "ce64041484a291cf08ca86914e3b58273e12ee01",
+  "verified_at": "2026-12-07T12:53:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "1ccb4e9e9bfbd6e4df773d2246a9a9423a68689e41b21de5c08fd321cc4e97ec",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "86c2be8e64378711db511bd1b4d8869b3800c1b80199665f7760a3b45f6d98f8",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx": "f3c7dbfccb48ca5d08d0a24563914332503c4c6cdcd0de40a1ff744ff75ab58e",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx": "c7edbf4e242e2a95b1ccd35cda6213c4ac99ee8fff42acd2731fb761f954b60d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx": "bb7af5925c97f2d4a0c09de46fa7d2c09c8bca82e3e395106d45b3114fb3011b",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx": "96d7b4ccf171b4207e63c0d917382d8b75920125b2206ac2b110031c7de0fb48",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "b892779ad0cce40b6a9172c9aa5bf01442338e7a6b02c895a36daa5af5d3774b",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "f1a32d2f3f464325798ad14840f3060b55b9d4bc5f8a6a1a14f804b45f330142",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx": "9f3b1485bf6b95e73dc7ba5309021e92867dd307c3df5084dc4e3981e8059d80",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx": "729d4e1eae7f34ca650c9e42b9157e8ff7674d2a2e28f535ff9efdf5f677b954",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx": "61cdc4db878b92b21885026c442165e05789b16dd6b4f7e40147da594041caab",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "59f3655bf20e4a4748129df4fdfa7a6df4e9093caaf3e684c7e30961ef7c529c",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx": "3d8930fb4498c4b899c5ea2728e1a926b41507bd82f98fbf787b9d4ab2975677",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx": "9da7d07423933e0de13c923a5f5c7f22a6e7991d86171c21504ff8259291554f",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx": "843795893a742179d703a97474e4712b0936f85026c1df98c7bfb59a6d556ffc",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "dca63ca2ede70cdee59a76d3dab50058c7f06655e24800d4ba660f386d459c05",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "3aa57c44c4ea7de712b7e3311c2b5126914b7dcf6005071bf43482308ecd013d",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "31bfe0670169cdfd57a1941c933bb40ee94c531dc1692fe647d2ec0a46e6b467",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "36a309d24973c35d80360fa0a94583d0b82adaa14a3c39b504c12a25eb65aff8",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts": "b54057a05186989535049b0f1e6e48e656c3fca05c44c33d76ea6b8c78b87bb2",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "68cce821505aafe18507979c7c592712b1097061359f79398b448168e8163943"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/kubernetes",
+    "/alerts/thresholds/truenas"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (ce64041484) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (18 matched before/after pairs = 36 captures, 0 console errors, 0 page errors, 0px horizontal overflow, 4/4 theme matches)",
+    "/alerts/thresholds/proxmox filtered (zzznomatch): PBS Servers now displays No PBS servers match the current filters. with inline Reset filters button instead of falsely claiming No PBS servers configured.; VMs & Containers and Storage Devices badges show 0 instead of stale unfiltered totals; top inline recovery card shows No Proxmox alert targets match the current filters. with Reset filters; Disabled pill upgraded to bordered amber-100/amber-950 (light) and amber-900/amber-100 (dark)",
+    "/alerts/thresholds/kubernetes filtered (zzznomatch): keeps all 3 Kubernetes sections mounted (previously 0 sections / blank void) and shows inline No Kubernetes alert targets match the current filters. recovery card with Reset filters",
+    "/alerts/thresholds/proxmox phone card layout (390x900 light and dark): resource card header wraps cleanly so app-vm-01 renders untruncated beside Custom (previously crushed to a single letter a by action icons); per-card selection checkbox, Bulk Edit Settings button, and Clear selection button all measure 44px height (previously 16px, 32px, 28px)"
+  ],
+  "interactions": [
+    "Expanded PBS Servers on /alerts/thresholds/proxmox across desktop and mobile in light and dark themes, searched zzznomatch, confirmed accurate filter empty message and inline Reset filters button, and clicked Reset filters to confirm search cleared",
+    "Navigated to /alerts/thresholds/kubernetes across desktop and mobile in light and dark themes, searched zzznomatch, confirmed all 3 sections remained mounted alongside the inline Reset filters recovery card, and clicked Reset filters to restore all 3 sections",
+    "Expanded VMs & Containers on /alerts/thresholds/proxmox at 390x900 in light and dark themes, checked Select app-vm-01 to open the floating bulk-edit bar, verified untruncated app-vm-01 title and 44px touch targets on checkbox, Bulk Edit Settings, and Clear buttons"
+  ]
+}

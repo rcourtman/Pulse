@@ -8,6 +8,8 @@ import (
 // A caller that cannot ask for approval needs to tell this refusal apart from
 // a transport failure, so it is a named error rather than a message.
 func TestUnapprovedCommandReturnsTheNamedApprovalError(t *testing.T) {
+	t.Parallel()
+
 	s := &Server{commandPolicy: DefaultPolicy()}
 	for _, command := range []string{
 		"du -xh -d 3 /mnt/nvr | sort -rh | head -20",

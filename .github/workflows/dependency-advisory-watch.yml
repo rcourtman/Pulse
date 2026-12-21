@@ -37,23 +37,27 @@ jobs:
           persist-credentials: false
 
       - name: Read main's lockfile inputs
+        id: inputs
         env:
           AUDITED: ${{ runner.temp }}/audited
         run: |
           set -euo pipefail
           mkdir -p "${AUDITED}"
           git fetch --no-tags --depth=1 origin '+refs/heads/main:refs/remotes/audited/head'
-          printf 'AUDITED_MAIN_SHA=%s\n' "$(git rev-parse refs/remotes/audited/head)"
+          audited_sha="$(git rev-parse refs/remotes/audited/head)"
+          [[ "${audited_sha}" =~ ^[a-f0-9]{40}$ ]]
           for file in package.json package-lock.json; do
-            git show "refs/remotes/audited/head:frontend-modern/${file}" > "${AUDITED}/${file}"
+            git show "${audited_sha}:frontend-modern/${file}" > "${AUDITED}/${file}"
           done
+          printf 'AUDITED_MAIN_SHA=%s\n' "${audited_sha}"
+          printf 'audited_sha=%s\n' "${audited_sha}" >> "$GITHUB_OUTPUT"
 
       # Same Node.js and audit runner as the required build-and-test Frontend
       # job. npm audit reads the lockfile, so no install is needed and no
       # package from main is fetched or run. The runner always comes from
       # this workflow's own commit, never the fetched main source.
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           # setup-node enables npm caching by itself once package.json names
@@ -73,10 +77,12 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           BRANCH: main
+          AUDITED_SHA: ${{ steps.inputs.outputs.audited_sha }}
           AUDIT_OUTCOME: ${{ steps.audit.outcome }}
         run: |
           python3 scripts/dependency_advisory_watch.py summary \
             --branch "${BRANCH}" \
+            --audited-sha "${AUDITED_SHA}" \
             --outcome "${AUDIT_OUTCOME}" \
             --log "$RUNNER_TEMP/npm-audit.log" \
             --summary-file "$GITHUB_STEP_SUMMARY"

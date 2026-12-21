@@ -88,7 +88,7 @@ clears it on save. Separators alone or unmatched quotes are rejected before savi
 
 ### Group-to-Role Mapping
 
-Automatically assign Pulse roles based on OIDC group membership. When a user logs in, Pulse checks their groups claim and assigns the corresponding roles. Mapping groups to the built-in `admin`, `operator`, and `viewer` roles is included with Community SSO. Creating custom roles and manually managing user assignments remain Pro RBAC features.
+Automatically assign Pulse roles based on OIDC group membership. When a user logs in, Pulse checks their groups claim and assigns the corresponding roles. Mapping groups to the built-in `admin`, `operator`, and `viewer` roles is included with Community SSO. Creating custom roles and manually managing user assignments remain Pro/Business RBAC features (on Community installs, **Settings → Security → Roles** and **Settings → Security → Users** remain visible as locked previews for discovery).
 
 **Configuration:**
 Group-role mappings are configured per SSO provider through the UI (or the
@@ -148,10 +148,17 @@ login, and it is not an access-revocation mechanism.
 - Request `offline_access` only when you need token refresh and your IdP
   supports it. The IdP must actually issue a refresh token; the scope alone is
   not enough. SSO can work without a refresh token.
-- Pulse creates the browser cookies with a **24-hour lifetime**. Valid requests
-  extend the server-side session's sliding expiry; this does not extend the
-  browser cookie's expiry. A successful token refresh also extends the
-  server-side session, not the browser cookie.
+- Pulse creates the browser session cookie (`__Host-pulse_session` over HTTPS,
+  `pulse_session` over HTTP) with a **24-hour lifetime**. Valid requests extend
+  the server-side session's sliding expiry, and this does not extend the browser
+  cookie's expiry. A successful token refresh also extends the server-side
+  session, not the browser cookie. The companion `pulse_csrf` cookie is capped
+  at **3 hours 55 minutes** (matching the 4-hour server-side CSRF token TTL, up
+  to 8 active tokens per session) so idle tabs drop stale cookies before server
+  expiry. On `GET /api/*` requests for live sessions, Pulse automatically
+  refreshes missing, empty, invalid, or expired `pulse_csrf` cookies and
+  proactively rotates valid cookies with less than 30 minutes remaining
+  (coalesced over 30 seconds).
 - While a valid session is being used, Pulse can start a background refresh near
   the access token's expiry. This is request-driven, not continuous polling of
   the IdP, and the triggering request can finish before refresh completes.
@@ -187,7 +194,7 @@ For planned access removal:
 
 1. Block future sign-ins for the affected identity at the IdP or its application
    assignment, without changing access for unrelated users.
-2. Where Pro RBAC user administration is available, use the documented
+2. Where Pro/Business RBAC user administration is available, use the documented
    [Remove user access](RBAC.md#removing-user-access) operation for the exact
    provider-scoped identity. It removes the role assignment and revokes that
    identity's active Pulse sessions; it does not disable the IdP account, and a
@@ -253,7 +260,28 @@ separate-session login and permission checks in Quick Start.
 
 > **Warning — group overage**: if a user belongs to more groups than Entra will fit in a token, Entra omits the `groups` claim entirely and sends a `_claim_names` / `_claim_sources` overage marker pointing at Microsoft Graph instead. Pulse does not follow that marker, so it sees the user as having no groups — and because a configured group-role mapping is authoritative, that login **clears** the user's role assignments instead of leaving them alone. Selecting **Groups assigned to the application** rather than **Security groups** in Token configuration keeps the claim small and avoids the overage. If the token still carries every security group after that, check the app registration **Manifest**: `groupMembershipClaims` must be exactly `"ApplicationGroup"`. A value like `"SecurityGroup, ApplicationGroup"` (left over from an earlier Token configuration choice) keeps emitting all security groups no matter what **Assignment required** is set to, so edit the manifest to drop `SecurityGroup`.
 
-> **Note**: Plain SSO login, **Allowed Groups** gating, and group mapping to built-in roles work on every plan. Creating custom roles and manually managing user assignments require Pro RBAC.
+> **Note**: Plain SSO login, **Allowed Groups** gating, and group mapping to built-in roles work on every plan. Creating custom roles and manually managing user assignments require Pro or Business RBAC.
+
+## SAML 2.0 Single Sign-On
+
+SAML 2.0 is included on every plan alongside OIDC and supports multiple saved providers under **Settings → Security → Single Sign-On**. Keep a working, independent administrator login open throughout setup.
+
+### SAML setup and endpoints
+
+1. **Choose the IdP metadata source.** Add a SAML provider and supply **IdP Metadata URL** (preferred), raw IdP metadata XML, or manual **IdP SSO URL**, **IdP Entity ID**, and **IdP Certificate (PEM)**.
+2. **Configure access and attributes before saving.** Set **Username Attribute** (defaults to `NameID`), **Email Attribute**, and **Groups Attribute** (Pulse matches either the SAML attribute `Name` or `FriendlyName`). Open **Show access restrictions & role mapping** to set **Allowed Groups**, **Allowed Domains**, **Allowed Emails**, and **Group Role Mappings**, including a trusted admin group mapped to `admin` if administrators will sign in through SAML.
+3. **Save, then register Pulse in the IdP.** Saving generates the provider ID and exposes the **SP Metadata** (`/api/saml/{id}/metadata`, `GET`, `application/xml`) and **ACS URL** (`/api/saml/{id}/acs`, `POST`) on the saved provider card. Copy those exact HTTPS URLs into the IdP rather than guessing a provider ID. Pulse's default SP Entity ID is `<public-url>/saml/{id}` unless overridden (`spEntityId`), and SP-initiated sign-in starts at `/api/saml/{id}/login` (`GET` redirects to the IdP, and `POST` returns `authorizationUrl`).
+4. **Understand what SAML Test checks.** **Check SAML metadata** (with a metadata URL or XML) verifies that the metadata parses and contains an IdP Entity ID and usable SSO URL, and reports whether an X.509 signing certificate was read. With manual settings (**Check the IdP SSO URL format only**), Pulse checks only URL syntax. Neither verifies assertion signatures end-to-end or completes a sign-in: verify administrator, non-admin, and excluded users in a separate browser session.
+
+Optional signed authentication requests (`signRequests`) require both an SP certificate and an RSA private key (PKCS#1 or PKCS#8 PEM, inline or file path).
+
+### SAML browser binding, sessions, and Single Logout
+
+- **SP-initiated login binding:** Each SP-initiated `AuthnRequest` is valid for **10 minutes** (up to 1,024 outstanding entries per provider) and is bound to a browser-only HttpOnly login cookie (`__Host-pulse_saml_login` over HTTPS, `pulse_saml_login` over HTTP). Pulse accepts each signed IdP response at most once, only from the browser that started the login, and returns to the local path recorded when login began.
+- **SameSite repost on ACS:** Browsers withhold `SameSite=Lax` cookies on cross-site `POST` requests from the IdP to `/api/saml/{id}/acs`. When a SAML response arrives without the login cookie on an SP-initiated provider, Pulse returns a one-time same-origin repost form so the browser re-submits the assertion with its cookie. If cookies are blocked or no login started in that browser, ACS refuses the login with `saml_validation_failed`.
+- **Keep IdP-initiated SSO off by default:** **Allow IdP-initiated SSO** (`allowIdpInitiated`) is disabled by default because unsolicited assertions answer no `AuthnRequest` and bypass `InResponseTo` and browser binding. Enable it only when an IdP workflow specifically requires it.
+- **Sessions and access boundaries:** SAML creates the same 24-hour browser session cookie and 3-hour 55-minute `pulse_csrf` cookie lifecycle as OIDC, binds each user's stable principal to the assertion's verified `Issuer` / IdP Entity ID and `NameID` (an assertion without `NameID` fails with `missing_subject`), enforces all non-empty **Allowed Groups**, **Allowed Domains**, and **Allowed Emails** rules, writes `saml_role_assignment` audit events only when at least one role is mapped, and rejects in-flight callbacks with `invalid_state` if the provider is edited or disabled before completion.
+- **Single Logout (SLO):** SP-initiated logout (`POST /api/saml/{id}/logout`) requires an active browser session, clears the local Pulse session first, and redirects to the IdP's SLO endpoint when present in metadata (or to `/?logout=success` otherwise). `/api/saml/{id}/slo` validates only a signed `LogoutResponse` answering an outstanding SP-initiated `LogoutRequest` from that session. **IdP-initiated Single Logout** (`SAMLRequest` sent to `/slo`) is not supported and returns HTTP 400 (`IdP-initiated logout not supported`) without clearing sessions.
 
 ## 🔧 Troubleshooting
 
@@ -263,6 +291,40 @@ separate-session login and permission checks in Quick Start.
 | **`unexpected signature algorithm "HS256"`** | Your IdP is signing with HS256. Configure it to use **RS256**. |
 | **Redirect Loop** | [Check the callback address](#check-the-callback-address) before changing proxy or cookie settings. |
 | **Self-Signed Certs** | The SSO provider form in Settings has no CA Bundle field. Set `oidc.caBundle` on the provider through the SSO provider API (`/api/security/sso/providers`) to a host path readable by Pulse (e.g. `/etc/ssl/certs/oidc-ca.pem` mounted into the container). For a provider configured with the legacy `OIDC_ENABLED` environment variables, set `OIDC_CA_BUNDLE` instead (see [Configuration](CONFIGURATION.md)). |
+| **`saml_validation_failed`** | The SAML response failed signature/assertion checks, expired past the 10-minute login window, was replayed, or arrived without the browser's login cookie (including when cookies or JavaScript are blocked on the same-origin ACS repost). Start a fresh SP-initiated login from Pulse in the same browser and check the IdP signing certificate and clock skew locally. |
+| **`missing_subject`** | The identity provider omitted a usable subject (`NameID` for SAML or `sub` for OIDC). Configure the IdP to send a stable subject for the user. |
+| **`oidc_init_failed`** | Pulse could not reach or initialize the OIDC provider from its discovery document. Check the issuer URL, TLS trust, and [Outbound network boundaries for IdP fetches](#outbound-network-boundaries-for-idp-fetches) in the server log. |
+| **`nonce_mismatch`** | The OIDC ID token nonce did not match the login attempt started by Pulse. Start a fresh sign-in from Pulse rather than replaying an old callback. |
+| **`provider_not_initialized`** | Pulse could not initialize the SAML service from its saved metadata URL/XML or SP signing credentials. Check metadata reachability, XML validity, and any SP certificate/key paths privately. |
+| **Outbound address or redirect blocked** | Server-side OIDC discovery/JWKS/token/userinfo and SAML metadata requests allow private LAN/VLAN addresses, but by default block loopback, link-local, cloud metadata, multicast, and unspecified addresses, and require redirects to stay on the same origin. A same-host provider reachable only on loopback or link-local can be allowed with `PULSE_SSO_TRUSTED_ORIGINS`. See [Outbound network boundaries for IdP fetches](#outbound-network-boundaries-for-idp-fetches). |
+| **IdP request or key-refresh timeout** | Pulse applies a 15-second per-request timeout to OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes (matching the 15-second sign-in callback deadline), on both default and custom CA bundle clients. If your identity provider's `jwks_uri` or token endpoint stalls and fails after 15 seconds, the next sign-in retries a fresh fetch automatically without restarting Pulse. |
+
+### Outbound network boundaries for IdP fetches
+
+When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads SAML IdP metadata, or runs a provider connection test, it validates both the configured URL and its resolved IP addresses:
+
+- **Allowed by default:** public and private LAN/VLAN addresses over `http://` or `https://`.
+- **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata and credential endpoints (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
+- **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
+- **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh, token exchange, and token refresh requests use a 15-second HTTP client timeout (matching the 15-second callback deadline) on both default and custom CA bundle clients. A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.
+- **30-second SAML metadata fetch timeout and 1 MiB cap:** SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.
+
+If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Where you can, reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
+
+That address only works if the provider, or the reverse proxy in front of it, is listening on it and Pulse can reach it from inside its container. With rootless Podman's default `pasta` networking, a request from the container to the host's own LAN address can be refused. A proxy started by host socket activation may not listen on a container-network address at all. Use **Test** in the provider editor to check an address before you save it.
+
+When the loopback or link-local address is the only route, name the provider's origin in the `PULSE_SSO_TRUSTED_ORIGINS` environment variable on the Pulse server and restart Pulse. For example, with `extra_hosts: ["auth.example.com:host-gateway"]` in a rootless Podman compose file:
+
+```yaml
+environment:
+  PULSE_SSO_TRUSTED_ORIGINS: "https://auth.example.com"
+```
+
+- **Exact `https://` origins only:** scheme, host, and optional port (`https://idp.internal:9443`), separated by commas or spaces. Paths, wildcards, credentials, and `http://` entries are ignored with a warning in the Pulse log. List each origin your provider's discovery document uses for its JWKS, token, and userinfo endpoints if they differ from the issuer.
+- **What it allows:** OIDC discovery, JWKS, token, and userinfo requests, SAML metadata downloads, and provider tests to that origin may use loopback and link-local addresses. TLS verification stays on, so the provider must present a certificate valid for that name and issued by a CA Pulse trusts: the system roots, plus the provider's CA bundle file if one is set. The same host over `http://` or on another port, and every other origin, keep the default boundary.
+- **What it never allows:** cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin, and redirects must still stay on the same origin.
+- **Where it applies:** only the server's environment can set it, and there is no API or UI setting. Pulse logs the origins it accepted the first time it checks an SSO address after a restart. Hosted Pulse Cloud ignores it.
+- **With an HTTP proxy:** if `HTTP_PROXY` or `HTTPS_PROXY` is set for Pulse, also add the provider's host to `NO_PROXY` (for example `NO_PROXY: "auth.example.com"`, alongside any entries you already have). Otherwise Pulse sends the request to the proxy, which cannot reach the provider's loopback or host-gateway address, and the opt-in never applies to the proxy connection.
 
 ### Safe diagnosis
 
@@ -347,6 +409,15 @@ browser session as in [Quick Start](#-quick-start).
 
 Changing either source does not revoke existing sessions. Follow
 [Changing or removing access](#changing-or-removing-access) for that separate job.
+
+### Provider management authority
+
+Managing saved SSO providers controls who can sign in and which roles (including `admin`) they receive, so Pulse enforces separate read, test, and write boundaries on `/api/security/sso/providers*`:
+
+- **Browser and proxy sessions:** All SSO management endpoints require user-administrator authority (`admin` permission on users).
+- **Reading providers and previewing SAML metadata:** `GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read` for API tokens.
+- **Testing a provider connection:** `POST /api/security/sso/providers/test` requires `settings:write` for API tokens.
+- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization. A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.
 
 ### `invalid_client` after saving an OIDC provider
 

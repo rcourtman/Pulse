@@ -493,4 +493,117 @@ describe('useThresholdsOverrideMutations', () => {
       criticalDays: 9,
     });
   });
+
+  it('handleSaveBulkEdit persists overrides for Proxmox guests and Docker containers', () => {
+    const overrideSignal = createSignal<any[]>([]);
+    const { props, rawOverridesConfig } = buildTableProps(overrideSignal);
+    const guestResource: TableResource = {
+      id: 'cluster-a:node-2:101',
+      name: 'vm-web-01',
+      type: 'guest',
+      resourceType: 'VM',
+      vmid: 101,
+      node: 'node-2',
+      instance: 'cluster-a',
+      defaults: { cpu: 80, memory: 85 },
+      thresholds: {},
+    };
+    const dockerResource: TableResource = {
+      id: 'docker:host-1/nginx',
+      overrideStorageId: 'docker:host-1/nginx',
+      overrideIdCandidates: ['docker:host-1/nginx'],
+      name: 'nginx',
+      type: 'dockerContainer',
+      resourceType: 'Container',
+      defaults: { cpu: 80, memory: 85, disk: 85 },
+      thresholds: {},
+    };
+
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [guestResource],
+          dockerContainersFlat: () => [dockerResource],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({}),
+        editingNote: () => '',
+        bulkEditIds: () => [guestResource.id, dockerResource.id],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result.handleSaveBulkEdit({ cpu: 92, disk: 94, temperature: 70 });
+
+    expect(rawOverridesConfig()).toEqual({
+      'guest:cluster-a:101': {
+        cpu: { clear: 87, trigger: 92 },
+        disk: { clear: 89, trigger: 94 },
+        temperature: { clear: 65, trigger: 70 },
+      },
+      'docker:host-1/nginx': {
+        cpu: { clear: 87, trigger: 92 },
+      },
+    });
+  });
+
+  it('handleSaveBulkEdit drops metrics unsupported by the target resource type', () => {
+    const overrideSignal = createSignal<any[]>([]);
+    const { props, rawOverridesConfig } = buildTableProps(overrideSignal);
+    const agentDisk: TableResource = {
+      id: 'agent-disk:host-1:/var/data',
+      name: '/var/data',
+      type: 'agentDisk',
+      resourceType: 'System Disk',
+      defaults: { disk: 90 },
+      thresholds: {},
+    };
+    const pbsServer: TableResource = {
+      id: 'pbs-primary',
+      name: 'pbs-primary',
+      type: 'pbs',
+      resourceType: 'PBS Server',
+      defaults: { cpu: 80, memory: 85 },
+      thresholds: {},
+    };
+
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [agentDisk],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [],
+          dockerContainersFlat: () => [],
+          pbsServersWithOverrides: () => [pbsServer],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({}),
+        editingNote: () => '',
+        bulkEditIds: () => [agentDisk.id, pbsServer.id],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result.handleSaveBulkEdit({ cpu: 91, disk: 95, diskRead: 200 });
+
+    expect(rawOverridesConfig()).toEqual({
+      'agent-disk:host-1:/var/data': {
+        disk: { clear: 90, trigger: 95 },
+      },
+      'pbs-primary': {
+        cpu: { clear: 86, trigger: 91 },
+      },
+    });
+  });
 });

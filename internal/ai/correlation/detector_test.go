@@ -1,6 +1,7 @@
 package correlation
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
@@ -330,6 +331,53 @@ func TestIntToStr(t *testing.T) {
 		result := intToStr(tt.input)
 		if result != tt.expected {
 			t.Errorf("intToStr(%d) = %q, want %q", tt.input, result, tt.expected)
+		}
+	}
+}
+
+func TestDetector_RecordEventConcurrentAcrossInstances(t *testing.T) {
+	const workers = 4
+	const perWorker = 50
+
+	detectors := make([]*Detector, workers)
+	for i := range detectors {
+		detectors[i] = NewDetector(DefaultConfig())
+	}
+
+	var wg sync.WaitGroup
+	now := time.Now()
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			for j := 0; j < perWorker; j++ {
+				detectors[idx].RecordEvent(Event{
+					ResourceID:   "vm-100",
+					ResourceName: "web-server",
+					EventType:    EventHighMem,
+					Timestamp:    now.Add(time.Duration(j) * time.Second),
+				})
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	for i, d := range detectors {
+		d.mu.RLock()
+		count := len(d.events)
+		emptyID := false
+		for _, ev := range d.events {
+			if ev.ID == "" {
+				emptyID = true
+				break
+			}
+		}
+		d.mu.RUnlock()
+		if count != perWorker {
+			t.Fatalf("detector %d recorded %d events, want %d", i, count, perWorker)
+		}
+		if emptyID {
+			t.Fatalf("detector %d recorded event with empty ID", i)
 		}
 	}
 }

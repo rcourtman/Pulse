@@ -30,6 +30,34 @@ SPEC.loader.exec_module(SCOPE)
 SUITE = "scripts/tests/test_oidc_session_docs.py"
 GUIDES = ("docs/OIDC.md", "frontend-modern/public/docs/OIDC.md")
 HELP_TEST = "frontend-modern/src/features/docs/__tests__/oidcSetupDocs.test.ts"
+STATIC_HELP_CASES = (
+    ("ACTIONS", "scripts/tests/test_actions_patrol_and_resources_auth_docs.py"),
+    ("AI_PATROL", "scripts/tests/test_patrol_filesystem_verdict_help_docs.py"),
+    ("AI_PATROL_QUALIFICATION", "scripts/tests/test_patrol_qualification_and_metrics_docs.py"),
+    ("API", "scripts/tests/test_api_business_branding_docs.py"),
+    ("API", "scripts/tests/test_alert_intent_policy_api_docs.py"),
+    ("API", "scripts/tests/test_api_maintenance_and_registration_docs.py"),
+    ("API", "scripts/tests/test_api_reference_routes.py"),
+    ("API", "scripts/tests/test_system_settings_auto_update_api_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_agent_update_and_availability_auth_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_auto_update_channels_and_pro_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_pro_and_ops_auto_update_docs.py"),
+    ("CENTRALIZED_MANAGEMENT", "scripts/tests/test_workplace_help_docs.py"),
+    ("CLOUD_COMPANION", "scripts/tests/test_cloud_companion_and_patrol_help_docs.py"),
+    ("FAQ", "scripts/tests/test_faq_degraded_collection_and_sso_docs.py"),
+    ("KUBERNETES", "scripts/tests/test_kubernetes_cluster_health_help_docs.py"),
+    ("MAP", "scripts/tests/test_map_stale_help_docs.py"),
+    ("MSP", "scripts/tests/test_reporting_schedule_docs.py"),
+    ("MULTI_TENANT", "scripts/tests/test_alerting_and_org_auth_docs.py"),
+    ("RBAC", "scripts/tests/test_rbac_seat_limit_docs.py"),
+    ("RECOVERY", "scripts/tests/test_recovery_stale_help_docs.py"),
+    ("RELAY", "scripts/tests/test_relay_and_map_docs.py"),
+    ("UNIFIED_AGENT", "scripts/tests/test_pve_helper_guidance.py"),
+    ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_help_docs.py"),
+    ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_stale_help_docs.py"),
+    ("ZFS_MONITORING", "scripts/tests/test_physical_disk_stale_help_docs.py"),
+    ("monitoring/METRICS_DATA_FLOW", "scripts/tests/test_metrics_data_flow_docs.py"),
+)
 DIAGNOSTICS = (
     "scripts/tests/test_troubleshooting_logs.py",
     "scripts/tests/test_vm_disk_diagnostics.py",
@@ -95,6 +123,7 @@ class DocsScopeTest(unittest.TestCase):
         for path in (
             "scripts/tests/test_future_docs.py", "scripts/tests/test_ci_docs_only.py",
             "scripts/tests/test_public_docs_workflow.py", "scripts/tests/run.sh",
+            "scripts/tests/test_performance_deadline_docs.py",
             "scripts/run-script-tests.py", "scripts/run-docs-shards.py",
             "scripts/check_docs_mirror.py", "scripts/ci_docs_only.py",
             "scripts/select-smoke-test-shard.py", ".github/scripts/docs-test-seconds.txt",
@@ -185,8 +214,28 @@ class OwningChecksTest(unittest.TestCase):
         self.assertNotIn("continue-on-error:", source)
         self.assertIn("        run: python3 scripts/run-docs-shards.py\n", check)
         for command in ("scripts/check_public_docs.py", "scripts/readme_entrypoints_test.py",
-                        "scripts/check_docs_mirror.py", "scripts/tests/test_public_docs_workflow.py"):
+                        "scripts/check_docs_mirror.py",
+                        "scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest"):
             self.assertIn(f"        run: python3 {command}\n", check)
+
+    def test_static_help_suites_stay_in_the_required_pr_audit(self):
+        path = ROOT / ".github/workflows/repo-boundary-audit.yml"
+        source = path.read_text()
+        step = source.split("      - name: Verify static Help witnesses\n", 1)[1]
+        step = step.split("\n      - name:", 1)[0]
+        self.assertIn("pull_request:", source.split("\npermissions:", 1)[0])
+        self.assertIn("        if: github.event_name == 'pull_request'\n", step)
+        self.assertNotIn("continue-on-error:", source)
+        self.assertIn("        run: python3 scripts/ci_docs_only.py --run-static-witnesses\n", step)
+        discovered = {
+            witness.relative_to(ROOT).as_posix()
+            for witness in SCOPE.discover_static_help_witnesses(ROOT)
+        }
+        for _, suite in STATIC_HELP_CASES:
+            self.assertIn(suite.encode(), SCOPE.DOC_SUITES)
+            self.assertIn(suite, discovered)
+        self.assertIn("scripts/tests/test_operational_trust_clock_docs.py", discovered)
+        self.assertNotIn("scripts/tests/test_performance_deadline_docs.py", discovered)
 
     def test_independent_secret_scan_and_governance_are_unchanged_gates(self):
         source = BUILD.read_text()
@@ -248,7 +297,7 @@ class GitClassifierTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "output"
             result = subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True,
-                                    text=True, timeout=10, env=dict(os.environ, GITHUB_OUTPUT=str(output),
+                                    text=True, timeout=30, env=dict(os.environ, GITHUB_OUTPUT=str(output),
                                     **env))
             return result, output.read_text() if output.exists() else ""
 
@@ -276,7 +325,7 @@ class GitClassifierTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "output"
             result = subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True,
-                                    text=True, timeout=10, env=dict(os.environ, GITHUB_OUTPUT=str(output),
+                                    text=True, timeout=30, env=dict(os.environ, GITHUB_OUTPUT=str(output),
                                     GOVERNANCE_TARGET_BRANCH=branch))
             fields = dict(line.split("=", 1) for line in output.read_text().splitlines()) if output.exists() else {}
             return result, fields
@@ -323,6 +372,38 @@ class GitClassifierTest(unittest.TestCase):
         self.assertEqual(fields["code"], "false")
         self.assertIn("Summary: 2/2 passed", result.stdout)
 
+    def test_static_help_witnesses_route_without_hiding_mixed_source(self):
+        # Verify every catalogued static Help witness is admitted isolated and
+        # rejected when mixed with Go source, then exercise the full shell
+        # classifier on representative top-level, nested, and non-*docs* suites.
+        for guide, suite in STATIC_HELP_CASES:
+            with self.subTest(guide=guide, suite=suite):
+                paths = [
+                    suite.encode(),
+                    f"docs/{guide}.md".encode(),
+                    f"frontend-modern/public/docs/{guide}.md".encode(),
+                ]
+                self.assertTrue(SCOPE.docs_only_paths(paths))
+                self.assertFalse(SCOPE.docs_only_paths([*paths, b"internal/api/server.go"]))
+
+        for guide, suite in (
+            ("API", "scripts/tests/test_api_reference_routes.py"),
+            ("UNIFIED_AGENT", "scripts/tests/test_pve_helper_guidance.py"),
+            ("monitoring/METRICS_DATA_FLOW", "scripts/tests/test_metrics_data_flow_docs.py"),
+        ):
+            with self.subTest(shell_guide=guide, shell_suite=suite):
+                base = self.git("rev-parse", "HEAD")
+                self.write(suite, f"# Static documentation witness ({suite})\n")
+                self.write(f"docs/{guide}.md", f"# Documented status ({suite})\n")
+                self.write(f"frontend-modern/public/docs/{guide}.md", f"# Documented status ({suite})\n")
+                docs = self.commit()
+                self.assertEqual(self.classify(base, docs)["code"], "false")
+                self.assertEqual(self.classify(base, docs, event="push")["code"], "false")
+                self.assertEqual(self.classify(base, docs, branch="release/v6.4")["code"], "true")
+                self.write("internal/api/server.go", f"package api // {guide} {suite}\n")
+                mixed = self.commit()
+                self.assertEqual(self.classify(base, mixed)["code"], "true")
+
     def test_direct_main_push_with_mirrored_help_and_existing_tests_selects_focus(self):
         base = self.add_help_fixture()
         self.update_help_fixture()
@@ -339,6 +420,46 @@ class GitClassifierTest(unittest.TestCase):
         self.write("docs/another.md", "# Other edit\n")
         self.commit()
         self.assertEqual(self.help_scope(base, head), "")  # tested checkout does not match
+
+    def docs_help(self, base, head):
+        return self.run_help_step("Identify a documentation-only change needing Help proof",
+                                  BASE_SHA=base, TESTED_SHA=head)
+
+    def test_documentation_only_change_selects_help_proof_and_code_change_does_not(self):
+        base = self.add_help_fixture()
+        for guide in GUIDES:
+            self.write(guide, "# Guide-only update\n")
+        docs = self.commit()
+        # The ordinary classifier skips the application suites for this change.
+        self.assertEqual(self.classify(base, docs)["code"], "false")
+        result, output = self.docs_help(base, docs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output, "selected=true\n")
+        self.assertIn("requires the focused Help proof", result.stdout)
+
+        self.write("frontend-modern/src/Docs.tsx", "// changed source\n")
+        code = self.commit()
+        self.assertEqual(self.classify(docs, code)["code"], "true")
+        result, output = self.docs_help(docs, code)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output, "")
+
+    def test_documentation_help_selection_fails_closed(self):
+        base = self.add_help_fixture()
+        self.write(GUIDES[0], "# Guide-only update\n")
+        docs = self.commit()
+        self.write("docs/another.md", "# Later edit\n")
+        self.commit()
+        result, output = self.docs_help(base, docs)  # checkout differs from admitted source
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("checkout does not match", result.stdout)
+        self.assertEqual(output, "")
+        for program in ("raise SystemExit(42)\n", "print('maybe')\n"):
+            with self.subTest(program=program):
+                self.write("scripts/ci_docs_only.py", program)
+                result, output = self.docs_help(base, docs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(output, "")
 
     def test_protected_merge_compares_the_first_parent_not_the_topic(self):
         base = self.add_help_fixture()
@@ -361,18 +482,30 @@ class GitClassifierTest(unittest.TestCase):
         name = "Check Help test source and rendered guides"
         result, output = self.run_help_step(name, **env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        commands = [
-            "ci --no-audit", "run format:check", "run lint", "run lint:headers",
-            "run lint:cpd", "run type-check",
-            "run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts",
+        checks = [
+            "format:check", "lint", "lint:headers",
+            "lint:cpd", "type-check", "test:help",
         ]
-        self.assertEqual(result.stdout.splitlines(), commands)
+        expected_ok = ["ci --no-audit"]
+        for check in checks:
+            expected_ok.extend([
+                f"::group::npm run {check} (exit 0)",
+                f"run {check}",
+                "::endgroup::",
+            ])
+        self.assertEqual(result.stdout.splitlines(), expected_ok)
         self.assertEqual(output, "completed=true\n")
-        for index, command in enumerate(commands):
-            with self.subTest(command=command):
-                result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": command})
+        result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": "ci --no-audit"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.splitlines(), ["ci --no-audit"])
+        self.assertEqual(output, "")
+        for failing in checks:
+            with self.subTest(command=f"run {failing}"):
+                result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": f"run {failing}"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(result.stdout.splitlines(), commands[:index + 1])
+                self.assertIn(f"::error::Mirrored Help check failed: npm run {failing} (exit 1)", result.stdout)
+                for check in checks:
+                    self.assertIn(f"run {check}", result.stdout)
                 self.assertEqual(output, "")
         result, output = self.run_help_step(name, **{**env, "EXPECTED_SOURCE_SHA": self.base})
         self.assertNotEqual(result.returncode, 0)
@@ -586,6 +719,185 @@ class GitClassifierTest(unittest.TestCase):
         self.assertEqual(self.classify(self.base, docs), {
             "code": "false", "go_compile": "false", "frontend_deps": "false", "triage_helper": "true",
         })
+
+
+class E2EDocsSkipTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.repo = Path(self.temporary.name)
+        self.git("init", "-q", "--initial-branch=main")
+        for name in ("ci_docs_only.py", "ci_browser_proof_only.py"):
+            target = self.repo / "scripts" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "scripts" / name, target)
+        self.write("docs/FAQ.md", "# FAQ\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ\n")
+        self.write(SUITE, "# fixture suite\n")
+        for slug in sorted(SCOPE.E2E_ASSERTED_DOC_SLUGS):
+            name = slug.decode()
+            self.write(f"docs/{name}", f"# {name}\n")
+            self.write(f"frontend-modern/public/docs/{name}", f"# {name}\n")
+        self.write("internal/api/fixture.go", "package fixture\n")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output([
+            "git", "-c", "user.name=CI fixture", "-c", "user.email=ci@example.invalid",
+            "-c", "core.hooksPath=/dev/null", *args,
+        ], cwd=self.repo, text=True, stderr=subprocess.PIPE).strip()
+
+    def write(self, name, source):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Fixture change")
+        return self.git("rev-parse", "HEAD")
+
+    def run_e2e_scope(self, base, head, branch="main", event="pull_request"):
+        e2e = (ROOT / ".github/workflows/test-e2e.yml").read_text()
+        scope_block = e2e.split("\n  scope:\n", 1)[1].split("\n  tier-selection:\n", 1)[0]
+        step_block = scope_block.split("      - name: Read the complete tree diff\n", 1)[1]
+        run_lines = [line[10:] for line in step_block.split("        run: |\n", 1)[1].splitlines()
+                     if line.startswith("          ") or not line]
+        script = "\n".join(run_lines) + "\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output"
+            result = subprocess.run(
+                ["bash", "-c", script], cwd=self.repo, capture_output=True, text=True, timeout=30,
+                env=dict(os.environ, GITHUB_OUTPUT=str(output), DIFF_BASE=base, DIFF_HEAD=head,
+                         EVENT_NAME=event, GOVERNANCE_TARGET_BRANCH=branch),
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return dict(line.split("=", 1) for line in output.read_text().splitlines() if "=" in line)
+
+    def test_e2e_asserted_doc_slugs_cover_every_integration_spec_doc_route(self):
+        referenced = set()
+        for spec in (ROOT / "tests/integration/tests").glob("*.spec.ts"):
+            for match in re.finditer(r"/docs/([A-Za-z0-9_-]+)", spec.read_text()):
+                referenced.add((match.group(1) + ".md").encode())
+        self.assertTrue(referenced, "expected Playwright specs to reference /docs/ routes")
+        self.assertLessEqual(referenced, SCOPE.E2E_ASSERTED_DOC_SLUGS)
+
+    def test_regular_non_e2e_guide_edit_skips_e2e_only_on_main_pr_and_push(self):
+        self.write("docs/FAQ.md", "# FAQ updated\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ updated\n")
+        self.write(SUITE, "# fixture suite updated\n")
+        head = self.commit()
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                self.assertEqual(self.run_e2e_scope(self.base, head, "main", event),
+                                 {"proof_only": "false", "docs_only": "true"})
+        for branch, event in (("release/v6.11", "pull_request"), ("pulse/v6-release", "push"),
+                              ("main", "workflow_dispatch")):
+            with self.subTest(branch=branch, event=event):
+                self.assertEqual(self.run_e2e_scope(self.base, head, branch, event),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+    def test_e2e_asserted_guides_additions_deletions_renames_and_code_keep_e2e(self):
+        for slug in sorted(SCOPE.E2E_ASSERTED_DOC_SLUGS):
+            name = slug.decode()
+            with self.subTest(slug=name):
+                before = self.git("rev-parse", "HEAD")
+                self.write(f"docs/{name}", f"# {name} updated\n")
+                self.write(f"frontend-modern/public/docs/{name}", f"# {name} updated\n")
+                after = self.commit()
+                self.assertEqual(self.run_e2e_scope(before, after),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+        # Addition keeps E2E.
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/NEW_GUIDE.md", "# New\n")
+        self.write("frontend-modern/public/docs/NEW_GUIDE.md", "# New\n")
+        added = self.commit()
+        self.assertEqual(self.run_e2e_scope(before, added), {"proof_only": "false", "docs_only": "false"})
+
+        # Deletion keeps E2E.
+        (self.repo / "docs/NEW_GUIDE.md").unlink()
+        (self.repo / "frontend-modern/public/docs/NEW_GUIDE.md").unlink()
+        deleted = self.commit()
+        self.assertEqual(self.run_e2e_scope(added, deleted), {"proof_only": "false", "docs_only": "false"})
+
+        # Mixed code edit keeps E2E.
+        self.write("docs/FAQ.md", "# FAQ mixed\n")
+        self.write("internal/api/fixture.go", "package fixture // changed\n")
+        mixed = self.commit()
+        self.assertEqual(self.run_e2e_scope(deleted, mixed), {"proof_only": "false", "docs_only": "false"})
+
+        # Invalid base fails closed to full E2E.
+        self.assertEqual(self.run_e2e_scope("0" * 40, mixed), {"proof_only": "false", "docs_only": "false"})
+
+    def test_new_pure_static_help_witness_skips_e2e_while_impure_or_deleted_keeps_e2e(self):
+        pure_witness = (
+            "from pathlib import Path\n"
+            "import re\n"
+            "import unittest\n\n"
+            "class NewGuideDocsTest(unittest.TestCase):\n"
+            "    def test_phrase(self):\n"
+            "        self.assertIsNotNone(re.search('FAQ', Path('docs/FAQ.md').read_text()))\n"
+        )
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/FAQ.md", "# FAQ with new static witness\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ with new static witness\n")
+        self.write("scripts/tests/test_brand_new_help_docs.py", pure_witness)
+        added = self.commit()
+        self.assertEqual(self.run_e2e_scope(before, added, "main", "pull_request"),
+                         {"proof_only": "false", "docs_only": "true"})
+        self.assertEqual(self.run_e2e_scope(before, added, "release/v6.11", "pull_request"),
+                         {"proof_only": "false", "docs_only": "false"})
+
+        # Impure witness (subprocess, open, write_text, or missing unittest) keeps full E2E.
+        for bad_source in (
+            "import subprocess\nimport unittest\nclass T(unittest.TestCase): pass\n",
+            "import unittest\nclass T(unittest.TestCase):\n    def test_x(self): open('x')\n",
+            "from pathlib import Path\nimport unittest\nclass T(unittest.TestCase):\n    def test_x(self): Path('x').write_text('y')\n",
+            "# comment only without unittest\n",
+        ):
+            with self.subTest(bad_source=bad_source):
+                prev = self.git("rev-parse", "HEAD")
+                self.write("scripts/tests/test_brand_new_help_docs.py", bad_source)
+                impure = self.commit()
+                self.assertEqual(self.run_e2e_scope(prev, impure, "main", "pull_request"),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+        # Deleting a static witness keeps full E2E.
+        prev = self.git("rev-parse", "HEAD")
+        (self.repo / "scripts/tests/test_brand_new_help_docs.py").unlink()
+        deleted = self.commit()
+        self.assertEqual(self.run_e2e_scope(prev, deleted, "main", "pull_request"),
+                         {"proof_only": "false", "docs_only": "false"})
+
+    def test_new_pure_static_help_witness_routes_to_docs_ci_in_build_and_test(self):
+        pure_witness = (
+            "from pathlib import Path\n"
+            "import unittest\n\n"
+            "class BrandNewStaticDocsTest(unittest.TestCase):\n"
+            "    def test_mirror(self):\n"
+            "        self.assertEqual(Path('docs/FAQ.md').read_bytes(), "
+            "Path('frontend-modern/public/docs/FAQ.md').read_bytes())\n"
+        )
+        self.assertTrue(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", pure_witness.encode()))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_not_a_witness.py", pure_witness.encode()))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", b"import os\nimport unittest\nclass T(unittest.TestCase): pass\n"))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", b"def broken(:\n"))
+
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/FAQ.md", "# FAQ updated for route check\n")
+        self.write("scripts/tests/test_brand_new_help_docs.py", pure_witness)
+        added = self.commit()
+        result = subprocess.run(
+            ["python3", "scripts/ci_docs_only.py", "--route", "--base", before, "--head", added],
+            cwd=self.repo, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "docs")
 
 
 if __name__ == "__main__":

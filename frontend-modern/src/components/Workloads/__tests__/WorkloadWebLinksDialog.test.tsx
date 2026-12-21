@@ -260,6 +260,7 @@ describe('WorkloadWebLinksAction', () => {
         'Permission denied',
       ),
     );
+    expect(dialog.getByText('Permission denied')).toHaveClass('text-red-700', 'dark:text-red-300');
     expect(successMock).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Web links' })).toBeInTheDocument();
     expect(dialog.getByRole('status')).toHaveTextContent('1 unsaved change');
@@ -276,7 +277,12 @@ describe('WorkloadWebLinksAction', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Close web links' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Edit links/ })).toHaveTextContent('(unsaved)');
+    const trigger = screen.getByRole('button', { name: /Edit links/ });
+    expect(trigger).toHaveTextContent('(unsaved)');
+    expect(within(trigger).getByText('(unsaved)')).toHaveClass(
+      'text-amber-700',
+      'dark:text-amber-300',
+    );
 
     const reopened = await openEditor();
     expect(reopened.getByLabelText(/artifact-cache-01/)).toHaveValue('https://cache.example');

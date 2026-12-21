@@ -31,7 +31,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
                               ("vSphere", "VMWARE"), ("Machines", "STANDALONE")):
             with self.subTest(platform=label):
                 path = re.search(rf"export const {prefix}_PATH = '([^']+)';", links).group(1)
-                tab = re.search(rf"export const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
+                tab = re.search(rf"(?:export )?const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
                 self.assertIn(f"| {label} | `{path}/{tab}` |", guide)
                 self.assertIn(f'<Route path={{{prefix}_PATH}}', app)
         self.assertNotIn("Legacy URLs", guide)
@@ -148,7 +148,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "order",
         ):
             with self.subTest(query_param=param):
-                self.assertIn(f'r.URL.Query().Get("{param}")', resources_go)
+                self.assertIn(f'query.Get("{param}")', resources_go)
                 self.assertIn(f"| `{param}` |", guide)
 
     def test_migration_unified_nav_includes_availability_actions_and_shortcut(self):
@@ -206,6 +206,77 @@ class NavigationHelpDocsTest(unittest.TestCase):
             with self.subTest(rbac_resource=resource):
                 self.assertIn(f'= "{resource}"', perms_go)
                 self.assertIn(f"`{resource}`", arch)
+
+        self.assertIn("`@utility bg-page`", arch)
+        self.assertIn("Tailwind CSS v4", arch)
+        self.assertIn("without DaisyUI or removed `bg-base` classes", arch)
+        self.assertNotIn("(`bg-base`, `bg-surface`", arch)
+
+    def test_design_system_guide_matches_index_css_eslint_and_toggle_model(self):
+        guide = (ROOT / "frontend-modern/DESIGN_SYSTEM.md").read_text(encoding="utf-8")
+        index_css = (ROOT / "frontend-modern/src/index.css").read_text(encoding="utf-8")
+        eslint_cfg = (ROOT / "frontend-modern/eslint.config.js").read_text(encoding="utf-8")
+        toggle_model = (ROOT / "frontend-modern/src/components/shared/toggleModel.ts").read_text(encoding="utf-8")
+        button_model = (ROOT / "frontend-modern/src/components/shared/buttonModel.ts").read_text(encoding="utf-8")
+        form_ts = (ROOT / "frontend-modern/src/components/shared/Form.ts").read_text(encoding="utf-8")
+
+        self.assertIn("@utility bg-page {", index_css)
+        self.assertIn("background-color: var(--color-bg-base);", index_css)
+        self.assertIn("@utility form-select-arrow {", index_css)
+        self.assertIn("@layer utilities {", index_css)
+        self.assertIn("@apply bg-surface border border-border shadow-xs rounded-md;", index_css)
+        self.assertIn("form-select-arrow", form_ts)
+        self.assertIn("'src/features/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'", eslint_cfg)
+        self.assertIn("TOGGLE_CHECKED_CLASS = 'bg-blue-500'", toggle_model)
+        self.assertIn("TOGGLE_UNCHECKED_CLASS = 'bg-border'", toggle_model)
+        self.assertIn("TOGGLE_KNOB_BASE_CLASS = 'bg-surface border border-border-subtle'", toggle_model)
+
+        for variant in (
+            "primary",
+            "primaryFlat",
+            "secondary",
+            "danger",
+            "dangerOutline",
+            "dangerGhost",
+            "warning",
+            "warningSolid",
+            "info",
+            "success",
+            "successOutline",
+            "successGhost",
+            "ghost",
+            "outline",
+        ):
+            with self.subTest(button_variant=variant):
+                self.assertIn(f"'{variant}'", button_model)
+                self.assertIn(f"`{variant}`", guide)
+
+        for phrase in (
+            "src/components`, `src/pages`, `src/features`, and `src/utils`",
+            "(`bg-page`, `bg-surface`, `bg-surface-alt`)",
+            "`bg-page` + `text-white`",
+            "Pulse does not install DaisyUI",
+            "| `bg-page` (`@utility`) | `bg-page` | Page backdrop (`--color-bg-base`) |",
+            "inside `@layer utilities`",
+            "`bg-surface border border-border shadow-xs rounded-md`",
+            "`@utility form-select-arrow`",
+            "`bg-border` unchecked track",
+            "`bg-blue-500` checked track",
+            "`bg-surface` knob with `border-border-subtle`",
+        ):
+            with self.subTest(design_system_phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        for stale in (
+            "| `base` | `bg-base` |",
+            "(`bg-base`, `bg-surface`, `bg-surface-alt`)",
+            "`bg-base` + `text-white`",
+            "using `@layer base`",
+            "shadow-sm rounded-md",
+            "mapped to `base`, `surface`, and `blue`",
+        ):
+            with self.subTest(stale_design_system_phrase=stale):
+                self.assertNotIn(stale, guide)
 
     def test_help_index_and_storage_proposal_status_match_shipped_docs(self):
         readme = doc_text("README.md")
@@ -307,23 +378,44 @@ class NavigationHelpDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_text(encoding="utf-8"),
         )
 
-        # Keep preview-only standaloneVms out of stable user guides.
-        for name, text in (("UNIFIED_RESOURCES.md", unified), ("VM_DISK_MONITORING.md", vm_disk)):
-            with self.subTest(preview_guard=name):
-                self.assertNotIn("/standalone/vms", text)
-                self.assertNotIn("Machines VMs", text)
+        # infrastructureMap and standaloneVms are Stage 5 released (#5665);
+        # UNIFIED_RESOURCES.md documents both alongside the TrueNAS Protection
+        # stale-reading (#5675) and collection-failure (#6423) banners.
+        feature_releases = (
+            ROOT / "frontend-modern/src/utils/featureReleases.json"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"infrastructureMap"', feature_releases)
+        self.assertIn('"standaloneVms"', feature_releases)
+        protection_table = source("features/truenas/TrueNASProtectionTable.tsx")
+        self.assertIn("Some TrueNAS protection readings are stale.", protection_table)
+        self.assertIn("Some TrueNAS protection collections failed.", protection_table)
+
+        staleness_source = source("features/standalone/standaloneStaleness.ts")
+        self.assertIn("const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);", staleness_source)
+        self.assertIn("!isAgentSourceConnected(resource) &&", staleness_source)
+        self.assertIn("!hasUnrelatedImpairedSourceFor(resource, 'agent', { countSourceErrors: true })", staleness_source)
 
         unified_norm = " ".join(unified.split())
         for phrase in (
+            "| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |",
+            "**Machines → VMs** at `/standalone/vms`",
+            "**TrueNAS → Storage** and **TrueNAS → Protection** (`/truenas/protection`) make the same split",
+            "**Some TrueNAS protection collections failed.**",
+            "**Some TrueNAS protection readings are stale.** when readings went quiet without a reported failure",
             "| `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |",
             "### Stale Pulse Agent telemetry on Machines",
             "**Machines** (`/standalone/machines`)",
-            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "`sourceStatus.agent` records an error or a status other than connected, pending, unknown or offline, or backend `health.verdict` is `stale` (or `telemetry_stale` is recorded) for the agent itself",
+            "A backend stale verdict counts for the agent only while the agent source is not reporting as connected and no other source on that host, such as an availability check or Docker, is impaired.",
             "leaves **Healthy**, joins **Degraded**, and shows an amber **Stale** status indicator",
+            "or **Collection error** when `sourceStatus.agent` reports an explicit `error`, `failed`, or `unauthorized` status",
             "Explicit **Offline** and awaiting-first-report states remain distinct.",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
+            "`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`",
             "`Stale · <age>` or `Stale data` on desktop, and `Stale` on narrow screens",
+            "`Collection error · <age>` (or `Collection error`) cue on desktop and narrow screens",
             "`Agent has stopped reporting.`",
+            "`Agent collection failed.` (or `Agent authentication failed.` for `unauthorized`)",
             "`Showing last known readings.`",
             "`Last error:`",
             "`RAID Arrays (last known)`",
@@ -355,8 +447,10 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "badge: age ? `Stale · ${age}` : 'Stale data',",
             "compactBadge: 'Stale',",
             "detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,",
-            "{ variant: 'warning', label: 'Stale' }",
+            "variant: 'warning',",
+            "label: notice.kind === 'collection-error' ? COLLECTION_ERROR_LABEL : 'Stale',",
             "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Agent collection failed for ${list}. CPU, memory, disk, and sensor readings shown are last known values until collection recovers.",
         ):
             with self.subTest(source="standaloneStaleness.ts", marker=marker):
                 self.assertIn(marker, staleness_ts)
@@ -379,6 +473,149 @@ class NavigationHelpDocsTest(unittest.TestCase):
             with self.subTest(source="resources.go", marker=marker):
                 self.assertIn(marker, resources_go)
 
+    def test_drawer_history_zoom_and_custom_window_help_match_runtime(self):
+        history = doc_text("METRICS_HISTORY.md")
+        api_doc = doc_text("API.md")
+        self.assertEqual(
+            history,
+            (ROOT / "frontend-modern/public/docs/METRICS_HISTORY.md").read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            api_doc,
+            (ROOT / "frontend-modern/public/docs/API.md").read_text(encoding="utf-8"),
+        )
+
+        zoom_section = " ".join(
+            history.split("### Zoom and custom time windows\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "click and drag horizontally across a drawer chart",
+            "synchronized time selection across every panel",
+            "minimum span of 1 minute",
+            "Press Escape while dragging to cancel without closing the drawer",
+            "Select time window",
+            "Start and End editor",
+            "timezone-offset selector",
+            "even when the current preset has no stored readings",
+            "between 1 minute and 365 days and cannot end in the future",
+            "Reset zoom",
+            "Live 30-second background polling and live fallback readings pause",
+            "Double-click a chart, click Reset zoom, or choose a preset in History range",
+        ):
+            with self.subTest(zoom_phrase=phrase):
+                self.assertIn(phrase, zoom_section)
+
+        history_prose = " ".join(history.replace("**", "").replace("`", "").split())
+        api_prose = " ".join(api_doc.replace("**", "").replace("`", "").split())
+        for label, text in (("METRICS_HISTORY.md", history_prose), ("API.md", api_prose)):
+            for phrase in (
+                "mutually exclusive with range",
+                "Positive integer Unix-millisecond timestamps",
+                "Both must be provided once when either is supplied",
+                "end must be greater than start",
+                "span must be between 1s and 365d",
+                "end cannot be in the future",
+                'range set to "custom"' if label == "METRICS_HISTORY.md" else 'set range to "custom"',
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        drawer_tsx = source("components/Workloads/GuestDrawerHistory.tsx")
+        query_ts = source("components/Workloads/guestDrawerHistoryQuery.ts")
+        router_go = (ROOT / "internal/api/router_metrics_history.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "const HISTORY_MIN_ZOOM_SPAN_MS = 60_000;",
+            "Select time window",
+            "Reset zoom",
+            "Select a window of at least 1 minute.",
+            "Window cannot exceed 365 days.",
+            "End time cannot be in the future.",
+            'label="Start timezone offset"',
+            'label="End timezone offset"',
+            "if (props.isZoomed) props.onResetZoom();",
+        ):
+            with self.subTest(source="GuestDrawerHistory.tsx", marker=marker):
+                self.assertIn(marker, drawer_tsx)
+        self.assertIn("source()?.customWindow == null", query_ts)
+        for marker in (
+            "func parseMetricsHistoryCustomWindow(",
+            '"start and end cannot be combined with range"',
+            '"start and end must both be provided once"',
+            '"end must be greater than start"',
+            '"custom window must be between 1s and 365d"',
+            '"end cannot be in the future"',
+            'timeRange = "custom"',
+        ):
+            with self.subTest(source="router_metrics_history.go", marker=marker):
+                self.assertIn(marker, router_go)
+
+    def test_upgrade_readiness_banner_and_modal_help_match_runtime(self):
+        auto_update = doc_text("AUTO_UPDATE.md")
+        self.assertEqual(
+            auto_update,
+            (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_text(encoding="utf-8"),
+        )
+        section = " ".join(
+            auto_update.split("## Using One-Click Updates\n", 1)[1]
+            .split("\n### Update Process\n", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "global update banner",
+            "Confirm Update dialog",
+            "Update blocked badge and a Review checks button",
+            "1 upgrade warning",
+            "N upgrade warnings",
+            "Upgrade checks need review",
+            "Upgrade checks panel ordered Blocked, Warning, then Pass",
+            "Apply Update Automatically as Install blocked",
+            "disables the acknowledgement checkbox and Start Update as Install blocked",
+        ):
+            with self.subTest(auto_update_phrase=phrase):
+                self.assertIn(phrase, section)
+
+        banner_tsx = source("components/UpdateBanner.tsx")
+        modal_tsx = source("components/UpdateConfirmationModal.tsx")
+        panel_tsx = source("components/UpdateReadinessChecksPanel.tsx")
+
+        for marker in (
+            "Update blocked",
+            "Review checks",
+            "Upgrade checks need review",
+            "Install blocked",
+            "Apply Update Automatically",
+        ):
+            with self.subTest(source="UpdateBanner.tsx", marker=marker):
+                self.assertIn(marker, banner_tsx)
+        for marker in (
+            "Confirm Update",
+            "Install blocked",
+            "Start Update",
+            "Resolve blocked upgrade checks before starting this update.",
+        ):
+            with self.subTest(source="UpdateConfirmationModal.tsx", marker=marker):
+                self.assertIn(marker, modal_tsx)
+        for marker in (
+            "Upgrade checks",
+            "label: 'Blocked'",
+            "label: 'Warning'",
+            "label: 'Pass'",
+        ):
+            with self.subTest(source="UpdateReadinessChecksPanel.tsx", marker=marker):
+                self.assertIn(marker, panel_tsx)
+
+        self.assertEqual(doc_text("UNIFIED_RESOURCES.md"),
+                         (ROOT / "frontend-modern/public/docs/UNIFIED_RESOURCES.md").read_text(encoding="utf-8"))
+        self.assertNotIn("upgrading from platform-specific navigation", doc_text("UNIFIED_RESOURCES.md"))
+        self.assertIn("Retired unified-navigation migration", doc_text("UNIFIED_RESOURCES.md"))
+
     def test_all_changed_guides_match_their_shipped_copies(self):
         for name in (
             "README.md",
@@ -393,6 +630,8 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "VM_DISK_MONITORING.md",
             "MIGRATION_UNIFIED_NAV.md",
             "RELAY.md",
+            "API.md",
+            "AUTO_UPDATE.md",
         ):
             with self.subTest(guide=name):
                 self.assertEqual(doc_text(name),

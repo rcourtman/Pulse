@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown, stripLeadingTitle } from '../docMarkdown';
+import { stripLeadingTitle } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 
@@ -13,8 +14,7 @@ function guide(name: string): HTMLElement {
     'utf8',
   );
   expect(shipped).toBe(source);
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(stripLeadingTitle(shipped), name);
+  const article = renderSharedGuideArticle(name, stripLeadingTitle(shipped));
   return article;
 }
 

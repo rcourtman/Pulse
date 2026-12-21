@@ -97,12 +97,33 @@ API tokens and SSO configuration unchanged, and returns
 `"accessCredentialsRestored": false`.
 
 **Organisation outbound and Apprise limits.** An organisation administrator or
-organisation-bound token cannot import a backup whose Proxmox or SMTP
-connections point at addresses excluded by the tenant outbound policy (the
-Pulse server's loopback, link-local or cloud metadata addresses) or that adds
-Apprise command-line targets. Pulse refuses the whole backup with HTTP 403
-(`Backup not imported.`) and changes nothing. An instance administrator can
-import it instead.
+organisation-bound token cannot import a backup whose Proxmox, SMTP, or
+External watchdog (`deadMan.pingUrl`) connections point at addresses excluded by
+the tenant outbound policy (the
+Pulse server's loopback, link-local or cloud metadata addresses, including cloud
+credential and platform metadata ranges `169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192` and
+`168.63.129.16`) or that adds Apprise command-line targets. On Hosted Pulse
+Cloud, the tenant outbound policy also excludes private networks (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) and shared or special-use
+internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
+`240.0.0.0/4`). Pulse refuses the whole backup with HTTP 403
+(`Backup not imported.`) and changes nothing. On a self-hosted multi-organisation
+deployment, an instance administrator can import a backup that requires
+private-network, loopback or Apprise CLI targets. On Hosted Pulse Cloud, monitor
+private-network targets through outbound-reporting agents instead. Restricted
+outbound HTTP clients refuse cloud metadata endpoints under every outbound
+option. Alert webhooks, Apprise HTTP endpoints, External watchdog ping URLs,
+audit webhooks, and Cloud Companion off-site webhooks enforce that same shared
+cloud metadata and platform-credential floor ahead of **Allowed Private IP
+Ranges for Webhooks** at both URL validation and dial time (covering literals,
+IPv4-mapped and NAT64/6to4/Teredo/ISATAP transition forms, trailing-dot
+metadata hostnames, and resolved DNS answers). External watchdog updates
+(`PUT /api/alerts/deadman`) also apply the tenant outbound policy for
+organisation administrators, and organisation backup imports
+(`POST /api/config/import`) enforce that same policy on `deadMan.pingUrl`. Cloud
+Companion off-site webhooks also refuse
+private, loopback, link-local, and special-use internal ranges.
 
 **The archive passphrase is not a sign-in credential.** It decrypts the file;
 it does not grant permission to export or replace settings. Export can contain
@@ -234,7 +255,11 @@ turning off backup polling does not stop guest-agent collection.
 - **Login and permissions:** verify destination-local administrator access and
   any imported SSO provider, group mappings and callback address. Re-create
   custom roles and supply external CA/certificate files if needed. Environment
-  overrides can take precedence over imported settings.
+  overrides can take precedence over imported settings, and host-level settings
+  such as `PULSE_SSO_TRUSTED_ORIGINS` (for self-hosted same-host loopback or
+  link-local `https://` SSO providers, plus `NO_PROXY` when an HTTP proxy is
+  configured) are not stored in the backup archive and must be set on the new
+  self-hosted server. Hosted Pulse Cloud ignores `PULSE_SSO_TRUSTED_ORIGINS`.
 - **Connections and history:** check every expected platform, guest and backup
   against a fresh observation, not a cached row. Re-create excluded TrueNAS,
   vSphere and Machine Availability connections. Missing historical data after
@@ -243,9 +268,15 @@ turning off backup polling does not stop guest-agent collection.
   With a changed server address, use the [agent retargeting
   guide](UNIFIED_AGENT.md#moving-pulse-to-a-new-address) on the monitored host.
   Do not create another token just for a server move or paste it into `--token`.
-  Confirm fresh reports and any enrolment/authorisation result; imported token
-  records alone do not prove that every agent is admitted. Re-create excluded
-  profiles and assignments before enabling remote actions.
+  Confirm fresh reports and any enrolment/authorisation result. Imported token
+  records alone do not prove that every agent is admitted. If a commands-enabled
+  agent was reinstalled with a fresh token while an older unexpired token
+  (including one restored by configuration import) remains bound to the same
+  agent ID, Pulse refuses command registration and logs the conflicting
+  `bound_by_token_ids` and `bound_by_token_names`. Revoke the superseded token
+  in **Settings → Security → API Access** so the running agent is admitted on
+  its next reconnect without reinstalling again. Re-create excluded profiles and
+  assignments before enabling remote actions.
 - **Alerts and notifications:** avoid running both instances against the same
   destinations. After cutover, check thresholds, schedules and one controlled
   notification test with its actual delivery result. Importing destination
@@ -274,7 +305,12 @@ There is no guaranteed five-minute recovery time.
   organisation, management role and any API token's binding and required scope.
   If import returns HTTP 403 with `Backup not imported.`, the archive exceeded
   organisation-administrator outbound address or Apprise CLI limits and nothing
-  was saved. An instance administrator can import that archive instead.
+  was saved. On a self-hosted multi-organisation deployment, an instance
+  administrator can import an archive that requires private-network, loopback or
+  Apprise CLI targets. On Hosted Pulse Cloud, private and shared/special-use
+  ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`) stay
+  excluded for tenant workspaces, and outbound-reporting agents are used for
+  private networks instead.
   This is an access failure, not evidence of a wrong archive passphrase.
   Do not disable authentication, change organisation headers to bypass a
   denial, or repeat an import just to test permissions. If the target changed
@@ -287,8 +323,12 @@ There is no guaranteed five-minute recovery time.
   exporting version. Use the old installation or full-state backup rather
   than assuming import contained it.
 - **Agents are absent:** check their primary URL, TLS trust and fresh admission
-  evidence using the linked guide. Do not uninstall, re-enrol or delete saved
-  identities just because the dashboard is empty.
+  evidence using the linked guide. If command registration is refused after a
+  reinstall or migration because an older token is still bound to that agent ID,
+  check the server warning's `bound_by_token_ids`/`bound_by_token_names` and
+  revoke the superseded token in **Settings → Security → API Access** instead of
+  reinstalling again. Do not uninstall, re-enrol or delete saved identities just
+  because the dashboard is empty.
 - **Need help:** retain the source/destination versions, deployment types,
   operation time and exact redacted error. Follow [safe
   reporting](TROUBLESHOOTING.md#-getting-help); do not attach the recovery backup.

@@ -79,6 +79,7 @@ func TestValidateWebhookURL(t *testing.T) {
 }
 
 func TestIsPrivateOrReservedIP(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"127.0.0.1":   true,
 		"10.0.0.1":    true,
@@ -99,6 +100,7 @@ func TestIsPrivateOrReservedIP(t *testing.T) {
 // to an internal IPv4 destination while every net.IP predicate reports it as an
 // ordinary public address.
 func TestIsPrivateOrReservedIPRejectsIPv6TransitionAddresses(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"64:ff9b::a9fe:a9fe":       true,  // NAT64 -> 169.254.169.254
 		"64:ff9b::7f00:1":          true,  // NAT64 -> 127.0.0.1
@@ -128,6 +130,7 @@ func TestIsPrivateOrReservedIPRejectsIPv6TransitionAddresses(t *testing.T) {
 }
 
 func TestValidateWebhookURLRejectsIPv6TransitionLiterals(t *testing.T) {
+	t.Parallel()
 	blocked := []string{
 		"https://[64:ff9b::a9fe:a9fe]/latest/meta-data/",
 		"https://[2002:ac10:1::]/hook",
@@ -154,6 +157,7 @@ func TestValidateWebhookURLRejectsResolvedIPv6TransitionAddresses(t *testing.T) 
 }
 
 func TestWebhookDelivery_QueueAndURLs(t *testing.T) {
+	t.Parallel()
 	delivery := NewWebhookDelivery([]string{"http://example.com"})
 	if delivery.QueueLength() != 0 {
 		t.Fatalf("expected empty queue")
@@ -177,6 +181,7 @@ func TestWebhookDelivery_QueueAndURLs(t *testing.T) {
 }
 
 func TestWebhookDeliveryEnqueueDropsWhenFull(t *testing.T) {
+	t.Parallel()
 	delivery := &WebhookDelivery{
 		queue: make(chan Event, 1),
 	}
@@ -186,5 +191,38 @@ func TestWebhookDeliveryEnqueueDropsWhenFull(t *testing.T) {
 
 	if delivery.QueueLength() != 1 {
 		t.Fatalf("expected queue to stay at capacity, got %d", delivery.QueueLength())
+	}
+}
+
+func TestValidateWebhookURLRejectsCloudMetadataDestinations(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	defer func() { resolveWebhookIPs = origResolver }()
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+
+	for _, raw := range []string{
+		"http://168.63.129.16/hook",
+		"http://100.100.100.200/hook",
+		"http://192.0.0.192/hook",
+		"http://[fd20:ce::254]/hook",
+		"http://[fd00:ec2::254]/hook",
+		"https://metadata.goog/hook",
+		"https://METADATA.GOOG./hook",
+	} {
+		if err := validateWebhookURL(context.Background(), raw); err == nil {
+			t.Errorf("validateWebhookURL(%q) accepted a cloud metadata destination", raw)
+		}
+	}
+
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("168.63.129.16")}}, nil
+	}
+	if err := validateWebhookURL(context.Background(), "https://hooks.example.com/audit"); err == nil {
+		t.Error("hostname resolving to 168.63.129.16 was accepted")
+	}
+
+	if !isPrivateOrReservedIP(net.ParseIP("64:ff9b::a83f:8110")) {
+		t.Error("NAT64-wrapped 168.63.129.16 was not treated as reserved")
 	}
 }

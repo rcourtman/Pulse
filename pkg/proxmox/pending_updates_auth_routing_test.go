@@ -12,6 +12,7 @@ import (
 // A cluster entry endpoint may proxy a different target node. Neither the
 // selected endpoint nor its successful inventory read grants apt access.
 func TestClusterClient_PendingUpdatesConfiguredCredentialAndTarget(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusOK, http.StatusForbidden} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			var reads atomic.Int32

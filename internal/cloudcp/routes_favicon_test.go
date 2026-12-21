@@ -10,6 +10,8 @@ import (
 )
 
 func TestRegisterRoutes_ControlPlaneFavicons(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {

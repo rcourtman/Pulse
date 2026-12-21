@@ -33,6 +33,7 @@ func (s *monitorRandomOwnershipSource) Int63() int64 {
 }
 
 func TestMonitorRandomSourceOwnership(t *testing.T) {
+	t.Parallel()
 	for _, caller := range []string{"poll-backoff", "guest-metadata"} {
 		t.Run(caller, func(t *testing.T) {
 			m := &Monitor{guestMetadataLimiter: make(map[string]time.Time), guestMetadataMinRefresh: time.Minute, guestMetadataRefreshJitter: 30 * time.Second}
@@ -59,6 +60,7 @@ func TestMonitorRandomSourceOwnership(t *testing.T) {
 }
 
 func TestMonitorRandomConcurrentBackoffAndMetadata(t *testing.T) {
+	t.Parallel()
 	for _, seeded := range []bool{false, true} {
 		t.Run(fmt.Sprintf("seeded-%t", seeded), func(t *testing.T) {
 			m := &Monitor{guestMetadataLimiter: make(map[string]time.Time), guestMetadataMinRefresh: time.Minute, guestMetadataRefreshJitter: 30 * time.Second}
@@ -102,6 +104,7 @@ func TestMonitorRandomConcurrentBackoffAndMetadata(t *testing.T) {
 }
 
 func TestGuestMetadataConcurrentRefreshJitter(t *testing.T) {
+	t.Parallel()
 	const guests = 8
 	m := &Monitor{
 		guestMetadataLimiter: make(map[string]time.Time), guestMetadataSlots: make(chan struct{}, guests),

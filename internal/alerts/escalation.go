@@ -3,7 +3,9 @@ package alerts
 import (
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -26,22 +28,50 @@ func (m *Manager) escalationChecker() {
 	}
 }
 
-// checkEscalations checks all active alerts for escalation
+type escalationDiagnostic struct {
+	alertID     string
+	trackingKey string
+	level       int
+	notify      string
+	repeatEvery int
+	repeat      bool
+}
+
+// checkEscalations checks all active alerts for escalation.
 func (m *Manager) checkEscalations() {
 	m.expireOperationalSuppressions()
+	for _, diagnostic := range m.applyEscalations() {
+		event := log.Info().
+			Str("alertID", diagnostic.alertID).
+			Str("trackingKey", diagnostic.trackingKey).
+			Int("level", diagnostic.level)
+		if diagnostic.repeat {
+			event.Int("repeatEveryMinutes", diagnostic.repeatEvery).Msg("Critical alert escalation repeated")
+		} else {
+			event.Str("notify", diagnostic.notify).Msg("Alert escalated")
+		}
+	}
+}
+
+func (m *Manager) applyEscalations() []escalationDiagnostic {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	// Respect global alert and activation controls before escalating.
 	// Escalations should never bypass a user disabling alerts.
 	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
-		return
+		return nil
 	}
 
 	if !m.config.Schedule.Escalation.Enabled {
-		return
+		return nil
 	}
 
+	// Keep lifecycle records and callback admission with the state update.
+	// The routine diagnostics need only scalar values and must not hold
+	// the alert lock or delay admission for other alerts in this scan.
+	var diagnostics []escalationDiagnostic
+	info := logging.IsLevelEnabled(zerolog.InfoLevel)
 	now := m.policyNow()
 	for _, alert := range m.activeAlerts {
 		// A supported symptom has a primary delivery owner. Like monitor-only
@@ -79,12 +109,12 @@ func (m *Manager) checkEscalations() {
 				alert.LastEscalation = i + 1
 				alert.EscalationTimes = append(alert.EscalationTimes, now)
 
-				log.Info().
-					Str("alertID", alert.ID).
-					Str("trackingKey", canonicalTrackingKeyForAlert(alert)).
-					Int("level", i+1).
-					Str("notify", level.Notify).
-					Msg("Alert escalated")
+				if info {
+					diagnostics = append(diagnostics, escalationDiagnostic{
+						alertID: alert.ID, trackingKey: canonicalTrackingKeyForAlert(alert),
+						level: i + 1, notify: level.Notify,
+					})
+				}
 
 				// Trigger escalation callback
 				m.safeCallEscalateCallback(alert, i+1)
@@ -109,14 +139,15 @@ func (m *Manager) checkEscalations() {
 		}
 
 		alert.EscalationTimes = append(alert.EscalationTimes, now)
-		log.Info().
-			Str("alertID", alert.ID).
-			Str("trackingKey", canonicalTrackingKeyForAlert(alert)).
-			Int("level", len(escalation.Levels)).
-			Int("repeatEveryMinutes", escalation.RepeatEvery).
-			Msg("Critical alert escalation repeated")
+		if info {
+			diagnostics = append(diagnostics, escalationDiagnostic{
+				alertID: alert.ID, trackingKey: canonicalTrackingKeyForAlert(alert),
+				level: len(escalation.Levels), repeatEvery: escalation.RepeatEvery, repeat: true,
+			})
+		}
 		m.safeCallEscalationRepeatCallback(alert, len(escalation.Levels))
 	}
+	return diagnostics
 }
 
 // PrepareEscalationNotification revalidates an asynchronously dispatched

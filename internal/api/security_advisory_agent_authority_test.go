@@ -109,6 +109,7 @@ func TestAgentConfigProtectsAvailabilityCredentialsFromViewer(t *testing.T) {
 	for _, host := range monitor.GetLiveHostsSnapshot() {
 		if host.ID == hostID {
 			host.TokenID = record.ID
+			host.TokenHash = record.Hash
 			monitorState(t, monitor).UpsertHost(host)
 		}
 	}
@@ -168,6 +169,7 @@ func TestAgentConfigWithholdsAvailabilityCredentialsFromOtherTokens(t *testing.T
 	for _, host := range monitor.GetLiveHostsSnapshot() {
 		if host.ID == hostID {
 			host.TokenID = record.ID
+			host.TokenHash = record.Hash
 			monitorState(t, monitor).UpsertHost(host)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 )
 
 func TestRBACIntegrityQueryRejectsDamagedSelection(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ name, query, code string }{
 		{"bad escape", "org_id=%zz", "invalid_query"},
 		{"bare escape", "org_id=%", "invalid_query"},
@@ -67,6 +68,7 @@ func TestRBACIntegrityQueryRejectsDamagedSelection(t *testing.T) {
 }
 
 func TestRBACIntegrityQueryPreservesSupportedSelection(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ name, query, contextOrg, wantOrg string }{
 		{"omitted legacy context", "", "", "default"},
 		{"blank legacy context", "", " \t", "default"},
@@ -109,6 +111,7 @@ func TestRBACIntegrityQueryPreservesSupportedSelection(t *testing.T) {
 }
 
 func TestRBACIntegrityQueryPreservesDenials(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, query, contextOrg, code string
 		status                        int
@@ -170,6 +173,7 @@ func TestRBACIntegrityFallbackUsesQueryAdmission(t *testing.T) {
 }
 
 func TestRBACIntegrityQueryPreservesUnavailableAndMethodChecks(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		method string
 		status int

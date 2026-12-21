@@ -18,6 +18,7 @@ import (
 )
 
 func TestGuestExecConfigLockDictionary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, config, lock string
 		valid              bool
@@ -128,6 +129,7 @@ func TestGuestExecCommandPreflightAndPostflight(t *testing.T) {
 }
 
 func TestGuestExecSerializationCancellationCapacityAndExplicitResumption(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) { return []byte("name: vm\n"), nil })
 	g.now = func() time.Time { return now }
@@ -191,6 +193,7 @@ func guestExecTestCommand(t *testing.T, ctx context.Context, mode, address strin
 }
 
 func TestGuestExecControlledChild(t *testing.T) {
+	t.Parallel()
 	args := os.Args
 	if len(args) < 4 || args[len(args)-3] != "guest-exec-child" {
 		return // ordinary package invocation, not the controlled child
@@ -327,6 +330,7 @@ func TestGuestExecCanceledHandoffNeverRetriesAndRechecksOnExplicitResumption(t *
 }
 
 func TestGuestExecCanceledLockCheckCannotPublishSuccessfulEvidence(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	var reads atomic.Int32
 	g := newGuestExecGuard(func(context.Context, string) ([]byte, error) {

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "a5f8edf99354e567966ffccea7b0b6cebecb1457",
+  "verified_at": "2026-12-10T05:59:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "91a378243bd1f20d1b77e39ddb54f61d76acdfce7275cbfc440ce0fff88e3586"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/docs/TRUENAS#stale-truenas-data"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mixed source fixture: baseline labels both sources stale; candidate shows nas-backup at two hours under stale readings and nas-primary at 15 minutes under reported collection failure. The independent critical media pool alert stays visible.",
+    "When the stale system recovers only the collection warning remains. A second socket snapshot clears that warning too. All system rows and the critical alert remain. Pending discovery is excluded from the banner in both versions. Model reviewed all 12 paired captures."
+  ],
+  "interactions": [
+    "Actual TrueNAS Overview consuming synthetic resource API and WebSocket snapshots. Opened and closed system details with keyboard at desktop and tap at phone.",
+    "Pushed two rawData WebSocket snapshots without reload. Activated the new help link with Enter and tap and verified the existing Stale TrueNAS data section was in view. Checked no horizontal overflow, page or console errors, or API writes."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

@@ -117,14 +117,33 @@ describe('RunHistoryPanel', () => {
     expect(screen.getByText('run-8')).toBeInTheDocument();
     expect(screen.queryByText('run-9')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show 2 older runs' }));
+    expect(screen.getByLabelText('Patrol run history')).toHaveAttribute('tabindex', '0');
+    const toggleOlder = screen.getByRole('button', { name: 'Show 2 older runs' });
+    expect(toggleOlder).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggleOlder);
 
     expect(screen.getAllByTestId('run-history-entry')).toHaveLength(10);
     expect(screen.getByText('run-10')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show recent 8 runs' }));
+    const collapseOlder = screen.getByRole('button', { name: 'Show recent 8 runs' });
+    expect(collapseOlder).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseOlder);
 
     expect(screen.getAllByTestId('run-history-entry')).toHaveLength(8);
     expect(screen.queryByText('run-10')).not.toBeInTheDocument();
+  });
+
+  it('announces loading state with role="status"', () => {
+    render(() => (
+      <RunHistoryPanel
+        runs={[]}
+        loading={true}
+        selectedRun={null}
+        onSelectRun={vi.fn()}
+        patrolStream={patrolStream}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading history...');
   });
 });

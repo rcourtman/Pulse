@@ -139,7 +139,14 @@ func (availabilityPollProvider) listInstancesForCleanup(m *Monitor) ([]string, e
 }
 
 func (availabilityPollProvider) pollPlanningRoster(m *Monitor) []pollPlanInstance {
-	targets := m.localAvailabilityTargets()
+	if m == nil || m.configPersist == nil {
+		return nil
+	}
+	targets, err := m.readLocalAvailabilityTargets()
+	m.pollMetrics.recordAvailabilityRosterRead(len(targets), err)
+	if err != nil {
+		return nil
+	}
 	roster := make([]pollPlanInstance, 0, len(targets))
 	for _, target := range targets {
 		roster = append(roster, pollPlanInstance{
@@ -149,16 +156,13 @@ func (availabilityPollProvider) pollPlanningRoster(m *Monitor) []pollPlanInstanc
 	return roster
 }
 
-func (m *Monitor) localAvailabilityTargets() []config.AvailabilityTarget {
-	targets, _ := m.readLocalAvailabilityTargets()
-	return targets
-}
-
 func (m *Monitor) readLocalAvailabilityTargets() ([]config.AvailabilityTarget, error) {
 	if m == nil || m.configPersist == nil {
 		return nil, nil
 	}
-	targets, err := m.configPersist.LoadAvailabilityTargets()
+	// Planning and breaker cleanup only need membership. Don't take the
+	// migration write lock and serialize unrelated saved node readers.
+	targets, err := m.configPersist.LoadAvailabilityTargetsReadOnly()
 	if err != nil {
 		return nil, err
 	}
@@ -340,8 +344,9 @@ func (m *Monitor) availabilityTargetByID(id string) (config.AvailabilityTarget, 
 		return config.AvailabilityTarget{}, false
 	}
 	// Persistence already normalizes IDs. Dispatch and rescheduling each need
-	// the current saved target, not a presentation-ordered copy of the catalog.
-	targets, err := m.configPersist.LoadAvailabilityTargets()
+	// the current saved target, not a presentation-ordered copy of the catalog
+	// or a migration of its storage.
+	targets, err := m.configPersist.LoadAvailabilityTargetsReadOnly()
 	if err != nil {
 		return config.AvailabilityTarget{}, false
 	}

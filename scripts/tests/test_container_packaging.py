@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -91,6 +92,32 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(manifest=manifest), self.assertRaises(ValueError):
                 packaging.layers(io.BytesIO(archive([('manifest.json', json.dumps(manifest).encode(), 'file')])))
 
+    def test_pair_reuses_only_equal_blob_bytes_without_skipping_manifest_checks(self):
+        shared = gzip.compress(archive([('app/pulse', b'shared', 'file')]), mtime=0)
+        before = archive([('opt/pulse/bin/agent', b'old', 'file')])
+        after = archive([('opt/pulse/bin/agent', b'new', 'file')])
+
+        def image(layers, names):
+            manifest = json.dumps([{'Layers': names}]).encode()
+            files = [(name, blob, 'file') for name, blob in layers]
+            return io.BytesIO(archive(files + [('manifest.json', manifest, 'file')]))
+
+        base = [('same/path', before), ('different/base', shared)]
+        candidate = [('different/candidate', shared), ('same/path', after)]
+        expected = packaging.layers(image(candidate, [n for n, _ in candidate]))
+        measured = {}
+        with patch.object(packaging.zlib, 'compressobj', wraps=packaging.zlib.compressobj) as compress:
+            packaging.layers(image(base, [n for n, _ in base]), measured)
+            actual = packaging.layers(image(candidate, [n for n, _ in candidate]), measured)
+            with self.assertRaisesRegex(ValueError, 'blob is missing'):
+                packaging.layers(image([], ['different/base']), measured)
+            duplicate = packaging.layers(image([('one', shared), ('two', shared)], ['one', 'two']),
+                                         measured)
+        self.assertEqual(compress.call_count, 3)
+        self.assertEqual(actual, expected)
+        with self.assertRaisesRegex(ValueError, 'more than one layer'):
+            packaging.no_payload_copyups(duplicate)
+
     def test_every_compatibility_dimension_is_checked(self):
         baseline = packaging.inventory(io.BytesIO(archive([('app/pulse', b'server', 'file')])))
         for key, value in [('sha256', 'different'), ('mode', 0o644), ('uid', 0),
@@ -173,6 +200,10 @@ class DockerfileTests(unittest.TestCase):
             elif current and line.strip() and not line.startswith('#'):
                 cls.stages[current].append(line)
 
+    def test_backend_embeds_the_frontend_release_list(self):
+        for source in ("frontend-modern/src/utils/registry.go", "frontend-modern/src/utils/featureReleases.json"):
+            self.assertIn(f"COPY {source} ./{source.rsplit('/', 1)[0]}/", self.dockerfile)
+
     def test_final_server_copies_assign_metadata_before_any_runtime_layer(self):
         for stage in ['pulse-runtime-base', 'prebuilt-runtime-base', 'e2e_runtime']:
             commands = self.stages[stage]
@@ -248,6 +279,26 @@ class DockerfileTests(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1)
         self.assertIn('<linux/arm64/0><build>', result.stdout)
 
+    def test_backend_builder_prewarms_go_cache_before_waiting_on_frontend_dist(self):
+        commands = self.stages['backend-builder']
+        prewarm_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('RUN ') and 'go list -e' in cmd and 'go build' in cmd
+        )
+        frontend_copy_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('COPY --from=frontend-builder ')
+        )
+        self.assertLess(prewarm_idx, frontend_copy_idx)
+        prewarm = commands[prewarm_idx]
+        self.assertIn('--mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build', prewarm)
+        self.assertIn('CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}"', prewarm)
+        self.assertIn('-tags "${GO_BUILD_TAGS}"', prewarm)
+        self.assertIn('-buildvcs=false', prewarm)
+        self.assertIn('-trimpath', prewarm)
+        self.assertIn('./cmd/pulse ./pkg/server ./internal/api', prewarm)
+        self.assertIn('(not .Error) (not .DepsErrors) (ne .Name "main")', prewarm)
+
     def test_all_source_payload_copies_have_final_ownership_not_recursive_copyup(self):
         commands = self.stages['runtime']
         for copy in (c for c in commands if c.startswith('COPY ')):
@@ -301,6 +352,110 @@ class DockerfileTests(unittest.TestCase):
                 with self.subTest(path=path.name):
                     self.assertEqual(path.read_bytes(), before[path])
                     self.assertEqual(path.stat().st_mode & 0o777, 0o755 if executable else 0o644)
+
+    def test_frontend_builder_stages_every_mirrored_doc_source(self):
+        # Verify .dockerignore and every frontend-building Dockerfile stage all
+        # mirrored doc sources that sync-public-docs.mjs reads during npm run build.
+        mirror_spec = importlib.util.spec_from_file_location(
+            'check_docs_mirror', ROOT/'scripts/check_docs_mirror.py'
+        )
+        check_docs_mirror = importlib.util.module_from_spec(mirror_spec)
+        mirror_spec.loader.exec_module(check_docs_mirror)
+        expected_root_docs = set(check_docs_mirror.ROOT_SOURCED_DOCS)
+        self.assertTrue(expected_root_docs)
+
+        ignore_lines = [
+            line.strip()
+            for line in (ROOT/'.dockerignore').read_text().splitlines()
+            if line.strip() and not line.strip().startswith('#')
+        ]
+        self.assertIn('*.md', ignore_lines)
+        md_idx = ignore_lines.index('*.md')
+        allowed_root_md = {
+            line[1:]
+            for line in ignore_lines[md_idx + 1:]
+            if line.startswith('!') and '/' not in line[1:] and line.endswith('.md')
+        }
+        self.assertTrue(
+            expected_root_docs.issubset(allowed_root_md),
+            f'.dockerignore missing root-sourced doc allowlist entries: '
+            f'{sorted(expected_root_docs - allowed_root_md)}',
+        )
+        self.assertIn('!docs/', ignore_lines)
+        self.assertIn('!docs/**', ignore_lines)
+
+        for df_path in (ROOT/'Dockerfile', ROOT/'deploy/provider-msp/Dockerfile.control-plane'):
+            with self.subTest(dockerfile=df_path.relative_to(ROOT).as_posix()):
+                text = df_path.read_text().replace('\\\n', '')
+                stage_lines = []
+                in_frontend = False
+                for raw in text.splitlines():
+                    line = raw.strip()
+                    if line.startswith('FROM '):
+                        in_frontend = line.endswith(' AS frontend-builder')
+                        continue
+                    if not in_frontend or not line or line.startswith('#'):
+                        continue
+                    if line.startswith('RUN ') and 'npm run build' in line:
+                        break
+                    stage_lines.append(line)
+
+                copied_docs_dir = False
+                copied_root_md = set()
+                for line in stage_lines:
+                    if not line.startswith('COPY '):
+                        continue
+                    args = [p for p in line.split()[1:] if not p.startswith('--')]
+                    if len(args) < 2:
+                        continue
+                    srcs, dst = args[:-1], args[-1]
+                    if dst == '/app/docs/' and 'docs/' in srcs:
+                        copied_docs_dir = True
+                    if dst == '/app/':
+                        for src in srcs:
+                            if src.endswith('.md') and '/' not in src:
+                                copied_root_md.add(src)
+
+                self.assertTrue(copied_docs_dir, f'{df_path.name} frontend-builder must COPY docs/ /app/docs/')
+                self.assertTrue(
+                    expected_root_docs.issubset(copied_root_md),
+                    f'{df_path.name} frontend-builder missing COPY to /app/ for: '
+                    f'{sorted(expected_root_docs - copied_root_md)}',
+                )
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    app = Path(tmp)/'app'
+                    fm = app/'frontend-modern'
+                    (fm/'scripts').mkdir(parents=True)
+                    shutil.copy2(
+                        ROOT/'frontend-modern/scripts/sync-public-docs.mjs',
+                        fm/'scripts/sync-public-docs.mjs',
+                    )
+                    shutil.copytree(ROOT/'frontend-modern/public/docs', fm/'public/docs')
+                    shutil.copytree(ROOT/'docs', app/'docs')
+                    for doc in sorted(copied_root_md & allowed_root_md):
+                        shutil.copy2(ROOT/doc, app/doc)
+
+                    ok = subprocess.run(
+                        ['node', str(fm/'scripts/sync-public-docs.mjs')],
+                        cwd=fm,
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertEqual(ok.returncode, 0, ok.stderr or ok.stdout)
+                    self.assertIn('(0 updated,', ok.stdout)
+
+                    (app/'ARCHITECTURE.md').unlink()
+                    missing = subprocess.run(
+                        ['node', str(fm/'scripts/sync-public-docs.mjs')],
+                        cwd=fm,
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(missing.returncode, 0)
+                    self.assertIn('ARCHITECTURE.md', missing.stderr + missing.stdout)
 
 
 if __name__ == '__main__':

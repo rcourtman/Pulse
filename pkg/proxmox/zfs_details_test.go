@@ -10,6 +10,7 @@ import (
 )
 
 func TestClient_GetZFSPoolsWithDetails_MergesDetailWhenAvailable(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

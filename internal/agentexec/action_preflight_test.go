@@ -20,6 +20,8 @@ func boundHostUpdatePreflight(t *testing.T) ActionPreflightPayload {
 }
 
 func TestActionPreflightPayloadRequiresExactlyOneBoundOperation(t *testing.T) {
+	t.Parallel()
+
 	payload := boundHostUpdatePreflight(t)
 	if err := ValidateActionPreflightPayload(&payload); err != nil {
 		t.Fatalf("valid payload: %v", err)
@@ -36,6 +38,8 @@ func TestActionPreflightPayloadRequiresExactlyOneBoundOperation(t *testing.T) {
 }
 
 func TestActionPreflightStrictDecodeRejectsUnknownAuthority(t *testing.T) {
+	t.Parallel()
+
 	payload := boundHostUpdatePreflight(t)
 	encoded, err := json.Marshal(payload)
 	if err != nil {
@@ -48,6 +52,8 @@ func TestActionPreflightStrictDecodeRejectsUnknownAuthority(t *testing.T) {
 }
 
 func TestActionPreflightResultMustMatchExactDigestAndChronology(t *testing.T) {
+	t.Parallel()
+
 	req := boundHostUpdatePreflight(t)
 	operation, version, digest := ActionPreflightBinding(req)
 	now := time.Now().UTC()
@@ -66,6 +72,8 @@ func TestActionPreflightResultMustMatchExactDigestAndChronology(t *testing.T) {
 }
 
 func TestActionPreflightRefusalRequiresTypedReason(t *testing.T) {
+	t.Parallel()
+
 	req := boundHostUpdatePreflight(t)
 	operation, version, digest := ActionPreflightBinding(req)
 	result := ActionPreflightResultPayload{

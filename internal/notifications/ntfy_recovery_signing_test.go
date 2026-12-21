@@ -38,6 +38,7 @@ func ntfyRecoveryRequestVerified(r *http.Request, body []byte, secret string) bo
 }
 
 func TestNtfyRecoverySigningContract(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, secret                         string
 		grouped, leadingNil, unicode, shadow bool
@@ -136,6 +137,7 @@ func TestNtfyRecoverySigningContract(t *testing.T) {
 }
 
 func TestNtfySignedOrdinaryRecovery(t *testing.T) {
+	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		name := "same-process"
 		if restart {

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "94dcb8619e30625a3ba81ce781628bbaea88ad37",
+  "verified_at": "2026-12-20T03:45:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "50fffafdc5a31ae4db45a5b52bb2489df035e91df99d8a5d0a9f36965c4ae491",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "22eb616fac0055a7f1a99ec00240a07a8a7497004782c4394bdefe65bc73767d",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "6309075df938ebf7efd15d3283ad7d004de58aec180b793f3339bc36df1734fb"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light and dark on /alerts/notifications Webhooks Add form with Discord webhook URL pasted under Generic showing inline amber service-mismatch notice, Switch to Discord button (26px desktop, 44px mobile), and 0px horizontal overflow compared against base",
+    "Mobile 390x844 light and dark on /alerts/notifications Webhooks Add form with Discord webhook URL pasted under Generic showing inline amber service-mismatch notice, 44px Switch to Discord button, and 0px horizontal overflow compared against base",
+    "Desktop 1440x900 and mobile 390x844 light on /alerts/notifications with Teams Workflows / Power Automate URL (*.logic.azure.com) pasted under legacy Microsoft Teams showing inline amber Adaptive Card notice and Switch to Teams (Adaptive) button compared against base",
+    "Desktop 1440x900 and mobile 390x844 light on /alerts/notifications with Telegram /getUpdates?chat_id=-1001234567890 URL showing inline role=alert error, aria-invalid=true, Use /sendMessage quick-fix button, and disabled Add Webhook button compared against base",
+    "Desktop 1440x900 and mobile 390x844 light on /alerts/notifications with bare ntfy URL (https://ntfy.sh/) and custom Title header showing inline role=alert missing-topic error, disabled Add Webhook button, and inline amber firing-header overwrite notice beneath Custom headers compared against base"
+  ],
+  "interactions": [
+    "Added custom Authorization header on Generic webhook, pasted https://ntfy.sh/ops-prod, clicked Switch to ntfy, and verified Service Type switched to ntfy, Content-Type updated to text/plain, and Authorization header was preserved",
+    "Selected legacy Microsoft Teams, entered Power Automate / Logic Apps Workflows URL, clicked Switch to Teams (Adaptive), and verified Service Type switched to Teams (Adaptive) and notice cleared",
+    "Selected Telegram, entered /getUpdates?chat_id=-1001234567890 URL, clicked Use /sendMessage, and verified URL rewrote to /sendMessage?chat_id=-1001234567890 and Add Webhook re-enabled",
+    "Selected Gotify, entered https://gotify.example.com?token=app-tok, clicked Add /message, and verified URL rewrote to https://gotify.example.com/message?token=app-tok and notice cleared",
+    "Selected Discord, verified channel link (https://discord.com/channels/12345/67890) showed inline error and disabled Add Webhook, then entered valid Discord webhook URL and submitted POST /api/notifications/webhooks cleanly with zero page errors"
+  ]
+}

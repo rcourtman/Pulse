@@ -16,6 +16,7 @@ import (
 )
 
 func TestUnifiedAgentValidatedDescriptorAndCache(t *testing.T) {
+	t.Parallel()
 	source := identitytest.Build(t, identitytest.Options{Version: "v6.2.1", Target: "linux-amd64", ReportPath: canonicalUnifiedAgentReportPath})
 	data, err := os.ReadFile(source)
 	if err != nil {
@@ -77,6 +78,7 @@ func TestUnifiedAgentValidatedDescriptorAndCache(t *testing.T) {
 }
 
 func TestUnifiedAgentCacheRejectsInPlacePublicationWithPreservedMtime(t *testing.T) {
+	t.Parallel()
 	source := identitytest.Build(t, identitytest.Options{Version: "v6.2.1", Target: "linux-amd64", ReportPath: canonicalUnifiedAgentReportPath})
 	data, err := os.ReadFile(source)
 	if err != nil {
@@ -107,6 +109,7 @@ func TestUnifiedAgentCacheRejectsInPlacePublicationWithPreservedMtime(t *testing
 }
 
 func TestProxyRejectsInvalidReleaseVersion(t *testing.T) {
+	t.Parallel()
 	router := &Router{serverVersion: "6.2.1.0"}
 	response := httptest.NewRecorder()
 	router.proxyAgentBinaryFromGitHub(response, httptest.NewRequest(http.MethodGet, "/download/pulse-agent", nil), "linux-amd64")

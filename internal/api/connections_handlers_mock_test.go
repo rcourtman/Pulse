@@ -13,12 +13,45 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 )
 
-func TestConnectionsHandleListIncludesMockAvailabilityTargets(t *testing.T) {
+// enableCompactMockForTest enables mock mode with a compact fixture estate
+// that keeps every platform fixture family populated without building the full
+// 50-node DefaultConfig estate, restoring the prior config while disabled.
+func enableCompactMockForTest(t *testing.T) {
+	t.Helper()
 	previous := mock.IsMockEnabled()
+	prevCfg := mock.GetConfig()
+	if err := mock.SetEnabled(false); err != nil {
+		t.Fatalf("disable mock mode: %v", err)
+	}
+	cfg := mock.DefaultConfig
+	cfg.NodeCount = 3
+	cfg.VMsPerNode = 2
+	cfg.LXCsPerNode = 2
+	cfg.DockerHostCount = 2
+	cfg.DockerContainersPerHost = 4
+	cfg.K8sClusterCount = 1
+	cfg.K8sNodesPerCluster = 2
+	cfg.K8sPodsPerCluster = 6
+	cfg.K8sDeploymentsPerCluster = 2
+	mock.SetMockConfig(cfg)
 	if err := mock.SetEnabled(true); err != nil {
+		mock.SetMockConfig(prevCfg)
+		if previous {
+			_ = mock.SetEnabled(true)
+		}
 		t.Fatalf("enable mock mode: %v", err)
 	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	t.Cleanup(func() {
+		_ = mock.SetEnabled(false)
+		mock.SetMockConfig(prevCfg)
+		if previous {
+			_ = mock.SetEnabled(true)
+		}
+	})
+}
+
+func TestConnectionsHandleListIncludesMockAvailabilityTargets(t *testing.T) {
+	enableCompactMockForTest(t)
 
 	handler := NewConnectionsHandlers(
 		func(context.Context) *config.Config { return nil },
@@ -75,11 +108,7 @@ func TestConnectionsHandleListIncludesMockAvailabilityTargets(t *testing.T) {
 // clean room, so no real configured source may reach the wire, by name or by
 // address.
 func TestConnectionsHandleListDropsRealSourcesInMockMode(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	cfg := &config.Config{
 		PVEInstances: []config.PVEInstance{{Name: "minipc", Host: "https://minipc:8006"}},
@@ -123,11 +152,7 @@ func TestConnectionsHandleListDropsRealSourcesInMockMode(t *testing.T) {
 }
 
 func TestConnectionsLedgerKeepsRealSourcesWhenRealPollingRetained(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	t.Setenv("PULSE_MOCK_KEEP_REAL_POLLING", "true")
 
 	cfg := &config.Config{

@@ -15,11 +15,6 @@ import (
 // ensure TenantMiddleware satisfies the interface or logic we expect
 // We test the http.Handler behavior
 
-// mockLicenseProvider is a local mock for this test package to avoid collisions
-type mockLicenseProvider struct {
-	hasFeatures bool
-}
-
 func TestTenantMiddleware_Enforcement_Permanent(t *testing.T) {
 	// Cleanup env after test
 	defer func() {

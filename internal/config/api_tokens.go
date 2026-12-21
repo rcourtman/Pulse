@@ -443,23 +443,48 @@ func (c *Config) UpsertAPIToken(record APITokenRecord) {
 		if existing.ID == record.ID {
 			c.APITokens[idx] = record
 			c.SortAPITokens()
+			AdvanceAPITokensGeneration()
 			return
 		}
 	}
 	c.APITokens = append(c.APITokens, record)
 	c.SortAPITokens()
+	AdvanceAPITokensGeneration()
 }
 
-// RemoveAPIToken removes a token by ID and returns the removed record (if any).
+// RemoveAPIToken removes a token by ID from the root inventory, advancing the
+// root API tokens generation, and returns the removed record (if any).
 func (c *Config) RemoveAPIToken(tokenID string) *APITokenRecord {
+	return c.removeAPIToken(tokenID, true)
+}
+
+// RemoveAPITokenWithoutRootGen removes a token by ID from a tenant-scoped
+// inventory without advancing the root API tokens generation.
+func (c *Config) RemoveAPITokenWithoutRootGen(tokenID string) *APITokenRecord {
+	return c.removeAPIToken(tokenID, false)
+}
+
+func (c *Config) removeAPIToken(tokenID string, advanceRootGen bool) *APITokenRecord {
 	for idx, record := range c.APITokens {
 		if record.ID == tokenID {
 			removed := record
 			c.APITokens = append(c.APITokens[:idx], c.APITokens[idx+1:]...)
+			if advanceRootGen {
+				AdvanceAPITokensGeneration()
+			}
 			return &removed
 		}
 	}
 	return nil
+}
+
+// SortAPITokens orders a token slice newest-first to match authentication's
+// first-matching-hash precedence.
+func SortAPITokens(tokens []APITokenRecord) {
+	if len(tokens) < 2 {
+		return
+	}
+	(&Config{APITokens: tokens}).SortAPITokens()
 }
 
 // SortAPITokens keeps tokens ordered newest-first and syncs the legacy APIToken field.

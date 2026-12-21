@@ -9,7 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
-import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
+import { A, useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import {
   getRecoveryFilterDateLabel,
   recoveryDateKeyFromTimestamp,
@@ -30,12 +30,26 @@ import {
 } from '@/routing/resourceLinks';
 import { apiFetch } from '@/utils/apiClient';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadInfrastructureSettings,
+  sessionCanReadSystemSettings,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   PlatformErrorState,
   PlatformResourceCounter,
   PlatformSectionTabs,
   PlatformTableLoadingState,
 } from '@/features/platformPage/sharedPlatformPage';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import {
+  getServerNow,
+  useRelativeTimeNow,
+  useServerClockOffsetMs,
+} from '@/utils/relativeTimeClock';
 import type {
   Alert,
   BackupTask,
@@ -89,12 +103,18 @@ import {
   getArtifactStaleNotice,
   getCoverageRowStaleNotice,
   hasStaleTextMatch,
+  toStaleBackupSourceItems,
+  type BackupSourceFreshnessKind,
 } from './proxmoxBackupStaleness';
 import { ProxmoxBackupServersTable } from './ProxmoxBackupServersTable';
 import { collectDatastoreJobFailures } from './proxmoxBackupServerJobs';
 import { ProxmoxCoverageTable } from './ProxmoxCoverageTable';
 import { resolveBackupLocationFilter } from './proxmoxBackupLocation';
 import { ProxmoxRecoverableTable } from './ProxmoxRecoverableTable';
+import {
+  describeDisabledBackupCollection,
+  summarizeDisabledBackupCollection,
+} from './proxmoxBackupCollection';
 import {
   BackupInventoryFormatError,
   parsePBSBackupInventory,
@@ -127,6 +147,37 @@ const BACKUP_RETRY_BUTTON_CLASS =
   'min-h-10 shrink-0 rounded-md border border-current px-3 font-medium hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:opacity-50';
 const PROVIDER_HISTORY_GAP_DESCRIPTION =
   'Check the backup list in Proxmox. Some backups may not appear here.';
+
+// Names the affected Proxmox VE nodes and PBS servers and the age of each
+// one's last backup reading, longest silence first, so operators see at a
+// glance which source went quiet without hovering header cues or rows. Ticks
+// on the shared relative clock; aria-live="off" prevents the outer
+// role="status" notice from re-announcing on every tick.
+const BackupStaleReadingDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId?: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'backup',
+      moreNoun: ['more source', 'more sources'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid={props.testId ?? 'proxmox-backups-stale-banner-detail'}
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
 
 async function fetchPVEBackups(signal: AbortSignal): Promise<PVEBackupsPayload> {
   const response = await apiFetch('/api/backups/pve', { signal });
@@ -267,6 +318,19 @@ export const ProxmoxBackupsTable: Component<{
     }
     return { incomplete, pbsReaders };
   });
+  const disabledCollection = createMemo(() =>
+    summarizeDisabledBackupCollection(
+      backups.resolvedOnce() && !backups.error() ? backups.value().collection : undefined,
+      pbsBackups.resolvedOnce() && !pbsBackups.error() ? pbsBackups.value().collection : undefined,
+    ),
+  );
+  const disabledCollectionNotice = createMemo(() =>
+    describeDisabledBackupCollection(disabledCollection()),
+  );
+  const canOpenGeneralSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
+  const canOpenInfrastructureSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
   // The protection read also carries provider completeness evidence. A
   // failed or first pending read can leave both inventories readable without
   // telling us whether the collector missed anything. Do not invent a
@@ -315,6 +379,23 @@ export const ProxmoxBackupsTable: Component<{
           'Pulse is still checking protection status. Missing restore points do not mean no backups exist.',
       } as const;
     }
+    const disabled = disabledCollection();
+    if (disabled.pollingDisabled) {
+      return {
+        kind: 'collection-disabled',
+        title: 'Backup polling is turned off',
+        description:
+          'Pulse is not polling Proxmox VE or PBS backups. Missing restore points do not mean no backups exist.',
+      } as const;
+    }
+    if (disabled.hasDisabledCollection) {
+      return {
+        kind: 'collection-disabled',
+        title: 'Backup collection is turned off for some connections',
+        description:
+          'Pulse is not collecting backups from every configured Proxmox connection. Missing restore points do not mean no backups exist.',
+      } as const;
+    }
     return null;
   });
   const qualifyRestorePointCounts = () => restorePointListIssue() !== null;
@@ -325,17 +406,58 @@ export const ProxmoxBackupsTable: Component<{
       collectUnreadBackupSources(protectionPostures.postureByResourceID().values()),
     ),
   );
-  const staleBackupSources = createMemo(() =>
+  const baseStaleBackupSources = createMemo(() =>
     collectStaleBackupSources(props.servers, props.workloads),
   );
-  const staleWorkloadNotices = createMemo(() => collectStaleWorkloadNotices(props.workloads));
+  const baseStaleWorkloadNotices = createMemo(() => collectStaleWorkloadNotices(props.workloads));
+  const hasTimestampedStaleBackupSource = createMemo(
+    () =>
+      baseStaleBackupSources().some((source) => source.lastReadingMs !== null) ||
+      Array.from(baseStaleWorkloadNotices().values()).some(
+        (source) => source.lastReadingMs !== null,
+      ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasTimestampedStaleBackupSource() ? useRelativeTimeNow() : () => undefined,
+  );
+  const staleBackupSources = createMemo(() => {
+    const nowMs = readStaleNow()();
+    return nowMs === undefined
+      ? baseStaleBackupSources()
+      : collectStaleBackupSources(props.servers, props.workloads, nowMs);
+  });
+  const collectionErrorBackupSources = createMemo(() =>
+    staleBackupSources().filter((source) => source.kind === 'collection-error'),
+  );
+  const staleOnlyBackupSources = createMemo(() =>
+    staleBackupSources().filter((source) => source.kind === 'stale'),
+  );
+  const collectionErrorBackupSourceItems = createMemo(() =>
+    toStaleBackupSourceItems(collectionErrorBackupSources(), staleBackupSources()),
+  );
+  const staleBackupSourceItems = createMemo(() =>
+    toStaleBackupSourceItems(staleOnlyBackupSources(), staleBackupSources()),
+  );
+  const staleWorkloadNotices = createMemo(() => {
+    const nowMs = readStaleNow()();
+    return nowMs === undefined
+      ? baseStaleWorkloadNotices()
+      : collectStaleWorkloadNotices(props.workloads, nowMs);
+  });
   const staleBackupSourcesNotice = createMemo(() =>
-    describeStaleBackupSources(staleBackupSources()),
+    describeStaleBackupSources(staleBackupSources(), readStaleNow()()),
+  );
+  const staleBackupHeaderKind = createMemo<BackupSourceFreshnessKind | undefined>(() =>
+    collectionErrorBackupSources().length > 0
+      ? 'collection-error'
+      : staleOnlyBackupSources().length > 0
+        ? 'stale'
+        : undefined,
   );
   const coverageRowStaleNotice = (row: WorkloadCoverageRow) =>
-    getCoverageRowStaleNotice(row, staleBackupSources(), staleWorkloadNotices());
+    getCoverageRowStaleNotice(row, staleBackupSources(), staleWorkloadNotices(), readStaleNow()());
   const artifactStaleNotice = (artifact: RecoverableArtifact) =>
-    getArtifactStaleNotice(artifact, staleBackupSources());
+    getArtifactStaleNotice(artifact, staleBackupSources(), readStaleNow()());
 
   // Saved views persist the current route query, so every filter and the active
   // backup workspace must share one URL owner. View changes also clear the
@@ -488,13 +610,18 @@ export const ProxmoxBackupsTable: Component<{
     backups.error() ? [] : (backups.value().backupTasks ?? []),
   );
 
-  // Share the observation moment, refreshing it when inventory is replaced.
-  // A newly completed backup must not be "future" relative to page mount.
+  const serverClockOffsetMs = useServerClockOffsetMs();
+  // Share the observation moment anchored to live server wall time, refreshing
+  // it when inventory or the synced server clock offset updates. A newly
+  // completed backup or active task must not look "future" or falsely aged out
+  // relative to page mount or a skewed workstation clock.
   const nowMs = createMemo(() => {
     pbsArtifacts();
     archives();
     snapshots();
-    return Date.now();
+    tasks();
+    serverClockOffsetMs();
+    return getServerNow();
   });
 
   const recoveryModel = createMemo(() =>
@@ -949,7 +1076,9 @@ export const ProxmoxBackupsTable: Component<{
       );
     }
     if (!issue) return undefined;
-    return issue.kind === 'inventory' || issue.kind === 'provider'
+    return issue.kind === 'inventory' ||
+      issue.kind === 'provider' ||
+      issue.kind === 'collection-disabled'
       ? 'Change search or filters. The list is incomplete.'
       : 'Change search or filters. Pulse has not confirmed that the backup list is complete.';
   };
@@ -1058,6 +1187,96 @@ export const ProxmoxBackupsTable: Component<{
         )}
       </For>
       <Show
+        when={
+          inventoryShown() || (props.servers?.length ?? 0) > 0 ? disabledCollectionNotice() : null
+        }
+      >
+        {(notice) => (
+          <InlineNotice
+            tone="warning"
+            role="status"
+            data-disabled-backup-collection=""
+            data-testid="proxmox-backups-collection-disabled-banner"
+          >
+            <div class="flex flex-col gap-1.5">
+              <p class="leading-5">
+                <strong>{notice().headline}</strong> {notice().body}
+              </p>
+              <Show
+                when={
+                  (notice().showGeneralSettingsLink && canOpenGeneralSettings()) ||
+                  (notice().showInfrastructureSettingsLink && canOpenInfrastructureSettings())
+                }
+              >
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Show when={notice().showGeneralSettingsLink && canOpenGeneralSettings()}>
+                    <A
+                      href="/settings/system-general"
+                      class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                    >
+                      Open General settings
+                    </A>
+                  </Show>
+                  <Show
+                    when={
+                      notice().showInfrastructureSettingsLink && canOpenInfrastructureSettings()
+                    }
+                  >
+                    <A
+                      href="/settings/infrastructure"
+                      class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                    >
+                      Open Infrastructure settings
+                    </A>
+                  </Show>
+                </div>
+              </Show>
+            </div>
+          </InlineNotice>
+        )}
+      </Show>
+      <Show
+        when={
+          collectionErrorBackupSources().length > 0 &&
+          (inventoryShown() || (props.servers?.length ?? 0) > 0)
+        }
+      >
+        <InlineNotice
+          tone="warning"
+          role="status"
+          data-failed-backup-sources
+          data-testid="proxmox-backups-collection-banner"
+        >
+          <strong>Some Proxmox backup collections failed.</strong> Protection status, job counts,
+          and restore points for affected sources show the last values received before polling
+          failed. Check the affected Proxmox VE or PBS connections in Settings.
+          <BackupStaleReadingDetail
+            items={collectionErrorBackupSourceItems()}
+            testId="proxmox-backups-collection-banner-detail"
+          />
+        </InlineNotice>
+      </Show>
+      <Show
+        when={
+          staleOnlyBackupSources().length > 0 &&
+          (inventoryShown() || (props.servers?.length ?? 0) > 0)
+        }
+      >
+        <InlineNotice
+          tone="warning"
+          role="status"
+          data-stale-backup-sources
+          data-testid="proxmox-backups-stale-banner"
+        >
+          <strong>Some Proxmox backup readings are stale.</strong> Protection status, job counts,
+          and restore points show the last values received before polling stopped.
+          <BackupStaleReadingDetail
+            items={staleBackupSourceItems()}
+            testId="proxmox-backups-stale-banner-detail"
+          />
+        </InlineNotice>
+      </Show>
+      <Show
         when={!allInventoriesFailed()}
         fallback={
           <div ref={retainRecoveryFocus}>
@@ -1153,6 +1372,8 @@ export const ProxmoxBackupsTable: Component<{
                 }
                 verdict={backupVerdict()}
                 staleNotice={staleBackupSourcesNotice()}
+                staleKind={staleBackupHeaderKind()}
+                collectionDisabledNotice={disabledCollectionNotice()}
                 isGroupPressed={exceptionGroupPressed}
                 onSelectGroup={selectExceptionGroup}
               />
@@ -1161,16 +1382,10 @@ export const ProxmoxBackupsTable: Component<{
                 onSelectDay: selectBackupDay,
                 onRevealRestorePoints: () => revealRestorePoints(DAY_REVEAL_VISIBLE_PX),
                 staleNotice: staleBackupSourcesNotice,
+                staleKind: staleBackupHeaderKind,
               })}
             </div>
 
-            <Show when={staleBackupSourcesNotice()}>
-              {(notice) => (
-                <div role="status" class={BACKUP_READ_NOTICE_CLASS} data-stale-backup-sources>
-                  {notice()}
-                </div>
-              )}
-            </Show>
             <Show when={unreadBackupSourcesNotice()}>
               {(notice) => (
                 <div role="status" class={BACKUP_READ_NOTICE_CLASS} data-unread-backup-sources>
@@ -1190,6 +1405,7 @@ export const ProxmoxBackupsTable: Component<{
             servers={props.servers ?? []}
             backups={pbsArtifacts()}
             incompleteHistoryReaders={providerHistoryGaps().pbsReaders}
+            disabledCollection={disabledCollection()}
             datastoreAlerts={props.datastoreAlerts}
             backupInventoryState={
               pbsBackups.error()
@@ -1332,6 +1548,14 @@ export const ProxmoxBackupsTable: Component<{
               showSourceConnection={showSourceConnection()}
               retainInspectionFocus={retainEvidenceFocus}
               staleNoticeForArtifact={artifactStaleNotice}
+              onResetFilters={
+                onlyDayFiltered()
+                  ? () => setSelectedDateKey(null)
+                  : hasActiveBackupsFilters()
+                    ? resetBackupsFilters
+                    : undefined
+              }
+              resetFiltersLabel={onlyDayFiltered() ? 'Show all days' : 'Reset filters'}
             />
           </Show>
 
@@ -1379,6 +1603,7 @@ export const ProxmoxBackupsTable: Component<{
                 Boolean(protectionPostures.response.error)
               }
               staleNoticeForRow={coverageRowStaleNotice}
+              onResetFilters={hasActiveBackupsFilters() ? resetBackupsFilters : undefined}
             />
 
             <Show when={orphanedTotalCount() > 0}>
@@ -1430,6 +1655,7 @@ export const ProxmoxBackupsTable: Component<{
                         Boolean(protectionPostures.response.error)
                       }
                       staleNoticeForRow={coverageRowStaleNotice}
+                      onResetFilters={hasActiveBackupsFilters() ? resetBackupsFilters : undefined}
                     />
                   </div>
                 </Show>

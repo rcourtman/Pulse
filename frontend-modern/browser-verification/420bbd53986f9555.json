@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "7d6b8e1876b7bad5674a8b6758566a3de43d8364",
+  "verified_at": "2026-12-05T06:05:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/features/storageBackups/cephRecordPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/models.ts",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/Storage.tsx": "6330e822cf3b742f29fe29a3abf6d704e60547a9c31bcea3d0bc060a4108ef3d",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "d13b8c4dc35dd2f80ea8e25cbbb87b0789af7f20a175bffcce4c2a994b653f29",
+    "frontend-modern/src/features/storageBackups/cephRecordPresentation.ts": "de880cbf2f5e2529471a3b942a72ce9d2c6b59b156d3cfe8c94857f8048d0656",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "7ec4c5612734a051ab6aa9092e53fd2f3b8c6d93693962f89aed2226ab670ce2",
+    "frontend-modern/src/features/storageBackups/models.ts": "0963c7599a8be3a1f37da276a74e8865f79fe7c841272581f397183c02e6e308",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "b979339db911a1f3194ac3bbcfef3b3209defb1e15dd80da4c5e159fa1bdb800",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "39ed9eaf4cfb42915504eabb06ea55afa6c0b216dde162a7bda2194f88363f80"
+  },
+  "routes": [
+    "/proxmox/storage",
+    "/proxmox/storage?tab=disks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "single stale host with two stale pools (pve-eu-01 4h with online linked agent and 2h) beside fresh pve-live on /proxmox/storage: deduplicates to 'Last storage reading: pve-eu-01 4 hours ago.', excludes pve-live, and live clock fast-forward by 61 minutes updates to '5 hours ago'",
+    "four stale storage sources (pve-eu-01 6h, pve-us-01 3h, shared cluster pool ceph-vm 45m, pbs-offsite 15m) beside fresh pve-live on /proxmox/storage: orders longest silence first, names shared pool ceph-vm instead of 'Shared', caps at 3 ('Last storage reading: pve-eu-01 6 hours ago, pve-us-01 3 hours ago, ceph-vm 45 mins ago and 1 more source.')",
+    "five stale physical disks across four hosts (pve-eu-01 5h + 2h, pve-us-01 3h, truenas-01 40m, pbs-offsite 20m) beside fresh pve-live on /proxmox/storage?tab=disks: deduplicates per host using oldest reading ('Last disk reading: pve-eu-01 5 hours ago, pve-us-01 3 hours ago, truenas-01 40 mins ago and 1 more host.'), making mobile-truncated host names readable above the table",
+    "paired unmodified base (7d6b8e1876) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900; detail line inside role=status notice has aria-live=off; 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /proxmox/storage and /proxmox/storage?tab=disks on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, inspected banner text and aria-live attributes, and advanced the fake clock by 61 minutes to verify live relative-time updates"
+  ]
+}

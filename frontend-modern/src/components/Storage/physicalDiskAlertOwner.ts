@@ -65,7 +65,7 @@ export const getPhysicalDiskAlertResourceIds = (
  * parented to or, for an Unraid array or cache disk parented to its pool, the
  * pool's machine. Null when no agent reports it or its machine is not loaded.
  */
-export const findPhysicalDiskReportingMachine = (
+const findPhysicalDiskReportingMachine = (
   disk: Resource,
   owners: ReadonlyMap<string, Resource>,
 ): Resource | null => {
@@ -100,7 +100,7 @@ const ALERT_LEVEL_RANK: Record<Alert['level'], number> = { critical: 0, warning:
  * the SMART temperature alert of the agent that reports it
  * ("agent:<host>/disk_temp:<device>").
  */
-export const getPhysicalDiskExtraAlertKeys = (
+const getPhysicalDiskExtraAlertKeys = (
   disk: Resource,
   owners: ReadonlyMap<string, Resource>,
   /** The reporting agent when the caller knows it (a guest's own agent). */

@@ -73,6 +73,7 @@ func pendingCollectionFixture(hosts int, mode string) *Manager {
 }
 
 func TestHostPendingResourceCollectionIsolation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"pending", "firing", "mixed"} {
 		t.Run(mode, func(t *testing.T) {
 			m := pendingCollectionFixture(12, mode)
@@ -208,6 +209,7 @@ func legacyDiskTemperatureResources(m *Manager, prefix string) map[string]struct
 }
 
 func TestHostPendingResourceCollectionMatchesLegacySets(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"pending", "firing", "mixed"} {
 		m := pendingCollectionFixture(12, mode)
 		m.activeAlerts["nil-entry"] = nil
@@ -234,6 +236,7 @@ func TestHostPendingResourceCollectionAllocationsStayHostLocal(t *testing.T) {
 	const childEnv = "PULSE_HOST_PENDING_COLLECTION_ALLOCATION_CHILD"
 	const complete = "host-local allocation guard and fleet-copy controls completed"
 	if os.Getenv(childEnv) != "1" {
+		t.Parallel()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, os.Args[0],

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "6cf31ff1335fabf50a635e993ccdb45e03210e12",
+  "verified_at": "2026-11-29T00:22:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "80c964e72e78f54ede0d573fb3693f8ad944c369bbdefa3221b6c239add13650",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "11d423abfafb61cac15d045c1dffa5a459af5b3ef50a82d9ad53cad3a89833c8",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx": "f1a258dd5e757070bbe228d3dcf79e02b0518d12ea4d09cb79bf903689146851"
+  },
+  "routes": [
+    "/alerts/thresholds",
+    "/alerts/overview",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired before/after builds served from isolated origins in headless Chromium (1440x940 desktop) and WebKit (360x820 phone) across dark and light themes via pulse-worker-browser; all 18 paired screenshots inspected.",
+    "Disabled CollapsibleSection (Recovery card on /alerts/thresholds, dark desktop & phone): border changed from bright light-gray fallback rgb(229, 231, 235) to themed border-border rgb(51, 65, 85); dead Tailwind v3 ring-opacity-50 replaced with ring-blue-400/50.",
+    "IncidentTimelinePanel load failure (/alerts/overview, dark/light desktop & dark phone): error alert changed from plain body text to semantic red rgb(248, 113, 113) dark (5.29:1) / rgb(185, 28, 28) light (6.47:1) and Retry button changed from plain text to action blue rgb(96, 165, 250) dark (5.75:1) / rgb(37, 99, 235) light (5.17:1).",
+    "FindingsPanel (/patrol/activity, dark desktop & light phone): keyboard :focus-visible ring on finding controls upgraded from half-alpha fallback rgba(59, 130, 246, 0.5) to full rgb(59, 130, 246), and both Patrol context note and dismissal note textareas expose explicit aria-label names.",
+    "Zero unexpected console, page, or HTTP >= 400 errors and 0px horizontal overflow across all viewports."
+  ],
+  "interactions": [
+    "Opened /alerts/thresholds in dark desktop Chromium and dark phone WebKit and inspected disabled CollapsibleSection border and layout.",
+    "Expanded active alert More -> Timeline on /alerts/overview during an initial 500 response to render the timeline error state, then clicked Retry to confirm live recovery of the incident timeline.",
+    "Expanded Finding options and history on /patrol/activity, tabbed onto Finding options to trigger :focus-visible ring rendering, opened Add Note and typed a Patrol context note, canceled, and opened Dismiss: Later to verify both textareas expose their accessible names."
+  ]
+}

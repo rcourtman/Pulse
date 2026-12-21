@@ -44,7 +44,7 @@ export interface MapSegment {
   colorIndex: number;
 }
 
-export interface MapBridgePlacement {
+interface MapBridgePlacement {
   /** The cluster or standalone node the bridge belongs to. */
   scope: string;
   name: string;
@@ -56,13 +56,17 @@ export interface MapAttachment {
   address?: string;
 }
 
-export interface MapNetworks {
+interface MapNetworks {
   segments: MapSegment[];
   attachments: Map<string, MapAttachment[]>;
+  /** Direct address placements, before multiple addresses on one segment collapse. */
+  segmentsByAddress: Map<string, Map<string, string>>;
+  /** Resources actually plugged into a Proxmox bridge or vSphere port group (as opposed to IP-only LAN peers). */
+  bridgedResourceIds: Set<string>;
 }
 
 export const OTHER_SEGMENT_ID = 'other';
-export const MAP_NETWORK_COLOR_COUNT = 6;
+const MAP_NETWORK_COLOR_COUNT = 6;
 
 // Machines and guests have a place on a network. Containers and pods live on
 // networks private to their host, which the host's own card draws.
@@ -79,10 +83,19 @@ const ADDRESSED_TYPES = new Set<ResourceType>([
   'network-endpoint',
 ]);
 
-// Interfaces every machine has to itself: loopback, and the bridges and
-// virtual pairs a container runtime or hypervisor creates locally.
-const HOST_LOCAL_INTERFACE =
-  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|kube-ipvs\d*)$/i;
+// Interfaces every machine has to itself or carries only as an overlay mesh:
+// loopback, local container/hypervisor bridges, and VPN/CNI tunnel interfaces.
+export const HOST_LOCAL_INTERFACE =
+  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|cilium.*|kube-ipvs\d*|tailscale\d*|utun\d*|wg\d*|zt[a-z0-9]*|tun\d*|tap\d*|lxcbr\d*|incusbr\d*)$/i;
+
+// RFC 6598 shared address space (100.64.0.0/10), used by Tailscale/Headscale/NetBird
+// overlays. Ignored when the resource already reports a real LAN address so an overlay
+// IP in `identity.ips` does not split a single-LAN host across a bogus overlay segment.
+const isOverlayCgnatAddress = (address: ParsedAddress): boolean => {
+  const first = address.value >>> 24;
+  const second = (address.value >>> 16) & 255;
+  return first === 100 && second >= 64 && second <= 127;
+};
 
 // macvlan and ipvlan put containers straight onto the network the host itself
 // is on, so their subnet is a real network and not a range private to one host.
@@ -200,7 +213,7 @@ const proxmoxScope = (resource: Resource): string =>
   (resource.proxmox?.instance ?? '').trim() ||
   (resource.proxmox?.nodeName ?? resource.proxmox?.node ?? '').trim();
 
-export const formatMapBridgeLabel = (bridge: string, vlan: number): string =>
+const formatMapBridgeLabel = (bridge: string, vlan: number): string =>
   vlan > 0 ? `${bridge} · VLAN ${vlan}` : bridge;
 
 /** The devices of a Proxmox guest whose bridge its configuration names. */
@@ -250,7 +263,11 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
         byIp.set(parsed.ip, parsed);
       }
     }
-    const addresses = [...byIp.values()];
+    const rawAddresses = [...byIp.values()];
+    const hasNonOverlay = rawAddresses.some((address) => !isOverlayCgnatAddress(address));
+    const addresses = hasNonOverlay
+      ? rawAddresses.filter((address) => !isOverlayCgnatAddress(address))
+      : rawAddresses;
     parsedById.set(resource.id, addresses);
     for (const address of addresses) {
       if (address.prefix === undefined) continue;
@@ -262,6 +279,7 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
   const knownByWidth = [...known.values()].sort((a, b) => b.prefix - a.prefix);
 
   const attachments = new Map<string, MapAttachment[]>();
+  const segmentsByAddress = new Map<string, Map<string, string>>();
   const members = new Map<string, Set<string>>();
   const attach = (resourceId: string, segmentId: string, address?: string) => {
     const list = attachments.get(resourceId) ?? [];
@@ -372,10 +390,20 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
     for (const device of bridge.devices) attach(device.resourceId, segmentId, device.address);
   }
 
+  const bridgedResourceIds = new Set<string>(bridged);
   for (const resource of resources) {
+    if (
+      resource.platformType === 'proxmox-pve' &&
+      (resource.agent?.networkInterfaces ?? []).some((nic) =>
+        /^vmbr\d+/i.test((nic.name ?? '').trim()),
+      )
+    ) {
+      bridgedResourceIds.add(resource.id);
+    }
     const portGroups = vspherePortGroups(resource);
     const addresses = parsedById.get(resource.id) ?? [];
     for (const id of portGroups) {
+      bridgedResourceIds.add(resource.id);
       labels.set(id, { label: id.split(':').slice(2).join(':'), kind: 'portgroup' });
       attach(resource.id, id, addresses[0]?.ip);
     }
@@ -386,6 +414,9 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
       const target = addressSegment(address);
       labels.set(target.id, { label: target.label, kind: target.kind });
       attach(resource.id, target.id, address.ip);
+      const placements = segmentsByAddress.get(resource.id) ?? new Map<string, string>();
+      placements.set(address.ip, target.id);
+      segmentsByAddress.set(resource.id, placements);
     }
   }
 
@@ -450,5 +481,5 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
       colorIndex: segment.kind === 'other' ? -1 : index % MAP_NETWORK_COLOR_COUNT,
     }));
 
-  return { segments, attachments };
+  return { segments, attachments, segmentsByAddress, bridgedResourceIds };
 }

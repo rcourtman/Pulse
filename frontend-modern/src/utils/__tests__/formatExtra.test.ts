@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  formatBytes,
   formatPowerOnHours,
   estimateTextWidth,
   formatAnomalyRatio,
@@ -135,19 +136,19 @@ describe('formatAnomalyRatio', () => {
 
 describe('ANOMALY_SEVERITY_CLASS', () => {
   it('has critical class', () => {
-    expect(ANOMALY_SEVERITY_CLASS.critical).toBe('text-red-400');
+    expect(ANOMALY_SEVERITY_CLASS.critical).toBe('text-red-700 dark:text-red-400');
   });
 
   it('has high class', () => {
-    expect(ANOMALY_SEVERITY_CLASS.high).toBe('text-orange-400');
+    expect(ANOMALY_SEVERITY_CLASS.high).toBe('text-orange-700 dark:text-orange-400');
   });
 
   it('has medium class', () => {
-    expect(ANOMALY_SEVERITY_CLASS.medium).toBe('text-yellow-400');
+    expect(ANOMALY_SEVERITY_CLASS.medium).toBe('text-amber-700 dark:text-yellow-400');
   });
 
   it('has low class', () => {
-    expect(ANOMALY_SEVERITY_CLASS.low).toBe('text-blue-400');
+    expect(ANOMALY_SEVERITY_CLASS.low).toBe('text-blue-700 dark:text-blue-400');
   });
 });
 
@@ -335,5 +336,12 @@ describe('normalizeDiskArray', () => {
         },
       ]),
     ).toBeUndefined();
+  });
+
+  it('guards formatBytes against non-finite, sub-byte, and exabyte values', () => {
+    expect(formatBytes(Number.POSITIVE_INFINITY)).toBe('0 B');
+    expect(formatBytes(Number.NaN)).toBe('0 B');
+    expect(formatBytes(0.5, 1)).toBe('0.5 B');
+    expect(formatBytes(1024 ** 6, 0)).toBe('1024 PB');
   });
 });

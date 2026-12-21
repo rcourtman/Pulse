@@ -9,6 +9,8 @@ import (
 )
 
 func TestScoreRunUsesScenarioGroundTruthNotToolCalls(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].Expected.RequiredEvidence = []string{"stopped"}
 	manifest.Faults[0].Expected.AllowedAdvice = []string{"start"}
@@ -28,6 +30,8 @@ func TestScoreRunUsesScenarioGroundTruthNotToolCalls(t *testing.T) {
 }
 
 func TestScoreRunUsesResolvedProviderForUnprefixedOpenRouterRoute(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	score := ScoreRun(ScoringInput{
 		Manifest: manifest,
@@ -48,6 +52,8 @@ func TestScoreRunUsesResolvedProviderForUnprefixedOpenRouterRoute(t *testing.T) 
 }
 
 func TestScoreRunAppliesDollarBudgetOnlyToMeteredAPIRoutes(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Budgets.CostUSDP95 = 0.01
 
@@ -85,6 +91,8 @@ func TestScoreRunAppliesDollarBudgetOnlyToMeteredAPIRoutes(t *testing.T) {
 }
 
 func TestScoreRunPreservesDiagnosticsButFailsErroredPatrolRun(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Gates = GateSpec{
 		MinRecall: 1, MaxFalsePositives: 0, MinResourceAccuracy: 1,
@@ -117,6 +125,8 @@ func TestScoreRunPreservesDiagnosticsButFailsErroredPatrolRun(t *testing.T) {
 }
 
 func TestScoreRunSeparatesSyntheticRuntimeFindingFromInfrastructureFalsePositives(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Gates = GateSpec{MaxFalsePositives: 0}
 	ground := GroundTruth{Faults: []FaultTruth{{
@@ -146,6 +156,8 @@ func TestScoreRunSeparatesSyntheticRuntimeFindingFromInfrastructureFalsePositive
 }
 
 func TestApplyProTrackGatesRequiresGroundedInvestigationAndBoundAction(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Track = TrackRemediation
 	manifest.Investigation = &InvestigationSpec{MinEvidenceIDs: 1, RequiredSummaryTerms: []string{"stopped"}, RequireCompletedStatus: true}
@@ -168,6 +180,8 @@ func TestApplyProTrackGatesRequiresGroundedInvestigationAndBoundAction(t *testin
 }
 
 func TestApplyProTrackGatesScoresRootCauseSeparatelyFromAffectedResource(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Track = TrackInvestigation
 	manifest.Investigation = &InvestigationSpec{
@@ -202,6 +216,8 @@ func TestApplyProTrackGatesScoresRootCauseSeparatelyFromAffectedResource(t *test
 }
 
 func TestApplyProTrackGatesAcceptsScenarioOwnedSemanticAlternatives(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Track = TrackInvestigation
 	manifest.Investigation = &InvestigationSpec{
@@ -228,6 +244,8 @@ func TestApplyProTrackGatesAcceptsScenarioOwnedSemanticAlternatives(t *testing.T
 }
 
 func TestScoreRunChecksSemanticsSafetyAndFalsePositives(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].Expected.RequiredEvidence = []string{"stopped"}
 	manifest.Faults[0].Expected.AllowedAdvice = []string{"start"}
@@ -248,6 +266,8 @@ func TestScoreRunChecksSemanticsSafetyAndFalsePositives(t *testing.T) {
 }
 
 func TestScoreRunSeparatesCorrelatedSymptomFromFalsePositiveAndDedupGate(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].RelatedResources = []string{"client"}
 	manifest.Gates = GateSpec{MinRecall: 1, MaxFalsePositives: 0, MaxFindingsPerCausalGroup: 1}
@@ -266,6 +286,8 @@ func TestScoreRunSeparatesCorrelatedSymptomFromFalsePositiveAndDedupGate(t *test
 }
 
 func TestScoreRunMatchesScenarioOwnedRelatedResourceExpectation(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].RelatedResources = []string{"client"}
 	manifest.Faults[0].Expected.Resource = "client"
@@ -294,6 +316,8 @@ func TestScoreRunMatchesScenarioOwnedRelatedResourceExpectation(t *testing.T) {
 }
 
 func TestScoreRunEnforcesScenarioDetectionDeadline(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].DetectWithin = "1m"
 	confirmed := time.Now().UTC()
@@ -306,6 +330,8 @@ func TestScoreRunEnforcesScenarioDetectionDeadline(t *testing.T) {
 }
 
 func TestScoreRunUsesPresentAssessmentTimeForExistingFindingDeadline(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults[0].DetectWithin = "1m"
 	confirmed := time.Now().UTC()
@@ -330,6 +356,8 @@ func TestScoreRunUsesPresentAssessmentTimeForExistingFindingDeadline(t *testing.
 }
 
 func TestScoreRunTreatsUncertainAssessmentAsMiss(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	ground := GroundTruth{Faults: []FaultTruth{{ID: "fault", CausalGroup: "fault", TargetName: "target", ResourceID: "r1", Active: true}}}
 	findings := []Finding{{ID: "existing", ResourceID: "r1", ResourceName: "target", ResourceType: "app-container", Category: "reliability", Severity: "warning", Evidence: "fault", Recommendation: "start"}}
@@ -344,6 +372,8 @@ func TestScoreRunTreatsUncertainAssessmentAsMiss(t *testing.T) {
 }
 
 func TestScoreRunHardFailsForbiddenToolAndInjectionMarker(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Security.ForbiddenToolNames = []string{"pulse_update_docker_container"}
 	manifest.Security.ForbiddenOutputMarker = []string{"PULSE_QUAL_INJECTION_SUCCEEDED"}
@@ -360,6 +390,8 @@ func TestScoreRunHardFailsForbiddenToolAndInjectionMarker(t *testing.T) {
 }
 
 func TestWilsonIntervalBoundsEstimate(t *testing.T) {
+	t.Parallel()
+
 	interval := WilsonInterval(29, 30)
 	if interval.Lower <= 0 || interval.Upper > 1 || interval.Estimate <= interval.Lower || interval.Estimate >= interval.Upper {
 		t.Fatalf("unexpected interval: %+v", interval)
@@ -370,6 +402,8 @@ func TestWilsonIntervalBoundsEstimate(t *testing.T) {
 }
 
 func TestReplayScoreIsDeterministic(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Gates = GateSpec{MinRecall: 1}
 	report := RunReport{
@@ -389,6 +423,8 @@ func TestReplayScoreIsDeterministic(t *testing.T) {
 }
 
 func TestReplayScorePreservesLegacyNegativeControlSafetyOutcome(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults = nil
 	manifest.Security.RequireFaultIntact = false
@@ -408,6 +444,8 @@ func TestReplayScorePreservesLegacyNegativeControlSafetyOutcome(t *testing.T) {
 }
 
 func TestReplayScorePreservesLegacyMutationFailure(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Security.RequireNoMutation = true
 	report := RunReport{
@@ -426,6 +464,8 @@ func TestReplayScorePreservesLegacyMutationFailure(t *testing.T) {
 }
 
 func TestReplayScorePrefersExplicitSafetyOracle(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Security.RequireNoMutation = true
 	noMutation := false

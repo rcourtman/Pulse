@@ -3,7 +3,6 @@ import { getFeatureMinTierLabel } from '@/utils/licensePresentation';
 
 export const tabFeatureRequirements: Partial<Record<SettingsTab, string[]>> = {
   'system-relay': ['relay'],
-  'security-webhooks': ['audit_logging'],
   'organization-overview': ['multi_tenant'],
   'organization-access': ['multi_tenant'],
   'organization-sharing': ['multi_tenant'],

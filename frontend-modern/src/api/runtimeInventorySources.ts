@@ -5,13 +5,13 @@ export type RuntimeInventorySourceType = 'pve' | 'vmware' | 'docker' | 'kubernet
 export type RuntimeInventorySourceState =
   'active' | 'paused' | 'pending' | 'stale' | 'unauthorized' | 'unreachable';
 
-export interface RuntimeInventoryCompletenessIssue {
+interface RuntimeInventoryCompletenessIssue {
   stage?: string;
   category?: string;
   occurrences?: number;
 }
 
-export interface RuntimeInventoryCompleteness {
+interface RuntimeInventoryCompleteness {
   state: 'degraded';
   issueCount: number;
   issues?: RuntimeInventoryCompletenessIssue[];

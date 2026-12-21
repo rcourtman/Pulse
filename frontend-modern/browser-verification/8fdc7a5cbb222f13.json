@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "0fe262353778c95c9cb9e3ecd68b315f23988569",
+  "verified_at": "2026-12-18T00:15:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "2dbf5561484390d86378854a12a065dec57a18924ccbeea83fb9a20d70b52e6a",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "ccfd6eb07c33596b44096ab8a4b35d94dbc616ae32c378df688d056cb9826d60",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "3fee218a19367d1d9e6b1d841a5e988f859d675fa8d4cdf0bbf3cd1122ae0af6"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Enabled email destination loaded with a blank SMTP server at desktop and mobile: SMTP server aria-invalid=true with the inline amber 'Enter an SMTP server, or choose an email provider to fill it in.' message (base build showed no message and aria-invalid=false)",
+    "Save attempt with a blank server: save-validation banner with 'Open Notifications -> Email' jump, unsaved-changes bar kept, error toast, and zero PUT requests (base build sent PUT /api/notifications/email with server=\"\")",
+    "Recovered state after entering smtp.example.com: aria-invalid=false, inline message gone, save succeeds and PUT /api/notifications/email carries server smtp.example.com"
+  ],
+  "interactions": [
+    "Loaded production builds of base and change in Chromium against a synthetic offline API (no live Pulse, off-origin traffic blocked), scrolled to the Email notifications card",
+    "Edited From address, clicked Save Changes, read the blocked toast and recorded API writes",
+    "Dismissed the toast, typed an SMTP server, clicked Save Changes again and recorded the email PUT payload server value"
+  ]
+}

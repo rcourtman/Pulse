@@ -150,6 +150,7 @@ func TestTenantInitializationRetainsLifecycleOwnership(t *testing.T) {
 }
 
 func TestTenantInitializationCoalescesConcurrentLookups(t *testing.T) {
+	t.Parallel()
 	mtp, p := newTestTenantPersistence(t)
 	if err := mtp.SaveOrganization(&models.Organization{ID: "starting", DisplayName: "Starting"}); err != nil {
 		t.Fatal(err)
@@ -193,6 +194,7 @@ func TestTenantInitializationCoalescesConcurrentLookups(t *testing.T) {
 }
 
 func TestTenantInitializationErrorReleasesAdmission(t *testing.T) {
+	t.Parallel()
 	mtp, p := newTestTenantPersistence(t)
 	if err := mtp.SaveOrganization(&models.Organization{ID: "starting", DisplayName: "Starting"}); err != nil {
 		t.Fatal(err)
@@ -222,6 +224,7 @@ func TestTenantInitializationErrorReleasesAdmission(t *testing.T) {
 }
 
 func TestTenantInitializationDependencyUpdateIsNotLost(t *testing.T) {
+	t.Parallel()
 	mtp, p := newTestTenantPersistence(t)
 	if err := mtp.SaveOrganization(&models.Organization{ID: "starting", DisplayName: "Starting"}); err != nil {
 		t.Fatal(err)

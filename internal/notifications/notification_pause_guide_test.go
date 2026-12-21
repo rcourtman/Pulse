@@ -16,6 +16,7 @@ import (
 // until the real receiver has the request before changing policy; a subsequent
 // queued attempt must be skipped, but the original request can still succeed.
 func TestQueuedWebhookPolicyChangeCannotRecallInFlight(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"global-pause", "destination-disable", "destination-remove"} {
 		t.Run(policy, func(t *testing.T) {
 			started, release := make(chan struct{}, 1), make(chan struct{})
@@ -90,6 +91,7 @@ func TestQueuedWebhookPolicyChangeCannotRecallInFlight(t *testing.T) {
 // enqueue, buffered grouping, pause, resume and persistent reconstruction;
 // neither resume nor the retained-failure retry button restores cancelled work.
 func TestGlobalNotificationPauseDoesNotCatchUpCancelledWork(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	open := func() *NotificationManager {
 		m := NewNotificationManagerWithDeferredQueue("", dir)

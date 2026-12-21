@@ -105,10 +105,11 @@ async function getVisibleSettingsNavigation(
   projectName: string,
 ) {
   if (projectName.startsWith('mobile-')) {
-    // Settings lives in the mobile rail's overflow menu, behind More navigation.
+    // The hidden billing route has already landed on General. Open its
+    // settings index without leaving the redirected page.
     const mobileNavigation = page.getByRole('navigation', { name: 'Mobile navigation' });
-    await mobileNavigation.getByRole('button', { name: 'More navigation' }).click();
-    await mobileNavigation.getByRole('menuitem', { name: /^Settings/ }).click();
+    await expect(mobileNavigation.getByRole('link', { name: 'Settings', exact: true }))
+      .toHaveAttribute('aria-current', 'page');
     const settingsDrawerButton = page
       .getByRole('main')
       .getByRole('button', { name: 'Settings', exact: true });

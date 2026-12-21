@@ -79,6 +79,10 @@ type Config struct {
 	// Optional: provides access to persisted recovery points (backups/snapshots).
 	RecoveryPointsProvider tools.RecoveryPointsProvider
 
+	// Optional: reports configured infrastructure integrations so capability-aware
+	// Patrol tool scoping keeps tools for configured-but-disconnected integrations.
+	ConfiguredIntegrations tools.ConfiguredIntegrationsProvider
+
 	// Optional: resolves the effective control level for current entitlements.
 	// Stored config may say autonomous, but runtime execution must use the
 	// entitlement-clamped level.
@@ -97,9 +101,10 @@ type Config struct {
 	// appears in the operator dashboard alongside patrol and
 	// report-narrative spend. Absent value means "don't record"
 	// — useful for tests and for callers that bring their own ledger.
-	// ExecutePatrolStream intentionally does NOT record here; its
-	// caller (patrol_ai.go) records via its own helper so cost is
-	// never double-counted on the patrol-via-chat path.
+	// ExecutePatrolStream and ExecuteInvestigationStream record each
+	// completed turn directly into CostStore before the loop's mid-run
+	// budget check runs, setting PatrolResponse.UsageRecorded so patrol_ai.go
+	// never double-counts the same turns.
 	CostStore *cost.Store
 }
 
@@ -164,6 +169,7 @@ func NewService(cfg Config) *Service {
 		Policy:                 policy,
 		AgentServer:            agentServer,
 		RecoveryPointsProvider: cfg.RecoveryPointsProvider,
+		ConfiguredIntegrations: cfg.ConfiguredIntegrations,
 		OrgID:                  cfg.OrgID,
 		ReportNarrator:         cfg.ReportNarrator,
 		ReportFleetNarrator:    cfg.ReportFleetNarrator,
@@ -2688,6 +2694,52 @@ type PatrolResponse struct {
 	// InputTokens, see providers.ChatResponse.
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	// UsageRecorded is true when each completed turn was already recorded into
+	// the service cost store during execution.
+	UsageRecorded bool `json:"usage_recorded,omitempty"`
+	// TurnUsages preserves per-response token buckets so fallback callers can
+	// price tiered models accurately without collapsing turns into one event.
+	TurnUsages []TurnUsage `json:"turn_usages,omitempty"`
+}
+
+func (s *Service) newPatrolTurnUsageRecorder(
+	provider providers.StreamingProvider,
+	requestModel, sessionID, targetType, targetID, findingID string,
+) (func(TurnUsage), bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.mu.RLock()
+	store := s.costStore
+	s.mu.RUnlock()
+	if store == nil {
+		return nil, false
+	}
+	providerName := ""
+	if requestModel != "" {
+		if idx := strings.Index(requestModel, ":"); idx > 0 {
+			providerName = strings.TrimSpace(strings.ToLower(requestModel[:idx]))
+		}
+	}
+	if providerName == "" && provider != nil {
+		providerName = strings.TrimSpace(strings.ToLower(provider.Name()))
+	}
+	return func(u TurnUsage) {
+		store.Record(cost.UsageEvent{
+			Timestamp:                time.Now(),
+			Provider:                 providerName,
+			RequestModel:             requestModel,
+			UseCase:                  "patrol",
+			InputTokens:              u.InputTokens,
+			OutputTokens:             u.OutputTokens,
+			CacheCreationInputTokens: u.CacheCreationInputTokens,
+			CacheReadInputTokens:     u.CacheReadInputTokens,
+			SessionID:                strings.TrimSpace(sessionID),
+			TargetType:               strings.TrimSpace(targetType),
+			TargetID:                 strings.TrimSpace(targetID),
+			FindingID:                strings.TrimSpace(findingID),
+		})
+	}, true
 }
 
 // ExecutePatrolStream creates a temporary agentic loop for patrol execution.
@@ -2789,20 +2841,47 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 	ka := sessions.NewKnowledgeAccumulatorForRun(session.ID)
 	tempLoop.SetKnowledgeAccumulator(ka)
 
+	// Record each turn's token usage directly into the cost store before the
+	// mid-run budget check runs so spending limits see in-flight Patrol spend.
+	usageRecorded := false
+	if recorder, ok := s.newPatrolTurnUsageRecorder(provider, patrolModel, session.ID, "", "", ""); ok {
+		tempLoop.SetTurnUsageRecorder(recorder)
+		usageRecorded = true
+	}
+
 	// Set mid-run budget checker if configured
 	if s.budgetChecker != nil {
 		tempLoop.SetBudgetChecker(s.budgetChecker)
 	}
 
-	// Add user message to the session for forensics / audit trail.
+	// Build user message for this stateless Patrol run and its forensic trail.
 	userMsg := Message{
 		ID:        uuid.New().String(),
 		Role:      "user",
 		Content:   req.Prompt,
 		Timestamp: time.Now(),
 	}
-	if err := sessions.AddMessage(session.ID, userMsg); err != nil {
-		log.Warn().Err(err).Msg("failed to save patrol user message")
+
+	// Patrol-main is reused across every scheduled run (the
+	// stateless-input contract means we never load it back into the
+	// agentic loop, but we still write to it for the Pulse Assistant
+	// sidebar's forensic view). Batch-append and trim on every exit path
+	// (including errors) so repeated failures cannot grow the session file
+	// without bound or rewrite it once per message. The canonical forensic
+	// log is the PatrolRunRecord history, not this session.
+	const maxPatrolSessionMessages = 200
+	persistPatrolForensics := func(resultMsgs []Message, filterPlainUser bool) {
+		batch := make([]Message, 0, 1+len(resultMsgs))
+		batch = append(batch, userMsg)
+		for _, msg := range resultMsgs {
+			if filterPlainUser && msg.Role == "user" && msg.ToolResult == nil {
+				continue
+			}
+			batch = append(batch, msg)
+		}
+		if saveErr := sessions.AppendMessagesAndTrim(session.ID, batch, maxPatrolSessionMessages); saveErr != nil {
+			log.Warn().Err(saveErr).Msg("failed to persist and trim patrol session messages")
+		}
 	}
 
 	// Patrol runs are stateless investigations. The "patrol-main" session
@@ -2821,49 +2900,25 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 	filteredTools := s.toolsForExecutor(executor, false)
 	filteredTools, err = restrictPatrolProviderTools(filteredTools, req.AllowedToolNames)
 	if err != nil {
+		persistPatrolForensics(nil, false)
 		return nil, err
 	}
 
 	// Run the agentic loop
 	resultMessages, err := tempLoop.ExecuteWithTools(ctx, session.ID, messages, filteredTools, callback)
 	if err != nil {
-		// Still save any messages we got
-		for _, msg := range resultMessages {
-			if saveErr := sessions.AddMessage(session.ID, msg); saveErr != nil {
-				log.Warn().Err(saveErr).Msg("failed to save patrol message after error")
-			}
-		}
+		persistPatrolForensics(resultMessages, false)
 		return &PatrolResponse{
 			InputTokens:              tempLoop.GetTotalInputTokens(),
 			OutputTokens:             tempLoop.GetTotalOutputTokens(),
 			CacheCreationInputTokens: tempLoop.GetTotalCacheCreationTokens(),
 			CacheReadInputTokens:     tempLoop.GetTotalCacheReadTokens(),
+			UsageRecorded:            usageRecorded,
+			TurnUsages:               tempLoop.GetTurnUsages(),
 		}, err
 	}
 
-	// Save result messages
-	for _, msg := range resultMessages {
-		if msg.Role == "user" && msg.ToolResult == nil {
-			continue
-		}
-		if err := sessions.AddMessage(session.ID, msg); err != nil {
-			log.Warn().Err(err).Msg("failed to save patrol message")
-		}
-	}
-
-	// Patrol-main is reused across every scheduled run (the
-	// stateless-input contract means we never load it back into the
-	// agentic loop, but we still write to it for the Pulse Assistant
-	// sidebar's forensic view). Without a cap, the file grew to 16 MB /
-	// 3,593 messages within a month and every AddMessage rewrote the
-	// whole file to disk. Cap at the most recent ~two Patrol runs'
-	// worth of messages — enough for the sidebar to show recent
-	// activity, far short of unbounded growth. The canonical forensic
-	// log is the PatrolRunRecord history, not this session.
-	const maxPatrolSessionMessages = 200
-	if err := sessions.TrimMessages(session.ID, maxPatrolSessionMessages); err != nil {
-		log.Warn().Err(err).Msg("failed to trim patrol session messages")
-	}
+	persistPatrolForensics(resultMessages, true)
 
 	// Collect content from result messages
 	var contentBuilder strings.Builder
@@ -2888,6 +2943,8 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 		OutputTokens:             tempLoop.GetTotalOutputTokens(),
 		CacheCreationInputTokens: tempLoop.GetTotalCacheCreationTokens(),
 		CacheReadInputTokens:     tempLoop.GetTotalCacheReadTokens(),
+		UsageRecorded:            usageRecorded,
+		TurnUsages:               tempLoop.GetTurnUsages(),
 	}, nil
 }
 
@@ -3919,12 +3976,26 @@ func (s *Service) toolsForExecutor(executor *tools.PulseToolExecutor, autonomous
 	// but never by prompt keyword inference. The selected Patrol model
 	// owns tool choice within the profile-projected manifest.
 	if profile == tools.ProfilePatrolDetection {
-		filtered := s.filterToolsForPatrol(providerTools)
+		presence := executor.IntegrationPresence()
+		filtered := s.filterToolsForPatrolWithPresence(providerTools, presence)
 		log.Debug().
 			Int("total_tools", len(providerTools)).
 			Int("tool_manifest_count", len(filtered)).
 			Bool("patrol_scope_filter", true).
-			Msg("[toolsForExecutor] Built Patrol detection manifest from profile projection and subsystem scope")
+			Bool("estate_populated", presence.Populated).
+			Msg("[toolsForExecutor] Built Patrol detection manifest from profile projection and estate capabilities")
+		return filtered
+	}
+
+	if profile == tools.ProfilePatrolInvestigation {
+		presence := executor.IntegrationPresence()
+		filtered := filterToolsForPopulatedIntegrations(providerTools, presence)
+		log.Debug().
+			Int("total_tools", len(providerTools)).
+			Int("tool_manifest_count", len(filtered)).
+			Bool("patrol_investigation_integration_scope", true).
+			Bool("estate_populated", presence.Populated).
+			Msg("[toolsForExecutor] Built Patrol investigation manifest scoped to active estate capabilities")
 		return filtered
 	}
 
@@ -4221,6 +4292,10 @@ func assistantPromptContainsAny(normalized string, needles []string) bool {
 // filterToolsForPatrol applies explicit Patrol subsystem scope settings. It
 // must not inspect prompt text or infer which tool the model should use.
 func (s *Service) filterToolsForPatrol(providerTools []providers.Tool) []providers.Tool {
+	return s.filterToolsForPatrolWithPresence(providerTools, tools.IntegrationPresence{})
+}
+
+func (s *Service) filterToolsForPatrolWithPresence(providerTools []providers.Tool, presence tools.IntegrationPresence) []providers.Tool {
 	s.mu.RLock()
 	cfg := s.cfg
 	s.mu.RUnlock()
@@ -4228,10 +4303,20 @@ func (s *Service) filterToolsForPatrol(providerTools []providers.Tool) []provide
 	// Determine which subsystems are enabled for patrol.
 	includeDocker := cfg != nil && cfg.PatrolAnalyzeDocker
 	includeStorage := cfg != nil && cfg.PatrolAnalyzeStorage
-	// K8s and PMG don't have dedicated top-level patrol flags.
+	// K8s and PMG do not have dedicated top-level patrol flags, so when the
+	// estate is populated, expose optional domain tools only if that domain is
+	// configured or observed in the estate.
 	includeK8s := true
 	includePMG := true
+	if presence.Populated {
+		includeDocker = includeDocker && presence.Docker
+		includeStorage = includeStorage && presence.Storage
+		includeK8s = presence.Kubernetes
+		includePMG = presence.PMG
+	}
 
+	// Preserve exact deterministic tool order from providerTools so prompt
+	// caching prefixes remain stable across turns and runs.
 	filtered := make([]providers.Tool, 0, len(providerTools))
 	for _, tool := range providerTools {
 		switch tool.Name {
@@ -4262,6 +4347,36 @@ func (s *Service) filterToolsForPatrol(providerTools []providers.Tool) []provide
 		filtered = append(filtered, tool)
 	}
 
+	return filtered
+}
+
+func filterToolsForPopulatedIntegrations(providerTools []providers.Tool, presence tools.IntegrationPresence) []providers.Tool {
+	if !presence.Populated {
+		return append([]providers.Tool{}, providerTools...)
+	}
+
+	filtered := make([]providers.Tool, 0, len(providerTools))
+	for _, tool := range providerTools {
+		switch tool.Name {
+		case agentcapabilities.PulseDockerToolName:
+			if !presence.Docker {
+				continue
+			}
+		case agentcapabilities.PulseStorageToolName:
+			if !presence.Storage {
+				continue
+			}
+		case agentcapabilities.PulseKubernetesToolName:
+			if !presence.Kubernetes {
+				continue
+			}
+		case agentcapabilities.PulsePMGToolName:
+			if !presence.PMG {
+				continue
+			}
+		}
+		filtered = append(filtered, tool)
+	}
 	return filtered
 }
 

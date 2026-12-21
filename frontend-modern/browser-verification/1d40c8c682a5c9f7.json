@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "aff464679434f5b5dfec2b500df8140bba2e5315",
+  "verified_at": "2026-12-12T08:45:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolRowPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "e99028b7e3d5cb3f8cfd0ef1021aa5dadbcab5d8cd2857f94f367693f031d09b",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "a3f9efabd79ca154caf5db77d04fdb9bb84c8227a1480268fb12ca21e70ff9e7",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "c975da860f83a1085c366497b694ac928cc83dd8a540fea97a04a2ad447e20d3",
+    "frontend-modern/src/features/storageBackups/storagePoolRowPresentation.ts": "5592cf6a35d366ca1b0518911d9dcd3d6eb05962c37b372bc5a8e9e3d0871cef"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Same synthetic mixed pool snapshot at 08:00 UTC. On both viewports backup becomes Poll failed \u00b7 15m, archive remains Stale \u00b7 25m, scratch shows Poll failed with no invented age, and the live pool stays Online.",
+    "The mirror row retains red Faulted and shows Poll failed \u00b7 22m underneath. Both page banners remain. No clipped freshness cue or document overflow.",
+    "Expanded backup and mirror still show the successful reading ages and source errors. Worth checking labels the failed poll, while mirror keeps the red Faulted verdict and ZFS state. The unrelated synthetic history-error state is unchanged."
+  ],
+  "interactions": [
+    "Opened the real Storage Pools route in production Vite previews of baseline and candidate, using the same local REST and websocket snapshot and fixed clock.",
+    "Expanded with Enter on desktop and row tap on phone; collapsed by the drawer button. Searched for archive, verified only the quiet banner stayed, then cleared the query. No API writes, console errors or page errors.",
+    "Opened all six before/after PNG pairs in the native image viewer."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

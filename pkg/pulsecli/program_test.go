@@ -7,6 +7,7 @@ import (
 )
 
 func TestProgramRootCommandUsesEnvForConfigFlags(t *testing.T) {
+	t.Parallel()
 	env := NewEnv()
 	process := NewProcessIO()
 	mockFS := NewMockFS()
@@ -51,6 +52,7 @@ func TestProgramRootCommandUsesEnvForConfigFlags(t *testing.T) {
 }
 
 func TestProgramRunReportsErrorAndExits(t *testing.T) {
+	t.Parallel()
 	process := NewProcessIO()
 	exitCode := 0
 	process.Exit = func(code int) {

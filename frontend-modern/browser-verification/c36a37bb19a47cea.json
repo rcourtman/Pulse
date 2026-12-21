@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "0ab494764817740914007687a4c9d6afb237fac7",
+  "verified_at": "2026-12-15T14:05:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "5efc9ca3174581292149130f2db346a0d15d611d08ebe3c4cf96ea833d4538e7"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production Vite builds of base c30c277153 vs repaired merge candidate verified via pulse-worker-browser (headless Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 6 before/after pairs (12 PNGs directly pixel-inspected)",
+    "/proxmox/overview Guest Drawer Manage Schedule maintenance window under -1h slow browser clock (17:49:00Z vs HTTP Date 18:49:00Z) at 1440x900 light: deduplicated ResourceOperatorStateSection.tsx renders identically to base c30c277153 and pre-fills server-aligned 2026-12-15T18:49 to 2026-12-15T19:49",
+    "/alerts/notifications External watchdog card under -1h slow browser clock at 1440x900 light, 1440x900 dark, and 390x844 light: before locked on amber Status read overdue with Last known status: Heartbeat healthy. despite Last success 30s ago and Monitor progress 15s ago; after renders emerald Heartbeat healthy",
+    "/proxmox/overview Guest Drawer History custom window Apply under -1h slow browser clock at 1440x900 light and 390x844 dark: before rejected the server-returned 24h window with End time cannot be in the future. and omitted Reset zoom; after accepts the custom window, renders zoomed Utilization and Network I/O charts, and displays Reset zoom"
+  ],
+  "interactions": [
+    "Opened app-db-01 Guest Drawer Manage tab on /proxmox/overview at 1440x900 light under -1h slow clock, clicked Schedule window, and verified Start (2026-12-15T18:49) and End (2026-12-15T19:49) datetime-local values",
+    "Loaded /alerts/notifications at 1440x900 light, 1440x900 dark, and 390x844 light under -1h slow clock and inspected External watchdog status pill and metrics grid",
+    "Opened app-db-01 Guest Drawer on /proxmox/overview at 1440x900 light and 390x844 dark under -1h slow clock, clicked Select time window and Apply, and verified validation clearance, custom-range chart rendering, and Reset zoom"
+  ]
+}

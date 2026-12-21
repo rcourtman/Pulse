@@ -255,6 +255,16 @@ func appendConnectedInfrastructureSurfaces(
 	resource unifiedresources.Resource,
 	resolver unifiedresources.TopLevelSystemResolver,
 ) {
+	switch connectedInfrastructureExplicitType(resource) {
+	case "",
+		unifiedresources.ResourceTypeAgent,
+		unifiedresources.ResourceType("docker-host"),
+		unifiedresources.ResourceTypeK8sCluster,
+		unifiedresources.ResourceTypePBS,
+		unifiedresources.ResourceTypePMG:
+	default:
+		return
+	}
 	if surface, ok := connectedInfrastructureAgentSurface(resource); ok {
 		addConnectedInfrastructureSurface(groups, resource, surface, resolver)
 	}

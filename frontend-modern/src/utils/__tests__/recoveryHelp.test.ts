@@ -4,17 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { within } from '@solidjs/testing-library';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string): string => readFileSync(path.join(repoRoot, relative), 'utf8');
 const guide = read('docs/RECOVERY.md');
 const safetyText = () => {
-  const article = document.createElement('article');
   const section = guide
     .split("**A backup task's OK status")[1]
     .split('Before relying on an artifact')[0];
-  article.innerHTML = renderDocMarkdown(`**A backup task's OK status${section}`, 'RECOVERY');
+  const article = renderSharedGuideArticle('RECOVERY', `**A backup task's OK status${section}`);
   return article.textContent?.replace(/\s+/g, ' ');
 };
 
@@ -47,8 +46,7 @@ describe('recovery help', () => {
   });
 
   it('requires all three independent post-backup checks, including writes to every covered filesystem', () => {
-    const article = document.createElement('article');
-    article.innerHTML = renderDocMarkdown(guide, 'RECOVERY');
+    const article = renderSharedGuideArticle('RECOVERY', guide);
     const checks = [...article.querySelector('ol')!.querySelectorAll('li')].map(
       (item) => item.textContent,
     );
@@ -77,12 +75,11 @@ describe('recovery help', () => {
       'Do not force writes, repeat a backup or send guest-agent probes to fill the gap',
     );
     expect(safetyText()).toContain('Do not disable filesystem freezing');
-    const article = document.createElement('article');
-    article.innerHTML = renderDocMarkdown(
+    const article = renderSharedGuideArticle(
+      'RECOVERY',
       guide
         .split('If the guest stopped responding during backup')[1]
         .split('When reporting missing records')[0],
-      'RECOVERY',
     );
     expect(article.textContent?.replace(/\s+/g, ' ')).toContain(
       'a console connection alone does not clear the precaution',
@@ -110,18 +107,18 @@ describe('recovery help', () => {
     expect(read('frontend-modern/src/features/truenas/truenasPageModel.ts')).toContain(
       "path: '/truenas/protection'",
     );
-    const rendered = document.createElement('article');
-    rendered.innerHTML = renderDocMarkdown(guide, 'RECOVERY');
+    const rendered = renderSharedGuideArticle('RECOVERY', guide);
     const safety = rendered.querySelector('a[href="/docs/VM_DISK_MONITORING#backup-safety"]');
     expect(safety?.textContent).toBe('backup safety precaution');
-    const target = document.createElement('article');
-    target.innerHTML = renderDocMarkdown(read('docs/VM_DISK_MONITORING.md'), 'VM_DISK_MONITORING');
+    const target = renderSharedGuideArticle(
+      'VM_DISK_MONITORING',
+      read('docs/VM_DISK_MONITORING.md'),
+    );
     expect(target.querySelector('#backup-safety')?.textContent).toBe('Backup safety');
   });
 
   it('resolves safe issue reporting to the actual troubleshooting heading', () => {
-    const rendered = document.createElement('article');
-    rendered.innerHTML = renderDocMarkdown(guide, 'RECOVERY');
+    const rendered = renderSharedGuideArticle('RECOVERY', guide);
     // This detached article tests a link's identity and destination, not the
     // visibility of every link in the guide. Check the chosen link's accessible
     // name directly instead of scanning all ancestors' styles for every link.
@@ -136,8 +133,7 @@ describe('recovery help', () => {
     expect(destination.pathname).toBe('/docs/TROUBLESHOOTING');
     expect(destination.hash).not.toBe('');
 
-    const target = document.createElement('article');
-    target.innerHTML = renderDocMarkdown(read('docs/TROUBLESHOOTING.md'), 'TROUBLESHOOTING');
+    const target = renderSharedGuideArticle('TROUBLESHOOTING', read('docs/TROUBLESHOOTING.md'));
     const heading = [...target.querySelectorAll('h2')].find(
       (element) => element.id === decodeURIComponent(destination.hash.slice(1)),
     );

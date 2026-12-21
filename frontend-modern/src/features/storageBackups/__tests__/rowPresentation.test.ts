@@ -8,6 +8,8 @@ import {
   getCompactStoragePoolProtectionTitle,
   getStoragePoolIssueTextClass,
   getStoragePoolProtectionTextClass,
+  getStoragePoolStaleAge,
+  getStoragePoolStaleDetail,
   getStoragePoolStateIndicator,
   getStoragePoolStateLabel,
   getStoragePoolStateTextClass,
@@ -211,5 +213,45 @@ describe('getStoragePoolStateIndicator', () => {
     expect(getStoragePoolStateTextClass(withState('FAULTED'))).toContain('text-red-700');
     expect(getStoragePoolStateTextClass(withState('FAULTED', 'stale'))).toContain('text-red-700');
     expect(getStoragePoolStateTextClass(withState('DEGRADED'))).toContain('text-amber-700');
+  });
+
+  it('resolves live storage pool stale ages and falls back to reportedAge when observedAt is null', () => {
+    const baseNow = Date.parse('2026-12-06T12:00:00Z');
+    const timedPool = {
+      ...baseRecord(),
+      freshness: 'stale',
+      freshnessObservedAt: baseNow - 25 * 60_000,
+      freshnessError: 'PVE poll stalled',
+    } as StorageRecord;
+
+    expect(getStoragePoolStaleAge(timedPool, baseNow)).toBe('25m');
+    expect(getStoragePoolStaleAge(timedPool, baseNow + 60_000)).toBe('26m');
+    expect(getStoragePoolStaleDetail(timedPool, baseNow)).toBe(
+      'Retained last-known storage values. Last successful refresh 25 mins ago. PVE poll stalled',
+    );
+    expect(getStoragePoolStaleDetail(timedPool, baseNow + 60_000)).toBe(
+      'Retained last-known storage values. Last successful refresh 26 mins ago. PVE poll stalled',
+    );
+
+    const reportedOnlyPool = {
+      ...baseRecord(),
+      freshness: 'stale',
+      freshnessObservedAt: null,
+      freshnessReportedAge: '18m',
+    } as StorageRecord;
+    expect(getStoragePoolStaleAge(reportedOnlyPool, baseNow)).toBe('18m');
+    expect(getStoragePoolStaleDetail(reportedOnlyPool, baseNow)).toBe(
+      'Retained last-known storage values. Last successful refresh 18m ago.',
+    );
+
+    const noTimestampPool = {
+      ...baseRecord(),
+      freshness: 'stale',
+      freshnessObservedAt: null,
+    } as StorageRecord;
+    expect(getStoragePoolStaleAge(noTimestampPool, baseNow)).toBeNull();
+    expect(getStoragePoolStaleDetail(noTimestampPool, baseNow)).toBe(
+      'Retained last-known storage values.',
+    );
   });
 });

@@ -29,6 +29,7 @@ func roleValidationError(err error) string {
 }
 
 func TestValidateRoleScopesMatchesCanonicalAdmission(t *testing.T) {
+	t.Parallel()
 	roles := []string{"", " \t", RuntimeRoleMonitoringCollector, " \t" + RuntimeRoleMonitoringCollector + "\n", RuntimeRoleActionRunner, " " + RuntimeRoleActionRunner + " ", RuntimeRoleLegacyFullTrust, " " + RuntimeRoleLegacyFullTrust + " ", "future-role", "MONITORING-COLLECTOR"}
 	vocabulary := []string{ScopeAgentReport, ScopeAgentConfigRead, ScopeDockerReport, ScopeKubernetesReport, ScopeAgentExec, "*", "host-agent:report", "", " \t" + ScopeAgentReport + "\n", "AGENT:EXEC"}
 	sequences := [][]string{nil, {}}
@@ -73,6 +74,7 @@ func TestValidateRoleScopesMatchesCanonicalAdmission(t *testing.T) {
 }
 
 func TestValidateRoleScopesStableErrorsAndBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, role string
 		scopes     []string
@@ -102,6 +104,7 @@ func TestValidateRoleScopesStableErrorsAndBoundaries(t *testing.T) {
 }
 
 func TestValidateRoleScopesConcurrentReadOnly(t *testing.T) {
+	t.Parallel()
 	shared := []string{ScopeKubernetesReport, ScopeAgentReport, ScopeAgentConfigRead, ScopeDockerReport}
 	before := slices.Clone(shared)
 	roles := []string{RuntimeRoleMonitoringCollector, RuntimeRoleActionRunner, RuntimeRoleLegacyFullTrust, "", "future-role"}

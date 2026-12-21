@@ -126,7 +126,7 @@ describe('source-owned memory decorations', () => {
     );
     for (const presentation of [current, legacy]) {
       expect(presentation.segments[0].color).toBe('rgba(239, 68, 68, 0.6)');
-      expect(presentation.tooltipRows[0].labelClass).toBe('text-red-400');
+      expect(presentation.tooltipRows[0].labelClass).toBe('text-red-700 dark:text-red-400');
       expect(presentation.showSwapBar).toBe(true);
       expect(presentation.swapBarColor).toBe('rgb(168 85 247)');
       expect(presentation.anomalyDescription).toBe(anomaly.description);
@@ -253,7 +253,13 @@ describe('buildStackedMemoryBarPresentation', () => {
       400,
     );
     expect(normal.tooltipRows[0].label).toBe('Used');
-    expect(normal.tooltipRows[0].labelClass).toBe('text-green-400');
+    expect(normal.tooltipRows[0].labelClass).toBe('text-emerald-700 dark:text-green-400');
+    expect(normal.tooltipRows.find((r) => r.label === 'Reclaimable cache')?.labelClass).toBe(
+      'text-amber-700 dark:text-amber-400',
+    );
+    expect(normal.tooltipRows.find((r) => r.label === 'Used with cache')?.labelClass).toBe(
+      'text-muted italic',
+    );
 
     // 80% used trips the default memory warning threshold (75), so the used
     // segment renders yellow and the legend must not claim green.
@@ -261,13 +267,13 @@ describe('buildStackedMemoryBarPresentation', () => {
       { used: 12.8 * GiB, total: 16 * GiB, cache: 3.2 * GiB },
       400,
     );
-    expect(warning.tooltipRows[0].labelClass).toBe('text-yellow-400');
+    expect(warning.tooltipRows[0].labelClass).toBe('text-amber-700 dark:text-yellow-400');
 
     const critical = buildStackedMemoryBarPresentation(
       { used: 14 * GiB, total: 16 * GiB, cache: 2 * GiB },
       400,
     );
-    expect(critical.tooltipRows[0].labelClass).toBe('text-red-400');
+    expect(critical.tooltipRows[0].labelClass).toBe('text-red-700 dark:text-red-400');
   });
 
   it('matches the pre-cache layout when no cache is reported', () => {

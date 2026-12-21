@@ -1,16 +1,20 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createRenderEffect, createSignal, untrack } from 'solid-js';
 
 export interface UseTableWindowingOptions {
   /** Total number of renderable items (rows + group headers) */
   totalCount: () => number;
   /** Maximum rows to mount at once */
   windowSize?: number;
+  /** Opt in to a viewport-sized window within the row cap. */
+  estimatedRowHeight?: number;
   /** Whether windowing is enabled (disabled for small datasets) */
   enabled?: () => boolean;
   /** Row count above which the default bounded window activates */
   enableThreshold?: number;
   /** Index to ensure is visible (for deep-link/highlight reveal) */
   revealIndex?: () => number | null;
+  /** Resolve a row index from a virtual offset when grouped decorations add height. */
+  rowIndexAtOffset?: (offset: number, rowHeight: number) => number;
 }
 
 export interface UseTableWindowingResult {
@@ -43,9 +47,18 @@ const TOP_UP_DEADBAND_ROWS = 8;
 export const useTableWindowing = (options: UseTableWindowingOptions): UseTableWindowingResult => {
   const [windowStart, setWindowStart] = createSignal(0);
 
-  const normalizedWindowSize = createMemo(() =>
-    Math.max(1, Math.floor(options.windowSize ?? DEFAULT_WINDOW_SIZE)),
+  const estimate = options.estimatedRowHeight ?? 0;
+  const [viewportRows, setViewportRows] = createSignal(
+    estimate > 0 && typeof window !== 'undefined'
+      ? Math.ceil(window.innerHeight / estimate)
+      : Infinity,
   );
+  const normalizedWindowSize = createMemo(() => {
+    const cap = Math.max(1, Math.floor(options.windowSize ?? DEFAULT_WINDOW_SIZE));
+    // Keep two top-up batches on each side. Mounting the full tall-screen
+    // budget on a laptop would build many rows before a deep link can paint.
+    return Math.min(cap, viewportRows() + 4 * TOP_UP_DEADBAND_ROWS);
+  });
 
   const isWindowed = createMemo(() => {
     const total = options.totalCount();
@@ -85,7 +98,12 @@ export const useTableWindowing = (options: UseTableWindowingOptions): UseTableWi
     const safeRowHeight = rowHeight > 0 ? rowHeight : 40;
     const safeContainerHeight = containerHeight > 0 ? containerHeight : safeRowHeight;
     const rowsInView = Math.max(1, Math.ceil(safeContainerHeight / safeRowHeight));
-    const firstVisibleRow = Math.floor(Math.max(0, scrollTop) / safeRowHeight);
+    if (estimate > 0 && containerHeight > 0 && rowHeight > 0) setViewportRows(rowsInView);
+    const safeScrollTop = Math.max(0, scrollTop);
+    const resolvedFirstVisibleRow = options.rowIndexAtOffset?.(safeScrollTop, safeRowHeight);
+    const firstVisibleRow = Number.isFinite(resolvedFirstVisibleRow)
+      ? Math.max(0, Math.floor(resolvedFirstVisibleRow!))
+      : Math.floor(safeScrollTop / safeRowHeight);
     const visibleEnd = Math.min(options.totalCount(), firstVisibleRow + rowsInView);
     const availableBuffer = Math.max(0, normalizedWindowSize() - rowsInView);
     const targetRunway = Math.floor(availableBuffer / 2);
@@ -126,11 +144,13 @@ export const useTableWindowing = (options: UseTableWindowingOptions): UseTableWi
     setClampedStart(windowStart());
   });
 
-  createEffect(() => {
+  // Resolve a deep link before consumers build rows for the first time.
+  createRenderEffect(() => {
     if (!isWindowed()) return;
     const target = options.revealIndex?.();
     if (target == null || target < 0) return;
-    revealIndex(target);
+    // A reveal target is an initial positioning request, not a permanent pin.
+    untrack(() => revealIndex(target));
   });
 
   return {

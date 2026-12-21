@@ -37,6 +37,8 @@ func guestStartTestServer() (*Server, func(org, id, host, role, capability, toke
 // reported, never from an agent version. A collector's command session carries
 // a start when its agent reported the protocol, and carries nothing else.
 func TestProxmoxGuestLifecycleGateAllowsOnlyStartOnACollectorCommandSession(t *testing.T) {
+	t.Parallel()
+
 	_, add := guestStartTestServer()
 	capable := add("org-a", "capable", "pve1", RuntimeRoleLegacyFullTrust, "", "valid", ProxmoxGuestStartProtocolVersion)
 	old := add("org-a", "old", "pve2", RuntimeRoleLegacyFullTrust, "", "valid", 0)
@@ -73,6 +75,8 @@ func TestProxmoxGuestLifecycleGateAllowsOnlyStartOnACollectorCommandSession(t *t
 // The same decisions at dispatch, on the session that would carry the request.
 // A refusal returns before anything is written to the agent.
 func TestProxmoxGuestLifecycleDispatchRefusesEveryVerbButStartOnACollectorSession(t *testing.T) {
+	t.Parallel()
+
 	s, add := guestStartTestServer()
 	add("org-a", "capable", "pve1", RuntimeRoleLegacyFullTrust, "", "valid", ProxmoxGuestStartProtocolVersion)
 	add("org-a", "old", "pve2", RuntimeRoleLegacyFullTrust, "", "valid", 0)
@@ -103,6 +107,8 @@ func TestProxmoxGuestLifecycleDispatchRefusesEveryVerbButStartOnACollectorSessio
 // the request is dispatched, it is refused: the caller would judge its answer
 // by the runner's rules.
 func TestProxmoxGuestLifecycleDispatchRefusesACollectorWhereARunnerWasPlanned(t *testing.T) {
+	t.Parallel()
+
 	s, add := guestStartTestServer()
 	add("org-a", "pve1-agent", "pve1", RuntimeRoleLegacyFullTrust, "", "valid", ProxmoxGuestStartProtocolVersion)
 	ctx := RequireActionRunnerSession(WithOrganizationID(context.Background(), "org-a"))
@@ -118,6 +124,8 @@ func TestProxmoxGuestLifecycleDispatchRefusesACollectorWhereARunnerWasPlanned(t 
 // each reported. It never holds a runner, another tenant's session or a
 // session whose credential was revoked.
 func TestProxmoxGuestStartSessionsListCollectorSessionsOnly(t *testing.T) {
+	t.Parallel()
+
 	s, add := guestStartTestServer()
 	add("org-a", "capable", "pve1", RuntimeRoleLegacyFullTrust, "", "valid", ProxmoxGuestStartProtocolVersion)
 	unavailable := add("org-a", "no-systemd", "pve2", RuntimeRoleLegacyFullTrust, "", "valid", 0)
@@ -147,6 +155,8 @@ func TestProxmoxGuestStartSessionsListCollectorSessionsOnly(t *testing.T) {
 }
 
 func TestNormalizeProxmoxGuestStartUnavailableKeepsTheClosedSet(t *testing.T) {
+	t.Parallel()
+
 	for in, want := range map[string]string{
 		"": "", "  ": "",
 		ProxmoxGuestStartUnavailableNotSystemdService: ProxmoxGuestStartUnavailableNotSystemdService,
@@ -162,6 +172,8 @@ func TestNormalizeProxmoxGuestStartUnavailableKeepsTheClosedSet(t *testing.T) {
 // A collector's later capabilities message replaces what it registered with.
 // A runner's session never holds a collector's report, whatever it sends.
 func TestAgentConnRecordsGuestStartForCollectorSessionsOnly(t *testing.T) {
+	t.Parallel()
+
 	_, add := guestStartTestServer()
 	collector := add("org-a", "collector", "pve1", RuntimeRoleLegacyFullTrust, "", "valid", 0)
 	if commandSessionStartsProxmoxGuests(collector) {

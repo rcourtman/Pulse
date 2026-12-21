@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEffect, createRoot } from 'solid-js';
 import type { Alert } from '@/types/api';
+import { resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 // Mirrors MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES in the store under test.
 const MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES = 32 * 1024 * 1024;
@@ -455,6 +456,33 @@ describe('websocket store resilience', () => {
     }
   });
 
+  it('syncs the shared server clock offset from live websocket pong timestamps', async () => {
+    const serverNowMs = Date.parse('2026-12-14T18:49:12.000Z');
+    vi.setSystemTime(serverNowMs + 3_600_000);
+    const { getServerClockOffsetMs, getServerNow, resetServerClockOffset } =
+      await import('@/utils/relativeTimeClock');
+    resetServerClockOffset();
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1); // run onopen tick
+      expect(currentInstance).not.toBeNull();
+
+      // Advance one heartbeat so the store sends a ping, then reply with a live Unix-seconds pong.
+      vi.advanceTimersByTime(30_000);
+      const currentServerSec = Math.floor((serverNowMs + 30_001) / 1000);
+      vi.advanceTimersByTime(40);
+      currentInstance!.onmessage?.({
+        data: JSON.stringify({ type: 'pong', data: { timestamp: currentServerSec } }),
+      } as MessageEvent);
+
+      expect(getServerClockOffsetMs()).toBeLessThan(-3_590_000);
+      expect(Math.abs(getServerNow() - (serverNowMs + 30_041))).toBeLessThanOrEqual(600);
+    } finally {
+      resetServerClockOffset();
+      dispose();
+    }
+  });
+
   it('bounds cold alert uncertainty when an open socket never sends its snapshot', async () => {
     apiFetchJSONMock.mockResolvedValueOnce([]);
     const { store, dispose } = await createStoreHarness();
@@ -826,6 +854,145 @@ describe('websocket store resilience', () => {
     }
   });
 
+  describe('full-state REST recovery ownership', () => {
+    const snapshot = (lastUpdate: number) => ({
+      resources: [
+        { id: 'recovery-host', type: 'agent', name: 'recovery-host', lastSeen: lastUpdate },
+      ],
+      connectedInfrastructure: [
+        { id: 'recovery-infra', name: 'recovery-host', status: 'online', lastSeen: lastUpdate },
+      ],
+      activeAlerts: [{ ...withdrawalAlert, value: lastUpdate }],
+      recentlyResolved: [],
+      lastUpdate,
+    });
+    const deliver = (type: string, data: unknown) => {
+      currentInstance!.onmessage?.({ data: JSON.stringify({ type, data }) } as MessageEvent);
+    };
+    const withholdSnapshot = () =>
+      deliver('stateTooLarge', {
+        supersedes: 'rawData',
+        bytes: MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1,
+        maxBytes: MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES,
+        resourceCount: 1,
+        hydrateFrom: '/api/state',
+      });
+    const pendingRead = () => {
+      let resolve!: (value: unknown) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise((done, fail) => {
+        resolve = done;
+        reject = fail;
+      });
+      return { promise, resolve, reject };
+    };
+
+    it('keeps newer socket resources, infrastructure, alerts and delta lineage over a late REST body', async () => {
+      const oldRead = pendingRead();
+      apiFetchJSONMock.mockReturnValueOnce(oldRead.promise);
+      const { store, dispose } = await createStoreHarness();
+      try {
+        vi.advanceTimersByTime(1);
+        deliver('initialState', snapshot(100));
+        withholdSnapshot();
+        expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+
+        deliver('rawData', snapshot(300));
+        oldRead.resolve(snapshot(200));
+        await flushMicrotasks();
+        expect(store.state.lastUpdate).toBe(300);
+        expect(store.state.resources[0]?.lastSeen).toBe(300);
+        expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(300);
+        expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(300);
+
+        deliver('rawData', {
+          resourceDelta: { upserts: [{ id: 'recovery-host', lastSeen: 400 }] },
+          connectedInfrastructureDelta: { upserts: [{ id: 'recovery-infra', lastSeen: 400 }] },
+          activeAlertsDelta: { upserts: [{ id: withdrawalAlert.id, value: 400 }] },
+          lastUpdate: 400,
+        });
+        expect(store.state.resources[0]?.lastSeen).toBe(400);
+        expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(400);
+        expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(400);
+        expect(apiFetchJSONMock).toHaveBeenCalledTimes(1);
+      } finally {
+        dispose();
+      }
+    });
+
+    it.each(['resolve', 'reject'] as const)(
+      'does not let a retired connection %s or release the replacement recovery owner',
+      async (settlement) => {
+        const oldRead = pendingRead();
+        const newRead = pendingRead();
+        apiFetchJSONMock.mockReturnValueOnce(oldRead.promise).mockReturnValueOnce(newRead.promise);
+        const { store, dispose } = await createStoreHarness();
+        try {
+          vi.advanceTimersByTime(1);
+          deliver('initialState', snapshot(100));
+          withholdSnapshot();
+          store.reconnect();
+          vi.advanceTimersByTime(1);
+          withholdSnapshot();
+          expect(apiFetchJSONMock).toHaveBeenCalledTimes(2);
+
+          if (settlement === 'resolve') oldRead.resolve(snapshot(200));
+          else oldRead.reject(new Error('retired recovery failed'));
+          await flushMicrotasks();
+          expect(store.state.lastUpdate).toBe(100);
+          expect(store.state.resources[0]?.lastSeen).toBe(100);
+          expect(store.initialDataReceived()).toBe(false);
+
+          // Even after the throttle window, a still-pending replacement owns
+          // the read. The old finally block must not admit a concurrent one.
+          vi.advanceTimersByTime(30_001);
+          withholdSnapshot();
+          expect(apiFetchJSONMock).toHaveBeenCalledTimes(2);
+          newRead.resolve(snapshot(300));
+          await flushMicrotasks();
+          expect(store.state.resources[0]?.lastSeen).toBe(300);
+          expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(300);
+          expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(300);
+          expect(store.initialDataReceived()).toBe(true);
+        } finally {
+          dispose();
+        }
+      },
+    );
+
+    it.each(['resolve', 'reject'] as const)(
+      'does not apply or schedule trailing work when a disposed recovery %ss',
+      async (settlement) => {
+        const oldRead = pendingRead();
+        apiFetchJSONMock.mockReturnValueOnce(oldRead.promise);
+        const { store, dispose } = await createStoreHarness();
+        try {
+          vi.advanceTimersByTime(1);
+          deliver('initialState', snapshot(100));
+          withholdSnapshot();
+          withholdSnapshot(); // Coalesce a trailing refresh while pending.
+          dispose();
+          const scheduleTimeout = vi.spyOn(window, 'setTimeout');
+          const scheduleInterval = vi.spyOn(window, 'setInterval');
+          if (settlement === 'resolve') oldRead.resolve(snapshot(200));
+          else oldRead.reject(new Error('disposed recovery failed'));
+          await flushMicrotasks();
+          vi.advanceTimersByTime(60_000);
+          await flushMicrotasks();
+          expect(store.state.lastUpdate).toBe(100);
+          expect(store.state.resources[0]?.lastSeen).toBe(100);
+          expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(100);
+          expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(100);
+          expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+          expect(scheduleTimeout).not.toHaveBeenCalled();
+          expect(scheduleInterval).not.toHaveBeenCalled();
+        } finally {
+          dispose();
+        }
+      },
+    );
+  });
+
   it('keeps URL-switched sockets isolated until their own snapshot arrives', async () => {
     const { store, dispose } = await createStoreHarness();
     try {
@@ -1032,4 +1199,75 @@ describe('websocket store resilience', () => {
       dispose();
     }
   });
+
+  it.each([
+    {
+      label: '+1h fast browser clock',
+      serverNowIso: '2026-05-14T07:00:00.000Z',
+      preSessionIso: '2026-05-14T06:59:30.000Z',
+      nodeId: 'pve-fast-skew',
+    },
+    {
+      label: '-1h slow browser clock',
+      serverNowIso: '2026-05-14T09:00:00.000Z',
+      preSessionIso: '2026-05-14T08:59:30.000Z',
+      nodeId: 'pve-slow-skew',
+    },
+  ])(
+    'preserves live auto-registration notifications and suppresses pre-session ones under $label',
+    async ({ serverNowIso, preSessionIso, nodeId }) => {
+      const { dispose } = await createStoreHarness();
+      try {
+        vi.advanceTimersByTime(1);
+        expect(currentInstance).not.toBeNull();
+
+        // Calibrate server clock through a live WebSocket pong sample.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'pong',
+            data: { timestamp: Date.parse(serverNowIso) },
+          }),
+        } as MessageEvent);
+
+        // Pre-session server event (30s before WS opened on server wall time) stays suppressed.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'node_auto_registered',
+            timestamp: preSessionIso,
+            data: {
+              type: 'pve',
+              source: 'script',
+              host: `https://${nodeId}:8006`,
+              name: nodeId,
+              nodeId,
+            },
+          }),
+        } as MessageEvent);
+        expect(notificationMocks.success).not.toHaveBeenCalled();
+
+        // Live server event at server wall time displays immediately despite +/-1h browser skew.
+        currentInstance!.onmessage?.({
+          data: JSON.stringify({
+            type: 'node_auto_registered',
+            timestamp: serverNowIso,
+            data: {
+              type: 'pve',
+              source: 'script',
+              host: `https://${nodeId}:8006`,
+              name: nodeId,
+              nodeId,
+            },
+          }),
+        } as MessageEvent);
+        expect(notificationMocks.success).toHaveBeenCalledTimes(1);
+        expect(notificationMocks.success).toHaveBeenCalledWith(
+          `Proxmox VE node "${nodeId}" was successfully auto-registered and is now being monitored!`,
+          8000,
+        );
+      } finally {
+        resetServerClockOffset();
+        dispose();
+      }
+    },
+  );
 });

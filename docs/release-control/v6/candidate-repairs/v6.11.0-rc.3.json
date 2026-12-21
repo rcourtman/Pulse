@@ -1,0 +1,11 @@
+{
+  "source": "70e2253d09dc455a2bb996a9416ad328cac09c07",
+  "metadata_parent": "d49cf30a45b912a8c9cda3bbf71de53cc2a24e40",
+  "fixes": [
+    {
+      "issue": 7098,
+      "pr": 7092,
+      "merge_sha": "dc2eb55965e27315d1351ab523204c35836e9150"
+    }
+  ]
+}

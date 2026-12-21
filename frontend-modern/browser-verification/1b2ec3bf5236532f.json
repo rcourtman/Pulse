@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "b75aa994610f6e99a49d69b08aca4499c23b0ff4",
+  "verified_at": "2026-12-02T23:58:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts": "c24b9195e45de64f4ab8cf756e48391e99d42bc2aabaddb845baa3f993ae99b0",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "d2c9b01b0a8bba61871f0a299d52b4da9d6a4b797c3355ca2327cef69eaf8c63",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "3713473e44a913a6c9cc4e6d76b1b4a3e608bff1b459b4ed1f26e2c72c198247"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 800,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 780
+    }
+  ],
+  "states": [
+    "Production frontend with the demo estate. The live native Degraded node remains visible. A browser-local unacknowledged root disk warning on the real Ready node exercises a current 90% reading below its 92% trigger and above its 87% recovery level.",
+    "Collapsed Overview rows show the node name and native status. Ready and the compact warning remain legible together across all four widths, including the wrapped phone layout.",
+    "The expanded Overview row shows the current evaluation and both thresholds. The Nodes inventory retains its ordinary collapsed layout and shows the alert details on expansion."
+  ],
+  "interactions": [
+    "Opened and closed both node details by keyboard on Overview at all four sizes. Checked row and drawer pixels and phone text wrapping.",
+    "Tapped the visible node names to open and close each phone row at 320 and 390 pixels with no horizontal scrolling.",
+    "Followed the Nodes tab, inspected the Ready inventory row and expanded it to read the disk warning."
+  ]
+}

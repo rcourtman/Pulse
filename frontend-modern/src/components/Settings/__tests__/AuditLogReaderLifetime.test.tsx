@@ -22,6 +22,7 @@ vi.mock('@/stores/license', () => ({
 vi.mock('@/stores/licenseCommercial', () => ({ getUpgradeActionDestination: () => '/upgrade' }));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesCommercialSurfaces: () => false,
 }));
 vi.mock('@/utils/toast', () => ({
   showSuccess: vi.fn(),

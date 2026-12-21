@@ -8,6 +8,7 @@ import (
 )
 
 func TestBuildFindingInvestigationRecord_FromSession(t *testing.T) {
+	t.Parallel()
 	detectedAt := time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC)
 	completedAt := detectedAt.Add(3 * time.Minute)
 	finding := &Finding{
@@ -102,6 +103,7 @@ func TestBuildFindingInvestigationRecord_FromSession(t *testing.T) {
 }
 
 func TestBuildFindingInvestigationRecordCarriesTypedActionReference(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	finding := &Finding{ID: "finding-1", ResourceID: "vm:42", DetectedAt: now, InvestigationOutcome: string(InvestigationOutcomeFixQueued)}
 	session := &InvestigationSession{
@@ -122,6 +124,7 @@ func TestBuildFindingInvestigationRecordCarriesTypedActionReference(t *testing.T
 }
 
 func TestEmptyInvestigationRecord_NormalizesRollback(t *testing.T) {
+	t.Parallel()
 	record := aicontracts.EmptyInvestigationRecord()
 	if record.Rollback == nil || len(record.Rollback) != 0 {
 		t.Fatalf("expected empty rollback slice on empty record, got %#v", record.Rollback)
@@ -129,6 +132,7 @@ func TestEmptyInvestigationRecord_NormalizesRollback(t *testing.T) {
 }
 
 func TestAggregatePlanRollbackSteps(t *testing.T) {
+	t.Parallel()
 	t.Run("nil plan returns empty slice", func(t *testing.T) {
 		got := AggregatePlanRollbackSteps(nil)
 		if got == nil || len(got) != 0 {
@@ -175,6 +179,7 @@ func TestAggregatePlanRollbackSteps(t *testing.T) {
 }
 
 func TestFindingsStore_UpdateInvestigationRecord(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{
 		ID:         "finding-1",
@@ -208,6 +213,7 @@ func TestFindingsStore_UpdateInvestigationRecord(t *testing.T) {
 }
 
 func TestPatrolInvestigationCompletionReplacesEarlyActionProjection(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{ID: "finding-1", ResourceID: "vm-100", Title: "High CPU", DetectedAt: time.Now()})
 	patrol := &PatrolService{findings: store}
@@ -233,6 +239,7 @@ func TestPatrolInvestigationCompletionReplacesEarlyActionProjection(t *testing.T
 // It stays while nothing has replaced it and goes once the investigation has
 // written its own summary, so the record never shows the two side by side.
 func TestBuildFindingInvestigationRecordDropsFirstLookRecommendationOnceConcluded(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	finding := &Finding{
 		ID: "finding-1", ResourceID: "app-container-1", DetectedAt: now,

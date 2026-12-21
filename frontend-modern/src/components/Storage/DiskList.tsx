@@ -76,21 +76,29 @@ import {
   getPhysicalDiskEmptyStatePresentation,
   getPhysicalDiskHealthCompactLabel,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskInlineStaleLabel,
   getPhysicalDiskTemperatureThresholds,
   getPhysicalDiskHealthSummary,
   getPhysicalDiskLifeLabel,
   getPhysicalDiskLifeTextClass,
   getPhysicalDiskParentLabel,
   getPhysicalDiskRoleLabel,
+  getPhysicalDiskStaleAge,
   getPhysicalDiskStaleDetail,
   getPhysicalDiskTableLayoutModeForContainer,
   getPhysicalDiskTemperaturePresentation,
   isPhysicalDiskColumnVisible,
+  isPhysicalDiskFreshnessVerdictLabel,
   type PhysicalDiskAlertResourceIdResolver,
   type PhysicalDiskTableColumnId,
 } from '@/features/storageBackups/diskPresentation';
+import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
-import { PlatformWindowedRows } from '@/features/platformPage/sharedPlatformPage';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  PlatformTableResetFiltersButton,
+  PlatformWindowedRows,
+} from '@/features/platformPage/sharedPlatformPage';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { StorageHealthFilter } from '@/features/storageBackups/models';
@@ -107,6 +115,7 @@ interface DiskListProps {
   nodes: Resource[];
   selectedNode: string | null;
   sourceFilter?: string;
+  sourceFilterLocked?: boolean;
   healthFilter?: StorageHealthFilter;
   roleFilter?: string;
   groupFilter?: string;
@@ -115,6 +124,8 @@ interface DiskListProps {
   highlightedSummarySeriesId?: string | null;
   onSelectedDiskChange: (diskId: string | null) => void;
   onHoverChange?: (diskId: string | null) => void;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
 }
 
 // The disk table's columns: the colgroup below declares one <col> for each.
@@ -162,7 +173,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
       hasPVENodes: model.hasPVENodes(),
       healthFilter: props.healthFilter ?? 'all',
       sourceFilterLabel:
-        props.sourceFilter && props.sourceFilter !== 'all'
+        !props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all'
           ? getStorageSourceOption(props.sourceFilter).label
           : null,
       roleFilterLabel:
@@ -176,6 +187,18 @@ export const DiskList: Component<DiskListProps> = (props) => {
               ?.label ?? null)
           : null,
     });
+
+  const hasActiveFilter = () =>
+    props.hasActiveFilters !== undefined
+      ? Boolean(props.hasActiveFilters)
+      : Boolean(
+          props.searchTerm.trim() ||
+          props.selectedNode ||
+          (!props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all') ||
+          (props.healthFilter && props.healthFilter !== 'all') ||
+          (props.roleFilter && props.roleFilter !== 'all') ||
+          (props.groupFilter && props.groupFilter !== 'all'),
+        );
 
   return (
     <div>
@@ -193,7 +216,14 @@ export const DiskList: Component<DiskListProps> = (props) => {
               {(message) => <p class={PHYSICAL_DISK_EMPTY_MESSAGE_CLASS}>{message}</p>}
             </For>
           </div>
-          <Show when={!props.searchTerm && (props.disks || []).length === 0}>
+          <Show when={hasActiveFilter() && props.onResetFilters}>
+            {(onReset) => (
+              <div class="mt-3 flex justify-center">
+                <PlatformTableResetFiltersButton onReset={onReset()} />
+              </div>
+            )}
+          </Show>
+          <Show when={!hasActiveFilter() && (props.disks || []).length === 0}>
             <Show
               when={emptyState().showRequirements}
               fallback={
@@ -342,18 +372,28 @@ export const DiskList: Component<DiskListProps> = (props) => {
                 // snapshots. Derive the presentation reactively, not just when
                 // the row first mounts, so health and identity cannot go stale.
                 const data = createMemo(() => model.getDiskData(disk));
-                const status = createMemo(() => getPhysicalDiskHealthStatus(data()));
-                const isStale = () => data().freshness === 'stale';
-                const staleDetail = createMemo(() =>
-                  isStale() ? getPhysicalDiskStaleDetail(data()) : '',
+                const isStale = createMemo(() => data().freshness === 'stale');
+                const staleClock = createMemo(() => (isStale() ? useRelativeTimeNow() : null));
+                const staleAge = createMemo(() =>
+                  isStale() ? getPhysicalDiskStaleAge(data(), staleClock()?.()) : null,
                 );
-                const showInlineStaleCue = () => isStale() && status().label !== 'Stale';
+                const staleDetail = createMemo(() =>
+                  isStale() ? getPhysicalDiskStaleDetail(data(), staleClock()?.()) : '',
+                );
+                const status = createMemo(() =>
+                  getPhysicalDiskHealthStatus(data(), staleClock()?.()),
+                );
+                const showInlineStaleCue = () =>
+                  isStale() && !isPhysicalDiskFreshnessVerdictLabel(status().label);
                 const hostLabel = createMemo(() => model.getDiskHostLabel(disk));
                 const hostTitle = createMemo(() => model.getDiskHostTitle(disk));
                 const healthSummary = createMemo(() => getPhysicalDiskHealthSummary(status()));
-                const temperature = createMemo(() =>
-                  getPhysicalDiskTemperaturePresentation(data()),
-                );
+                const temperature = createMemo(() => {
+                  const current = data();
+                  return getPhysicalDiskTemperaturePresentation(
+                    isStale() ? { ...current, freshnessReason: staleDetail() } : current,
+                  );
+                });
                 const healthCompactLabel = createMemo(() =>
                   getPhysicalDiskHealthCompactLabel(status().label),
                 );
@@ -415,7 +455,10 @@ export const DiskList: Component<DiskListProps> = (props) => {
                                 title={staleDetail()}
                                 data-disk-stale-cue
                               >
-                                Stale data
+                                {formatStorageStaleLabel(
+                                  getPhysicalDiskInlineStaleLabel(data()),
+                                  staleAge(),
+                                )}
                               </span>
                             </Show>
                           </div>
@@ -495,24 +538,52 @@ export const DiskList: Component<DiskListProps> = (props) => {
                               shorter word; the tone stays on each span so the rendered
                               label is the styled element in either projection. */}
                           <Show
-                            when={healthCompactLabel() !== status().label}
+                            when={
+                              isStale() &&
+                              isPhysicalDiskFreshnessVerdictLabel(status().label) &&
+                              Boolean(staleAge())
+                            }
                             fallback={
-                              <span class={healthLabelClass()} title={healthSummary() || undefined}>
-                                {status().label}
-                              </span>
+                              <Show
+                                when={healthCompactLabel() !== status().label}
+                                fallback={
+                                  <span
+                                    class={healthLabelClass()}
+                                    title={healthSummary() || undefined}
+                                  >
+                                    {status().label}
+                                  </span>
+                                }
+                              >
+                                <span
+                                  class={`${healthLabelClass()} platform-table-label-compact`}
+                                  title={healthSummary() || undefined}
+                                >
+                                  {healthCompactLabel()}
+                                </span>
+                                <span
+                                  class={`${healthLabelClass()} platform-table-label-full`}
+                                  title={healthSummary() || undefined}
+                                >
+                                  {status().label}
+                                </span>
+                              </Show>
                             }
                           >
                             <span
-                              class={`${healthLabelClass()} platform-table-label-compact`}
+                              class={`${healthLabelClass()} platform-table-label-compact leading-tight`}
                               title={healthSummary() || undefined}
                             >
-                              {healthCompactLabel()}
+                              <span class="block">{status().label}</span>
+                              <span class="block text-[10px] font-medium opacity-85">
+                                {staleAge()}
+                              </span>
                             </span>
                             <span
                               class={`${healthLabelClass()} platform-table-label-full`}
                               title={healthSummary() || undefined}
                             >
-                              {status().label}
+                              {formatStorageStaleLabel(status().label, staleAge())}
                             </span>
                           </Show>
                         </div>

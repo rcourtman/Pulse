@@ -7,6 +7,7 @@ import (
 )
 
 func TestDockerObservationContractSeparatesLegacyAcrossRetainedReads(t *testing.T) {
+	t.Parallel()
 	for _, family := range []string{"dockerContainer", "docker"} {
 		t.Run(family, func(t *testing.T) {
 			store, err := NewStore(DefaultConfig(t.TempDir()))
@@ -129,6 +130,7 @@ func TestDockerObservationContractSeparatesLegacyAcrossRetainedReads(t *testing.
 }
 
 func TestDockerObservationContractLeavesOtherFamiliesUnchanged(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)

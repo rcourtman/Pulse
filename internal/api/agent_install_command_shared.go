@@ -37,14 +37,6 @@ func proxmoxAgentInstallScopes(enableCommands bool) []string {
 	return agenttokens.ProxmoxScopes(enableCommands)
 }
 
-// hostAgentInstallScopes returns the scopes for a generic unified host agent
-// install token. The exec scope is included only when the operator asked for
-// command execution, because the token is minted before the agent enrols and
-// scopes cannot be upgraded on an existing token.
-func hostAgentInstallScopes(enableCommands bool) []string {
-	return agenttokens.HostScopes(enableCommands)
-}
-
 type issueAgentInstallTokenOptions = agenttokens.IssueOptions
 
 func issueAndPersistAgentInstallToken(cfg *config.Config, persistence *config.ConfigPersistence, opts issueAgentInstallTokenOptions) (string, *config.APITokenRecord, error) {
@@ -78,21 +70,6 @@ func authConfiguredForAgentLifecycle(cfg *config.Config) bool {
 		cfg.HasAPITokens() ||
 		strings.TrimSpace(cfg.ProxyAuthSecret) != "" ||
 		hasEnabledSSOProvidersForAuth(cfg)
-}
-
-func withPrivilegeEscalation(command string) string {
-	const installPipe = "| bash -s --"
-
-	idx := strings.Index(command, installPipe)
-	if idx == -1 {
-		return command
-	}
-
-	args := command[idx+len(installPipe):]
-	return command[:idx] +
-		`| { if [ "$(id -u)" -eq 0 ]; then bash -s --` + args +
-		`; elif command -v sudo >/dev/null 2>&1; then sudo bash -s --` + args +
-		`; else echo "Root privileges required. Run as root (su -) and retry." >&2; exit 1; fi; }`
 }
 
 func buildProxmoxAgentInstallCommand(opts agentInstallCommandOptions) string {
@@ -144,24 +121,8 @@ func buildSetupScriptCommand(scriptURL string, token string) string {
 	return configapi.BuildSetupScriptCommand(scriptURL, token)
 }
 
-func buildSetupScriptTokenHint(token string) string {
-	trimmed := strings.TrimSpace(token)
-	if len(trimmed) <= 6 {
-		return trimmed
-	}
-	return fmt.Sprintf("%s…%s", trimmed[:3], trimmed[len(trimmed)-3:])
-}
-
 func buildSetupScriptURL(baseURL string, installType string, host string, pulseURL string, backupPerms bool) string {
 	return configapi.BuildSetupScriptURL(baseURL, installType, host, pulseURL, backupPerms)
-}
-
-func buildSetupScriptDownloadURL(baseURL string, installType string, host string, pulseURL string, backupPerms bool, setupToken string) string {
-	return configapi.BuildSetupScriptDownloadURL(baseURL, installType, host, pulseURL, backupPerms, setupToken)
-}
-
-func buildSetupScriptFileName(installType string) string {
-	return fmt.Sprintf("pulse-setup-%s.sh", strings.TrimSpace(installType))
 }
 
 func buildSetupScriptInstallArtifact(baseURL string, installType string, host string, pulseURL string, backupPerms bool, setupToken string, expiresAt int64) setupScriptInstallArtifact {

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "80fff26f17e84c518e98ec9ed1240263f534a65a",
+  "verified_at": "2026-12-03T22:58:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "048ab98cd1d9eebb9e9b7bf1c5f8e79b9b45e19108dad41bb5124c02b004f192"
+  },
+  "routes": [
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/proxmox/backups Backup servers with never-polled pbs-unpolled (sourceStatus.pbs=unknown, no error, connectionHealth=online): stays cleanly green Healthy and excluded from the stale backup banner instead of falsely warning PBS data stale.",
+    "/proxmox/backups Backup servers with collection-errored pbs-errored (sourceStatus.pbs=error HTTP 503 Service Unavailable, connectionHealth=healthy, online linked agent): unpatched showed false-green Healthy with no PBS data stale notice; patched shows amber PBS data stale, Last reading, and drawer PBS data naming Last error: HTTP 503 Service Unavailable.",
+    "/proxmox/backups Backup servers with stale connectionHealth pbs-stale-conn (22m, i/o timeout, archive datastore 64.0% / 2.8x dedup): unpatched showed duplicate grey Stale beside PBS data stale and wiped capacity/dedup to Unknown; patched shows single amber PBS data stale · 22m, restores 64.0%, 2.91 TB / 4.55 TB, 2.8x dedup, Last reading, and drawer Stale (22m) plus i/o timeout detail without redundant Last status: Stale.",
+    "/proxmox/backups Backup servers with hybrid control pbs-hybrid-ok (healthy PBS connectionHealth, absent sourceStatus.pbs, stale linked host agent 9m): unpatched falsely flagged pbs-hybrid-ok in the stale backup banner and table; patched keeps pbs-hybrid-ok cleanly green Healthy and excludes it from the stale banner."
+  ],
+  "interactions": [
+    "verified paired baseline (753067a103) vs patched production builds on /proxmox/backups across 1440x900 light desktop and 390x900 dark mobile with chromium 141.0.7390.37 (0 console errors, 0 page errors, 0 horizontal overflow)",
+    "expanded pbs-errored production datastore drawer, collapsed it, and expanded pbs-stale-conn archive datastore drawer on both desktop-light and mobile-dark",
+    "visually inspected all 12 paired before/after PNG captures via native image reading"
+  ]
+}

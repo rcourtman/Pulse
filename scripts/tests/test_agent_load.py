@@ -155,44 +155,48 @@ class AgentLoadTests(unittest.TestCase):
             ])
             return code, json.loads(stats_path.read_text())
 
-    def test_each_agent_reports_with_its_own_token_and_identity(self):
+    def test_healthy_run_reports_distinct_identities_monotonic_sequences_and_live_state(self):
+        # Observe all three properties in the same unmodified control run,
+        # rather than paying for the same timed load window three times.
         code, stats = self.drive()
         self.assertEqual(code, 0)
-        self.assertEqual(len(FakePulse.tokens), 4)
         hosts = [(token, body) for path, token, body in FakePulse.reports if path.endswith("/agent/report")]
         docker = [(token, body) for path, token, body in FakePulse.reports if path.endswith("/docker/report")]
-        self.assertGreaterEqual(stats["accepted"]["host"], 4)
-        self.assertEqual(stats["accepted"]["docker"], len(docker))
-        identity = {}
-        for token, body in hosts:
-            identity.setdefault(token, set()).add((body["host"]["hostname"], body["host"]["machineId"]))
-        self.assertEqual(set(identity), set(FakePulse.tokens))
-        self.assertTrue(all(len(pairs) == 1 for pairs in identity.values()))
-        self.assertEqual(len({next(iter(pairs)) for pairs in identity.values()}), 4)
-        self.assertEqual({token for token, _ in docker}, set(FakePulse.tokens[:2]))
-        self.assertTrue(all(len(body["containers"]) == 3 for _, body in docker))
-
-    def test_sequence_ids_increase_per_agent(self):
-        self.drive()
         by_token = {}
-        for path, token, body in FakePulse.reports:
-            if path.endswith("/agent/report"):
-                by_token.setdefault(token, []).append(int(body["sequenceId"].rsplit(":", 1)[1]))
-        for sequence in by_token.values():
-            self.assertEqual(sequence, sorted(sequence))
-            self.assertEqual(len(set(sequence)), len(sequence))
+        for token, body in hosts:
+            by_token.setdefault(token, []).append(body)
 
-    def test_dashboard_counts_frames_and_answers_pings(self):
-        code, stats = self.drive()
-        self.assertEqual(code, 0)
-        self.assertGreaterEqual(stats["dashboard"]["connects"], 1)
-        self.assertEqual(stats["dashboard"]["messages"], 3)
-        self.assertEqual(stats["dashboard"]["initial_states"], 1)
-        self.assertEqual(stats["dashboard"]["state_updates"], 1)
-        self.assertEqual(stats["dashboard"]["state_messages"], 2)
-        self.assertGreater(stats["dashboard"]["bytes"], stats["dashboard"]["state_bytes"])
-        self.assertIn(bytes([0x8A]) + b"ping", FakePulse.pongs)
-        self.assertFalse(agent_load.DASHBOARD_SOCKETS)
+        with self.subTest("report identity"):
+            self.assertEqual(len(FakePulse.tokens), 4)
+            self.assertEqual(stats["accepted"]["host"], len(hosts))
+            self.assertEqual(stats["accepted"]["docker"], len(docker))
+            identity = {
+                token: {(body["host"]["hostname"], body["host"]["machineId"]) for body in reports}
+                for token, reports in by_token.items()
+            }
+            self.assertEqual(set(identity), set(FakePulse.tokens))
+            self.assertTrue(all(len(pairs) == 1 for pairs in identity.values()))
+            self.assertEqual(len({next(iter(pairs)) for pairs in identity.values()}), 4)
+            self.assertEqual({token for token, _ in docker}, set(FakePulse.tokens[:2]))
+            self.assertTrue(all(len(body["containers"]) == 3 for _, body in docker))
+
+        with self.subTest("report sequence"):
+            self.assertEqual(set(by_token), set(FakePulse.tokens))
+            for token, reports in by_token.items():
+                with self.subTest(token=token):
+                    sequence = [int(body["sequenceId"].rsplit(":", 1)[1]) for body in reports]
+                    self.assertGreaterEqual(len(sequence), 2, "sequence check needs repeated reports")
+                    self.assertEqual(sequence, sorted(set(sequence)))
+
+        with self.subTest("dashboard state"):
+            self.assertGreaterEqual(stats["dashboard"]["connects"], 1)
+            self.assertEqual(stats["dashboard"]["messages"], 3)
+            self.assertEqual(stats["dashboard"]["initial_states"], 1)
+            self.assertEqual(stats["dashboard"]["state_updates"], 1)
+            self.assertEqual(stats["dashboard"]["state_messages"], 2)
+            self.assertGreater(stats["dashboard"]["bytes"], stats["dashboard"]["state_bytes"])
+            self.assertIn(bytes([0x8A]) + b"ping", FakePulse.pongs)
+            self.assertFalse(agent_load.DASHBOARD_SOCKETS)
 
     def test_warmup_dashboard_cannot_validate_steady_memory_comparison(self):
         since = int(time.time()) - 1
@@ -256,7 +260,9 @@ class AgentLoadTests(unittest.TestCase):
 class AgentSteadyTrafficTests(unittest.TestCase):
     @staticmethod
     def window():
-        return agent_load.SteadyTraffic(100, 200, {"host": {"machine-0": 0, "machine-1": 1}, "docker": {"ctr-0": 0}})
+        return agent_load.SteadyTraffic(
+            100, 200, {"host": {"machine-0": 0, "machine-1": 1}, "docker": {"ctr-0": 0}}, 30,
+        )
 
     @staticmethod
     def receive(stats, data, at, *, kind="rawData", connected=True):
@@ -289,10 +295,14 @@ class AgentSteadyTrafficTests(unittest.TestCase):
         self.assertEqual(partial["reports"]["host"], {
             "expected": 2, "accepted": 4, "agents_with_repeated_acceptance": 1,
             "agents_with_repeated_state_advances": 0,
+            "observed_state_advances": 0, "min_state_advances_per_agent": 0,
+            "max_state_report_gap_ms": 100_000,
         })
         self.assertEqual(partial["reports"]["docker"], {
             "expected": 1, "accepted": 1, "agents_with_repeated_acceptance": 0,
             "agents_with_repeated_state_advances": 0,
+            "observed_state_advances": 0, "min_state_advances_per_agent": 0,
+            "max_state_report_gap_ms": 100_000,
         })
         self.assertFalse(partial["complete"])
 
@@ -348,6 +358,10 @@ class AgentSteadyTrafficTests(unittest.TestCase):
             ]}}, at)
         self.assertFalse(window.report(199.9)["complete"])
         self.assertTrue(window.report(200)["complete"])
+        host = window.report(200)["reports"]["host"]
+        # Duplicate, future and pre-window host clocks did not inflate counts.
+        self.assertEqual(host["observed_state_advances"], 4)
+        self.assertEqual(host["min_state_advances_per_agent"], 2)
 
     def test_discards_removed_or_invalidated_dashboard_identities(self):
         window = self.window()
@@ -371,12 +385,46 @@ class AgentSteadyTrafficTests(unittest.TestCase):
 
     def test_no_docker_stream_is_not_a_missing_docker_stream(self):
         window = agent_load.SteadyTraffic(
-            100, 200, {"host": {"machine-0": 0}, "docker": {}}, accepted={"host": {0: 2}, "docker": {}},
-            dashboard_updates=2, applied={"host": {0: 2}, "docker": {}},
+            100, 200, {"host": {"machine-0": 0}, "docker": {}}, 30,
+            accepted={"host": {0: 2}, "docker": {}}, dashboard_updates=2,
+            applied={"host": {0: 2}, "docker": {}}, last_report_ms={"host": {0: 175_000}, "docker": {}},
         )
         result = window.report(200)
         self.assertTrue(result["complete"])
         self.assertEqual(result["reports"]["docker"]["expected"], 0)
+        self.assertEqual(result["reports"]["docker"]["observed_state_advances"], 0)
+        self.assertIsNone(result["reports"]["docker"]["min_state_advances_per_agent"])
+        self.assertIsNone(result["reports"]["docker"]["max_state_report_gap_ms"])
+
+    def test_equal_counts_cannot_hide_a_silent_tail_or_mid_window_gap(self):
+        for clocks, observed, expected_gap, complete in (
+            ((110, 120, 130), (111, 121, 199), 70_000, False),
+            ((110, 120, 185), (111, 121, 186), 65_000, False),
+            ((120, 150, 180), (121, 151, 181), 30_000, True),
+        ):
+            with self.subTest(clocks=clocks):
+                window = agent_load.SteadyTraffic(
+                    100, 200, {"host": {"machine-0": 0}, "docker": {}}, 10,
+                )
+                stats = agent_load.Stats(steady=window)
+                for at in range(105, 200, 10):
+                    stats.record("host", 202, agent_index=0, observed_at=at)
+                for clock, at in zip(clocks, observed):
+                    self.receive(stats, {"resources": [{
+                        "id": "live", "agent": {
+                            "machineId": "machine-0",
+                            "lastReportAt": agent_load.datetime.fromtimestamp(
+                                clock, agent_load.timezone.utc,
+                            ).isoformat(),
+                        },
+                    }]}, at)
+                result = window.report(200)
+                host = result["reports"]["host"]
+                self.assertEqual(host["agents_with_repeated_acceptance"], 1)
+                self.assertEqual(host["observed_state_advances"], 3)
+                self.assertEqual(host["max_state_report_gap_ms"], expected_gap)
+                self.assertEqual(result["state_report_gap_limit_ms"], 30_000)
+                self.assertIs(result["complete"], complete)
 
 
 if __name__ == "__main__":

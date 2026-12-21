@@ -7,6 +7,7 @@ import (
 )
 
 func TestIssue1597PatrolGuestFallbackUsesCanonicalProxmoxCPUPercent(t *testing.T) {
+	t.Parallel()
 	rows := patrolGuestInventoryRows(patrolRuntimeState{
 		VMs: []models.VM{{
 			ID:   "vm-301",

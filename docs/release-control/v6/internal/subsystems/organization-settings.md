@@ -15,6 +15,14 @@
 
 ## Purpose
 
+### Settings panel registry context adds Cloud Companion capability props (1 December 2026)
+
+`frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx` exposes `getCloudCompanionPanelProps` using existing `relayWrite` capability checks without altering organization access, sharing, or RBAC panel props. Covered by `settingsArchitecture.test.ts` and `CloudCompanionPanel.test.tsx`.
+
+### RBAC Settings previews follow commercial-surface visibility (1 December 2026)
+
+`frontend-modern/src/components/Settings/useRBACFeatureGateState.ts` gates the locked **Roles** and **Users** preview card on `!presentationPolicyHidesCommercialSurfaces()`, matching Settings navigation while preserving session capability checks (`requiredCapability`) and backend RBAC enforcement. Covered by `RBACPaywallPanels.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, `scripts/tests/test_admin_docs.py`, and Playwright desktop/mobile verification.
+
 ### Optional hosted lifecycle bodies are complete decisions
 
 Hosted organization suspension and soft deletion accept an omitted or JSON-
@@ -374,6 +382,19 @@ permission-JSON failures in the default and a named organization, same-ID roles
 in three tenants, empty/missing roles, error-aware partial results and legacy
 compatibility. This changes no route, gate, grant, mutation, UI or inheritance
 evaluation. It is source protection for a role read, not original-client recovery.
+
+### Reading organization metadata cannot provision storage
+
+The organization list and tenant middleware can select an ID just before its
+owner deletes it. Their metadata reads use read-only persistence. An existing
+directory without metadata retains its legacy display name. A deleted directory
+stays missing, and a list omits an entry that disappeared during enumeration.
+Malformed metadata still fails the list.
+
+Organization deletion stops tenant services while their storage is available
+for final writes. A reported shutdown failure retains the directory. The
+configuration tests under `TestOrganizationRead` and the API test
+`TestOrgDeleteStopsServicesBeforeRemovingStorage` exercise these boundaries.
 
 ### Overlapping organization edits preserve current access
 
@@ -1340,7 +1361,10 @@ without the `rbac` capability; the paid RBAC boundary begins at custom-role
 creation and manual user-assignment administration. `docs/RBAC.md` and its
 shipped `frontend-modern/public/docs/RBAC.md` mirror must state this boundary
 identically, and the docs-links proof must pin both the byte synchronization
-and the Community-versus-Pro wording.
+and the Community-versus-Pro wording. The same references distinguish shared
+health notices for outdated agents and sensor setup from local package
+permissions. Reading Infrastructure settings never authorizes an organization
+administrator to turn package checks on or off remotely.
 
 Organization Settings is a browser-session administration surface even when
 first-run also leaves a generated API token in browser storage. Its API client

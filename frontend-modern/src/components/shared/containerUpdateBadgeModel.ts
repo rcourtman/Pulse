@@ -1,11 +1,19 @@
 import type { DockerContainerUpdateStatus } from '@/types/api';
 import type { ResourceActionReadiness, ResourceDockerMeta } from '@/types/resource';
+import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { HostCommandAccessContext } from './hostCommandAccessContext';
 
 export interface ContainerUpdateBadgeProps {
   updateStatus?: DockerContainerUpdateStatus;
   compact?: boolean;
   showCurrent?: boolean;
+  /**
+   * A 44px minimum height below the `sm` breakpoint, for a control a phone
+   * user taps outside a dense table (the container drawer). Tables keep the
+   * compact pill.
+   */
+  touchTarget?: boolean;
 }
 
 export interface UpdateIconProps {
@@ -20,6 +28,7 @@ export interface UpdateButtonProps {
   // Unified resource id used to plan the audited update action. Without it
   // the button can only report that the update action is unavailable.
   resourceId?: string;
+  networkUpdate?: ResourceDockerMeta['networkUpdate'];
   composeUpdate?: ResourceDockerMeta['composeUpdate'];
   // Server-evaluated readiness from the unified resource. When it carries an
   // unavailable 'update' entry the button renders disabled with the refusal
@@ -49,7 +58,7 @@ export interface UpdateButtonProps {
 // is the confirmation surface; there is no separate in-row confirming state.
 export type UpdateState = 'idle' | 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
 
-export interface ContainerUpdateButtonStoreState {
+interface ContainerUpdateButtonStoreState {
   startedAt: number;
   message?: string;
 }
@@ -59,6 +68,48 @@ const UPDATE_BUTTON_BASE_CLASS =
 
 function getDigestPreview(digest: string | undefined, length: number): string {
   return digest?.slice(0, length) || 'unknown';
+}
+
+// The typed field is epoch millis, but the workloads view hands over the
+// unified resource's status as-is, where the time is still an ISO string.
+// Both read the same; a zero Go time or anything unparseable is no time.
+function checkedAtMillis(lastChecked: unknown): number {
+  const millis =
+    typeof lastChecked === 'number'
+      ? lastChecked
+      : typeof lastChecked === 'string'
+        ? Date.parse(lastChecked)
+        : NaN;
+  return Number.isFinite(millis) && millis > 0 ? millis : 0;
+}
+
+export function hasContainerUpdateCheckedTime(updateStatus?: DockerContainerUpdateStatus): boolean {
+  return checkedAtMillis(updateStatus?.lastChecked) > 0;
+}
+
+/**
+ * When the registry was last asked about this image, as a tooltip line. The
+ * agent rechecks on an interval (6 hours by default) and serves its cached
+ * result in between with the time that check ran, so "Current" can be hours
+ * old. Saying how old lets a user tell a stale verdict from a fresh one.
+ * Empty when the agent reported no check time.
+ */
+export function getContainerUpdateCheckedLine(
+  updateStatus?: DockerContainerUpdateStatus,
+  now: number = getServerNow(),
+): string {
+  const checkedAt = checkedAtMillis(updateStatus?.lastChecked);
+  if (!checkedAt) return '';
+  return `Checked ${formatRelativeTime(checkedAt, { now })}`;
+}
+
+function withCheckedLine(
+  text: string,
+  updateStatus: DockerContainerUpdateStatus | undefined,
+  now: number | undefined,
+): string {
+  const checked = getContainerUpdateCheckedLine(updateStatus, now);
+  return checked ? `${text}\n${checked}` : text;
 }
 
 export function hasContainerUpdate(updateStatus?: DockerContainerUpdateStatus): boolean {
@@ -99,15 +150,22 @@ export function hasContainerUpdateCurrent(updateStatus?: DockerContainerUpdateSt
   return updateStatus?.updateAvailable === false && !updateStatus?.error;
 }
 
-export function getContainerUpdateErrorTooltip(updateStatus?: DockerContainerUpdateStatus): string {
-  return `Update check failed: ${updateStatus?.error || 'Unknown error'}`;
+export function getContainerUpdateErrorTooltip(
+  updateStatus?: DockerContainerUpdateStatus,
+  now?: number,
+): string {
+  return withCheckedLine(
+    `Update check failed: ${updateStatus?.error || 'Unknown error'}`,
+    updateStatus,
+    now,
+  );
 }
 
-export function getContainerUpdatePinnedTooltip(): string {
+function getContainerUpdatePinnedTooltip(): string {
   return 'This image is pinned to a specific digest, so there is no newer tag to check against';
 }
 
-export function getContainerUpdateLocalImageTooltip(): string {
+function getContainerUpdateLocalImageTooltip(): string {
   return 'This image was built or loaded on this host, so no registry has a newer version to check against';
 }
 
@@ -119,11 +177,12 @@ export function getContainerUpdateUncheckableTooltip(updateStatus?: { error?: st
 
 export function getContainerUpdateCurrentTooltip(
   updateStatus?: DockerContainerUpdateStatus,
+  now?: number,
 ): string {
-  if (!updateStatus?.currentDigest) return 'Image is current';
+  if (!updateStatus?.currentDigest) return withCheckedLine('Image is current', updateStatus, now);
 
   const current = getDigestPreview(updateStatus.currentDigest, 12);
-  return `Image is current\nDigest: ${current}...`;
+  return withCheckedLine(`Image is current\nDigest: ${current}...`, updateStatus, now);
 }
 
 export function isHostCommandsDisabledUpdateRefusal(input: {
@@ -134,6 +193,17 @@ export function isHostCommandsDisabledUpdateRefusal(input: {
     input.reasonCode === 'host_commands_disabled' ||
     (input.reasonCode === 'command_agent_disconnected' && input.hostCommandsEnabled === false)
   );
+}
+
+/**
+ * Commands are enabled on the host's agent, but its command connection is
+ * down. Help has the checks for this case, so the locked pill links there.
+ */
+export function isCommandChannelOfflineUpdateRefusal(input: {
+  reasonCode?: string;
+  hostCommandsEnabled?: boolean;
+}): boolean {
+  return input.reasonCode === 'command_agent_disconnected' && input.hostCommandsEnabled === true;
 }
 
 /**
@@ -156,8 +226,8 @@ export function getUpdateUnavailableExplanation(input: {
     }
     return `Update available. Remote commands are off on ${host}.`;
   }
-  if (input.reasonCode === 'command_agent_disconnected' && input.hostCommandsEnabled === true) {
-    return `Update available. Command channel to ${host} is offline.`;
+  if (isCommandChannelOfflineUpdateRefusal(input)) {
+    return `Update available. Command channel to ${host} is offline. Open Help for the connection checks.`;
   }
   const trimmedReason = input.reason.trim();
   if (!trimmedReason) {
@@ -166,18 +236,32 @@ export function getUpdateUnavailableExplanation(input: {
   return `Update available. ${trimmedReason}`;
 }
 
-export function getContainerUpdateBadgeTooltip(updateStatus?: DockerContainerUpdateStatus): string {
+export function getContainerUpdateBadgeTooltip(
+  updateStatus?: DockerContainerUpdateStatus,
+  now?: number,
+): string {
   const current = getDigestPreview(updateStatus?.currentDigest, 19);
   const latest = getDigestPreview(updateStatus?.latestDigest, 19);
-  return `Image update available\nCurrent: ${current}...\nLatest: ${latest}...`;
+  return withCheckedLine(
+    `Image update available\nCurrent: ${current}...\nLatest: ${latest}...`,
+    updateStatus,
+    now,
+  );
 }
 
-export function getUpdateIconTooltip(updateStatus?: DockerContainerUpdateStatus): string {
+export function getUpdateIconTooltip(
+  updateStatus?: DockerContainerUpdateStatus,
+  now?: number,
+): string {
   if (!updateStatus) return 'Image update available';
 
   const current = getDigestPreview(updateStatus.currentDigest, 12);
   const latest = getDigestPreview(updateStatus.latestDigest, 12);
-  return `Update available\nCurrent: ${current}...\nLatest: ${latest}...`;
+  return withCheckedLine(
+    `Update available\nCurrent: ${current}...\nLatest: ${latest}...`,
+    updateStatus,
+    now,
+  );
 }
 
 export function getUpdateButtonClass(state: UpdateState, unavailable = false): string {
@@ -224,7 +308,7 @@ export function getUpdateButtonTooltip(options: {
   errorMessage?: string;
   now?: number;
 }): string {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? getServerNow();
 
   switch (options.state) {
     case 'queued':
@@ -233,7 +317,7 @@ export function getUpdateButtonTooltip(options: {
       return 'Action outcome unknown. Check the running container and image before any retry. Select to review the audit.';
     case 'updating': {
       const elapsed = options.storeState
-        ? Math.round((now - options.storeState.startedAt) / 1000)
+        ? Math.max(0, Math.round((now - options.storeState.startedAt) / 1000))
         : 0;
       const step = options.storeState?.message || 'Processing...';
       if (elapsed > 60) {
@@ -250,7 +334,11 @@ export function getUpdateButtonTooltip(options: {
 
       const current = getDigestPreview(options.updateStatus.currentDigest, 12);
       const latest = getDigestPreview(options.updateStatus.latestDigest, 12);
-      return `Click to review and update\nCurrent: ${current}...\nLatest: ${latest}...`;
+      return withCheckedLine(
+        `Click to review and update\nCurrent: ${current}...\nLatest: ${latest}...`,
+        options.updateStatus,
+        now,
+      );
   }
 }
 

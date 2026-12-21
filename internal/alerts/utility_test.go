@@ -9,6 +9,7 @@ import (
 
 // TestSanitizeAlertKey tests the sanitizeAlertKey function
 func TestSanitizeAlertKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -162,6 +163,7 @@ func TestSanitizeAlertKey(t *testing.T) {
 
 // TestAbs tests the abs function for float64
 func TestAbs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input float64
@@ -216,6 +218,7 @@ func TestAbs(t *testing.T) {
 
 // TestIsQueueOutlier tests the isQueueOutlier function
 func TestIsQueueOutlier(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		value  int
@@ -321,6 +324,7 @@ func TestIsQueueOutlier(t *testing.T) {
 
 // TestScaleThreshold tests the scaleThreshold function
 func TestScaleThreshold(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		threshold   int
@@ -428,6 +432,7 @@ func TestScaleThreshold(t *testing.T) {
 
 // TestCalculateMedianInt tests the calculateMedianInt function
 func TestCalculateMedianInt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		values []int
@@ -577,6 +582,7 @@ func TestCalculateMedianInt(t *testing.T) {
 
 // TestCalculateMedianInt_DoesNotModifyInput verifies the input slice is copied
 func TestCalculateMedianInt_DoesNotModifyInput(t *testing.T) {
+	t.Parallel()
 	input := []int{5, 1, 3, 2, 4}
 	original := make([]int, len(input))
 	copy(original, input)
@@ -593,6 +599,7 @@ func TestCalculateMedianInt_DoesNotModifyInput(t *testing.T) {
 
 // TestHostResourceID tests the hostResourceID function
 func TestHostResourceID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		hostID string
@@ -642,6 +649,7 @@ func TestHostResourceID(t *testing.T) {
 
 // TestHostDisplayName tests the hostDisplayName function
 func TestHostDisplayName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		host models.Host
@@ -751,6 +759,7 @@ func TestHostDisplayName(t *testing.T) {
 
 // TestHostInstanceName tests the hostInstanceName function
 func TestHostInstanceName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		host models.Host
@@ -818,6 +827,7 @@ func TestHostInstanceName(t *testing.T) {
 
 // TestSanitizeHostComponent tests the sanitizeHostComponent function
 func TestSanitizeHostComponent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -953,6 +963,7 @@ func TestSanitizeHostComponent(t *testing.T) {
 
 // TestSanitizeRAIDDevice tests the sanitizeRAIDDevice function
 func TestSanitizeRAIDDevice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -1007,6 +1018,7 @@ func TestSanitizeRAIDDevice(t *testing.T) {
 
 // TestHostDiskResourceID tests the hostDiskResourceID function
 func TestHostDiskResourceID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		host         models.Host
@@ -1093,6 +1105,7 @@ func TestHostDiskResourceID(t *testing.T) {
 
 // TestIsMonitorOnlyAlert tests the isMonitorOnlyAlert function
 func TestIsMonitorOnlyAlert(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		alert *Alert
@@ -1213,6 +1226,7 @@ func TestIsMonitorOnlyAlert(t *testing.T) {
 
 // TestQuietHoursCategoryForAlert tests the quietHoursCategoryForAlert function
 func TestQuietHoursCategoryForAlert(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		alert *Alert
@@ -1438,6 +1452,7 @@ func TestQuietHoursCategoryForAlert(t *testing.T) {
 
 // TestCanonicalResourceTypeKeys tests the CanonicalResourceTypeKeys function
 func TestCanonicalResourceTypeKeys(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		resourceType string
@@ -1598,6 +1613,7 @@ func TestCanonicalResourceTypeKeys(t *testing.T) {
 
 // TestEnsureValidHysteresis tests the ensureValidHysteresis function
 func TestEnsureValidHysteresis(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		threshold    *HysteresisThreshold
@@ -1718,6 +1734,7 @@ func TestEnsureValidHysteresis(t *testing.T) {
 
 // TestCloneThreshold tests the cloneThreshold function
 func TestCloneThreshold(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -1789,6 +1806,7 @@ func TestCloneThreshold(t *testing.T) {
 
 // TestCloneStringPtr tests the cloneStringPtr function
 func TestCloneStringPtr(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -1866,6 +1884,7 @@ func strPtr(s string) *string {
 
 // TestCloneThresholdConfig tests the cloneThresholdConfig function
 func TestCloneThresholdConfig(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -2002,6 +2021,7 @@ func checkThresholdClone(t *testing.T, name string, result, original *Hysteresis
 
 // TestEnsureHysteresisThreshold tests the ensureHysteresisThreshold function
 func TestEnsureHysteresisThreshold(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -2088,6 +2108,7 @@ func TestEnsureHysteresisThreshold(t *testing.T) {
 
 // TestParsePulseTags tests the parsePulseTags function
 func TestParsePulseTags(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -2193,6 +2214,7 @@ func TestParsePulseTags(t *testing.T) {
 
 // TestNormalizeMetricTimeThresholds tests the normalizeMetricTimeThresholds function
 func TestNormalizeMetricTimeThresholds(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	tests := []struct {
@@ -2394,6 +2416,7 @@ func TestNormalizeMetricTimeThresholds(t *testing.T) {
 
 // TestGetThresholdForMetric tests the getThresholdForMetric function
 func TestGetThresholdForMetric(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	cpuThreshold := &HysteresisThreshold{Trigger: 80, Clear: 70}
@@ -2452,6 +2475,7 @@ func TestGetThresholdForMetric(t *testing.T) {
 
 // TestGetThresholdForMetric_EmptyConfig tests getThresholdForMetric with empty config
 func TestGetThresholdForMetric_EmptyConfig(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	config := ThresholdConfig{}

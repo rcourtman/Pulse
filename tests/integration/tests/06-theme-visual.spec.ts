@@ -198,8 +198,9 @@ async function openAuthenticatedSecurityAuth(page: Page, theme: ThemePreference)
     await expect(authHeading).toBeVisible();
   }
 
-  // Fail before pixel comparison if this is a different inventory. The
-  // screenshot threshold and baseline images remain unchanged.
+  // The first inventory snapshot replaces the wider connection progress
+  // label. Wait for that layout before taking the full-page screenshot.
+  await expect(page.locator('[role="status"].connected')).toBeVisible({ timeout: 30_000 });
   const sidebar = page.locator('[aria-label="Settings navigation"]');
   await expect(sidebar.getByText('Organization', { exact: true })).toBeVisible();
   await expect(sidebar.getByText('Overview', { exact: true })).toBeVisible();

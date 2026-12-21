@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1113,6 +1114,49 @@ func TestClient_GetNodeStatus_MetricCompleteness(t *testing.T) {
 	}
 }
 
+func TestClient_GetNodeStatus_PreservesOptionalReadings(t *testing.T) {
+	client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/nodes/localhost/status" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{
+			"cpu":0.25,"memory":{"used":40,"total":1000,"free":950},
+			"uptime":1800,"loadavg":[0.1,0.2,0.3],"ksm":{"shared":204},
+			"swap":{"total":512,"used":11,"free":501},
+			"root":{"total":2048,"used":256,"free":1792},
+			"provider-extension":{"ignored":true}
+		}}`))
+	})
+	defer server.Close()
+	status, err := client.GetNodeStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &NodeStatus{
+		CPU: 0.25, Memory: Memory{Used: 40, Total: 1000, Free: 950},
+		Uptime: 1800, LoadAverage: []float64{0.1, 0.2, 0.3}, KSM: KSMInfo{Shared: 204},
+		Swap:   Memory{Total: 512, Used: 11, Free: 501},
+		RootFS: FSInfo{Total: 2048, Used: 256, Free: 1792},
+	}
+	if !reflect.DeepEqual(status, want) {
+		t.Fatalf("measurements = %+v, want %+v", status, want)
+	}
+}
+
+func TestClient_GetNodeStatus_PreservesTypeError(t *testing.T) {
+	client, server := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"cpu":0,"memory":{"used":"unknown","total":1000}}}`))
+	})
+	defer server.Close()
+	status, err := client.GetNodeStatus(t.Context())
+	var typeError *json.UnmarshalTypeError
+	if status != nil || !errors.As(err, &typeError) || typeError.Struct != "Memory" || typeError.Field != "data.memory.used" {
+		t.Fatalf("invalid metrics = (%+v, %v), want original memory.used diagnostic", status, err)
+	}
+}
+
 // These listings carry inventory authority: an accepted empty list may
 // remove previous backup or job evidence. A decodable prefix is not a complete read.
 func backupInventoryReaders() []struct {
@@ -1137,6 +1181,10 @@ func backupInventoryReaders() []struct {
 		}},
 		{"configured jobs", func(c *Client) (bool, error) {
 			rows, err := c.listJobConfigMaps(context.Background(), "/admin/sync")
+			return rows == nil, err
+		}},
+		{"task history", func(c *Client) (bool, error) {
+			rows, err := c.listTaskHistoryPage(context.Background(), taskHistoryQuery{}, 0, 200)
 			return rows == nil, err
 		}},
 	}
@@ -1595,6 +1643,21 @@ func TestClient_ListBackupGroupsRequiresIdentifiableRows(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("group identities/order = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClient_TaskHistoryRequiresEveryRunIdentity(t *testing.T) {
+	for _, row := range []string{`null`, `{}`, `{"id":"sync-remote","type":"syncjob","status":"OK"}`} {
+		t.Run(row, func(t *testing.T) {
+			client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"data":[{"upid":"UPID:sync:1","type":"syncjob","id":"sync-remote"},%s]}`, row)
+			})
+			defer server.Close()
+			rows, err := client.listTaskHistoryPage(t.Context(), taskHistoryQuery{}, 0, 2)
+			if rows != nil || !errors.Is(err, errInvalidBackupInventoryResponse) {
+				t.Fatalf("unidentifiable run yielded rows=%v err=%v", rows, err)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 )
@@ -65,6 +66,7 @@ type DockerMetadataStore struct {
 	hostMetadata map[string]*DockerHostMetadata // keyed by host ID
 	dataPath     string
 	fs           FileSystem
+	version      atomic.Uint64
 }
 
 // NewDockerMetadataStore creates a new metadata store
@@ -143,6 +145,7 @@ func (s *DockerMetadataStore) Load() error {
 			Msg("Loaded Docker metadata (legacy format)")
 	}
 
+	s.version.Add(1)
 	return nil
 }
 
@@ -183,9 +186,18 @@ func (s *DockerMetadataStore) save() error {
 		return fmt.Errorf("failed to rename metadata file: %w", err)
 	}
 
+	s.version.Add(1)
 	log.Debug().Str("path", filePath).Int("containers", len(s.metadata)).Int("hosts", len(s.hostMetadata)).Msg("Docker metadata saved successfully")
 
 	return nil
+}
+
+// Version returns a monotonically increasing mutation counter for cache validation.
+func (s *DockerMetadataStore) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.version.Load()
 }
 
 // Get retrieves metadata for a Docker resource

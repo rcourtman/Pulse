@@ -10,7 +10,7 @@ import SlidersHorizontalIcon from 'lucide-solid/icons/sliders-horizontal';
 
 import { FilterPopoverTrigger } from '@/components/shared/FilterToolbar';
 
-export interface ViewOptionsDisclosureState {
+interface ViewOptionsDisclosureState {
   close: (restoreFocus?: boolean) => void;
   open: Accessor<boolean>;
   panelId: string;

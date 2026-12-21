@@ -1,6 +1,9 @@
-import type { Accessor } from 'solid-js';
+import { batch, type Accessor } from 'solid-js';
 
-import { alertResourceThresholdsEquivalent } from '@/components/Alerts/alertResourceTableModel';
+import {
+  alertResourceSupportsMetric,
+  alertResourceThresholdsEquivalent,
+} from '@/components/Alerts/alertResourceTableModel';
 import type { RawOverrideConfig } from '@/types/alerts';
 import type {
   Override,
@@ -15,6 +18,10 @@ import {
   stripOverrideCandidates,
   stripRawOverrideCandidates,
 } from '@/features/alerts/thresholds/guestThresholdOverrideMutationModel';
+import {
+  applyGuestBackupFreshnessUpdate,
+  type GuestBackupFreshnessTarget,
+} from '@/features/alerts/thresholds/guestBackupFreshnessModel';
 import {
   upsertOverride,
   withThresholdEntries,
@@ -243,7 +250,7 @@ export function useThresholdsOverrideMutations({
     const nextRawConfig = { ...props.rawOverridesConfig() };
 
     for (const id of bulkEditIds()) {
-      const resource = proxmoxResources().find((entry) => entry.id === id);
+      const resource = findThresholdResource(id);
       if (!resource) continue;
 
       const { candidateIds, storageId } = getOverridePersistenceIdentity(resource);
@@ -258,8 +265,10 @@ export function useThresholdsOverrideMutations({
 
       Object.keys(thresholds).forEach((key) => {
         // Same guard as saveEdit: backup/snapshot are config blocks, not
-        // trigger/clear thresholds (#1126).
+        // trigger/clear thresholds (#1126), and unsupported per-resource metrics
+        // must not be written onto overrides.
         if (key === 'backup' || key === 'snapshot') return;
+        if (!alertResourceSupportsMetric(resource.type, key)) return;
         if (thresholds[key] !== undefined) {
           const value = thresholds[key];
           if (matchesDefault(resource, value, defaultThresholds[key])) {
@@ -334,12 +343,18 @@ export function useThresholdsOverrideMutations({
       nextRawConfig[storageId] = withThresholdEntries(hysteresisThresholds, newThresholds);
     }
 
-    props.setOverrides(nextOverrides);
-    props.setRawOverridesConfig(nextRawConfig);
-    props.setHasUnsavedChanges(true);
+    batch(() => {
+      props.setHasUnsavedChanges(true);
+      props.setOverrides(nextOverrides);
+      props.setRawOverridesConfig(nextRawConfig);
+    });
   };
 
-  const toggleBackup = (resourceId: string, forceState?: boolean) => {
+  const toggleGuestProtection = (
+    field: 'backup' | 'snapshot',
+    resourceId: string,
+    forceState?: boolean,
+  ) => {
     const resource = guestLikeResources().find((entry) => entry.id === resourceId);
     if (!resource || (resource.type !== 'guest' && resource.type !== 'dockerContainer')) return;
 
@@ -350,12 +365,14 @@ export function useThresholdsOverrideMutations({
     // so a toggle-created override stores only the enabled flag. Copying the
     // globals here would freeze their current values into the override and
     // silently detach the guest from later global edits (#1126).
-    const baseConfig = existingOverride?.backup ?? {
-      enabled: props.backupDefaults().enabled,
+    const defaultEnabled =
+      field === 'backup' ? props.backupDefaults().enabled : props.snapshotDefaults().enabled;
+    const baseConfig = existingOverride?.[field] ?? {
+      enabled: defaultEnabled,
       warningDays: 0,
       criticalDays: 0,
     };
-    const newBackup = {
+    const nextConfig = {
       ...baseConfig,
       enabled: forceState !== undefined ? forceState : !baseConfig.enabled,
     };
@@ -371,7 +388,7 @@ export function useThresholdsOverrideMutations({
         vmid: 'vmid' in resource ? resource.vmid : undefined,
       }),
       id: storageId,
-      backup: newBackup,
+      [field]: nextConfig,
     };
 
     props.setOverrides(
@@ -380,55 +397,36 @@ export function useThresholdsOverrideMutations({
     const nextRawConfig = stripRawOverrideCandidates(props.rawOverridesConfig(), resource);
     nextRawConfig[storageId] = {
       ...(previousRaw || {}),
-      backup: newBackup,
+      [field]: nextConfig,
     };
     props.setRawOverridesConfig(nextRawConfig);
     props.setHasUnsavedChanges(true);
   };
 
-  const toggleSnapshot = (resourceId: string, forceState?: boolean) => {
-    const resource = guestLikeResources().find((entry) => entry.id === resourceId);
-    if (!resource || (resource.type !== 'guest' && resource.type !== 'dockerContainer')) return;
+  const toggleBackup = (resourceId: string, forceState?: boolean) =>
+    toggleGuestProtection('backup', resourceId, forceState);
 
-    const { storageId } = getOverridePersistenceIdentity(resource);
-    const existingOverride = findOverrideForResource(props.overrides(), resource);
-    const previousRaw = findRawOverrideConfigForResource(props.rawOverridesConfig(), resource);
-    // Sparse for the same reason as toggleBackup: zero thresholds inherit the
-    // globals at evaluation time instead of freezing a copy (#1126).
-    const baseConfig = existingOverride?.snapshot ?? {
-      enabled: props.snapshotDefaults().enabled,
-      warningDays: 0,
-      criticalDays: 0,
-    };
-    const newSnapshot = {
-      ...baseConfig,
-      enabled: forceState !== undefined ? forceState : !baseConfig.enabled,
-    };
+  const toggleSnapshot = (resourceId: string, forceState?: boolean) =>
+    toggleGuestProtection('snapshot', resourceId, forceState);
 
-    const override: Override = {
-      ...(existingOverride || {
-        id: storageId,
-        instance: 'instance' in resource ? resource.instance : undefined,
-        name: resource.name,
-        node: 'node' in resource ? resource.node : undefined,
-        thresholds: {},
-        type: resource.type as OverrideType,
-        vmid: 'vmid' in resource ? resource.vmid : undefined,
-      }),
-      id: storageId,
-      snapshot: newSnapshot,
-    };
-
-    props.setOverrides(
-      upsertOverride(stripOverrideCandidates(props.overrides(), resource), override),
-    );
-    const nextRawConfig = stripRawOverrideCandidates(props.rawOverridesConfig(), resource);
-    nextRawConfig[storageId] = {
-      ...(previousRaw || {}),
-      snapshot: newSnapshot,
-    };
-    props.setRawOverridesConfig(nextRawConfig);
-    props.setHasUnsavedChanges(true);
+  const updateGuestBackupFreshness = (
+    target: GuestBackupFreshnessTarget,
+    freshHours: number | undefined,
+    staleHours: number | undefined,
+  ) => {
+    const next = applyGuestBackupFreshnessUpdate({
+      overrides: props.overrides(),
+      rawOverridesConfig: props.rawOverridesConfig(),
+      backupDefaults: props.backupDefaults(),
+      target,
+      freshHours,
+      staleHours,
+    });
+    batch(() => {
+      props.setOverrides(next.overrides);
+      props.setRawOverridesConfig(next.rawOverridesConfig);
+      props.setHasUnsavedChanges(true);
+    });
   };
 
   return {
@@ -437,5 +435,6 @@ export function useThresholdsOverrideMutations({
     saveEdit,
     toggleBackup,
     toggleSnapshot,
+    updateGuestBackupFreshness,
   } as const;
 }

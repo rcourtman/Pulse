@@ -151,6 +151,7 @@ func TestWebhookDeliveryDeliverWithRetryFails(t *testing.T) {
 }
 
 func TestWebhookDeliveryDeliverInvalidURL(t *testing.T) {
+	t.Parallel()
 	delivery := NewWebhookDelivery([]string{})
 
 	err := delivery.deliver("://bad-url", Event{ID: "evt-3", EventType: "login", Timestamp: time.Now()})
@@ -160,6 +161,7 @@ func TestWebhookDeliveryDeliverInvalidURL(t *testing.T) {
 }
 
 func TestWebhookDeliveryStopIdempotent(t *testing.T) {
+	t.Parallel()
 	delivery := NewWebhookDelivery([]string{})
 	delivery.Start()
 

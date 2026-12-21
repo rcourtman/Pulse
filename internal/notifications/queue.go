@@ -263,7 +263,7 @@ func resolveNotificationQueuePath(dataDir string) (string, string, error) {
 }
 
 func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open notification queue database: %w", err)
 	}
@@ -770,29 +770,33 @@ func normalizeNotificationLinks(
 // Enqueue adds a notification to the queue
 func (nq *NotificationQueue) Enqueue(notif *QueuedNotification) error {
 	nq.mu.Lock()
-	defer nq.mu.Unlock()
-	return nq.enqueueLocked(notif)
+	logEnqueued, err := nq.enqueueLocked(notif)
+	nq.mu.Unlock()
+	if logEnqueued != nil {
+		logEnqueued()
+	}
+	return err
 }
 
-func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) error {
+func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), error) {
 	if notif == nil {
-		return fmt.Errorf("notification cannot be nil")
+		return nil, fmt.Errorf("notification cannot be nil")
 	}
 	for _, alert := range notif.Alerts {
 		if _, failed := nq.rehearsalErrors[rehearsalID(alert)]; failed {
-			return fmt.Errorf("rehearsal evidence is unavailable")
+			return nil, fmt.Errorf("rehearsal evidence is unavailable")
 		}
 	}
 
 	notif.Type = strings.TrimSpace(notif.Type)
 	if notif.Type == "" {
-		return fmt.Errorf("notification type cannot be empty")
+		return nil, fmt.Errorf("notification type cannot be empty")
 	}
 
 	notif.Method = strings.TrimSpace(notif.Method)
 
 	if len(notif.Config) == 0 {
-		return fmt.Errorf("notification config cannot be empty")
+		return nil, fmt.Errorf("notification config cannot be empty")
 	}
 
 	if notif.CreatedAt.IsZero() {
@@ -817,7 +821,7 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) error {
 				transitionIDs,
 			)
 			if err != nil {
-				return fmt.Errorf("build notification id: %w", err)
+				return nil, fmt.Errorf("build notification id: %w", err)
 			}
 			notif.ID = id
 		} else {
@@ -843,20 +847,20 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) error {
 		nil,
 	)
 	if err != nil {
-		return fmt.Errorf("normalize notification links: %w", err)
+		return nil, fmt.Errorf("normalize notification links: %w", err)
 	}
 
 	alertsJSON, err := json.Marshal(notif.Alerts)
 	if err != nil {
-		return fmt.Errorf("failed to marshal alerts: %w", err)
+		return nil, fmt.Errorf("failed to marshal alerts: %w", err)
 	}
 	linksJSON, err := json.Marshal(notif.Links)
 	if err != nil {
-		return fmt.Errorf("failed to marshal operational links: %w", err)
+		return nil, fmt.Errorf("failed to marshal operational links: %w", err)
 	}
 
 	if err := nq.bindQueuedRecoveryEpochLocked(notif); err != nil {
-		return err
+		return nil, err
 	}
 	query := `
 		INSERT INTO notification_queue
@@ -886,14 +890,9 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) error {
 	)
 
 	if err != nil {
-		return fmt.Errorf("failed to enqueue notification: %w", err)
+		return nil, fmt.Errorf("failed to enqueue notification: %w", err)
 	}
 
-	log.Debug().
-		Str("id", notif.ID).
-		Str("type", notif.Type).
-		Int("alertCount", len(notif.Alerts)).
-		Msg("notification enqueued")
 	metrics := operationaltrust.GetMetrics()
 	metrics.ObserveNotificationDelivery("queued")
 	for _, alert := range notif.Alerts {
@@ -914,7 +913,16 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) error {
 	default:
 	}
 
-	return nil
+	notifID := notif.ID
+	notifType := notif.Type
+	alertCount := len(notif.Alerts)
+	return func() {
+		log.Debug().
+			Str("id", notifID).
+			Str("type", notifType).
+			Int("alertCount", alertCount).
+			Msg("notification enqueued")
+	}, nil
 }
 
 // UpdateStatus updates the status of a queued notification without incrementing attempts
@@ -1219,8 +1227,23 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 
 // GetPending returns notifications ready for processing
 func (nq *NotificationQueue) GetPending(limit int) ([]*QueuedNotification, error) {
+	var scanErrs []error
+	var dbPath string
 	nq.mu.RLock()
-	defer nq.mu.RUnlock()
+	defer func() {
+		nq.mu.RUnlock()
+		for _, err := range scanErrs {
+			log.Error().
+				Err(err).
+				Str("component", "notification_queue").
+				Str("action", "scan_pending_row").
+				Str("queueStatus", string(QueueStatusPending)).
+				Int("batchLimit", limit).
+				Str("dbPath", dbPath).
+				Msg("Failed to scan notification row")
+		}
+	}()
+	dbPath = nq.dbPath
 
 	query := `
 		SELECT id, type, method, status,
@@ -1245,14 +1268,7 @@ func (nq *NotificationQueue) GetPending(limit int) ([]*QueuedNotification, error
 	for rows.Next() {
 		notif, err := nq.scanNotification(rows)
 		if err != nil {
-			log.Error().
-				Err(err).
-				Str("component", "notification_queue").
-				Str("action", "scan_pending_row").
-				Str("queueStatus", string(QueueStatusPending)).
-				Int("batchLimit", limit).
-				Str("dbPath", nq.dbPath).
-				Msg("Failed to scan notification row")
+			scanErrs = append(scanErrs, err)
 			continue
 		}
 		notifications = append(notifications, notif)
@@ -1324,10 +1340,6 @@ func (nq *NotificationQueue) scanNotification(rows interface{ Scan(...any) error
 // Cancelled and delivered rows are final, even for stale operator requests.
 func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
 	return nq.scheduleRetryWithClass(id, attempt, NotificationFailureUnknown, true)
-}
-
-func (nq *NotificationQueue) scheduleRetry(id string, attempt int, notifyHealth bool) error {
-	return nq.scheduleRetryWithClass(id, attempt, NotificationFailureUnknown, notifyHealth)
 }
 
 func (nq *NotificationQueue) scheduleRetryWithClass(id string, attempt int, failureClass NotificationFailureClass, notifyHealth bool) error {
@@ -1403,8 +1415,23 @@ func (nq *NotificationQueue) MoveToDLQ(id string, reason string) error {
 // GetDLQ returns dead-letter records for operator inspection. Delivery uses
 // the stored records, not these diagnostic destination aliases.
 func (nq *NotificationQueue) GetDLQ(limit int) ([]*QueuedNotification, error) {
+	var scanErrs []error
+	var dbPath string
 	nq.mu.RLock()
-	defer nq.mu.RUnlock()
+	defer func() {
+		nq.mu.RUnlock()
+		for _, err := range scanErrs {
+			log.Error().
+				Err(err).
+				Str("component", "notification_queue").
+				Str("action", "scan_dlq_row").
+				Str("queueStatus", string(QueueStatusDLQ)).
+				Int("batchLimit", limit).
+				Str("dbPath", dbPath).
+				Msg("Failed to scan DLQ notification")
+		}
+	}()
+	dbPath = nq.dbPath
 
 	query := `
 		SELECT id, type, method, status, alerts, config, attempts, max_attempts,
@@ -1426,14 +1453,7 @@ func (nq *NotificationQueue) GetDLQ(limit int) ([]*QueuedNotification, error) {
 	for rows.Next() {
 		notif, err := nq.scanNotification(rows)
 		if err != nil {
-			log.Error().
-				Err(err).
-				Str("component", "notification_queue").
-				Str("action", "scan_dlq_row").
-				Str("queueStatus", string(QueueStatusDLQ)).
-				Int("batchLimit", limit).
-				Str("dbPath", nq.dbPath).
-				Msg("Failed to scan DLQ notification")
+			scanErrs = append(scanErrs, err)
 			continue
 		}
 		notif.DestinationID = nq.diagnosticDestinationID(notif.DestinationID)
@@ -1470,9 +1490,11 @@ func (nq *NotificationQueue) DismissTerminalFailures() (int, error) {
 //   - Scoped to the exact same base notification channel (alert + resolved)
 //     and identical snapshotted config JSON, so edited/sibling destinations
 //     never cross-replay.
-//   - Only replays rows whose latest audit failure class is retryable
-//     (connectivity, server_error, rate_limited, tls, unknown); deterministic
-//     failures (authentication, configuration, rejected) remain in DLQ.
+//   - Only replays rows whose latest audit failure class is
+//     NotificationFailureClass.Retryable() (connectivity, server_error,
+//     rate_limited, unknown); deterministic failures (authentication,
+//     configuration, rejected, tls) remain in DLQ until the operator fixes
+//     the destination and uses RetryTerminalFailures.
 //   - Bounded to autoReplayDLQWindow (24h), autoReplayDLQBatchLimit (25), and
 //     autoReplayDLQCooldown (5m per destination once a batch replays) to
 //     prevent ancient alert storms and cascading batch drain.
@@ -2200,7 +2222,9 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				continue
 			}
 			var policyErr error
-			if event == eventAlert {
+			if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) {
+				policyErr = ErrNotificationDeliverySkipped
+			} else if event == eventAlert {
 				policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
 			} else if lifecycleProvider != nil {
 				state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
@@ -2223,7 +2247,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				if errors.Is(policyErr, ErrNotificationDeliverySkipped) {
 					_, cancelErr := nq.cancelOccurrenceNotifications([]string{snapshot.ID}, func(candidate *alerts.Alert) bool {
 						return candidate.ID == snapshot.ID && candidate.StartTime.Equal(snapshot.StartTime)
-					}, eventAlert)
+					}, event)
 					if cancelErr == nil {
 						return
 					}
@@ -2554,8 +2578,8 @@ func (nq *NotificationQueue) performCleanup() {
 		log.Error().Msg("Failed to expire notification rehearsal evidence")
 	}
 	nq.cleanupDeliveryReceipts()
+	var diagnostics []func()
 	nq.mu.Lock()
-	defer nq.mu.Unlock()
 
 	// Keep completed/failed for 7 days, DLQ for 30 days
 	completedCutoff := time.Now().Add(-7 * 24 * time.Hour).Unix()
@@ -2566,31 +2590,40 @@ func (nq *NotificationQueue) performCleanup() {
 		SELECT id FROM notification_queue WHERE status IN ('sent', 'failed', 'cancelled') AND completed_at < ? AND (status<>'failed' OR NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1))
 	)`
 	if _, err := nq.db.Exec(auditCleanup, completedCutoff); err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "cleanup_audit_for_completed").
-			Msg("Failed to cleanup audit records for completed notifications")
+		cleanupErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().
+				Err(cleanupErr).
+				Str("component", "notification_queue").
+				Str("action", "cleanup_audit_for_completed").
+				Msg("Failed to cleanup audit records for completed notifications")
+		})
 	}
 
 	// Clean completed/sent/failed/cancelled
 	query := `DELETE FROM notification_queue WHERE status IN ('sent', 'failed', 'cancelled') AND completed_at < ? AND (status<>'failed' OR NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1))`
 	result, err := nq.db.Exec(query, completedCutoff)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "cleanup_completed_notifications").
-			Int64("completedCutoff", completedCutoff).
-			Msg("Failed to cleanup old notifications")
-	} else {
-		if rows, _ := result.RowsAffected(); rows > 0 {
-			log.Info().
+		cleanupErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().
+				Err(cleanupErr).
 				Str("component", "notification_queue").
 				Str("action", "cleanup_completed_notifications").
-				Int64("count", rows).
 				Int64("completedCutoff", completedCutoff).
-				Msg("Cleaned up old completed notifications")
+				Msg("Failed to cleanup old notifications")
+		})
+	} else {
+		if rows, _ := result.RowsAffected(); rows > 0 {
+			deletedRows := rows
+			diagnostics = append(diagnostics, func() {
+				log.Info().
+					Str("component", "notification_queue").
+					Str("action", "cleanup_completed_notifications").
+					Int64("count", deletedRows).
+					Int64("completedCutoff", completedCutoff).
+					Msg("Cleaned up old completed notifications")
+			})
 		}
 	}
 
@@ -2599,31 +2632,40 @@ func (nq *NotificationQueue) performCleanup() {
 		SELECT id FROM notification_queue WHERE status = 'dlq' AND completed_at < ? AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)
 	)`
 	if _, err = nq.db.Exec(auditCleanup, dlqCutoff); err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "cleanup_audit_for_dlq").
-			Msg("Failed to cleanup audit records for DLQ notifications")
+		cleanupErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().
+				Err(cleanupErr).
+				Str("component", "notification_queue").
+				Str("action", "cleanup_audit_for_dlq").
+				Msg("Failed to cleanup audit records for DLQ notifications")
+		})
 	}
 
 	// Clean old DLQ entries
 	query = `DELETE FROM notification_queue WHERE status = 'dlq' AND completed_at < ? AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)`
 	result, err = nq.db.Exec(query, dlqCutoff)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "cleanup_dlq_entries").
-			Int64("dlqCutoff", dlqCutoff).
-			Msg("Failed to cleanup old DLQ entries")
-	} else {
-		if rows, _ := result.RowsAffected(); rows > 0 {
-			log.Info().
+		cleanupErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().
+				Err(cleanupErr).
 				Str("component", "notification_queue").
 				Str("action", "cleanup_dlq_entries").
-				Int64("count", rows).
 				Int64("dlqCutoff", dlqCutoff).
-				Msg("Cleaned up old DLQ entries")
+				Msg("Failed to cleanup old DLQ entries")
+		})
+	} else {
+		if rows, _ := result.RowsAffected(); rows > 0 {
+			deletedRows := rows
+			diagnostics = append(diagnostics, func() {
+				log.Info().
+					Str("component", "notification_queue").
+					Str("action", "cleanup_dlq_entries").
+					Int64("count", deletedRows).
+					Int64("dlqCutoff", dlqCutoff).
+					Msg("Cleaned up old DLQ entries")
+			})
 		}
 	}
 
@@ -2632,21 +2674,32 @@ func (nq *NotificationQueue) performCleanup() {
 	query = `DELETE FROM notification_audit WHERE timestamp < ? AND NOT EXISTS (SELECT 1 FROM notification_queue q WHERE q.id=notification_audit.notification_id AND q.status IN ('pending','sending','failed','dlq'))`
 	result, err = nq.db.Exec(query, auditCutoff)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("component", "notification_queue").
-			Str("action", "cleanup_audit_logs").
-			Int64("auditCutoff", auditCutoff).
-			Msg("Failed to cleanup old audit logs")
-	} else {
-		if rows, _ := result.RowsAffected(); rows > 0 {
-			log.Debug().
+		cleanupErr := err
+		diagnostics = append(diagnostics, func() {
+			log.Error().
+				Err(cleanupErr).
 				Str("component", "notification_queue").
 				Str("action", "cleanup_audit_logs").
-				Int64("count", rows).
 				Int64("auditCutoff", auditCutoff).
-				Msg("Cleaned up old audit logs")
+				Msg("Failed to cleanup old audit logs")
+		})
+	} else {
+		if rows, _ := result.RowsAffected(); rows > 0 {
+			deletedRows := rows
+			diagnostics = append(diagnostics, func() {
+				log.Debug().
+					Str("component", "notification_queue").
+					Str("action", "cleanup_audit_logs").
+					Int64("count", deletedRows).
+					Int64("auditCutoff", auditCutoff).
+					Msg("Cleaned up old audit logs")
+			})
 		}
+	}
+	nq.mu.Unlock()
+
+	for _, logDiagnostic := range diagnostics {
+		logDiagnostic()
 	}
 }
 
@@ -2790,6 +2843,7 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 	}
 	releaseDeliveryGates := nq.acquireAlertDeliveryGates(alertIdentifiers, true)
 	healthChanged := false
+	var diagnostics []func()
 	nq.mu.Lock()
 	defer func() {
 		for _, complete := range settle {
@@ -2799,6 +2853,9 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 		releaseDeliveryGates()
 		if healthChanged {
 			nq.notifyDeliveryHealthChanged()
+		}
+		for _, logDiagnostic := range diagnostics {
+			logDiagnostic()
 		}
 	}()
 
@@ -2848,11 +2905,14 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 			&alertsJSON,
 			&linksJSON,
 		); err != nil {
-			log.Error().
-				Err(err).
-				Str("component", "notification_queue").
-				Str("action", "cancel_scan_notification").
-				Msg("Failed to scan notification for cancellation")
+			scanErr := err
+			diagnostics = append(diagnostics, func() {
+				log.Error().
+					Err(scanErr).
+					Str("component", "notification_queue").
+					Str("action", "cancel_scan_notification").
+					Msg("Failed to scan notification for cancellation")
+			})
 			continue
 		}
 		_, rowEvent := normalizeQueueType(notifType)
@@ -2862,22 +2922,30 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 
 		var queuedAlerts []*alerts.Alert
 		if err := json.Unmarshal(alertsJSON, &queuedAlerts); err != nil {
-			log.Error().
-				Err(err).
-				Str("component", "notification_queue").
-				Str("action", "cancel_unmarshal_alerts").
-				Str("notifID", notifID).
-				Msg("Failed to unmarshal alerts for cancellation check")
+			unmarshalErr := err
+			id := notifID
+			diagnostics = append(diagnostics, func() {
+				log.Error().
+					Err(unmarshalErr).
+					Str("component", "notification_queue").
+					Str("action", "cancel_unmarshal_alerts").
+					Str("notifID", id).
+					Msg("Failed to unmarshal alerts for cancellation check")
+			})
 			continue
 		}
 		var links []operationaltrust.NotificationLink
 		if err := json.Unmarshal(linksJSON, &links); err != nil {
-			log.Error().
-				Err(err).
-				Str("component", "notification_queue").
-				Str("action", "cancel_unmarshal_links").
-				Str("notifID", notifID).
-				Msg("Failed to unmarshal operational links for cancellation check")
+			unmarshalErr := err
+			id := notifID
+			diagnostics = append(diagnostics, func() {
+				log.Error().
+					Err(unmarshalErr).
+					Str("component", "notification_queue").
+					Str("action", "cancel_unmarshal_links").
+					Str("notifID", id).
+					Msg("Failed to unmarshal operational links for cancellation check")
+			})
 			continue
 		}
 
@@ -2969,12 +3037,16 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 				reason,
 				time.Now(),
 			); err != nil {
-				log.Error().
-					Err(err).
-					Str("component", "notification_queue").
-					Str("action", "cancel_mark_notification").
-					Str("notifID", notifID).
-					Msg("Failed to mark notification as cancelled")
+				cancelErr := err
+				id := notifID
+				diagnostics = append(diagnostics, func() {
+					log.Error().
+						Err(cancelErr).
+						Str("component", "notification_queue").
+						Str("action", "cancel_mark_notification").
+						Str("notifID", id).
+						Msg("Failed to mark notification as cancelled")
+				})
 				return 0, fmt.Errorf("cancel resolved notification %s: %w", notifID, err)
 			}
 			healthChanged = true
@@ -2982,15 +3054,22 @@ func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(alertIdentifie
 	}
 
 	if suppressedAlertCount > 0 {
-		log.Info().
-			Str("component", "notification_queue").
-			Str("action", "cancel_alert_identifiers").
-			Int("suppressedAlertCount", suppressedAlertCount).
-			Int("suppressedPendingAlertCount", suppressedPendingAlertCount).
-			Int("cancelledRows", len(toCancelIDs)).
-			Int("rewrittenRows", len(toRewrite)).
-			Strs("alertIdentifiers", alertIdentifiers).
-			Msg("suppressed resolved alerts in queued notifications")
+		suppressedTotal := suppressedAlertCount
+		suppressedPending := suppressedPendingAlertCount
+		cancelledRows := len(toCancelIDs)
+		rewrittenRows := len(toRewrite)
+		identifiers := append([]string(nil), alertIdentifiers...)
+		diagnostics = append(diagnostics, func() {
+			log.Info().
+				Str("component", "notification_queue").
+				Str("action", "cancel_alert_identifiers").
+				Int("suppressedAlertCount", suppressedTotal).
+				Int("suppressedPendingAlertCount", suppressedPending).
+				Int("cancelledRows", cancelledRows).
+				Int("rewrittenRows", rewrittenRows).
+				Strs("alertIdentifiers", identifiers).
+				Msg("suppressed resolved alerts in queued notifications")
+		})
 	}
 
 	return suppressedPendingAlertCount, nil
@@ -3010,8 +3089,20 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 		reason = "Notification destination disabled"
 	}
 
+	var cancelledCount int
 	nq.mu.Lock()
-	defer nq.mu.Unlock()
+	defer func() {
+		nq.mu.Unlock()
+		if cancelledCount > 0 {
+			log.Info().
+				Str("component", "notification_queue").
+				Str("action", "cancel_types").
+				Int("count", cancelledCount).
+				Strs("types", types).
+				Str("reason", reason).
+				Msg("cancelled queued notifications by type")
+		}
+	}()
 
 	placeholders := make([]string, len(types))
 	args := make([]any, 0, len(types))
@@ -3057,15 +3148,6 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 		}
 	}
 
-	if len(notificationIDs) > 0 {
-		log.Info().
-			Str("component", "notification_queue").
-			Str("action", "cancel_types").
-			Int("count", len(notificationIDs)).
-			Strs("types", types).
-			Str("reason", reason).
-			Msg("cancelled queued notifications by type")
-	}
-
+	cancelledCount = len(notificationIDs)
 	return nil
 }

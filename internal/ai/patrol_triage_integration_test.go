@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunAIAnalysis_TriageQuietStillCallsLLM(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
 
@@ -61,6 +62,7 @@ func TestRunAIAnalysis_TriageQuietStillCallsLLM(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_FlaggedOnly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(10)
 	flaggedIDs := map[string]bool{
@@ -87,6 +89,7 @@ func TestBuildTriageSeedContext_FlaggedOnly(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_UnionsExplicitScopeWithFlags(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(10)
 	triage := triageIntegrationResult(state, map[string]bool{"qemu/102": true})
@@ -112,6 +115,7 @@ func TestBuildTriageSeedContext_UnionsExplicitScopeWithFlags(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_SmallOutput(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(40)
 	flaggedIDs := map[string]bool{
@@ -120,8 +124,18 @@ func TestBuildTriageSeedContext_SmallOutput(t *testing.T) {
 	}
 	triage := triageIntegrationResult(state, flaggedIDs)
 
-	triageSeed, _ := ps.buildTriageSeedContextState(triage, patrolRuntimeStateForTest(ps, state), nil, nil)
-	fullSeed, _ := ps.buildSeedContextState(patrolRuntimeStateForTest(ps, state), nil, nil)
+	allFlaggedIDs := make(map[string]bool, len(state.VMs)+len(state.Nodes))
+	for _, node := range state.Nodes {
+		allFlaggedIDs[node.ID] = true
+	}
+	for _, vm := range state.VMs {
+		allFlaggedIDs[vm.ID] = true
+	}
+	fullTriage := triageIntegrationResult(state, allFlaggedIDs)
+
+	runtimeState := patrolRuntimeStateForTest(ps, state)
+	triageSeed, _ := ps.buildTriageSeedContextState(triage, runtimeState, nil, nil)
+	fullSeed, _ := ps.buildTriageSeedContextState(fullTriage, runtimeState, nil, nil)
 
 	if len(fullSeed) == 0 {
 		t.Fatal("expected non-empty full seed context")

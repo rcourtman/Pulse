@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,43 +27,42 @@ func recordRegistryChangesSkipping(store ResourceStore, before, after []Resource
 		return nil
 	}
 
-	beforeByID := make(map[string]Resource, len(before))
-	for _, resource := range before {
-		if resource.ID == "" {
+	beforeByID := make(map[string]*Resource, len(before))
+	for i := range before {
+		if before[i].ID == "" {
 			continue
 		}
-		beforeByID[resource.ID] = resource
+		beforeByID[before[i].ID] = &before[i]
 	}
 
-	afterByID := make(map[string]Resource, len(after))
-	for _, resource := range after {
-		if resource.ID == "" {
+	afterByID := make(map[string]*Resource, len(after))
+	for i := range after {
+		if after[i].ID == "" {
 			continue
 		}
-		afterByID[resource.ID] = resource
-	}
-
-	seen := make(map[string]struct{}, len(beforeByID)+len(afterByID))
-	for id := range beforeByID {
-		seen[id] = struct{}{}
-	}
-	for id := range afterByID {
-		seen[id] = struct{}{}
+		afterByID[after[i].ID] = &after[i]
 	}
 
 	var recorded []ResourceChange
-	for id := range seen {
-		beforeResource, beforeOK := beforeByID[id]
-		afterResource, afterOK := afterByID[id]
-		change := buildResourceChange(beforeResource, beforeOK, afterResource, afterOK, observedAt, occurredAt, sourceType, sourceAdapterHint)
+	record := func(change *ResourceChange) {
 		if change == nil || (skip != nil && skip(change)) {
-			continue
+			return
 		}
 		if err := store.RecordChange(*change); err != nil {
 			log.Printf("unifiedresources: failed to record change for %s: %v", change.ResourceID, err)
-			continue
+			return
 		}
 		recorded = append(recorded, *change)
+	}
+
+	for id, beforeResource := range beforeByID {
+		record(buildResourceChangePtr(beforeResource, afterByID[id], observedAt, occurredAt, sourceType, sourceAdapterHint))
+	}
+	for id, afterResource := range afterByID {
+		if _, exists := beforeByID[id]; exists {
+			continue
+		}
+		record(buildResourceChangePtr(nil, afterResource, observedAt, occurredAt, sourceType, sourceAdapterHint))
 	}
 	return recorded
 }
@@ -90,25 +90,10 @@ func recordRegistryChangesBetweenGenerationsSkipping(before, after *ResourceRegi
 	var pending []ResourceChange
 	before.mu.RLock()
 	after.mu.RLock()
-	beforeByID := make(map[string]*Resource, len(before.resources))
-	for _, resource := range before.resources {
-		if resource != nil && resource.ID != "" {
-			beforeByID[resource.ID] = resource
-		}
-	}
-	afterByID := make(map[string]*Resource, len(after.resources))
-	for _, resource := range after.resources {
-		if resource != nil && resource.ID != "" {
-			afterByID[resource.ID] = resource
-		}
-	}
+	beforeByID := registryResourcesIndexedByID(before.resources)
+	afterByID := registryResourcesIndexedByID(after.resources)
 	for id, previous := range beforeByID {
-		current, exists := afterByID[id]
-		var next Resource
-		if exists {
-			next = *current
-		}
-		if change := buildResourceChange(*previous, true, next, exists, observedAt, occurredAt, sourceType, sourceAdapterHint); change != nil {
+		if change := buildResourceChangePtr(previous, afterByID[id], observedAt, occurredAt, sourceType, sourceAdapterHint); change != nil {
 			pending = append(pending, *change)
 		}
 	}
@@ -116,7 +101,7 @@ func recordRegistryChangesBetweenGenerationsSkipping(before, after *ResourceRegi
 		if _, exists := beforeByID[id]; exists {
 			continue
 		}
-		if change := buildResourceChange(Resource{}, false, *current, true, observedAt, occurredAt, sourceType, sourceAdapterHint); change != nil {
+		if change := buildResourceChangePtr(nil, current, observedAt, occurredAt, sourceType, sourceAdapterHint); change != nil {
 			pending = append(pending, *change)
 		}
 	}
@@ -137,12 +122,38 @@ func recordRegistryChangesBetweenGenerationsSkipping(before, after *ResourceRegi
 	return recorded
 }
 
+func registryResourcesIndexedByID(resources map[string]*Resource) map[string]*Resource {
+	for id, resource := range resources {
+		if resource == nil || resource.ID == "" || resource.ID != id {
+			indexed := make(map[string]*Resource, len(resources))
+			for _, r := range resources {
+				if r != nil && r.ID != "" {
+					indexed[r.ID] = r
+				}
+			}
+			return indexed
+		}
+	}
+	return resources
+}
+
 func buildResourceChange(before Resource, beforeOK bool, after Resource, afterOK bool, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) *ResourceChange {
-	if !beforeOK && !afterOK {
+	var beforePtr, afterPtr *Resource
+	if beforeOK {
+		beforePtr = &before
+	}
+	if afterOK {
+		afterPtr = &after
+	}
+	return buildResourceChangePtr(beforePtr, afterPtr, observedAt, occurredAt, sourceType, sourceAdapterHint)
+}
+
+func buildResourceChangePtr(before, after *Resource, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) *ResourceChange {
+	if before == nil && after == nil {
 		return nil
 	}
 	var changedFields []string
-	if beforeOK && afterOK {
+	if before != nil && after != nil {
 		changedFields = resourceChangedFields(before, after)
 		if len(changedFields) == 0 {
 			return nil
@@ -158,7 +169,7 @@ func buildResourceChange(before Resource, beforeOK bool, after Resource, afterOK
 		SourceAdapter: sourceAdapterHint,
 	}
 
-	if afterOK {
+	if after != nil {
 		change.ResourceID = after.ID
 	} else {
 		change.ResourceID = before.ID
@@ -167,27 +178,27 @@ func buildResourceChange(before Resource, beforeOK bool, after Resource, afterOK
 		return nil
 	}
 
-	if !beforeOK {
+	if before == nil {
 		change.Kind = ChangeStateTransition
 		change.From = "absent"
 		change.To = resourceStatusString(after.Status)
 		change.Reason = "resource discovered"
 		change.Metadata = map[string]any{"changeType": "resource_created"}
 		if change.SourceAdapter == "" {
-			change.SourceAdapter = resourceChangeSourceAdapter(&after)
+			change.SourceAdapter = resourceChangeSourceAdapter(after)
 		}
 		change.RelatedResources = relatedResourceIDs(change.ResourceID, before, after)
 		return change
 	}
 
-	if !afterOK {
+	if after == nil {
 		change.Kind = ChangeStateTransition
 		change.From = resourceStatusString(before.Status)
 		change.To = "absent"
 		change.Reason = "resource removed"
 		change.Metadata = map[string]any{"changeType": "resource_removed"}
 		if change.SourceAdapter == "" {
-			change.SourceAdapter = resourceChangeSourceAdapter(&before)
+			change.SourceAdapter = resourceChangeSourceAdapter(before)
 		}
 		change.RelatedResources = relatedResourceIDs(change.ResourceID, before, after)
 		return change
@@ -198,45 +209,45 @@ func buildResourceChange(before Resource, beforeOK bool, after Resource, afterOK
 	switch {
 	case resourceRestartChanged(before, after):
 		change.Kind = ChangeRestart
-		change.From = resourceRestartSummary(before)
-		change.To = resourceRestartSummary(after)
+		change.From = resourceRestartSummary(*before)
+		change.To = resourceRestartSummary(*after)
 		change.Reason = "resource restart detected"
 	case resourceIncidentChanged(before, after):
 		change.Kind = ChangeAnomaly
-		change.From = resourceIncidentSummary(before)
-		change.To = resourceIncidentSummary(after)
+		change.From = resourceIncidentSummary(*before)
+		change.To = resourceIncidentSummary(*after)
 		change.Reason = "resource incident changed"
 	case before.Status != after.Status || dockerCommandChanged(before, after) || dockerUpdateStatusChanged(before, after) || proxmoxLifecycleChanged(before, after):
 		change.Kind = ChangeStateTransition
-		change.From = resourceStateSummary(before)
-		change.To = resourceStateSummary(after)
+		change.From = resourceStateSummary(*before)
+		change.To = resourceStateSummary(*after)
 		change.Reason = "resource state changed"
 	case !equalStringPtr(before.ParentID, after.ParentID) || !relationshipsEquivalent(before.Relationships, after.Relationships):
 		change.Kind = ChangeRelationship
 		change.From = resourceRelationSummary(before)
 		change.To = resourceRelationSummary(after)
 		change.Reason = "resource relationship changed"
-	case !reflect.DeepEqual(before.Capabilities, after.Capabilities):
+	case !resourceCapabilitiesEqual(before.Capabilities, after.Capabilities):
 		change.Kind = ChangeCapability
 		change.From = fmt.Sprintf("%d", len(before.Capabilities))
 		change.To = fmt.Sprintf("%d", len(after.Capabilities))
 		change.Reason = "resource capabilities changed"
 	default:
 		change.Kind = ChangeConfigUpdate
-		change.From = resourceConfigSummary(before)
-		change.To = resourceConfigSummary(after)
+		change.From = resourceConfigSummary(*before)
+		change.To = resourceConfigSummary(*after)
 		change.Reason = "resource configuration changed"
 	}
 
 	if change.SourceAdapter == "" {
-		change.SourceAdapter = resourceChangeSourceAdapter(&after)
+		change.SourceAdapter = resourceChangeSourceAdapter(after)
 	}
 	change.RelatedResources = relatedResourceIDs(change.ResourceID, before, after)
 
 	return change
 }
 
-func resourceChangedFields(before, after Resource) []string {
+func resourceChangedFields(before, after *Resource) []string {
 	var changed []string
 
 	if before.Type != after.Type {
@@ -257,8 +268,10 @@ func resourceChangedFields(before, after Resource) []string {
 	if !relationshipsEquivalent(before.Relationships, after.Relationships) {
 		changed = append(changed, "relationships")
 	}
-	if !reflect.DeepEqual(before.Capabilities, after.Capabilities) {
-		changed = append(changed, "capabilities")
+	if !resourceCapabilitiesEqual(before.Capabilities, after.Capabilities) {
+		if !reflect.DeepEqual(before.Capabilities, after.Capabilities) {
+			changed = append(changed, "capabilities")
+		}
 	}
 	if !sameStringSet(before.Tags, after.Tags) {
 		changed = append(changed, "tags")
@@ -269,7 +282,7 @@ func resourceChangedFields(before, after Resource) []string {
 	if !resourceIdentityEquivalent(before.Identity, after.Identity) {
 		changed = append(changed, "identity")
 	}
-	if (isAvailabilityOwnedResource(before) || isAvailabilityOwnedResource(after)) &&
+	if (isAvailabilityOwnedResource(*before) || isAvailabilityOwnedResource(*after)) &&
 		availabilityConfigurationChanged(before.Availability, after.Availability) {
 		changed = append(changed, "availability.configuration")
 	}
@@ -299,6 +312,44 @@ func resourceChangedFields(before, after Resource) []string {
 	}
 
 	return changed
+}
+
+func resourceCapabilitiesEqual(a, b []ResourceCapability) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		ac, bc := &a[i], &b[i]
+		if ac.Name != bc.Name ||
+			ac.Type != bc.Type ||
+			ac.Description != bc.Description ||
+			ac.MinimumApprovalLevel != bc.MinimumApprovalLevel ||
+			ac.AutoAuthorization != bc.AutoAuthorization ||
+			ac.SupportsRollback != bc.SupportsRollback ||
+			ac.Platform != bc.Platform ||
+			ac.InternalHandler != bc.InternalHandler ||
+			(ac.Params == nil) != (bc.Params == nil) ||
+			len(ac.Params) != len(bc.Params) {
+			return false
+		}
+		for j := range ac.Params {
+			ap, bp := &ac.Params[j], &bc.Params[j]
+			if ap.Name != bp.Name ||
+				ap.Type != bp.Type ||
+				ap.Required != bp.Required ||
+				(ap.Enum == nil) != (bp.Enum == nil) ||
+				!slices.Equal(ap.Enum, bp.Enum) ||
+				ap.Pattern != bp.Pattern ||
+				ap.IsSensitive != bp.IsSensitive ||
+				ap.Description != bp.Description {
+				return false
+			}
+			if (ap.DefaultValue != nil || bp.DefaultValue != nil) && !reflect.DeepEqual(ap.DefaultValue, bp.DefaultValue) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func availabilityConfigurationChanged(before, after *AvailabilityData) bool {
@@ -378,18 +429,24 @@ func relationshipsEquivalent(a, b []ResourceRelationship) bool {
 	return true
 }
 
-func dockerCommandChanged(before, after Resource) bool {
+func dockerCommandChanged(before, after *Resource) bool {
+	if before.Docker == nil && after.Docker == nil {
+		return false
+	}
 	var beforeCommand, afterCommand any
-	if before.Docker != nil {
+	if before.Docker != nil && before.Docker.Command != nil {
 		beforeCommand = before.Docker.Command
 	}
-	if after.Docker != nil {
+	if after.Docker != nil && after.Docker.Command != nil {
 		afterCommand = after.Docker.Command
+	}
+	if beforeCommand == nil && afterCommand == nil {
+		return false
 	}
 	return !reflect.DeepEqual(beforeCommand, afterCommand)
 }
 
-func dockerUpdateStatusChanged(before, after Resource) bool {
+func dockerUpdateStatusChanged(before, after *Resource) bool {
 	var beforeStatus, afterStatus *DockerUpdateStatusMeta
 	if before.Docker != nil {
 		beforeStatus = before.Docker.UpdateStatus
@@ -410,7 +467,7 @@ func dockerUpdateStatusChanged(before, after Resource) bool {
 		beforeStatus.Error != afterStatus.Error
 }
 
-func dockerRestartChanged(before, after Resource) bool {
+func dockerRestartChanged(before, after *Resource) bool {
 	if before.Docker == nil || after.Docker == nil {
 		return false
 	}
@@ -423,7 +480,7 @@ func dockerRestartChanged(before, after Resource) bool {
 // resourceRestartChanged decides the restart kind. An uptime reset that comes
 // with a status change stays a state transition, so a host that rebooted while
 // offline still records its recovery for availability and status events.
-func resourceRestartChanged(before, after Resource) bool {
+func resourceRestartChanged(before, after *Resource) bool {
 	if dockerRestartChanged(before, after) || kubernetesRestartChanged(before, after) {
 		return true
 	}
@@ -435,7 +492,7 @@ func resourceRestartChanged(before, after Resource) bool {
 // captured before publication is serialized, so an older reading can publish
 // after a newer one; its lower uptime is not a reset. A zero reading is a
 // stopped or unreported resource.
-func uptimeReset(before, after Resource, source DataSource, beforeUptime, afterUptime int64) bool {
+func uptimeReset(before, after *Resource, source DataSource, beforeUptime, afterUptime int64) bool {
 	if beforeUptime <= 0 || afterUptime <= 0 || afterUptime >= beforeUptime {
 		return false
 	}
@@ -448,7 +505,7 @@ func uptimeReset(before, after Resource, source DataSource, beforeUptime, afterU
 // and start (including qm reboot and a host reboot) but not an in-guest reboot
 // or a reset; a host agent inside the guest reports those. A move to another
 // node starts a new process there and is recorded as a relationship change.
-func proxmoxRestartChanged(before, after Resource) bool {
+func proxmoxRestartChanged(before, after *Resource) bool {
 	if before.Proxmox == nil || after.Proxmox == nil || before.Proxmox.NodeName != after.Proxmox.NodeName {
 		return false
 	}
@@ -457,14 +514,14 @@ func proxmoxRestartChanged(before, after Resource) bool {
 
 // agentRestartChanged reports an operating system reboot seen by the same host
 // agent. Another agent taking over the resource is not a reboot.
-func agentRestartChanged(before, after Resource) bool {
+func agentRestartChanged(before, after *Resource) bool {
 	if before.Agent == nil || after.Agent == nil || before.Agent.AgentID != after.Agent.AgentID {
 		return false
 	}
 	return uptimeReset(before, after, SourceAgent, before.Agent.UptimeSeconds, after.Agent.UptimeSeconds)
 }
 
-func kubernetesRestartChanged(before, after Resource) bool {
+func kubernetesRestartChanged(before, after *Resource) bool {
 	if before.Kubernetes == nil || after.Kubernetes == nil {
 		return false
 	}
@@ -474,44 +531,30 @@ func kubernetesRestartChanged(before, after Resource) bool {
 	return before.Kubernetes.UptimeSeconds > 0 && after.Kubernetes.UptimeSeconds > 0 && after.Kubernetes.UptimeSeconds < before.Kubernetes.UptimeSeconds
 }
 
-func proxmoxLifecycleChanged(before, after Resource) bool {
-	var beforeProxmox, afterProxmox *struct {
-		ClusterName    string
-		LinkedAgentID  string
-		Lock           string
-		PendingUpdates int
+func proxmoxLifecycleChanged(before, after *Resource) bool {
+	if before.Proxmox == nil || after.Proxmox == nil {
+		return before.Proxmox != after.Proxmox
 	}
-	if before.Proxmox != nil {
-		beforeProxmox = &struct {
-			ClusterName    string
-			LinkedAgentID  string
-			Lock           string
-			PendingUpdates int
-		}{
-			ClusterName:    before.Proxmox.ClusterName,
-			LinkedAgentID:  before.Proxmox.LinkedAgentID,
-			Lock:           before.Proxmox.Lock,
-			PendingUpdates: before.Proxmox.PendingUpdates,
-		}
-	}
-	if after.Proxmox != nil {
-		afterProxmox = &struct {
-			ClusterName    string
-			LinkedAgentID  string
-			Lock           string
-			PendingUpdates int
-		}{
-			ClusterName:    after.Proxmox.ClusterName,
-			LinkedAgentID:  after.Proxmox.LinkedAgentID,
-			Lock:           after.Proxmox.Lock,
-			PendingUpdates: after.Proxmox.PendingUpdates,
-		}
-	}
-	return !reflect.DeepEqual(beforeProxmox, afterProxmox)
+	return before.Proxmox.ClusterName != after.Proxmox.ClusterName ||
+		before.Proxmox.LinkedAgentID != after.Proxmox.LinkedAgentID ||
+		before.Proxmox.Lock != after.Proxmox.Lock ||
+		before.Proxmox.PendingUpdates != after.Proxmox.PendingUpdates
 }
 
-func resourceIncidentChanged(before, after Resource) bool {
-	return resourceIncidentFingerprint(before.Incidents) != resourceIncidentFingerprint(after.Incidents)
+func resourceIncidentChanged(before, after *Resource) bool {
+	bi, ai := before.Incidents, after.Incidents
+	if len(bi) == 0 && len(ai) == 0 {
+		return false
+	}
+	if len(bi) == 1 && len(ai) == 1 {
+		a, b := bi[0], ai[0]
+		return strings.TrimSpace(a.Provider) != strings.TrimSpace(b.Provider) ||
+			strings.TrimSpace(a.NativeID) != strings.TrimSpace(b.NativeID) ||
+			strings.TrimSpace(a.Code) != strings.TrimSpace(b.Code) ||
+			strings.TrimSpace(string(a.Severity)) != strings.TrimSpace(string(b.Severity)) ||
+			strings.TrimSpace(a.Summary) != strings.TrimSpace(b.Summary)
+	}
+	return resourceIncidentFingerprint(bi) != resourceIncidentFingerprint(ai)
 }
 
 func resourceIncidentFingerprint(incidents []ResourceIncident) string {
@@ -534,7 +577,10 @@ func resourceIncidentFingerprint(incidents []ResourceIncident) string {
 	return strings.Join(labels, "||")
 }
 
-func resourceRelationSummary(resource Resource) string {
+func resourceRelationSummary(resource *Resource) string {
+	if resource == nil {
+		return "root"
+	}
 	if summary := resourceRelationshipSummary(resource.Relationships); summary != "" {
 		return summary
 	}
@@ -552,7 +598,7 @@ func resourceStatusString(status ResourceStatus) string {
 	return strings.TrimSpace(string(status))
 }
 
-func relatedResourceIDs(primaryID string, before, after Resource) []string {
+func relatedResourceIDs(primaryID string, before, after *Resource) []string {
 	primaryID = CanonicalResourceID(primaryID)
 	seen := make(map[string]struct{}, 2)
 	var out []string
@@ -567,19 +613,23 @@ func relatedResourceIDs(primaryID string, before, after Resource) []string {
 		seen[id] = struct{}{}
 		out = append(out, id)
 	}
-	if before.ParentID != nil {
-		appendID(*before.ParentID)
+	if before != nil {
+		if before.ParentID != nil {
+			appendID(*before.ParentID)
+		}
+		for _, relationship := range before.Relationships {
+			appendID(relationship.SourceID)
+			appendID(relationship.TargetID)
+		}
 	}
-	if after.ParentID != nil {
-		appendID(*after.ParentID)
-	}
-	for _, relationship := range before.Relationships {
-		appendID(relationship.SourceID)
-		appendID(relationship.TargetID)
-	}
-	for _, relationship := range after.Relationships {
-		appendID(relationship.SourceID)
-		appendID(relationship.TargetID)
+	if after != nil {
+		if after.ParentID != nil {
+			appendID(*after.ParentID)
+		}
+		for _, relationship := range after.Relationships {
+			appendID(relationship.SourceID)
+			appendID(relationship.TargetID)
+		}
 	}
 	return out
 }
@@ -643,6 +693,9 @@ func sameStringSet(a, b []string) bool {
 	}
 	if len(a) == 0 {
 		return true
+	}
+	if len(a) == 1 {
+		return a[0] == b[0]
 	}
 
 	counts := make(map[string]int, len(a))

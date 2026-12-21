@@ -380,13 +380,13 @@ describe('drawer History min-max band', () => {
         (slot) => [slot.textContent, slot.dataset.reserveA, slot.dataset.reserveB],
       );
     const resting = slots();
-    // Time, then CPU, Memory and Disk: each slot reserves the widest texts the
-    // range can put in it (digits compare as one shape under tabular-nums).
+    // CPU, Memory, Disk in the header legend, then the time readout in the axis
+    // footer: each slot reserves the widest texts the range can put in it.
     expect(resting.map(([, a, b]) => [a, b])).toEqual([
-      [expect.stringMatching(/^Latest stored · 00:00/), expect.stringMatching(/^Stored · 00:00/)],
       ['000.0%', '00.0%'],
       ['no reading', '00.0%'],
       ['no reading', 'no reading'],
+      [expect.stringMatching(/^Latest stored · 00:00/), expect.stringMatching(/^Stored · 00:00/)],
     ]);
 
     fireEvent.focus(slider);

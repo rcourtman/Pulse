@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "2de77552dee9213f737ccabd3c189f635ef86c74",
+  "verified_at": "2026-12-12T14:29:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/content/help/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/content/help/alerts.ts": "3ee17d015f5fa42ac52e2e49fba49887acf619de9b1239dfe4232442145739b3"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/docs/ALERTING#wait-before-a-cpu-or-memory-alert-fires"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Virtual Machines threshold table (the real ResourceTable, desktop table at 1440x900 and card layout at 390x844 touch, light) with the Alert Delay (s) row expanded, once with the built-in grey 5 placeholder and once with a type-wide saved delay showing grey 80; base ba04690530 Help and candidate Help from the same fixture",
+    "Alert Delay help popover open: the candidate is titled Alert Delay (seconds) and explains that a Global Defaults value covers the whole type, that VMs, containers and Docker containers share one delay, that an empty field uses the grey value, that a grey 5 means 5 minutes for memory and temperature and 5 seconds otherwise, that any other grey number applies to every metric, and the critical memory and temperature bypass with delayed recovery; it gives 900 and 0 examples and a Learn more link. The base popover told users to click a clock icon and called 30 seconds the recommended default. The candidate popover is 320x515 at 1440 and 320x527 at 390 (bottom 836 of 844), fully inside the viewport with Learn more visible",
+    "Help page ALERTING section Wait before a CPU or memory alert fires, loaded at its anchor at both widths, base and candidate: the candidate adds the type-wide Global Defaults steps and the critical-memory paragraph before the per-resource override",
+    "zero horizontal overflow and zero page errors in every view, base and candidate"
+  ],
+  "interactions": [
+    "chose Show alert delay settings (click on desktop, tap on touch) and read the Alert Delay (s) placeholders: 5/5/5 in the grey-5 state and 80/80/80 in the saved-delay state, with every field empty",
+    "opened Help: Alert Delay (seconds) and confirmed its Learn more href is /docs/ALERTING#wait-before-a-cpu-or-memory-alert-fires and opens a new tab",
+    "loaded /docs/ALERTING#wait-before-a-cpu-or-memory-alert-fires directly and read the section through to the next heading"
+  ]
+}

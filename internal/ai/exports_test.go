@@ -6,6 +6,7 @@ import (
 )
 
 func TestNewDefaultConfig(t *testing.T) {
+	t.Parallel()
 	cfg := NewDefaultConfig()
 
 	if cfg == nil {
@@ -19,6 +20,7 @@ func TestNewDefaultConfig(t *testing.T) {
 }
 
 func TestDefaultBaselineConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultBaselineConfig()
 
 	// Verify config has reasonable defaults
@@ -31,6 +33,7 @@ func TestDefaultBaselineConfig(t *testing.T) {
 }
 
 func TestNewBaselineStore(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultBaselineConfig()
 	store := NewBaselineStore(cfg)
 
@@ -40,6 +43,7 @@ func TestNewBaselineStore(t *testing.T) {
 }
 
 func TestDefaultPatternConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultPatternConfig()
 
 	if cfg.MaxEvents != 5000 {
@@ -57,6 +61,7 @@ func TestDefaultPatternConfig(t *testing.T) {
 }
 
 func TestNewPatternDetector(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultPatternConfig()
 	detector := NewPatternDetector(cfg)
 
@@ -66,6 +71,7 @@ func TestNewPatternDetector(t *testing.T) {
 }
 
 func TestDefaultCorrelationConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultCorrelationConfig()
 
 	if cfg.MaxEvents != 10000 {
@@ -83,6 +89,7 @@ func TestDefaultCorrelationConfig(t *testing.T) {
 }
 
 func TestNewCorrelationDetector(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultCorrelationConfig()
 	detector := NewCorrelationDetector(cfg)
 
@@ -92,6 +99,7 @@ func TestNewCorrelationDetector(t *testing.T) {
 }
 
 func TestMin(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		a, b     int
 		expected int
@@ -112,6 +120,7 @@ func TestMin(t *testing.T) {
 }
 
 func TestNewChangeDetector(t *testing.T) {
+	t.Parallel()
 	cfg := ChangeDetectorConfig{
 		MaxChanges: 100,
 	}
@@ -123,6 +132,7 @@ func TestNewChangeDetector(t *testing.T) {
 }
 
 func TestNewRemediationLog(t *testing.T) {
+	t.Parallel()
 	cfg := RemediationLogConfig{
 		MaxRecords: 50,
 	}

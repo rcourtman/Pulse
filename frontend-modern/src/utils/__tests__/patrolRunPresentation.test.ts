@@ -81,6 +81,14 @@ describe('patrolRunPresentation', () => {
   it('offers Patrol provider settings for runtime-failed runs only', () => {
     expect(
       getPatrolRunPrimaryActionPresentation({
+        error_code: 'no_resources',
+        error_count: 1,
+        error_summary: 'No resources checked',
+        error_detail: 'Patrol could not assess infrastructure health.',
+      }),
+    ).toBeUndefined();
+    expect(
+      getPatrolRunPrimaryActionPresentation({
         error_count: 1,
         error_summary: 'Selected model does not support Patrol tools',
         error_detail: 'Provider rejected tool_choice',
@@ -430,4 +438,23 @@ describe('patrolRunPresentation', () => {
       'This older check has no issue list.',
     );
   });
+});
+
+it('shows measured filesystem usage even when the run filed no finding', () => {
+  const run = {
+    status: 'observations' as const,
+    findings_summary: '/fixture-disk on lab-host is 99% full.',
+    duration_ms: 42_000,
+    resources_checked: 1,
+    finding_ids: [],
+    error_count: 0,
+    new_findings: 0,
+    existing_findings: 0,
+    resolved_findings: 0,
+    auto_fix_count: 0,
+  };
+  expect(getPatrolRunOperatorRecordPresentation(run).detail).toBe(run.findings_summary);
+  expect(getPatrolRunRecordSummaryPresentation(run).outcome).toBe(run.findings_summary);
+  expect(getPatrolRunStatusPresentation(run.status).variant).toBe('warning');
+  expect(getPatrolRunPrimaryActionPresentation(run)).toBeUndefined();
 });

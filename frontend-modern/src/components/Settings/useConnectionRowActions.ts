@@ -11,11 +11,11 @@ const errorMessage = (err: unknown): string => {
   return 'Something went wrong.';
 };
 
-export interface ConnectionRowActionsOptions {
+interface ConnectionRowActionsOptions {
   onMutated?: () => void;
 }
 
-export interface ConnectionRowActions {
+interface ConnectionRowActions {
   pendingAction: (id: string) => PendingAction | null;
   actionError: (id: string) => string | null;
   confirmingRemove: (id: string) => boolean;

@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnknownVerificationAllowsFollowupWithoutAnotherCooldown(t *testing.T) {
+	t.Parallel()
 	completed := time.Now().Add(-15 * time.Minute)
 	f := &Finding{ID: "uncertain", Severity: FindingSeverityWarning,
 		InvestigationStatus:  string(InvestigationStatusCompleted),
@@ -30,6 +31,7 @@ func TestUnknownVerificationAllowsFollowupWithoutAnotherCooldown(t *testing.T) {
 }
 
 func TestUnknownVerificationFollowupSurvivesRestartAndWaitsForWatchHandoff(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	store := NewFindingsStore()
 	if err := store.SetPersistence(NewFindingsPersistenceAdapter(persistence)); err != nil {

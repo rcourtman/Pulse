@@ -10,6 +10,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -29,25 +30,14 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	resourceIDs := storageAlertResourceIDs(storage)
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("storage"); allDisabled {
 		m.mu.RUnlock()
-		// Clear any existing storage alerts when all storage alerts are disabled
-		m.mu.Lock()
+		clears := make([]policyAlertClear, 0, 2*len(resourceIDs))
 		for _, resourceID := range resourceIDs {
-			usageAlertID := canonicalMetricStateID(resourceID, "usage")
-			if m.clearActiveAlertIfPresentNoLock(usageAlertID) {
-				log.Info().
-					Str("alertID", usageAlertID).
-					Str("storage", storage.Name).
-					Msg("Cleared usage alert - all storage alerts disabled")
-			}
-			offlineAlertID := canonicalConnectivityStateID(resourceID)
-			if m.clearActiveAlertIfPresentNoLock(offlineAlertID) {
-				log.Info().
-					Str("alertID", offlineAlertID).
-					Str("storage", storage.Name).
-					Msg("Cleared offline alert - all storage alerts disabled")
-			}
+			clears = append(clears,
+				policyAlertClear{stateID: canonicalMetricStateID(resourceID, "usage"), label: "usage"},
+				policyAlertClear{stateID: canonicalConnectivityStateID(resourceID), label: "offline"},
+			)
 		}
-		m.mu.Unlock()
+		m.clearAlertsDisabledByPolicy(clears, "storage", storage.Name, "all storage alerts disabled", zerolog.InfoLevel)
 		return
 	}
 
@@ -161,8 +151,14 @@ func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
 	}
 	compositePrefix := storageID + "/zfs-pool:"
 
+	var clearedIDs []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		for _, publicID := range clearedIDs {
+			logClearedAlert(publicID)
+		}
+	}()
 	for alertID, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
@@ -176,7 +172,9 @@ func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
 		if resourceID != storageID && !strings.HasPrefix(resourceID, compositePrefix) {
 			continue
 		}
-		m.clearAlertNoLock(alertID)
+		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+			clearedIDs = append(clearedIDs, publicID)
+		}
 	}
 }
 
@@ -212,8 +210,15 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 		}
 	}
 
+	// Log completed resolutions after releasing the shared alert lock.
+	var clearedIDs []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		for _, publicID := range clearedIDs {
+			logClearedAlert(publicID)
+		}
+	}()
 
 	for alertID, alert := range m.activeAlerts {
 		if alert == nil {
@@ -246,7 +251,9 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 				continue
 			}
 		}
-		m.clearAlertNoLock(alertID)
+		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+			clearedIDs = append(clearedIDs, publicID)
+		}
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSMTPLoginUsesExchangeOrderInsteadOfChallengeText(t *testing.T) {
+	t.Parallel()
 	for _, prompts := range [][2]string{
 		{"Username:", "Password:"},
 		{"User Name", "Password"},
@@ -37,6 +38,7 @@ func TestSMTPLoginUsesExchangeOrderInsteadOfChallengeText(t *testing.T) {
 }
 
 func TestSMTPLoginRejectsIncompleteOrExcessChallenges(t *testing.T) {
+	t.Parallel()
 	for _, challenges := range []int{0, 1, 3} {
 		t.Run(strconv.Itoa(challenges), func(t *testing.T) {
 			auth := LoginAuth("synthetic-user", "synthetic-password")
@@ -61,6 +63,7 @@ func TestSMTPLoginRejectsIncompleteOrExcessChallenges(t *testing.T) {
 }
 
 func TestSMTPLoginStartResetsExchange(t *testing.T) {
+	t.Parallel()
 	auth := LoginAuth("synthetic-user", "synthetic-password")
 	for attempt := 0; attempt < 2; attempt++ {
 		_, _, err := auth.Start(&smtp.ServerInfo{Name: "localhost"})
@@ -77,6 +80,7 @@ func TestSMTPLoginStartResetsExchange(t *testing.T) {
 }
 
 func TestSMTPAuthenticationPreservesGreetingFailure(t *testing.T) {
+	t.Parallel()
 	client := newSMTPClientWithEHLO(t, []string{"421 authentication service temporarily unavailable"})
 	defer client.Close()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{EmailConfig: EmailConfig{

@@ -32,6 +32,17 @@ func applyPulseIntelligenceTelemetrySnapshot(
 	actionSnapshot telemetry.PulseIntelligenceActionSnapshot,
 	now time.Time,
 ) {
+	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, persistence, currentCfg, actionSnapshot, now, false)
+}
+
+func applyPulseIntelligenceTelemetrySnapshotWithMode(
+	snap *telemetry.Snapshot,
+	persistence *config.ConfigPersistence,
+	currentCfg *config.Config,
+	actionSnapshot telemetry.PulseIntelligenceActionSnapshot,
+	now time.Time,
+	readOnly bool,
+) {
 	if snap == nil {
 		return
 	}
@@ -50,14 +61,18 @@ func applyPulseIntelligenceTelemetrySnapshot(
 	snap.PulseIntelligencePatrolInputTokensBucket30d = telemetry.PatrolTokenBucketZero
 	snap.PulseIntelligencePatrolOutputTokensBucket30d = telemetry.PatrolTokenBucketZero
 
-	applyPulseIntelligenceAIUsageSnapshot(snap, persistence, since)
-	applyPulseIntelligencePatrolRunSnapshot(snap, persistence, since)
-	applyPulseIntelligenceFindingSnapshot(snap, persistence, since)
+	applyPulseIntelligenceAIUsageSnapshotWithMode(snap, persistence, since, readOnly)
+	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, readOnly)
+	applyPulseIntelligenceFindingSnapshotWithMode(snap, persistence, since, readOnly)
 	if persistence != nil {
-		telemetry.ApplyPatrolInvestigationTelemetry(snap, persistence.PatrolInvestigationTelemetry(now))
+		if readOnly {
+			telemetry.ApplyPatrolInvestigationTelemetry(snap, persistence.PatrolInvestigationTelemetryReadOnly(now))
+		} else {
+			telemetry.ApplyPatrolInvestigationTelemetry(snap, persistence.PatrolInvestigationTelemetry(now))
+		}
 	}
-	applyPulseIntelligenceExternalAgentSnapshot(snap, persistence, currentCfg, since, now)
-	applyPulseIntelligenceWorkflowPromptSnapshot(snap, persistence, since)
+	applyPulseIntelligenceExternalAgentSnapshotWithMode(snap, persistence, currentCfg, since, now, readOnly)
+	applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap, persistence, since, readOnly)
 
 	snap.PulseIntelligenceActionPlans30d = actionSnapshot.ActionPlans30d
 	snap.PulseIntelligenceApprovalRequests30d = actionSnapshot.ApprovalRequests30d
@@ -238,10 +253,22 @@ func pulseIntelligenceExternalAgentActivity(snap *telemetry.Snapshot) bool {
 }
 
 func applyPulseIntelligenceAIUsageSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
+	applyPulseIntelligenceAIUsageSnapshotWithMode(snap, persistence, since, false)
+}
+
+func applyPulseIntelligenceAIUsageSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
 	}
-	history, err := persistence.LoadAIUsageHistory()
+	var (
+		history *config.AIUsageHistoryData
+		err     error
+	)
+	if readOnly {
+		history, err = persistence.LoadAIUsageHistoryReadOnly()
+	} else {
+		history, err = persistence.LoadAIUsageHistory()
+	}
 	if err != nil || history == nil {
 		return
 	}
@@ -256,10 +283,22 @@ func applyPulseIntelligenceAIUsageSnapshot(snap *telemetry.Snapshot, persistence
 }
 
 func applyPulseIntelligencePatrolRunSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
+	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, false)
+}
+
+func applyPulseIntelligencePatrolRunSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
 	}
-	history, err := persistence.LoadPatrolRunHistory()
+	var (
+		history *config.PatrolRunHistoryData
+		err     error
+	)
+	if readOnly {
+		history, err = persistence.LoadPatrolRunHistoryReadOnly()
+	} else {
+		history, err = persistence.LoadPatrolRunHistory()
+	}
 	if err != nil || history == nil {
 		return
 	}
@@ -272,10 +311,22 @@ func applyPulseIntelligencePatrolRunSnapshot(snap *telemetry.Snapshot, persisten
 }
 
 func applyPulseIntelligenceFindingSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
+	applyPulseIntelligenceFindingSnapshotWithMode(snap, persistence, since, false)
+}
+
+func applyPulseIntelligenceFindingSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
 	}
-	data, err := persistence.LoadAIFindings()
+	var (
+		data *config.AIFindingsData
+		err  error
+	)
+	if readOnly {
+		data, err = persistence.LoadAIFindingsReadOnly()
+	} else {
+		data, err = persistence.LoadAIFindings()
+	}
 	if err != nil || data == nil {
 		return
 	}
@@ -350,6 +401,17 @@ func applyPulseIntelligenceExternalAgentSnapshot(
 	since time.Time,
 	now time.Time,
 ) {
+	applyPulseIntelligenceExternalAgentSnapshotWithMode(snap, persistence, currentCfg, since, now, false)
+}
+
+func applyPulseIntelligenceExternalAgentSnapshotWithMode(
+	snap *telemetry.Snapshot,
+	persistence *config.ConfigPersistence,
+	currentCfg *config.Config,
+	since time.Time,
+	now time.Time,
+	readOnly bool,
+) {
 	if snap == nil {
 		return
 	}
@@ -376,7 +438,15 @@ func applyPulseIntelligenceExternalAgentSnapshot(
 	if persistence == nil {
 		return
 	}
-	history, err := persistence.LoadExternalAgentActivityHistory()
+	var (
+		history *config.ExternalAgentActivityHistoryData
+		err     error
+	)
+	if readOnly {
+		history, err = persistence.LoadExternalAgentActivityHistoryReadOnly()
+	} else {
+		history, err = persistence.LoadExternalAgentActivityHistory()
+	}
 	if err != nil || history == nil {
 		return
 	}
@@ -393,10 +463,22 @@ func applyPulseIntelligenceExternalAgentSnapshot(
 }
 
 func applyPulseIntelligenceWorkflowPromptSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
+	applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap, persistence, since, false)
+}
+
+func applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
 	}
-	history, err := persistence.LoadWorkflowPromptActivityHistory()
+	var (
+		history *config.WorkflowPromptActivityHistoryData
+		err     error
+	)
+	if readOnly {
+		history, err = persistence.LoadWorkflowPromptActivityHistoryReadOnly()
+	} else {
+		history, err = persistence.LoadWorkflowPromptActivityHistory()
+	}
 	if err != nil || history == nil {
 		return
 	}
@@ -468,4 +550,76 @@ func pulseIntelligenceExternalAgentOperationsLoopToken(token config.APITokenReco
 		}
 	}
 	return coversLoop
+}
+
+// applyPersistedConnectionsTelemetrySnapshot reads TrueNAS, VMware, and
+// availability target counts strictly read-only without migrating plaintext files.
+func applyPersistedConnectionsTelemetrySnapshot(snap *telemetry.Snapshot, telemetryPersistence *config.ConfigPersistence) {
+	if snap == nil || telemetryPersistence == nil {
+		return
+	}
+	if truenas, err := telemetryPersistence.LoadTrueNASConfigReadOnly(); err == nil {
+		snap.ConfiguredConnections += len(truenas)
+	}
+	if vmware, err := telemetryPersistence.LoadVMwareConfigReadOnly(); err == nil {
+		snap.ConfiguredConnections += len(vmware)
+	}
+	if targets, err := telemetryPersistence.LoadAvailabilityTargetsReadOnly(); err == nil {
+		snap.ConfiguredConnections += len(targets)
+		probeAgents := make(map[string]struct{})
+		for _, target := range targets {
+			if agentID := strings.TrimSpace(target.ProbeAgentID); agentID != "" {
+				snap.AvailabilityProbeTargets++
+				probeAgents[agentID] = struct{}{}
+			}
+		}
+		snap.AvailabilityProbeAgents = len(probeAgents)
+	}
+}
+
+// applyPersistedFeatureConfigTelemetrySnapshot reads AI, Relay, licensed feature,
+// SSO, and notification enablement strictly read-only without rewriting legacy files.
+func applyPersistedFeatureConfigTelemetrySnapshot(
+	snap *telemetry.Snapshot,
+	telemetryPersistence *config.ConfigPersistence,
+	now time.Time,
+	readOnlyTelemetrySnap bool,
+	checkConsent bool,
+	consentGenSnap uint64,
+) {
+	if snap == nil || telemetryPersistence == nil {
+		return
+	}
+	if aiCfg, aiErr := telemetryPersistence.LoadAIConfigReadOnly(); aiErr == nil && aiCfg != nil {
+		applyAIConfigTelemetrySnapshot(snap, aiCfg)
+	}
+	if relayCfg, err := telemetryPersistence.LoadRelayConfigReadOnly(); err == nil {
+		snap.RelayEnabled = relayCfg.Enabled
+	}
+
+	applyLicensedFeatureConfigSnapshotWithMode(snap, telemetryPersistence, now, readOnlyTelemetrySnap, checkConsent, consentGenSnap)
+
+	// SSO/OIDC status (strictly read-only; never migrates oidc.enc -> sso.enc).
+	if ssoCfg, err := telemetryPersistence.LoadSSOConfigReadOnly(); err == nil && ssoCfg != nil {
+		snap.SSOEnabled = ssoCfg.HasEnabledProviders()
+		snap.AuthConfigured = snap.AuthConfigured || snap.SSOEnabled
+	}
+	if emailCfg, err := telemetryPersistence.LoadEmailConfigReadOnly(); err == nil && emailCfg != nil && emailCfg.Enabled {
+		snap.NotificationsEnabled = true
+	}
+	if !snap.NotificationsEnabled {
+		if appriseCfg, err := telemetryPersistence.LoadAppriseConfigReadOnly(); err == nil && appriseCfg != nil && appriseCfg.Enabled {
+			snap.NotificationsEnabled = true
+		}
+	}
+	if !snap.NotificationsEnabled {
+		if webhooks, err := telemetryPersistence.LoadWebhooksReadOnly(); err == nil {
+			for _, webhook := range webhooks {
+				if webhook.Enabled {
+					snap.NotificationsEnabled = true
+					break
+				}
+			}
+		}
+	}
 }

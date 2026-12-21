@@ -102,9 +102,14 @@ class AgentAuthDocsTest(unittest.TestCase):
     def test_inventory_guidance_matches_available_navigation_and_metadata(self):
         text = " ".join(section().split())
         catalog = (ROOT / "frontend-modern/src/components/Settings/settingsNavCatalog.ts").read_text()
-        api_entry = re.search(r"id: 'api',\s+label: '([^']+)'", catalog)
+        security_group = catalog.split("id: 'security'", 1)[1]
+        api_entry = re.search(r"id: 'api',\s+label: '([^']+)'", security_group)
         self.assertIsNotNone(api_entry)
-        self.assertIn(f"Settings → {api_entry.group(1)}", text)
+        self.assertIn(f"Settings → Security → {api_entry.group(1)}", text)
+        self.assertIn("`/settings/security/api`", text)
+        self.assertNotIn("**Settings → API Access**", text)
+        resource_links = (ROOT / "frontend-modern/src/routing/resourceLinks.ts").read_text()
+        self.assertIn("export const SETTINGS_API_ACCESS_PATH = '/settings/security/api';", resource_links)
         inventory = (ROOT / "frontend-modern/src/components/Settings/APITokenManager.tsx").read_text()
         for field in ("Created", "Last used", "Scopes"):
             self.assertIn(field, inventory)

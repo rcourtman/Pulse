@@ -164,6 +164,7 @@ describe('useReportingPanelState', () => {
 
     vi.doMock('@/stores/sessionPresentationPolicy', () => ({
       presentationPolicyHidesUpgradePrompts: vi.fn(() => false),
+      presentationPolicyHidesCommercialSurfaces: vi.fn(() => false),
     }));
 
     ({ useReportingPanelState } = await import('../useReportingPanelState'));

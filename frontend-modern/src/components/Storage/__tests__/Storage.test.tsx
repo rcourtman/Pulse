@@ -365,9 +365,20 @@ vi.mock('@/hooks/useResources', () => ({
 }));
 
 vi.mock('@/components/Storage/DiskList', () => ({
-  DiskList: (props: { nodes: Resource[]; selectedNode: string | null; searchTerm: string }) => (
-    <div data-testid="disk-list">
+  DiskList: (props: {
+    nodes: Resource[];
+    selectedNode: string | null;
+    searchTerm: string;
+    hasActiveFilters?: boolean;
+    onResetFilters?: () => void;
+  }) => (
+    <div data-testid="disk-list" data-has-active-filters={String(Boolean(props.hasActiveFilters))}>
       disk-view:{props.selectedNode || 'all'}:{props.searchTerm || ''}
+      {props.hasActiveFilters && props.onResetFilters ? (
+        <button type="button" onClick={props.onResetFilters}>
+          Reset filters
+        </button>
+      ) : null}
     </div>
   ),
 }));
@@ -1787,5 +1798,698 @@ describe('Storage', () => {
 
     setStorageFilter('Status', 'Healthy');
     expect(rowIds()).toEqual(['storage-fresh', 'storage-stale']);
+  });
+
+  it('shows a filter-aware stale-readings warning for pools and physical disks and clears on recovery', async () => {
+    const staleSource = {
+      proxmox: { status: 'stale' as const, error: 'PVE poll timed out' },
+    };
+    const liveSource = {
+      proxmox: { status: 'online' as const },
+    };
+
+    const nodeStale: Resource = {
+      id: 'node-pve-stale',
+      type: 'agent',
+      name: 'pve-stale',
+      displayName: 'pve-stale',
+      platformId: 'cluster-main',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: Date.now(),
+      sourceStatus: staleSource,
+      platformData: { proxmox: { instance: 'cluster-main', nodeName: 'pve-stale' } },
+    };
+    const nodeLive: Resource = {
+      id: 'node-pve-live',
+      type: 'agent',
+      name: 'pve-live',
+      displayName: 'pve-live',
+      platformId: 'cluster-main',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: Date.now(),
+      sourceStatus: liveSource,
+      platformData: { proxmox: { instance: 'cluster-main', nodeName: 'pve-live' } },
+    };
+
+    const stalePool: Resource = {
+      ...buildStorageResource('storage-pool-stale', 'local-zfs', 'pve-stale', {
+        parentId: 'node-pve-stale',
+        parentName: 'pve-stale',
+      }),
+      sourceStatus: staleSource,
+    };
+    const livePool: Resource = {
+      ...buildStorageResource('storage-pool-live', 'local-lvm', 'pve-live', {
+        parentId: 'node-pve-live',
+        parentName: 'pve-live',
+      }),
+      sourceStatus: liveSource,
+    };
+
+    const staleDisk: Resource = {
+      ...buildPhysicalDiskResource('sda', 'node-pve-stale', 'pve-stale'),
+      sourceStatus: staleSource,
+    };
+    const liveDisk: Resource = {
+      ...buildPhysicalDiskResource('nvme0n1', 'node-pve-live', 'pve-live'),
+      sourceStatus: liveSource,
+    };
+
+    hookResources = [nodeStale, nodeLive, stalePool, livePool, staleDisk, liveDisk];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+    const poolNotice = await screen.findByTestId('storage-stale-notice');
+    expect(poolNotice).toHaveAttribute('role', 'status');
+    expect(poolNotice).toHaveTextContent('Some storage pool readings are stale.');
+    expect(poolNotice).toHaveTextContent('Capacity, usage, and health');
+
+    // Filtering to only the live node hides the stale pool and clears the notice.
+    const searchInput = screen.getByPlaceholderText(/Search storage/i);
+    fireEvent.input(searchInput, { target: { value: 'pve-live' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.input(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some storage pool readings are stale.',
+      );
+    });
+
+    // Switching to Physical Disks updates the notice to physical disk copy.
+    fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+    await waitFor(() => {
+      const diskNotice = screen.getByTestId('storage-stale-notice');
+      expect(diskNotice).toHaveTextContent('Some physical disk readings are stale.');
+      expect(diskNotice).toHaveTextContent('SMART health, temperature, and wear');
+    });
+
+    // Filtering disks to the live host clears the disk stale notice.
+    fireEvent.input(searchInput, { target: { value: 'pve-live' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.input(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some physical disk readings are stale.',
+      );
+    });
+
+    // Live recovery clears the notice in both Physical Disks and Pools views.
+    hookResources = hookResources.map((resource) => ({
+      ...resource,
+      sourceStatus: liveSource,
+    }));
+    setHookResourcesVersion((v) => v + 1);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Storage/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+  });
+
+  it('names stale storage sources and disk hosts with last reading ages, deduplicates hosts, and ticks live', async () => {
+    vi.useFakeTimers();
+    const baseNow = Date.parse('2026-12-05T06:00:00Z');
+    vi.setSystemTime(baseNow);
+
+    try {
+      const hoursAgoIso = (hours: number) =>
+        new Date(baseNow - hours * 60 * 60 * 1000).toISOString();
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60 * 1000).toISOString();
+
+      const liveSource = {
+        proxmox: { status: 'online' as const, lastSeen: minsAgoIso(0) },
+      };
+
+      const makeNode = (id: string, name: string): Resource => ({
+        id,
+        type: 'agent',
+        name,
+        displayName: name,
+        platformId: 'cluster-main',
+        platformType: 'proxmox-pve',
+        sourceType: 'api',
+        status: 'online',
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+        platformData: { proxmox: { instance: 'cluster-main', nodeName: name } },
+      });
+
+      const poolEuOld: Resource = {
+        ...buildStorageResource('pool-eu-old', 'local-zfs', 'pve-eu-01', {
+          parentId: 'node-eu',
+          parentName: 'pve-eu-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(6), error: 'poll stalled' },
+          agent: { status: 'online', lastSeen: minsAgoIso(0) },
+        },
+      };
+      const poolEuNewer: Resource = {
+        ...buildStorageResource('pool-eu-newer', 'local-lvm', 'pve-eu-01', {
+          parentId: 'node-eu',
+          parentName: 'pve-eu-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(2), error: 'poll stalled' },
+        },
+      };
+      const poolUs: Resource = {
+        ...buildStorageResource('pool-us', 'nvme-store', 'pve-us-01', {
+          parentId: 'node-us',
+          parentName: 'pve-us-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(3), error: 'poll stalled' },
+        },
+      };
+      const poolShared: Resource = {
+        ...buildStorageResource('pool-shared', 'ceph-vm', 'cluster', {
+          parentId: undefined,
+          parentName: undefined,
+          platformData: {
+            type: 'rbd',
+            node: 'cluster',
+            shared: true,
+            nodes: ['pve-eu-01', 'pve-us-01'],
+          },
+          storage: { type: 'rbd', shared: true },
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(45), error: 'Ceph poll stalled' },
+        },
+      };
+      const poolFourth: Resource = {
+        ...buildStorageResource('pool-fourth', 'archive-store', 'pbs-offsite', {
+          parentId: 'node-pbs',
+          parentName: 'pbs-offsite',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(15), error: 'PBS poll stalled' },
+        },
+      };
+      const poolLive: Resource = {
+        ...buildStorageResource('pool-live', 'fast-nvme', 'pve-live', {
+          parentId: 'node-live',
+          parentName: 'pve-live',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      const diskEuOld: Resource = {
+        ...buildPhysicalDiskResource('sda', 'node-eu', 'pve-eu-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(5), error: 'SMART stalled' },
+          agent: { status: 'online', lastSeen: minsAgoIso(0) },
+        },
+      };
+      const diskEuNewer: Resource = {
+        ...buildPhysicalDiskResource('sdb', 'node-eu', 'pve-eu-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(2), error: 'SMART stalled' },
+        },
+      };
+      const diskUs: Resource = {
+        ...buildPhysicalDiskResource('nvme0n1', 'node-us', 'pve-us-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(3), error: 'SMART stalled' },
+        },
+      };
+      const diskNas: Resource = {
+        ...buildPhysicalDiskResource('sdc', 'node-nas', 'truenas-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(40), error: 'SMART stalled' },
+        },
+      };
+      const diskFourth: Resource = {
+        ...buildPhysicalDiskResource('sdd', 'node-pbs', 'pbs-offsite'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(20), error: 'SMART stalled' },
+        },
+      };
+      const diskLive: Resource = {
+        ...buildPhysicalDiskResource('nvme1n1', 'node-live', 'pve-live'),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      hookResources = [
+        makeNode('node-eu', 'pve-eu-01'),
+        makeNode('node-us', 'pve-us-01'),
+        makeNode('node-nas', 'truenas-01'),
+        makeNode('node-pbs', 'pbs-offsite'),
+        makeNode('node-live', 'pve-live'),
+        poolEuOld,
+        poolEuNewer,
+        poolUs,
+        poolShared,
+        poolFourth,
+        poolLive,
+        diskEuOld,
+        diskEuNewer,
+        diskUs,
+        diskNas,
+        diskFourth,
+        diskLive,
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+      const poolDetail = screen.getByTestId('storage-stale-notice-detail');
+      expect(poolDetail).toHaveAttribute('aria-live', 'off');
+      expect(poolDetail).toHaveTextContent(
+        'Last storage reading: pve-eu-01 6 hours ago, pve-us-01 3 hours ago, ceph-vm 45 mins ago and 1 more source.',
+      );
+      expect(poolDetail).not.toHaveTextContent('pve-live');
+
+      // Filtering to pve-eu-01 scopes the banner detail to that host only.
+      const searchInput = screen.getByPlaceholderText(/Search storage/i);
+      fireEvent.input(searchInput, { target: { value: 'pve-eu-01' } });
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-eu-01 6 hours ago.',
+      );
+
+      // Live relative-time clock advances the reading age without remounting.
+      await vi.advanceTimersByTimeAsync(61 * 60 * 1000);
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-eu-01 7 hours ago.',
+      );
+
+      // Reset time and search, then check Physical Disks tab deduplication and cap.
+      vi.setSystemTime(baseNow);
+      await vi.advanceTimersByTimeAsync(30 * 1000);
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+
+      const diskDetail = screen.getByTestId('storage-stale-notice-detail');
+      expect(diskDetail).toHaveAttribute('aria-live', 'off');
+      expect(diskDetail).toHaveTextContent(
+        'Last disk reading: pve-eu-01 5 hours ago, pve-us-01 3 hours ago, truenas-01 40 mins ago and 1 more host.',
+      );
+      expect(diskDetail).not.toHaveTextContent('pve-live');
+
+      // Missing/zero-time source timestamps fall back to backend staleness age or explicit no-time copy.
+      hookResources = [
+        makeNode('node-eu', 'pve-eu-01'),
+        makeNode('node-us', 'pve-us-01'),
+        {
+          ...buildPhysicalDiskResource('sda', 'node-eu', 'pve-eu-01'),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z', error: 'timeout' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+          },
+        },
+        {
+          ...buildPhysicalDiskResource('sdb', 'node-us', 'pve-us-01'),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z', error: 'timeout' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-us-01 (no reading time reported) and pve-eu-01 (no report for 14m).',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renders live-ticking silence ages on stale storage pool rows and preserves fault cues', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60_000).toISOString();
+
+      hookResources = [
+        {
+          ...buildStorageResource('pool-clear-stale', 'tank-prod', 'pve-prod-01', {
+            status: 'online',
+            current: 42,
+            used: 420,
+            total: 1000,
+            free: 580,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: minsAgoIso(25), error: 'PVE poll stalled' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-degraded-stale', 'vault-degraded', 'pve-edge-01', {
+            status: 'degraded',
+            current: 61,
+            used: 610,
+            total: 1000,
+            free: 390,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: minsAgoIso(12) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-zero-reported', 'archive-zero', 'truenas-01', {
+            status: 'online',
+            current: 55,
+            used: 550,
+            total: 1000,
+            free: 450,
+          }),
+          lastSeen: baseNow,
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '18m' }],
+          },
+          sourceStatus: {
+            truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-zero-none', 'scratch-zero', 'pve-dr-01', {
+            status: 'online',
+            current: 20,
+            used: 200,
+            total: 1000,
+            free: 800,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      const view = render(() => <Storage />);
+      const clearRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-clear-stale"]',
+      )!;
+      const degradedRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-degraded-stale"]',
+      )!;
+      const reportedRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-zero-reported"]',
+      )!;
+      const noTimeRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-zero-none"]',
+      )!;
+
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 25m',
+      );
+      expect(degradedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale data · 12m',
+      );
+      expect(reportedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 18m',
+      );
+      expect(noTimeRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        /^Stale$/,
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 26m',
+      );
+      expect(degradedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale data · 13m',
+      );
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveAttribute(
+        'title',
+        expect.stringContaining('26 mins ago'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers from zero-match filtered empty states via inline Reset filters on both Storage pools and Physical Disks', async () => {
+    hookResources = [
+      buildStorageResource('pool-fast', 'fast-nvme', 'pve1'),
+      buildPhysicalDiskResource('nvme0n1', 'node-pve1', 'pve1'),
+    ];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage />);
+    await waitFor(() => expect(screen.getByText('fast-nvme')).toBeInTheDocument());
+
+    const searchInput = screen.getByPlaceholderText(/Search storage/i);
+    fireEvent.input(searchInput, { target: { value: 'missing-pool-xyz' } });
+
+    await waitFor(() =>
+      expect(screen.getByText('No storage records match the current filters.')).toBeInTheDocument(),
+    );
+    const poolResetButton = screen.getByRole('button', { name: 'Reset filters' });
+    fireEvent.click(poolResetButton);
+
+    await waitFor(() => expect(screen.getByText('fast-nvme')).toBeInTheDocument());
+    expect((searchInput as HTMLInputElement).value).toBe('');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveTextContent('disk-view:all:'),
+    );
+    expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false');
+
+    const diskSearchInput = screen.getByPlaceholderText(/Search storage/i);
+    fireEvent.input(diskSearchInput, { target: { value: 'missing-disk-xyz' } });
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'true'),
+    );
+    const diskResetButton = within(screen.getByTestId('disk-list')).getByRole('button', {
+      name: 'Reset filters',
+    });
+    fireEvent.click(diskResetButton);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false'),
+    );
+    expect((diskSearchInput as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows unfiltered empty pool messaging without Reset filters when no storage pools exist', async () => {
+    hookResources = [];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage />);
+    await waitFor(() => expect(screen.getByText('No storage pools found.')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+  });
+
+  it('shows separate stale-reading and collection-failure banners for pools and physical disks and clears each independently', async () => {
+    vi.useFakeTimers();
+    const baseNow = Date.parse('2026-12-10T08:00:00Z');
+    vi.setSystemTime(baseNow);
+
+    try {
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60_000).toISOString();
+      const liveSource = { proxmox: { status: 'online' as const, lastSeen: minsAgoIso(0) } };
+      const staleSource = { proxmox: { status: 'stale' as const, lastSeen: minsAgoIso(90) } };
+      const failedSource = {
+        proxmox: {
+          status: 'unauthorized' as const,
+          lastSeen: minsAgoIso(15),
+          error: 'API token rejected',
+        },
+      };
+
+      const makeNode = (id: string, name: string): Resource => ({
+        id,
+        type: 'agent',
+        name,
+        displayName: name,
+        platformType: 'proxmox-pve',
+        platformId: id,
+        sourceType: 'api',
+        status: 'online',
+        lastSeen: baseNow,
+      });
+
+      const stalePool: Resource = {
+        ...buildStorageResource('pool-stale', 'tank-archive', 'pve-stale', {
+          status: 'online',
+          current: 52,
+          used: 520,
+          total: 1000,
+        }),
+        lastSeen: baseNow - 90 * 60_000,
+        sourceStatus: staleSource,
+      };
+      const failedPool: Resource = {
+        ...buildStorageResource('pool-failed', 'tank-prod', 'pve-failed', {
+          status: 'online',
+          current: 68,
+          used: 680,
+          total: 1000,
+        }),
+        lastSeen: baseNow - 15 * 60_000,
+        sourceStatus: failedSource,
+      };
+      const livePool: Resource = {
+        ...buildStorageResource('pool-live', 'tank-live', 'pve-live', {
+          status: 'online',
+          current: 30,
+          used: 300,
+          total: 1000,
+        }),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      const staleDisk: Resource = {
+        ...buildPhysicalDiskResource('sda', 'node-stale', 'pve-stale'),
+        lastSeen: baseNow - 90 * 60_000,
+        sourceStatus: staleSource,
+      };
+      const failedDisk: Resource = {
+        ...buildPhysicalDiskResource('nvme0n1', 'node-failed', 'pve-failed'),
+        lastSeen: baseNow - 15 * 60_000,
+        sourceStatus: failedSource,
+      };
+      const liveDisk: Resource = {
+        ...buildPhysicalDiskResource('sdb', 'node-live', 'pve-live'),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      hookResources = [
+        makeNode('node-stale', 'pve-stale'),
+        makeNode('node-failed', 'pve-failed'),
+        makeNode('node-live', 'pve-live'),
+        stalePool,
+        failedPool,
+        livePool,
+        staleDisk,
+        failedDisk,
+        liveDisk,
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+      const staleBanner = await screen.findByTestId('storage-stale-notice');
+      const collectionBanner = await screen.findByTestId('storage-collection-notice');
+      expect(staleBanner).toHaveAttribute('role', 'status');
+      expect(collectionBanner).toHaveAttribute('role', 'status');
+      expect(staleBanner).toHaveTextContent('Some storage pool readings are stale.');
+      expect(collectionBanner).toHaveTextContent('Some storage pool collections failed.');
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveAttribute('aria-live', 'off');
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-stale 1 hour ago.',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveAttribute(
+        'aria-live',
+        'off',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-failed 15 mins ago.',
+      );
+
+      const failedRow = screen.getByRole('row', { name: /tank-prod/i });
+      const failureCue = within(failedRow).getByText('Poll failed · 15m');
+      expect(failureCue).toHaveAttribute(
+        'title',
+        'Poll failed. Retained last-known storage values. Last successful refresh 15 mins ago. API token rejected',
+      );
+      const staleRow = screen.getByRole('row', { name: /tank-archive/i });
+      expect(within(staleRow).getByText(/^Stale · /)).toBeInTheDocument();
+      const liveRow = screen.getByRole('row', { name: /tank-live/i });
+      expect(within(liveRow).queryByText(/Poll failed|Stale/)).not.toBeInTheDocument();
+
+      // Filtering to the failed host clears the stale banner while keeping collection failure visible.
+      const searchInput = screen.getByPlaceholderText(/Search storage/i);
+      fireEvent.input(searchInput, { target: { value: 'pve-failed' } });
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some storage pool collections failed.',
+      );
+
+      // Switching to Physical Disks shows both banners separately when unfiltered.
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some physical disk readings are stale.',
+      );
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some physical disk collections failed.',
+      );
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-stale 1 hour ago.',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-failed 15 mins ago.',
+      );
+
+      // Recovering only the stale host clears the stale notice while keeping the collection notice.
+      hookResources = hookResources.map((resource) =>
+        resource.id === stalePool.id || resource.id === staleDisk.id
+          ? { ...resource, lastSeen: baseNow, sourceStatus: liveSource }
+          : resource,
+      );
+      setHookResourcesVersion((v) => v + 1);
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some physical disk collections failed.',
+      );
+
+      // Live clock advances the remaining collection failure reading age.
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-failed 20 mins ago.',
+      );
+
+      // Recovering the failed host clears the remaining collection notice in both views.
+      hookResources = hookResources.map((resource) => ({
+        ...resource,
+        lastSeen: baseNow + 5 * 60_000,
+        sourceStatus: liveSource,
+      }));
+      setHookResourcesVersion((v) => v + 1);
+      expect(screen.queryByTestId('storage-collection-notice')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: /Storage/i }));
+      expect(screen.queryByTestId('storage-collection-notice')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -143,6 +143,8 @@ func TestQueryAgentOperationWrongAgentLateDuplicateAndInterruptedAreInert(t *tes
 }
 
 func TestOperationQueryBeforeStateDigestMismatchFailsClosed(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	for _, tc := range []struct {
 		name     string
@@ -192,6 +194,8 @@ func TestOperationQueryBeforeStateDigestMismatchFailsClosed(t *testing.T) {
 }
 
 func TestOperationQueryDurableTerminalTimingUsesAgentCommitBoundary(t *testing.T) {
+	t.Parallel()
+
 	for _, operation := range []string{HostUpdateOperationInstall, HostStorageCleanupOperationPackageCache} {
 		t.Run(operation, func(t *testing.T) {
 			terminalAt := time.Now().UTC().Add(-2 * time.Hour)
@@ -269,6 +273,8 @@ func durableAPTTerminalQuery(t *testing.T, operation string, terminalAt, beforeA
 }
 
 func TestLegacyAgentWithoutReceiptProtocolRemainsConnectedButTypedMutationFailsClosed(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(token, agent, host string) bool { return token == "ok" })
 	conn, cleanup := registeredTestAgentLegacy(t, s, "legacy-agent")
 	defer cleanup()

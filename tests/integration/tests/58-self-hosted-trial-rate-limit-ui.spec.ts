@@ -85,11 +85,12 @@ test.describe.serial('Self-hosted paid prompt visibility', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Roles' })).toBeVisible();
     await expect(page.getByText('Custom Roles (Pro)')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Remote Access' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Roles' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Users' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Audit Log' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Audit Webhooks' })).toHaveCount(0);
-    // Plans & Billing is listed so a free install can find the plan and buy.
+    // Workplace Settings previews and Plans & Billing stay discoverable in
+    // Settings on Community installs without nagging or trial CTAs.
+    await expect(page.getByRole('button', { name: 'Roles' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Users' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Audit Log' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Audit Webhooks' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Plans & Billing' })).toBeVisible();
     await expect(page.getByRole('link', { name: /upgrade to pro/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /start free trial/i })).toHaveCount(0);

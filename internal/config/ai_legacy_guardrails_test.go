@@ -7,6 +7,7 @@ import (
 )
 
 func TestAIConfig_DoesNotExposeLegacyJSONFields(t *testing.T) {
+	t.Parallel()
 	typeOfConfig := reflect.TypeOf(AIConfig{})
 	forbidden := map[string]struct{}{
 		"provider":               {},

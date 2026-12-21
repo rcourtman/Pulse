@@ -7,6 +7,7 @@ import (
 )
 
 func TestMergeLinkedHostZFSDatasetsEnrichesAndSynthesizesPools(t *testing.T) {
+	t.Parallel()
 	pools := map[string]*models.ZFSPool{
 		"rpool": {Name: "rpool", State: "ONLINE"},
 	}

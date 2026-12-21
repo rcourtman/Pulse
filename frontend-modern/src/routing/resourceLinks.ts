@@ -82,11 +82,11 @@ export const PROXMOX_BACKUPS_QUERY_PARAMS = {
   day: 'day',
 } as const;
 export const DOCKER_PATH = '/docker';
-export const DOCKER_DEFAULT_TAB = 'overview';
+const DOCKER_DEFAULT_TAB = 'overview';
 export const KUBERNETES_PATH = '/kubernetes';
-export const KUBERNETES_DEFAULT_TAB = 'overview';
+const KUBERNETES_DEFAULT_TAB = 'overview';
 export const TRUENAS_PATH = '/truenas';
-export const TRUENAS_DEFAULT_TAB = 'overview';
+const TRUENAS_DEFAULT_TAB = 'overview';
 // The storage tab's kind filter, and the search each tab's table reads, so a
 // link can open a tab already narrowed to one pool, app, VM or share.
 export const TRUENAS_QUERY_PARAMS = {
@@ -94,7 +94,7 @@ export const TRUENAS_QUERY_PARAMS = {
   query: 'q',
 } as const;
 export const VMWARE_PATH = '/vmware';
-export const VMWARE_DEFAULT_TAB = 'overview';
+const VMWARE_DEFAULT_TAB = 'overview';
 export const ALERT_THRESHOLDS_PATH = '/alerts/thresholds';
 export const PMG_THRESHOLDS_PATH = '/alerts/thresholds/mail-gateway';
 // The Recovery section, whose fresh and stale hours colour every backup shield.
@@ -116,7 +116,7 @@ export const buildAlertThresholdsPath = (
     ? `${path}?${new URLSearchParams({ [ALERT_THRESHOLDS_QUERY_PARAMS.query]: query }).toString()}`
     : path;
 };
-export const ALERT_HISTORY_PATH = '/alerts/history';
+const ALERT_HISTORY_PATH = '/alerts/history';
 export const ALERT_HISTORY_QUERY_PARAMS = {
   query: 'q',
   period: 'period',
@@ -132,7 +132,7 @@ export const ALERT_HISTORY_QUERY_PARAMS = {
 export const buildAlertHistoryAlertPath = (alertId: string): string =>
   `${ALERT_HISTORY_PATH}?${new URLSearchParams({ [ALERT_HISTORY_QUERY_PARAMS.alert]: alertId }).toString()}`;
 export const PATROL_PATH = '/patrol';
-export const PATROL_ATTENTION_QUERY_PARAM = 'attention';
+const PATROL_ATTENTION_QUERY_PARAM = 'attention';
 export const ACTIONS_PATH = '/actions';
 export const INFRASTRUCTURE_MAP_PATH = '/map';
 export const PATROL_CONTROL_ANCHOR = 'patrol-control';
@@ -163,6 +163,7 @@ export const isExternalAgentSetupHash = (hash: string | null | undefined): boole
   hash === `#${EXTERNAL_AGENT_SETUP_ANCHOR}` || hash === `#${PULSE_MCP_SETUP_ANCHOR}`;
 
 export const DOCKER_QUERY_PARAMS = {
+  alerts: 'alerts',
   host: 'host',
   query: 'q',
   status: 'status',
@@ -256,12 +257,12 @@ const serializedRouteSearch = (params: URLSearchParams): string => {
   return query ? `?${query}` : '';
 };
 
-export type PatrolOperationsLoopStarter =
+type PatrolOperationsLoopStarter =
   | typeof PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER
   | typeof PATROL_OPERATIONS_LOOP_PATROL_AUTONOMY_STARTER
   | typeof PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER;
 
-export type PatrolControlStarter = PatrolOperationsLoopStarter;
+type PatrolControlStarter = PatrolOperationsLoopStarter;
 
 const isPatrolControlStarter = (starter: string): starter is PatrolControlStarter =>
   starter === PATROL_CONTROL_STARTER ||

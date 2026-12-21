@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 import { getHistoryReadoutLabel } from '@/components/shared/historyChartModel';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -10,8 +10,7 @@ const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
 const guide = read('frontend-modern/public/docs/METRICS_HISTORY.md');
 const troubleshootingGuide = read('frontend-modern/public/docs/TROUBLESHOOTING.md');
 const render = (markdown: string, name: string) => {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
+  const article = renderSharedGuideArticle(name, markdown);
   return article;
 };
 const article = () => render(guide, 'METRICS_HISTORY');
@@ -53,7 +52,9 @@ describe('History interpretation help', () => {
       "Not necessarily the highest value in the whole selected range or the value at an alert's exact time",
     );
     const renderer = read('frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx');
-    expect(renderer).toContain('getHistoryReadoutLabel(props.source, activeTimestamp() !== null)');
+    expect(renderer).toContain(
+      'getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)',
+    );
     expect(getHistoryReadoutLabel('store', false)).toBe('Latest stored');
     expect(getHistoryReadoutLabel('store', true)).toBe('Stored');
     for (const label of ['Latest stored', 'Stored']) {

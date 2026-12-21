@@ -20,6 +20,7 @@ import (
 // authority without saving its replacement. Use the real filesystem writer
 // and a server that refuses a second exchange, not an injected successful save.
 func TestEnrollmentRestartsWithLinkedStateDirectory(t *testing.T) {
+	t.Parallel()
 	for _, layout := range []string{"absolute", "relative", "chain", "ancestor", "missing-child"} {
 		for _, destination := range []string{"absent", "symlink", "hardlink"} {
 			t.Run(layout+"/"+destination, func(t *testing.T) {

@@ -14,6 +14,10 @@ import (
 // names all stay on the install; the aggregate answers "how many are
 // configured and how many ran", nothing about what they contain.
 func applyLicensedFeatureConfigSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, now time.Time) {
+	applyLicensedFeatureConfigSnapshotWithMode(snap, persistence, now, false, false, 0)
+}
+
+func applyLicensedFeatureConfigSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, now time.Time, readOnly, checkConsent bool, expectedConsentGen uint64) {
 	if snap == nil || persistence == nil {
 		return
 	}
@@ -31,7 +35,18 @@ func applyLicensedFeatureConfigSnapshot(snap *telemetry.Snapshot, persistence *c
 		}
 	}
 
-	if activity, err := persistence.ReportingActivitySnapshot(now); err == nil {
+	var (
+		activity config.ReportingActivitySummary
+		err      error
+	)
+	if readOnly {
+		activity, err = persistence.ReportingActivitySnapshotReadOnly(now)
+	} else if checkConsent {
+		activity, err = persistence.ReportingActivitySnapshotWithConsentGen(now, expectedConsentGen)
+	} else {
+		activity, err = persistence.ReportingActivitySnapshot(now)
+	}
+	if err == nil {
 		snap.ReportingGeneratedResources30d = activity.Counts.Generated[0]
 		snap.ReportingGeneratedVMInventory30d = activity.Counts.Generated[1]
 		snap.ReportingGeneratedBackupHealth30d = activity.Counts.Generated[2]
@@ -59,7 +74,7 @@ func applyLicensedFeatureConfigSnapshot(snap *telemetry.Snapshot, persistence *c
 		snap.ReportingPatrolDigestActiveDays30d = activity.ActiveDays[3]
 	}
 
-	if profiles, err := persistence.LoadAgentProfiles(); err == nil {
+	if profiles, err := persistence.LoadAgentProfilesReadOnly(); err == nil {
 		snap.AgentProfiles = len(profiles)
 	}
 
@@ -69,5 +84,5 @@ func applyLicensedFeatureConfigSnapshot(snap *telemetry.Snapshot, persistence *c
 	// logger is installed on every install for defense in depth, so only an
 	// operator reaching a license-gated read surface distinguishes an install
 	// that uses audit logging from one that merely has it.
-	snap.AuditReads30d = persistence.CountAuditReadActivitySince(now.Add(-telemetry.PulseIntelligenceTelemetryWindow))
+	snap.AuditReads30d = persistence.CountAuditReadActivitySinceReadOnly(now.Add(-telemetry.PulseIntelligenceTelemetryWindow))
 }

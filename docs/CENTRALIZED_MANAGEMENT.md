@@ -1,11 +1,25 @@
-# Centralized Agent Management (Pro/legacy Pro+/Cloud)
+# Centralized Agent Management (Pro/Business/legacy Pro+/Cloud)
 
 Agent profiles let an administrator save supported `pulse-agent` settings and
 assign them to installed agents. They are configuration, not an installer,
 credential rotation, command-authority grant or proof of fleet-wide deployment.
-The `agent_profiles` licence capability is required.
+The `agent_profiles` licence capability is required (included with Pro,
+Business, legacy Pro+, Cloud, MSP, and Enterprise/custom licences). Activating a
+Pro or Business licence on the public Community build still blocks
+`agent_profiles` (`paid_runtime_required`) until the installation runs the
+private Pulse Pro runtime. Open **Settings →
+System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan**
+tab) to switch in place on eligible systemd or Proxmox VE LXC installs
+(**Switch this install to Pulse Pro**) or get digest-pinned image commands on
+Docker (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro**
+at `https://pulserelay.pro/download.html`. Do not buy another licence or reset
+data to clear the runtime gate. See
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 Open **Settings → Infrastructure → Install on a host → Manage agent profiles**.
+On standard self-hosted Community installs, **Manage agent profiles** appears as
+a locked plan preview, while environments that hide commercial surfaces hide it
+when unlicensed.
 Keep the selected organisation and agent identity consistent throughout; an
 agent's displayed hostname is not its unique Agent ID.
 
@@ -20,6 +34,16 @@ agent's displayed hostname is not its unique Agent ID.
   local flags/environment, except explicit local privacy opt-outs. A local
   `--enable-docker=false` or `PULSE_ENABLE_DOCKER=false` remains a hard opt-out;
   a profile cannot turn Docker/Podman collection back on.
+- **Host-local security opt-outs**: `--disable-cluster-peer-sensors` /
+  `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` (skip Proxmox inter-node SSH peer
+  temperature reads while keeping local host, SMART, Ceph, and Proxmox reporting
+  active) and `--disable-registry-credentials` /
+  `PULSE_DISABLE_REGISTRY_CREDENTIALS=true` (prevent the Docker module from
+  reading host Docker `config.json` or credential helpers for registry update
+  checks and local `X-Registry-Auth` pull forwarding) stay local to each host.
+  Neither is a supported profile key. Profile validation flags unknown keys as
+  warnings and the agent ignores them. Configure those opt-outs on the host
+  service itself.
 
 ## Supported Configuration Keys
 
@@ -46,7 +70,12 @@ below also support live refresh when the host module is running:
 
 `interval` must be a positive duration string such as `30s` or `1m`. Numeric
 values are rejected when a profile is validated or saved; an agent still reads a
-numeric interval in an older saved profile as seconds. Do not enable Debug, shorten intervals or change monitoring scope just
+numeric interval in an older saved profile as seconds. `disable_docker_update_checks`
+disables background Docker image update detection only. It does not revoke
+container-update command authority or change the host-local
+`--disable-registry-credentials` boundary. Assigned Availability checks
+(`availabilityTargets`) travel in the same desired-configuration response when
+configured on **Availability**, and are not edited as profile keys here. Do not enable Debug, shorten intervals or change monitoring scope just
 to collect a report. Use the [bounded agent log readers](UNIFIED_AGENT.md#collect-agent-logs-safely)
 and evidence already available.
 
@@ -54,7 +83,8 @@ and evidence already available.
 
 `enable_host` controls metrics, not AI or container actions. `commandsEnabled`
 is a separate per-agent administrator policy owned by
-`PATCH /api/agents/agent/{id}/config`, not a profile key. Updating or deleting
+`PATCH /api/agents/agent/{id}/config` (organization-admin authority with
+`agent:manage` token scope), not a profile key. Updating or deleting
 user-editable host metadata with `monitoring:write` ignores `commandsEnabled` and
 preserves the saved command policy. Command use also depends on
 the installed local authority, the token's `agent:exec` scope and its permitted
@@ -63,8 +93,14 @@ changing a profile or adding a token scope cannot promote that runtime.
 
 Leave commands off for monitoring. Do not enable them, reinstall with broader
 privileges or replace the token to fix missing metrics. A switch saved on the
-server is not proof of an admitted command channel. See
-[Agent Security](AGENT_SECURITY.md) and
+server is not proof of an admitted command channel. If a commands-enabled agent
+was reinstalled with a fresh token while an older unexpired token is still
+bound to the same agent ID under exclusive ownership, Pulse refuses the command
+channel on reconnect and logs the conflicting `bound_by_token_ids` and
+`bound_by_token_names` in the server warning (without credential material). Do
+not generate another install command in a loop: revoke the superseded token in
+**Settings → Security → API Access** so the running agent is admitted on its
+next reconnect. See [Agent Security](AGENT_SECURITY.md) and
 [blocked remote control](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)
 for the separate authority checks.
 
@@ -81,7 +117,13 @@ for the separate authority checks.
    Read back both records after saving.
 4. Observe normal config fetches and fresh reports from each affected agent.
    A saved profile, deployment-status row or successful config response is not
-   proof that every setting was applied or that readings recovered.
+   proof that every setting was applied or that readings recovered. On
+   **Machines** (`/standalone/machines`), Pulse separates an explicit **Agent
+   collection failed** banner (and per-row **Collection error** label, or
+   **Agent authentication failed** when unauthorized) from quiet **Telemetry is
+   stale** status, and anchors relative ages to server wall time rather than
+   the browser clock so a skewed local clock does not mask a recovery or invent
+   staleness.
 5. For startup-only keys, arrange an agent restart through its existing
    deployment during a suitable maintenance window, preserving its image,
    credentials and state. Do not restart, re-enrol or change a host identity
@@ -114,11 +156,15 @@ keep independent monitoring and incident recovery separate.
 
 ## API Usage
 
-Prefer the signed-in UI for changes. Profile endpoints require administrator
-access, `settings:write` token scope and the `agent_profiles` licence capability,
-even for profile reads. An agent reporting token is not a profile-management
-credential. Keep the current organisation selected; a denied request is not a
-reason to grant unrelated scopes or bypass authentication.
+Prefer the signed-in UI for changes. Profile endpoints require organization
+administrator access, `settings:write` token scope (including organization-bound
+tokens for that organization), and the `agent_profiles` licence capability, even
+for profile reads. In the default organization, session users must be instance
+administrators. In a selected non-default organization, its owner or admin is
+admitted, and proxy users must carry the configured admin role. A narrower
+`settings:read` token, viewer or member session, non-admin proxy user, or agent
+reporting token is refused. Keep the current organisation selected. A denied
+request is not a reason to grant unrelated scopes or bypass authentication.
 
 For a read-only API check, prepare the private header file and define `pulse_api`
 **in the same Bash session** using [API authentication](API.md#-authentication).
@@ -159,7 +205,7 @@ use GET only.
 | DELETE | `/api/admin/profiles/assignments/{agent_id}` | Unassign a profile; not token or command revocation |
 | GET | `/api/admin/profiles/schema` | Supported configuration keys |
 | POST | `/api/admin/profiles/validate` | Validate without saving |
-| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion; may call the configured AI provider, not a read-only diagnostic |
+| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion that may call the configured AI provider (requires an active Pulse Assistant/AI service, returning HTTP 503 when unavailable, with a 120-second timeout), not a read-only diagnostic |
 | GET | `/api/admin/profiles/{id}/versions` | Profile version history |
 | POST | `/api/admin/profiles/{id}/rollback/{version}` | Restore historical content as a new version |
 | GET | `/api/admin/profiles/changelog` | Recorded profile changes |
@@ -196,9 +242,16 @@ failed banner disappear. Creation/readback alone does not establish delivery.
 
 ### Reading an agent's desired configuration
 
-`GET /api/agents/agent/{agent_id}/config` uses a separate credential path:
-`agent:config:read` or a compatible existing agent token is restricted by token
-binding; `agent:manage` or `settings:write` allows management reads. Use the
+`GET /api/agents/agent/{agent_id}/config` uses a separate credential path.
+Browser session and trusted-proxy callers require organization-admin authority
+(instance administrator in the default organization, organization owner or admin
+in a selected non-default organization, or the configured proxy admin role), so
+non-admin viewer sessions are refused. API tokens with `agent:config:read` or
+compatible report-only `agent:report` tokens are restricted by token binding to
+the host bound to that token, while `agent:manage` or `settings:write` allows
+management reads.
+`PATCH /api/agents/agent/{agent_id}/config` requires organization-admin
+authority and, for API tokens, the `agent:manage` scope. Use the
 appropriate existing credential, never give an agent an administrator token to
 work around a denial. The response names the resolved `agentId`; compare it
 with the intended canonical agent before interpreting its settings.

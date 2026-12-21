@@ -302,4 +302,37 @@ describe('auth controller', function() {
     other.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('shows a clear alert when redirected from an expired magic link and clears the query parameter', async function() {
+    window.history.replaceState(null, '', '/portal?auth=expired');
+    var fetchMock = vi.fn().mockResolvedValue(jsonResponse(200));
+    vi.stubGlobal('fetch', fetchMock);
+    var store = mountSignIn();
+
+    expect(window.location.search).toBe('');
+    expect(store.getLoginState().request.error).toContain('expired or was already used');
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('expired or was already used');
+
+    fillEmail('msp@northstar.example');
+    submitSignIn();
+    await flushAsync();
+
+    expect(store.getLoginState().request.error).toBe('');
+    expect(store.getLoginState().success).toBe(true);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('ignores auth=expired when the portal session is already authenticated', function() {
+    window.history.replaceState(null, '', '/portal?auth=expired');
+    var store = createPortalStore(bootstrapDefaults, {
+      authenticated: true,
+      email: 'msp@northstar.example',
+    });
+    var controller = installAuthController({
+      api: createPortalAPI({ getBootstrap: function() { return store.getBootstrap(); } }),
+      store,
+    });
+    expect(controller.getLoginState().request.error).toBe('');
+    window.history.replaceState(null, '', '/portal');
+  });
 });

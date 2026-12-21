@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,6 +28,7 @@ import (
 )
 
 func TestNotificationHealthPendingStorageRemainsUnavailable(t *testing.T) {
+	t.Parallel()
 	monitor := new(MockNotificationMonitor)
 	manager := new(MockNotificationManager)
 	persistence := new(MockNotificationConfigPersistence)
@@ -140,6 +143,7 @@ func TestAppriseTestResponseWithholdsProviderSecrets(t *testing.T) {
 }
 
 func TestRedactSecretsFromURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -429,6 +433,7 @@ func (m *MockNotificationConfigPersistence) IsEncryptionEnabled() bool {
 }
 
 func TestNotificationHandlers(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -456,10 +461,30 @@ func TestNotificationHandlers(t *testing.T) {
 		h.GetEmailConfig(w, req)
 
 		assert.Equal(t, 200, w.Code)
-		var resp notifications.EmailConfig
+		var resp map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &resp)
-		assert.Equal(t, "smtp.example.com", resp.SMTPHost)
-		assert.Empty(t, resp.Password) // Should be redacted
+		assert.Equal(t, "smtp.example.com", resp["server"])
+		assert.Equal(t, "", resp["password"]) // Should be redacted
+		assert.Equal(t, true, resp["hasPassword"])
+	})
+
+	t.Run("GetEmailConfig_WithoutSavedPassword", func(t *testing.T) {
+		cfg := notifications.EmailConfig{
+			Enabled:  true,
+			SMTPHost: "smtp.example.com",
+		}
+		mockManager.On("GetEmailConfig").Return(cfg).Once()
+
+		req := httptest.NewRequest("GET", "/api/notifications/email", nil)
+		w := httptest.NewRecorder()
+		h.GetEmailConfig(w, req)
+
+		assert.Equal(t, 200, w.Code)
+		var resp map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		assert.Equal(t, "smtp.example.com", resp["server"])
+		assert.Equal(t, "", resp["password"])
+		assert.Equal(t, false, resp["hasPassword"])
 	})
 
 	t.Run("UpdateEmailConfig", func(t *testing.T) {
@@ -1170,6 +1195,7 @@ func TestNotificationHandlers(t *testing.T) {
 }
 
 func TestNotificationConfigPersistenceFailureDoesNotPublishRuntimeState(t *testing.T) {
+	t.Parallel()
 	newHandlers := func() (*NotificationHandlers, *MockNotificationManager, *MockNotificationConfigPersistence) {
 		monitor := new(MockNotificationMonitor)
 		manager := new(MockNotificationManager)
@@ -1276,6 +1302,7 @@ func TestNotificationConfigPersistenceFailureDoesNotPublishRuntimeState(t *testi
 }
 
 func TestClassifyNotificationError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		err            string
@@ -1378,7 +1405,8 @@ func TestClassifyNotificationError(t *testing.T) {
 }
 
 func TestWriteTestNotificationError(t *testing.T) {
-	t.Run("classified error returns JSON with detail", func(t *testing.T) {
+	t.Parallel()
+	t.Run("classified error returns JSON with detail and failureClass", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("dial tcp smtp.gmail.com:587: connect: connection refused")
 		writeTestNotificationError(w, err, http.StatusBadRequest)
@@ -1390,9 +1418,10 @@ func TestWriteTestNotificationError(t *testing.T) {
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "Could not connect to the server: check host, port, and firewall settings", resp["error"])
 		assert.Equal(t, "dial tcp smtp.gmail.com:587: connect: connection refused", resp["detail"])
+		assert.Equal(t, string(notifications.NotificationFailureConnectivity), resp["failureClass"])
 	})
 
-	t.Run("unclassified error returns JSON without detail", func(t *testing.T) {
+	t.Run("unclassified error returns JSON without detail and unknown failureClass", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("some unknown error")
 		writeTestNotificationError(w, err, http.StatusBadRequest)
@@ -1403,10 +1432,159 @@ func TestWriteTestNotificationError(t *testing.T) {
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "some unknown error", resp["error"])
 		assert.Empty(t, resp["detail"])
+		assert.Equal(t, string(notifications.NotificationFailureUnknown), resp["failureClass"])
+	})
+
+	t.Run("authoritative failureClass matches queue classifier for EOF and SMTP codes", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			err       error
+			wantClass notifications.NotificationFailureClass
+		}{
+			{
+				name:      "unexpected EOF stays connectivity despite TLS hint in summary",
+				err:       fmt.Errorf("read smtp response: %w", io.EOF),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "SMTP 450 mailbox unavailable is retryable server_error",
+				err:       &textproto.Error{Code: 450, Msg: "mailbox unavailable"},
+				wantClass: notifications.NotificationFailureServerError,
+			},
+			{
+				name:      "SMTP 502 command not implemented is configuration",
+				err:       &textproto.Error{Code: 502, Msg: "command not implemented"},
+				wantClass: notifications.NotificationFailureConfiguration,
+			},
+			{
+				name:      "SMTP 535 authentication failed is authentication",
+				err:       &textproto.Error{Code: 535, Msg: "5.7.8 authentication failed"},
+				wantClass: notifications.NotificationFailureAuthentication,
+			},
+			{
+				name:      "declared failure class wins over message text",
+				err:       notifications.FailfWithClass(notifications.NotificationFailureRateLimited, "provider returned 429"),
+				wantClass: notifications.NotificationFailureRateLimited,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				w := httptest.NewRecorder()
+				writeTestNotificationError(w, tc.err, http.StatusBadRequest)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]string
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+			})
+		}
+	})
+}
+
+func TestTestWebhookReturnsAuthoritativeFailureClass(t *testing.T) {
+	t.Parallel()
+
+	t.Run("error path uses ClassifyNotificationFailureError", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			status    int
+			response  string
+			err       error
+			wantClass notifications.NotificationFailureClass
+		}{
+			{
+				name:      "declared HTTP 423 stays server_error",
+				status:    http.StatusLocked,
+				response:  "Locked",
+				err:       notifications.FailfWithClass(notifications.ClassFromHTTPStatus(http.StatusLocked), "webhook returned HTTP 423: Locked"),
+				wantClass: notifications.NotificationFailureServerError,
+			},
+			{
+				name:      "declared HTTP 408 stays connectivity",
+				status:    http.StatusRequestTimeout,
+				response:  "Request Timeout",
+				err:       notifications.FailfWithClass(notifications.ClassFromHTTPStatus(http.StatusRequestTimeout), "webhook returned HTTP 408: Request Timeout"),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "EOF stays connectivity despite TLS wording in friendly summary",
+				status:    0,
+				response:  "",
+				err:       fmt.Errorf("post webhook: %w", io.EOF),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "unclassified error with non-2xx status falls back to ClassFromHTTPStatus",
+				status:    http.StatusUnauthorized,
+				response:  "Unauthorized",
+				err:       errors.New("opaque failure"),
+				wantClass: notifications.NotificationFailureAuthentication,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				monitor := new(MockNotificationMonitor)
+				manager := new(MockNotificationManager)
+				monitor.On("GetNotificationManager").Return(manager)
+				manager.On("TestEnhancedWebhook", mock.Anything).Return(tc.status, tc.response, tc.err).Once()
+
+				h := NewNotificationHandlers(nil, monitor)
+				body, _ := json.Marshal(map[string]string{"url": "https://example.com/hook", "service": "generic"})
+				req := httptest.NewRequest(http.MethodPost, "/api/notifications/webhooks/test", bytes.NewReader(body))
+				w := httptest.NewRecorder()
+				h.TestWebhook(w, req)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]interface{}
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.NotEmpty(t, resp["error"])
+			})
+		}
+	})
+
+	t.Run("non-2xx status without error uses ClassFromHTTPStatus", func(t *testing.T) {
+		cases := []struct {
+			status    int
+			response  string
+			wantClass notifications.NotificationFailureClass
+		}{
+			{http.StatusLocked, "Locked", notifications.NotificationFailureServerError},
+			{http.StatusRequestTimeout, "Request Timeout", notifications.NotificationFailureConnectivity},
+			{http.StatusUnauthorized, "Unauthorized", notifications.NotificationFailureAuthentication},
+			{http.StatusTooManyRequests, "Too Many Requests", notifications.NotificationFailureRateLimited},
+			{http.StatusBadRequest, "Bad Request", notifications.NotificationFailureRejected},
+			{http.StatusBadGateway, "Bad Gateway", notifications.NotificationFailureServerError},
+		}
+
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("HTTP_%d", tc.status), func(t *testing.T) {
+				monitor := new(MockNotificationMonitor)
+				manager := new(MockNotificationManager)
+				monitor.On("GetNotificationManager").Return(manager)
+				manager.On("TestEnhancedWebhook", mock.Anything).Return(tc.status, tc.response, nil).Once()
+
+				h := NewNotificationHandlers(nil, monitor)
+				body, _ := json.Marshal(map[string]string{"url": "https://example.com/hook", "service": "generic"})
+				req := httptest.NewRequest(http.MethodPost, "/api/notifications/webhooks/test", bytes.NewReader(body))
+				w := httptest.NewRecorder()
+				h.TestWebhook(w, req)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]interface{}
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.Equal(t, false, resp["success"])
+				assert.Contains(t, resp["error"], fmt.Sprintf("HTTP %d", tc.status))
+			})
+		}
 	})
 }
 
 func TestNotificationHandlers_SetMonitorConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor1 := new(MockNotificationMonitor)
 	mockMonitor2 := new(MockNotificationMonitor)
 	h := NewNotificationHandlers(nil, mockMonitor1)
@@ -1434,6 +1612,7 @@ func TestNotificationHandlers_SetMonitorConcurrentAccess(t *testing.T) {
 // Webhook signing secrets must be masked on list reads and preserved when an
 // update echoes the masked placeholder back.
 func TestNotificationHandlersWebhookSigningSecretLifecycle(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -1486,6 +1665,7 @@ func TestNotificationHandlersWebhookSigningSecretLifecycle(t *testing.T) {
 // All values here are synthetic; neither the response nor errors may reveal
 // a preserved credential the editor did not submit.
 func TestWebhookEditPreservesOnlyMaskedValues(t *testing.T) {
+	t.Parallel()
 	const masked = "***REDACTED***"
 	stored := notifications.WebhookConfig{ID: "edit", URL: "https://example.test/hook", Enabled: true,
 		Headers:      map[string]string{"Authorization": "synthetic-auth", "Content-Type": "text/plain", "X-Remove": "old"},
@@ -1578,6 +1758,7 @@ func TestWebhookEditPreservesOnlyMaskedValues(t *testing.T) {
 }
 
 func TestWebhookEditRejectsUnrecoverableMasks(t *testing.T) {
+	t.Parallel()
 	for _, stored := range []map[string]string{
 		{"Authorization": "***REDACTED***"},
 		{"AUTHORIZATION": "synthetic-first", "authorization": "synthetic-second"},
@@ -1606,6 +1787,7 @@ type webhookEditMonitor struct {
 }
 
 func TestNotificationIncompleteInventoryFencesReadsAndWrites(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	old := []notifications.WebhookConfig{{ID: "saved", URL: "https://example.test/original", Enabled: true}}
 	assert.NoError(t, persistence.SaveWebhooks(old))
@@ -1657,6 +1839,7 @@ func (m *webhookEditMonitor) GetConfigPersistence() NotificationConfigPersistenc
 // edit with another saved credential, grouped firing/recovery, disable-grouping
 // flush and the persistent autonomous sender. No native Telegram is contacted.
 func TestWebhookMaskedEditPersistsAndDelivers(t *testing.T) {
+	t.Parallel()
 	for _, service := range []string{"telegram", "generic"} {
 		for _, mode := range []string{"grouped", "disable-pending-group"} {
 			t.Run(service+"/"+mode, func(t *testing.T) {
@@ -1915,6 +2098,7 @@ func TestWebhookMaskedEditPersistsAndDelivers(t *testing.T) {
 // never by discarding values typed in the same edit, and never back out in a
 // response.
 func TestWebhookMaskedValuesResolvePerKey(t *testing.T) {
+	t.Parallel()
 	newHandlers := func() (*NotificationHandlers, *MockNotificationManager, *MockNotificationConfigPersistence) {
 		monitor := new(MockNotificationMonitor)
 		manager := new(MockNotificationManager)
@@ -2067,6 +2251,7 @@ func TestWebhookMaskedValuesResolvePerKey(t *testing.T) {
 // A masked form must fail before persistence or a Test send if its saved
 // identity is missing or ambiguous. Test and Update must resolve the same map.
 func TestWebhookPlaceholderBoundaryAgreement(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"update", "test", "create"} {
 		for _, tc := range []struct {
 			name                                                       string
@@ -2143,6 +2328,7 @@ func TestWebhookPlaceholderBoundaryAgreement(t *testing.T) {
 }
 
 func TestWebhookSavedFormTestMatchesEncryptedEdit(t *testing.T) {
+	t.Parallel()
 	type observation struct {
 		header  http.Header
 		payload string
@@ -2236,6 +2422,7 @@ func TestWebhookSavedFormTestMatchesEncryptedEdit(t *testing.T) {
 }
 
 func TestDestinationPublicationFailureRestoresDurableConfiguration(t *testing.T) {
+	t.Parallel()
 	t.Run("email", func(t *testing.T) {
 		old := notifications.EmailConfig{Enabled: true, SMTPHost: "smtp.local", SMTPPort: 587, From: "pulse@example.test", To: []string{"old@example.test"}, RateLimit: 60}
 		next := old

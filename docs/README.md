@@ -30,8 +30,12 @@ them locally and keep credentials and private details out.
   differences between supported deployment paths.
 - [Troubleshooting](TROUBLESHOOTING.md) and [FAQ](FAQ.md) — common failures,
   diagnostics, and operator questions.
-  Go straight to [Saved settings access](TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  Go straight to [Stalled dashboard or stale readings](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
   [Backup and guest safety](VM_DISK_MONITORING.md#backup-safety),
+  [Un-muting a PBS server](PBS.md#un-muting-an-api-only-pbs-server),
   [Missing TrueNAS readings](TRUENAS.md#stale-truenas-data), or
   [Missing alert notifications](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 
@@ -60,12 +64,14 @@ integration against their own vCenter before production use.
 - [Set up alerting](ALERTING.md): rules, destinations, delivery checks,
   acknowledgement, snooze, recovery, and an independent watchdog for Pulse.
 - [Check websites, services and devices](AVAILABILITY.md): local checks,
-  Pro remote observation locations, and what each check can establish.
+  Pro and Business remote observation locations, and what each check can establish.
+- [See everything on one map](MAP.md): what the map draws, how apps are
+  recognised, and how to add your router, switch or access point.
 - [Metrics history](METRICS_HISTORY.md)
 - [Recovery data](RECOVERY.md)
 - [Webhooks](WEBHOOKS.md)
 - [Automatic updates](AUTO_UPDATE.md)
-- [Centralized agent management](CENTRALIZED_MANAGEMENT.md) (Pro)
+- [Centralized agent management](CENTRALIZED_MANAGEMENT.md) (Pro / Business)
 - [Unified resources](UNIFIED_RESOURCES.md)
 - [Operational trust model](OPERATIONAL_TRUST.md)
 - [Live demo (online)](https://demo.pulserelay.pro) — generated sample data,
@@ -83,7 +89,7 @@ integration against their own vCenter before production use.
 
 Patrol watch-only analysis is available on Community with a local model or the
 operator's own provider. Investigation and governed fixes require the relevant
-Pulse Pro capabilities.
+Pro or Business capabilities.
 
 ## Security, privacy, and access
 
@@ -94,18 +100,18 @@ Pulse Pro capabilities.
 - [Privacy and telemetry disclosure](PRIVACY.md)
 - [OIDC and SSO](OIDC.md)
 - [Proxy authentication](PROXY_AUTH.md)
-- [Role-based access control](RBAC.md) (Pro)
-- [Audit logging](AUDIT_LOGGING.md) (Pro)
+- [Role-based access control](RBAC.md) (Pro / Business)
+- [Audit logging](AUDIT_LOGGING.md) (Pro / Business)
 - [Reverse proxy configuration](REVERSE_PROXY.md)
 - [Code-signing policy](CODE_SIGNING_POLICY.md)
 
 ## Plans and managed access
 
-- [Plans and entitlements](PULSE_PRO.md) (Community, Pro, and continuing Relay subscribers)
+- [Plans and entitlements](PULSE_PRO.md) (Community, Pro, Business, and continuing Relay subscribers)
 - [Relay and Pulse Mobile retirement](RELAY.md) (retiring on 31 March 2027)
 - [Pulse Cloud (hosted)](CLOUD.md)
 - [Multi-tenant organizations](MULTI_TENANT.md) (Enterprise/custom)
-- [Provider-hosted MSP operations](MSP.md) (self-serve evaluation and purchase)
+- [Pulse for MSPs](MSP.md) (Pulse Cloud hosted 14-day trial and self-hosted provider-hosted evaluation)
 
 Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the
 primary installation path; MSP and Enterprise access are explicit commercial

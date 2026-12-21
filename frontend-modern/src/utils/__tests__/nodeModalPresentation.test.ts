@@ -84,6 +84,7 @@ describe('nodeModalPresentation', () => {
 
     const pbsPayload = buildNodeModalMonitoringPayload('pbs', getNodeModalDefaultFormData('pbs'));
     expect(pbsPayload).toMatchObject({
+      monitorBackups: true,
       monitorDatastores: true,
       monitorSyncJobs: true,
       monitorVerifyJobs: true,
@@ -120,6 +121,7 @@ describe('nodeModalPresentation', () => {
   it('propagates per-surface scope toggles through the pbs payload', () => {
     const form = {
       ...getNodeModalDefaultFormData('pbs'),
+      monitorBackups: false,
       monitorDatastores: true,
       monitorSyncJobs: false,
       monitorVerifyJobs: true,
@@ -128,6 +130,7 @@ describe('nodeModalPresentation', () => {
       excludeDatastores: 'external-*, *removable*',
     };
     expect(buildNodeModalMonitoringPayload('pbs', form)).toMatchObject({
+      monitorBackups: false,
       monitorDatastores: true,
       monitorSyncJobs: false,
       monitorVerifyJobs: true,

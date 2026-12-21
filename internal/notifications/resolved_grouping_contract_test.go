@@ -17,7 +17,10 @@ import (
 
 func waitResolvedContract(t *testing.T, predicate func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(12 * time.Second)
+	// NotificationQueue polls retries on a 5-second processorTicker with 2s and
+	// 4s backoff before moving attempt 3 to the DLQ; worst-case phase alignment
+	// across three attempts is ~16s before accounting for -race CPU contention.
+	deadline := time.Now().Add(30 * time.Second)
 	for !predicate() {
 		if time.Now().After(deadline) {
 			t.Fatal("notification condition not reached")
@@ -29,6 +32,7 @@ func waitResolvedContract(t *testing.T, predicate func() bool) {
 // Ordinary firing establishes real receipts. Restart reloads those receipts;
 // no receipt or delivery job is manufactured by this test.
 func TestResolvedGroupingOrdinaryRestart(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"same_process", "after_firing", "pending_recovery", "late_arrival"} {
 		t.Run(stage, func(t *testing.T) {
 			t.Parallel()
@@ -231,6 +235,7 @@ func (s *resolvedContractServer) Close()               {}
 // deliberately hits the unchanged internal 10/minute destination limit; grouped
 // recovery above sends one request instead and creates no dead letters.
 func TestResolvedGroupingDisabledBurstRetainsRateLimit(t *testing.T) {
+	t.Parallel()
 	server := newResolvedContractServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	m := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer m.Stop()

@@ -7,6 +7,7 @@ import (
 )
 
 func TestCanonicalizeMonitoringCollectorScopes(t *testing.T) {
+	t.Parallel()
 	t.Run("minimal collector", func(t *testing.T) {
 		scopes := []string{ScopeAgentReport, ScopeAgentConfigRead}
 		canonical, changed, err := CanonicalizeRoleScopes(RuntimeRoleMonitoringCollector, scopes)
@@ -39,6 +40,7 @@ func TestCanonicalizeMonitoringCollectorScopes(t *testing.T) {
 }
 
 func TestCanonicalizeActionRunnerScopes(t *testing.T) {
+	t.Parallel()
 	canonical, changed, err := CanonicalizeRoleScopes(RuntimeRoleActionRunner, []string{ScopeAgentExec, ScopeAgentReport})
 	require.NoError(t, err)
 	require.True(t, changed)
@@ -47,10 +49,12 @@ func TestCanonicalizeActionRunnerScopes(t *testing.T) {
 }
 
 func TestValidateRoleScopesRejectsUnknownRole(t *testing.T) {
+	t.Parallel()
 	require.Error(t, ValidateRoleScopes("future-unreviewed-role", []string{ScopeAgentReport}))
 }
 
 func TestValidateRoleScopesAcceptsAllowedScopesInAnyOrder(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, ValidateRoleScopes(RuntimeRoleMonitoringCollector, []string{
 		ScopeDockerReport, ScopeAgentConfigRead, ScopeAgentReport,
 	}))

@@ -3,7 +3,6 @@ package proxmoxmapper
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -57,14 +56,6 @@ func subjectResourceID(resourceType unifiedresources.ResourceType, resourceID, s
 		return unifiedresources.SourceSpecificID(resourceType, unifiedresources.SourceProxmox, sourceID)
 	}
 	return ""
-}
-
-func pbsSnapshotVMID(vmid string) int {
-	parsed, err := strconv.Atoi(strings.TrimSpace(vmid))
-	if err != nil {
-		return 0
-	}
-	return parsed
 }
 
 func preferredPBSBackupSubjectName(comment, vmid string) string {

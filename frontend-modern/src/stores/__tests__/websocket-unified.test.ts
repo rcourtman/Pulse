@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createComputed, createRoot } from 'solid-js';
 
@@ -87,6 +88,17 @@ const frameOfExactly = (totalBytes: number): string => {
   const fillerLength = totalBytes - prefix.length - suffix.length;
   if (fillerLength < 0) throw new Error(`totalBytes ${totalBytes} is too small`);
   return `${prefix}${'x'.repeat(fillerLength)}${suffix}`;
+};
+
+// Keep byte sizing independent of the browser's TextEncoder used by the
+// production guard. The ASCII remainder makes the frame exact even when the
+// byte budget is not divisible by the chosen character's encoded width.
+const unicodeFrameOfExactly = (totalBytes: number, character: string): string => {
+  const prefix = '{"type":"rawData","data":{"lastUpdate":1,"pad":"';
+  const suffix = '"}}';
+  const remaining = totalBytes - Buffer.byteLength(prefix + suffix, 'utf8');
+  const width = Buffer.byteLength(character, 'utf8');
+  return `${prefix}${character.repeat(Math.floor(remaining / width))}${'x'.repeat(remaining % width)}${suffix}`;
 };
 
 // The REST recovery path awaits a fetch, so the store settles over several
@@ -572,6 +584,19 @@ describe('websocket store unified resource contract', () => {
           recentlyResolved: [],
         },
       });
+      // A row's first delta after a snapshot merges whole: the snapshot row
+      // was only canonicalized, and the merge can still have work to do on it
+      // that no patch names. Its change shape is published as unknown.
+      emitMessage({
+        type: 'rawData',
+        data: {
+          lastUpdate: 150,
+          resourceDelta: { upserts: [{ id: 'vm-1', lastSeen: 150, cpu: { current: 12 } }] },
+        },
+      });
+      expect(store.state.resources[0]?.cpu?.current).toBe(12);
+      expect(store.resourceChange().changedIds).toEqual(new Set(['vm-1']));
+      expect(store.resourceChange().changedKeys?.get('vm-1')).toBeNull();
       const baseVersion = store.resourceChange().version;
 
       // Metrics-only tick: aligned commit, per-key change shape recorded with
@@ -606,7 +631,7 @@ describe('websocket store unified resource contract', () => {
       ]);
 
       // Second tick with a structural key; the catch-up meta must union both
-      // ticks per id.
+      // ticks per id. The row merged whole has no per-key shape.
       emitMessage({
         type: 'rawData',
         data: {
@@ -629,7 +654,8 @@ describe('websocket store unified resource contract', () => {
         'platformData.diskRead',
         'platformData.networkIn',
       ]);
-      expect(meta?.changedKeys.get('vm-2')).toEqual(['tags']);
+      expect(meta?.changedKeys.get('vm-2')).toBeNull();
+      expect(store.state.resources[1]?.tags).toEqual(['edge']);
 
       // A removal marks the row's change shape unknown.
       emitMessage({
@@ -641,6 +667,81 @@ describe('websocket store unified resource contract', () => {
       });
       expect(store.changedResourceMetaSince(baseVersion)?.changedKeys.get('vm-2')).toBeNull();
       expect(store.state.resources.map((resource) => resource.id)).toEqual(['vm-1']);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('commits a polled tick key by key, with source status and the facet mirror', async () => {
+    const { store, dispose } = await createStoreHarness();
+    try {
+      await waitForOpenTick();
+
+      emitMessage({
+        type: 'initialState',
+        data: {
+          connectedInfrastructure: [],
+          resources: [
+            {
+              id: 'vm-1',
+              type: 'vm',
+              name: 'vm-1',
+              status: 'running',
+              lastSeen: 100,
+              sources: ['proxmox'],
+              sourceStatus: { proxmox: { status: 'online', lastSeen: 't100' } },
+              cpu: { current: 10 },
+              tags: ['prod'],
+              proxmox: { vmid: 100, nodeName: 'pve1', uptime: 1000 },
+              platformData: { instance: 'pve1', node: 'pve1', vmid: 100 },
+            },
+          ],
+          lastUpdate: 100,
+          activeAlerts: [],
+          recentlyResolved: [],
+        },
+      });
+      const tick = (at: number) =>
+        emitMessage({
+          type: 'rawData',
+          data: {
+            lastUpdate: at,
+            resourceDelta: {
+              upserts: [
+                {
+                  id: 'vm-1',
+                  lastSeen: at,
+                  cpu: { current: at / 10 },
+                  proxmox: { uptime: 1000 + at },
+                  sourceStatus: { proxmox: { lastSeen: `t${at}` } },
+                },
+              ],
+            },
+          },
+        });
+
+      // Every polled row's delta carries its sources' last-seen times. The
+      // first one after a snapshot merges whole; from then on the row is
+      // patched key by key and says so.
+      tick(200);
+      expect(store.resourceChange().changedKeys?.get('vm-1')).toBeNull();
+      const tagsBefore = store.state.resources[0]?.tags;
+      tick(300);
+      expect(store.resourceChange().changedKeys?.get('vm-1')).toEqual([
+        'lastSeen',
+        'cpu',
+        'proxmox',
+        'sourceStatus',
+      ]);
+
+      const row = store.state.resources[0];
+      expect(row?.cpu?.current).toBe(30);
+      expect(row?.sourceStatus).toEqual({ proxmox: { status: 'online', lastSeen: 't300' } });
+      expect(row?.proxmox).toMatchObject({ vmid: 100, nodeName: 'pve1', uptime: 1300 });
+      expect((row?.platformData as { proxmox?: unknown } | undefined)?.proxmox).toEqual(
+        row?.proxmox,
+      );
+      expect(row?.tags).toBe(tagsBefore);
     } finally {
       dispose();
     }
@@ -2189,6 +2290,66 @@ describe('websocket store unified resource contract', () => {
       } finally {
         dispose();
       }
+    });
+
+    describe.each([
+      ['two-byte', 'é'],
+      ['three-byte', '界'],
+      ['surrogate-pair', '🌍'],
+    ])('%s UTF-8 snapshot boundaries', (_label, character) => {
+      it('accepts an exact-limit Unicode frame instead of inventing a lower character ceiling', async () => {
+        const frame = unicodeFrameOfExactly(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES, character);
+        expect(Buffer.byteLength(frame, 'utf8')).toBe(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+        // Exercise the exact-byte path, not either cheap character-count bound.
+        expect(frame.length).toBeGreaterThan(Math.floor(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES / 3));
+        expect(frame.length).toBeLessThan(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+
+        const { store, dispose } = await createStoreHarness();
+        try {
+          await waitForOpenTick();
+          emitRawMessage(frame);
+          await flushMicrotasks();
+
+          expect(store.state.lastUpdate).toBe(1);
+          expect(apiFetchJSONMock).not.toHaveBeenCalled();
+          expect(sentMessageTypes()).not.toContain('requestData');
+        } finally {
+          dispose();
+        }
+      });
+
+      it('rejects one excess byte even though the character count fits, and recovers fresh state', async () => {
+        const frame = unicodeFrameOfExactly(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1, character);
+        expect(Buffer.byteLength(frame, 'utf8')).toBe(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1);
+        expect(frame.length).toBeGreaterThan(Math.floor(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES / 3));
+        expect(frame.length).toBeLessThan(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+        apiFetchJSONMock.mockResolvedValue({
+          lastUpdate: 500,
+          resources: [{ id: 'unicode-host', type: 'agent', name: 'hôte-界-🌍', lastSeen: 500 }],
+          activeAlerts: [],
+          recentlyResolved: [],
+        });
+
+        const { store, dispose } = await createStoreHarness();
+        try {
+          await waitForOpenTick();
+          emitRawMessage(frame);
+          // The oversized body's timestamp must not be applied before recovery.
+          expect(store.state.lastUpdate).not.toBe(1);
+          await flushMicrotasks();
+
+          expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+          expect(store.state.lastUpdate).toBe(500);
+          expect(store.state.resources.map(({ id, name }) => ({ id, name }))).toEqual([
+            { id: 'unicode-host', name: 'hôte-界-🌍' },
+          ]);
+          expect(store.initialDataReceived()).toBe(true);
+          expect(store.resourceSnapshotReceived()).toBe(true);
+          expect(sentMessageTypes()).not.toContain('requestData');
+        } finally {
+          dispose();
+        }
+      });
     });
 
     it('does not treat an independently built REST snapshot as a delta baseline', async () => {

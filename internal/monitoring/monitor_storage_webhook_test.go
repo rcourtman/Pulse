@@ -16,6 +16,7 @@ import (
 // Synthetic storage observations and a local receiver exercise the production
 // callback/queue path. This does not qualify an installed PBS poller or image.
 func TestStorageEmptyRecoveryWebhook(t *testing.T) {
+	t.Parallel()
 	type payload struct {
 		Event  string         `json:"event"`
 		Alerts []alerts.Alert `json:"alerts"`
@@ -136,6 +137,7 @@ func TestStorageEmptyRecoveryWebhook(t *testing.T) {
 // The callback and durable queue must not tell a receiver that an outage has
 // recovered by joining healthy observations across missing status evidence.
 func TestStorageConnectivityGapWebhook(t *testing.T) {
+	t.Parallel()
 	type payload struct {
 		Event  string         `json:"event"`
 		Alerts []alerts.Alert `json:"alerts"`

@@ -12,6 +12,7 @@ import (
 // and each gets its own investigation. Seen merged on a Proxmox lab: the
 // finding that remained had the disk title and an investigation about backups.
 func TestPatrolReportsOfDifferentProblemsOnOneGuestStaySeparate(t *testing.T) {
+	t.Parallel()
 	for _, guestType := range []string{"system-container", "vm"} {
 		t.Run(guestType, func(t *testing.T) {
 			snapshot := models.StateSnapshot{}

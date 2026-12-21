@@ -1143,13 +1143,84 @@ func convertMetricsForChart(
 	return selection.convert(metrics, oldestTimestamp, maxPoints)
 }
 
-// chartPointSelection reuses sampling scratch within one response. It retains
-// only timestamps and indices, never resource identities, values or wire slices.
+const chartPointSelectionChunkSize = 4096
+
+// chartPointSelection reuses sampling scratch and chunked output slabs within
+// one response. It retains only timestamps, indices and unused slab tail,
+// never resource identities, values or previously emitted wire slices.
 // It must not be shared between requests or used concurrently.
 type chartPointSelection struct {
 	timeline  []int64
 	indices   []int
 	maxPoints int
+	slab      []MetricPoint
+	useSlab   bool
+}
+
+func (s *chartPointSelection) allocPoints(n int) []MetricPoint {
+	if n <= 0 {
+		return []MetricPoint{}
+	}
+	if !s.useSlab {
+		return make([]MetricPoint, n)
+	}
+	if len(s.slab) < n {
+		capSize := chartPointSelectionChunkSize
+		if n > capSize {
+			capSize = n
+		}
+		s.slab = make([]MetricPoint, capSize)
+	}
+	out := s.slab[:n:n]
+	s.slab = s.slab[n:]
+	return out
+}
+
+func (s *chartPointSelection) convertSeries(
+	metricPoints []monitoring.MetricPoint,
+	oldestTimestamp *int64,
+	maxPoints int,
+) []MetricPoint {
+	if len(metricPoints) <= maxPoints || maxPoints <= 0 {
+		points := s.allocPoints(len(metricPoints))
+		for i, point := range metricPoints {
+			ts := point.Timestamp.UnixMilli()
+			if ts < *oldestTimestamp {
+				*oldestTimestamp = ts
+			}
+			points[i] = MetricPoint{Timestamp: ts, Value: point.Value}
+		}
+		return points
+	}
+	// Oldest-data metadata still covers every source observation, including
+	// unselected or unsorted points. Convert each timestamp only once.
+	sameTimeline := s.maxPoints == maxPoints && len(s.timeline) == len(metricPoints)
+	if cap(s.timeline) < len(metricPoints) {
+		s.timeline = make([]int64, len(metricPoints))
+	} else {
+		s.timeline = s.timeline[:len(metricPoints)]
+	}
+	for i, point := range metricPoints {
+		ts := point.Timestamp.UnixMilli()
+		if sameTimeline && s.timeline[i] != ts {
+			sameTimeline = false
+		}
+		s.timeline[i] = ts
+		if ts < *oldestTimestamp {
+			*oldestTimestamp = ts
+		}
+	}
+	if !sameTimeline {
+		s.indices = chartPointIndices(len(s.timeline), maxPoints, func(i int) int64 {
+			return s.timeline[i]
+		})
+		s.maxPoints = maxPoints
+	}
+	points := s.allocPoints(len(s.indices))
+	for i, index := range s.indices {
+		points[i] = MetricPoint{Timestamp: s.timeline[index], Value: metricPoints[index].Value}
+	}
+	return points
 }
 
 func (s *chartPointSelection) convert(
@@ -1158,57 +1229,24 @@ func (s *chartPointSelection) convert(
 	maxPoints int,
 ) VMChartData {
 	converted := make(VMChartData, len(metrics))
-	// Metrics from one observation batch commonly share a timeline. Keep only
-	// this response's last timeline and selected indices, not values or a
-	// cross-request cache. Compare every timestamp: equal bounds and length
-	// alone do not establish equal interior observations.
 	for metricType, metricPoints := range metrics {
 		if !sparklineMetrics[metricType] {
 			continue
 		}
-		if len(metricPoints) <= maxPoints || maxPoints <= 0 {
-			points := make([]MetricPoint, len(metricPoints))
-			for i, point := range metricPoints {
-				ts := point.Timestamp.UnixMilli()
-				if ts < *oldestTimestamp {
-					*oldestTimestamp = ts
-				}
-				points[i] = MetricPoint{Timestamp: ts, Value: point.Value}
-			}
-			converted[metricType] = points
-			continue
-		}
-		// Oldest-data metadata still covers every source observation, including
-		// unselected or unsorted points. Convert each timestamp only once.
-		sameTimeline := s.maxPoints == maxPoints && len(s.timeline) == len(metricPoints)
-		if cap(s.timeline) < len(metricPoints) {
-			s.timeline = make([]int64, len(metricPoints))
-		} else {
-			s.timeline = s.timeline[:len(metricPoints)]
-		}
-		for i, point := range metricPoints {
-			ts := point.Timestamp.UnixMilli()
-			if sameTimeline && s.timeline[i] != ts {
-				sameTimeline = false
-			}
-			s.timeline[i] = ts
-			if ts < *oldestTimestamp {
-				*oldestTimestamp = ts
-			}
-		}
-		if !sameTimeline {
-			s.indices = chartPointIndices(len(s.timeline), maxPoints, func(i int) int64 {
-				return s.timeline[i]
-			})
-			s.maxPoints = maxPoints
-		}
-		points := make([]MetricPoint, len(s.indices))
-		for i, index := range s.indices {
-			points[i] = MetricPoint{Timestamp: s.timeline[index], Value: metricPoints[index].Value}
-		}
-		converted[metricType] = points
+		converted[metricType] = s.convertSeries(metricPoints, oldestTimestamp, maxPoints)
 	}
 	return converted
+}
+
+func applyGuestLiveFallback(series VMChartData, guest guestLiveMetricsView, currentTime int64) {
+	if len(series["cpu"]) == 0 {
+		series["cpu"] = []MetricPoint{{Timestamp: currentTime, Value: guest.CPUPercent()}}
+		series["memory"] = []MetricPoint{{Timestamp: currentTime, Value: guest.MemoryPercent()}}
+		series["memoryused"] = []MetricPoint{{Timestamp: currentTime, Value: float64(guest.MemoryUsed())}}
+		series["disk"] = []MetricPoint{{Timestamp: currentTime, Value: guest.DiskPercent()}}
+		series["netin"] = []MetricPoint{{Timestamp: currentTime, Value: guest.NetIn()}}
+		series["netout"] = []MetricPoint{{Timestamp: currentTime, Value: guest.NetOut()}}
+	}
 }
 
 // guestLiveMetricsView is the slice of the unified workload view API needed
@@ -1233,14 +1271,7 @@ func (s *chartPointSelection) guestSeriesWithLiveFallback(
 	currentTime int64,
 ) VMChartData {
 	series := s.convert(metrics, oldestTimestamp, maxPoints)
-	if len(series["cpu"]) == 0 {
-		series["cpu"] = []MetricPoint{{Timestamp: currentTime, Value: guest.CPUPercent()}}
-		series["memory"] = []MetricPoint{{Timestamp: currentTime, Value: guest.MemoryPercent()}}
-		series["memoryused"] = []MetricPoint{{Timestamp: currentTime, Value: float64(guest.MemoryUsed())}}
-		series["disk"] = []MetricPoint{{Timestamp: currentTime, Value: guest.DiskPercent()}}
-		series["netin"] = []MetricPoint{{Timestamp: currentTime, Value: guest.NetIn()}}
-		series["netout"] = []MetricPoint{{Timestamp: currentTime, Value: guest.NetOut()}}
-	}
+	applyGuestLiveFallback(series, guest, currentTime)
 	return series
 }
 
@@ -1398,13 +1429,10 @@ func (r *Service) HandleWorkloadCharts(w http.ResponseWriter, req *http.Request)
 		return
 	}
 
-	query := req.URL.Query()
-	timeRange := query.Get("range")
+	timeRange, selectedNodeID, maxPointsRaw := parseWorkloadChartsQueryParams(req.URL.RawQuery)
 	if timeRange == "" {
 		timeRange = "1h"
 	}
-	selectedNodeID := strings.TrimSpace(query.Get("node"))
-	maxPointsRaw := query.Get("maxPoints")
 	maxPoints := parseWorkloadMaxPoints(maxPointsRaw)
 	duration := parseChartsRangeDuration(timeRange)
 
@@ -1455,6 +1483,44 @@ func (r *Service) HandleWorkloadCharts(w http.ResponseWriter, req *http.Request)
 	if err := r.WriteHistoryPayload(w, req, v.([]byte), duration); err != nil {
 		log.Error().Err(err).Msg("Failed to write workload chart data response")
 	}
+}
+
+func parseWorkloadChartsQueryParams(rawQuery string) (timeRange, selectedNodeID, maxPointsRaw string) {
+	if rawQuery == "" {
+		return "", "", ""
+	}
+	// Slow path for percent/plus escaping or semicolon syntax matching url.ParseQuery.
+	if strings.IndexAny(rawQuery, "%+;") >= 0 {
+		query, _ := url.ParseQuery(rawQuery)
+		return query.Get("range"), strings.TrimSpace(query.Get("node")), query.Get("maxPoints")
+	}
+	var hasRange, hasNode, hasMaxPoints bool
+	for rawQuery != "" {
+		var part string
+		part, rawQuery, _ = strings.Cut(rawQuery, "&")
+		if part == "" {
+			continue
+		}
+		key, val, _ := strings.Cut(part, "=")
+		switch key {
+		case "range":
+			if !hasRange {
+				timeRange = val
+				hasRange = true
+			}
+		case "node":
+			if !hasNode {
+				selectedNodeID = strings.TrimSpace(val)
+				hasNode = true
+			}
+		case "maxPoints":
+			if !hasMaxPoints {
+				maxPointsRaw = val
+				hasMaxPoints = true
+			}
+		}
+	}
+	return timeRange, selectedNodeID, maxPointsRaw
 }
 
 // buildWorkloadChartsResponse runs the heavy compute path for handleWorkloadCharts
@@ -1556,15 +1622,11 @@ func (r *Service) buildWorkloadChartsResponse(
 		return strings.EqualFold(strings.TrimSpace(pod.NodeName()), nodeName)
 	}
 
-	chartData := make(map[string]VMChartData)
-	dockerData := make(map[string]VMChartData)
-
-	guestTypes := make(map[string]string)
-
-	vmList := make([]*unifiedresources.VMView, 0)
-	vmResponseKeys := make([]string, 0)
-	vmRequests := make([]monitoring.GuestChartRequest, 0)
-	for _, vm := range readState.VMs() {
+	rawVMs := readState.VMs()
+	vmList := make([]*unifiedresources.VMView, 0, len(rawVMs))
+	vmResponseKeys := make([]string, 0, len(rawVMs))
+	vmRequests := make([]monitoring.GuestChartRequest, 0, len(rawVMs))
+	for _, vm := range rawVMs {
 		if vm == nil {
 			continue
 		}
@@ -1581,10 +1643,11 @@ func (r *Service) buildWorkloadChartsResponse(
 		vmResponseKeys = append(vmResponseKeys, responseKey)
 		vmRequests = append(vmRequests, request)
 	}
-	containerList := make([]*unifiedresources.ContainerView, 0)
-	containerResponseKeys := make([]string, 0)
-	containerRequests := make([]monitoring.GuestChartRequest, 0)
-	for _, ct := range readState.Containers() {
+	rawContainers := readState.Containers()
+	containerList := make([]*unifiedresources.ContainerView, 0, len(rawContainers))
+	containerResponseKeys := make([]string, 0, len(rawContainers))
+	containerRequests := make([]monitoring.GuestChartRequest, 0, len(rawContainers))
+	for _, ct := range rawContainers {
 		if ct == nil {
 			continue
 		}
@@ -1601,9 +1664,10 @@ func (r *Service) buildWorkloadChartsResponse(
 		containerResponseKeys = append(containerResponseKeys, responseKey)
 		containerRequests = append(containerRequests, request)
 	}
-	podList := make([]*unifiedresources.PodView, 0)
-	podRequests := make([]monitoring.GuestChartRequest, 0)
-	for _, pod := range readState.Pods() {
+	rawPods := readState.Pods()
+	podList := make([]*unifiedresources.PodView, 0, len(rawPods))
+	podRequests := make([]monitoring.GuestChartRequest, 0, len(rawPods))
+	for _, pod := range rawPods {
 		if pod == nil {
 			continue
 		}
@@ -1619,25 +1683,34 @@ func (r *Service) buildWorkloadChartsResponse(
 		podList = append(podList, pod)
 		podRequests = append(podRequests, monitoring.GuestChartRequest{InMemoryKey: metricKey, SQLResourceID: metricKey})
 	}
-	dockerHostsByID := make(map[string]*unifiedresources.DockerHostView, len(readState.DockerHosts()))
-	for _, host := range readState.DockerHosts() {
-		if host == nil {
-			continue
+	var (
+		dockerHostsByID map[string]*unifiedresources.DockerHostView
+		agentHostsByID  map[string]*unifiedresources.HostView
+	)
+	if selectedNodeID != "" && selectedNode != nil {
+		rawDockerHosts := readState.DockerHosts()
+		dockerHostsByID = make(map[string]*unifiedresources.DockerHostView, len(rawDockerHosts))
+		for _, host := range rawDockerHosts {
+			if host == nil {
+				continue
+			}
+			dockerHostsByID[host.ID()] = host
 		}
-		dockerHostsByID[host.ID()] = host
-	}
-	agentHostsByID := make(map[string]*unifiedresources.HostView, len(readState.Hosts()))
-	for _, host := range readState.Hosts() {
-		if host == nil {
-			continue
+		rawAgentHosts := readState.Hosts()
+		agentHostsByID = make(map[string]*unifiedresources.HostView, len(rawAgentHosts))
+		for _, host := range rawAgentHosts {
+			if host == nil {
+				continue
+			}
+			agentHostsByID[host.ID()] = host
 		}
-		agentHostsByID[host.ID()] = host
 	}
 
-	dockerContainerList := make([]*unifiedresources.DockerContainerView, 0)
-	dockerContainerRequests := make([]monitoring.GuestChartRequest, 0)
-	dockerContainerKeys := make([]string, 0)
-	for _, container := range readState.DockerContainers() {
+	rawDockerContainers := readState.DockerContainers()
+	dockerContainerList := make([]*unifiedresources.DockerContainerView, 0, len(rawDockerContainers))
+	dockerContainerRequests := make([]monitoring.GuestChartRequest, 0, len(rawDockerContainers))
+	dockerContainerKeys := make([]string, 0, len(rawDockerContainers))
+	for _, container := range rawDockerContainers {
 		if container == nil {
 			continue
 		}
@@ -1664,52 +1737,63 @@ func (r *Service) buildWorkloadChartsResponse(
 		dockerContainerKeys = append(dockerContainerKeys, responseKey)
 		dockerContainerRequests = append(dockerContainerRequests, request)
 	}
-	var (
-		vmBatchMetrics              map[string]map[string][]monitoring.MetricPoint
-		containerBatchMetrics       map[string]map[string][]monitoring.MetricPoint
-		podBatchMetrics             map[string]map[string][]monitoring.MetricPoint
-		dockerContainerBatchMetrics map[string]map[string][]monitoring.MetricPoint
-	)
-	var workloadChartsBatchWG sync.WaitGroup
-	workloadChartsBatchWG.Add(4)
-	go func() {
-		defer workloadChartsBatchWG.Done()
-		vmBatchMetrics = monitor.GetGuestMetricsForChartBatch("vm", vmRequests, duration, guestSparklineMetricOrder...)
-	}()
-	go func() {
-		defer workloadChartsBatchWG.Done()
-		containerBatchMetrics = monitor.GetGuestMetricsForChartBatch("container", containerRequests, duration, guestSparklineMetricOrder...)
-	}()
-	go func() {
-		defer workloadChartsBatchWG.Done()
-		podBatchMetrics = monitor.GetGuestMetricsForChartBatch("k8s", podRequests, duration, workloadSummaryMetricOrder...)
-	}()
-	go func() {
-		defer workloadChartsBatchWG.Done()
-		dockerContainerBatchMetrics = monitor.GetGuestMetricsForChartBatch("dockerContainer", dockerContainerRequests, duration, infrastructureSummaryMetricOrder...)
-	}()
-	workloadChartsBatchWG.Wait()
 
-	var selection chartPointSelection
+	guestCount := len(vmList) + len(containerList) + len(podList)
+	chartData := make(map[string]VMChartData, guestCount)
+	dockerData := make(map[string]VMChartData, len(dockerContainerList))
+	guestTypes := make(map[string]string, guestCount+len(dockerContainerList))
+
+	selection := chartPointSelection{useSlab: true}
+	var (
+		vmFallbackIdx             []int
+		vmFallbackRequests        []monitoring.GuestChartRequest
+		containerFallbackIdx      []int
+		containerFallbackRequests []monitoring.GuestChartRequest
+		podFallbackIdx            []int
+		podFallbackRequests       []monitoring.GuestChartRequest
+		dockerFallbackIdx         []int
+		dockerFallbackRequests    []monitoring.GuestChartRequest
+	)
+
 	for idx, vm := range vmList {
 		responseKey := vmResponseKeys[idx]
-		metricID := vmRequests[idx].SQLResourceID
 		guestTypes[responseKey] = "vm"
-		chartData[responseKey] = selection.guestSeriesWithLiveFallback(vmBatchMetrics[metricID], vm, &oldestTimestamp, maxPoints, currentTime)
+		series := make(VMChartData, len(guestSparklineMetricOrder))
+		visited := monitor.VisitInMemoryGuestMetricsForChart("vm", vmRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+			if !sparklineMetrics[metricType] {
+				return
+			}
+			series[metricType] = selection.convertSeries(points, &oldestTimestamp, maxPoints)
+		})
+		if visited {
+			applyGuestLiveFallback(series, vm, currentTime)
+			chartData[responseKey] = series
+			continue
+		}
+		vmFallbackIdx = append(vmFallbackIdx, idx)
+		vmFallbackRequests = append(vmFallbackRequests, vmRequests[idx])
 	}
 
 	for idx, ct := range containerList {
 		responseKey := containerResponseKeys[idx]
-		metricID := containerRequests[idx].SQLResourceID
 		guestTypes[responseKey] = "system-container"
-		chartData[responseKey] = selection.guestSeriesWithLiveFallback(containerBatchMetrics[metricID], ct, &oldestTimestamp, maxPoints, currentTime)
+		series := make(VMChartData, len(guestSparklineMetricOrder))
+		visited := monitor.VisitInMemoryGuestMetricsForChart("container", containerRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+			if !sparklineMetrics[metricType] {
+				return
+			}
+			series[metricType] = selection.convertSeries(points, &oldestTimestamp, maxPoints)
+		})
+		if visited {
+			applyGuestLiveFallback(series, ct, currentTime)
+			chartData[responseKey] = series
+			continue
+		}
+		containerFallbackIdx = append(containerFallbackIdx, idx)
+		containerFallbackRequests = append(containerFallbackRequests, containerRequests[idx])
 	}
 
-	for _, pod := range podList {
-		metricKey := kubernetesPodMetricIDFromView(pod)
-		series := selection.convert(podBatchMetrics[metricKey], &oldestTimestamp, maxPoints)
-		guestTypes[metricKey] = "k8s"
-
+	applyPodLiveFallback := func(series VMChartData, pod *unifiedresources.PodView) {
 		if len(series["cpu"]) == 0 {
 			series["cpu"] = []MetricPoint{{Timestamp: currentTime, Value: pod.CPUPercent()}}
 			series["memory"] = []MetricPoint{{Timestamp: currentTime, Value: pod.MemoryPercent()}}
@@ -1717,15 +1801,27 @@ func (r *Service) buildWorkloadChartsResponse(
 			series["netin"] = []MetricPoint{{Timestamp: currentTime, Value: pod.NetInRate()}}
 			series["netout"] = []MetricPoint{{Timestamp: currentTime, Value: pod.NetOutRate()}}
 		}
-		chartData[metricKey] = series
+	}
+	for idx, pod := range podList {
+		metricKey := podRequests[idx].SQLResourceID
+		guestTypes[metricKey] = "k8s"
+		series := make(VMChartData, len(workloadSummaryMetricOrder))
+		visited := monitor.VisitInMemoryGuestMetricsForChart("k8s", podRequests[idx], duration, workloadSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+			if !sparklineMetrics[metricType] {
+				return
+			}
+			series[metricType] = selection.convertSeries(points, &oldestTimestamp, maxPoints)
+		})
+		if visited {
+			applyPodLiveFallback(series, pod)
+			chartData[metricKey] = series
+			continue
+		}
+		podFallbackIdx = append(podFallbackIdx, idx)
+		podFallbackRequests = append(podFallbackRequests, podRequests[idx])
 	}
 
-	for idx, container := range dockerContainerList {
-		responseKey := dockerContainerKeys[idx]
-		metricID := dockerContainerRequests[idx].SQLResourceID
-		series := selection.convert(dockerContainerBatchMetrics[metricID], &oldestTimestamp, maxPoints)
-		guestTypes[responseKey] = "app-container"
-
+	applyAppContainerLiveFallback := func(series VMChartData, container *unifiedresources.DockerContainerView) {
 		if len(series["cpu"]) == 0 {
 			series["cpu"] = []MetricPoint{{Timestamp: currentTime, Value: container.CPUPercent()}}
 			series["memory"] = []MetricPoint{{Timestamp: currentTime, Value: container.MemoryPercent()}}
@@ -1733,6 +1829,110 @@ func (r *Service) buildWorkloadChartsResponse(
 			series["netin"] = []MetricPoint{{Timestamp: currentTime, Value: container.NetInRate()}}
 			series["netout"] = []MetricPoint{{Timestamp: currentTime, Value: container.NetOutRate()}}
 		}
+	}
+	for idx, container := range dockerContainerList {
+		responseKey := dockerContainerKeys[idx]
+		guestTypes[responseKey] = "app-container"
+		series := make(VMChartData, len(infrastructureSummaryMetricOrder))
+		visited := monitor.VisitInMemoryGuestMetricsForChart("dockerContainer", dockerContainerRequests[idx], duration, infrastructureSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+			if !sparklineMetrics[metricType] {
+				return
+			}
+			series[metricType] = selection.convertSeries(points, &oldestTimestamp, maxPoints)
+		})
+		if visited {
+			applyAppContainerLiveFallback(series, container)
+			dockerData[responseKey] = series
+			continue
+		}
+		dockerFallbackIdx = append(dockerFallbackIdx, idx)
+		dockerFallbackRequests = append(dockerFallbackRequests, dockerContainerRequests[idx])
+	}
+
+	var (
+		vmBatchMetrics              map[string]map[string][]monitoring.MetricPoint
+		containerBatchMetrics       map[string]map[string][]monitoring.MetricPoint
+		podBatchMetrics             map[string]map[string][]monitoring.MetricPoint
+		dockerContainerBatchMetrics map[string]map[string][]monitoring.MetricPoint
+	)
+	fallbackFamilies := 0
+	if len(vmFallbackRequests) > 0 {
+		fallbackFamilies++
+	}
+	if len(containerFallbackRequests) > 0 {
+		fallbackFamilies++
+	}
+	if len(podFallbackRequests) > 0 {
+		fallbackFamilies++
+	}
+	if len(dockerFallbackRequests) > 0 {
+		fallbackFamilies++
+	}
+	if fallbackFamilies == 1 {
+		switch {
+		case len(vmFallbackRequests) > 0:
+			vmBatchMetrics = monitor.GetGuestMetricsForChartBatch("vm", vmFallbackRequests, duration, guestSparklineMetricOrder...)
+		case len(containerFallbackRequests) > 0:
+			containerBatchMetrics = monitor.GetGuestMetricsForChartBatch("container", containerFallbackRequests, duration, guestSparklineMetricOrder...)
+		case len(podFallbackRequests) > 0:
+			podBatchMetrics = monitor.GetGuestMetricsForChartBatch("k8s", podFallbackRequests, duration, workloadSummaryMetricOrder...)
+		case len(dockerFallbackRequests) > 0:
+			dockerContainerBatchMetrics = monitor.GetGuestMetricsForChartBatch("dockerContainer", dockerFallbackRequests, duration, infrastructureSummaryMetricOrder...)
+		}
+	} else if fallbackFamilies > 1 {
+		var workloadChartsBatchWG sync.WaitGroup
+		if len(vmFallbackRequests) > 0 {
+			workloadChartsBatchWG.Add(1)
+			go func() {
+				defer workloadChartsBatchWG.Done()
+				vmBatchMetrics = monitor.GetGuestMetricsForChartBatch("vm", vmFallbackRequests, duration, guestSparklineMetricOrder...)
+			}()
+		}
+		if len(containerFallbackRequests) > 0 {
+			workloadChartsBatchWG.Add(1)
+			go func() {
+				defer workloadChartsBatchWG.Done()
+				containerBatchMetrics = monitor.GetGuestMetricsForChartBatch("container", containerFallbackRequests, duration, guestSparklineMetricOrder...)
+			}()
+		}
+		if len(podFallbackRequests) > 0 {
+			workloadChartsBatchWG.Add(1)
+			go func() {
+				defer workloadChartsBatchWG.Done()
+				podBatchMetrics = monitor.GetGuestMetricsForChartBatch("k8s", podFallbackRequests, duration, workloadSummaryMetricOrder...)
+			}()
+		}
+		if len(dockerFallbackRequests) > 0 {
+			workloadChartsBatchWG.Add(1)
+			go func() {
+				defer workloadChartsBatchWG.Done()
+				dockerContainerBatchMetrics = monitor.GetGuestMetricsForChartBatch("dockerContainer", dockerFallbackRequests, duration, infrastructureSummaryMetricOrder...)
+			}()
+		}
+		workloadChartsBatchWG.Wait()
+	}
+
+	for i, idx := range vmFallbackIdx {
+		responseKey := vmResponseKeys[idx]
+		metricID := vmFallbackRequests[i].SQLResourceID
+		chartData[responseKey] = selection.guestSeriesWithLiveFallback(vmBatchMetrics[metricID], vmList[idx], &oldestTimestamp, maxPoints, currentTime)
+	}
+	for i, idx := range containerFallbackIdx {
+		responseKey := containerResponseKeys[idx]
+		metricID := containerFallbackRequests[i].SQLResourceID
+		chartData[responseKey] = selection.guestSeriesWithLiveFallback(containerBatchMetrics[metricID], containerList[idx], &oldestTimestamp, maxPoints, currentTime)
+	}
+	for i, idx := range podFallbackIdx {
+		metricKey := podFallbackRequests[i].SQLResourceID
+		series := selection.convert(podBatchMetrics[metricKey], &oldestTimestamp, maxPoints)
+		applyPodLiveFallback(series, podList[idx])
+		chartData[metricKey] = series
+	}
+	for i, idx := range dockerFallbackIdx {
+		responseKey := dockerContainerKeys[idx]
+		metricID := dockerFallbackRequests[i].SQLResourceID
+		series := selection.convert(dockerContainerBatchMetrics[metricID], &oldestTimestamp, maxPoints)
+		applyAppContainerLiveFallback(series, dockerContainerList[idx])
 		dockerData[responseKey] = series
 	}
 
@@ -1768,7 +1968,7 @@ func (r *Service) buildWorkloadChartsResponse(
 		},
 	}
 
-	body, err := json.Marshal(response.NormalizeCollections())
+	body, err := marshalWorkloadChartsResponse(response.NormalizeCollections())
 	if err != nil {
 		return nil, fmt.Errorf("marshal workload chart response: %w", err)
 	}

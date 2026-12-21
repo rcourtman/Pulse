@@ -105,7 +105,14 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 	if m == nil || m.alertManager == nil || !m.backupAlertEvalMu.TryLock() {
 		return
 	}
-	defer m.backupAlertEvalMu.Unlock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			m.backupAlertEvalMu.Unlock()
+		}
+	}
+	defer unlock()
 
 	// Rollups and the guest lookup come from the fixture graph in mock mode;
 	// an evaluation that read them must not land after a mode change.
@@ -130,7 +137,6 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 		// Normal shutdown/cancellation is not a new evaluation outage. A read
 		// deadline, including connection-pool waiting, still needs visibility.
 		if !errors.Is(err, context.Canceled) {
-			log.Warn().Err(err).Msg("Failed to list recovery rollups for backup alerts")
 			scope.run(func() {
 				m.alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
 					Type:        alerts.BackupEvaluationAlertType,
@@ -139,6 +145,10 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 					Message:     "Backup-age alerts were not evaluated because recovery data could not be read. Existing backup alerts have been kept; check Pulse's logs.",
 				})
 			})
+			// Release the evaluation lock before writing the warning so a stalled
+			// diagnostic sink cannot hide the alert or skip later evaluations.
+			unlock()
+			log.Warn().Err(err).Msg("Failed to list recovery rollups for backup alerts")
 		}
 		return
 	}

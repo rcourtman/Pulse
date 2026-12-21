@@ -6,16 +6,12 @@
  * a collapsible investigation thread.
  */
 
-import { Component, createSignal, createMemo, Show, For } from 'solid-js';
-import {
-  getInvestigation,
-  reinvestigateFinding,
-  formatTimestamp,
-  type Investigation,
-} from '@/api/patrol';
+import { Component, createSignal, createMemo, createUniqueId, Show, For } from 'solid-js';
+import { getInvestigation, reinvestigateFinding, type Investigation } from '@/api/patrol';
 import { withAPIErrorStatusNull } from '@/api/responseUtils';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { formatRelativeTime } from '@/utils/format';
+import { getServerClockOffsetMs, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getInvestigationConfidenceBadgeTone,
   getInvestigationOutcomeBadgeTone,
@@ -32,6 +28,10 @@ import {
   buildPatrolCommandAccessHandover,
   buildPatrolGuestActionsHandover,
 } from '@/features/patrol/patrolCommandAccessModel';
+import {
+  sessionCanInvestigatePatrolFindings,
+  sessionCanOpenInfrastructureFromPatrol,
+} from '@/features/patrol/patrolSessionAccess';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -78,6 +78,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   const [showThread, setShowThread] = createSignal(false);
   const [reinvestigating, setReinvestigating] = createSignal(false);
   const [cooldownUntil, setCooldownUntil] = createSignal(0);
+  const threadPanelId = createUniqueId();
   const investigationRecord = createMemo(() =>
     buildPatrolInvestigationRecordPresentation(props.investigationRecord),
   );
@@ -109,11 +110,22 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   const investigation = investigationQuery.value;
   const refreshInvestigation = () => investigationQuery.refetch({ background: true });
   // The review stays mounted across refreshes, so its ages re-read on each
-  // tick of the shared clock to keep moving.
+  // tick of the shared server-anchored clock to keep moving.
   const now = useRelativeTimeNow();
+  // Cooldown deadlines are recorded on local wall time; measure elapsed
+  // cooldown against the local clock while staying reactive to the shared tick
+  // so browser clock skew never locks out Re-investigate or drops the cooldown.
+  const isInCooldown = () => now() - getServerClockOffsetMs() < cooldownUntil();
   const formatAge = (timestamp: string) => {
-    now();
-    return formatTimestamp(timestamp);
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    const tsMs = date.getTime();
+    if (Number.isNaN(tsMs)) return '';
+    const currentNow = now();
+    if (currentNow - tsMs >= 7 * 86_400_000) {
+      return date.toLocaleDateString();
+    }
+    return formatRelativeTime(tsMs, { compact: true, now: currentNow });
   };
   const hasInvestigationContext = createMemo(
     () => Boolean(investigation()) || investigationRecord().hasRecord,
@@ -138,14 +150,18 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   // The thread follows the run's session id, not each re-read of the run.
   const sessionId = createMemo(() => investigation()?.session_id ?? '');
 
+  const canInvestigate = createMemo(() => sessionCanInvestigatePatrolFindings());
+  const canOpenInfrastructure = createMemo(() => sessionCanOpenInfrastructureFromPatrol());
+
   const canReinvestigate = () => {
+    if (!canInvestigate()) return false;
     // Until the first read answers, a running investigation or a queued fix
     // looks like no investigation at all, which would offer another run.
     // A failed read says nothing about whether a run already exists. Even a
     // retained answer may miss a newer run or queued fix. Retry the read, not
     // the investigation, until its current state is known.
     if (!investigationQuery.resolvedOnce() || investigationQuery.error()) return false;
-    if (Date.now() < cooldownUntil()) return false;
+    if (isInCooldown()) return false;
     const inv = investigation();
     if (!inv) return true; // No investigation yet
     if (inv.status === 'running') return false;
@@ -168,6 +184,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
 
   const handleReinvestigate = async (e: Event) => {
     e.stopPropagation();
+    if (!canInvestigate()) return;
     setReinvestigating(true);
     try {
       await reinvestigateFinding(props.findingId);
@@ -218,14 +235,19 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             type="button"
             onClick={handleReinvestigate}
             disabled={reinvestigating()}
-            class="flex items-center gap-1 whitespace-nowrap px-2 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/25 rounded-sm transition-colors disabled:opacity-50"
+            class="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/25 sm:min-h-0"
           >
-            <RefreshCwIcon class={`w-3 h-3 ${reinvestigating() ? 'animate-spin' : ''}`} />
+            <RefreshCwIcon
+              class={`h-3 w-3 ${reinvestigating() ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
             Re-investigate
           </button>
         </Show>
-        <Show when={!canReinvestigate() && Date.now() < cooldownUntil()}>
-          <span class="text-xs text-muted">Re-investigation started</span>
+        <Show when={!canReinvestigate() && isInCooldown()}>
+          <span role="status" class="text-xs text-muted">
+            Re-investigation started
+          </span>
         </Show>
       </div>
 
@@ -245,6 +267,8 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
           </p>
           <Button
             size="sm"
+            variant="secondary"
+            class="mt-2 min-h-11 sm:min-h-0"
             disabled={investigationQuery.loading()}
             onClick={(e) => {
               e.stopPropagation();
@@ -267,8 +291,8 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             aria-label="Patrol could not read or act on this host"
             data-testid="patrol-commands-off-handover"
             icon={<TerminalIcon />}
-            actionHref={handover().actionHref}
-            actionLabel={handover().actionLabel}
+            actionHref={canOpenInfrastructure() ? handover().actionHref : undefined}
+            actionLabel={canOpenInfrastructure() ? handover().actionLabel : undefined}
           >
             <p class="font-medium">{handover().title}</p>
             <p class="text-xs">{handover().step}</p>
@@ -302,7 +326,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
           investigationSectionState().text
         }
       >
-        <div class="flex items-center gap-2 text-xs text-muted py-2">
+        <div role="status" class="flex items-center gap-2 text-xs text-muted py-2">
           <LoadingSpinner size="sm" />
           {investigationSectionState().text}
         </div>
@@ -355,7 +379,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             data-testid="patrol-investigation-record-detail"
           >
             <summary
-              class="cursor-pointer text-xs font-medium text-muted"
+              class="flex min-h-11 cursor-pointer items-center rounded-sm text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               classList={{ hidden: !hasVerdict() }}
             >
               Full investigation
@@ -403,10 +427,9 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
               <div class="mt-2">
                 <div class="text-[10px] font-medium uppercase text-muted">Impact</div>
                 <p
-                  class="mt-1 text-xs"
+                  class="mt-1 text-xs text-muted"
                   classList={{
-                    'text-muted': Boolean(investigationRecord().impact),
-                    'italic ': !investigationRecord().impact,
+                    italic: !investigationRecord().impact,
                   }}
                 >
                   {investigationRecord().impact || 'Impact not assessed'}
@@ -441,7 +464,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
                 <div class="text-[10px] font-medium uppercase text-muted">Rollback</div>
                 <Show
                   when={investigationRecord().rollbackSummaries.length > 0}
-                  fallback={<p class="mt-1 text-xs italic">Rollback not specified</p>}
+                  fallback={<p class="mt-1 text-xs italic text-muted">Rollback not specified</p>}
                 >
                   <ul class="mt-1 space-y-1 text-xs text-muted">
                     <For each={investigationRecord().rollbackSummaries}>
@@ -544,18 +567,21 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             {/* Show thread toggle */}
             <button
               type="button"
+              aria-expanded={showThread()}
+              aria-controls={threadPanelId}
               onClick={(e) => {
                 e.stopPropagation();
                 setShowThread(!showThread());
               }}
-              class="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+              class="inline-flex min-h-11 items-center gap-1 rounded-sm px-1 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400 sm:min-h-0"
             >
               {showThread() ? 'Hide investigation thread' : 'Show investigation thread'}
               <svg
-                class={`w-3 h-3 transition-transform ${showThread() ? 'rotate-90' : ''}`}
+                class={`h-3 w-3 transition-transform motion-reduce:transition-none ${showThread() ? 'rotate-90' : ''}`}
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <path
                   stroke-linecap="round"
@@ -568,11 +594,13 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
 
             {/* Investigation messages (lazy loaded) */}
             <Show when={showThread()}>
-              <InvestigationMessages
-                findingId={props.findingId}
-                sessionId={sessionId()}
-                live={investigationActive()}
-              />
+              <div id={threadPanelId}>
+                <InvestigationMessages
+                  findingId={props.findingId}
+                  sessionId={sessionId()}
+                  live={investigationActive()}
+                />
+              </div>
             </Show>
           </div>
         )}

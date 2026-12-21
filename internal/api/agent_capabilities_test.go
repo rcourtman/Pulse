@@ -205,6 +205,7 @@ func TestAgentCapabilitiesManifest_ScopesMatchAPIAuthConstants(t *testing.T) {
 		agentcapabilities.ResourceContextCapabilityName:          config.ScopeMonitoringRead,
 		agentcapabilities.ListResourceCapabilitiesCapabilityName: config.ScopeMonitoringRead,
 		agentcapabilities.FleetContextCapabilityName:             config.ScopeMonitoringRead,
+		agentcapabilities.GetTopologyCapabilityName:              config.ScopeMonitoringRead,
 		agentcapabilities.ListRecentChangesCapabilityName:        config.ScopeMonitoringRead,
 		agentcapabilities.GetMetricHistoryCapabilityName:         config.ScopeMonitoringRead,
 		agentcapabilities.OperationsLoopStatusCapabilityName:     config.ScopeMonitoringRead,

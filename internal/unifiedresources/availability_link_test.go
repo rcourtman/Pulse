@@ -96,6 +96,7 @@ func availabilityEndpointByTarget(t *testing.T, rr *ResourceRegistry, targetID s
 }
 
 func TestAvailabilityExplicitLinkRetainsCheckAndProjectsFacetToKnownResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 	observedAt := time.Now().UTC()
@@ -178,6 +179,7 @@ func TestAvailabilityExplicitLinkRetainsCheckAndProjectsFacetToKnownResource(t *
 }
 
 func TestAvailabilityUnlinkedUnmatchedMintsNetworkEndpoint(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	rr.IngestRecords(SourceAvailability, []IngestRecord{
@@ -193,6 +195,7 @@ func TestAvailabilityUnlinkedUnmatchedMintsNetworkEndpoint(t *testing.T) {
 }
 
 func TestAvailabilityExactIPMatchAttachesToKnownResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1", "203.0.113.9")
 
@@ -218,6 +221,7 @@ func TestAvailabilityExactIPMatchAttachesToKnownResource(t *testing.T) {
 }
 
 func TestAvailabilityExactFullHostnameMatchAttachesToKnownResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	rr.IngestRecords(SourceAgent, []IngestRecord{{
@@ -252,6 +256,7 @@ func TestAvailabilityExactFullHostnameMatchAttachesToKnownResource(t *testing.T)
 }
 
 func TestAvailabilityShortHostnameCollisionDoesNotAttach(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	rr.IngestRecords(SourceAgent, []IngestRecord{
@@ -281,6 +286,7 @@ func TestAvailabilityShortHostnameCollisionDoesNotAttach(t *testing.T) {
 }
 
 func TestAvailabilityAmbiguousIPDoesNotAttach(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	rr.IngestRecords(SourceAgent, []IngestRecord{
@@ -302,6 +308,7 @@ func TestAvailabilityAmbiguousIPDoesNotAttach(t *testing.T) {
 }
 
 func TestAvailabilityInvalidExplicitLinkFailsClosedBeforeAddressCorrelation(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1", "203.0.113.20")
 
@@ -333,6 +340,7 @@ func TestAvailabilityInvalidExplicitLinkFailsClosedBeforeAddressCorrelation(t *t
 }
 
 func TestAvailabilityKeepsEveryConfiguredCheckWithMultipleServicesOnOneHost(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 
@@ -406,6 +414,7 @@ func TestAvailabilityKeepsEveryConfiguredCheckWithMultipleServicesOnOneHost(t *t
 }
 
 func TestAvailabilitySummaryPrefersConfirmedOutageOverEarlierUnconfirmedFailure(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 	now := time.Now().UTC()
@@ -477,6 +486,7 @@ func TestAvailabilitySummaryPrefersConfirmedOutageOverEarlierUnconfirmedFailure(
 }
 
 func TestAvailabilitySummaryDoesNotConfirmOutageFromSilentProbeAgent(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 	now := time.Now().UTC()
@@ -533,6 +543,7 @@ func TestAvailabilitySummaryDoesNotConfirmOutageFromSilentProbeAgent(t *testing.
 }
 
 func TestAvailabilityEditReplacesEndpointAndMovesProjection(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostA := ingestAgentFixture(t, rr, "host-a", "machine-a")
 	now := time.Now().UTC()
@@ -599,6 +610,7 @@ func TestAvailabilityEditReplacesEndpointAndMovesProjection(t *testing.T) {
 }
 
 func TestAvailabilityRehydrateKeepsCheckIdentitySeparateFromProjection(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 	rr.IngestRecords(SourceAvailability, []IngestRecord{
@@ -636,6 +648,7 @@ func TestAvailabilityRehydrateKeepsCheckIdentitySeparateFromProjection(t *testin
 }
 
 func TestAvailabilityManualIdentityLinkCannotEraseConfiguredCheck(t *testing.T) {
+	t.Parallel()
 	initial := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, initial, "host-1", "machine-1")
 	initial.IngestRecords(SourceAvailability, []IngestRecord{
@@ -672,6 +685,7 @@ func TestAvailabilityManualIdentityLinkCannotEraseConfiguredCheck(t *testing.T) 
 }
 
 func TestAvailabilityIdentityRemainsTenantLocal(t *testing.T) {
+	t.Parallel()
 	buildTenant := func(machineID string) (*ResourceRegistry, string) {
 		rr := NewRegistry(nil)
 		hostID := ingestAgentFixture(t, rr, "shared-host", machineID)
@@ -714,6 +728,7 @@ func TestAvailabilityIdentityRemainsTenantLocal(t *testing.T) {
 // same check repeatedly is the ordinary path (every registry rebuild replays
 // availability records), so the edge set must stay stable.
 func TestAvailabilityRepeatedProjectionKeepsHostRelationshipsStable(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	hostID := ingestAgentFixture(t, rr, "host-1", "machine-1")
 
@@ -759,6 +774,7 @@ func TestAvailabilityRepeatedProjectionKeepsHostRelationshipsStable(t *testing.T
 // the guest live-migrates (#1669). The link is fail-closed, so only
 // provider-declared persistence keys resolve.
 func TestProxmoxGuestAvailabilityLinkFollowsRetiredIDs(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	refs := map[string]string{
@@ -860,6 +876,7 @@ func linkedGuestCheck(t *testing.T, targetID, address, linkedResourceID string, 
 // folded ID never becomes a superseded ID, which alert and availability
 // migrations would turn into a permanent rewrite of the operator's config.
 func TestAvailabilityLinkToALinkFoldedResourceFollowsItsPrimary(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts:      []models.Host{{ID: "host-app-guest", Hostname: "app-guest", MachineID: "machine-app-guest", Status: "online", LastSeen: now}},
@@ -954,6 +971,7 @@ func TestAvailabilityLinkToALinkFoldedResourceFollowsItsPrimary(t *testing.T) {
 // linked into its VM: every ID folded along the chain resolves to the final
 // primary, in the monitor and in a registry seeded from it.
 func TestAvailabilityLinkFollowsChainedLinkFolds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -1022,6 +1040,7 @@ func TestAvailabilityLinkFollowsChainedLinkFolds(t *testing.T) {
 // stays fail-closed. Holders a link later merges, and a holder re-keyed in
 // place, keep resolving.
 func TestLinkFoldIndexFollowsItsHolders(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	vm := func(id string, folded ...string) Resource {
 		folds := make([]ManualLinkFold, 0, len(folded))

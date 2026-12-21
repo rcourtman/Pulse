@@ -17,7 +17,7 @@ export interface OrganizationInvitation {
   invitedBy: string;
 }
 
-export type OrganizationAccessMutationResult =
+type OrganizationAccessMutationResult =
   | {
       kind: 'member';
       member: OrganizationMember;

@@ -21,8 +21,13 @@ import {
   filterTrueNASVMs,
   getTrueNASPageTabSpecs,
   getTrueNASResourceDisplayStatus,
+  getTrueNASStaleCompactLabel,
+  getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
+  partitionTrueNASResourceWarningSystems,
+  partitionTrueNASServiceWarningSystems,
+  partitionTrueNASWarningSystems,
   mapTrueNASAppStatus,
   mapTrueNASIncidentSeverity,
   mapTrueNASProtectionKind,
@@ -1484,5 +1489,197 @@ describe('pool identity boundary', () => {
     expect(getTrueNASStorageIssue(staleOffline)?.reasons).toContain(
       'TrueNAS collection error: timeout',
     );
+  });
+
+  it('classifies error/failed/unauthorized statuses without an error string and partitions warning systems with precedence and namesake disambiguation', () => {
+    const now = Date.parse('2026-12-10T10:00:00Z');
+    const unauthorized = makeResource({
+      id: 'pool-unauth',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'unauthorized', lastSeen: '2026-12-10T08:00:00Z' } },
+    });
+    expect(getTrueNASStaleNotice(unauthorized, now)).toEqual(
+      expect.objectContaining({
+        badge: 'Collection error',
+        kind: 'collection-error',
+        detail: 'TrueNAS authentication failed (last report 2h ago)',
+      }),
+    );
+
+    const failedNoError = makeResource({
+      id: 'pool-failed',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'failed' } },
+    });
+    expect(getTrueNASStaleNotice(failedNoError, now)).toEqual(
+      expect.objectContaining({
+        badge: 'Collection error',
+        kind: 'collection-error',
+        detail: 'TrueNAS collection error',
+      }),
+    );
+
+    const staleOnly = makeResource({
+      id: 'pool-stale-only',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    expect(getTrueNASStaleNotice(staleOnly, now)?.kind).toBe('stale');
+    expect(getTrueNASStaleNotice(staleOnly, now)?.badge).toBe('Stale data');
+
+    // Phones abbreviate only the quiet-source label; a failed collection keeps
+    // its whole label so it never reads as ordinary staleness.
+    expect(getTrueNASStaleCompactLabel({ badge: 'Stale data', kind: 'stale' })).toBe('Stale');
+    expect(
+      getTrueNASStaleCompactLabel({ badge: 'Collection error', kind: 'collection-error' }),
+    ).toBe('Collection error');
+
+    const partitioned = partitionTrueNASWarningSystems([
+      {
+        id: 'sys-east',
+        name: 'nas-01',
+        disambiguator: 'site-east',
+        kind: 'stale',
+        lastReadingMs: now - 3 * 3600_000,
+        reportedAge: '3h',
+      },
+      {
+        id: 'sys-east',
+        name: 'nas-01',
+        disambiguator: 'site-east',
+        kind: 'collection-error',
+        lastReadingMs: now - 1 * 3600_000,
+        reportedAge: '1h',
+      },
+      {
+        id: 'sys-west',
+        name: 'nas-01',
+        disambiguator: 'site-west',
+        kind: 'stale',
+        lastReadingMs: now - 40 * 60_000,
+        reportedAge: '40m',
+      },
+    ]);
+    expect(partitioned.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 3 * 3600_000,
+        reportedAge: '3h',
+      },
+    ]);
+    expect(partitioned.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 40 * 60_000,
+        reportedAge: '40m',
+      },
+    ]);
+  });
+
+  it('partitions impaired inventory resources and service rows by owning TrueNAS system', () => {
+    const now = Date.UTC(2026, 11, 15, 17, 0, 0);
+    const eastSystem = makeResource({
+      id: 'sys-east',
+      type: 'agent',
+      name: 'nas-01',
+      displayName: 'nas-01',
+      platformId: 'site-east',
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: new Date(now - 2 * 3600_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-01',
+        services: [
+          { id: '1', service: 'smb', enabled: true, state: 'RUNNING' },
+          { id: '2', service: 'nfs', enabled: true, state: 'RUNNING' },
+        ],
+      },
+    });
+    const westSystem = makeResource({
+      id: 'sys-west',
+      type: 'agent',
+      name: 'nas-01',
+      displayName: 'nas-01',
+      platformId: 'site-west',
+      sourceStatus: {
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(now - 20 * 60_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-01',
+        services: [{ id: '3', service: 'ssh', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const eastAppStale = makeResource({
+      id: 'app-east-1',
+      type: 'app-container',
+      name: 'nextcloud',
+      parentId: 'sys-east',
+      platformId: 'site-east',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    const eastAppError = makeResource({
+      id: 'app-east-2',
+      type: 'app-container',
+      name: 'immich',
+      parentId: 'sys-east',
+      platformId: 'site-east',
+      sourceStatus: { truenas: { status: 'error', error: 'connection refused' } },
+    });
+    const westAppStale = makeResource({
+      id: 'app-west-1',
+      type: 'app-container',
+      name: 'jellyfin',
+      platformId: 'site-west',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+
+    const resourceFreshness = partitionTrueNASResourceWarningSystems(
+      [eastAppStale, eastAppError, westAppStale],
+      [eastSystem, westSystem, eastAppStale, eastAppError, westAppStale],
+    );
+    expect(resourceFreshness.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 2 * 3600_000,
+        reportedAge: null,
+      },
+    ]);
+    expect(resourceFreshness.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 20 * 60_000,
+        reportedAge: null,
+      },
+    ]);
+
+    const serviceRows = buildTrueNASServiceRows([eastSystem, westSystem]);
+    const serviceFreshness = partitionTrueNASServiceWarningSystems(serviceRows);
+    expect(serviceFreshness.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 2 * 3600_000,
+        reportedAge: null,
+      },
+    ]);
+    expect(serviceFreshness.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 20 * 60_000,
+        reportedAge: null,
+      },
+    ]);
   });
 });

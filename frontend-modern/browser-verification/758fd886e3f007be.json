@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "44c934e725829a10bba0befa7c37013e45c1a4d6",
+  "verified_at": "2026-12-10T09:19:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "e26d0f498b74921321a4a0d2d735712a232b334a5af1811de8764ec9c92574eb",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "d4a5db0c9f0e19bcca545c3724bd2219626eaaf984bbbdcea607868e127afa3a"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mixed stale and failed sources: baseline collapses pve-stale (50m ago) and pbs-failed (unauthorized, 18m ago) under one stale-readings banner; candidate shows separate collection-failure (pbs-failed 18 mins ago) and stale-reading (pve-stale 50 mins ago) banners above Backup health, Backup jobs, and Backup servers.",
+    "Failed-only after live WebSocket recovery of pve-stale: baseline still labels pbs-failed under stale readings; candidate clears the stale banner completely while keeping Some Proxmox backup collections failed. for pbs-failed and retaining amber Protected at last read on Backup health.",
+    "Recovered after live WebSocket recovery of pbs-failed: both banners clear cleanly and Backup health, Backup servers, and Coverage rows return to green Protected identically across desktop light and phone dark. Model directly inspected all 12 paired PNG captures."
+  ],
+  "interactions": [
+    "Rendered actual /proxmox/backups/coverage route consuming synthetic REST (/api/resources, /api/backups/pbs, /api/backups/pve, /api/backups/jobs, /api/recovery/postures) and WebSocket snapshots.",
+    "Switched between Coverage and By date views via keyboard Enter (desktop) and touch tap (phone) while both notices remained active, then pushed two sequential rawData WebSocket updates recovering pve-stale and pbs-failed independently with zero console errors, page errors, API writes, or horizontal overflow."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

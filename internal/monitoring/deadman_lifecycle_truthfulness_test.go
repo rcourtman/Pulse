@@ -27,6 +27,7 @@ func hasActiveSystemAlert(manager *alerts.Manager, alertType string) bool {
 }
 
 func TestDeadManMonitoringRecoveryFollowedByDeliveryFailureTransitionsToDeliveryFailed(t *testing.T) {
+	t.Parallel()
 	t.Run("fresh progress clears stall during in-flight send and reports delivery_failed on error", func(t *testing.T) {
 		now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 		endpoint := "https://watchdog.example.com/ping/recovery-token"
@@ -116,6 +117,7 @@ func TestDeadManMonitoringRecoveryFollowedByDeliveryFailureTransitionsToDelivery
 }
 
 func TestDeadManReplacingOrDisablingDestinationClearsPreviousDeliveryTimestamps(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	endpointA := "https://watchdog.example.com/ping/endpoint-a"
 	endpointB := "https://watchdog.example.com/ping/endpoint-b"
@@ -223,6 +225,7 @@ func TestDeadManReplacingOrDisablingDestinationClearsPreviousDeliveryTimestamps(
 }
 
 func TestDeadManSupersededOrStoppedCycleCannotClobberStateOrCleanShutdown(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	endpointA := "https://watchdog.example.com/ping/stop-race-a"
 	endpointB := "https://watchdog.example.com/ping/stop-race-b"
@@ -351,6 +354,7 @@ func TestDeadManSupersededOrStoppedCycleCannotClobberStateOrCleanShutdown(t *tes
 }
 
 func TestDeadManReplacingDestinationClearsPriorDeliveryAlert(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	endpointA := "https://watchdog.example.com/ping/failing-a"
 	endpointB := "https://watchdog.example.com/ping/fresh-b"

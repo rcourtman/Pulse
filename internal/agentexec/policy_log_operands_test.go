@@ -6,6 +6,8 @@ import (
 )
 
 func TestDefaultPolicyLogReadsAllowPathsUnderVarLog(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	for _, command := range []string{
@@ -48,6 +50,8 @@ func TestDefaultPolicyLogReadsAllowPathsUnderVarLog(t *testing.T) {
 }
 
 func TestDefaultPolicyLogReadsRefuseOperandsOutsideVarLog(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	for _, command := range []string{
@@ -121,6 +125,8 @@ func TestDefaultPolicyLogReadsRefuseOperandsOutsideVarLog(t *testing.T) {
 }
 
 func TestDefaultPolicyFixedReadsStillAllowed(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	for _, command := range []string{
@@ -141,6 +147,8 @@ func TestDefaultPolicyFixedReadsStillAllowed(t *testing.T) {
 // The agent opens the file operands itself instead of trusting their names,
 // so the policy has to say exactly which words those are.
 func TestAutoApprovedLogReadMarksFileOperands(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	read, ok := p.AutoApprovedLogRead(`sudo grep -i -e "oom killer" -C 3 '/var/log/kern.log' /var/log/app/*.log`)
@@ -182,6 +190,8 @@ func TestAutoApprovedLogReadMarksFileOperands(t *testing.T) {
 }
 
 func TestDefaultPolicyEvaluateForTargetRequiresApprovalForGuestLogReads(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	for _, targetType := range []string{"", "host"} {

@@ -1565,6 +1565,12 @@ func TestCanonicalCompletionGuardIsWiredIntoPreCommit(t *testing.T) {
 		"status_audit_test.py",
 		"subsystem_lookup_test.py",
 		"format_staged_go.py",
+		// Heavy checks may be deferred to the required CI jobs on a machine
+		// too small for them, but only by name and never as a pass.
+		"git config --get pulse.heavyHooks",
+		"DEFERRED: pulse.heavyHooks=defer, so these heavy checks did not run for this commit:",
+		"STOPPED (exit 75)",
+		"Pre-commit cheap checks passed. Heavy checks deferred as listed above.",
 	})
 	assertContainsNone(t, ".husky/pre-commit", hook, []string{
 		"gofmt -w -s .",
@@ -1699,6 +1705,7 @@ func TestCanonicalGovernanceRunsInCI(t *testing.T) {
 		"python3 scripts/release_control/readiness_assertion_guard_test.py",
 		"python3 scripts/release_control/status_audit_test.py",
 		"python3 scripts/release_control/subsystem_lookup_test.py",
+		`bash scripts/lint-changed-go.sh "$LINT_BASE"`,
 	})
 	for _, confidentialReference := range []string{
 		"secrets.WORKFLOW_PAT",

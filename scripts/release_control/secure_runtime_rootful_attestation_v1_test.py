@@ -603,6 +603,19 @@ if module.MAX_RECEIPT_BYTES <= 0:
         self.assertIn("pkg/cloudauth", manifest["recursive_roots"])
         self.assertIn("pkg/netutil", manifest["recursive_roots"])
 
+    def test_manifest_reader_hashes_feature_policy_and_embedded_registry(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        _, source_hashes = attester.load_source_manifest(
+            repo_root, repo_root / attester.SOURCE_MANIFEST_PATH,
+        )
+        for relative in (
+            "internal/featurerelease/policy.go",
+            "frontend-modern/src/utils/registry.go",
+            "frontend-modern/src/utils/featureReleases.json",
+        ):
+            with self.subTest(source=relative):
+                self.assertEqual(source_hashes.get(relative), sha((repo_root / relative).read_bytes()))
+
     def test_manifest_reader_hashes_compiled_cloud_assets(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
         _, source_hashes = attester.load_source_manifest(

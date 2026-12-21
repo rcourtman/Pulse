@@ -18,16 +18,18 @@ interface SecurityStepProps {
 const GENERATED_PASSWORD_LENGTH = 20;
 const GENERATED_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
 
-// What the server keeps after an opt-out it refused: already off, held on by
-// the PULSE_TELEMETRY environment variable, or unknown.
+// What the server keeps after an opt-out it refused: durably locked off or on
+// by the PULSE_TELEMETRY environment variable, or unknown (including unlocked
+// fail-closed suppression when system.json is corrupt or unreadable).
 const readTelemetryOutcome = async (): Promise<'off' | 'lockedOn' | 'unknown'> => {
   try {
     const settings = await SettingsAPI.getSystemSettings();
-    if (settings.telemetryEnabled === false) return 'off';
     const locked = Boolean(
       settings.envOverrides?.telemetryEnabled || settings.envOverrides?.PULSE_TELEMETRY,
     );
-    return locked && settings.telemetryEnabled === true ? 'lockedOn' : 'unknown';
+    if (locked && settings.telemetryEnabled === false) return 'off';
+    if (locked && settings.telemetryEnabled === true) return 'lockedOn';
+    return 'unknown';
   } catch {
     return 'unknown';
   }

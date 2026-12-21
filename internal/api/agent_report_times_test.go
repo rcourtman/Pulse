@@ -84,6 +84,9 @@ func TestAgentReportHandlersRefuseTimesTheServerCannotEncode(t *testing.T) {
 	for _, handler := range handlers {
 		for _, tc := range times {
 			t.Run(handler.name+" "+tc.name, func(t *testing.T) {
+				// Each case owns its monitor: an accepted report must not
+				// affect the state checked by another case.
+				t.Parallel()
 				handle, monitor := handler.handle(t)
 				rec := invokeAgentReportHandler(handle, handler.path, []byte(fmt.Sprintf(handler.body, tc.value)), "")
 

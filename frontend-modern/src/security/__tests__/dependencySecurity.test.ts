@@ -126,6 +126,15 @@ describe('frontend dependency security floors', () => {
     }
   });
 
+  it('keeps every cross-spawn copy above the GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f floor', () => {
+    const versions = lockedVersions('cross-spawn');
+    expect(versions, 'cross-spawn must be locked').not.toHaveLength(0);
+    for (const version of versions) {
+      expect(version).toMatch(/^7\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+      expect(atLeast(version, [7, 1, 1]), `cross-spawn ${version} is below 7.1.1`).toBe(true);
+    }
+  });
+
   it('pins every Seroval copy to the override exercised by the real Solid consumers', () => {
     expect(manifest.overrides.seroval).toBe('1.7.3');
     expect(lockedVersions('seroval')).toEqual(['1.7.3']);
@@ -206,16 +215,25 @@ describe('frontend dependency security floors', () => {
   });
 
   it('keeps modern glob consumers above the minimatch amplification floor', () => {
-    // GHSA-g3hv-75wg-m249 affects every minimatch release before 11.0.1.
+    // The 11.x line must include the fixes for GHSA-c859-jr93-m5j4, GHSA-cf2h-pxjq-68xw, and GHSA-3924-r96c-gp9w.
     // Scope the override to modern v10 edges, not callable/default v3 consumers.
-    expect(manifest.overrides['minimatch@^10.0.0']).toBe('11.0.1');
+    expect(manifest.overrides['minimatch@^10.0.0']).toBe('11.0.10');
     expect(manifest.overrides.minimatch).toBeUndefined();
     expect(lockedVersions('@eslint/eslintrc')).toEqual([]);
     const versions = lockedVersions('minimatch');
     expect(versions).not.toHaveLength(0);
     for (const version of versions) {
-      expect(version).not.toContain('-');
-      expect(atLeast(version, [11, 0, 1]), `minimatch ${version} is vulnerable`).toBe(true);
+      expect(version).toMatch(/^11\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+      expect(atLeast(version, [11, 0, 10]), `minimatch ${version} is vulnerable`).toBe(true);
+    }
+  });
+
+  it('keeps every ws 8.x copy above the GHSA-37g9-w4hg-h9qr floor', () => {
+    const versions = lockedVersions('ws');
+    expect(versions, 'the jsdom WebSocket dependency must be locked').not.toHaveLength(0);
+    for (const version of versions) {
+      expect(version).toMatch(/^8\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+      expect(atLeast(version, [8, 23, 0]), `ws ${version} is below 8.23.0`).toBe(true);
     }
   });
 
@@ -308,7 +326,10 @@ describe('frontend dependency security floors', () => {
       // GHSA-p98j-92pf-mc4p (IN_PLACE afterSanitize hook XSS) affects 3.4.13-3.4.15.
       // GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr and GHSA-c6gr-qvv4-5v3f
       // (SAFE_FOR_TEMPLATES, IN_PLACE detached handlers, SMIL href) need 3.4.17.
-      ['dompurify', [3, 4, 17]],
+      // GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j are cleared by 3.5.0, which
+      // also fixes further SAFE_FOR_TEMPLATES and IN_PLACE bypasses; upstream
+      // publishes no further 3.4.x release.
+      ['dompurify', [3, 5, 0]],
       ['solid-js', [1, 9, 15]],
       ['@types/node', [26, 6, 3]],
       ['lucide-solid', [0, 577, 0]],

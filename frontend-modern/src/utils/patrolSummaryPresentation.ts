@@ -1,4 +1,5 @@
 import type { PatrolRunRecord } from '@/api/patrol';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 // What Patrol run history proves about coverage of the whole estate.
 // `complete`: the latest completed full patrol ended without errors, checked
@@ -13,7 +14,7 @@ export type PatrolRunCoverage = 'complete' | 'incomplete' | 'unproven';
 // older clean run cannot vouch for what its coverage factor reports.
 const PATROL_RUN_COVERAGE_PROOF_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export interface PatrolRecencyPresentation {
+interface PatrolRecencyPresentation {
   label: string;
   timestamp?: string;
   // resourcesChecked is the raw coverage signal for the most recent
@@ -60,7 +61,7 @@ function formatRecencyResourcesCheckedLabel(run: PatrolRunRecord): string | unde
 
 export function getPatrolRunCoverage(
   runs: PatrolRunRecord[] | undefined,
-  nowMs: number = Date.now(),
+  nowMs: number = getServerNow(),
 ): PatrolRunCoverage {
   const completedRuns = (runs ?? []).filter((run) => isCompletedPatrolRun(run));
   const latestFullRunIndex = completedRuns.findIndex((run) => isFullPatrolRun(run));

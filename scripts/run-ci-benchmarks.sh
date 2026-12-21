@@ -38,17 +38,42 @@ if [[ -n "${BASELINE_DIR}" && ! -d "${BASELINE_DIR}" ]]; then
   exit 2
 fi
 
-PACKAGES=(
-  ./pkg/metrics/
-  ./pkg/auth/
-  ./internal/api/
-  ./internal/monitoring/
-  ./internal/unifiedresources/
-  ./internal/dockeragent/
-  ./cmd/pulse-agent/
-  ./internal/hostagent/
-  ./internal/hostmetrics/
+# Declare package order and shard membership together. A slot suffix
+# selects half of a split package's benchmark names, not half its Go graph.
+BENCHMARK_INVENTORY=(
+  ./pkg/metrics/,2
+  ./pkg/auth/,1
+  ./internal/api/,1
+  ./internal/monitoring/,0:0,2:1
+  ./internal/unifiedresources/,0:0,1:1
+  ./internal/dockeragent/,0
+  ./cmd/pulse-agent/,1
+  ./internal/hostagent/,0
+  ./internal/hostmetrics/,0
 )
+PACKAGES=()
+PACKAGE_SLOTS=()
+for entry in "${BENCHMARK_INVENTORY[@]}"; do
+  package="${entry%%,*}"
+  assignments="${entry#*,}"
+  case "${assignments}" in
+    0|1|2|0:0,1:1|0:0,2:1) ;;
+    *) echo "Benchmark package has no valid shard: ${package}" >&2; exit 2 ;;
+  esac
+  if [[ "${SHARD}" == all ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=("")
+  elif [[ "${assignments}" == "${SHARD}" ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=("")
+  elif [[ ",${assignments}," == *",${SHARD}:0,"* ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=(0)
+  elif [[ ",${assignments}," == *",${SHARD}:1,"* ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=(1)
+  fi
+done
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "${work_dir}"' EXIT
@@ -113,11 +138,12 @@ package_affected() {
 # A paired run measures only packages whose in-module dependency closure the
 # candidate changes. Elsewhere both trees compile identical code, so samples
 # add runner time and noise but no evidence. Module files, or trees or a
-# package graph that cannot be read, select every package.
-SELECTED=("${PACKAGES[@]}")
+# package graph that cannot be read, select every package in the assigned shard.
+# Keep indices so selected packages retain the same split slots and order.
+SELECTED_INDICES=("${!PACKAGES[@]}")
 selection="all (no baseline)"
 select_packages() {
-  local changed="${work_dir}/changed-paths" package root status picked=()
+  local changed="${work_dir}/changed-paths" index root status picked=()
   if ! changed_paths > "${changed}"; then
     selection="all (trees are not both clean Git checkouts)"
     return
@@ -132,11 +158,11 @@ select_packages() {
     selection="all (package graph unreadable)"
     return
   fi
-  for package in "${PACKAGES[@]}"; do
+  for index in "${!PACKAGES[@]}"; do
     status=0
-    package_affected "${package}" "${changed}" "${root}" || status=$?
+    package_affected "${PACKAGES[index]}" "${changed}" "${root}" || status=$?
     case "${status}" in
-      0) picked+=("${package}") ;;
+      0) picked+=("${index}") ;;
       1) ;;
       *)
         selection="all (package graph unreadable)"
@@ -144,7 +170,7 @@ select_packages() {
         ;;
     esac
   done
-  SELECTED=(${picked[@]+"${picked[@]}"})
+  SELECTED_INDICES=("${picked[@]}")
   selection="affected"
 }
 if [[ -n "${BASELINE_DIR}" ]]; then
@@ -155,63 +181,125 @@ fi
 # benchmark function's baseline, candidate, warm-up and all ten paired rounds on
 # the same host. The two heaviest packages (internal/monitoring and
 # internal/unifiedresources) split their discovered top-level Benchmark* union
-# across two shards using measured per-sample weights from main run 45933545439
-# (unknown/new benchmarks default to 1.00s and still land in exactly one shard).
+# across two shards using measured per-sample weights from 9 Dec 2026 main runs
+# 48260798464 and 48254578113 (unknown/new benchmarks default to 1.00s and still
+# land in exactly one shard).
 # Fail closed if the package inventory grows without a shard assignment.
 benchmark_weight_table() {
   cat <<'WEIGHTS'
-./internal/monitoring/ BenchmarkMetadataMonitorProjection 5.87
-./internal/monitoring/ BenchmarkBroadcastMetricsSnapshot 4.87
-./internal/monitoring/ BenchmarkMockMetricsTargetResolutionAfterTick 3.77
-./internal/monitoring/ BenchmarkGetGuestMetricsForChartBatch 1.63
-./internal/monitoring/ BenchmarkPMGBackupReadPoll 1.48
-./internal/monitoring/ BenchmarkHistoryReadFilter 1.22
-./internal/monitoring/ BenchmarkHostSensorTemperature 1.18
-./internal/monitoring/ BenchmarkBackupPollingReadCost 1.09
-./internal/monitoring/ BenchmarkLivePointReads 0.99
-./internal/monitoring/ BenchmarkAgentFleetDiagnosticRead 0.93
-./internal/monitoring/ BenchmarkGetNodeMetricsForChartBatch 0.80
-./internal/monitoring/ BenchmarkPVEBackupCarryForwardCost 0.74
-./internal/monitoring/ BenchmarkLiveRegistryMetricsTargetResolution 0.73
-./internal/monitoring/ BenchmarkAgentIdentityLookup 0.55
-./internal/monitoring/ BenchmarkBroadcastInventoryCounts 0.55
-./internal/monitoring/ BenchmarkPreviousGuestContextHostProjection 0.46
-./internal/monitoring/ BenchmarkMetricWindowNodeAlertPass 0.44
-./internal/monitoring/ BenchmarkBroadcastProxmoxPlatformJSON 0.37
-./internal/monitoring/ BenchmarkSnapshotGuestReadCost 0.29
-./internal/monitoring/ BenchmarkAgentLivenessSweep 0.23
-./internal/unifiedresources/ BenchmarkRegistryProjectionSnapshot 4.11
-./internal/unifiedresources/ BenchmarkHistoryIdentityQuery 2.90
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexPass 2.73
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexResolver 2.65
-./internal/unifiedresources/ BenchmarkRegistryMetadataDirtyReads 1.62
-./internal/unifiedresources/ BenchmarkIngestRecords_MergeDedup 0.80
+./internal/monitoring/ BenchmarkMetadataMonitorProjection 5.00
+./internal/monitoring/ BenchmarkBroadcastMetricsSnapshot 4.54
+./internal/monitoring/ BenchmarkMockMetricsTargetResolutionAfterTick 4.11
+./internal/monitoring/ BenchmarkGetGuestMetricsForChartBatch 1.75
+./internal/monitoring/ BenchmarkPMGBackupReadPoll 1.36
+./internal/monitoring/ BenchmarkHistoryReadFilter 1.30
+./internal/monitoring/ BenchmarkHostSensorTemperature 1.05
+./internal/monitoring/ BenchmarkBackupPollingReadCost 1.01
+./internal/monitoring/ BenchmarkAgentFleetDiagnosticRead 0.98
+./internal/monitoring/ BenchmarkDiagnosticSnapshotLockedWork 0.97
+./internal/monitoring/ BenchmarkLivePointReads 0.81
+./internal/monitoring/ BenchmarkLiveRegistryMetricsTargetResolution 0.76
+./internal/monitoring/ BenchmarkGetNodeMetricsForChartBatch 0.66
+./internal/monitoring/ BenchmarkPVEBackupCarryForwardCost 0.63
+./internal/monitoring/ BenchmarkAgentIdentityLookup 0.57
+./internal/monitoring/ BenchmarkBroadcastInventoryCounts 0.49
+./internal/monitoring/ BenchmarkPreviousGuestContextHostProjection 0.49
+./internal/monitoring/ BenchmarkMetricWindowNodeAlertPass 0.39
+./internal/monitoring/ BenchmarkAdaptiveSchedulerInventoryPlan 0.39
+./internal/monitoring/ BenchmarkGuestNICReportRead 0.38
+./internal/monitoring/ BenchmarkRecordGuestMetricHistory 0.30
+./internal/monitoring/ BenchmarkPollProviderFallbackRoster 0.28
+./internal/monitoring/ BenchmarkBroadcastProxmoxPlatformJSON 0.28
+./internal/monitoring/ BenchmarkMonitorAdaptivePlanFreshness 0.27
+./internal/monitoring/ BenchmarkSnapshotGuestReadCost 0.26
+./internal/monitoring/ BenchmarkAdaptiveSchedulerSuccessor 0.25
+./internal/monitoring/ BenchmarkAvailabilityProbeAlertHeartbeats 0.24
+./internal/monitoring/ BenchmarkPeriodicDockerAlertInventory 0.23
+./internal/monitoring/ BenchmarkAgentLivenessSweep 0.22
+./internal/monitoring/ BenchmarkStalenessTrackerSnapshot 0.17
+./internal/unifiedresources/ BenchmarkRegistryProjectionSnapshot 4.03
+./internal/unifiedresources/ BenchmarkHistoryIdentityQuery 3.04
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexPass 2.66
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexResolver 2.55
+./internal/unifiedresources/ BenchmarkRegistryMetadataDirtyReads 1.61
+./internal/unifiedresources/ BenchmarkIngestRecords_MergeDedup 0.81
 ./internal/unifiedresources/ BenchmarkFindCandidates 0.75
-./internal/unifiedresources/ BenchmarkCanonicalAliasesVocabulary 0.59
-./internal/unifiedresources/ BenchmarkRegistryMetadataBulkReads 0.57
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexConnectedDemo 0.54
-./internal/unifiedresources/ BenchmarkIngestRecords_NewResources 0.53
+./internal/unifiedresources/ BenchmarkRegistryMetadataBulkReads 0.58
+./internal/unifiedresources/ BenchmarkCanonicalAliasesVocabulary 0.49
+./internal/unifiedresources/ BenchmarkIngestRecords_NewResources 0.48
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexConnectedDemo 0.48
+./internal/unifiedresources/ BenchmarkRegistryChangeEmission1000VMs 0.32
+./internal/unifiedresources/ BenchmarkMonitorAdapterReplaceRegistry1000VMs 0.29
 ./internal/unifiedresources/ BenchmarkResourceRegistry_GetByCanonicalAlias 0.29
-./internal/unifiedresources/ BenchmarkRegistryChangeEmission1000VMs 0.29
 ./internal/unifiedresources/ BenchmarkSuccessionGroupSettlement 0.26
-./internal/unifiedresources/ BenchmarkCanonicalResourceSort 0.24
-./internal/unifiedresources/ BenchmarkMonitorAdapterReplaceRegistry1000VMs 0.23
-./internal/unifiedresources/ BenchmarkRegistry_CachedVMReads 0.20
+./internal/unifiedresources/ BenchmarkCanonicalResourceSort 0.25
+./internal/unifiedresources/ BenchmarkRegistry_CachedVMReads 0.21
+./internal/unifiedresources/ BenchmarkRegistryList1000VMs 0.19
 ./internal/unifiedresources/ BenchmarkClassifyResourceSensitivity 0.17
-./internal/unifiedresources/ BenchmarkRegistry_DirtyVMCacheRead 0.15
-./internal/unifiedresources/ BenchmarkRegistryList1000VMs 0.15
-./internal/unifiedresources/ BenchmarkIngestMixed 0.14
+./internal/unifiedresources/ BenchmarkRegistry_DirtyVMCacheRead 0.16
+./internal/unifiedresources/ BenchmarkRegistryIngestSnapshot1000VMs 0.16
+./internal/unifiedresources/ BenchmarkIngestMixed 0.15
 ./internal/unifiedresources/ BenchmarkIdentityMatcher_Add 0.14
 ./internal/unifiedresources/ BenchmarkRefreshPlatformScopes 0.12
-./internal/unifiedresources/ BenchmarkRegistryIngestSnapshot1000VMs 0.12
 WEIGHTS
 }
+
+compiled_binary_path() {
+  local label="$1" package="$2"
+  local pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
+  local pkg_base="${pkg_rel##*/}"
+  printf '%s/bins/%s/%s.test' "${work_dir}" "${label}" "${pkg_base}"
+}
+
+compile_tree_binaries() {
+  local tree="$1" label="$2"
+  shift 2
+  local bin_dir="${work_dir}/bins/${label}"
+  local package pkg_rel pkg_base bin_path
+  local -A seen_bases=()
+  for package in "$@"; do
+    pkg_rel="${package#./}"
+    pkg_rel="${pkg_rel%/}"
+    pkg_base="${pkg_rel##*/}"
+    if [[ -n "${seen_bases[${pkg_base}]:-}" ]]; then
+      echo "Duplicate benchmark test binary basename '${pkg_base}.test' for ${seen_bases[${pkg_base}]} and ${package}." >&2
+      return 2
+    fi
+    seen_bases["${pkg_base}"]="${package}"
+  done
+  mkdir -p "${bin_dir}"
+  (cd "${tree}" && go test -c -o "${bin_dir}/" "$@")
+  for package in "$@"; do
+    bin_path="$(compiled_binary_path "${label}" "${package}")"
+    if [[ ! -x "${bin_path}" ]]; then
+      echo "Compiled benchmark test binary missing for ${package} (${label}): ${bin_path}" >&2
+      return 1
+    fi
+  done
+}
+
+# Precompile all selected packages' test binaries in one `go test -c -o <dir>/`
+# invocation per tree for paired runs. Batching per tree avoids repeated module
+# graph loads and lets Go compile shared dependencies and link test binaries in
+# parallel across runner cores, while preserving per-round SHA-256 verification
+# of every executed binary.
+if [[ -n "${BASELINE_DIR}" && ${#SELECTED_INDICES[@]} -gt 0 ]]; then
+  selected_packages=()
+  for index in "${SELECTED_INDICES[@]}"; do
+    selected_packages+=("${PACKAGES[index]}")
+  done
+  compile_tree_binaries "${BASELINE_DIR}" baseline "${selected_packages[@]}"
+  compile_tree_binaries "${CURRENT_DIR}" candidate "${selected_packages[@]}"
+fi
 
 list_package_benchmarks() {
   local package="$1"
   local combined="${work_dir}/bench-list.raw"
   local list_dir="${work_dir}/list-data"
-  local label tree out
+  local label tree out pkg_rel run_dir bin_path
+  pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
   mkdir -p "${list_dir}"
   : > "${combined}"
   for label in baseline candidate; do
@@ -219,9 +307,19 @@ list_package_benchmarks() {
     [[ "${label}" != baseline ]] || tree="${BASELINE_DIR}"
     [[ -n "${tree}" ]] || continue
     out="${work_dir}/bench-list-${label}.out"
-    if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -list '^Benchmark' "${package}") > "${out}"; then
-      echo "Failed to list benchmarks for ${package} (${label})." >&2
-      return 1
+    if [[ -n "${BASELINE_DIR}" ]]; then
+      bin_path="$(compiled_binary_path "${label}" "${package}")"
+      run_dir="${tree}/${pkg_rel}"
+      [[ -d "${run_dir}" ]] || run_dir="${tree}"
+      if ! (cd "${run_dir}" && PULSE_DATA_DIR="${list_dir}" "${bin_path}" -test.list '^Benchmark') > "${out}"; then
+        echo "Failed to list benchmarks for ${package} (${label})." >&2
+        return 1
+      fi
+    else
+      if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -list '^Benchmark' "${package}") > "${out}"; then
+        echo "Failed to list benchmarks for ${package} (${label})." >&2
+        return 1
+      fi
     fi
     grep -E '^Benchmark[A-Za-z0-9_]+$' "${out}" >> "${combined}" || true
   done
@@ -271,48 +369,20 @@ UNSPLIT_PACKAGES=()
 SPLIT_PACKAGES=()
 SPLIT_FILTERS=()
 
-shard_packages() {
-  local package owner slot filter picked=()
-  for package in "${SELECTED[@]}"; do
-    slot=""
-    case "${package}" in
-      ./internal/monitoring/)
-        if [[ "${SHARD}" == 0 ]]; then owner=0; slot=0
-        elif [[ "${SHARD}" == 2 ]]; then owner=2; slot=1
-        else owner=split
-        fi
-        ;;
-      ./internal/unifiedresources/)
-        if [[ "${SHARD}" == 0 ]]; then owner=0; slot=0
-        elif [[ "${SHARD}" == 1 ]]; then owner=1; slot=1
-        else owner=split
-        fi
-        ;;
-      ./internal/dockeragent/) owner=0 ;;
-      ./internal/api/|./pkg/auth/|./internal/hostagent/) owner=1 ;;
-      ./pkg/metrics/|./cmd/pulse-agent/|./internal/hostmetrics/) owner=2 ;;
-      *) echo "Benchmark package has no shard: ${package}" >&2; exit 2 ;;
-    esac
-    if [[ "${SHARD}" == all ]]; then
-      picked+=("${package}")
-      UNSPLIT_PACKAGES+=("${package}")
-    elif [[ "${SHARD}" == "${owner}" ]]; then
-      if [[ -n "${slot}" ]]; then
-        filter="$(select_split_filter "${package}" "${slot}")" || exit 1
-        if [[ -n "${filter}" ]]; then
-          picked+=("${package}")
-          SPLIT_PACKAGES+=("${package}")
-          SPLIT_FILTERS+=("${filter}")
-        fi
-      else
-        picked+=("${package}")
-        UNSPLIT_PACKAGES+=("${package}")
-      fi
-    fi
-  done
-  SELECTED=(${picked[@]+"${picked[@]}"})
-}
-shard_packages
+SELECTED=()
+for index in "${SELECTED_INDICES[@]}"; do
+  package="${PACKAGES[index]}"
+  slot="${PACKAGE_SLOTS[index]}"
+  if [[ -n "${slot}" ]]; then
+    filter="$(select_split_filter "${package}" "${slot}")" || exit 1
+    [[ -n "${filter}" ]] || continue
+    SPLIT_PACKAGES+=("${package}")
+    SPLIT_FILTERS+=("${filter}")
+  else
+    UNSPLIT_PACKAGES+=("${package}")
+  fi
+  SELECTED+=("${package}")
+done
 echo "Benchmark packages, ${selection}, shard ${SHARD}: ${SELECTED[*]:-none}"
 
 # Retain provenance without dumping credentials, remote URLs or working paths.
@@ -389,6 +459,62 @@ run_tree_benchmarks() {
   )
 }
 
+run_compiled_package() {
+  local tree="$1"
+  local label="$2"
+  local round="$3"
+  local count="$4"
+  local benchtime="$5"
+  local use_exec="$6"
+  local data_dir="$7"
+  local package="$8"
+  local filter="$9"
+  local pkg_rel run_dir bin_path start_ns end_ns elapsed
+  local exec_prefix=()
+  pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
+  run_dir="${tree}/${pkg_rel}"
+  [[ -d "${run_dir}" ]] || run_dir="${tree}"
+  bin_path="$(compiled_binary_path "${label}" "${package}")"
+  if [[ "${use_exec}" == yes ]]; then
+    exec_prefix=("${binary_wrapper}")
+  fi
+  start_ns="$(date +%s%N 2>/dev/null || true)"
+  (
+    cd "${run_dir}"
+    PULSE_BENCH_LABEL="${label}" PULSE_BENCH_ROUND="${round}" \
+    PULSE_DATA_DIR="${data_dir}" "${exec_prefix[@]}" "${bin_path}" \
+      "-test.bench=${filter}" -test.benchmem "-test.count=${count}" \
+      -test.run='^$' "-test.benchtime=${benchtime}" -test.timeout=5m
+  )
+  end_ns="$(date +%s%N 2>/dev/null || true)"
+  if [[ "${start_ns}" =~ ^[0-9]+$ && "${end_ns}" =~ ^[0-9]+$ ]]; then
+    elapsed="$(awk -v s="${start_ns}" -v e="${end_ns}" 'BEGIN { d = (e - s) / 1e9; if (d < 0) d = 0; printf "%.3f", d }')"
+  else
+    elapsed="0.000"
+  fi
+  printf 'ok  \t%s\t%ss\n' "${package}" "${elapsed}"
+}
+
+run_paired_tree_benchmarks() {
+  local tree="$1"
+  local label="$2"
+  local round="$3"
+  local count="$4"
+  local benchtime="$5"
+  local use_exec="$6"
+  local data_dir="$7"
+  local i package
+  if ((${#UNSPLIT_PACKAGES[@]} > 0)); then
+    for package in "${UNSPLIT_PACKAGES[@]}"; do
+      run_compiled_package "${tree}" "${label}" "${round}" "${count}" "${benchtime}" "${use_exec}" "${data_dir}" "${package}" "."
+    done
+  fi
+  for ((i = 0; i < ${#SPLIT_PACKAGES[@]}; i++)); do
+    run_compiled_package "${tree}" "${label}" "${round}" "${count}" "${benchtime}" "${use_exec}" "${data_dir}" "${SPLIT_PACKAGES[i]}" "${SPLIT_FILTERS[i]}"
+  done
+}
+
 run_sample() {
   local tree="$1"
   local output="$2"
@@ -399,7 +525,7 @@ run_sample() {
   mkdir -p "${data_dir}"
   printf 'sample=%s,%s,%s\n' "${label}" "${round}" "$(date -u +%FT%TZ)" >> "${metadata}"
   echo "=== ${label} benchmark sample ${round}/${SAMPLE_COUNT} ==="
-  run_tree_benchmarks "${tree}" "${label}" "${round}" 1 "${BENCHTIME}" yes "${data_dir}" | tee -a "${output}"
+  run_paired_tree_benchmarks "${tree}" "${label}" "${round}" 1 "${BENCHTIME}" yes "${data_dir}" | tee -a "${output}"
 }
 
 run_unpaired() {
@@ -447,9 +573,8 @@ check_budget() {
 # Populate build and filesystem caches without adding a timed sample. This
 # avoids consistently charging the first measured tree for cold setup.
 mkdir -p "${work_dir}/warmup"
-for tree in "${BASELINE_DIR}" "${CURRENT_DIR}"; do
-  run_tree_benchmarks "${tree}" warmup warmup 1 1x no "${work_dir}/warmup" >/dev/null
-done
+run_paired_tree_benchmarks "${BASELINE_DIR}" baseline warmup 1 1x no "${work_dir}/warmup" >/dev/null
+run_paired_tree_benchmarks "${CURRENT_DIR}" candidate warmup 1 1x no "${work_dir}/warmup" >/dev/null
 
 sampling_started="${SECONDS}"
 for ((round = 1; round <= SAMPLE_COUNT; round++)); do

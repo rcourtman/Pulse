@@ -5,6 +5,7 @@ import {
   fitMapName,
   fitMapText,
   mapHitMeta,
+  mapTileLetters,
   tagMapNodesSince,
   type MapCursor,
   type MapGlyphKey,
@@ -64,6 +65,21 @@ const ROW_GAP = 6;
 const COL_GAP = 8;
 const CARD_PAD = 10;
 const STACK_HEADER_H = 22;
+/** Columns of named tiles in a full host. */
+const HOST_NAMED_COLUMNS = 3;
+/**
+ * A very full host may take one more column, where that makes the hosts
+ * shorter on the page: a host that holds its guests and what they run is
+ * otherwise the one tall card the whole map is scaled to.
+ */
+const HOST_WIDE_COLUMNS = 4;
+const HOST_WIDE_MIN_TILES = 22;
+/**
+ * With names written out, a guest's box needs no title: the guest's own tile
+ * heads it, and a title would say the name a third time.
+ */
+const namedStackHeaderH = (stack: DiagramHostStack): number =>
+  stack.guestId ? STACK_PAD_BOTTOM : STACK_HEADER_H;
 const STACK_PAD_X = 6;
 const STACK_PAD_BOTTOM = 6;
 const STACK_GAP = 8;
@@ -82,11 +98,27 @@ const COMPACT_GAP = 4;
 
 const GROUP_GAP = 16;
 const LAYER_GAP = 44;
-const FRAME_ROW_GAP = 44;
+// A wrapped row's branch sits clear of the row above it, so it reads as a
+// line feeding the row below and never as the upper row's bottom edge.
+const FRAME_ROW_GAP = 60;
 const BUS_DROP = 32;
+const LOWER_ROW_GAP = 32;
+const CHECK_NAMES_LIMIT = 8;
 const GUTTER = 16;
 const PILL_HEIGHT = 24;
 const MIN_WIDTH = 300;
+
+/**
+ * Structure lines (the bus, a trunk, a collector) are thin and carry no live
+ * flow. Flow shows on the drop into each host, which is the only place it says
+ * something about one machine.
+ */
+const TRUNK_TONE: MapTone = 'accent';
+// Short host cards stack into a column beside a tall one instead of each
+// taking a full-height slot on the row. The rail down the column's left edge
+// feeds every card in it.
+const COLUMN_GAP = 10;
+const COLUMN_RAIL_W = 18;
 
 const NETWORK_TONES: readonly MapNetworkTone[] = ['net0', 'net1', 'net2', 'net3', 'net4', 'net5'];
 
@@ -100,6 +132,15 @@ const SPIKE_ABSOLUTE_BYTES = 2 * 1024 * 1024;
 const SPIKE_RELATIVE_MIN_BYTES = 512 * 1024;
 const SPIKE_DISK_ABSOLUTE_BYTES = 2 * 1024 * 1024;
 const SPIKE_DISK_RELATIVE_MIN_BYTES = 1024 * 1024;
+/**
+ * How many tiles the map marks as spiking at once. A spike says which tiles
+ * stand out, and on a busy estate nearly every active tile is over the line:
+ * a thousand-resource estate marked 858 of its 966 active tiles. That many
+ * marks point at nothing, and each one is two animations repainted on every
+ * frame, which left the page too busy to answer a click. Past this many,
+ * only the busiest are marked.
+ */
+export const MAP_MAX_SPIKING_TILES = 12;
 const POOL_LOG_MIN = Math.log10(10 * 1024 ** 3); // 10 GiB
 const POOL_LOG_MAX = Math.log10(100 * 1024 ** 4); // 100 TiB
 
@@ -141,14 +182,17 @@ export const proportionalStorageTrackWidth = (
 export const tileActivityTier = (tile: DiagramTile): MapTrafficTier | undefined =>
   maxTrafficTier(tile.trafficTier, tile.diskTier);
 
-/** True when a workload tile is driving a clear live network or disk burst relative to the estate. */
-export const isSpikingServiceTile = (
+/**
+ * How far over the line a tile's burst is, as its share of the estate's
+ * busiest tile, or 0 when it is not a burst at all. Network and disk are each
+ * measured against their own peak, and the larger share counts.
+ */
+const spikeStrength = (
   tile: DiagramTile,
   peakServiceBytes: number,
-  liveTraffic: boolean,
-  peakDiskBytes = 0,
-): boolean => {
-  if (!liveTraffic) return false;
+  peakDiskBytes: number,
+): number => {
+  let strength = 0;
   if (tile.trafficTier) {
     const netBytes = tile.netTotalBytes ?? 0;
     if (
@@ -156,7 +200,7 @@ export const isSpikingServiceTile = (
       (netBytes >= SPIKE_ABSOLUTE_BYTES ||
         (peakServiceBytes > 0 && netBytes >= peakServiceBytes * 0.7))
     ) {
-      return true;
+      strength = peakServiceBytes > 0 ? Math.min(1, netBytes / peakServiceBytes) : 1;
     }
   }
   if (tile.diskTier) {
@@ -166,11 +210,19 @@ export const isSpikingServiceTile = (
       (diskBytes >= SPIKE_DISK_ABSOLUTE_BYTES ||
         (peakDiskBytes > 0 && diskBytes >= peakDiskBytes * 0.7))
     ) {
-      return true;
+      strength = Math.max(strength, peakDiskBytes > 0 ? Math.min(1, diskBytes / peakDiskBytes) : 1);
     }
   }
-  return false;
+  return strength;
 };
+
+/** True when a workload tile is driving a clear live network or disk burst relative to the estate. */
+export const isSpikingServiceTile = (
+  tile: DiagramTile,
+  peakServiceBytes: number,
+  liveTraffic: boolean,
+  peakDiskBytes = 0,
+): boolean => liveTraffic && spikeStrength(tile, peakServiceBytes, peakDiskBytes) > 0;
 
 const formatDirectionalNetPart = (tile: DiagramTile, compact = false): string | undefined => {
   if (!tile.trafficTier || tile.netTotalBytes === undefined || tile.netTotalBytes <= 0) {
@@ -273,8 +325,16 @@ export const hostCountLabel = (
       return `${count} ${count === 1 ? 'container' : 'containers'}`;
     case 'kubernetes':
       return `${count} ${count === 1 ? 'pod' : 'pods'}`;
-    case 'truenas':
+    case 'truenas': {
+      if (frame && frame.allTiles.length > 0) {
+        const allApps = frame.allTiles.every((tile) => tile.runtimeKind === 'app');
+        if (allApps) return `${count} ${count === 1 ? 'app' : 'apps'}`;
+        const allVms = frame.allTiles.every((tile) => tile.runtimeKind === 'vm');
+        if (allVms) return `${count} ${count === 1 ? 'VM' : 'VMs'}`;
+        return `${count} ${count === 1 ? 'workload' : 'workloads'}`;
+      }
       return `${count} ${count === 1 ? 'app' : 'apps'}`;
+    }
     default: {
       if (frame) {
         const tiles = frame.allTiles;
@@ -329,17 +389,6 @@ const textWidth = (text: string, size: number, weight: 400 | 500 | 600 = 600): n
     ? estimateTextWidth('', { detail: text, fontPx: size })
     : estimateTextWidth(text, { fontPx: size });
 
-const lettersOf = (name: string): string => {
-  if (name.startsWith('+')) {
-    const folded = /^\+\d+$/.test(name) ? Number(name.slice(1)) : 0;
-    return folded >= 1000 ? `+${Math.floor(folded / 1000)}k` : name.slice(0, 4);
-  }
-  const parts = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).replace(/^./, (first) => first.toUpperCase());
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-};
-
 const IPV4_RE = /\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/;
 
 const extractLastOctet = (address?: string): string | undefined => {
@@ -353,12 +402,17 @@ const rightTopBadge = (tile: DiagramTile, inStack: boolean): string | undefined 
   if (tile.vmid !== undefined) {
     return `${baseType === 'VM' ? 'VM' : 'CT'} ${tile.vmid}`;
   }
-  if (baseType === 'VM') return 'VM';
-  if (baseType === 'LXC' || baseType === 'Jail') return 'CT';
-  if (baseType === 'Pod') return 'Pod';
-  if (baseType === 'Container' && !inStack && !/^Container\s+\d+$/.test(tile.name)) {
-    return 'App';
+  if (tile.runtimeKind === 'vm' || baseType === 'VM') return 'VM';
+  if (tile.runtimeKind === 'lxc' || baseType === 'LXC' || baseType === 'Jail') return 'CT';
+  if (tile.runtimeKind === 'pod' || baseType === 'Pod') return 'Pod';
+  if (
+    (tile.runtimeKind === 'docker' || baseType === 'Container') &&
+    !inStack &&
+    !/^Container\s+\d+$/.test(tile.name)
+  ) {
+    return tile.runtimeKind === 'app' ? 'App' : 'Docker';
   }
+  if (tile.runtimeKind === 'app' && !inStack) return 'App';
   return undefined;
 };
 
@@ -444,6 +498,33 @@ const peakServiceDiskBytes = (diagram: ServiceDiagram): number => {
   return peak;
 };
 
+/**
+ * The tiles to mark as spiking when more of the estate is over the line than
+ * the map marks at once: the busiest few, by their share of the estate's
+ * peak. Null when every tile over the line can be marked.
+ */
+export const busiestSpikingTileIds = (
+  diagram: ServiceDiagram,
+  peakServiceBytes: number,
+  peakDiskBytes: number,
+): ReadonlySet<string> | null => {
+  const strengths = new Map<string, number>();
+  const consider = (tile: DiagramTile) => {
+    const strength = spikeStrength(tile, peakServiceBytes, peakDiskBytes);
+    if (strength > (strengths.get(tile.id) ?? 0)) strengths.set(tile.id, strength);
+  };
+  for (const frame of diagram.hostFrames ?? []) frame.allTiles.forEach(consider);
+  (diagram.access?.allTiles ?? []).forEach(consider);
+  if (strengths.size <= MAP_MAX_SPIKING_TILES) return null;
+  return new Set(
+    [...strengths]
+      // By id where two are as busy, so a redraw marks the same ones.
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .slice(0, MAP_MAX_SPIKING_TILES)
+      .map(([id]) => id),
+  );
+};
+
 interface Box {
   x: number;
   y: number;
@@ -462,6 +543,16 @@ interface HostPainter {
   networkCount: number;
   peakServiceBytes: number;
   peakDiskBytes: number;
+  /** Whether this tile is drawn as a spike. */
+  spiking: (tile: DiagramTile) => boolean;
+  /**
+   * Only the size of the drawing is wanted (`measureHostDiagram`): every box
+   * is placed where it would be drawn and nothing is drawn in it. A box's
+   * place and size are settled before it is drawn (`sizeHostFrame`,
+   * `sizeLayoutUnit`, `sizeGroupCard`), so nothing a draw function puts in
+   * may move or resize the box it is given.
+   */
+  sizeOnly: boolean;
 }
 
 const buildHit = (
@@ -470,6 +561,7 @@ const buildHit = (
     dashed?: boolean;
     groupKey?: string;
     inspectTarget?: MapInspectTarget;
+    spiking?: boolean;
   } = {},
 ): MapHit => {
   const real = tile.navigable;
@@ -499,6 +591,11 @@ const buildHit = (
         ? tile.typeLabel
         : `${tile.name.replace('+', '')} ${tile.caption}`,
     health: tile.health,
+    ...(tile.platformBadge ? { platformBadge: tile.platformBadge } : {}),
+    ...(tile.hostName ? { hostName: tile.hostName } : {}),
+    ...(options.spiking ? { spiking: true } : {}),
+    ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
+    ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
     cpu: tile.cpu,
     memory: tile.memory,
     ...(tile.vmid !== undefined ? { vmid: tile.vmid } : {}),
@@ -558,6 +655,7 @@ const drawHorizontalTile = (
   w: number,
   options: { dashed?: boolean; inStack?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -590,12 +688,7 @@ const drawHorizontalTile = (
     });
     const activity = tileActivityTier(tile);
     if (painter.liveTraffic && activity) {
-      const spiking = isSpikingServiceTile(
-        tile,
-        painter.peakServiceBytes,
-        painter.liveTraffic,
-        painter.peakDiskBytes,
-      );
+      const spiking = painter.spiking(tile);
       out.nodes.push({
         kind: 'rect',
         x,
@@ -684,7 +777,7 @@ const drawHorizontalTile = (
       y: iconY,
       size: iconSize,
       ...(tile.icon ? { icon: tile.icon } : {}),
-      letters: lettersOf(tile.name),
+      letters: mapTileLetters(tile.name),
       ...(off ? { dim: true } : {}),
     });
   }
@@ -803,7 +896,7 @@ const drawHorizontalTile = (
       ? formatLiveActivitySubtitle(tile, textMaxW)
       : undefined;
 
-  let subText = '';
+  let subText: string;
   let subAccent = false;
   if (tile.hasConnectionCaption) {
     if (liveSpeedText) {
@@ -838,6 +931,19 @@ const drawHorizontalTile = (
     subText = fallbackCaption ? fitMapName(fallbackCaption, textMaxW, 10, 400) : '';
   }
 
+  if (
+    options.groupKey === 'access' &&
+    tile.hostName &&
+    subText &&
+    !subText.includes(tile.hostName)
+  ) {
+    const withHost = `${subText} · ${tile.hostName}`;
+    if (textWidth(withHost, 10, subAccent ? 500 : 400) <= textMaxW) {
+      subText = withHost;
+    }
+  } else if (options.groupKey === 'access' && tile.hostName && !subText) {
+    subText = fitMapName(tile.hostName, textMaxW, 10, 400);
+  }
   if (tile.detail && subText && !subText.includes(tile.detail)) {
     const withPort = `${subText} · ${tile.detail}`;
     if (textWidth(withPort, 10, subAccent ? 500 : 400) <= textMaxW) {
@@ -888,7 +994,11 @@ const drawHorizontalTile = (
     w,
     h: ROW_H,
     r: INNER_RADIUS,
-    hit: buildHit(tile, { dashed, groupKey: options.groupKey }),
+    hit: buildHit(tile, {
+      dashed,
+      groupKey: options.groupKey,
+      spiking: painter.liveTraffic && Boolean(tileActivityTier(tile)) && painter.spiking(tile),
+    }),
   });
 };
 
@@ -899,6 +1009,7 @@ const drawCompactTile = (
   y: number,
   options: { dashed?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -920,12 +1031,7 @@ const drawCompactTile = (
     });
   } else if (painter.liveTraffic && tileActivityTier(tile)) {
     const activity = tileActivityTier(tile)!;
-    const spiking = isSpikingServiceTile(
-      tile,
-      painter.peakServiceBytes,
-      painter.liveTraffic,
-      painter.peakDiskBytes,
-    );
+    const spiking = painter.spiking(tile);
     out.nodes.push({
       kind: 'rect',
       x,
@@ -971,7 +1077,7 @@ const drawCompactTile = (
       y: iconY,
       size: COMPACT_ICON,
       ...(tile.icon ? { icon: tile.icon } : {}),
-      letters: lettersOf(tile.name),
+      letters: mapTileLetters(tile.name, tile.vmid),
       ...(off ? { dim: true } : {}),
     });
   }
@@ -1010,7 +1116,11 @@ const drawCompactTile = (
     w: COMPACT_SIZE,
     h: COMPACT_SIZE,
     r: 4,
-    hit: buildHit(tile, { dashed, groupKey: options.groupKey }),
+    hit: buildHit(tile, {
+      dashed,
+      groupKey: options.groupKey,
+      spiking: painter.liveTraffic && Boolean(tileActivityTier(tile)) && painter.spiking(tile),
+    }),
   });
 };
 
@@ -1059,7 +1169,7 @@ const drawOverflowBar = (
     hit: {
       id: overflowId,
       name: `+${count}`,
-      meta: `${count.toLocaleString()} more`,
+      meta: `${count.toLocaleString()} more, click to inspect`,
       health: 'off',
       navigable: false,
       inspectTarget: { kind: 'group', groupKey },
@@ -1109,7 +1219,7 @@ const drawStorageBar = (
         : undefined;
 
   const hasPercent = tile.usedPercent !== undefined && Number.isFinite(tile.usedPercent);
-  let rightReserved = 10;
+  let rightReserved: number;
 
   if (hasPercent) {
     const pct = Math.max(0, Math.min(100, tile.usedPercent!));
@@ -1366,6 +1476,60 @@ interface LooseCategoryGroup {
   tiles: DiagramTile[];
 }
 
+const RUNTIME_SECTION_RANK: Record<string, number> = {
+  vm: 1,
+  lxc: 2,
+  docker: 3,
+  app: 4,
+  pod: 5,
+};
+
+const runtimeSectionLabel = (
+  runtime: NonNullable<DiagramTile['runtimeKind']>,
+  platform: MapGlyphKey | undefined,
+): string => {
+  switch (runtime) {
+    case 'vm':
+      return 'VMs';
+    case 'lxc':
+      return platform === 'proxmox' ? 'LXCs' : 'Containers';
+    case 'docker':
+      return 'Docker';
+    case 'app':
+      return 'Apps';
+    case 'pod':
+      return 'Pods';
+  }
+};
+
+const groupLooseTilesByRuntime = (
+  frame: DiagramHostFrame,
+  looseTiles: DiagramTile[],
+): LooseCategoryGroup[] | null => {
+  if (looseTiles.length === 0) return null;
+  const byRuntime = new Map<NonNullable<DiagramTile['runtimeKind']>, DiagramTile[]>();
+  for (const tile of looseTiles) {
+    const runtime = tile.runtimeKind;
+    if (!runtime) continue;
+    const bucket = byRuntime.get(runtime);
+    if (bucket) bucket.push(tile);
+    else byRuntime.set(runtime, [tile]);
+  }
+  if (byRuntime.size === 0) return null;
+  const isHybridHost =
+    frame.host.platform === 'unraid' ||
+    frame.host.platform === 'machine' ||
+    frame.host.platform === 'truenas';
+  const showSingleRuntimeHeader = isHybridHost && (byRuntime.has('docker') || byRuntime.has('vm'));
+  if (byRuntime.size < 2 && !showSingleRuntimeHeader) return null;
+  return [...byRuntime.entries()]
+    .sort(([a], [b]) => (RUNTIME_SECTION_RANK[a] ?? 9) - (RUNTIME_SECTION_RANK[b] ?? 9))
+    .map(([runtime, tiles]) => ({
+      label: runtimeSectionLabel(runtime, frame.host.platform),
+      tiles,
+    }));
+};
+
 const groupLooseTilesByCategory = (
   looseTiles: DiagramTile[],
   density: MapLayoutOptions['density'],
@@ -1448,6 +1612,7 @@ const sizeHostFrame = (
   inner: number,
   liveTraffic: boolean,
   inCluster = false,
+  maxColumns = HOST_NAMED_COLUMNS,
 ): SizedHostFrame => {
   const headerH = hostHeaderH(density);
   const stackTileCount = frame.stacks.reduce((sum, stack) => sum + stack.tiles.length, 0);
@@ -1463,7 +1628,9 @@ const sizeHostFrame = (
   const busyText = saturated ? `BUSY ${Math.round(frame.host.linkUtilizationPercent!)}%` : '';
   const downText =
     frame.host.linkDownCount !== undefined && frame.host.linkDownCount > 0
-      ? `${frame.host.linkDownCount} DOWN`
+      ? frame.host.linkDownCount === 1
+        ? '1 LINK DOWN'
+        : `${frame.host.linkDownCount} LINKS DOWN`
       : '';
   const countLabel =
     frame.totalCount > 0
@@ -1477,16 +1644,27 @@ const sizeHostFrame = (
       : undefined;
   const tempText = tempC !== undefined ? `${tempC}°C` : '';
   const tempHot = tempC !== undefined && tempC >= 75;
+  const attentionPillText =
+    (frame.host.health === 'attention' || frame.host.health === 'critical') && !busyText && !tempHot
+      ? (frame.host.attentionPill ?? '')
+      : '';
+  const rawHostBadge = !inCluster && !frame.clusterName ? (frame.host.platformBadge ?? '') : '';
+  const hostBadgeText =
+    rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
+      ? rawHostBadge
+      : '';
 
   const row1DesiredW =
     42 +
     textWidth(frame.host.name, 13, 600) +
     18 +
+    (hostBadgeText ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0) +
     (!inCluster && frame.clusterName ? textWidth(`· ${frame.clusterName}`, 10.5, 400) + 10 : 0) +
     (countLabel ? Math.max(22, textWidth(countLabel, 10, 500) + 12) + 8 : 0) +
     (rateRaw ? textWidth(rateRaw, 11, 600) + 8 : 0) +
-    (busyText ? textWidth(busyText, 9.5, 600) + 18 : 0) +
-    (downText ? textWidth(downText, 9.5, 600) + 18 : 0) +
+    (busyText ? textWidth(busyText, 11, 600) + 18 : 0) +
+    (downText ? textWidth(downText, 11, 600) + 18 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 11, 600) + 18 : 0) +
     (tempText
       ? textWidth(tempText, tempHot ? 9.5 : 10, tempHot ? 600 : 500) + (tempHot ? 18 : 8)
       : 0);
@@ -1574,6 +1752,7 @@ const sizeHostFrame = (
     });
 
     const stackRows = packIntoRows(placedStacks, actualBodyW, STACK_GAP);
+    const compactLooseSections = groupLooseTilesByRuntime(frame, frame.looseTiles);
     let h = headerH;
     const hasWorkloads = displayedWorkloads > 0 || frame.overflowCount > 0;
     if (hasWorkloads) {
@@ -1584,7 +1763,17 @@ const sizeHostFrame = (
         }
         if (frame.looseTiles.length === 0 && frame.overflowCount === 0) h -= STACK_GAP;
       }
-      if (frame.looseTiles.length > 0) {
+      if (compactLooseSections) {
+        compactLooseSections.forEach((section, idx) => {
+          const sectionRows = Math.ceil(section.tiles.length / actualCols);
+          h +=
+            CATEGORY_SUBHEADER_H +
+            sectionRows * COMPACT_SIZE +
+            Math.max(0, sectionRows - 1) * COMPACT_GAP;
+          if (idx < compactLooseSections.length - 1) h += CATEGORY_GROUP_GAP;
+        });
+        if (frame.overflowCount > 0) h += STACK_GAP;
+      } else if (frame.looseTiles.length > 0) {
         const looseRows = Math.ceil(frame.looseTiles.length / actualCols);
         h += looseRows * COMPACT_SIZE + Math.max(0, looseRows - 1) * COMPACT_GAP;
         if (frame.overflowCount > 0) h += STACK_GAP;
@@ -1610,7 +1799,7 @@ const sizeHostFrame = (
       columns: actualCols,
       colW: COMPACT_SIZE,
       stackRows,
-      looseCategories: null,
+      looseCategories: compactLooseSections,
       poolColumns,
     };
   }
@@ -1621,7 +1810,14 @@ const sizeHostFrame = (
     1,
     Math.floor((inner - CARD_PAD * 2 + COL_GAP) / (baseRowW + COL_GAP)),
   );
-  const desiredCols = displayedWorkloads >= 15 ? 3 : displayedWorkloads >= 5 ? 2 : 1;
+  const desiredCols =
+    displayedWorkloads >= HOST_WIDE_MIN_TILES && maxColumns > HOST_NAMED_COLUMNS
+      ? maxColumns
+      : displayedWorkloads >= 15
+        ? HOST_NAMED_COLUMNS
+        : displayedWorkloads >= 5
+          ? 2
+          : 1;
   const columns = Math.max(1, Math.min(maxFitCols, desiredCols));
   const rawBodyW = columns * baseRowW + (columns - 1) * COL_GAP;
   const minWForHeader =
@@ -1634,7 +1830,9 @@ const sizeHostFrame = (
   const cardW = Math.min(inner, Math.max(rawBodyW + CARD_PAD * 2, minWForHeader));
   const bodyW = cardW - CARD_PAD * 2;
   const colW = (bodyW - (columns - 1) * COL_GAP) / columns;
-  const looseCategories = groupLooseTilesByCategory(frame.looseTiles, density);
+  const looseCategories =
+    groupLooseTilesByRuntime(frame, frame.looseTiles) ??
+    groupLooseTilesByCategory(frame.looseTiles, density);
 
   const stackRows: PlacedStack[][] = [];
   if (frame.stacks.length > 0) {
@@ -1650,7 +1848,10 @@ const sizeHostFrame = (
       const stackW = span * colW + (span - 1) * COL_GAP;
       const rows = Math.ceil(stack.tiles.length / span);
       const stackH =
-        STACK_HEADER_H + rows * ROW_H + Math.max(0, rows - 1) * ROW_GAP + STACK_PAD_BOTTOM;
+        namedStackHeaderH(stack) +
+        rows * ROW_H +
+        Math.max(0, rows - 1) * ROW_GAP +
+        STACK_PAD_BOTTOM;
       const entry: PlacedStack = { stack, span, cols: span, w: stackW, h: stackH };
       if (currentRow.length > 0 && usedSpan + span > columns) {
         stackRows.push(currentRow);
@@ -1728,6 +1929,7 @@ const drawHostFrame = (
   const { out } = painter;
   const { frame, w } = sized;
   const h = forcedH !== undefined ? Math.max(sized.h, forcedH) : sized.h;
+  if (painter.sizeOnly) return { x, y, w, h };
   const headerH = hostHeaderH(painter.density);
   const isNamed = painter.density === 'names';
   const hasBody = h > headerH;
@@ -1844,7 +2046,19 @@ const drawHostFrame = (
       : undefined;
   const downText =
     frame.host.linkDownCount !== undefined && frame.host.linkDownCount > 0
-      ? `${frame.host.linkDownCount} DOWN`
+      ? frame.host.linkDownCount === 1
+        ? '1 LINK DOWN'
+        : `${frame.host.linkDownCount} LINKS DOWN`
+      : undefined;
+  const hostTempHot =
+    frame.host.temperatureC !== undefined &&
+    Number.isFinite(frame.host.temperatureC) &&
+    Math.round(frame.host.temperatureC) >= 75;
+  const attentionPillText =
+    (frame.host.health === 'attention' || frame.host.health === 'critical') &&
+    !busyText &&
+    !hostTempHot
+      ? frame.host.attentionPill
       : undefined;
   const gpuLabel = frame.host.gpuSummary
     ? frame.host.gpuUtilPercent !== undefined && frame.host.gpuUtilPercent > 0
@@ -1860,8 +2074,9 @@ const drawHostFrame = (
       : 0;
   const priorityRightW =
     (liveRate ? textWidth(liveRate, 11, 600) + 6 : 0) +
-    (busyText ? textWidth(busyText, 9.5, 600) + 16 : 0) +
-    (downText ? textWidth(downText, 9.5, 600) + 16 : 0) +
+    (busyText ? textWidth(busyText, 11, 600) + 16 : 0) +
+    (downText ? textWidth(downText, 11, 600) + 16 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 11, 600) + 16 : 0) +
     tempReserveW +
     (gpuLabel ? textWidth(gpuLabel, 9.5, 600) + 16 : 0);
 
@@ -1914,7 +2129,7 @@ const drawHostFrame = (
   }
 
   // 2. Live throughput readout
-  if (liveRate) {
+  if (liveRate && rightCursor - priorityRightW > leftStart + minNameReserve) {
     const rateW = textWidth(liveRate, 11, 600);
     if (rightCursor - rateW > leftStart + minNameReserve) {
       out.nodes.push({
@@ -1933,7 +2148,7 @@ const drawHostFrame = (
 
   // 3. Inline amber BUSY pill when link utilization >= MAP_LINK_SATURATED_PERCENT
   if (busyText) {
-    const busyW = textWidth(busyText, 9.5, 600) + 10;
+    const busyW = textWidth(busyText, 11, 600) + 10;
     const busyH = 16;
     if (rightCursor - busyW > leftStart + minNameReserve) {
       const bx = rightCursor - busyW;
@@ -1953,7 +2168,7 @@ const drawHostFrame = (
         x: bx + busyW / 2,
         y: row1PillY + 11.5,
         text: busyText,
-        size: 9.5,
+        size: 11,
         weight: 600,
         fill: 'attention',
         anchor: 'middle',
@@ -1962,9 +2177,41 @@ const drawHostFrame = (
     }
   }
 
-  // 4. Inline amber link-down pill when any physical interface is down
+  // 3b. Inline amber/red warning pill when host health is degraded (prioritized over link-down)
+  if (attentionPillText) {
+    const warnW = textWidth(attentionPillText, 11, 600) + 10;
+    const warnH = 16;
+    if (rightCursor - warnW > leftStart + minNameReserve) {
+      const wx = rightCursor - warnW;
+      const warnTone: MapHealth = frame.host.health === 'critical' ? 'critical' : 'attention';
+      out.nodes.push({
+        kind: 'rect',
+        x: wx,
+        y: row1PillY,
+        w: warnW,
+        h: warnH,
+        r: 4,
+        fill: warnTone,
+        opacity: 0.16,
+        stroke: warnTone,
+      });
+      out.nodes.push({
+        kind: 'text',
+        x: wx + warnW / 2,
+        y: row1PillY + 11.5,
+        text: attentionPillText,
+        size: 11,
+        weight: 600,
+        fill: warnTone,
+        anchor: 'middle',
+      });
+      rightCursor = wx - 6;
+    }
+  }
+
+  // 4. Host-wide link state includes spare ports and does not set health.
   if (downText) {
-    const downW = textWidth(downText, 9.5, 600) + 10;
+    const downW = textWidth(downText, 11, 600) + 10;
     const downH = 16;
     if (rightCursor - downW > leftStart + minNameReserve) {
       const dx = rightCursor - downW;
@@ -1975,18 +2222,18 @@ const drawHostFrame = (
         w: downW,
         h: downH,
         r: 4,
-        fill: 'attention',
+        fill: 'muted',
         opacity: 0.18,
-        stroke: 'attention',
+        stroke: 'muted',
       });
       out.nodes.push({
         kind: 'text',
         x: dx + downW / 2,
         y: row1PillY + 11.5,
         text: downText,
-        size: 9.5,
+        size: 11,
         weight: 600,
-        fill: 'attention',
+        fill: 'muted',
         anchor: 'middle',
       });
       rightCursor = dx - 6;
@@ -2075,9 +2322,21 @@ const drawHostFrame = (
     }
   }
 
-  // Row 1 left: host name, status dot, and standalone cluster suffix
+  // Row 1 left: host name, status dot, platform/OS badge, and standalone cluster suffix
   const leftRoom = Math.max(40, rightCursor - leftStart);
-  const fittedHostName = fitMapName(frame.host.name, Math.max(32, leftRoom - 14), 13, 600);
+  const rawHostBadge = !inCluster && !frame.clusterName ? frame.host.platformBadge : undefined;
+  const hostBadgeText =
+    rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
+      ? rawHostBadge
+      : undefined;
+  const badgeReserve =
+    hostBadgeText && leftRoom >= 110 ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0;
+  const fittedHostName = fitMapName(
+    frame.host.name,
+    Math.max(32, leftRoom - 14 - badgeReserve),
+    13,
+    600,
+  );
   out.nodes.push({
     kind: 'text',
     x: leftStart,
@@ -2098,6 +2357,34 @@ const drawHostFrame = (
     r: 3.5,
     health: frame.host.health,
   });
+
+  if (hostBadgeText) {
+    const badgeStart = dotX + 9;
+    const badgeW = textWidth(hostBadgeText, 9.5, 500) + 10;
+    const badgeH = 16;
+    if (badgeStart + badgeW <= rightCursor - 4) {
+      out.nodes.push({
+        kind: 'rect',
+        x: badgeStart,
+        y: row1PillY,
+        w: badgeW,
+        h: badgeH,
+        r: 4,
+        fill: 'surface',
+        stroke: 'border',
+      });
+      out.nodes.push({
+        kind: 'text',
+        x: badgeStart + badgeW / 2,
+        y: row1PillY + 11.5,
+        text: hostBadgeText,
+        size: 9.5,
+        weight: 500,
+        fill: 'muted',
+        anchor: 'middle',
+      });
+    }
+  }
 
   if (!inCluster && frame.clusterName) {
     const clusterStart = dotX + 9;
@@ -2218,7 +2505,7 @@ const drawHostFrame = (
 
   tagMapNodesSince(out.nodes, headerStart, frame.host.id);
 
-  // Clickable & hoverable host header hit (excludes right-hand count pill so inspect receives clicks)
+  // Clickable & hoverable host header hit (opens host inspector drawer showing warnings & details)
   out.hits.push({
     kind: 'hit',
     x,
@@ -2226,7 +2513,9 @@ const drawHostFrame = (
     w: hitW,
     h: headerH,
     r: CARD_RADIUS,
-    hit: buildHit(frame.host),
+    hit: buildHit(frame.host, {
+      inspectTarget: { kind: 'group', groupKey: `host:${frame.id}` },
+    }),
   });
 
   const bodyX = x + CARD_PAD;
@@ -2298,7 +2587,34 @@ const drawHostFrame = (
         curY -= STACK_GAP;
       }
 
-      if (frame.looseTiles.length > 0) {
+      if (sized.looseCategories) {
+        sized.looseCategories.forEach((section, secIdx) => {
+          out.nodes.push({
+            kind: 'text',
+            x: bodyX,
+            y: curY + 11,
+            text: fitMapText(section.label.toUpperCase(), bodyW, 10, 600),
+            size: 10,
+            weight: 600,
+            fill: 'muted',
+            caps: true,
+          });
+          curY += CATEGORY_SUBHEADER_H;
+          const sectionRows = Math.ceil(section.tiles.length / sized.columns);
+          section.tiles.forEach((tile, index) => {
+            drawCompactTile(
+              painter,
+              tile,
+              bodyX + (index % sized.columns) * pitch,
+              curY + Math.floor(index / sized.columns) * pitch,
+              { groupKey },
+            );
+          });
+          curY += sectionRows * COMPACT_SIZE + Math.max(0, sectionRows - 1) * COMPACT_GAP;
+          if (secIdx < sized.looseCategories!.length - 1) curY += CATEGORY_GROUP_GAP;
+        });
+        if (frame.overflowCount > 0) curY += STACK_GAP;
+      } else if (frame.looseTiles.length > 0) {
         const looseRows = Math.ceil(frame.looseTiles.length / sized.columns);
         frame.looseTiles.forEach((tile, index) => {
           drawCompactTile(
@@ -2330,26 +2646,28 @@ const drawHostFrame = (
           });
           const countText = String(entry.stack.tiles.length);
           const countW = textWidth(countText, 10, 600);
-          out.nodes.push({
-            kind: 'text',
-            x: sx + 8,
-            y: curY + 15,
-            text: fitMapText(entry.stack.label.toUpperCase(), entry.w - countW - 24, 10, 600),
-            size: 10,
-            weight: 600,
-            fill: 'muted',
-            caps: true,
-          });
-          out.nodes.push({
-            kind: 'text',
-            x: sx + entry.w - 8,
-            y: curY + 15,
-            text: countText,
-            size: 10,
-            weight: 600,
-            fill: 'muted',
-            anchor: 'end',
-          });
+          if (!entry.stack.guestId) {
+            out.nodes.push({
+              kind: 'text',
+              x: sx + 8,
+              y: curY + 15,
+              text: fitMapText(entry.stack.label.toUpperCase(), entry.w - countW - 24, 10, 600),
+              size: 10,
+              weight: 600,
+              fill: 'muted',
+              caps: true,
+            });
+            out.nodes.push({
+              kind: 'text',
+              x: sx + entry.w - 8,
+              y: curY + 15,
+              text: countText,
+              size: 10,
+              weight: 600,
+              fill: 'muted',
+              anchor: 'end',
+            });
+          }
           const innerTileW = (entry.w - STACK_PAD_X * 2 - (entry.cols - 1) * COL_GAP) / entry.cols;
           entry.stack.tiles.forEach((tile, index) => {
             const col = index % entry.cols;
@@ -2358,7 +2676,7 @@ const drawHostFrame = (
               painter,
               tile,
               sx + STACK_PAD_X + col * (innerTileW + COL_GAP),
-              curY + STACK_HEADER_H + row * (ROW_H + ROW_GAP),
+              curY + namedStackHeaderH(entry.stack) + row * (ROW_H + ROW_GAP),
               innerTileW,
               { inStack: true, groupKey },
             );
@@ -2593,7 +2911,100 @@ interface HostDropTarget {
   flowBytes?: number;
   direction?: FlowDirection;
   clusterLeftRailX?: number;
+  /** The card sits in a column and is fed from a rail down its left edge. */
+  sideRailX?: number;
 }
+
+interface SizedColumnUnit {
+  kind: 'column';
+  children: SizedHostFrame[];
+  w: number;
+  h: number;
+}
+
+type PackedUnit = SizedLayoutUnit | SizedColumnUnit;
+
+/**
+ * Stacks short host cards into columns when the row would otherwise wrap.
+ *
+ * A host with one container is a quarter the height of a Proxmox node. Given
+ * a slot each, a handful of them push the row past the width, the hosts wrap
+ * to a second row, and the whole map is scaled down to fit the screen. Stacked
+ * to the height of the tallest card they take the room that was empty anyway,
+ * the hosts stay on one bus, and the drawing stays larger. Order is kept, and
+ * nothing is stacked while everything fits on one row as it is.
+ */
+const widenSizedHostFrame = (
+  sized: SizedHostFrame,
+  cardW: number,
+  density: MapLayoutOptions['density'],
+): SizedHostFrame => {
+  if (sized.w >= cardW) return sized;
+  if (density !== 'names') {
+    return { ...sized, w: cardW };
+  }
+  const bodyW = cardW - CARD_PAD * 2;
+  const colW = (bodyW - (sized.columns - 1) * COL_GAP) / sized.columns;
+  const stackRows = sized.stackRows.map((row) =>
+    row.map((entry) => ({
+      ...entry,
+      w: entry.span * colW + (entry.span - 1) * COL_GAP,
+    })),
+  );
+  return { ...sized, w: cardW, colW, stackRows };
+};
+
+const stackShortUnits = (
+  units: SizedLayoutUnit[],
+  inner: number,
+  density: MapLayoutOptions['density'],
+): PackedUnit[] => {
+  const totalW = units.reduce((sum, unit) => sum + unit.w, 0) + GROUP_GAP * (units.length - 1);
+  if (units.length < 3 || totalW <= inner) return units;
+  const tallest = Math.max(...units.map((unit) => unit.h));
+  const packed: PackedUnit[] = [];
+  let column: Array<Extract<SizedLayoutUnit, { kind: 'host' }>> = [];
+  let columnH = 0;
+  const flush = () => {
+    if (column.length === 1) {
+      packed.push(column[0]);
+    } else if (column.length > 1) {
+      const cardW = Math.max(...column.map((unit) => unit.w));
+      packed.push({
+        kind: 'column',
+        children: column.map((unit) => widenSizedHostFrame(unit.sized, cardW, density)),
+        w: cardW + COLUMN_RAIL_W,
+        h: columnH,
+      });
+    }
+    column = [];
+    columnH = 0;
+  };
+  for (const unit of units) {
+    if (unit.kind !== 'host' || unit.h * 2 + COLUMN_GAP > tallest) {
+      flush();
+      packed.push(unit);
+      continue;
+    }
+    const next = column.length === 0 ? unit.h : columnH + COLUMN_GAP + unit.h;
+    if (column.length > 0 && next > tallest) {
+      flush();
+      column = [unit];
+      columnH = unit.h;
+    } else {
+      column.push(unit);
+      columnH = next;
+    }
+  }
+  flush();
+  // A column only earns its rail where it can sit beside the tall card it was
+  // measured against. On a narrow window every card has the row to itself.
+  const tallestW = Math.max(...units.filter((unit) => unit.h === tallest).map((unit) => unit.w));
+  const fits = packed.every(
+    (unit) => unit.kind !== 'column' || tallestW + GROUP_GAP + unit.w <= inner,
+  );
+  return fits ? packed : units;
+};
 
 const partitionHostUnits = (hostFrames: DiagramHostFrame[]): LayoutUnit[] => {
   const counts = new Map<string, number>();
@@ -2637,14 +3048,15 @@ const sizeLayoutUnit = (
   density: MapLayoutOptions['density'],
   inner: number,
   liveTraffic: boolean,
+  maxColumns = HOST_NAMED_COLUMNS,
 ): SizedLayoutUnit => {
   if (unit.kind === 'host') {
-    const sized = sizeHostFrame(unit.frame, density, inner, liveTraffic, false);
+    const sized = sizeHostFrame(unit.frame, density, inner, liveTraffic, false, maxColumns);
     return { kind: 'host', sized, w: sized.w, h: sized.h };
   }
   const clusterInner = Math.max(220, inner - CLUSTER_PAD * 2);
   const sizedChildren = unit.frames.map((frame) =>
-    sizeHostFrame(frame, density, clusterInner, liveTraffic, true),
+    sizeHostFrame(frame, density, clusterInner, liveTraffic, true, maxColumns),
   );
   const childRows = packIntoRows(sizedChildren, clusterInner, CLUSTER_GAP);
   const maxRowW = Math.max(
@@ -2700,6 +3112,7 @@ const drawClusterUnit = (
 ): { box: Box; drops: HostDropTarget[]; tier?: MapTrafficTier } => {
   const { out } = painter;
   const { w, h, bodyW, childRows, clusterPools, poolColumns } = sized;
+  if (painter.sizeOnly) return { box: { x, y, w, h }, drops: [] };
 
   // Subtle architectural dashed cluster container
   out.nodes.push({
@@ -2894,6 +3307,7 @@ const sizeGroupCard = (
 const drawGroupCard = (painter: HostPainter, sized: SizedGroupCard, x: number, y: number): Box => {
   const { out } = painter;
   const { group, w, h } = sized;
+  if (painter.sizeOnly) return { x, y, w, h };
   out.nodes.push({
     kind: 'rect',
     x,
@@ -3303,14 +3717,31 @@ const drawNetworksStrip = (
   return top - 6;
 };
 
-const lowerConnectorLabel = (group: DiagramGroup): string => {
-  if (group.key === 'backups') return 'backups';
-  if (group.key === 'checks') return 'checks';
-  return 'disks and volumes';
-};
-
 /** Lays out the service diagram inside architectural host frames. */
 export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOptions): MapScene {
+  return placeHostDiagram(diagram, options, false);
+}
+
+/**
+ * How large `layoutHostDiagram` would draw the diagram, without drawing it.
+ * Fitting the map to a window tries dozens of widths and reads only the size
+ * of each, and on an estate of a thousand resources drawing every tile for
+ * each try was most of what a press cost. The boxes are placed by the same
+ * code either way, so the two cannot disagree.
+ */
+export function measureHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+): { width: number; height: number } {
+  const { width, height } = placeHostDiagram(diagram, options, true);
+  return { width, height };
+}
+
+function placeHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+  sizeOnly: boolean,
+): MapScene {
   const margin = options.header ? 28 : 0;
   const width = Math.max(MIN_WIDTH + margin * 2, Math.floor(options.width));
   const left = margin + GUTTER;
@@ -3334,8 +3765,13 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   const activeTier = (tier: MapTrafficTier | undefined): MapTrafficTier | undefined =>
     liveTraffic ? tier : undefined;
 
-  const peakServiceBytes = liveTraffic ? peakServiceTrafficBytes(diagram) : 0;
-  const peakDiskBytes = liveTraffic ? peakServiceDiskBytes(diagram) : 0;
+  // Which tiles are busy changes how they are drawn, never where or how large.
+  const marksTraffic = liveTraffic && !sizeOnly;
+  const peakServiceBytes = marksTraffic ? peakServiceTrafficBytes(diagram) : 0;
+  const peakDiskBytes = marksTraffic ? peakServiceDiskBytes(diagram) : 0;
+  const busiest = marksTraffic
+    ? busiestSpikingTileIds(diagram, peakServiceBytes, peakDiskBytes)
+    : null;
 
   const painter: HostPainter = {
     out,
@@ -3346,6 +3782,11 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     networkCount: diagram.networks.length,
     peakServiceBytes,
     peakDiskBytes,
+    spiking: (tile) =>
+      busiest
+        ? busiest.has(tile.id)
+        : isSpikingServiceTile(tile, peakServiceBytes, liveTraffic, peakDiskBytes),
+    sizeOnly,
   };
 
   let y = drawPosterHeader(out, options.header, margin, width - margin * 2);
@@ -3532,44 +3973,77 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   // Layer 3: Architectural Host Frames & Automatic Cluster Containers
   const hostFrames = diagram.hostFrames ?? [];
   const units = partitionHostUnits(hostFrames);
-  const sizedUnits = units.map((unit) => sizeLayoutUnit(unit, options.density, inner, liveTraffic));
-  const unitRows = packIntoRows(sizedUnits, inner, GROUP_GAP);
+  const rowsHeight = (rows: PackedUnit[][]): number =>
+    rows.reduce((sum, row) => sum + Math.max(...row.map((unit) => unit.h)), 0) +
+    FRAME_ROW_GAP * Math.max(0, rows.length - 1);
+  const arrangeHosts = (maxColumns: number): { rows: PackedUnit[][]; height: number } => {
+    const plainUnits = units.map((unit) =>
+      sizeLayoutUnit(unit, options.density, inner, liveTraffic, maxColumns),
+    );
+    const plainRows: PackedUnit[][] = packIntoRows(plainUnits, inner, GROUP_GAP);
+    const stackedUnits = stackShortUnits(plainUnits, inner, options.density);
+    const stackedRows =
+      stackedUnits === plainUnits ? plainRows : packIntoRows(stackedUnits, inner, GROUP_GAP);
+    // Columns are kept only where they make the hosts shorter on the page.
+    const rows = rowsHeight(stackedRows) < rowsHeight(plainRows) ? stackedRows : plainRows;
+    return { rows, height: rowsHeight(rows) };
+  };
+  // So is a wider full host.
+  const usualHosts = arrangeHosts(HOST_NAMED_COLUMNS);
+  const wideHosts = arrangeHosts(HOST_WIDE_COLUMNS);
+  const unitRows = wideHosts.height < usualHosts.height ? wideHosts.rows : usualHosts.rows;
   const placedUnits: Box[][] = [];
-  const placedUnitTiers: Array<Array<MapTrafficTier | undefined>> = [];
   const placedDrops: HostDropTarget[][] = [];
   let rowTop = y;
+
+  const hostDrop = (
+    box: Box,
+    frame: DiagramHostFrame,
+    extra: Pick<HostDropTarget, 'sideRailX'> = {},
+  ): HostDropTarget => {
+    const tier = activeTier(hostUplinkTier(frame));
+    const flowBytes = tier ? hostUplinkBytes(frame) : undefined;
+    const direction = tier ? hostUplinkDirection(frame) : undefined;
+    return {
+      box,
+      frame,
+      tier,
+      ...(flowBytes !== undefined ? { flowBytes } : {}),
+      ...(direction !== undefined ? { direction } : {}),
+      ...extra,
+    };
+  };
 
   for (const row of unitRows) {
     const totalW = row.reduce((sum, entry) => sum + entry.w, 0) + GROUP_GAP * (row.length - 1);
     let x = left + Math.max(0, (inner - totalW) / 2);
     const boxes: Box[] = [];
-    const tiers: Array<MapTrafficTier | undefined> = [];
     const drops: HostDropTarget[] = [];
     for (const entry of row) {
       if (entry.kind === 'cluster') {
         const result = drawClusterUnit(painter, entry, x, rowTop, activeTier);
         boxes.push(result.box);
-        tiers.push(result.tier);
         drops.push(...result.drops);
+      } else if (entry.kind === 'column') {
+        const railX = x + 5;
+        const cardX = x + COLUMN_RAIL_W;
+        let cardTop = rowTop;
+        const columnDrops = entry.children.map((child) => {
+          const box = drawHostFrame(painter, child, cardX, cardTop, false);
+          cardTop += child.h + COLUMN_GAP;
+          return hostDrop(box, child.frame, { sideRailX: railX });
+        });
+        boxes.push({ x: cardX, y: rowTop, w: entry.w - COLUMN_RAIL_W, h: entry.h });
+        drops.push(...columnDrops);
       } else {
         const box = drawHostFrame(painter, entry.sized, x, rowTop, false);
-        const tier = activeTier(hostUplinkTier(entry.sized.frame));
-        const flowBytes = tier ? hostUplinkBytes(entry.sized.frame) : undefined;
-        const direction = tier ? hostUplinkDirection(entry.sized.frame) : undefined;
+        const drop = hostDrop(box, entry.sized.frame);
         boxes.push(box);
-        tiers.push(tier);
-        drops.push({
-          box,
-          frame: entry.sized.frame,
-          tier,
-          ...(flowBytes !== undefined ? { flowBytes } : {}),
-          ...(direction !== undefined ? { direction } : {}),
-        });
+        drops.push(drop);
       }
       x += entry.w + GROUP_GAP;
     }
     placedUnits.push(boxes);
-    placedUnitTiers.push(tiers);
     placedDrops.push(drops);
     const rowBottom = Math.max(...boxes.map(bottomOf));
     lastBottom = Math.max(lastBottom, rowBottom);
@@ -3578,20 +4052,11 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
 
   const singleHostRow = placedUnits.length === 1;
   const leftRail = margin + GUTTER / 2;
-  const rightRail = width - margin - GUTTER / 2;
-  const rowMaxTiers = placedUnitTiers.map((tiers) => maxTrafficTier(...tiers));
-  const rowMaxBytes = placedDrops.map((drops) => {
-    const peak = drops.reduce((maxB, drop) => Math.max(maxB, drop.flowBytes ?? 0), 0);
-    return peak > 0 ? peak : undefined;
-  });
-  const allHostsTier = maxTrafficTier(...rowMaxTiers);
-  const allHostsBytes = (() => {
-    const peak = rowMaxBytes.reduce<number>((maxB, b) => Math.max(maxB, b ?? 0), 0);
-    return peak > 0 ? peak : undefined;
-  })();
+
+  const columnEntryY = (box: Box): number => box.y + hostHeaderH(options.density) / 2;
 
   const drawHostDrop = (drop: HostDropTarget, busY: number) => {
-    const { box, frame, tier, flowBytes, direction, clusterLeftRailX } = drop;
+    const { box, frame, tier, flowBytes, direction, clusterLeftRailX, sideRailX } = drop;
     const speed = frame.linkSpeedMbps ?? frame.host.linkSpeedMbps;
     const strokeWidth = strokeWidthForLinkSpeed(speed);
     const utilPct = frame.host.linkUtilizationPercent;
@@ -3609,15 +4074,7 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     const pillFill: MapTone | MapHealth = saturated ? 'attention' : 'muted';
     const outbound = Boolean(tier && direction === 'out');
     const balanced = Boolean(tier && direction === 'both');
-
-    if (clusterLeftRailX !== undefined) {
-      const turnY = box.y - 12;
-      const points: Array<[number, number]> = [
-        [clusterLeftRailX, busY],
-        [clusterLeftRailX, turnY],
-        [centreX(box), turnY],
-        [centreX(box), box.y],
-      ];
+    const draw = (points: Array<[number, number]>) =>
       addLine(lines, outbound ? [...points].reverse() : points, {
         tone,
         arrow: !balanced,
@@ -3626,140 +4083,108 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
         bidirectional: balanced,
         strokeWidth,
       });
+
+    if (sideRailX !== undefined) {
+      // The column's rail is drawn once, as structure. Each card takes only
+      // the short step across from it, beside its name.
+      const entryY = columnEntryY(box);
+      draw([
+        [sideRailX, entryY],
+        [box.x, entryY],
+      ]);
+      return;
+    }
+
+    if (clusterLeftRailX !== undefined) {
+      const turnY = box.y - 12;
+      draw([
+        [clusterLeftRailX, busY],
+        [clusterLeftRailX, turnY],
+        [centreX(box), turnY],
+        [centreX(box), box.y],
+      ]);
       if (pillText) {
         connectorLabel(labels, pillText, centreX(box), turnY, 10, pillFill);
       }
       return;
     }
 
-    const points: Array<[number, number]> = [
+    draw([
       [centreX(box), busY],
       [centreX(box), box.y],
-    ];
-    addLine(lines, outbound ? [...points].reverse() : points, {
-      tone,
-      arrow: !balanced,
-      activity: tier,
-      flowBytes,
-      bidirectional: balanced,
-      strokeWidth,
-    });
+    ]);
     if (pillText) {
       connectorLabel(labels, pillText, centreX(box), busY + 13, 10, pillFill);
     }
   };
 
   const dropBusXs = (drops: HostDropTarget[]): number[] =>
-    drops.map((drop) => drop.clusterLeftRailX ?? centreX(drop.box));
-
-  const activeDropBusXs = (drops: HostDropTarget[]): number[] =>
-    drops.filter((drop) => drop.tier).map((drop) => drop.clusterLeftRailX ?? centreX(drop.box));
+    drops.map((drop) => drop.sideRailX ?? drop.clusterLeftRailX ?? centreX(drop.box));
 
   if (source && placedUnits.length > 0) {
-    if (singleHostRow) {
-      const unitsRow = placedUnits[0];
-      const drops = placedDrops[0];
+    // One row hangs off one bus. Rows that wrap hang off a trunk down the
+    // left edge, each from its own branch.
+    const firstBus = placedUnits[0][0].y - BUS_DROP;
+    const lastBus = placedUnits[placedUnits.length - 1][0].y - BUS_DROP;
+    addLine(
+      lines,
+      [
+        [source.x, source.y],
+        [source.x, firstBus],
+      ],
+      { tone: TRUNK_TONE },
+    );
+    placedUnits.forEach((unitsRow, rowIndex) => {
+      const drops = placedDrops[rowIndex];
       const busY = unitsRow[0].y - BUS_DROP;
-      addLine(
-        lines,
-        [
-          [source.x, source.y],
-          [source.x, busY],
-        ],
-        { activity: allHostsTier, flowBytes: allHostsBytes, bidirectional: true },
-      );
-      const xs = [...dropBusXs(drops), source.x];
-      const activeXs = activeDropBusXs(drops);
-      drawHorizontalBus(
-        lines,
-        Math.min(...xs),
-        Math.max(...xs),
-        busY,
-        source.x,
-        activeXs,
-        allHostsTier,
-        allHostsBytes,
-      );
-      drops.forEach((drop) => drawHostDrop(drop, busY));
-    } else {
-      const firstBus = placedUnits[0][0].y - BUS_DROP;
-      const lastBus = placedUnits[placedUnits.length - 1][0].y - BUS_DROP;
-      const lowerRowsTier = maxTrafficTier(...rowMaxTiers.slice(1));
-      const lowerRowsBytes = (() => {
-        const peak = rowMaxBytes.slice(1).reduce<number>((maxB, b) => Math.max(maxB, b ?? 0), 0);
-        return peak > 0 ? peak : undefined;
-      })();
-      let lastActiveRow = -1;
-      for (let rowIndex = 1; rowIndex < rowMaxTiers.length; rowIndex += 1) {
-        if (rowMaxTiers[rowIndex]) lastActiveRow = rowIndex;
-      }
-      addLine(
-        lines,
-        [
-          [source.x, source.y],
-          [source.x, firstBus],
-        ],
-        { activity: allHostsTier, flowBytes: allHostsBytes, bidirectional: true },
-      );
-      if (lastActiveRow > 0 && lowerRowsTier) {
-        const activeRailBottom = placedUnits[lastActiveRow][0].y - BUS_DROP;
+      const xs = dropBusXs(drops);
+      const feedX = rowIndex === 0 ? source!.x : leftRail;
+      const busLeft = singleHostRow ? Math.min(feedX, ...xs) : leftRail;
+      const busRight = Math.max(feedX, ...xs);
+      if (busLeft < busRight) {
         addLine(
           lines,
           [
-            [leftRail, firstBus],
-            [leftRail, activeRailBottom],
+            [busLeft, busY],
+            [busRight, busY],
           ],
-          { activity: lowerRowsTier, flowBytes: lowerRowsBytes, bidirectional: true },
+          { tone: TRUNK_TONE },
         );
-        if (activeRailBottom < lastBus) {
-          addLine(lines, [
-            [leftRail, activeRailBottom],
-            [leftRail, lastBus],
-          ]);
-        }
-      } else {
-        addLine(lines, [
+      }
+      const railEnds = new Map<number, number>();
+      for (const drop of drops) {
+        if (drop.sideRailX === undefined) continue;
+        railEnds.set(
+          drop.sideRailX,
+          Math.max(railEnds.get(drop.sideRailX) ?? busY, columnEntryY(drop.box)),
+        );
+      }
+      railEnds.forEach((endY, railX) =>
+        addLine(
+          lines,
+          [
+            [railX, busY],
+            [railX, endY],
+          ],
+          { tone: TRUNK_TONE },
+        ),
+      );
+      drops.forEach((drop) => drawHostDrop(drop, busY));
+    });
+    if (!singleHostRow) {
+      addLine(
+        lines,
+        [
           [leftRail, firstBus],
           [leftRail, lastBus],
-        ]);
-      }
-      placedUnits.forEach((unitsRow, rowIndex) => {
-        const drops = placedDrops[rowIndex];
-        const busY = unitsRow[0].y - BUS_DROP;
-        const reach = busY === firstBus ? source!.x : 0;
-        const busRight = Math.max(reach, ...dropBusXs(drops));
-        const activeXs = activeDropBusXs(drops);
-        if (rowIndex === 0) {
-          const row0Targets = lastActiveRow > 0 ? [leftRail, ...activeXs] : activeXs;
-          drawHorizontalBus(
-            lines,
-            leftRail,
-            busRight,
-            busY,
-            source!.x,
-            row0Targets,
-            maxTrafficTier(rowMaxTiers[0], lowerRowsTier),
-            allHostsBytes,
-          );
-        } else {
-          drawHorizontalBus(
-            lines,
-            leftRail,
-            busRight,
-            busY,
-            leftRail,
-            activeXs,
-            rowMaxTiers[rowIndex],
-            rowMaxBytes[rowIndex],
-          );
-        }
-        drops.forEach((drop) => drawHostDrop(drop, busY));
-      });
+        ],
+        { tone: TRUNK_TONE },
+      );
     }
   }
 
   const hostsBottom = placedUnits.length > 0 ? rowTop - FRAME_ROW_GAP : y - LAYER_GAP;
-  y = placedUnits.length > 0 ? hostsBottom + LAYER_GAP + 10 : y;
+  y = placedUnits.length > 0 ? hostsBottom + LOWER_ROW_GAP : y;
 
   // Layer 4: Bottom shared row (Shared Storage, Backups, Checks)
   const lowerGroups = [diagram.sharedStorage, diagram.backups, diagram.checks].filter(
@@ -3770,7 +4195,10 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
 
   if (lowerGroups.length > 0) {
     const sizedLower = lowerGroups.map((group) => {
-      const mode = group.key === 'checks' ? (isCompact ? 'compact' : 'horizontal') : 'storage';
+      // A handful of checks are written out even in Compact: a row of
+      // identical marks says only how many there are.
+      const marksOnly = isCompact && group.tiles.length > CHECK_NAMES_LIMIT;
+      const mode = group.key === 'checks' ? (marksOnly ? 'compact' : 'horizontal') : 'storage';
       return sizeGroupCard(group, mode, inner, 2);
     });
     const lowerRows = packIntoRows(sizedLower, inner, GROUP_GAP);
@@ -3791,196 +4219,12 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     lastBottom = Math.max(lastBottom, lowerBottom);
     const targets = lowerBoxes.filter((box) => box.y === y);
 
-    if (placedUnits.length > 0 && targets.length > 0) {
-      const collectY = hostsBottom + 18;
-      const wrapped = lowerBoxes.slice(targets.length);
-      const targetTiers = targets.map((_, index) => lowerTiers[index]);
-      const wrappedTiers = wrapped.map((_, index) => lowerTiers[targets.length + index]);
-      const wrappedMaxTier = maxTrafficTier(...wrappedTiers);
-      const bridgeTier =
-        allHostsTier && anyLowerTier ? maxTrafficTier(allHostsTier, anyLowerTier) : undefined;
-
-      if (singleHostRow) {
-        const boxes = placedUnits[0];
-        const tiers = placedUnitTiers[0];
-        boxes.forEach((box, index) =>
-          addLine(
-            lines,
-            [
-              [centreX(box), bottomOf(box)],
-              [centreX(box), collectY],
-            ],
-            { activity: anyLowerTier ? tiers[index] : undefined, bidirectional: true },
-          ),
-        );
-        const xs = [...boxes.map(centreX), ...targets.map(centreX)];
-        const minX = Math.min(...xs);
-        const maxX = Math.max(...xs);
-        if (bridgeTier) {
-          const activeSourceXs = boxes
-            .map((box, index) => (tiers[index] ? centreX(box) : undefined))
-            .filter((value): value is number => value !== undefined);
-          const activeTargetXs = [
-            ...targets
-              .map((box, index) => (targetTiers[index] ? centreX(box) : undefined))
-              .filter((value): value is number => value !== undefined),
-            ...(wrappedMaxTier ? [maxX] : []),
-          ];
-          const minAct = Math.min(...activeSourceXs, ...activeTargetXs);
-          const maxAct = Math.max(...activeSourceXs, ...activeTargetXs);
-          if (minX < minAct) {
-            addLine(lines, [
-              [minX, collectY],
-              [minAct, collectY],
-            ]);
-          }
-          if (minAct < maxAct) {
-            addLine(
-              lines,
-              [
-                [minAct, collectY],
-                [maxAct, collectY],
-              ],
-              { activity: bridgeTier, bidirectional: true },
-            );
-          }
-          if (maxAct < maxX) {
-            addLine(lines, [
-              [maxAct, collectY],
-              [maxX, collectY],
-            ]);
-          }
-        } else {
-          addLine(lines, [
-            [minX, collectY],
-            [maxX, collectY],
-          ]);
-        }
-      } else {
-        let railTop = collectY;
-        let firstActiveTickY: number | undefined;
-        placedUnits.forEach((boxes, rowIndex) => {
-          const last = boxes[boxes.length - 1];
-          const tickY = last.y + last.h / 2;
-          const rowActivity = anyLowerTier ? rowMaxTiers[rowIndex] : undefined;
-          if (rowActivity && (firstActiveTickY === undefined || tickY < firstActiveTickY)) {
-            firstActiveTickY = tickY;
-          }
-          addLine(
-            lines,
-            [
-              [last.x + last.w, tickY],
-              [rightRail, tickY],
-            ],
-            { activity: rowActivity, bidirectional: true },
-          );
-          railTop = Math.min(railTop, tickY);
-        });
-        if (bridgeTier && firstActiveTickY !== undefined) {
-          if (railTop < firstActiveTickY) {
-            addLine(lines, [
-              [rightRail, railTop],
-              [rightRail, firstActiveTickY],
-            ]);
-          }
-          addLine(
-            lines,
-            [
-              [rightRail, firstActiveTickY],
-              [rightRail, collectY],
-            ],
-            { activity: bridgeTier, bidirectional: true },
-          );
-        } else {
-          addLine(lines, [
-            [rightRail, railTop],
-            [rightRail, collectY],
-          ]);
-        }
-        const activeTargetXs = targets
-          .map((box, index) => (targetTiers[index] ? centreX(box) : undefined))
-          .filter((value): value is number => value !== undefined);
-        drawHorizontalBus(
-          lines,
-          Math.min(...targets.map(centreX)),
-          rightRail,
-          collectY,
-          rightRail,
-          activeTargetXs,
-          bridgeTier ? maxTrafficTier(...targetTiers) : undefined,
-        );
-      }
-
-      targets.forEach((box, index) => {
-        const group = lowerGroups[index];
-        addLine(
-          lines,
-          [
-            [centreX(box), collectY],
-            [centreX(box), box.y],
-          ],
-          { arrow: !targetTiers[index], activity: targetTiers[index], bidirectional: true },
-        );
-        connectorLabel(
-          labels,
-          lowerConnectorLabel(group),
-          centreX(box),
-          (collectY + box.y) / 2 + 2,
-        );
-      });
-
-      if (wrapped.length > 0) {
-        const reach = Math.max(...wrapped.map((box) => box.y)) - 18;
-        const maxTargetX = Math.max(...targets.map(centreX));
-        let lastActiveWrapped = -1;
-        for (let index = 0; index < wrappedTiers.length; index += 1) {
-          if (wrappedTiers[index]) lastActiveWrapped = index;
-        }
-        if (lastActiveWrapped >= 0 && wrappedMaxTier && allHostsTier) {
-          const activeReach = wrapped[lastActiveWrapped].y - 18;
-          addLine(
-            lines,
-            [
-              [maxTargetX, collectY],
-              [rightRail, collectY],
-              [rightRail, activeReach],
-            ],
-            { activity: maxTrafficTier(allHostsTier, wrappedMaxTier), bidirectional: true },
-          );
-          if (activeReach < reach) {
-            addLine(lines, [
-              [rightRail, activeReach],
-              [rightRail, reach],
-            ]);
-          }
-        } else {
-          addLine(lines, [
-            [maxTargetX, collectY],
-            [rightRail, collectY],
-            [rightRail, reach],
-          ]);
-        }
-        wrapped.forEach((box, index) => {
-          const busY = box.y - 18;
-          addLine(
-            lines,
-            [
-              [rightRail, busY],
-              [centreX(box), busY],
-              [centreX(box), box.y],
-            ],
-            { arrow: !wrappedTiers[index], activity: wrappedTiers[index], bidirectional: true },
-          );
-          connectorLabel(
-            labels,
-            lowerConnectorLabel(lowerGroups[targets.length + index]),
-            centreX(box),
-            busY,
-          );
-        });
-      }
-    } else if (source && targets.length > 0) {
-      // Fallback when there are no monitored host frames (for example checks-only estates)
+    // Backups and Checks are not wired to the hosts. A line from every host
+    // to both said nothing about any one of them, and with the bus above it
+    // boxed the row in. Their card headers say what they are.
+    if (placedUnits.length === 0 && source && targets.length > 0) {
+      // Checks-only and similar estates: no host frames, so the lower row
+      // hangs straight off the network.
       const busY = targets[0].y - 18;
       addLine(
         lines,
@@ -4024,7 +4268,7 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   const drawn = new Map(
     out.hits.flatMap((node) => (node.kind === 'hit' ? [[node.hit.id, node.hit] as const] : [])),
   );
-  for (const link of diagram.links) {
+  for (const link of diagram.hostLinks ?? diagram.links) {
     const from = drawn.get(link.fromId);
     const to = drawn.get(link.toId);
     if (!from || !to) continue;

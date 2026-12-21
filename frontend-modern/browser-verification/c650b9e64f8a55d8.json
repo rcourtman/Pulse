@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "751080424e336337707017270e9732fd94fdf913",
+  "verified_at": "2026-12-15T23:22:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "25b90d070d675e62cf36518c20ceeeff4855c9efbdf93f742f0a3f4039366893",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "415fb525da76fcbda918a838df2010c836b5f65fe6b1b29e1b61ed36d7c2c671",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "bf5e84e33eb41abce66ba034503a58dba24e88f8847c5165597d5f6940d848b4",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "f3b3942def9afd19bc00cedf806d3f10f63f06127da1cb89104dc3b254ca53ab",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "783a24a52e4c589606da6c1a47b6d076ac1c7d551520e4e4418b00f5d4ca995b",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "e9e333f3207fb071145b64c099bbb66a369f9617e6368ad8284ac71f2e1f03ce",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "0b816475c6f0ebca32d19599f166d8bd7238675fe4ff3a246547416f7db98efe"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Light desktop (1440x900) /alerts/thresholds with invalid enabled Email SMTP host (smtp://smtp.gmail.com:587) showing inline alerts-save-validation-alert and Open Notifications -> Email button, 0 mutations sent, 0px overflow",
+    "Light desktop (1440x900) /alerts/thresholds with enabled Quiet hours and zero selected days showing inline alerts-save-validation-alert and Open Schedule -> Quiet hours button, 0 mutations sent, 0px overflow",
+    "Dark phone (390x844) /alerts/schedule with invalid External watchdog URL (ftp://watchdog.example.invalid/ping) showing inline alerts-save-validation-alert and Open Notifications -> External watchdog button, 0 mutations sent, 0px overflow",
+    "Dark phone (390x844) /alerts/thresholds partial save failure (PUT /api/alerts/config 200 followed by PUT /api/notifications/email 500) showing persistent dismissible alerts-save-error-alert explaining that thresholds and schedule saved while notification destinations failed, 0px overflow"
+  ],
+  "interactions": [
+    "Edited Email SMTP server to invalid protocol+port host, switched to Thresholds, clicked Save, verified 0 API mutations and clicked Open Notifications -> Email to navigate to /alerts/notifications#email-notifications with #email-notifications scrolled into view",
+    "Enabled Quiet hours and toggled all days off on Schedule, switched to Thresholds, clicked Save, verified 0 API mutations and clicked Open Schedule -> Quiet hours to navigate to /alerts/schedule#quiet-hours with #quiet-hours scrolled into view",
+    "Entered invalid ftp:// URL in External watchdog on Notifications, switched to Schedule, clicked Save, verified 0 API mutations and clicked Open Notifications -> External watchdog to navigate to /alerts/notifications#external-watchdog with #external-watchdog scrolled into view",
+    "Made valid Email and Thresholds edits with mocked 500 response on PUT /api/notifications/email, clicked Save, verified persistent inline partial-save alert text and Dismiss action on 390x844 dark viewport with zero unexpected console errors, page errors, or failed requests"
+  ]
+}

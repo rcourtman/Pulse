@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "92bcb41dee679093f4dbe9e9ecd1114cf178828d",
+  "verified_at": "2026-12-13T02:18:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx": "2b321be3800a2be893ddbe0faf6802bc6f5df8602c42f889b720008634f2c1df",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "03074cd83ded2c8f51f5a9c47f7a69dcb158abf508c227037cab182ba3ebaf43",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "5464cb5a5e60f5eeac0512cfff21853ee306ca266abe13e6a16b7c70b1d3b9dd",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "67bc34d04037637b9a90eac3ce1aaf4ea9ff276ff37e3b9fdecf2e275aa7c25e",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx": "65bb9969e850e01c0a1e43e132cf9455b58c82bdd541d02e98bddeb4b073581b",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "39d17a4774c05c205d5e9a98bd71cf307792868412a09881fdcaec5eaee2609b",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "c7bed45e62e8f99d55322c489b2dddfab10ae76031c3075d404769ea09a0a34a"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before (92bcb41dee) vs after production bundles rendered in offline Chromium 141.0.7390.37 (pulse-worker-browser) with fixed clock 2026-12-13T01:00:00Z across 4 Proxmox workloads (PVE error 18m db-poll-fail, unauthorized PBS without reading time + quiet PVE app-auth-fail, quiet stale PVE 25m web-quiet, and healthy api-live) with full protection postures and 14-day backup job history; 0 console errors, 0 page errors, 0px horizontal overflow, and 0 clipped labels across all 12 captures (all visually inspected).",
+    "1440x900 light Coverage table and expanded drawer: Backup health and Backup jobs headers switch from '· Stale data' to '· Poll failed' while preserving 4 / 4 protected counts, Protected at last read bar, and Last 24h 4 ok pills; db-poll-fail shows 'Poll failed · 18m', app-auth-fail shows 'Poll failed' without borrowing quiet PVE's 25m age, web-quiet keeps 'Stale · 25m', api-live stays green Protected; expanded db-poll-fail drawer header shows 'Protected · Poll failed · 18m' and notice leads with 'Poll failed.' instead of 'Readings are stale.'",
+    "1440x900 light By date table and expanded drawer: db-poll-fail restore point shows 'Poll failed · 18m' and app-auth-fail shows 'Poll failed' on one unclipped line beside 'Backup file'/'Verified', web-quiet keeps 'Stale · 25m', api-live stays clean; expanded db-poll-fail drawer leads with 'Poll failed.' instead of 'Source telemetry is stale.'",
+    "1024x900 light operational Coverage table: summary headers show '· Poll failed', row cues fit on single unclipped lines with 0px overflow.",
+    "390x844 light Coverage and 390x844 dark By date phone layouts: compact cues show 'Poll failed' for failed polls and 'Stale' for quiet staleness with 0px horizontal overflow and 0 clipped labels."
+  ],
+  "interactions": [
+    "Expanded db-poll-fail row in Coverage (1440x900) and verified 'Poll failed.' drawer notice and 'Protected · Poll failed · 18m' status.",
+    "Typed 'poll failed', 'collection error', and 'stale data' into Coverage search: baseline matched 0/0/0 of 4 rows, candidate matched 2/4 failed-poll rows for 'poll failed' and 'collection error' (db-poll-fail and unauthorized app-auth-fail) and 3/4 non-fresh rows for 'stale data' while excluding healthy api-live.",
+    "Clicked 'By date' tab, expanded db-poll-fail restore point, verified 'Poll failed.' drawer notice and 'Backup file · Poll failed · 18m' status, and verified By date search matched 2/4 failed-poll rows for 'poll failed' and 'collection error' (baseline 0/4) and 3/4 non-fresh rows for 'stale data' (baseline 1/4)."
+  ]
+}

@@ -169,6 +169,23 @@ func buildRealisticV5DataDir(t *testing.T) string {
 func newMigrationTestServer(t *testing.T, dataDir string) *httptest.Server {
 	t.Helper()
 
+	prevEnabled := mock.IsMockEnabled()
+	prevConfig := mock.GetConfig()
+	require.NoError(t, mock.SetEnabled(false), "disable mock mode before configuring compact fixture")
+	compactCfg := mock.DefaultConfig
+	compactCfg.NodeCount = 1
+	compactCfg.VMsPerNode = 1
+	compactCfg.LXCsPerNode = 1
+	compactCfg.DockerHostCount = 1
+	compactCfg.DockerContainersPerHost = 1
+	compactCfg.K8sClusterCount = 0
+	compactCfg.K8sNodesPerCluster = 0
+	compactCfg.K8sPodsPerCluster = 0
+	compactCfg.K8sDeploymentsPerCluster = 0
+	compactCfg.GenericHostCount = 1
+	compactCfg.RandomMetrics = false
+	mock.SetMockConfig(compactCfg)
+
 	t.Setenv("PULSE_MOCK_MODE", "true")
 	require.NoError(t, mock.SetEnabled(true), "enable mock mode")
 
@@ -220,6 +237,12 @@ func newMigrationTestServer(t *testing.T, dataDir string) *httptest.Server {
 		hub.Stop()
 		if err := mock.SetEnabled(false); err != nil {
 			t.Errorf("disable mock mode: %v", err)
+		}
+		mock.SetMockConfig(prevConfig)
+		if prevEnabled {
+			if err := mock.SetEnabled(true); err != nil {
+				t.Errorf("restore mock mode: %v", err)
+			}
 		}
 	})
 

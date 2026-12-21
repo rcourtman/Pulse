@@ -15,7 +15,7 @@ export interface MetricBarProps {
   class?: string;
 }
 
-export interface MetricBarPresentation {
+interface MetricBarPresentation {
   progressColorClass: string;
   showLabel: boolean;
   showSublabel: boolean;

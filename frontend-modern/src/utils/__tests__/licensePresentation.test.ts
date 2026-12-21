@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BILLING_ADMIN_EMPTY_STATE,
   formatLicensePlanVersion,
+  formatPaymentGraceEnd,
   getBillingAdminOrganizationBadges,
   getBillingAdminStateUpdateSuccessMessage,
   getBillingAdminTrialStatus,
   getCommercialMigrationNotice,
   getFeatureMinTierLabel,
   getGrandfatheredPriceContinuityNotice,
+  getPaymentFailedNotice,
   getSelfHostedPlanStatusPresentation,
   getSelfHostedActivationSuccessPresentation,
   getSelfHostedPlanComparisonPresentation,
@@ -30,6 +32,7 @@ import {
 import { SELF_HOSTED_PRO_BILLING_PRESENTATION } from '@/components/Settings/selfHostedBillingPresentation';
 import { getSelfHostedPlanEntitlementSummary } from '@/utils/selfHostedPlans';
 import { PATROL_CONTROL_PATH } from '@/routing/resourceLinks';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 describe('licensePresentation', () => {
   it('routes the Patrol mode CTA to the owned Patrol journey', () => {
@@ -706,7 +709,9 @@ describe('licensePresentation', () => {
       }),
     ).toMatchObject({
       title: 'Current plan: Pulse Pro',
-      body: expect.stringContaining('private Pulse Pro runtime'),
+      body: expect.stringContaining(
+        'running the community runtime. Switch it to Pulse Pro below to use Pro-only features',
+      ),
       supplementalBadges: ['Pro runtime missing'],
       privateRuntimeAction: {
         actionLabel: 'Open Pulse Pro downloads',
@@ -717,7 +722,9 @@ describe('licensePresentation', () => {
       label: 'Pulse Pro runtime',
       statusLabel: 'Needs attention',
       state: 'missing',
-      detail: expect.stringContaining('public Docker image'),
+      detail: expect.stringContaining(
+        'Switch it to Pulse Pro from the current plan card above. To install by hand instead, open https://pulserelay.pro/download.html',
+      ),
     });
     expect(
       getSelfHostedActivationSuccessPresentation({
@@ -728,11 +735,21 @@ describe('licensePresentation', () => {
     ).toMatchObject({
       title: 'Pulse Pro license is active',
       tone: expect.stringContaining('amber'),
-      body: expect.stringContaining('community runtime'),
+      body: expect.stringContaining(
+        'so switch it to Pulse Pro in the current plan card below before using Pro-only features',
+      ),
       highlightsLabel: 'Licensed capabilities',
-      actionLabel: 'Open Pulse Pro downloads',
-      actionUrl: 'https://pulserelay.pro/download.html',
     });
+    // The switch lives in the current plan card, so the activation notice
+    // carries no downloads button of its own to compete with it.
+    const activationNotice = getSelfHostedActivationSuccessPresentation({
+      entitlements,
+      displayableCapabilities: ['Pulse Relay (Mobile Connection)', 'Audit Logging'],
+      source: 'manual',
+    });
+    expect(activationNotice).not.toHaveProperty('actionLabel');
+    expect(activationNotice).not.toHaveProperty('actionUrl');
+    expect(activationNotice?.body).not.toContain('downloads');
   });
 
   it('surfaces active Pro licenses when runtime identity is missing', () => {
@@ -776,8 +793,6 @@ describe('licensePresentation', () => {
       tone: expect.stringContaining('amber'),
       body: expect.stringContaining('not reporting the private Pulse Pro runtime'),
       highlightsLabel: 'Licensed capabilities',
-      actionLabel: 'Open Pulse Pro downloads',
-      actionUrl: 'https://pulserelay.pro/download.html',
     });
   });
 
@@ -888,7 +903,30 @@ describe('licensePresentation', () => {
     ).toBeUndefined();
   });
 
-  it('offers Community only the Pro card and never offers the retired Relay plan', () => {
+  it('tells a community build before purchase that paid features need the Pulse Pro build', () => {
+    const free = {
+      tier: 'free',
+      subscription_state: 'expired',
+      capabilities: [],
+      limits: [],
+      upgrade_reasons: [],
+    };
+    const notes = (runtime?: { build: string; label: string }) =>
+      getSelfHostedPlanComparisonPresentation({
+        entitlements: runtime ? { ...free, runtime } : free,
+      }).cards.map((card) => card.runtimeNote);
+
+    expect(notes({ build: 'community', label: 'Pulse Community runtime' })).toEqual([
+      'Pro features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.',
+      'Business features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.',
+    ]);
+    // Already on the Pro build, or a server that does not report its build:
+    // there is nothing to switch, so the cards say nothing about it.
+    expect(notes({ build: 'pro', label: 'Pulse Pro runtime' })).toEqual([undefined, undefined]);
+    expect(notes()).toEqual([undefined, undefined]);
+  });
+
+  it('offers Community both Pro and Business cards and never offers the retired Relay plan', () => {
     expect(
       getSelfHostedPlanComparisonPresentation({
         entitlements: {
@@ -903,27 +941,64 @@ describe('licensePresentation', () => {
       cards: [
         {
           title: 'Pulse Pro',
-          tagline: 'For small teams and larger estates',
+          tagline: 'For larger setups and small teams',
           price: '$79/year',
           priceNote: 'or $8.99/month',
           groups: [
             {
-              title: 'For your team',
-              items: ['3 named team seats', 'Roles and permissions (RBAC)', 'Audit logging'],
+              title: 'Patrol acts on what it finds',
+              items: [
+                'Investigates each finding and explains the root cause',
+                'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+                'Uses your own LLM key or a local model',
+              ],
             },
             {
-              title: 'For larger estates',
+              title: 'For larger setups',
               items: [
-                'Scheduled reports and exports',
-                'Agent profiles for multi-host configuration',
+                'One place to configure every agent',
+                'Scheduled PDF and CSV reports',
                 'Commercial support, typically within two business days',
               ],
             },
             {
-              title: 'Patrol',
+              title: 'For your team',
               items: [
-                'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-                'Patrol fixes issues and verifies the result',
+                '3 named team seats',
+                'Roles and permissions (RBAC)',
+                'Signed audit log, with SIEM forwarding',
+              ],
+            },
+          ],
+        },
+        {
+          title: 'Pulse Business',
+          tagline: 'For company teams',
+          price: '$399/year',
+          priceNote: 'Annual billing only',
+          actionLabel: 'Choose Pulse Business',
+          groups: [
+            {
+              title: 'Organization scale',
+              items: [
+                'Unlimited team seats',
+                'Roles and permissions (RBAC)',
+                'Signed audit logging and SIEM webhooks',
+              ],
+            },
+            {
+              title: 'Branding and reports',
+              items: [
+                'Custom application header branding (your name and logo)',
+                'Branded scheduled PDF and CSV executive reports',
+                'Agent profiles for multi-host configuration',
+              ],
+            },
+            {
+              title: 'Support and automation',
+              items: [
+                'Next-business-day commercial support target',
+                'All governed Patrol automation modes',
               ],
             },
           ],
@@ -1475,5 +1550,28 @@ describe('licensePresentation', () => {
       'Organization billing activated',
     );
     expect(BILLING_ADMIN_EMPTY_STATE).toBe('No organizations found.');
+  });
+
+  afterEach(() => {
+    resetServerClockOffset();
+    vi.useRealTimers();
+  });
+
+  it('anchors default payment grace-end checks to live server wall time under browser clock skew', () => {
+    vi.useFakeTimers();
+    const serverNowMs = Date.parse('2026-12-15T18:00:00.000Z');
+    const fastBrowserNowMs = Date.parse('2026-12-15T20:00:00.000Z');
+    const graceEndIso = '2026-12-15T19:00:00.000Z';
+
+    vi.setSystemTime(fastBrowserNowMs);
+    observeServerClockSample(serverNowMs, { responseReceivedAtMs: fastBrowserNowMs });
+
+    expect(formatPaymentGraceEnd(graceEndIso)).not.toBeNull();
+    expect(
+      getPaymentFailedNotice({
+        payment_failed: true,
+        payment_grace_end: graceEndIso,
+      })?.body,
+    ).toMatch(/^Pro features stay on until /);
   });
 });

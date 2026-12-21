@@ -2,7 +2,6 @@ package securityutil
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -12,6 +11,12 @@ import (
 
 type RestrictedOutboundHTTPOptions = pubsec.RestrictedOutboundHTTPOptions
 
+type LocalAddressOriginSet = pubsec.LocalAddressOriginSet
+
+func ParseLocalAddressOrigins(raw string) (LocalAddressOriginSet, []error) {
+	return pubsec.ParseLocalAddressOrigins(raw)
+}
+
 func ValidateOutboundFetchURL(ctx context.Context, raw string, opts RestrictedOutboundHTTPOptions) (*url.URL, error) {
 	return pubsec.ValidateOutboundFetchURL(ctx, raw, opts)
 }
@@ -19,5 +24,3 @@ func ValidateOutboundFetchURL(ctx context.Context, raw string, opts RestrictedOu
 func NewRestrictedOutboundHTTPClient(timeout time.Duration, opts RestrictedOutboundHTTPOptions) *http.Client {
 	return pubsec.NewRestrictedOutboundHTTPClient(timeout, opts)
 }
-
-var resolveOutboundFetchIPs = net.DefaultResolver.LookupIPAddr

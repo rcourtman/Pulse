@@ -6,6 +6,7 @@ import (
 )
 
 func TestFormatKeyParams_PriorityAndFallback(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "restart", "resource_id": "vm-1", "other": "x"}
 	got := formatKeyParams(input)
 	if !strings.Contains(got, "action=restart") || !strings.Contains(got, "resource_id=vm-1") {
@@ -24,6 +25,7 @@ func TestFormatKeyParams_PriorityAndFallback(t *testing.T) {
 }
 
 func TestConvertToProviderMessages_RepairsOrphanToolCallsInLoadedSession(t *testing.T) {
+	t.Parallel()
 	// Real production trigger: the patrol-main session accumulated
 	// "assistant: [tool_calls A, B, C, D] / tool: A / tool: B / tool: C /
 	// tool: D" turns interleaved with user prompts. When a prior run was
@@ -122,6 +124,7 @@ func TestConvertToProviderMessages_RepairsOrphanToolCallsInLoadedSession(t *test
 }
 
 func TestConvertToProviderMessages_NoOpWhenAllToolCallsHaveResults(t *testing.T) {
+	t.Parallel()
 	// When every tool_call_id is already matched by a downstream tool
 	// message, the repair pass must be a no-op — no synthetic messages
 	// injected, no reordering, no leaked is_error tags.
@@ -150,6 +153,7 @@ func TestConvertToProviderMessages_NoOpWhenAllToolCallsHaveResults(t *testing.T)
 }
 
 func TestConvertToProviderMessages_TruncatesToolResult(t *testing.T) {
+	t.Parallel()
 	longContent := strings.Repeat("a", MaxToolResultCharsLimit+1)
 
 	messages := []Message{{

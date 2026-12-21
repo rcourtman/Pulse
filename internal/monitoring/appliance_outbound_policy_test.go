@@ -80,6 +80,7 @@ func TestSavedTrueNASOutboundPolicyBindsWarmAndColdPolls(t *testing.T) {
 }
 
 func TestSavedVMwareOutboundPolicyBindsWarmAndColdPolls(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.WriteHeader(503) }))
 	defer server.Close()

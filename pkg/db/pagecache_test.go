@@ -31,6 +31,7 @@ func repoRoot(t *testing.T) string {
 // PageCachePragma. A private larger cache_size costs about twice its size in
 // resident memory outside the Go heap (#1803).
 func TestNoStoreSetsItsOwnPageCache(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	own := filepath.Join(root, "pkg", "db", "pagecache.go")
 	var offenders []string
@@ -67,6 +68,7 @@ func TestNoStoreSetsItsOwnPageCache(t *testing.T) {
 }
 
 func TestPageCachePragmaStaysWithinBudget(t *testing.T) {
+	t.Parallel()
 	m := cacheSizePattern.FindStringSubmatch(PageCachePragma)
 	if m == nil {
 		t.Fatalf("PageCachePragma %q is not a cache_size pragma", PageCachePragma)
@@ -103,6 +105,8 @@ func residentKiB(t *testing.T) int {
 // by more than the bounded cache's real cost. A 64 MB cache_size grew it by
 // about 117 MB in the same scan.
 func TestPageCacheBoundsResidentMemory(t *testing.T) {
+	// VmRSS covers the whole test process, so other tests must not run
+	// during this measurement.
 	if testing.Short() {
 		t.Skip("builds a 30 MB database")
 	}
@@ -119,17 +123,33 @@ func TestPageCacheBoundsResidentMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pad := strings.Repeat("x", 200)
-	for i := 0; i < 120000; i++ {
-		if _, err := tx.Exec(`INSERT INTO t (a, b) VALUES (?, ?)`, fmt.Sprintf("k%09d", (i*7919)%120000), pad); err != nil {
+	stmt, err := tx.Prepare(`INSERT INTO t (a, b) VALUES (?, ?)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rowCount = 15000
+	keyPad := strings.Repeat("k", 96)
+	pad := strings.Repeat("x", 2100)
+	for i := 0; i < rowCount; i++ {
+		if _, err := stmt.Exec(fmt.Sprintf("k%09d-%s", (i*7919)%rowCount, keyPad), pad); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := stmt.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() < 30<<20 {
+		t.Fatalf("fixture database size = %d bytes, want >= 30 MiB", fi.Size())
 	}
 
 	reader, err := sql.Open("sqlite", path+"?"+url.Values{"_pragma": {PageCachePragma}}.Encode())

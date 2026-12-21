@@ -186,6 +186,10 @@ func (m *Manager) StoreLifecycleProjectionWatermark(name string, eventID int64) 
 // log is unavailable, so incident history never depends on notification or
 // event-log availability.
 func (m *Manager) recordAlertEvent(eventType string, alert *Alert, alertID, reason, message string, details map[string]string) {
+	m.recordAlertEventWithDiagnostics(eventType, alert, alertID, reason, message, details, nil)
+}
+
+func (m *Manager) recordAlertEventWithDiagnostics(eventType string, alert *Alert, alertID, reason, message string, details map[string]string, diagnostics *notificationPolicyDiagnostics) {
 	event := eventlog.Event{
 		OccurredAt: m.policyNow(),
 		Type:       eventType,
@@ -228,21 +232,21 @@ func (m *Manager) recordAlertEvent(eventType string, alert *Alert, alertID, reas
 		if eventCarriesAlertSnapshot(eventType) {
 			if err := store.AppendDurable(event); err != nil {
 				m.activeStateFailureEpoch.Add(1)
-				if mirrorErr := m.checkpointActiveRecoveryAfterDurableFailure(err); mirrorErr != nil {
-					log.Error().Err(mirrorErr).
+				if mirrorErr := m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(err, diagnostics); mirrorErr != nil {
+					diagnostics.add("failed to checkpoint active alert recovery after lifecycle write failure", log.Error().Err(mirrorErr).
 						Str("alertID", event.AlertID).
-						Str("eventType", eventType).
-						Msg("failed to checkpoint active alert recovery after lifecycle write failure")
+						Str("eventType", eventType))
 				}
-				log.Error().Err(err).
+				diagnostics.add("durable alert lifecycle event write failed", log.Error().Err(err).
 					Str("alertID", event.AlertID).
-					Str("eventType", eventType).
-					Msg("durable alert lifecycle event write failed")
+					Str("eventType", eventType))
 			} else {
 				persisted = true
 			}
 		} else {
-			store.Append(event)
+			if msg, err := store.AppendDiagnostic(event); err != nil {
+				diagnostics.add(msg, log.Error().Err(err))
+			}
 		}
 	}
 
@@ -258,11 +262,10 @@ func (m *Manager) recordAlertEvent(eventType string, alert *Alert, alertID, reas
 			func(cb func(LifecycleEvent)) {
 				defer func() {
 					if recovered := recover(); recovered != nil {
-						log.Error().
+						diagnostics.add("panic in alert lifecycle callback", log.Error().
 							Interface("panic", recovered).
 							Str("alertID", event.AlertID).
-							Str("eventType", eventType).
-							Msg("panic in alert lifecycle callback")
+							Str("eventType", eventType))
 					}
 				}()
 				cb(lifecycleEvent)

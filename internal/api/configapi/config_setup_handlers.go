@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -43,7 +44,91 @@ type agentAutoRegContextKey struct{}
 
 type agentAutoRegAuth struct {
 	tokenID          string
+	tokenHash        string
+	ownerUser        string
+	requestOrgID     string
+	inventoryCfg     *config.Config
 	installBootstrap bool
+}
+
+func proxmoxTokenOwnerUser(record *config.APITokenRecord) string {
+	if record == nil || record.Metadata == nil {
+		return ""
+	}
+	return strings.TrimSpace(record.Metadata["owner_user_id"])
+}
+
+// findAuthoritativeProxmoxBootstrapToken enforces authentication's
+// first-matching-hash rule on the sorted inventory so a shadowing record with
+// the same hash blocks hostname binding and grant consumption.
+func findAuthoritativeProxmoxBootstrapToken(tokens []config.APITokenRecord, inventory monitoring.APITokenInventory, auth agentAutoRegAuth) *config.APITokenRecord {
+	for i := range tokens {
+		candidate := &tokens[i]
+		if subtle.ConstantTimeCompare([]byte(candidate.Hash), []byte(auth.tokenHash)) != 1 {
+			continue
+		}
+		if candidate.ID != auth.tokenID || !inventory.Owns(candidate) || !matchesProxmoxBootstrapToken(candidate, auth.tokenHash, auth.ownerUser, auth.requestOrgID) {
+			return nil
+		}
+		return candidate
+	}
+	return nil
+}
+
+func matchesProxmoxBootstrapToken(record *config.APITokenRecord, expectedHash, expectedOwner, requestOrgID string) bool {
+	if record == nil || record.IsExpired() {
+		return false
+	}
+	if !record.HasScope(config.ScopeAgentReport) {
+		return false
+	}
+	orgID := strings.TrimSpace(requestOrgID)
+	if orgID == "" {
+		orgID = "default"
+	}
+	if !record.IsLegacyToken() && !record.CanAccessOrg(orgID) {
+		return false
+	}
+	if expectedHash != "" && subtle.ConstantTimeCompare([]byte(record.Hash), []byte(expectedHash)) != 1 {
+		return false
+	}
+	if expectedHash != "" && proxmoxTokenOwnerUser(record) != expectedOwner {
+		return false
+	}
+	return true
+}
+
+func findAdmittedAutoRegTokenLocked(inventories []monitoring.APITokenInventory, auth agentAutoRegAuth) (*config.APITokenRecord, bool) {
+	tokenID := strings.TrimSpace(auth.tokenID)
+	if tokenID == "" {
+		return nil, false
+	}
+	for _, inventory := range inventories {
+		if inventory.Config == nil || config.HasPendingRootTokensImportForConfig(inventory.Config) {
+			continue
+		}
+		if auth.inventoryCfg != nil && inventory.Config != auth.inventoryCfg {
+			continue
+		}
+		if auth.tokenHash != "" {
+			// Copy and sort under RLock so we enforce first-matching-hash without
+			// mutating APITokens or accepting a shadowed record.
+			copied := make([]config.APITokenRecord, len(inventory.Config.APITokens))
+			copy(copied, inventory.Config.APITokens)
+			config.SortAPITokens(copied)
+			if rec := findAuthoritativeProxmoxBootstrapToken(copied, inventory, auth); rec != nil {
+				clone := rec.Clone()
+				return &clone, true
+			}
+			continue
+		}
+		record, _, ok := monitoring.FindAPITokenLocked([]monitoring.APITokenInventory{inventory}, tokenID)
+		if ok && matchesProxmoxBootstrapToken(record, auth.tokenHash, auth.ownerUser, auth.requestOrgID) {
+			clone := record.Clone()
+			return &clone, true
+		}
+	}
+	return nil, false
 }
 
 func getAgentAutoRegAuth(ctx context.Context) (agentAutoRegAuth, bool) {
@@ -306,33 +391,93 @@ func (h *ConfigHandlers) prepareProxmoxInstallBootstrap(ctx context.Context, req
 	if len(inventories) == 0 {
 		return false, fmt.Errorf("configuration unavailable")
 	}
-	record, inventory, found := monitoring.FindAPITokenLocked(inventories, auth.tokenID)
-	if !found {
-		return false, fmt.Errorf("Proxmox install token no longer exists")
-	}
-	if !canBootstrapProxmoxInstallRegistration(record, req) {
-		return false, nil
-	}
-	if strings.TrimSpace(record.Metadata["bound_hostname"]) != "" {
-		return true, nil
-	}
-
-	if record.Metadata == nil {
-		record.Metadata = make(map[string]string)
-	}
-	previousMetadata := make(map[string]string, len(record.Metadata))
-	for key, value := range record.Metadata {
-		previousMetadata[key] = value
-	}
-	record.Metadata["bound_hostname"] = strings.TrimSpace(req.ServerName)
-	record.Metadata["bound_at"] = time.Now().UTC().Format(time.RFC3339)
-	if inventory.Persistence != nil {
-		if err := inventory.Persistence.SaveAPITokens(inventory.Config.APITokens); err != nil {
-			record.Metadata = previousMetadata
-			return false, fmt.Errorf("persist Proxmox install token host binding: %w", err)
+	for _, inventory := range inventories {
+		if inventory.Config == nil || (auth.inventoryCfg != nil && inventory.Config != auth.inventoryCfg) {
+			continue
+		}
+		var (
+			found   bool
+			allowed bool
+			txErr   error
+		)
+		_ = inventory.Persistence.WithAPITokenWriteLock(func() error {
+			var (
+				tokens    []config.APITokenRecord
+				usingDisk bool
+				record    *config.APITokenRecord
+			)
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SyncPendingRootImportTokensAlreadyLocked(inventory.Config); err != nil {
+					txErr = err
+					return nil
+				}
+				diskTokens, diskExists, loadErr := inventory.Persistence.LoadAPITokensWithExistsAlreadyLocked()
+				if loadErr != nil {
+					txErr = loadErr
+					return nil
+				}
+				if diskExists {
+					config.SortAPITokens(diskTokens)
+					tokens = diskTokens
+					usingDisk = true
+				} else {
+					inventory.Config.SortAPITokens()
+					tokens = inventory.Config.APITokens
+				}
+				record = findAuthoritativeProxmoxBootstrapToken(tokens, inventory, auth)
+			} else {
+				inventory.Config.SortAPITokens()
+				record = findAuthoritativeProxmoxBootstrapToken(inventory.Config.APITokens, inventory, auth)
+			}
+			if record == nil {
+				return nil
+			}
+			found = true
+			if !canBootstrapProxmoxInstallRegistration(record, req) {
+				return nil
+			}
+			if strings.TrimSpace(record.Metadata["bound_hostname"]) != "" {
+				allowed = true
+				return nil
+			}
+			if record.Metadata == nil {
+				record.Metadata = make(map[string]string)
+			}
+			previousMetadata := make(map[string]string, len(record.Metadata))
+			for key, value := range record.Metadata {
+				previousMetadata[key] = value
+			}
+			record.Metadata["bound_hostname"] = strings.TrimSpace(req.ServerName)
+			record.Metadata["bound_at"] = time.Now().UTC().Format(time.RFC3339)
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SaveAPITokensAlreadyLocked(tokens); err != nil {
+					if config.IsDurablePublishSyncError(err) {
+						if usingDisk {
+							inventory.Config.APITokens = tokens
+							inventory.Config.SortAPITokens()
+						}
+					} else {
+						record.Metadata = previousMetadata
+					}
+					txErr = fmt.Errorf("persist Proxmox install token host binding: %w", err)
+					return nil
+				}
+				if usingDisk {
+					inventory.Config.APITokens = tokens
+					inventory.Config.SortAPITokens()
+				}
+			}
+			allowed = true
+			return nil
+		})
+		if txErr != nil {
+			return false, txErr
+		}
+		if found {
+			return allowed, nil
 		}
 	}
-	return true, nil
+	return false, fmt.Errorf("Proxmox install token no longer exists")
 }
 
 func (h *ConfigHandlers) proxmoxInstallBootstrapAvailable(ctx context.Context, req *AutoRegisterRequest) bool {
@@ -344,8 +489,8 @@ func (h *ConfigHandlers) proxmoxInstallBootstrapAvailable(ctx context.Context, r
 	inventories := h.agentTokenInventories(ctx)
 	config.Mu.RLock()
 	defer config.Mu.RUnlock()
-	record, _, found := monitoring.FindAPITokenLocked(inventories, auth.tokenID)
-	return found && canBootstrapProxmoxInstallRegistration(record, req)
+	record, found := findAdmittedAutoRegTokenLocked(inventories, auth)
+	return found && record != nil && canBootstrapProxmoxInstallRegistration(record, req)
 }
 
 // agentAutoRegisterAuthority is what an agent-token caller of
@@ -455,20 +600,20 @@ func (a agentAutoRegisterAuthority) mayChangeHost(host string) bool {
 
 // configuredAutoRegisterSourceAddress returns the stored address of the
 // connection or cluster member configured at one of candidates.
-func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, candidates []string) string {
+func (dns registrationDNS) configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, candidates []string) string {
 	if cfg == nil {
 		return ""
 	}
 	switch nodeType {
 	case "pve":
 		for _, instance := range cfg.PVEInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) {
 				return instance.Host
 			}
 		}
 		for _, instance := range cfg.PVEInstances {
 			for _, endpoint := range instance.ClusterEndpoints {
-				if autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
+				if dns.autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
 					if address := strings.TrimSpace(endpoint.Host); address != "" {
 						return address
 					}
@@ -478,7 +623,7 @@ func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, ca
 		}
 	case "pbs":
 		for _, instance := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) {
 				return instance.Host
 			}
 		}
@@ -488,20 +633,20 @@ func configuredAutoRegisterSourceAddress(cfg *config.Config, nodeType string, ca
 
 // ownsConfiguredSource reports whether a connection configured at one of
 // candidates is one this authority may change, mirroring completion.
-func (a agentAutoRegisterAuthority) ownsConfiguredSource(cfg *config.Config, nodeType string, candidates []string) bool {
+func (a agentAutoRegisterAuthority) ownsConfiguredSource(dns registrationDNS, cfg *config.Config, nodeType string, candidates []string) bool {
 	if cfg == nil {
 		return false
 	}
 	switch nodeType {
 	case "pve":
 		for _, instance := range cfg.PVEInstances {
-			if matched, _ := autoRegisterPVEInstanceMatchesCandidates(instance, candidates); matched && a.mayChangePVEInstance(instance) {
+			if matched, _ := dns.autoRegisterPVEInstanceMatchesCandidates(instance, candidates); matched && a.mayChangePVEInstance(instance) {
 				return true
 			}
 		}
 	case "pbs":
 		for _, instance := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(instance.Host, candidates) && a.mayChangeHost(instance.Host) {
+			if dns.autoRegisterHostMatchesCandidates(instance.Host, candidates) && a.mayChangeHost(instance.Host) {
 				return true
 			}
 		}
@@ -521,7 +666,7 @@ func (h *ConfigHandlers) agentAutoRegisterAuthority(ctx context.Context, req *Au
 	inventories := h.agentTokenInventories(ctx)
 	config.Mu.RLock()
 	defer config.Mu.RUnlock()
-	record, _, found := monitoring.FindAPITokenLocked(inventories, tokenID)
+	record, found := findAdmittedAutoRegTokenLocked(inventories, auth)
 	if !found || record == nil {
 		return authority
 	}
@@ -582,7 +727,7 @@ func (h *ConfigHandlers) agentAutoRegisterAuthorityStands(ctx context.Context, r
 	}
 	inventories := h.agentTokenInventories(ctx)
 	config.Mu.RLock()
-	record, _, found := monitoring.FindAPITokenLocked(inventories, strings.TrimSpace(auth.tokenID))
+	record, found := findAdmittedAutoRegTokenLocked(inventories, auth)
 	admitted := found && record != nil && !record.IsExpired() && record.HasScope(config.ScopeAgentReport)
 	config.Mu.RUnlock()
 	if !admitted {
@@ -620,13 +765,19 @@ func refuseAgentAutoRegisterChange(w http.ResponseWriter, nodeType, serverName, 
 // save must restore the PBS grant without resurrecting the PVE grant that the
 // earlier leg already spent on a source that did persist.
 type proxmoxInstallBootstrapConsumption struct {
-	tokenID     string
-	proxmoxType string
+	tokenID      string
+	tokenHash    string
+	ownerUser    string
+	requestOrgID string
+	inventoryCfg *config.Config
+	proxmoxType  string
 	// previousValues holds the pre-consumption value of every metadata key this
 	// consumption wrote. Keys that did not exist beforehand are listed in
-	// previouslyAbsent and are deleted rather than restored.
+	// previouslyAbsent and are deleted rather than restored. writtenValues holds
+	// the exact values written so rollback never overwrites a newer change.
 	previousValues   map[string]string
 	previouslyAbsent map[string]struct{}
+	writtenValues    map[string]string
 	consumed         bool
 }
 
@@ -640,9 +791,12 @@ func recordProxmoxInstallBootstrapConsumption(record *config.APITokenRecord, req
 
 	consumption := &proxmoxInstallBootstrapConsumption{
 		tokenID:          record.ID,
+		tokenHash:        record.Hash,
+		ownerUser:        proxmoxTokenOwnerUser(record),
 		proxmoxType:      requestedType,
 		previousValues:   make(map[string]string, 12),
 		previouslyAbsent: make(map[string]struct{}, 12),
+		writtenValues:    make(map[string]string, 12),
 		consumed:         true,
 	}
 	set := func(key, value string) {
@@ -651,6 +805,7 @@ func recordProxmoxInstallBootstrapConsumption(record *config.APITokenRecord, req
 		} else {
 			consumption.previouslyAbsent[key] = struct{}{}
 		}
+		consumption.writtenValues[key] = value
 		record.Metadata[key] = value
 	}
 
@@ -682,6 +837,18 @@ func recordProxmoxInstallBootstrapConsumption(record *config.APITokenRecord, req
 
 // restore undoes the metadata writes this consumption made, leaving every other
 // key — including a sibling type's completed grant — untouched.
+func (c *proxmoxInstallBootstrapConsumption) matchesWrittenState(metadata map[string]string) bool {
+	if c == nil || len(c.writtenValues) == 0 || metadata == nil {
+		return false
+	}
+	for key, want := range c.writtenValues {
+		if got, ok := metadata[key]; !ok || got != want {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *proxmoxInstallBootstrapConsumption) restore(metadata map[string]string) {
 	if metadata == nil {
 		return
@@ -707,24 +874,87 @@ func (h *ConfigHandlers) completeProxmoxInstallBootstrap(ctx context.Context, re
 	if len(inventories) == 0 {
 		return nil, fmt.Errorf("configuration unavailable")
 	}
-	record, inventory, found := monitoring.FindAPITokenLocked(inventories, auth.tokenID)
-	if !found {
-		return nil, fmt.Errorf("Proxmox install token no longer exists")
-	}
-	if completedProxmoxInstallRegistrationMatches(record, req) {
-		return nil, nil
-	}
-	if !canBootstrapProxmoxInstallRegistration(record, req) {
-		return nil, fmt.Errorf("Proxmox install registration grant is no longer available")
-	}
-	consumption := recordProxmoxInstallBootstrapConsumption(record, req, host, node)
-	if inventory.Persistence != nil {
-		if err := inventory.Persistence.SaveAPITokens(inventory.Config.APITokens); err != nil {
-			consumption.restore(record.Metadata)
-			return nil, fmt.Errorf("persist Proxmox install registration grant: %w", err)
+	for _, inventory := range inventories {
+		if inventory.Config == nil || (auth.inventoryCfg != nil && inventory.Config != auth.inventoryCfg) {
+			continue
+		}
+		var (
+			found       bool
+			consumption *proxmoxInstallBootstrapConsumption
+			txErr       error
+		)
+		_ = inventory.Persistence.WithAPITokenWriteLock(func() error {
+			var (
+				tokens    []config.APITokenRecord
+				usingDisk bool
+				record    *config.APITokenRecord
+			)
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SyncPendingRootImportTokensAlreadyLocked(inventory.Config); err != nil {
+					txErr = err
+					return nil
+				}
+				diskTokens, diskExists, loadErr := inventory.Persistence.LoadAPITokensWithExistsAlreadyLocked()
+				if loadErr != nil {
+					txErr = loadErr
+					return nil
+				}
+				if diskExists {
+					config.SortAPITokens(diskTokens)
+					tokens = diskTokens
+					usingDisk = true
+				} else {
+					inventory.Config.SortAPITokens()
+					tokens = inventory.Config.APITokens
+				}
+				record = findAuthoritativeProxmoxBootstrapToken(tokens, inventory, auth)
+			} else {
+				inventory.Config.SortAPITokens()
+				record = findAuthoritativeProxmoxBootstrapToken(inventory.Config.APITokens, inventory, auth)
+			}
+			if record == nil {
+				return nil
+			}
+			found = true
+			if completedProxmoxInstallRegistrationMatches(record, req) {
+				return nil
+			}
+			if !canBootstrapProxmoxInstallRegistration(record, req) {
+				txErr = fmt.Errorf("Proxmox install registration grant is no longer available")
+				return nil
+			}
+			consumption = recordProxmoxInstallBootstrapConsumption(record, req, host, node)
+			consumption.requestOrgID = auth.requestOrgID
+			consumption.inventoryCfg = inventory.Config
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SaveAPITokensAlreadyLocked(tokens); err != nil {
+					if config.IsDurablePublishSyncError(err) {
+						if usingDisk {
+							inventory.Config.APITokens = tokens
+							inventory.Config.SortAPITokens()
+						}
+					} else {
+						consumption.restore(record.Metadata)
+					}
+					consumption = nil
+					txErr = fmt.Errorf("persist Proxmox install registration grant: %w", err)
+					return nil
+				}
+				if usingDisk {
+					inventory.Config.APITokens = tokens
+					inventory.Config.SortAPITokens()
+				}
+			}
+			return nil
+		})
+		if txErr != nil {
+			return nil, txErr
+		}
+		if found {
+			return consumption, nil
 		}
 	}
-	return consumption, nil
+	return nil, fmt.Errorf("Proxmox install token no longer exists")
 }
 
 // rollbackProxmoxInstallBootstrap restores a grant consumed by
@@ -742,23 +972,92 @@ func (h *ConfigHandlers) rollbackProxmoxInstallBootstrap(ctx context.Context, co
 	config.Mu.Lock()
 	defer config.Mu.Unlock()
 
-	record, inventory, found := monitoring.FindAPITokenLocked(inventories, consumption.tokenID)
-	if !found {
-		return
-	}
-	if record.Metadata == nil {
-		record.Metadata = make(map[string]string)
-	}
-	consumption.restore(record.Metadata)
-	if inventory.Persistence != nil {
-		if err := inventory.Persistence.SaveAPITokens(inventory.Config.APITokens); err != nil {
-			log.Error().
-				Err(err).
-				Str("token_id", consumption.tokenID).
-				Str("type", consumption.proxmoxType).
-				Msg("Failed to restore Proxmox install registration grant after a failed source save")
-			return
+	restored := false
+	for _, inventory := range inventories {
+		if inventory.Config == nil || (consumption.inventoryCfg != nil && inventory.Config != consumption.inventoryCfg) {
+			continue
 		}
+		var (
+			found  bool
+			failed bool
+		)
+		_ = inventory.Persistence.WithAPITokenWriteLock(func() error {
+			var (
+				tokens    []config.APITokenRecord
+				usingDisk bool
+				record    *config.APITokenRecord
+			)
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SyncPendingRootImportTokensAlreadyLocked(inventory.Config); err != nil {
+					failed = true
+					return nil
+				}
+				diskTokens, diskExists, loadErr := inventory.Persistence.LoadAPITokensWithExistsAlreadyLocked()
+				if loadErr != nil {
+					failed = true
+					return nil
+				}
+				rollbackAuth := agentAutoRegAuth{
+					tokenID:      consumption.tokenID,
+					tokenHash:    consumption.tokenHash,
+					ownerUser:    consumption.ownerUser,
+					requestOrgID: consumption.requestOrgID,
+				}
+				if diskExists {
+					config.SortAPITokens(diskTokens)
+					tokens = diskTokens
+					usingDisk = true
+				} else {
+					inventory.Config.SortAPITokens()
+					tokens = inventory.Config.APITokens
+				}
+				record = findAuthoritativeProxmoxBootstrapToken(tokens, inventory, rollbackAuth)
+			} else {
+				rollbackAuth := agentAutoRegAuth{
+					tokenID:      consumption.tokenID,
+					tokenHash:    consumption.tokenHash,
+					ownerUser:    consumption.ownerUser,
+					requestOrgID: consumption.requestOrgID,
+				}
+				inventory.Config.SortAPITokens()
+				record = findAuthoritativeProxmoxBootstrapToken(inventory.Config.APITokens, inventory, rollbackAuth)
+			}
+			if record == nil {
+				return nil
+			}
+			found = true
+			if !consumption.matchesWrittenState(record.Metadata) {
+				return nil
+			}
+			consumption.restore(record.Metadata)
+			if inventory.Persistence != nil {
+				if err := inventory.Persistence.SaveAPITokensAlreadyLocked(tokens); err != nil {
+					log.Error().
+						Err(err).
+						Str("token_id", consumption.tokenID).
+						Str("type", consumption.proxmoxType).
+						Msg("Failed to restore Proxmox install registration grant after a failed source save")
+					if config.IsDurablePublishSyncError(err) && usingDisk {
+						inventory.Config.APITokens = tokens
+						inventory.Config.SortAPITokens()
+					}
+					failed = true
+					return nil
+				}
+				if usingDisk {
+					inventory.Config.APITokens = tokens
+					inventory.Config.SortAPITokens()
+				}
+			}
+			restored = true
+			return nil
+		})
+		if found || failed {
+			break
+		}
+	}
+	if !restored {
+		return
 	}
 	log.Warn().
 		Str("token_id", consumption.tokenID).
@@ -1042,6 +1341,7 @@ type AutoRegisterRequest struct {
 	ServerName        string   `json:"serverName,omitempty"`        // Hostname or IP
 	AuthToken         string   `json:"authToken,omitempty"`         // One-time setup token from setup/install flows
 	Source            string   `json:"source,omitempty"`            // "agent" or "script" - indicates how the node was registered
+	ProxyAgentID      string   `json:"proxyAgentId,omitempty"`      // Optional connected agent ID for outbound read-only API proxying
 	CheckRegistration bool     `json:"checkRegistration,omitempty"` // Check whether a matching registered node already exists without completing registration
 }
 
@@ -1167,7 +1467,7 @@ func normalizeAutoRegisterHostCandidates(nodeType, primary string, alternates []
 // the caller may not change is never contacted, so the fetch cannot be used to
 // test which addresses Pulse can reach. When no permitted candidate answers,
 // the first candidate is returned with no fingerprint.
-func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool) (string, string, bool) {
+func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool, fetchTLSFingerprint func(string) (string, error)) (string, string, bool) {
 	if len(candidates) == 0 {
 		return "", "", false
 	}
@@ -1313,7 +1613,7 @@ func autoRegisterCandidates[T any](instances []T, view func(T) canonicalAutoRegi
 // resolved host identity, then DHCP continuity by node name plus token
 // identity. A candidate whose stored host a resolved-identity match would keep
 // is skipped unless autoRegisterCredentialStaysWithStoredHost holds.
-func findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegisterIdentity, candidates []canonicalAutoRegisterCandidate) (int, bool, bool) {
+func (dns registrationDNS) findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegisterIdentity, candidates []canonicalAutoRegisterCandidate) (int, bool, bool) {
 	for i, node := range candidates {
 		if node.Host == incoming.host {
 			return i, false, false
@@ -1328,7 +1628,7 @@ func findCanonicalAutoRegisterMatch(nodeType string, incoming canonicalAutoRegis
 				Msg("Canonical auto-register rejected inferred node match because TLS fingerprints conflict")
 			continue
 		}
-		if hostsShareResolvedIdentity(node.Host, incoming.host) {
+		if dns.matches(node.Host, incoming.host) {
 			preserveHost := shouldPreserveExistingAutoRegisterHost(node.Host, incoming.candidateHosts)
 			if preserveHost && !autoRegisterCredentialStaysWithStoredHost(nodeType, node, incoming) {
 				log.Warn().
@@ -1394,10 +1694,10 @@ func clusterMemberOverrideIdentity(value string) string {
 // authoritative; a corosync node-name match (agent hostnames may be FQDNs
 // while corosync names are short) is accepted only when it is unambiguous
 // across every configured instance.
-func findCanonicalAutoRegisterClusterMember(instances []config.PVEInstance, serverName string, candidateHosts []string) (int, int, bool) {
+func (dns registrationDNS) findCanonicalAutoRegisterClusterMember(instances []config.PVEInstance, serverName string, candidateHosts []string) (int, int, bool) {
 	for i := range instances {
 		for j := range instances[i].ClusterEndpoints {
-			if autoRegisterClusterEndpointMatchesCandidates(instances[i].ClusterEndpoints[j], candidateHosts) {
+			if dns.autoRegisterClusterEndpointMatchesCandidates(instances[i].ClusterEndpoints[j], candidateHosts) {
 				return i, j, true
 			}
 		}
@@ -1457,7 +1757,9 @@ func shouldAdoptClusterMemberAutoRegisterAddress(existingOverride string, candid
 // accepts them unprobed. A variable so tests can stand in for the host.
 var readAutoRegisterClusterView = func(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string) (bool, []config.ClusterEndpoint) {
 	isCluster, _, endpoints := detectPVEClusterWithValidator(ctx, clientConfig, nodeName, nil,
-		func(context.Context, proxmox.ClusterStatus, proxmox.ClientConfig, string) (bool, string, string) { return true, "", "" })
+		func(context.Context, proxmox.ClusterStatus, proxmox.ClientConfig, string) (bool, string, string) {
+			return true, "", ""
+		})
 	return isCluster, endpoints
 }
 
@@ -1468,7 +1770,7 @@ var readAutoRegisterClusterView = func(ctx context.Context, clientConfig proxmox
 // claim. Pulse asks only the selected host whose certificate it just captured,
 // pinned to that certificate, so this contacts no address the registration
 // could not already make Pulse contact.
-func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
+func (h *ConfigHandlers) autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
 	if strings.TrimSpace(selectedHost) == "" || strings.TrimSpace(fingerprint) == "" || tokenValue == "" {
 		return false
 	}
@@ -1477,7 +1779,7 @@ func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance con
 		return false
 	}
 	clientConfig := config.CreateProxmoxConfigFromFields(selectedHost, "", "", tokenID, tokenValue, fingerprint, true)
-	isCluster, endpoints := readAutoRegisterClusterView(ctx, clientConfig, serverName)
+	isCluster, endpoints := h.readAutoRegisterClusterView(ctx, clientConfig, serverName)
 	if !isCluster {
 		return false
 	}
@@ -1507,8 +1809,64 @@ func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance con
 // agent token never replaces a pinned certificate with a different one.
 //
 // i and j are the member findCanonicalAutoRegisterClusterMember matched.
+func clonePVEInstancesForStaging(in []config.PVEInstance) []config.PVEInstance {
+	out := make([]config.PVEInstance, len(in))
+	for i, inst := range in {
+		if inst.ClusterEndpoints != nil {
+			eps := make([]config.ClusterEndpoint, len(inst.ClusterEndpoints))
+			copy(eps, inst.ClusterEndpoints)
+			inst.ClusterEndpoints = eps
+		}
+		if inst.ClusterNodeIdentities != nil {
+			ids := make([]config.PVEClusterNodeIdentity, len(inst.ClusterNodeIdentities))
+			for j, id := range inst.ClusterNodeIdentities {
+				if id.NativeAliases != nil {
+					id.NativeAliases = append([]string(nil), id.NativeAliases...)
+				}
+				ids[j] = id
+			}
+			inst.ClusterNodeIdentities = ids
+		}
+		out[i] = inst
+	}
+	return out
+}
+
+func clonePBSInstancesForStaging(in []config.PBSInstance) []config.PBSInstance {
+	out := make([]config.PBSInstance, len(in))
+	copy(out, in)
+	return out
+}
+
+func clonePMGInstancesForStaging(in []config.PMGInstance) []config.PMGInstance {
+	out := make([]config.PMGInstance, len(in))
+	copy(out, in)
+	return out
+}
+
+func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSInstance, nodeType, host string) string {
+	switch nodeType {
+	case "pve":
+		for _, node := range pve {
+			if node.Host == host {
+				return node.Name
+			}
+		}
+	case "pbs":
+		for _, node := range pbs {
+			if node.Host == host {
+				return node.Name
+			}
+		}
+	}
+	return ""
+}
+
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Context, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
-	instances := h.getConfig(ctx).PVEInstances
+	return h.adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
+}
+
+func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
 	}
@@ -1531,7 +1889,7 @@ func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Con
 	}
 
 	refreshesSecret := tokenID != "" && instance.TokenName == tokenID && tokenValue != "" && tokenValue != instance.TokenValue
-	if refreshesSecret && !confirmedSecretRefresh && !autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
+	if refreshesSecret && !confirmedSecretRefresh && !h.autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
 		log.Warn().
 			Str("cluster", instance.Name).
 			Str("node", endpoint.NodeName).
@@ -1813,7 +2171,7 @@ func (h *ConfigHandlers) authenticateSetupScriptTeardownRequest(r *http.Request,
 }
 
 func autoUnregisterNodeMatch(nodeHost string, candidateHosts []string, nodeTokenID string, requestedTokenID string) bool {
-	if !autoRegisterHostMatchesCandidates(nodeHost, candidateHosts) {
+	if !registrationDNS(nil).autoRegisterHostMatchesCandidates(nodeHost, candidateHosts) {
 		return false
 	}
 	trimmedRequestedTokenID := strings.TrimSpace(requestedTokenID)
@@ -1823,62 +2181,59 @@ func autoUnregisterNodeMatch(nodeHost string, candidateHosts []string, nodeToken
 	return strings.TrimSpace(nodeTokenID) == trimmedRequestedTokenID
 }
 
-func (h *ConfigHandlers) removeAutoRegisteredNode(ctx context.Context, req *AutoUnregisterRequest, candidateHosts []string) (removed bool, actualName string, removedHost string) {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return false, "", ""
-	}
-
+func stageRemoveAutoRegisteredNode(req *AutoUnregisterRequest, candidateHosts []string, pve []config.PVEInstance, pbs []config.PBSInstance) (nextPVE []config.PVEInstance, nextPBS []config.PBSInstance, removed bool, actualName string, removedHost string) {
+	nextPVE, nextPBS = pve, pbs
 	switch strings.TrimSpace(req.Type) {
 	case "pve":
 		hostOnlyFallback := -1
-		for i, node := range cfg.PVEInstances {
+		for i, node := range nextPVE {
 			if autoUnregisterNodeMatch(node.Host, candidateHosts, node.TokenName, req.TokenID) {
 				actualName = node.Name
 				removedHost = node.Host
-				config.Mu.Lock()
-				cfg.PVEInstances = append(cfg.PVEInstances[:i], cfg.PVEInstances[i+1:]...)
-				config.Mu.Unlock()
-				h.normalizePVEConfigState(ctx)
-				return true, actualName, removedHost
+				nextPVE = append(nextPVE[:i], nextPVE[i+1:]...)
+				if normalized, changed := config.ConsolidatePVEInstances(nextPVE); changed {
+					nextPVE = normalized
+				}
+				config.EnsurePVEClusterNodeIdentities(nextPVE)
+				return nextPVE, nextPBS, true, actualName, removedHost
 			}
-			if hostOnlyFallback == -1 && autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
+			if hostOnlyFallback == -1 && registrationDNS(nil).autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
 				hostOnlyFallback = i
 			}
 		}
 		if hostOnlyFallback >= 0 {
-			node := cfg.PVEInstances[hostOnlyFallback]
+			node := nextPVE[hostOnlyFallback]
 			actualName = node.Name
 			removedHost = node.Host
-			config.Mu.Lock()
-			cfg.PVEInstances = append(cfg.PVEInstances[:hostOnlyFallback], cfg.PVEInstances[hostOnlyFallback+1:]...)
-			config.Mu.Unlock()
-			h.normalizePVEConfigState(ctx)
-			return true, actualName, removedHost
+			nextPVE = append(nextPVE[:hostOnlyFallback], nextPVE[hostOnlyFallback+1:]...)
+			if normalized, changed := config.ConsolidatePVEInstances(nextPVE); changed {
+				nextPVE = normalized
+			}
+			config.EnsurePVEClusterNodeIdentities(nextPVE)
+			return nextPVE, nextPBS, true, actualName, removedHost
 		}
 	case "pbs":
 		hostOnlyFallback := -1
-		for i, node := range cfg.PBSInstances {
+		for i, node := range nextPBS {
 			if autoUnregisterNodeMatch(node.Host, candidateHosts, node.TokenName, req.TokenID) {
 				actualName = node.Name
 				removedHost = node.Host
-				cfg.PBSInstances = append(cfg.PBSInstances[:i], cfg.PBSInstances[i+1:]...)
-				return true, actualName, removedHost
+				nextPBS = append(nextPBS[:i], nextPBS[i+1:]...)
+				return nextPVE, nextPBS, true, actualName, removedHost
 			}
-			if hostOnlyFallback == -1 && autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
+			if hostOnlyFallback == -1 && registrationDNS(nil).autoRegisterHostMatchesCandidates(node.Host, candidateHosts) && node.Source == "script" {
 				hostOnlyFallback = i
 			}
 		}
 		if hostOnlyFallback >= 0 {
-			node := cfg.PBSInstances[hostOnlyFallback]
+			node := nextPBS[hostOnlyFallback]
 			actualName = node.Name
 			removedHost = node.Host
-			cfg.PBSInstances = append(cfg.PBSInstances[:hostOnlyFallback], cfg.PBSInstances[hostOnlyFallback+1:]...)
-			return true, actualName, removedHost
+			nextPBS = append(nextPBS[:hostOnlyFallback], nextPBS[hostOnlyFallback+1:]...)
+			return nextPVE, nextPBS, true, actualName, removedHost
 		}
 	}
-
-	return false, "", ""
+	return nextPVE, nextPBS, false, "", ""
 }
 
 func (h *ConfigHandlers) notifyAutoUnregisterSuccess(ctx context.Context, req *AutoUnregisterRequest) {
@@ -1921,7 +2276,7 @@ type autoRegisterCheckResponse struct {
 	CanRegister  bool `json:"canRegister"`
 }
 
-func autoRegisterHostMatchesCandidates(existingHost string, candidates []string) bool {
+func (dns registrationDNS) autoRegisterHostMatchesCandidates(existingHost string, candidates []string) bool {
 	trimmedExisting := strings.TrimSpace(existingHost)
 	if trimmedExisting == "" {
 		return false
@@ -1931,45 +2286,45 @@ func autoRegisterHostMatchesCandidates(existingHost string, candidates []string)
 		if trimmedCandidate == "" {
 			continue
 		}
-		if trimmedExisting == trimmedCandidate || hostsShareResolvedIdentity(trimmedExisting, trimmedCandidate) {
+		if trimmedExisting == trimmedCandidate || dns.matches(trimmedExisting, trimmedCandidate) {
 			return true
 		}
 	}
 	return false
 }
 
-func autoRegisterClusterEndpointMatchesCandidates(endpoint config.ClusterEndpoint, candidates []string) bool {
+func (dns registrationDNS) autoRegisterClusterEndpointMatchesCandidates(endpoint config.ClusterEndpoint, candidates []string) bool {
 	for _, endpointHost := range []string{
 		endpoint.Host,
 		endpoint.GuestURL,
 		endpoint.IPOverride,
 		endpoint.IP,
 	} {
-		if autoRegisterHostMatchesCandidates(endpointHost, candidates) {
+		if dns.autoRegisterHostMatchesCandidates(endpointHost, candidates) {
 			return true
 		}
-		if normalized, err := normalizeNodeHost(endpointHost, "pve"); err == nil && autoRegisterHostMatchesCandidates(normalized, candidates) {
+		if normalized, err := normalizeNodeHost(endpointHost, "pve"); err == nil && dns.autoRegisterHostMatchesCandidates(normalized, candidates) {
 			return true
 		}
 	}
 	return false
 }
 
-func autoRegisterPVEInstanceMatchesCandidates(node config.PVEInstance, candidates []string) (matched bool, primary bool) {
-	if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+func (dns registrationDNS) autoRegisterPVEInstanceMatchesCandidates(node config.PVEInstance, candidates []string) (matched bool, primary bool) {
+	if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 		return true, true
 	}
 	for _, endpoint := range node.ClusterEndpoints {
-		if autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
+		if dns.autoRegisterClusterEndpointMatchesCandidates(endpoint, candidates) {
 			return true, false
 		}
 	}
 	return false, false
 }
 
-func autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuses map[string]bool, candidates []string) bool {
+func (dns registrationDNS) autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuses map[string]bool, candidates []string) bool {
 	for _, node := range instances {
-		matched, primary := autoRegisterPVEInstanceMatchesCandidates(node, candidates)
+		matched, primary := dns.autoRegisterPVEInstanceMatchesCandidates(node, candidates)
 		if !matched {
 			continue
 		}
@@ -1984,23 +2339,20 @@ func autoRegisteredPVEInstanceExists(instances []config.PVEInstance, connStatuse
 	return false
 }
 
-func (h *ConfigHandlers) autoRegisteredNodeExists(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	if req == nil {
+func (dns registrationDNS) autoRegisteredNodeExistsInConfig(cfg *config.Config, m *monitoring.Monitor, req *AutoRegisterRequest, candidates []string) bool {
+	if req == nil || cfg == nil {
 		return false
 	}
-
-	// Snapshot connection statuses once; nil if monitor not available yet.
 	var connStatuses map[string]bool
-	if m := h.getMonitor(ctx); m != nil {
+	if m != nil {
 		connStatuses = m.GetConnectionStatuses()
 	}
-
 	switch req.Type {
 	case "pve":
-		return autoRegisteredPVEInstanceExists(h.getConfig(ctx).PVEInstances, connStatuses, candidates)
+		return dns.autoRegisteredPVEInstanceExists(cfg.PVEInstances, connStatuses, candidates)
 	case "pbs":
-		for _, node := range h.getConfig(ctx).PBSInstances {
-			if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+		for _, node := range cfg.PBSInstances {
+			if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 				if isKnownDisconnected(connStatuses, "pbs", node.Name, node.Host) {
 					return false
 				}
@@ -2008,28 +2360,23 @@ func (h *ConfigHandlers) autoRegisteredNodeExists(ctx context.Context, req *Auto
 			}
 		}
 	}
-
 	return false
 }
 
-func (h *ConfigHandlers) autoRegisteredNodeConfigured(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	if req == nil {
-		return false
-	}
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
+func (dns registrationDNS) autoRegisteredNodeConfiguredInConfig(cfg *config.Config, req *AutoRegisterRequest, candidates []string) bool {
+	if req == nil || cfg == nil {
 		return false
 	}
 	switch req.Type {
 	case "pve":
 		for _, node := range cfg.PVEInstances {
-			if matched, _ := autoRegisterPVEInstanceMatchesCandidates(node, candidates); matched {
+			if matched, _ := dns.autoRegisterPVEInstanceMatchesCandidates(node, candidates); matched {
 				return true
 			}
 		}
 	case "pbs":
 		for _, node := range cfg.PBSInstances {
-			if autoRegisterHostMatchesCandidates(node.Host, candidates) {
+			if dns.autoRegisterHostMatchesCandidates(node.Host, candidates) {
 				return true
 			}
 		}
@@ -2220,17 +2567,45 @@ func (h *ConfigHandlers) handleAutoUnregister(w http.ResponseWriter, r *http.Req
 	}
 	r = updatedRequest
 
-	removed, actualName, removedHost := h.removeAutoRegisteredNode(r.Context(), &req, normalizedCandidates)
-	if removed {
-		if err := h.getPersistence(r.Context()).SaveNodesConfigAllowEmpty(
-			h.getConfig(r.Context()).PVEInstances,
-			h.getConfig(r.Context()).PBSInstances,
-			h.getConfig(r.Context()).PMGInstances,
-		); err != nil {
-			log.Error().Err(err).Msg("Failed to save auto-unregistered node configuration")
-			http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+	p := h.getPersistence(r.Context())
+	if p != nil && p.DataDir() != "" {
+		releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+		if editErr != nil {
+			http.Error(w, "Request cancelled", http.StatusRequestTimeout)
 			return
 		}
+		defer releaseEdit()
+	}
+	cfg := h.getConfig(r.Context())
+	var (
+		removed     bool
+		actualName  string
+		removedHost string
+		nextPVE     []config.PVEInstance
+		nextPBS     []config.PBSInstance
+		stagedPMG   []config.PMGInstance
+	)
+	if cfg != nil {
+		config.Mu.RLock()
+		stagedPVE := clonePVEInstancesForStaging(cfg.PVEInstances)
+		stagedPBS := append([]config.PBSInstance(nil), cfg.PBSInstances...)
+		stagedPMG = append([]config.PMGInstance(nil), cfg.PMGInstances...)
+		config.Mu.RUnlock()
+		nextPVE, nextPBS, removed, actualName, removedHost = stageRemoveAutoRegisteredNode(&req, normalizedCandidates, stagedPVE, stagedPBS)
+	}
+	if removed {
+		if p != nil {
+			if err := p.SaveNodesConfigAllowEmpty(nextPVE, nextPBS, stagedPMG); err != nil {
+				log.Error().Err(err).Msg("Failed to save auto-unregistered node configuration")
+				http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
+				return
+			}
+		}
+		config.Mu.Lock()
+		cfg.PVEInstances = nextPVE
+		cfg.PBSInstances = nextPBS
+		cfg.PMGInstances = stagedPMG
+		config.Mu.Unlock()
 
 		if err := h.reloadMonitor(r.Context()); err != nil {
 			log.Error().Err(err).Msg("Failed to reload monitor after auto-unregister")
@@ -2301,10 +2676,18 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 	authenticated := false
 	setupToken := strings.TrimSpace(req.AuthToken)
 
-	log.Debug().
-		Bool("hasAuthToken", setupToken != "").
-		Bool("hasConfigToken", h.getConfig(r.Context()).HasAPITokens()).
-		Msg("Checking authentication for auto-register")
+	if event := log.Debug(); event.Enabled() {
+		cfg := h.getConfig(r.Context())
+		// Snapshot only the diagnostic flag; registration can replace the token
+		// inventory under config.Mu, and the log sink must not hold that lock.
+		config.Mu.RLock()
+		hasConfigToken := cfg != nil && cfg.HasAPITokens()
+		config.Mu.RUnlock()
+		event.
+			Bool("hasAuthToken", setupToken != "").
+			Bool("hasConfigToken", hasConfigToken).
+			Msg("Checking authentication for auto-register")
+	}
 
 	// First check for the one-time setup token in the request.
 	if setupToken != "" {
@@ -2370,7 +2753,7 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 			inventories := h.agentTokenInventories(r.Context())
 			config.Mu.Lock()
 			if len(inventories) > 0 {
-				record, ok := validateAgentTokenLocked(inventories, apiToken)
+				record, matchedCfg, ok := validateAgentTokenInventoryLocked(inventories, apiToken)
 				if ok && record != nil && record.HasScope(config.ScopeAgentReport) {
 					// Reject cross-org tokens: a token bound to organizations acts
 					// only in one of them, the default organization included. Its
@@ -2395,6 +2778,10 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 						authenticated = true
 						r = r.WithContext(context.WithValue(r.Context(), agentAutoRegContextKey{}, agentAutoRegAuth{
 							tokenID:          record.ID,
+							tokenHash:        record.Hash,
+							ownerUser:        proxmoxTokenOwnerUser(record),
+							requestOrgID:     requestOrgID,
+							inventoryCfg:     matchedCfg,
 							installBootstrap: installBootstrap,
 						}))
 						event := log.Info()
@@ -2473,8 +2860,14 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	tokenValue := strings.TrimSpace(req.TokenValue)
 	serverName := strings.TrimSpace(req.ServerName)
 	registrationSource := strings.TrimSpace(req.Source)
+	proxyAgentID := strings.TrimSpace(req.ProxyAgentID)
 	hasTokenID := tokenID != ""
 	hasTokenValue := tokenValue != ""
+
+	if len(proxyAgentID) > 128 || strings.ContainsAny(proxyAgentID, "\x00\r\n") {
+		http.Error(w, "invalid proxyAgentId", http.StatusBadRequest)
+		return
+	}
 
 	if registrationSource == "" {
 		http.Error(w, "source is required", http.StatusBadRequest)
@@ -2496,10 +2889,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	req.ServerName = serverName
 	req.Source = registrationSource
 
-	// Serialize checks and completions. Checks can bind or consume an install
-	// grant, and must not race the source mutation performed by completion.
-	h.autoRegisterMutex.Lock()
-	defer h.autoRegisterMutex.Unlock()
+	if req.CheckRegistration {
+		inflight := registrationCheckMetrics.inflight.WithLabelValues(typeValue)
+		inflight.Inc()
+		defer inflight.Dec()
+	}
 
 	if req.CheckRegistration {
 		if typeValue == "" || hostValue == "" || serverName == "" {
@@ -2518,6 +2912,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		dns := h.lockRegistration(r.Context(), req, normalizedCandidates)
+		if dns == nil {
+			return
+		}
+		defer h.autoRegisterMutex.Unlock()
 		if _, err := h.prepareProxmoxInstallBootstrap(r.Context(), req); err != nil {
 			log.Error().
 				Err(err).
@@ -2527,16 +2926,35 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			http.Error(w, "Failed to persist Proxmox install registration authorization", http.StatusInternalServerError)
 			return
 		}
-		sourceExists := h.autoRegisteredNodeConfigured(r.Context(), req, normalizedCandidates)
-		registered := h.autoRegisteredNodeExists(r.Context(), req, normalizedCandidates)
+		// Snapshot configured nodes under config.Mu.RLock() and perform all
+		// host/DNS comparisons AFTER releasing config.Mu so slow DNS never
+		// blocks token mutations or authentication readers.
+		liveCfg := h.getConfig(r.Context())
+		var snapCfg *config.Config
+		if liveCfg != nil {
+			config.Mu.RLock()
+			snapCfg = &config.Config{
+				PVEInstances: clonePVEInstancesForStaging(liveCfg.PVEInstances),
+				PBSInstances: append([]config.PBSInstance(nil), liveCfg.PBSInstances...),
+			}
+			config.Mu.RUnlock()
+		}
+		sourceExists := dns.autoRegisteredNodeConfiguredInConfig(snapCfg, req, normalizedCandidates)
+		registered := dns.autoRegisteredNodeExistsInConfig(snapCfg, h.getMonitor(r.Context()), req, normalizedCandidates)
+		sourceAddress := ""
 		if registered {
-			actualName := h.findInstanceNameByHost(r.Context(), req.Type, normalizedCandidates[0])
+			sourceAddress = dns.configuredAutoRegisterSourceAddress(snapCfg, req.Type, normalizedCandidates)
+		}
+		if registered {
+			actualName := ""
+			if snapCfg != nil {
+				actualName = findInstanceNameByHostInSlices(snapCfg.PVEInstances, snapCfg.PBSInstances, req.Type, normalizedCandidates[0])
+			}
 			if actualName == "" {
 				actualName = req.ServerName
 			}
 			// Record the matched source's own address, not the agent's first
 			// candidate, so a later heal finds the connection this grant adopted.
-			sourceAddress := configuredAutoRegisterSourceAddress(h.getConfig(r.Context()), req.Type, normalizedCandidates)
 			if sourceAddress == "" {
 				sourceAddress = normalizedCandidates[0]
 			}
@@ -2552,9 +2970,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		}
 		// Report only what completion will accept, so an agent does not rotate
 		// a credential it then cannot register.
-		canRegister := !isAgentAutoRegAuth(r.Context()) ||
-			h.proxmoxInstallBootstrapAvailable(r.Context(), req) ||
-			(sourceExists && h.agentAutoRegisterAuthority(r.Context(), req).ownsConfiguredSource(h.getConfig(r.Context()), req.Type, normalizedCandidates))
+		canRegister := !isAgentAutoRegAuth(r.Context()) || h.proxmoxInstallBootstrapAvailable(r.Context(), req)
+		if !canRegister && sourceExists {
+			authority := h.agentAutoRegisterAuthority(r.Context(), req)
+			canRegister = authority.ownsConfiguredSource(dns, snapCfg, req.Type, normalizedCandidates)
+		}
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(autoRegisterCheckResponse{
@@ -2563,6 +2983,8 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			CanRegister:  canRegister,
 		}); err != nil {
 			log.Error().Err(err).Msg("Failed to encode auto-register registration check response")
+		} else {
+			registrationCheckMetrics.responses.WithLabelValues(typeValue).Inc()
 		}
 		return
 	}
@@ -2597,6 +3019,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	dns := h.lockRegistration(r.Context(), req, candidateHosts)
+	if dns == nil {
+		return
+	}
+	defer h.autoRegisterMutex.Unlock()
 	if _, err := h.prepareProxmoxInstallBootstrap(r.Context(), req); err != nil {
 		log.Error().
 			Err(err).
@@ -2624,7 +3051,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			mayProbe = agentAuthority.mayProbe
 		}
 	}
-	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe)
+	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, h.fetchTLSFingerprint)
+	effectiveProxyAgentID := ""
+	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
+		effectiveProxyAgentID = proxyAgentID
+	}
 
 	log.Info().
 		Str("requestedHost", req.Host).
@@ -2641,12 +3072,31 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		Str("source", registrationSource).
 		Msg("Using caller-supplied token for canonical /api/auto-register completion")
 
-	// Snapshot the pre-mutation persisted-state fingerprint so we can detect
-	// no-op auto-registrations and skip the SaveNodesConfig + monitor reload
-	// that would otherwise wipe the live resource store for every connected
-	// client. See nodesConfigFingerprint for the full rationale.
-	preCfg := h.getConfig(r.Context())
-	beforeFingerprint := nodesConfigFingerprint(preCfg.PVEInstances, preCfg.PBSInstances, preCfg.PMGInstances)
+	// Snapshot deep copies of the node slices under config.Mu.RLock so:
+	//  1) concurrent telemetry/config readers under config.Mu.RLock never race
+	//     with slice appends or edits, and
+	//  2) failed grant finalization or failed SaveNodesConfig never leaves
+	//     unpersisted node changes live in memory.
+	snapshotStagedNodes := func() ([]config.PVEInstance, []config.PBSInstance, []config.PMGInstance, config.DiscoveryConfig) {
+		live := h.getConfig(r.Context())
+		config.Mu.RLock()
+		defer config.Mu.RUnlock()
+		return clonePVEInstancesForStaging(live.PVEInstances),
+			clonePBSInstancesForStaging(live.PBSInstances),
+			clonePMGInstancesForStaging(live.PMGInstances),
+			live.Discovery
+	}
+	resolvePVEProbeClientConfig := func(pve config.PVEInstance, discoveryCfg config.DiscoveryConfig) (proxmox.ClientConfig, error) {
+		clientCfg := config.CreateProxmoxConfig(&pve)
+		effectiveFP, err := monitoring.PVEEndpointFingerprint(pve, clientCfg.Host, discoveryCfg)
+		if err != nil {
+			return proxmox.ClientConfig{}, err
+		}
+		clientCfg.Fingerprint = effectiveFP
+		return clientCfg, nil
+	}
+	stagedPVE, stagedPBS, stagedPMG, stagedDiscovery := snapshotStagedNodes()
+	beforeFingerprint := nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
 
 	incomingIdentity := canonicalAutoRegisterIdentity{
 		host:           host,
@@ -2673,7 +3123,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	// selected candidate, so a later rotation still finds it.
 	recordedHost := host
 	if req.Type == "pve" {
-		pveDisplayName := h.disambiguateNodeName(r.Context(), connectionName, host, "pve")
+		pveDisplayName := disambiguateNodeNameInSlices(stagedPVE, stagedPBS, connectionName, host, "pve")
 		pveNode := config.PVEInstance{
 			Name:              pveDisplayName,
 			Host:              host,
@@ -2686,18 +3136,29 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorStorage:    true,
 			MonitorBackups:    true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
-		existingIndex, preserveHost, continuityMatch := findCanonicalAutoRegisterMatch("pve", incomingIdentity,
-			autoRegisterCandidates(h.getConfig(r.Context()).PVEInstances, pveAutoRegisterCandidate))
+		existingIndex, preserveHost, continuityMatch := dns.findCanonicalAutoRegisterMatch("pve", incomingIdentity,
+			autoRegisterCandidates(stagedPVE, pveAutoRegisterCandidate))
 		memberInstance, memberEndpoint, memberFound := -1, -1, false
 		if existingIndex < 0 {
-			memberInstance, memberEndpoint, memberFound = findCanonicalAutoRegisterClusterMember(h.getConfig(r.Context()).PVEInstances, serverName, candidateHosts)
+			memberInstance, memberEndpoint, memberFound = dns.findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts)
 		}
 		confirmedMemberSecretRefresh := false
+		var (
+			preProbeMemberCaptured          bool
+			preProbeMemberClusterName       string
+			preProbeMemberClusterHost       string
+			preProbeMemberVerifySSL         bool
+			preProbeMemberVerifySSLExplicit bool
+			preProbeMemberFingerprint       string
+			preProbeMemberEffectiveClient   proxmox.ClientConfig
+			preProbeMemberEndpoint          config.ClusterEndpoint
+		)
 		if agentAuth {
 			if existingIndex >= 0 {
-				current := h.getConfig(r.Context()).PVEInstances[existingIndex]
+				current := stagedPVE[existingIndex]
 				if !agentAuthority.mayChangePVEInstance(current) {
 					refuseAgentAutoRegisterChange(w, "pve", serverName, current.Name)
 					return
@@ -2717,8 +3178,15 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					}
 				}
 			} else if memberFound {
-				cluster := h.getConfig(r.Context()).PVEInstances[memberInstance]
+				cluster := stagedPVE[memberInstance]
 				endpoint := cluster.ClusterEndpoints[memberEndpoint]
+				preProbeMemberClusterName = cluster.Name
+				preProbeMemberClusterHost = cluster.Host
+				preProbeMemberVerifySSL = cluster.VerifySSL
+				preProbeMemberVerifySSLExplicit = cluster.VerifySSLExplicit
+				preProbeMemberFingerprint = strings.TrimSpace(cluster.Fingerprint)
+				preProbeMemberEndpoint = endpoint
+				preProbeMemberCaptured = true
 				if !agentAuthority.mayChangeClusterMember(endpoint) {
 					refuseAgentAutoRegisterChange(w, "pve", serverName, endpoint.NodeName)
 					return
@@ -2727,7 +3195,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				// sending the submitted token to the cluster's saved host.
 				refreshesSecret := fullTokenID != "" && cluster.TokenName == fullTokenID && tokenValue != "" && tokenValue != cluster.TokenValue
 				if refreshesSecret {
-					if !autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
+					if !h.autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
 						log.Warn().
 							Str("cluster", cluster.Name).
 							Str("node", endpoint.NodeName).
@@ -2742,14 +3210,22 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					probeCluster := cluster
 					probeCluster.User, probeCluster.Password = "", ""
 					probeCluster.TokenName, probeCluster.TokenValue = fullTokenID, tokenValue
-					if err := verifyAutoRegisterCredential(r.Context(), "pve", config.CreateProxmoxConfig(&probeCluster)); err != nil {
+					probeClientCfg, fpErr := resolvePVEProbeClientConfig(probeCluster, stagedDiscovery)
+					if fpErr != nil {
+						refuseAgentAutoRegisterCredential(w, "pve", serverName, cluster.Name, fpErr)
+						return
+					}
+					preProbeMemberEffectiveClient = probeClientCfg
+					if err := h.verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
 						refuseAgentAutoRegisterCredential(w, "pve", serverName, cluster.Name, err)
 						return
 					}
-					// Re-locate the cluster and endpoint after the network call
-					// so a concurrent removal cannot shift the slice slot.
+					// Re-snapshot and re-locate the cluster and endpoint after the
+					// network call so a concurrent removal cannot shift the slot.
+					stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+					beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
 					reFoundCluster, reFoundEndpoint := -1, -1
-					for ci, candidate := range h.getConfig(r.Context()).PVEInstances {
+					for ci, candidate := range stagedPVE {
 						if candidate.Name == cluster.Name && candidate.Host == cluster.Host {
 							for ei, ep := range candidate.ClusterEndpoints {
 								if ep.NodeName == endpoint.NodeName {
@@ -2773,93 +3249,237 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			}
 		}
 		if existingIndex >= 0 {
-			// Work on a copy so an agent token's change is verified before
-			// mutating live state, and re-locate the slot afterwards so a
-			// concurrent removal cannot overwrite a neighbor or drop the update.
-			current := h.getConfig(r.Context()).PVEInstances[existingIndex]
-			origName, origHost := current.Name, current.Host
-			instance := current
-			if !preserveHost {
-				if continuityMatch {
-					instance.IsCluster = false
-					instance.ClusterName = ""
-					instance.ClusterEndpoints = nil
-					instance.ClusterNodeIdentities = nil
-				}
-				instance.Host = host
-			}
-			instance.User = ""
-			instance.Password = ""
-			instance.TokenName = pveNode.TokenName
-			instance.TokenValue = pveNode.TokenValue
-			if pveNode.Source != "" {
-				instance.Source = pveNode.Source
-			}
-			// Update TLS fingerprint only when one was captured. A failed
-			// FetchFingerprint must not erase a valid pin, and an agent token
-			// never replaces an existing pin with a conflicting certificate.
-			if pveNode.Fingerprint != "" &&
-				!(agentAuth && config.ProxmoxFingerprintsConflict(instance.Fingerprint, pveNode.Fingerprint)) {
-				instance.Fingerprint = pveNode.Fingerprint
-			}
-			// Preserve the operator's TLS choice on an existing connection.
-			// Heal only the legacy state where strict verification is on with
-			// no pin and no recorded operator choice (#1303), and never lower
-			// VerifySSL during an unattended background agent re-registration.
-			if !(agentAuth && !agentAuthority.installGrant) && !instance.VerifySSLExplicit && instance.VerifySSL && instance.Fingerprint == "" {
-				instance.VerifySSL = false
-			}
-			if agentAuth {
-				if err := verifyAutoRegisterCredential(r.Context(), "pve", config.CreateProxmoxConfig(&instance)); err != nil {
-					refuseAgentAutoRegisterCredential(w, "pve", serverName, instance.Name, err)
-					return
-				}
-				if !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
-					refuseLapsedAgentAutoRegister(w, "pve", serverName)
-					return
-				}
-				targetIndex := -1
-				for idx, candidate := range h.getConfig(r.Context()).PVEInstances {
-					if candidate.Name == origName && candidate.Host == origHost {
-						targetIndex = idx
-						break
+			applyPVEAutoRegisterUpdate := func(base config.PVEInstance) config.PVEInstance {
+				inst := base
+				keepHost := preserveHost
+				fpToApply := pveNode.Fingerprint
+				if agentAuth && (!agentAuthority.installGrant || !config.ProxmoxFingerprintsMatch(inst.Fingerprint, fingerprint)) {
+					keepHost = true
+					caVerified := !agentAuthority.installGrant && inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == ""
+					if caVerified || !autoRegisterSpelledEndpoint(inst.Host, host, "pve") {
+						fpToApply = ""
 					}
 				}
-				if targetIndex < 0 {
-					http.Error(w, "target node configuration changed while verifying credentials", http.StatusConflict)
+				if !keepHost {
+					if continuityMatch {
+						inst.IsCluster = false
+						inst.ClusterName = ""
+						inst.ClusterEndpoints = nil
+						inst.ClusterNodeIdentities = nil
+					}
+					inst.Host = host
+				}
+				inst.User = ""
+				inst.Password = ""
+				inst.TokenName = pveNode.TokenName
+				inst.TokenValue = pveNode.TokenValue
+				if pveNode.Source != "" {
+					inst.Source = pveNode.Source
+				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
+				if fpToApply != "" &&
+					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
+					inst.Fingerprint = fpToApply
+				}
+				if !(agentAuth && !agentAuthority.installGrant) && !inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == "" {
+					inst.VerifySSL = false
+				}
+				return inst
+			}
+			current := stagedPVE[existingIndex]
+			origName, origHost := current.Name, current.Host
+			probeInstance := applyPVEAutoRegisterUpdate(current)
+			var probeClientCfg proxmox.ClientConfig
+			if agentAuth {
+				var fpErr error
+				probeClientCfg, fpErr = resolvePVEProbeClientConfig(probeInstance, stagedDiscovery)
+				if fpErr != nil {
+					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, fpErr)
 					return
 				}
-				existingIndex = targetIndex
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
+					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
+					return
+				}
 			}
-			h.getConfig(r.Context()).PVEInstances[existingIndex] = instance
-			recordedHost = instance.Host
+			// Join the shared per-directory node edit gate AFTER credential probing
+			// and merge into the latest committed inventory so concurrent operator
+			// edits (TLS pin, VerifySSL, unrelated nodes) are never overwritten.
+			if p := h.getPersistence(r.Context()); p != nil && p.DataDir() != "" {
+				releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+				if editErr != nil {
+					return
+				}
+				defer releaseEdit()
+			}
+			if agentAuth && !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
+				refuseLapsedAgentAutoRegister(w, "pve", serverName)
+				return
+			}
+			stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
+			targetIndex := -1
+			for idx, candidate := range stagedPVE {
+				if candidate.Name == origName && candidate.Host == origHost {
+					targetIndex = idx
+					break
+				}
+			}
+			if targetIndex < 0 {
+				http.Error(w, "target node configuration changed while verifying credentials", http.StatusConflict)
+				return
+			}
+			latestTarget := stagedPVE[targetIndex]
+			if agentAuth && !agentAuthority.mayChangePVEInstance(latestTarget) {
+				refuseAgentAutoRegisterChange(w, "pve", serverName, latestTarget.Name)
+				return
+			}
+			merged := applyPVEAutoRegisterUpdate(latestTarget)
+			if agentAuth {
+				latestClientCfg, latestFPErr := resolvePVEProbeClientConfig(merged, stagedDiscovery)
+				if latestFPErr != nil ||
+					merged.Host != probeInstance.Host ||
+					latestClientCfg.Host != probeClientCfg.Host ||
+					latestClientCfg.VerifySSL != probeClientCfg.VerifySSL ||
+					merged.VerifySSL != probeInstance.VerifySSL ||
+					merged.VerifySSLExplicit != probeInstance.VerifySSLExplicit ||
+					strings.TrimSpace(merged.Fingerprint) != strings.TrimSpace(probeInstance.Fingerprint) ||
+					strings.TrimSpace(latestClientCfg.Fingerprint) != strings.TrimSpace(probeClientCfg.Fingerprint) {
+					http.Error(w, "target node TLS or endpoint policy changed while verifying credentials", http.StatusConflict)
+					return
+				}
+			}
+			stagedPVE[targetIndex] = merged
+			recordedHost = merged.Host
 			log.Info().Str("host", host).Str("type", "pve").Msg(canonicalAutoRegisterMatchMessage("host, updated token in-place"))
-		} else if adopted, memberRecordedHost := func() (bool, string) {
-			if !memberFound {
-				return false, ""
+		} else if memberFound {
+			memberClusterName := stagedPVE[memberInstance].Name
+			memberClusterHost := stagedPVE[memberInstance].Host
+			memberOrigVerifySSL := stagedPVE[memberInstance].VerifySSL
+			memberOrigVerifySSLExplicit := stagedPVE[memberInstance].VerifySSLExplicit
+			memberOrigFingerprint := strings.TrimSpace(stagedPVE[memberInstance].Fingerprint)
+			memberOrigEndpoint := stagedPVE[memberInstance].ClusterEndpoints[memberEndpoint]
+			if preProbeMemberCaptured {
+				memberClusterName = preProbeMemberClusterName
+				memberClusterHost = preProbeMemberClusterHost
+				memberOrigVerifySSL = preProbeMemberVerifySSL
+				memberOrigVerifySSLExplicit = preProbeMemberVerifySSLExplicit
+				memberOrigFingerprint = preProbeMemberFingerprint
+				memberOrigEndpoint = preProbeMemberEndpoint
 			}
-			return h.adoptCanonicalAutoRegisterClusterMember(r.Context(), memberInstance, memberEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh)
-		}(); adopted {
-			// A non-primary cluster member: the cluster connection already
-			// covers this node, so no instance is created and the shared
-			// cluster token is left untouched.
-			if memberRecordedHost != "" {
-				recordedHost = memberRecordedHost
+			memberNodeName := memberOrigEndpoint.NodeName
+			if p := h.getPersistence(r.Context()); p != nil && p.DataDir() != "" {
+				releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+				if editErr != nil {
+					return
+				}
+				defer releaseEdit()
 			}
-			log.Info().Str("host", host).Str("type", "pve").Msg(canonicalAutoRegisterMatchMessage("cluster member endpoint"))
+			if agentAuth && !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
+				refuseLapsedAgentAutoRegister(w, "pve", serverName)
+				return
+			}
+			stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
+			reCluster, reEndpoint := -1, -1
+			for ci, candidate := range stagedPVE {
+				if candidate.Name == memberClusterName && candidate.Host == memberClusterHost {
+					for ei, ep := range candidate.ClusterEndpoints {
+						if ep.NodeName == memberNodeName {
+							reCluster, reEndpoint = ci, ei
+							break
+						}
+					}
+					break
+				}
+			}
+			if reCluster >= 0 {
+				latestCluster := stagedPVE[reCluster]
+				latestEP := latestCluster.ClusterEndpoints[reEndpoint]
+				if agentAuth {
+					if !agentAuthority.mayChangeClusterMember(latestEP) {
+						refuseAgentAutoRegisterChange(w, "pve", serverName, latestCluster.Name)
+						return
+					}
+					latestMemberClientCfg, latestMemberFPErr := resolvePVEProbeClientConfig(latestCluster, stagedDiscovery)
+					if latestMemberFPErr != nil ||
+						strings.TrimSpace(latestEP.Host) != strings.TrimSpace(memberOrigEndpoint.Host) ||
+						strings.TrimSpace(latestEP.IP) != strings.TrimSpace(memberOrigEndpoint.IP) ||
+						strings.TrimSpace(latestEP.IPOverride) != strings.TrimSpace(memberOrigEndpoint.IPOverride) ||
+						latestCluster.VerifySSL != memberOrigVerifySSL ||
+						latestCluster.VerifySSLExplicit != memberOrigVerifySSLExplicit ||
+						strings.TrimSpace(latestCluster.Fingerprint) != memberOrigFingerprint ||
+						(preProbeMemberCaptured && (latestMemberClientCfg.Host != preProbeMemberEffectiveClient.Host ||
+							latestMemberClientCfg.VerifySSL != preProbeMemberEffectiveClient.VerifySSL ||
+							strings.TrimSpace(latestMemberClientCfg.Fingerprint) != strings.TrimSpace(preProbeMemberEffectiveClient.Fingerprint))) {
+						http.Error(w, "target cluster member endpoint or TLS policy changed while verifying credentials", http.StatusConflict)
+						return
+					}
+				}
+				if adopted, memberRecordedHost := h.adoptCanonicalAutoRegisterClusterMemberInSlice(r.Context(), stagedPVE, reCluster, reEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh); adopted {
+					if memberRecordedHost != "" {
+						recordedHost = memberRecordedHost
+					}
+					log.Info().Str("host", host).Str("type", "pve").Msg(canonicalAutoRegisterMatchMessage("cluster member endpoint"))
+				} else {
+					if isAgentAutoRegAuth(r.Context()) && !h.proxmoxInstallBootstrapAvailable(r.Context(), req) {
+						log.Warn().Str("host", host).Str("type", "pve").Msg("Agent API token auth rejected for new PVE node registration")
+						http.Error(w, "agent token auth permits token updates for existing nodes only", http.StatusForbidden)
+						return
+					}
+					stagedPVE = append(stagedPVE, pveNode)
+					created = true
+				}
+			} else {
+				http.Error(w, "target cluster configuration changed while verifying credentials", http.StatusConflict)
+				return
+			}
 		} else {
+			if p := h.getPersistence(r.Context()); p != nil && p.DataDir() != "" {
+				releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+				if editErr != nil {
+					return
+				}
+				defer releaseEdit()
+			}
+			if agentAuth && !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
+				refuseLapsedAgentAutoRegister(w, "pve", serverName)
+				return
+			}
 			// Agent-token auth is restricted to updating existing nodes only.
 			if isAgentAutoRegAuth(r.Context()) && !h.proxmoxInstallBootstrapAvailable(r.Context(), req) {
 				log.Warn().Str("host", host).Str("type", "pve").Msg("Agent API token auth rejected for new PVE node registration")
 				http.Error(w, "agent token auth permits token updates for existing nodes only", http.StatusForbidden)
 				return
 			}
-			h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances, pveNode)
-			h.normalizePVEConfigState(r.Context())
+			stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
+			// Repeat host/cluster match under the edit lock so a concurrent add
+			// cannot cause duplicate PVE endpoints.
+			if !dns.covers(registrationNames(req.Type, stagedPVE, stagedPBS)) {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			reMatchIdx, _, _ := dns.findCanonicalAutoRegisterMatch("pve", incomingIdentity,
+				autoRegisterCandidates(stagedPVE, pveAutoRegisterCandidate))
+			if reMatchIdx >= 0 {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			if _, _, foundMember := dns.findCanonicalAutoRegisterClusterMember(stagedPVE, serverName, candidateHosts); foundMember {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			pveNode.Name = disambiguateNodeNameInSlices(stagedPVE, stagedPBS, connectionName, host, "pve")
+			stagedPVE = append(stagedPVE, pveNode)
 			created = true
 		}
 	} else if req.Type == "pbs" {
-		pbsDisplayName := h.disambiguateNodeName(r.Context(), connectionName, host, "pbs")
+		pbsDisplayName := disambiguateNodeNameInSlices(stagedPVE, stagedPBS, connectionName, host, "pbs")
 		pbsNode := config.PBSInstance{
 			Name:              pbsDisplayName,
 			Host:              host,
@@ -2873,12 +3493,13 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorVerifyJobs: true,
 			MonitorPruneJobs:  true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
-		existingIndex, preserveHost, _ := findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
-			autoRegisterCandidates(h.getConfig(r.Context()).PBSInstances, pbsAutoRegisterCandidate))
+		existingIndex, preserveHost, _ := dns.findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
+			autoRegisterCandidates(stagedPBS, pbsAutoRegisterCandidate))
 		if agentAuth && existingIndex >= 0 {
-			current := h.getConfig(r.Context()).PBSInstances[existingIndex]
+			current := stagedPBS[existingIndex]
 			if !agentAuthority.mayChangeHost(current.Host) {
 				refuseAgentAutoRegisterChange(w, "pbs", serverName, current.Name)
 				return
@@ -2894,60 +3515,98 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			}
 		}
 		if existingIndex >= 0 {
-			// Work on a copy, as for PVE, until the connection accepts the token.
-			current := h.getConfig(r.Context()).PBSInstances[existingIndex]
-			origName, origHost := current.Name, current.Host
-			instance := current
-			if !preserveHost {
-				instance.Host = host
-			}
-			instance.User = ""
-			instance.Password = ""
-			instance.TokenName = pbsNode.TokenName
-			instance.TokenValue = pbsNode.TokenValue
-			if pbsNode.Source != "" {
-				instance.Source = pbsNode.Source
-			}
-			// Update TLS fingerprint only when one was captured. A failed
-			// FetchFingerprint must not erase a valid pin, and an agent token
-			// never replaces an existing pin with a conflicting certificate.
-			if pbsNode.Fingerprint != "" &&
-				!(agentAuth && config.ProxmoxFingerprintsConflict(instance.Fingerprint, pbsNode.Fingerprint)) {
-				instance.Fingerprint = pbsNode.Fingerprint
-			}
-			// Preserve the operator's TLS choice on an existing connection.
-			// Heal only the legacy state where strict verification is on with
-			// no pin and no recorded operator choice (#1303), and never lower
-			// VerifySSL during an unattended background agent re-registration.
-			if !(agentAuth && !agentAuthority.installGrant) && !instance.VerifySSLExplicit && instance.VerifySSL && instance.Fingerprint == "" {
-				instance.VerifySSL = false
-			}
-			if agentAuth {
-				if err := verifyAutoRegisterCredential(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&instance))); err != nil {
-					refuseAgentAutoRegisterCredential(w, "pbs", serverName, instance.Name, err)
-					return
-				}
-				if !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
-					refuseLapsedAgentAutoRegister(w, "pbs", serverName)
-					return
-				}
-				targetIndex := -1
-				for idx, candidate := range h.getConfig(r.Context()).PBSInstances {
-					if candidate.Name == origName && candidate.Host == origHost {
-						targetIndex = idx
-						break
+			applyPBSAutoRegisterUpdate := func(base config.PBSInstance) config.PBSInstance {
+				inst := base
+				keepHost := preserveHost
+				fpToApply := pbsNode.Fingerprint
+				if agentAuth && (!agentAuthority.installGrant || !config.ProxmoxFingerprintsMatch(inst.Fingerprint, fingerprint)) {
+					keepHost = true
+					caVerified := !agentAuthority.installGrant && inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == ""
+					if caVerified || !autoRegisterSpelledEndpoint(inst.Host, host, "pbs") {
+						fpToApply = ""
 					}
 				}
-				if targetIndex < 0 {
-					http.Error(w, "target node configuration changed while verifying credentials", http.StatusConflict)
+				if !keepHost {
+					inst.Host = host
+				}
+				inst.User = ""
+				inst.Password = ""
+				inst.TokenName = pbsNode.TokenName
+				inst.TokenValue = pbsNode.TokenValue
+				if pbsNode.Source != "" {
+					inst.Source = pbsNode.Source
+				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
+				if fpToApply != "" &&
+					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
+					inst.Fingerprint = fpToApply
+				}
+				if !(agentAuth && !agentAuthority.installGrant) && !inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == "" {
+					inst.VerifySSL = false
+				}
+				return inst
+			}
+			current := stagedPBS[existingIndex]
+			origName, origHost := current.Name, current.Host
+			probeInstance := applyPBSAutoRegisterUpdate(current)
+			if agentAuth {
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
+					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
 					return
 				}
-				existingIndex = targetIndex
 			}
-			h.getConfig(r.Context()).PBSInstances[existingIndex] = instance
-			recordedHost = instance.Host
+			if p := h.getPersistence(r.Context()); p != nil && p.DataDir() != "" {
+				releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+				if editErr != nil {
+					return
+				}
+				defer releaseEdit()
+			}
+			if agentAuth && !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
+				refuseLapsedAgentAutoRegister(w, "pbs", serverName)
+				return
+			}
+			stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
+			targetIndex := -1
+			for idx, candidate := range stagedPBS {
+				if candidate.Name == origName && candidate.Host == origHost {
+					targetIndex = idx
+					break
+				}
+			}
+			if targetIndex < 0 {
+				http.Error(w, "target node configuration changed while verifying credentials", http.StatusConflict)
+				return
+			}
+			latestTarget := stagedPBS[targetIndex]
+			if agentAuth && !agentAuthority.mayChangeHost(latestTarget.Host) {
+				refuseAgentAutoRegisterChange(w, "pbs", serverName, latestTarget.Name)
+				return
+			}
+			merged := applyPBSAutoRegisterUpdate(latestTarget)
+			if agentAuth && (merged.Host != probeInstance.Host ||
+				merged.VerifySSL != probeInstance.VerifySSL ||
+				merged.VerifySSLExplicit != probeInstance.VerifySSLExplicit ||
+				strings.TrimSpace(merged.Fingerprint) != strings.TrimSpace(probeInstance.Fingerprint)) {
+				http.Error(w, "target node TLS or endpoint policy changed while verifying credentials", http.StatusConflict)
+				return
+			}
+			stagedPBS[targetIndex] = merged
+			recordedHost = merged.Host
 			log.Info().Str("host", host).Str("type", "pbs").Msg(canonicalAutoRegisterMatchMessage("host, updated token in-place"))
 		} else {
+			if p := h.getPersistence(r.Context()); p != nil && p.DataDir() != "" {
+				releaseEdit, editErr := h.acquireNodeEdit(r.Context(), p.DataDir())
+				if editErr != nil {
+					return
+				}
+				defer releaseEdit()
+			}
 			if agentAuth && !h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
 				refuseLapsedAgentAutoRegister(w, "pbs", serverName)
 				return
@@ -2958,20 +3617,38 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				http.Error(w, "agent token auth permits token updates for existing nodes only", http.StatusForbidden)
 				return
 			}
-			h.getConfig(r.Context()).PBSInstances = append(h.getConfig(r.Context()).PBSInstances, pbsNode)
+			stagedPVE, stagedPBS, stagedPMG, stagedDiscovery = snapshotStagedNodes()
+			beforeFingerprint = nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
+			// Repeat host match under the edit lock so concurrent registrations
+			// or operator additions cannot create duplicate PBS endpoints.
+			if !dns.covers(registrationNames(req.Type, stagedPVE, stagedPBS)) {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			reMatchIdx, _, _ := dns.findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
+				autoRegisterCandidates(stagedPBS, pbsAutoRegisterCandidate))
+			if reMatchIdx >= 0 {
+				http.Error(w, "target node was registered concurrently", http.StatusConflict)
+				return
+			}
+			pbsNode.Name = disambiguateNodeNameInSlices(stagedPVE, stagedPBS, connectionName, host, "pbs")
+			stagedPBS = append(stagedPBS, pbsNode)
 			created = true
 		}
 	}
 
-	// Save configuration
-	h.normalizePVEConfigState(r.Context())
-	postCfg := h.getConfig(r.Context())
-	afterFingerprint := nodesConfigFingerprint(postCfg.PVEInstances, postCfg.PBSInstances, postCfg.PMGInstances)
+	// Normalize staged PVE config privately before comparing fingerprints or
+	// touching live memory.
+	if normalized, changed := config.ConsolidatePVEInstances(stagedPVE); changed {
+		stagedPVE = normalized
+	}
+	config.EnsurePVEClusterNodeIdentities(stagedPVE)
+	afterFingerprint := nodesConfigFingerprint(stagedPVE, stagedPBS, stagedPMG)
 	configChanged := beforeFingerprint != afterFingerprint
 
-	actualName := h.findInstanceNameByHost(r.Context(), req.Type, recordedHost)
+	actualName := findInstanceNameByHostInSlices(stagedPVE, stagedPBS, req.Type, recordedHost)
 	if actualName == "" {
-		actualName = h.findInstanceNameByHost(r.Context(), req.Type, host)
+		actualName = findInstanceNameByHostInSlices(stagedPVE, stagedPBS, req.Type, host)
 	}
 	if actualName == "" {
 		actualName = serverName
@@ -2981,8 +3658,8 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	// other order leaves a repeatable create-a-source primitive whenever the
 	// token store write fails persistently: the node lands on disk while the
 	// grant stays unconsumed, so the same install token can be replayed. If
-	// the node save then fails, the consumption is rolled back so the failure
-	// stays atomic and a genuine retry still works.
+	// the node save then fails, the consumption is rolled back and live config
+	// remains untouched so the failure stays atomic and a genuine retry works.
 	consumption, err := h.completeProxmoxInstallBootstrap(r.Context(), req, recordedHost, actualName)
 	if err != nil {
 		log.Error().
@@ -2995,12 +3672,20 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	}
 
 	if configChanged {
-		if err := h.getPersistence(r.Context()).SaveNodesConfig(postCfg.PVEInstances, postCfg.PBSInstances, postCfg.PMGInstances); err != nil {
+		if err := h.getPersistence(r.Context()).SaveNodesConfig(stagedPVE, stagedPBS, stagedPMG); err != nil {
 			log.Error().Err(err).Msg("Failed to save auto-registered node")
 			h.rollbackProxmoxInstallBootstrap(r.Context(), consumption)
 			http.Error(w, "Failed to save configuration", http.StatusInternalServerError)
 			return
 		}
+		// Publish staged node slices to live config ONLY after persistence
+		// succeeds, synchronized under config.Mu with telemetry and other readers.
+		liveCfg := h.getConfig(r.Context())
+		config.Mu.Lock()
+		liveCfg.PVEInstances = stagedPVE
+		liveCfg.PBSInstances = stagedPBS
+		liveCfg.PMGInstances = stagedPMG
+		config.Mu.Unlock()
 	} else {
 		log.Debug().
 			Str("host", host).

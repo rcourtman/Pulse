@@ -200,7 +200,7 @@ func (c *ConfigPersistence) LoadReportScheduleStore() (*ReportScheduleStore, err
 	}
 
 	c.mu.RLock()
-	data, err := c.fs.ReadFile(c.reportSchedulesFile)
+	data, err := readLimitedRegularFileFS(c.fs, c.reportSchedulesFile, maxConfigStateFileSizeBytes)
 	cryptoMgr := c.crypto
 	c.mu.RUnlock()
 	if err != nil {
@@ -249,6 +249,9 @@ func (c *ConfigPersistence) SaveReportScheduleStore(store ReportScheduleStore) e
 			return fmt.Errorf("encrypt report schedules: %w", err)
 		}
 		data = encrypted
+	}
+	if int64(len(data)) > maxConfigStateFileSizeBytes {
+		return fmt.Errorf("%w: encoded report schedules is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigStateFileSizeBytes)
 	}
 	if err := c.writeConfigFileLocked(c.reportSchedulesFile, data, 0600); err != nil {
 		return fmt.Errorf("write report schedules: %w", err)

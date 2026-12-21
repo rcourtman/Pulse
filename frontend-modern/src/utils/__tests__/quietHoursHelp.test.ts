@@ -3,13 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (name: string): string => readFileSync(path.join(root, name), 'utf8');
 const article = (name: string): HTMLElement => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
+  const element = renderSharedGuideArticle(name, read(`docs/${name}.md`));
   return element;
 };
 const sectionArticle = (name: string, start: string, end: string): HTMLElement => {
@@ -18,19 +17,17 @@ const sectionArticle = (name: string, start: string, end: string): HTMLElement =
   const endAt = source.indexOf(end, startAt + start.length);
   expect(startAt, 'linked section must exist in the actual shipped guide').toBeGreaterThan(-1);
   expect(endAt).toBeGreaterThan(startAt);
-  const element = document.createElement('article');
   // Keep the real heading as well as its contents, so target IDs still come
   // from the production Markdown renderer; unrelated long recipes are not
   // part of this link contract and need not be rendered in this case.
-  element.innerHTML = renderDocMarkdown(source.slice(startAt, endAt), name);
+  const element = renderSharedGuideArticle(name, source.slice(startAt, endAt));
   return element;
 };
 const quietHoursText = (): string => {
   const guide = read('docs/CONFIGURATION.md');
   const section = guide.split('### Quiet hours and notification holds')[1]?.split('<details>')[0];
   expect(section, 'quiet-hours setup instructions must accompany the copied JSON').toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(section!, 'CONFIGURATION');
+  const element = renderSharedGuideArticle('CONFIGURATION', section!);
   return element.textContent!.replace(/\s+/g, ' ').trim();
 };
 

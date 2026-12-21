@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "405932571e988f652ad2651b7996cbf1b3b05c23",
+  "verified_at": "2026-11-30T00:03:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/recordPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapterCore.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/recordPresentation.ts": "97f53a35506fc5e856c2c96042ee65c4617326d177c8d693eb67fb3726ea94f8",
+    "frontend-modern/src/features/storageBackups/storageAdapterCore.ts": "4a8a1c28f55627ef730512bb6accd8cb095fa2b0489748070c20ca2bc67b483e"
+  },
+  "routes": [
+    "/storage-proof.html",
+    "/storage-proof.html?shared=1"
+  ],
+  "viewports": [
+    {
+      "width": 1160,
+      "height": 600
+    },
+    {
+      "width": 390,
+      "height": 730
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 via Playwright 1.56.1; desktop and narrow, light and dark, same synthetic resources and product storage adapter, table and drawer. Before source 050b010bba9448680e536b6e28c6c679e95230c4.",
+    "Distinct PVE instances with the same storage and host names: baseline one Online 20% row; corrected Online 20% and Offline 70% rows. A repeat of the first pool still does not create another row.",
+    "Expanded shared group, no hovered row: desktop baseline 20/100 GB (20%) becomes 90/200 GB (45%), and the count moves from one to two on both viewports.",
+    "Retained and natively inspected paired closed, expanded shared-group and settled East drawer captures; newly reachable West drawer is additional evidence, with no corresponding baseline drawer."
+  ],
+  "interactions": [
+    "Open and close the existing East row on both versions, and open and close the separately keyed West row after the correction. Matching empty stored History responses preserve the East drawer and show the West state and 70 GB, not the East 20 GB.",
+    "Offline source-built fixture exercising live application components, not an installed estate, native Ceph or a release qualification."
+  ]
+}

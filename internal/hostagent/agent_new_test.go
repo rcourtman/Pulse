@@ -45,6 +45,7 @@ ARKc3gwyVxyCX3h21kFcEU2rt7C7/RcXBCyWzQ==
 `
 
 func TestNew_AllowsMissingAPITokenWhenEnrollmentDisabled(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -61,6 +62,7 @@ func TestNew_AllowsMissingAPITokenWhenEnrollmentDisabled(t *testing.T) {
 }
 
 func TestNew_PreservesDisableClusterPeerSensors(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "pve-host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -83,6 +85,7 @@ func TestNew_PreservesDisableClusterPeerSensors(t *testing.T) {
 }
 
 func TestNew_AllowsLocalNetworkHTTPPulseURL(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -104,6 +107,7 @@ func TestNew_AllowsLocalNetworkHTTPPulseURL(t *testing.T) {
 }
 
 func TestAgentControlPlaneProxyKeepsPlaintextBearerTrafficDirect(t *testing.T) {
+	t.Parallel()
 	proxyURL, err := url.Parse("http://proxy.example:3128")
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +153,7 @@ func TestAgentControlPlaneProxyKeepsPlaintextBearerTrafficDirect(t *testing.T) {
 }
 
 func TestNew_ResolvesProxmoxVEHostIdentity(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{
@@ -268,6 +273,7 @@ func TestNew_ResolvesProxmoxVEVersionFromPackageMetadata(t *testing.T) {
 }
 
 func TestNew_UsesLongerProxmoxVEVersionFallbackBudget(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{
@@ -321,6 +327,7 @@ func TestNew_UsesLongerProxmoxVEVersionFallbackBudget(t *testing.T) {
 }
 
 func TestNew_DoesNotUseDebianVersionForProxmoxVE(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{
@@ -361,6 +368,7 @@ func TestNew_DoesNotUseDebianVersionForProxmoxVE(t *testing.T) {
 }
 
 func TestCleanProxmoxPVEVersion(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		raw  string
@@ -391,6 +399,7 @@ func TestCleanProxmoxPVEVersion(t *testing.T) {
 }
 
 func TestNew_RequiresAPITokenWhenEnrollmentEnabled(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -407,6 +416,7 @@ func TestNew_RequiresAPITokenWhenEnrollmentEnabled(t *testing.T) {
 }
 
 func TestCommandApprovalGrantRejectionMetricClassifiesMissingGrant(t *testing.T) {
+	t.Parallel()
 	reason := agentexec.ApprovalGrantRejectionMissing
 	before := testutil.ToFloat64(commandApprovalGrantRejectionsTotal.WithLabelValues(reason))
 
@@ -435,6 +445,7 @@ func TestCommandApprovalGrantRejectionMetricClassifiesMissingGrant(t *testing.T)
 }
 
 func TestNew_NormalizesConfigAndTags(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		goos: "darwin",
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -521,6 +532,7 @@ func TestNew_NormalizesConfigAndTags(t *testing.T) {
 }
 
 func TestNew_DefaultPulseURL(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -537,6 +549,7 @@ func TestNew_DefaultPulseURL(t *testing.T) {
 }
 
 func TestNewCommandClient_SetsSecureCommandDefaults(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	client := NewCommandClient(Config{
 		PulseURL:          "https://pulse.example",
@@ -642,6 +655,7 @@ func TestAgentApplyRemoteConfigKeepsPriorFingerprintWhenRestartIsRequired(t *tes
 }
 
 func TestAgentApplyRemoteConfigDoesNotLogUnchangedSettings(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
 	commandClient := &CommandClient{}
@@ -709,6 +723,7 @@ func TestAgentApplyRemoteConfigCannotPromoteMonitoringOnlyRuntime(t *testing.T) 
 }
 
 func TestNewRejectsInvalidDeploySSHUser(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -727,6 +742,7 @@ func TestNewRejectsInvalidDeploySSHUser(t *testing.T) {
 }
 
 func TestNewCommandClient_BuildWebSocketOriginFollowsCanonicalPulseURL(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	tests := []struct {
@@ -774,6 +790,7 @@ func TestNewCommandClient_BuildWebSocketOriginFollowsCanonicalPulseURL(t *testin
 }
 
 func TestNew_UsesPinnedServerFingerprintForHTTPTransport(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1006,6 +1023,7 @@ PRETTY_NAME="Unraid OS 7.2 x86_64"
 }
 
 func TestNew_UsesCustomCABundleForHTTPTransport(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1112,6 +1130,7 @@ func TestNew_CarriesUpdatedFromIntoFirstV6Report(t *testing.T) {
 }
 
 func TestNew_PrefersDurableHelperUpdatedFromHandoff(t *testing.T) {
+	t.Parallel()
 	previousVersion := "6.0.0"
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -1133,6 +1152,7 @@ func TestNew_PrefersDurableHelperUpdatedFromHandoff(t *testing.T) {
 }
 
 func TestNew_RejectsInvalidPulseURL(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1185,6 +1205,7 @@ func TestNew_RejectsInvalidPulseURL(t *testing.T) {
 }
 
 func TestNew_AllowsSelfHostedLocalHTTPPulseURL(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1206,6 +1227,7 @@ func TestNew_AllowsSelfHostedLocalHTTPPulseURL(t *testing.T) {
 }
 
 func TestNew_NormalizesAndValidatesProxmoxType(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1237,6 +1259,7 @@ func TestNew_NormalizesAndValidatesProxmoxType(t *testing.T) {
 }
 
 func TestNew_NormalizesAndValidatesReportIP(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{Hostname: "host", HostID: "hid", KernelArch: runtime.GOARCH}, nil
@@ -1278,6 +1301,7 @@ func TestNew_NormalizesAndValidatesReportIP(t *testing.T) {
 }
 
 func TestNew_FallsBackToHostnameWhenMachineIDAndMACEmpty(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		goos: "linux",
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -1304,6 +1328,7 @@ func TestNew_FallsBackToHostnameWhenMachineIDAndMACEmpty(t *testing.T) {
 }
 
 func TestNew_FallsBackToMACWhenMachineIDEmpty(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		goos: "linux",
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -1332,6 +1357,7 @@ func TestNew_FallsBackToMACWhenMachineIDEmpty(t *testing.T) {
 }
 
 func TestExecuteCommandPayload_TrustedBypassesAgentApprovalGate(t *testing.T) {
+	t.Parallel()
 	// Discovery deep scans wrap probes in `docker exec ...` and dispatch them
 	// over the command WebSocket with Trusted=true. The agent-side authorize
 	// gate must honor that flag (matching the agentexec server-side behavior)
@@ -1373,6 +1399,7 @@ func TestExecuteCommandPayload_TrustedBypassesAgentApprovalGate(t *testing.T) {
 }
 
 func TestNormalisePlatformCanonicalisesReportedCaptions(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		platform string
@@ -1396,6 +1423,7 @@ func TestNormalisePlatformCanonicalisesReportedCaptions(t *testing.T) {
 }
 
 func TestNormaliseRuntimePlatformUsesBuildTarget(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		goos     string
@@ -1418,6 +1446,7 @@ func TestNormaliseRuntimePlatformUsesBuildTarget(t *testing.T) {
 }
 
 func TestNormalizeMachineGUID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -1482,6 +1511,7 @@ func TestDefaultCollectorHostInfoKeepsErrorWhenUnrecovered(t *testing.T) {
 }
 
 func TestGetReliableMachineIDNormalizesWindowsBraces(t *testing.T) {
+	t.Parallel()
 	collector := &mockCollector{goos: "windows"}
 	got := GetReliableMachineID(collector, "{9F2F0C1A-1B2C-3D4E-5F60-1234567890AB}", zerolog.Nop())
 	if want := "9f2f0c1a-1b2c-3d4e-5f60-1234567890ab"; got != want {
@@ -1492,6 +1522,7 @@ func TestGetReliableMachineIDNormalizesWindowsBraces(t *testing.T) {
 // An explicit absence belongs to the helper just as a candidate version does.
 // It must suppress legacy evidence on both recovered and later helper starts.
 func TestNew_HelperNoUpdateEvidenceNeverReadsLegacyMarker(t *testing.T) {
+	t.Parallel()
 	previousVersion := ""
 	for start := 0; start < 2; start++ {
 		mc := &mockCollector{

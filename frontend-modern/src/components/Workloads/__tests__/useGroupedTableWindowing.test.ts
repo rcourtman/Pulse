@@ -23,6 +23,7 @@ function createHook(
     result = useGroupedTableWindowing({
       totalRowCount: opts.totalRowCount,
       windowSize: opts.windowSize,
+      estimatedRowHeight: opts.estimatedRowHeight,
       enableThreshold: opts.enableThreshold,
       enabled: opts.enabled,
       revealIndex: opts.revealIndex,
@@ -148,6 +149,19 @@ describe('useGroupedTableWindowing', () => {
   // mountedCount
   // ──────────────────────────────────────────────────────────────
   describe('mountedCount', () => {
+    it('adapts to measured viewport height while keeping the row cap and scroll position', () => {
+      const hook = setup({ totalRowCount: () => 2000, windowSize: 140, estimatedRowHeight: 32 });
+      expect(hook.mountedCount()).toBe(Math.ceil(window.innerHeight / 32) + 32);
+      hook.onScroll(32000, 640, 32);
+      expect(hook.mountedCount()).toBe(52);
+      expect(hook.startIndex()).toBeLessThan(1000);
+      expect(hook.endIndex()).toBeGreaterThan(1020);
+      hook.onScroll(32000, 3800, 32);
+      expect(hook.mountedCount()).toBe(140);
+      expect(hook.startIndex()).toBeLessThan(1000);
+      expect(hook.endIndex()).toBeGreaterThan(1119);
+    });
+
     it('equals total when not windowed', () => {
       const hook = setup({ totalRowCount: () => 100 });
       expect(hook.mountedCount()).toBe(100);

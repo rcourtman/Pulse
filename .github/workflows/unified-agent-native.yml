@@ -105,18 +105,38 @@ jobs:
     name: Capture production signed Windows update responses
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      packet-artifact-id: ${{ steps.upload-packet.outputs.artifact-id }}
     steps:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and its dependency graph) read-only so producing the
+      # exact-source Windows update packet does not rebuild unchanged packages
+      # from scratch. Go validates every object by content hash; no test result
+      # or packet artifact is ever cached, and no new cache entry is saved here.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
       - name: Set up Node for real API embed
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -141,6 +161,7 @@ jobs:
           go test -count=1 -timeout 15m -v ./internal/api -run '^TestWindowsSignedUpdatePacket$'
           go test -count=1 ./scripts/installtests/windowsupdatepacket
       - name: Transfer production responses within this run
+        id: upload-packet
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-update-packet-${{ github.run_id }}-${{ github.run_attempt }}
@@ -159,14 +180,26 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+      # A failed-job retry can retain the successful producer from an earlier
+      # attempt. Use that dependency's immutable ID, not this job's attempt
+      # number. Never let an empty selector turn into a download of all files.
+      - name: Require the producer's packet artifact ID
+        shell: powershell
+        env:
+          PACKET_ARTIFACT_ID: ${{ needs.windows-update-producer.outputs.packet-artifact-id }}
+        run: |
+          if ($env:PACKET_ARTIFACT_ID -cnotmatch '^[1-9][0-9]*\z') {
+            throw 'Missing or invalid Windows update packet artifact ID from producer.'
+          }
       - name: Read this run's production responses
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-update-packet-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.windows-update-producer.outputs.packet-artifact-id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/windows-update-packet
       - name: Exercise real signed automatic update on native SCM
         shell: powershell
@@ -213,7 +246,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -291,23 +324,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The Unix installer inventory exercises shell/Python installer
+          # scripts with stubbed hosts; no check depends on CPU architecture.
+          # macOS ARM64 owns its macOS execution. Hosted macOS Intel is
+          # Homebrew Tier 3: its GNU fixture tools (and OpenSSL) build from
+          # source, took 22 of 41 minutes and failed GNU-mirror downloads in
+          # most red runs. Intel keeps the darwin/amd64 runtime tests and the
+          # native build/self-test, which need no GNU tools.
           - name: Linux x64
             runner: ubuntu-24.04
             unix: true
+            installer_contracts: true
           - name: Linux ARM64
             runner: ubuntu-24.04-arm
             unix: true
+            installer_contracts: true
           - name: macOS ARM64
             runner: macos-15
             unix: true
+            installer_contracts: true
           - name: macOS Intel
             runner: macos-15-intel
             unix: true
+            installer_contracts: false
           - name: Windows x64
             runner: windows-2025
             unix: false
+            installer_contracts: false
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -344,10 +389,33 @@ jobs:
           retention-days: 7
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go-setup
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects on Linux x64 read-only so
+      # the immutable-image preflight, native agent runtime, and Unix installer
+      # contract builds do not recompile unchanged packages from scratch. Go
+      # validates every object by content hash; no test result is ever cached,
+      # and no new cache entry is written here.
+      - name: Locate non-race Go build cache
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        id: go-build-cache
+        shell: bash
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       # These source-only checks need neither Node nor generated assets. Reject
       # a broken pin before frontend acquisition/build and native runtime work;
@@ -383,8 +451,13 @@ jobs:
           printf '%s\n' "$contract_python/bin" >> "$GITHUB_PATH"
 
       - name: Supply GNU timeout for macOS guidance checks
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.installer_contracts
         shell: bash
+        # Acquire missing tools, not newer revisions of tools the runner
+        # already has. On Intel, formula upgrades can fall back to source
+        # builds and consume the time reserved for native verification.
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
         run: |
           set -euo pipefail
           brew install coreutils
@@ -397,7 +470,7 @@ jobs:
           printf '%s\n' "$timeout_bin" >> "$GITHUB_PATH"
 
       - name: Verify native Unix timeout prerequisite
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -407,8 +480,10 @@ jobs:
       # Keep their Bash/GNU metadata, archive, checksum and rename semantics local to that step;
       # native macOS agent/runtime tests still use the runner's own utilities.
       - name: Supply Linux server installer fixture tools on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.installer_contracts
         shell: bash
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
         run: |
           set -euo pipefail
           brew install bash gnu-tar gawk flock gnu-sed
@@ -453,7 +528,7 @@ jobs:
       # phases partition the same discovered checks; no check runs twice or is
       # dropped, and the production process/cleanup deadlines stay unchanged.
       - name: Test NAS removal contracts before frontend preparation
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -463,7 +538,7 @@ jobs:
           python3 scripts/installtests/run_unix_contracts.py --phase preflight
 
       - name: Set up Node.js for native runtime test assets
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -493,6 +568,43 @@ jobs:
           ./internal/kubernetesagent
           ./internal/remoteconfig
 
+      - name: Verify Docker container replacement and rollback
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        timeout-minutes: 10
+        env:
+          PULSE_RUN_DOCKER_INTEGRATION: '1'
+        run: |
+          set -euo pipefail
+          # Seed this disposable runner with two distinct fixture images
+          # and a loopback registry. The test only moves its own unique tag.
+          for image in \
+            busybox:1.35@sha256:98ad9d1a2be345201bb0709b0d38655eb1b370145c7d94ca1fe9c421f76e245a \
+            busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 \
+            registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          do
+            docker pull "$image"
+            docker tag "$image" "${image%@*}"
+          done
+          go test -count=1 -timeout 7m ./internal/dockeragent \
+            -run '^TestIntegrationContainerUpdateComposeNetworkLifecycle$' -v \
+            | tee "$RUNNER_TEMP/docker-update-test.log"
+          grep -q '^--- PASS: TestIntegrationContainerUpdateComposeNetworkLifecycle ' \
+            "$RUNNER_TEMP/docker-update-test.log"
+
+      # Reuse main's pruned race-instrumented Go build objects on Linux x64
+      # read-only so the helper boundary race suite does not recompile the race
+      # stdlib and unchanged packages from scratch. Go keys race and non-race
+      # objects separately in GOCACHE by content hash; tests still run with
+      # -count=1 and no new cache entry is saved here.
+      - name: Restore backend race build objects
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+
       # The privileged helper is Linux-only. Keep its protocol, executable
       # identity and shared filesystem fences in both native Linux jobs, even
       # when a change leaves the unprivileged agent's source untouched. These
@@ -512,7 +624,7 @@ jobs:
         run: go build -o pulse-agent-helper-native ./cmd/pulse-agent-helper
 
       - name: Test native Unix installer contracts
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -603,7 +715,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true

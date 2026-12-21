@@ -22,6 +22,7 @@ type StorageContentCardProps = {
   getDiskAlerts?: (disk: Resource) => Alert[];
   nodes: () => Resource[];
   sourceFilter: () => string;
+  sourceFilterLocked?: () => boolean;
   healthFilter: () => StorageHealthFilter;
   diskRoleFilter: () => string;
   diskGroupFilter: () => string;
@@ -48,6 +49,8 @@ type StorageContentCardProps = {
   setHoveredStorageResourceId: (value: string | null) => void;
   selectedDiskId: () => string | null;
   setSelectedDiskId: (value: string | null) => void;
+  hasActiveFilters?: () => boolean;
+  onResetFilters?: () => void;
   actions?: JSX.Element;
 };
 
@@ -78,6 +81,7 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
             getDiskAlerts={props.getDiskAlerts}
             nodes={props.nodes()}
             sourceFilter={props.sourceFilter()}
+            sourceFilterLocked={props.sourceFilterLocked?.()}
             healthFilter={props.healthFilter()}
             roleFilter={props.diskRoleFilter()}
             groupFilter={props.diskGroupFilter()}
@@ -87,6 +91,8 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
             highlightedSummarySeriesId={props.highlightedSummaryResourceId()}
             onSelectedDiskChange={props.setSelectedDiskId}
             onHoverChange={props.setHoveredStorageResourceId}
+            hasActiveFilters={props.hasActiveFilters?.()}
+            onResetFilters={props.onResetFilters}
           />
         </div>
       </Show>
@@ -109,6 +115,8 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
           isLoading={props.isLoadingPools()}
           highlightedSummarySeriesId={props.highlightedSummaryResourceId()}
           onHoverChange={props.setHoveredStorageResourceId}
+          hasActiveFilters={props.hasActiveFilters?.()}
+          onResetFilters={props.onResetFilters}
         />
       </Show>
     </TableCard>

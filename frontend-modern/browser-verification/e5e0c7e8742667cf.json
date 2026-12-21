@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "559536adf1ce74686005fa1b5df117c3fdda45dd",
+  "verified_at": "2026-12-11T16:41:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "c5189d91cccddd866f73ddede4d74fe96ed1186427fd083702894673dadd4b9e",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "deca35de3c585ea57b69cddcac8c5752b8de5bb84e27618d4e7deb31332e43e2"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Compared pre-correction composition 6029549e46d5b02e545242bc42384cf514eab923 with corrected runtime 559536adf1ce74686005fa1b5df117c3fdda45dd using the same synthetic REST and WebSocket inputs, viewport, theme and clock for each pair. Opened all eight screenshots.",
+    "A stale east pve1 and a current west pve1 both have online agents. Only east is in the stale notice. When west goes stale too, the notice distinguishes east at 10 hours from west at 3 hours, oldest first regardless of table order. The separate failed-collection notice stays visible.",
+    "The desktop Cluster column and phone rows and controls are unchanged. On the phone, both existing rows still use pve1 at rest, but the notice distinguishes the affected connections without clipping or document overflow.",
+    "The same run checked first-failure-only, unknown reading time, five stale nodes capped at three named, guest-only count and recovery. Unique node labels stayed short."
+  ],
+  "interactions": [
+    "Exercised actual production-mode app and Proxmox route with local fixture session, REST and successive WebSocket snapshots. On both variants, selected and cleared guest scope with Enter on desktop and touch on phone.",
+    "Advanced the fake clock one minute on both variants without new data and saw 42 minutes advance to 43. The ticking age remained outside the live status region."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

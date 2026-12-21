@@ -82,7 +82,7 @@ type issue1124Series struct {
 }
 
 func TestStoreConsolidatesLegacyMetricsIndexes(t *testing.T) {
-	suppressTestLogs(t)
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "metrics.db")
 	issue1124CreateLegacyStore(t, dbPath, 2_000, false)
 
@@ -146,7 +146,7 @@ func TestStoreConsolidatesLegacyMetricsIndexes(t *testing.T) {
 }
 
 func TestStoreIdentityMigrationDeduplicatesLegacyRows(t *testing.T) {
-	suppressTestLogs(t)
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "metrics.db")
 	issue1124CreateLegacyStore(t, dbPath, 2, true)
 
@@ -205,7 +205,7 @@ func TestStoreIdentityMigrationRecoversAfterCrash(t *testing.T) {
 		os.Exit(89)
 	}
 
-	suppressTestLogs(t)
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "metrics.db")
 	issue1124CreateLegacyStore(t, dbPath, 10_000, false)
 
@@ -251,7 +251,7 @@ func TestStoreIdentityMigrationRecoversAfterCrash(t *testing.T) {
 }
 
 func TestStoreIdentityMigrationBackupRestore(t *testing.T) {
-	suppressTestLogs(t)
+	t.Parallel()
 	dir := t.TempDir()
 	legacyPath := filepath.Join(dir, "legacy.db")
 	issue1124CreateLegacyStore(t, legacyPath, 5_000, false)
@@ -408,7 +408,7 @@ func TestStoreIdentityMigrationKeepsReadersAvailable(t *testing.T) {
 // 50,516, and both fail this invariant. It starts from an empty table, so
 // TestMetricsIdentityIndexSteadyStateWrites covers retained history.
 func TestMetricsWriteAmplificationInvariant(t *testing.T) {
-	suppressTestLogs(t)
+	t.Parallel()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "metrics.db")
 	cfg := DefaultConfig(dir)
@@ -436,7 +436,17 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 		t.Fatalf("reset WAL: %v", err)
 	}
 
-	const ticks = 12
+	ticks := 12
+	wantSamples := 157_452
+	maxWALFrames := int64(23_000)
+	if raceEnabled {
+		// Under -race, pure-Go modernc.org/sqlite runs ~27x slower. Four full
+		// estate ticks (52,484 samples across all providers) still exercise
+		// repeated B-tree page splits and enforce the same per-sample WAL budget.
+		ticks = 4
+		wantSamples = 52_484
+		maxWALFrames = 7_700
+	}
 	series := issue1124Estate()
 	batches := issue1124ProviderBatches(series)
 	base := time.Unix(1_700_000_000, 0).UTC()
@@ -455,8 +465,8 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 		}
 	}
 
-	if samples != 157_452 {
-		t.Fatalf("profile samples=%d, want 157452", samples)
+	if samples != wantSamples {
+		t.Fatalf("profile samples=%d, want %d", samples, wantSamples)
 	}
 	var persisted int
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM metrics`).Scan(&persisted); err != nil {
@@ -469,7 +479,6 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 	pageSize := issue1124PragmaInt(t, store, "page_size")
 	walBytes := issue1124FileSize(t, dbPath+"-wal")
 	walFrames := (walBytes - 32) / (pageSize + 24)
-	const maxWALFrames = 23_000
 	if walFrames > maxWALFrames {
 		t.Fatalf(
 			"WAL frames=%d for %d samples, limit=%d; redundant indexes or transaction churn regressed write amplification",
@@ -1052,6 +1061,7 @@ func issue1124ParseProcessIO(data string) issue1124IOCounters {
 }
 
 func TestIssue1124ProcessIOAccounting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, input string
 		want        issue1124IOCounters

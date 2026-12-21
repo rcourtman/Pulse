@@ -160,12 +160,20 @@ func (h *ConfigHandlers) issueAgentInstallTokenForRequest(ctx context.Context, c
 // agentTokenInventories. The caller holds config.Mu for writing, because
 // validation records LastUsedAt.
 func validateAgentTokenLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, bool) {
+	record, _, ok := validateAgentTokenInventoryLocked(inventories, rawToken)
+	return record, ok
+}
+
+func validateAgentTokenInventoryLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, *config.Config, bool) {
 	for _, inventory := range inventories {
+		if inventory.Config == nil || config.HasPendingRootTokensImportForConfig(inventory.Config) {
+			continue
+		}
 		if record, ok := inventory.Config.ValidateAPIToken(rawToken); ok && inventory.Owns(record) {
-			return record, true
+			return record, inventory.Config, true
 		}
 	}
-	return nil, false
+	return nil, nil, false
 }
 
 func hostAgentInstallScopes(enableCommands bool) []string {

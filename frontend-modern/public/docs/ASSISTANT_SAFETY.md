@@ -38,9 +38,27 @@ authority refusal rather than host-command access. The model cannot grant itself
 permission by describing a change as safe or by performing an unrelated read
 first.
 
+Assistant sessions (used by legacy Pulse Mobile chat until 31 March 2027) are
+scoped to the caller who created them (user identity for interactive sign-ins,
+or the specific API token ID for token callers) unless the caller holds
+action-execution authority. Patrol tool outputs in run history, live streams,
+and investigation transcripts, along with prompt-steering finding, dismissal,
+and resolution notes, follow the same action-execution authority boundary.
+
 Turn, evidence and cost budgets remain explicit bounds. Scheduling, tenant and
 actor identity, idempotency and execution verification belong to their owning
 services. They do not infer the quality or completeness of a diagnosis.
+
+Outbound URL fetches performed by `fetch_url` enforce an unconditional cloud
+metadata floor ahead of both `PULSE_AI_ALLOW_LOOPBACK` and
+`PULSE_AI_ALLOW_PRIVATE_IPS`. Cloud metadata, credential, and platform service
+hosts and addresses (`metadata.google.internal`, `metadata.goog`,
+`169.254.169.254`, `168.63.129.16`, `100.100.100.200`, `192.0.0.192`,
+`fd00:ec2::254`, `fd20:ce::254`, and IPv6 transition addresses embedding blocked
+IPv4 destinations) are always refused. Before opening a TCP connection,
+`fetch_url` resolves and checks every destination IP address and dials only the
+checked numeric addresses so refused endpoints never receive a connection and
+DNS rebinding cannot bypass the check.
 
 ## Evidence and outcomes
 

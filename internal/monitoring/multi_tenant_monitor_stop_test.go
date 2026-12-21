@@ -19,6 +19,7 @@ import (
 // In particular, a handler holding the old manager through a reload must not
 // initialize a previously unused tenant or reload the default config into it.
 func TestMultiTenantMonitorStopRejectsLazyRecreation(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 	if err := mtp.SaveOrganization(&models.Organization{ID: "tenant-a", DisplayName: "Tenant A"}); err != nil {
 		t.Fatal(err)
@@ -81,6 +82,7 @@ func TestMultiTenantMonitorStopRejectsLazyRecreation(t *testing.T) {
 }
 
 func TestMultiTenantMonitorStopFencesRetainedRuntimes(t *testing.T) {
+	t.Parallel()
 	mtm := NewMultiTenantMonitor(&config.Config{}, nil, nil)
 	// Retain a loop deliberately, without starting stores or provider work.
 	// The global cancellation signal proves Stop has acquired the same lock

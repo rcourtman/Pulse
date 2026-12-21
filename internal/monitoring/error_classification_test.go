@@ -9,6 +9,7 @@ import (
 )
 
 func TestIsTransientError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -109,6 +110,7 @@ func TestIsTransientError(t *testing.T) {
 }
 
 func TestShouldTryPortlessFallback(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -204,6 +206,7 @@ func TestShouldTryPortlessFallback(t *testing.T) {
 }
 
 func TestShouldAttemptFallback(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -298,6 +301,7 @@ func TestShouldAttemptFallback(t *testing.T) {
 }
 
 func TestClassifyDLQReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -370,6 +374,7 @@ func TestClassifyDLQReason(t *testing.T) {
 
 // TestErrorClassificationEdgeCases tests additional edge cases and interactions
 func TestErrorClassificationEdgeCases(t *testing.T) {
+	t.Parallel()
 	t.Run("shouldTryPortlessFallback and shouldAttemptFallback overlap on deadline exceeded", func(t *testing.T) {
 		err := stderrors.New("context deadline exceeded")
 		// Both should return true for this error

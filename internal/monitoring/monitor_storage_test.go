@@ -307,6 +307,7 @@ func TestPollStorageWithNodesOptimizedClearsStaleStorageAlertsWhenIdentityChange
 }
 
 func TestPollStorageWithNodesSynthesizesSharedClusterOnlyStorage(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -373,6 +374,7 @@ func TestPollStorageWithNodesSynthesizesSharedClusterOnlyStorage(t *testing.T) {
 }
 
 func TestPollStorageWithNodesKeepsSharedStorageAvailableWhenAnyNodeIsActive(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{

@@ -10,6 +10,7 @@ import (
 )
 
 func TestGetHostAgentConfig_WithProfiles(t *testing.T) {
+	t.Parallel()
 	// Setup temp dir for persistence
 	tmpDir, err := os.MkdirTemp("", "monitor_profiles_test")
 	if err != nil {
@@ -98,6 +99,7 @@ func TestGetHostAgentConfig_WithProfiles(t *testing.T) {
 }
 
 func TestGetHostAgentConfig_FingerprintIncludesCommandDecision(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		hostMetadataStore: config.NewHostMetadataStore(t.TempDir(), nil),
 		config:            &config.Config{},
@@ -127,6 +129,7 @@ func TestGetHostAgentConfig_FingerprintIncludesCommandDecision(t *testing.T) {
 }
 
 func TestGetHostAgentConfig_UsesMergedProfileConfigForFingerprint(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "monitor_profiles_merged_test")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)

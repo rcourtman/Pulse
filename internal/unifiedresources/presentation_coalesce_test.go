@@ -7,6 +7,7 @@ import (
 )
 
 func TestCoalescePresentationHostResourcesMergesSplitRuntimeAndPlatformHost(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 22, 10, 30, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -59,6 +60,7 @@ func TestCoalescePresentationHostResourcesMergesSplitRuntimeAndPlatformHost(t *t
 }
 
 func TestCoalescePresentationHostResourcesSurfacesStaleAgentOnLiveNode(t *testing.T) {
+	t.Parallel()
 	// A Proxmox node whose Pulse Agent has stopped reporting (401) stays online
 	// via the PVE API poll, but the dead agent must remain flagged stale so the
 	// UI does not present its last version as if it were current (issue #1515).
@@ -108,6 +110,7 @@ func TestCoalescePresentationHostResourcesSurfacesStaleAgentOnLiveNode(t *testin
 }
 
 func TestCoalescePresentationHostResourcesRedirectsProxmoxChildrenToAgentBackedParent(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 22, 10, 30, 0, 0, time.UTC)
 	proxmoxParentID := "agent-proxmox-delly"
 	resources := []Resource{
@@ -185,6 +188,7 @@ func TestCoalescePresentationHostResourcesRedirectsProxmoxChildrenToAgentBackedP
 // a short name (cloud.rnd-lax1 vs cloud.gce-or1) must not coalesce, while a
 // short name still pairs with its own FQDN.
 func TestCoalescePresentationHostResourcesKeepsDottedHostnameSiblingsApart(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 10, 30, 0, 0, time.UTC)
 	agentHost := func(id, hostname string, lastSeen time.Time) Resource {
 		return Resource{
@@ -243,6 +247,7 @@ func TestCoalescePresentationHostResourcesKeepsDottedHostnameSiblingsApart(t *te
 }
 
 func TestCoalescePresentationHostResourcesDoesNotMergeRuntimeOnlyNameCollision(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 22, 10, 30, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -273,6 +278,7 @@ func TestCoalescePresentationHostResourcesDoesNotMergeRuntimeOnlyNameCollision(t
 }
 
 func TestCoalescePresentationHostResourcesConvergesOrderSensitiveFragments(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 22, 10, 30, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -325,6 +331,7 @@ func TestCoalescePresentationHostResourcesConvergesOrderSensitiveFragments(t *te
 }
 
 func TestCoalescePresentationHostResourcesWithExclusionsHonorsManualSplit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 22, 10, 30, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -361,6 +368,7 @@ func TestCoalescePresentationHostResourcesWithExclusionsHonorsManualSplit(t *tes
 // The broadcast coalesces through the adapter, the resources API through
 // ListForPresentation. Both must keep a host pair the operator split apart.
 func TestMonitorAdapterCoalesceForPresentationHonoursExclusions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 21, 0, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -412,6 +420,7 @@ func TestMonitorAdapterCoalesceForPresentationHonoursExclusions(t *testing.T) {
 // not the agent's last (0) reading. The agent is the presentation primary, so
 // without a freshness gate its stale 0 CPU was kept and the live value dropped.
 func TestCoalescePresentationHostResourcesPrefersLiveProxmoxCPUOverOfflineAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resources := []Resource{
 		{
@@ -461,6 +470,7 @@ func TestCoalescePresentationHostResourcesPrefersLiveProxmoxCPUOverOfflineAgent(
 // When the agent is live it stays the preferred CPU source (the presentation
 // primary), so a fresh agent reading is not displaced by the API value.
 func TestCoalescePresentationHostResourcesKeepsLiveAgentCPU(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resources := []Resource{
 		{
@@ -510,6 +520,7 @@ func TestCoalescePresentationHostResourcesKeepsLiveAgentCPU(t *testing.T) {
 // Two estates each running a node named pve01 must not collapse into one host
 // row just because PVE node names are short. Refs #1753.
 func TestCoalescePresentationHostResourcesKeepsSameShortNameEstatesApart(t *testing.T) {
+	t.Parallel()
 	estateRow := func(id, machineID, cluster string) Resource {
 		identity := ResourceIdentity{Hostnames: []string{"pve01"}, MachineID: machineID}
 		agent := &AgentData{Hostname: "pve01", MachineID: machineID, OSName: "Proxmox VE"}
@@ -595,6 +606,7 @@ func TestCoalescePresentationHostResourcesKeepsSameShortNameEstatesApart(t *test
 // folded in on bare short-hostname compatibility, collapsing the estate into
 // one flip-flopping row (#1753, v6.4.1 retest).
 func TestCoalescePresentationHostResourcesKeepsStandaloneProviderScopesApart(t *testing.T) {
+	t.Parallel()
 	nodeRow := func(id, instance, host, displayName, linkedAgentID string) Resource {
 		return Resource{
 			ID:       id,

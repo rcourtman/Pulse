@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "a735ba03e0dc677d6667f7b263afd98d2c23590d",
+  "verified_at": "2026-11-30T12:29:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/types/config.ts",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "952bc561328aa9639abd2fb1a01fed1d0e7eadc68bb53e38ae2022d4d871dc05",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx": "8354caa1fd41b40c7640f3b913d9de44edcadb14cbde45e89be1400dc6fc6711",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "4315417a23038ddb727789c5881c22c5dbf8841c0023f6ad21db63d1fea20e31",
+    "frontend-modern/src/types/config.ts": "b05b078ac778e86c0af5ed0b81204228dddef84ec8709187f199760145873f0f",
+    "frontend-modern/src/utils/updatesPresentation.ts": "a22b4e6530b62088f7fa679a025dd1eaca2c734f55e5af803244952c60b0f3e1"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "replace with every state inspected"
+  ],
+  "interactions": [
+    "replace with every interaction exercised"
+  ],
+  "tool": "playwright",
+  "states_checked": [
+    "dormant Pro autoUpdateEnabled:true without autoUpdateProConsent renders toggle OFF and enabled",
+    "activated Pro Stable explicit opt-in saves autoUpdateProConsent:true and survives reload with Pro overnight schedule note",
+    "switching Pro Stable to Preview resets toggle OFF, explicit Preview opt-in saves autoUpdateProConsent:true and autoUpdatePreviewConsent:true and survives reload",
+    "mobile 390x844 layout stacks cleanly with zero horizontal overflow",
+    "pro_not_activated disables toggle with license activation notice",
+    "binary_not_writable disables toggle with binary directory permission notice",
+    "PULSE_DISABLE_AUTO_UPDATE env_disabled locks toggle OFF with env veto notice"
+  ],
+  "interactions_checked": [
+    "toggled Automatic Updates ON on Pro Stable, clicked Save, verified POST payload and system.json on disk, reloaded page",
+    "clicked Preview channel card, verified toggle reset OFF, toggled Automatic Updates ON on Pro Preview, clicked Save, verified POST payload and system.json on disk, reloaded page",
+    "resized viewport to 390x844 and verified zero horizontal overflow",
+    "inspected all 7 desktop and mobile screenshots visually with zero pageerror or console error events"
+  ],
+  "notes": "Verified against a compiled edition.Pro Pulse binary embedding the current production frontend build at /settings/system-updates across desktop 1440x900 and mobile 390x844 with zero page or console errors."
+}

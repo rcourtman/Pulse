@@ -27,6 +27,7 @@ func openRehearsalManager(t *testing.T, dir, receiver string) *NotificationManag
 }
 
 func TestDeliveryRehearsalRealQueueAndRecoverySurviveRestart(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	bodies := make(chan []byte, 4)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,7 @@ func TestDeliveryRehearsalRealQueueAndRecoverySurviveRestart(t *testing.T) {
 }
 
 func TestDeliveryRehearsalUsesStableDiagnosticAliasForSavedEmail(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "")
 	// No provider send: the configured address is on a disabled destination.
@@ -112,6 +114,7 @@ func TestDeliveryRehearsalUsesStableDiagnosticAliasForSavedEmail(t *testing.T) {
 }
 
 func TestDeliveryRehearsalKeepsMixedDestinationOutcomesSeparate(t *testing.T) {
+	t.Parallel()
 	var accepted, rejected atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/reject" {
@@ -154,8 +157,10 @@ func TestDeliveryRehearsalKeepsMixedDestinationOutcomesSeparate(t *testing.T) {
 }
 
 func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
-	for _, scenario := range []string{"paused", "severity", "tags", "grouping", "quiet-hours", "recovery-disabled", "no-destinations"} {
+	t.Parallel()
+	for _, scenario := range []string{"paused", "severity", "warning-only", "tags", "grouping", "quiet-hours", "recovery-disabled", "no-destinations"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			var requests atomic.Int32
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(http.StatusAccepted) }))
 			defer server.Close()
@@ -167,10 +172,12 @@ func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 			if scenario == "paused" {
 				m.SetEnabled(false)
 			}
-			if scenario == "severity" || scenario == "tags" {
+			if scenario == "severity" || scenario == "warning-only" || scenario == "tags" {
 				hook := m.GetWebhooks()[0]
 				if scenario == "severity" {
 					hook.MinimumSeverity = "critical"
+				} else if scenario == "warning-only" {
+					hook.MinimumSeverity = "warning-only"
 				} else {
 					hook.TagFilter = []string{"other"}
 				}
@@ -188,9 +195,16 @@ func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 				m.SetNotifyOnResolve(false)
 			}
 			input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+			if scenario == "warning-only" {
+				input.Level = alerts.AlertLevelCritical
+			}
 			run, err := m.StartDeliveryRehearsal(input)
 			require.NoError(t, err)
 			switch scenario {
+			case "warning-only":
+				require.Equal(t, "suppressed", run.Destinations[0].Firing.Status)
+				require.Equal(t, "severity", run.Destinations[0].Firing.Reason)
+				require.Equal(t, "This destination receives warning alerts only.", run.Destinations[0].Firing.Message)
 			case "paused":
 				require.Equal(t, "suppressed", run.Policy.Status)
 				require.Equal(t, "notifications_disabled", run.Destinations[0].Firing.Reason)
@@ -221,6 +235,7 @@ func TestDeliveryRehearsalReportsRealSuppressionAndDeferral(t *testing.T) {
 }
 
 func TestDeliveryRehearsalReportsTerminalFailureAndDoesNotInventRecovery(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -251,6 +266,7 @@ func TestDeliveryRehearsalReportsTerminalFailureAndDoesNotInventRecovery(t *test
 }
 
 func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if requests.Add(1) == 1 {
@@ -261,6 +277,7 @@ func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testi
 	}))
 	defer server.Close()
 	m := openRehearsalManager(t, t.TempDir(), server.URL)
+	m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
 	_, err := m.StartDeliveryRehearsal(input)
 	require.NoError(t, err)
@@ -288,6 +305,7 @@ func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testi
 }
 
 func TestDeliveryRehearsalExpirationCancelsOwnedPendingWork(t *testing.T) {
+	t.Parallel()
 	m := openRehearsalManager(t, t.TempDir(), "https://example.invalid/hook")
 	m.SetQuietHoursPolicyProvider(func() func(*alerts.Alert, time.Time) *time.Time {
 		return func(*alerts.Alert, time.Time) *time.Time { at := time.Now().Add(time.Hour); return &at }
@@ -307,6 +325,7 @@ func TestDeliveryRehearsalExpirationCancelsOwnedPendingWork(t *testing.T) {
 }
 
 func TestDeliveryRehearsalNeverUsesDirectQueueFailureFallback(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(http.StatusAccepted) }))
 	defer server.Close()
@@ -321,6 +340,7 @@ func TestDeliveryRehearsalNeverUsesDirectQueueFailureFallback(t *testing.T) {
 }
 
 func TestDeliveryRehearsalEvidenceFailureFencesAdmission(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(http.StatusAccepted) }))
 	defer server.Close()
@@ -339,6 +359,7 @@ func TestDeliveryRehearsalEvidenceFailureFencesAdmission(t *testing.T) {
 }
 
 func TestDeliveryRehearsalInterruptedPartialAdmissionIsPerDestination(t *testing.T) {
+	t.Parallel()
 	m := openRehearsalManager(t, t.TempDir(), "https://example.invalid/one")
 	m.AddWebhook(WebhookConfig{ID: "second", Name: "Second", URL: "https://example.invalid/two", Enabled: true, Service: "generic"})
 	m.SetQuietHoursPolicyProvider(func() func(*alerts.Alert, time.Time) *time.Time {
@@ -374,6 +395,7 @@ func TestDeliveryRehearsalInterruptedPartialAdmissionIsPerDestination(t *testing
 }
 
 func TestDeliveryRehearsalRetainsDestinationsAfterCheckpointEvidenceFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "https://example.invalid/one")
 	m.SetGroupingConfig(true, 600, false, false)
@@ -397,6 +419,7 @@ func TestDeliveryRehearsalRetainsDestinationsAfterCheckpointEvidenceFailure(t *t
 }
 
 func TestDeliveryRehearsalCheckpointAndMessageIsolation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "https://example.invalid/hook")
 	m.SetGroupingConfig(true, 600, false, false)

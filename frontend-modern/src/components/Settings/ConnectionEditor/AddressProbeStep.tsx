@@ -8,7 +8,7 @@ import { getInfrastructureAgentHostProfileSupportText } from '@/utils/infrastruc
 import type { CompletedProbePhase, ConnectionEditorState } from './useConnectionEditor';
 import { CONNECTION_TYPE_LABELS } from './useConnectionEditor';
 
-export interface AddressProbeStepProps {
+interface AddressProbeStepProps {
   state: ConnectionEditorState;
   onSelectCandidate: (candidate: ProbeCandidate) => void;
   onInstallAgent?: () => void;

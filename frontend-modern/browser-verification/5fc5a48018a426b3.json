@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "75aaed395821ce71c7f59b50ac148a5592885eb0",
+  "verified_at": "2026-12-06T16:15:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/UpdateProgressModal.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "c29096ca09246902e22f8f4493d15218c52f721956d73fae38443dc14d3e58ce"
+  },
+  "routes": [
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "UpdateProgressModal stalled extraction notice with static amber warning icon, inline stalled-step wording, semantic <time> live elapsed age, and user-facing close tooltip (light and dark)",
+    "UpdateProgressModal terminal failure state with role=alert error details, View History, Reload Page, and single primary Close button (light and dark)"
+  ],
+  "interactions": [
+    "Streamed extracting update progress via SSE, advanced past the 120s stall threshold to inspect the stalled warning and <time> age, then streamed a terminal error event to verify View History and Reload Page footer controls"
+  ]
+}

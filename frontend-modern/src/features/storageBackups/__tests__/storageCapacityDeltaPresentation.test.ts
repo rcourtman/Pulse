@@ -43,8 +43,8 @@ describe('storageCapacityDeltaPresentation', () => {
   });
 
   it('builds tone and title metadata for operator-visible growth labels', () => {
-    expect(getStorageCapacityDeltaToneClass(100)).toContain('text-amber-600');
-    expect(getStorageCapacityDeltaToneClass(-100)).toContain('text-sky-600');
+    expect(getStorageCapacityDeltaToneClass(100)).toBe('text-amber-700 dark:text-amber-300');
+    expect(getStorageCapacityDeltaToneClass(-100)).toBe('text-sky-700 dark:text-sky-300');
     expect(getStorageCapacityDeltaToneClass(0)).toBe('text-muted');
 
     expect(buildStorageCapacityDeltaPresentation([], '24h')).toEqual({

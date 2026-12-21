@@ -10,6 +10,7 @@ import (
 // A cached registry observation is still an asserted condition on each report.
 // Its first detection time must not be mistaken for tracking inactivity.
 func TestDockerUpdateTrackingSurvivesDailyCleanup(t *testing.T) {
+	t.Parallel()
 	for _, delay := range []int{24, 48} {
 		t.Run((time.Duration(delay) * time.Hour).String(), func(t *testing.T) {
 			m := newTestManager(t)
@@ -58,6 +59,7 @@ func TestDockerUpdateTrackingSurvivesDailyCleanup(t *testing.T) {
 }
 
 func TestDockerUpdateTrackingExpiresOnlyAfterObservationStops(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	old := time.Now().Add(-25 * time.Hour)
 	for _, key := range []string{"docker:host/container", "docker-update:host/id:container"} {

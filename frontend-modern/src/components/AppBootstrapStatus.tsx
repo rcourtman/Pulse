@@ -1,4 +1,12 @@
-import { Show, createResource, createSignal, onCleanup, onMount, type Component } from 'solid-js';
+import {
+  Show,
+  createEffect,
+  createResource,
+  createSignal,
+  onCleanup,
+  onMount,
+  type Component,
+} from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { NoOrganizationAccess } from '@/components/NoOrganizationAccess';
@@ -7,9 +15,42 @@ import {
   probeNoOrganizationAccess,
   signOutWithoutOrganization,
 } from '@/stores/organizationAccessBootstrap';
-import { TROUBLESHOOTING_DOC_URL } from '@/utils/docsLinks';
+import { apiFetch } from '@/utils/apiClient';
+import { SHIPPED_DOCS_ROOT, TROUBLESHOOTING_DOC_URL } from '@/utils/docsLinks';
 
 export const APP_BOOTSTRAP_SLOW_DELAY_MS = 10_000;
+// While a slow start lasts, the public health check says whether the server is
+// unreachable or answering while its dashboard state build is stalled.
+export const APP_BOOTSTRAP_HEALTH_RECHECK_MS = 30_000;
+export const APP_BOOTSTRAP_HEALTH_TIMEOUT_MS = 8_000;
+// The in-app docs viewer waits behind the same unfinished bootstrap, so a slow
+// start links the shipped guide's static text, whose opening list covers this screen.
+const SLOW_START_TROUBLESHOOTING_URL = `${SHIPPED_DOCS_ROOT}/TROUBLESHOOTING.md`;
+
+type SlowStartHealth = 'unknown' | 'stalled' | 'unreachable';
+
+const readSlowStartHealth = async (signal: AbortSignal): Promise<SlowStartHealth> => {
+  let response: Response;
+  try {
+    response = await apiFetch('/api/health', { cache: 'no-store', signal });
+  } catch {
+    return 'unreachable';
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    // A proxy page or unreadable body says nothing about the state build.
+  }
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    (payload as { websocketStateStalled?: unknown }).websocketStateStalled === true
+  ) {
+    return 'stalled';
+  }
+  return response.ok ? 'unknown' : 'unreachable';
+};
 
 interface AppBootstrapStatusProps {
   failed?: boolean;
@@ -20,6 +61,7 @@ interface AppBootstrapStatusProps {
 
 export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) => {
   const [isSlow, setIsSlow] = createSignal(false);
+  const [slowStartHealth, setSlowStartHealth] = createSignal<SlowStartHealth>('unknown');
   // A signed-in user with no usable organization is not a connection failure:
   // offer their invitations instead.
   const [noOrganizationAccess] = createResource(
@@ -34,6 +76,42 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
     );
     onCleanup(() => window.clearTimeout(timeout));
   });
+
+  createEffect(() => {
+    if (!isSlow() || props.failed) return;
+    let disposed = false;
+    let controller: AbortController | undefined;
+    let recheck: number | undefined;
+    let deadline: number | undefined;
+    const check = async () => {
+      const current = new AbortController();
+      controller = current;
+      deadline = window.setTimeout(() => current.abort(), APP_BOOTSTRAP_HEALTH_TIMEOUT_MS);
+      const health = await readSlowStartHealth(current.signal);
+      window.clearTimeout(deadline);
+      if (disposed) return;
+      setSlowStartHealth(health);
+      recheck = window.setTimeout(() => void check(), APP_BOOTSTRAP_HEALTH_RECHECK_MS);
+    };
+    void check();
+    onCleanup(() => {
+      disposed = true;
+      controller?.abort();
+      window.clearTimeout(deadline);
+      window.clearTimeout(recheck);
+    });
+  });
+
+  const slowStartMessage = () => {
+    switch (slowStartHealth()) {
+      case 'stalled':
+        return 'The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.';
+      case 'unreachable':
+        return 'Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.';
+      default:
+        return 'Pulse is taking longer than expected to respond. The server may still be starting or busy.';
+    }
+  };
 
   const retry = () => {
     if (props.onRetry) {
@@ -75,8 +153,7 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
               when={props.failed}
               fallback={
                 <Show when={isSlow()} fallback="Checking your session and preparing the workspace.">
-                  Pulse is taking longer than expected to respond. The server may still be starting
-                  or busy.
+                  {slowStartMessage()}
                 </Show>
               }
             >
@@ -94,18 +171,16 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
               <Button variant="primary" size="md" onClick={retry}>
                 Retry connection
               </Button>
-              <Show when={props.failed}>
-                <div class="mt-2">
-                  {/* Use a document navigation so Back and Retry do not depend on the failed app shell's router. */}
-                  <a
-                    href={TROUBLESHOOTING_DOC_URL}
-                    target="_self"
-                    class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-blue-700 underline underline-offset-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-300"
-                  >
-                    Open troubleshooting guide
-                  </a>
-                </div>
-              </Show>
+              <div class="mt-2">
+                {/* Use a document navigation so Back and Retry do not depend on the stalled or failed app shell's router. */}
+                <a
+                  href={props.failed ? TROUBLESHOOTING_DOC_URL : SLOW_START_TROUBLESHOOTING_URL}
+                  target="_self"
+                  class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-medium text-blue-700 underline underline-offset-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-300"
+                >
+                  Open troubleshooting guide
+                </a>
+              </div>
             </div>
           </Show>
         </div>

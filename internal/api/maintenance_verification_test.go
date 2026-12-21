@@ -53,6 +53,7 @@ func seedMaintenanceWindow(t *testing.T, store unified.ResourceStore, canonicalI
 }
 
 func TestMaintenanceVerification_HandleListForResource_Empty(t *testing.T) {
+	t.Parallel()
 	h, _ := newMaintenanceVerificationFixture(t)
 	rec := httptest.NewRecorder()
 	req := withDefaultOrg(httptest.NewRequest(http.MethodGet, "/api/resources/vm:101/maintenance-verifications", nil))
@@ -77,6 +78,7 @@ func TestMaintenanceVerification_HandleListForResource_Empty(t *testing.T) {
 }
 
 func TestMaintenanceVerification_RerunWritesReport(t *testing.T) {
+	t.Parallel()
 	h, store := newMaintenanceVerificationFixture(t)
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	seedMaintenanceWindow(t, store, "vm:101", now.Add(-time.Hour), now.Add(-15*time.Minute))
@@ -109,6 +111,7 @@ func TestMaintenanceVerification_RerunWritesReport(t *testing.T) {
 }
 
 func TestMaintenanceVerification_RerunIsScopedToRequestOrg(t *testing.T) {
+	t.Parallel()
 	h, defaultStore := newMaintenanceVerificationFixture(t)
 	acmeStore, err := h.resources.getStore("acme")
 	if err != nil {
@@ -172,6 +175,7 @@ func TestMaintenanceVerification_RerunIsScopedToRequestOrg(t *testing.T) {
 }
 
 func TestMaintenanceVerification_RerunWithoutWindowReturns400(t *testing.T) {
+	t.Parallel()
 	h, _ := newMaintenanceVerificationFixture(t)
 	rec := httptest.NewRecorder()
 	req := withDefaultOrg(httptest.NewRequest(http.MethodPost, "/api/resources/vm:101/maintenance-verifications/rerun", nil))
@@ -189,6 +193,7 @@ func TestMaintenanceVerification_RerunWithoutWindowReturns400(t *testing.T) {
 }
 
 func TestMaintenanceVerification_ReviewMarksReportReviewed(t *testing.T) {
+	t.Parallel()
 	h, store := newMaintenanceVerificationFixture(t)
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	seedMaintenanceWindow(t, store, "vm:101", now.Add(-time.Hour), now.Add(-15*time.Minute))
@@ -227,6 +232,7 @@ func TestMaintenanceVerification_ReviewMarksReportReviewed(t *testing.T) {
 }
 
 func TestMaintenanceVerification_ReviewRejectsOversizedBody(t *testing.T) {
+	t.Parallel()
 	h, store := newMaintenanceVerificationFixture(t)
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	seedMaintenanceWindow(t, store, "vm:101", now.Add(-time.Hour), now.Add(-15*time.Minute))
@@ -266,6 +272,7 @@ func TestMaintenanceVerification_ReviewRejectsOversizedBody(t *testing.T) {
 }
 
 func TestMaintenanceVerification_ReviewMissingReportReturns404(t *testing.T) {
+	t.Parallel()
 	h, _ := newMaintenanceVerificationFixture(t)
 	rec := httptest.NewRecorder()
 	req := withDefaultOrg(httptest.NewRequest(http.MethodPost, "/api/maintenance-verifications/no-such-id/review", nil))
@@ -276,6 +283,7 @@ func TestMaintenanceVerification_ReviewMissingReportReturns404(t *testing.T) {
 }
 
 func TestMaintenanceVerification_RerunReturns503WhenSentinelNil(t *testing.T) {
+	t.Parallel()
 	rh := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h := NewMaintenanceVerificationHandlers(rh, nil)
 

@@ -15,10 +15,10 @@ import {
   type GuestDrawerHistoryTimeBounds,
 } from './guestDrawerModel';
 
-export const GUEST_DRAWER_HISTORY_MAX_POINTS = 240;
+const GUEST_DRAWER_HISTORY_MAX_POINTS = 240;
 export const GUEST_DRAWER_HISTORY_POLL_MS = 30_000;
 
-export interface GuestDrawerHistoryQueryKey {
+interface GuestDrawerHistoryQueryKey {
   resourceType: ResourceType;
   resourceId: string;
   range: HistoryTimeRange;

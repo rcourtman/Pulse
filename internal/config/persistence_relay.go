@@ -23,8 +23,23 @@ func (c *ConfigPersistence) SaveRelayConfig(cfg relay.Config) error {
 // PULSE_RELAY_ENABLED / PULSE_RELAY_SERVER env vars override the file values
 // after load — see relay.ApplyEnvOverrides for the precedence rules.
 func (c *ConfigPersistence) LoadRelayConfig() (*relay.Config, error) {
+	return c.loadRelayConfig(false)
+}
+
+// LoadRelayConfigReadOnly retrieves persisted relay settings without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadRelayConfigReadOnly() (*relay.Config, error) {
+	return c.loadRelayConfig(true)
+}
+
+func (c *ConfigPersistence) loadRelayConfig(readOnly bool) (*relay.Config, error) {
 	cfg := relay.DefaultConfig()
-	if err := loadJSON(c, c.relayFile, true, cfg); err != nil {
+	var err error
+	if readOnly {
+		err = loadJSONReadOnly(c, c.relayFile, true, cfg)
+	} else {
+		err = loadJSON(c, c.relayFile, true, cfg)
+	}
+	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) && !os.IsNotExist(err) {
 			return nil, err
 		}

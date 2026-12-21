@@ -2,13 +2,16 @@ import { useLocation } from '@solidjs/router';
 import {
   For,
   Show,
+  Suspense,
   createEffect,
   createMemo,
   createResource,
   createSignal,
+  lazy,
   type Accessor,
 } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -50,6 +53,13 @@ import {
 } from '@/components/Workloads/workloadMetricHistoryModel';
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getVmwareStaleNotice, type VmwareStaleNoticeKind } from '@/utils/vmwareDisplay';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
@@ -67,9 +77,24 @@ import {
   isSingleVmwareVcenter,
 } from './vmwarePageModel';
 import { VsphereAlertsTable } from './VsphereAlertsTable';
-import { VsphereActivityTable } from './VsphereActivityTable';
-import { VsphereDatastoresTable } from './VsphereDatastoresTable';
-import { VsphereNetworksTable } from './VsphereNetworksTable';
+
+const VsphereActivityTable = lazy(() =>
+  import('./VsphereActivityTable').then(({ VsphereActivityTable }) => ({
+    default: VsphereActivityTable,
+  })),
+);
+
+const VsphereDatastoresTable = lazy(() =>
+  import('./VsphereDatastoresTable').then(({ VsphereDatastoresTable }) => ({
+    default: VsphereDatastoresTable,
+  })),
+);
+
+const VsphereNetworksTable = lazy(() =>
+  import('./VsphereNetworksTable').then(({ VsphereNetworksTable }) => ({
+    default: VsphereNetworksTable,
+  })),
+);
 
 // vSphere phase 1 projects ESXi hosts as canonical `agent`, virtual machines
 // as canonical `vm`, datastores as canonical `storage`, and vCenter networks
@@ -173,6 +198,100 @@ function VmwareInventoryCompletenessNotice(props: {
   );
 }
 
+// Keep explicit poll failures separate from partial collections and silent
+// sources. All three can leave older alarms on screen, but they are not the
+// same reason to distrust the readings.
+const VMWARE_HEALTH_FRESHNESS_SECTIONS = [
+  { kind: 'error', title: 'Some vSphere collections failed' },
+  { kind: 'degraded', title: 'Some vSphere collection sources are degraded' },
+  { kind: 'stale', title: 'Some vSphere health readings are stale' },
+] as const;
+
+type VmwareHealthFreshnessGroup = {
+  title: string;
+  items: StaleSourceItem[];
+  hosts: boolean;
+};
+
+function summarizeVmwareHealthFreshness(resources: Resource[]): VmwareHealthFreshnessGroup[] {
+  const groups: Record<VmwareStaleNoticeKind, Resource[]> = {
+    error: [],
+    degraded: [],
+    stale: [],
+  };
+  for (const resource of resources) {
+    const notice = getVmwareStaleNotice(resource);
+    if (notice) groups[notice.kind].push(resource);
+  }
+
+  return VMWARE_HEALTH_FRESHNESS_SECTIONS.flatMap(({ kind, title }) => {
+    const affected = groups[kind];
+    if (!affected.length) return [];
+    // Preserve the host-first list. When no host is affected, name the
+    // affected VMs, datastores or networks instead of just counting them.
+    const hosts = affected.some((resource) => resource.type === 'agent');
+    return [
+      {
+        title,
+        items: summarizeStaleSourceItems(
+          affected,
+          VMWARE_PLATFORM_FILTER,
+          (resource) => !hosts || resource.type === 'agent',
+        ),
+        hosts,
+      },
+    ];
+  });
+}
+
+const VmwareHealthFreshnessDetail = (props: { group: VmwareHealthFreshnessGroup }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.group.items, now(), {
+      sourceLabel: 'vCenter',
+      moreNoun: props.group.hosts
+        ? ['more host', 'more hosts']
+        : ['more resource', 'more resources'],
+    });
+  return (
+    <p
+      class="break-words text-xs font-medium leading-5"
+      aria-live="off"
+      data-testid="vmware-health-freshness-detail"
+    >
+      {detail()}
+    </p>
+  );
+};
+
+function VmwareHealthFreshnessBanner(props: { groups: VmwareHealthFreshnessGroup[] }) {
+  return (
+    <Show when={props.groups.length > 0}>
+      <div
+        role="status"
+        data-testid="vmware-health-freshness-banner"
+        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
+      >
+        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div class="min-w-0 space-y-2">
+          <For each={props.groups}>
+            {(group) => (
+              <div>
+                <p class="text-sm font-semibold">{group.title}</p>
+                <VmwareHealthFreshnessDetail group={group} />
+              </div>
+            )}
+          </For>
+          <p class="text-xs leading-5">
+            New alarms may be missing, and older alarms may still be listed. Check collection status
+            for your vCenter connections in Settings.
+          </p>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
 export function VmwarePageSurface() {
   const location = useLocation();
   const inventorySources = createNonSuspendingQuery({
@@ -224,6 +343,9 @@ export function VmwarePageSurface() {
       query: VMWARE_RESOURCE_QUERY_BY_TAB[tab],
       cacheKey: `vmware-${tab}`,
       initialHydration: 'prefer-ws-then-rest',
+      // Realtime inventory may advance even when the Health snapshot fails.
+      // Only a successful Health read clears that read error.
+      retainReadError: tab === 'health',
       enabled: () => shouldHydrateTab(tab),
       realtimeEnabled: () => shouldHydrateTab(tab),
     });
@@ -240,6 +362,10 @@ export function VmwarePageSurface() {
   const loading = () => resourceState().loading();
   const error = () => resourceState().error();
   const refetch = () => resourceState().refetch();
+  const retryHealth = () => void healthResources.refetch().catch(() => undefined);
+  const healthReadFailed = () =>
+    (activeTab() === 'overview' || activeTab() === 'health') && Boolean(healthResources.error());
+  const keepHealthSnapshot = () => activeTab() === 'health' && resources().length > 0;
   createEffect(() => {
     const state = resourceState();
     setNavigationResources(state.resources());
@@ -272,6 +398,23 @@ export function VmwarePageSurface() {
   const overviewIncidents = createMemo(() =>
     activeTab() === 'overview' ? buildVmwareIncidentRows(healthResources.resources()) : [],
   );
+  // Use the same snapshot as the health signals, including datastores and
+  // networks that the overview's own inventory query does not read, while
+  // falling back to overview hosts/VMs when not yet present in healthResources.
+  // A pending or unknown sighting is not evidence that a previous reading aged out.
+  const healthFreshnessResources = createMemo(() => {
+    const tab = activeTab();
+    if (tab !== 'overview' && tab !== 'health') return [];
+    if (tab === 'health') return healthResources.resources();
+    const byId = new Map<string, Resource>();
+    for (const resource of model().resources) byId.set(resource.id, resource);
+    for (const resource of healthResources.resources()) byId.set(resource.id, resource);
+    return Array.from(byId.values());
+  });
+  const healthFreshnessGroups = createMemo(() =>
+    summarizeVmwareHealthFreshness(healthFreshnessResources()),
+  );
+  const healthReadingsUncertain = () => healthFreshnessGroups().length > 0 || healthReadFailed();
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
   );
@@ -321,12 +464,12 @@ export function VmwarePageSurface() {
         }
       >
         <Show
-          when={!error()}
+          when={!error() || keepHealthSnapshot()}
           fallback={
             <PlatformErrorState
               title="Could not load VMware resources"
               description="Refresh the resource snapshot or check the API connection state."
-              onRefresh={() => void refetch()}
+              onRefresh={() => void refetch().catch(() => undefined)}
             />
           }
         >
@@ -335,6 +478,19 @@ export function VmwarePageSurface() {
             onRetry={() => void inventorySources.refetch()}
             sources={inventorySources.value().sources ?? []}
           />
+          <Show when={healthReadFailed()}>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              icon={<AlertTriangle />}
+              actionLabel="Retry health read"
+              actionOnClick={retryHealth}
+            >
+              <p class="font-semibold">Could not refresh vSphere health signals</p>
+              <p>New alarms may be missing, and older alarms may still be listed.</p>
+            </InlineNotice>
+          </Show>
+          <VmwareHealthFreshnessBanner groups={healthFreshnessGroups()} />
           <Show
             when={model().resources.length > 0}
             fallback={
@@ -382,30 +538,42 @@ export function VmwarePageSurface() {
               </div>
             </Show>
             <Show when={activeTab() === 'storage'}>
-              <VsphereDatastoresTable
-                datastores={model().datastores}
-                scope={model().resources}
-                emptyIcon={vmwareIcon()}
-                emptyTitle="No vSphere datastores"
-                emptyDescription="Datastores appear here once the vCenter connection enumerates them."
-              />
+              <Suspense>
+                <VsphereDatastoresTable
+                  datastores={model().datastores}
+                  scope={model().resources}
+                  emptyIcon={vmwareIcon()}
+                  emptyTitle="No vSphere datastores"
+                  emptyDescription="Datastores appear here once the vCenter connection enumerates them."
+                />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'networks'}>
-              <VsphereNetworksTable
-                networks={model().networks}
-                scope={model().resources}
-                emptyIcon={vmwareIcon()}
-                emptyTitle="No vSphere networks"
-                emptyDescription="Networks appear here once the vCenter connection enumerates them."
-              />
+              <Suspense>
+                <VsphereNetworksTable
+                  networks={model().networks}
+                  scope={model().resources}
+                  emptyIcon={vmwareIcon()}
+                  emptyTitle="No vSphere networks"
+                  emptyDescription="Networks appear here once the vCenter connection enumerates them."
+                />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'health'}>
               <VsphereAlertsTable
                 singleVcenter={singleVcenter()}
                 incidents={model().incidents}
                 emptyIcon={vmwareIcon()}
-                emptyTitle="No active vSphere health signals"
-                emptyDescription="vSphere triggered alarms and overall health signals appear here when vCenter reports them."
+                emptyTitle={
+                  healthReadingsUncertain()
+                    ? 'No vSphere health signals in the available readings'
+                    : 'No active vSphere health signals'
+                }
+                emptyDescription={
+                  healthReadingsUncertain()
+                    ? 'Pulse cannot confirm whether there are new alarms.'
+                    : 'vSphere triggered alarms and overall health signals appear here when vCenter reports them.'
+                }
               />
             </Show>
             <Show when={activeTab() === 'activity'}>
@@ -428,13 +596,15 @@ export function VmwarePageSurface() {
                     />
                   }
                 >
-                  <VsphereActivityTable
-                    singleVcenter={singleVcenter()}
-                    activity={model().activity}
-                    emptyIcon={vmwareIcon()}
-                    emptyTitle="No vSphere activity"
-                    emptyDescription="Recent vCenter tasks and events appear here when the vCenter connection reports them."
-                  />
+                  <Suspense>
+                    <VsphereActivityTable
+                      singleVcenter={singleVcenter()}
+                      activity={model().activity}
+                      emptyIcon={vmwareIcon()}
+                      emptyTitle="No vSphere activity"
+                      emptyDescription="Recent vCenter tasks and events appear here when the vCenter connection reports them."
+                    />
+                  </Suspense>
                 </Show>
               </Show>
             </Show>

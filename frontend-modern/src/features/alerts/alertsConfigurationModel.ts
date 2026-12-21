@@ -1,3 +1,4 @@
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import type {
   AlertConfig,
   ActivationState,
@@ -32,9 +33,18 @@ import {
   createDefaultResolveNotifications,
   DEFAULT_DELAY_SECONDS,
   fallbackMaxAlertsPerHour,
+  getQuietHoursValidationError,
   getTriggerValue,
   normalizeMetricDelayMap,
 } from './helpers';
+import {
+  getBackupFreshStaleValidationError,
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  getSMARTBelowPairValidationError,
+  getWarningCriticalPairValidationError,
+} from './thresholds/helpers';
+import { getGuestBackupFreshnessOverrideValidationError } from './thresholds/guestBackupFreshnessModel';
 import type {
   CooldownConfig,
   EscalationConfig,
@@ -63,8 +73,84 @@ export {
   FACTORY_VMWARE_DEFAULTS,
 } from '@/utils/alertThresholdDefaults';
 
-export interface AlertsConfigurationSnapshot {
+const TIME_THRESHOLD_KEYS = [
+  'guest',
+  'node',
+  'storage',
+  'pbs',
+  'agent',
+  'k8s-cluster',
+  'k8s-node',
+  'k8s-deployment',
+  'k8s-namespace',
+  'pod',
+  'truenas-system',
+  'truenas-pool',
+  'truenas-dataset',
+  'truenas-disk',
+  'vmware-host',
+  'vmware-vm',
+  'vmware-datastore',
+  'vmware-network',
+] as const;
+
+type TimeThresholdKey = (typeof TIME_THRESHOLD_KEYS)[number];
+
+const DISABLE_ALL_KEYS = [
+  'disableAllNodes',
+  'disableAllGuests',
+  'disableAllAgents',
+  'disableAllStorage',
+  'disableAllPBS',
+  'disableAllPMG',
+  'disableAllDockerHosts',
+  'disableAllDockerServices',
+  'disableAllDockerContainers',
+  'disableAllKubernetes',
+  'disableAllTrueNAS',
+  'disableAllVMware',
+  'disableAllNodesOffline',
+  'disableAllGuestsOffline',
+  'disableAllAgentsOffline',
+  'disableAllPBSOffline',
+  'disableAllPMGOffline',
+  'disableAllDockerHostsOffline',
+] as const;
+
+type DisableAllKey = (typeof DISABLE_ALL_KEYS)[number];
+
+const FACTORY_PMG_THRESHOLDS = {
+  queueTotalWarning: 500,
+  queueTotalCritical: 1000,
+  oldestMessageWarnMins: 30,
+  oldestMessageCritMins: 60,
+  deferredQueueWarn: 200,
+  deferredQueueCritical: 500,
+  holdQueueWarn: 100,
+  holdQueueCritical: 300,
+  quarantineSpamWarn: 2000,
+  quarantineSpamCritical: 5000,
+  quarantineVirusWarn: 2000,
+  quarantineVirusCritical: 5000,
+  quarantineGrowthWarnPct: 25,
+  quarantineGrowthWarnMin: 250,
+  quarantineGrowthCritPct: 50,
+  quarantineGrowthCritMin: 500,
+};
+
+const QUIET_HOUR_WEEKDAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
+
+export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boolean> {
   identitySchemaVersion: number;
+  packageUpdateMinimum: number;
   scheduleQuietHours: QuietHoursConfig;
   scheduleCooldown: CooldownConfig;
   scheduleGrouping: GroupingConfig;
@@ -93,68 +179,14 @@ export interface AlertsConfigurationSnapshot {
   guestTagBlacklist: string[];
   storageDefault: number;
   backupDefaults: BackupAlertConfig;
-  timeThresholds: {
-    guest: number;
-    node: number;
-    storage: number;
-    pbs: number;
-    agent: number;
-    'k8s-cluster': number;
-    'k8s-node': number;
-    'k8s-deployment': number;
-    'k8s-namespace': number;
-    pod: number;
-    'truenas-system': number;
-    'truenas-pool': number;
-    'truenas-dataset': number;
-    'truenas-disk': number;
-    'vmware-host': number;
-    'vmware-vm': number;
-    'vmware-datastore': number;
-    'vmware-network': number;
-  };
+  timeThresholds: Record<TimeThresholdKey, number>;
   metricTimeThresholds: Record<string, Record<string, number>>;
   metricEvaluationWindows: Record<string, Record<string, number>>;
   snapshotDefaults: SnapshotAlertConfig;
-  pmgThresholds: {
-    queueTotalWarning: number;
-    queueTotalCritical: number;
-    oldestMessageWarnMins: number;
-    oldestMessageCritMins: number;
-    deferredQueueWarn: number;
-    deferredQueueCritical: number;
-    holdQueueWarn: number;
-    holdQueueCritical: number;
-    quarantineSpamWarn: number;
-    quarantineSpamCritical: number;
-    quarantineVirusWarn: number;
-    quarantineVirusCritical: number;
-    quarantineGrowthWarnPct: number;
-    quarantineGrowthWarnMin: number;
-    quarantineGrowthCritPct: number;
-    quarantineGrowthCritMin: number;
-  };
-  disableAllNodes: boolean;
-  disableAllGuests: boolean;
-  disableAllAgents: boolean;
-  disableAllStorage: boolean;
-  disableAllPBS: boolean;
-  disableAllPMG: boolean;
-  disableAllDockerHosts: boolean;
-  disableAllDockerServices: boolean;
-  disableAllDockerContainers: boolean;
-  disableAllKubernetes: boolean;
-  disableAllTrueNAS: boolean;
-  disableAllVMware: boolean;
-  disableAllNodesOffline: boolean;
-  disableAllGuestsOffline: boolean;
-  disableAllAgentsOffline: boolean;
-  disableAllPBSOffline: boolean;
-  disableAllPMGOffline: boolean;
-  disableAllDockerHostsOffline: boolean;
+  pmgThresholds: typeof FACTORY_PMG_THRESHOLDS;
 }
 
-export interface BuildAlertsConfigurationPayloadArgs {
+interface BuildAlertsConfigurationPayloadArgs {
   snapshot: AlertsConfigurationSnapshot;
   rawOverridesConfig: AlertConfig['overrides'];
   alertsActivationState: ActivationState | null;
@@ -184,6 +216,49 @@ const createHysteresisThreshold = (trigger: number | undefined, clearMargin = 5)
     trigger: normalized,
     clear: Math.max(0, normalized - clearMargin),
   };
+};
+
+const readTriggerDefaults = (
+  source: Record<string, unknown>,
+  factory: Record<string, number>,
+): Record<string, number | undefined> => {
+  const out: Record<string, number | undefined> = {};
+  for (const [key, fallback] of Object.entries(factory)) {
+    out[key] = getTriggerValue(source[key] as HysteresisThreshold | number | undefined) ?? fallback;
+  }
+  return out;
+};
+
+const buildHysteresisDefaults = (
+  values: Record<string, number | undefined>,
+  factory: Record<string, number>,
+): Record<string, HysteresisThreshold> => {
+  const out: Record<string, HysteresisThreshold> = {};
+  for (const key of Object.keys(factory)) {
+    out[key] = createHysteresisThreshold(values[key]);
+  }
+  return out;
+};
+
+const readNumberDefaults = <T extends Record<string, number>>(
+  source: Partial<T>,
+  factory: T,
+): T => {
+  const out = {} as T;
+  for (const key of Object.keys(factory) as (keyof T)[]) {
+    out[key] = (source[key] ?? factory[key]) as T[keyof T];
+  }
+  return out;
+};
+
+const buildTimeThresholds = (
+  source?: Partial<Record<TimeThresholdKey, number>>,
+): Record<TimeThresholdKey, number> => {
+  const out = {} as Record<TimeThresholdKey, number>;
+  for (const key of TIME_THRESHOLD_KEYS) {
+    out[key] = source?.[key] ?? DEFAULT_DELAY_SECONDS;
+  }
+  return out;
 };
 
 // Unset leaves TrueNAS disks on Disk temperature by type, so it is omitted
@@ -268,8 +343,15 @@ const normalizeNotificationDeliveryTarget = (
 };
 
 export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationSnapshot {
+  const disableAll = {} as Record<DisableAllKey, boolean>;
+  for (const key of DISABLE_ALL_KEYS) {
+    disableAll[key] = false;
+  }
+
   return {
+    ...disableAll,
     identitySchemaVersion: 0,
+    packageUpdateMinimum: 0,
     scheduleQuietHours: createDefaultQuietHours(),
     scheduleCooldown: createDefaultCooldown(),
     scheduleGrouping: createDefaultGrouping(),
@@ -298,145 +380,56 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
     guestTagBlacklist: [],
     storageDefault: FACTORY_STORAGE_DEFAULT,
     backupDefaults: cloneBackupDefaults(FACTORY_BACKUP_DEFAULTS),
-    timeThresholds: {
-      guest: DEFAULT_DELAY_SECONDS,
-      node: DEFAULT_DELAY_SECONDS,
-      storage: DEFAULT_DELAY_SECONDS,
-      pbs: DEFAULT_DELAY_SECONDS,
-      agent: DEFAULT_DELAY_SECONDS,
-      'k8s-cluster': DEFAULT_DELAY_SECONDS,
-      'k8s-node': DEFAULT_DELAY_SECONDS,
-      'k8s-deployment': DEFAULT_DELAY_SECONDS,
-      'k8s-namespace': DEFAULT_DELAY_SECONDS,
-      pod: DEFAULT_DELAY_SECONDS,
-      'truenas-system': DEFAULT_DELAY_SECONDS,
-      'truenas-pool': DEFAULT_DELAY_SECONDS,
-      'truenas-dataset': DEFAULT_DELAY_SECONDS,
-      'truenas-disk': DEFAULT_DELAY_SECONDS,
-      'vmware-host': DEFAULT_DELAY_SECONDS,
-      'vmware-vm': DEFAULT_DELAY_SECONDS,
-      'vmware-datastore': DEFAULT_DELAY_SECONDS,
-      'vmware-network': DEFAULT_DELAY_SECONDS,
-    },
+    timeThresholds: buildTimeThresholds(),
     metricTimeThresholds: {},
     metricEvaluationWindows: { all: { cpu: 300 } },
     snapshotDefaults: { ...FACTORY_SNAPSHOT_DEFAULTS },
-    pmgThresholds: {
-      queueTotalWarning: 500,
-      queueTotalCritical: 1000,
-      oldestMessageWarnMins: 30,
-      oldestMessageCritMins: 60,
-      deferredQueueWarn: 200,
-      deferredQueueCritical: 500,
-      holdQueueWarn: 100,
-      holdQueueCritical: 300,
-      quarantineSpamWarn: 2000,
-      quarantineSpamCritical: 5000,
-      quarantineVirusWarn: 2000,
-      quarantineVirusCritical: 5000,
-      quarantineGrowthWarnPct: 25,
-      quarantineGrowthWarnMin: 250,
-      quarantineGrowthCritPct: 50,
-      quarantineGrowthCritMin: 500,
-    },
-    disableAllNodes: false,
-    disableAllGuests: false,
-    disableAllAgents: false,
-    disableAllStorage: false,
-    disableAllPBS: false,
-    disableAllPMG: false,
-    disableAllDockerHosts: false,
-    disableAllDockerServices: false,
-    disableAllDockerContainers: false,
-    disableAllKubernetes: false,
-    disableAllTrueNAS: false,
-    disableAllVMware: false,
-    disableAllNodesOffline: false,
-    disableAllGuestsOffline: false,
-    disableAllAgentsOffline: false,
-    disableAllPBSOffline: false,
-    disableAllPMGOffline: false,
-    disableAllDockerHostsOffline: false,
+    pmgThresholds: { ...FACTORY_PMG_THRESHOLDS },
   };
 }
 
 export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConfigurationSnapshot {
   const snapshot = createDefaultAlertsConfigurationSnapshot();
 
+  snapshot.packageUpdateMinimum = config.packageUpdateMinimum ?? 0;
   snapshot.identitySchemaVersion = Math.max(0, Math.trunc(config.identitySchemaVersion ?? 0));
 
   if (config.guestDefaults) {
-    snapshot.guestDefaults = {
-      cpu: getTriggerValue(config.guestDefaults.cpu) ?? FACTORY_GUEST_DEFAULTS.cpu,
-      memory: getTriggerValue(config.guestDefaults.memory) ?? FACTORY_GUEST_DEFAULTS.memory,
-      disk: getTriggerValue(config.guestDefaults.disk) ?? FACTORY_GUEST_DEFAULTS.disk,
-      diskRead: getTriggerValue(config.guestDefaults.diskRead) ?? FACTORY_GUEST_DEFAULTS.diskRead,
-      diskWrite:
-        getTriggerValue(config.guestDefaults.diskWrite) ?? FACTORY_GUEST_DEFAULTS.diskWrite,
-      networkIn:
-        getTriggerValue(config.guestDefaults.networkIn) ?? FACTORY_GUEST_DEFAULTS.networkIn,
-      networkOut:
-        getTriggerValue(config.guestDefaults.networkOut) ?? FACTORY_GUEST_DEFAULTS.networkOut,
-    };
+    snapshot.guestDefaults = readTriggerDefaults(
+      config.guestDefaults as Record<string, unknown>,
+      FACTORY_GUEST_DEFAULTS,
+    );
     snapshot.guestDisableConnectivity = Boolean(config.guestDefaults.disableConnectivity);
     snapshot.guestPoweredOffSeverity =
       config.guestDefaults.poweredOffSeverity === 'critical' ? 'critical' : 'warning';
   }
 
   if (config.nodeDefaults) {
-    snapshot.nodeDefaults = {
-      cpu: getTriggerValue(config.nodeDefaults.cpu) ?? FACTORY_NODE_DEFAULTS.cpu,
-      memory: getTriggerValue(config.nodeDefaults.memory) ?? FACTORY_NODE_DEFAULTS.memory,
-      disk: getTriggerValue(config.nodeDefaults.disk) ?? FACTORY_NODE_DEFAULTS.disk,
-      temperature:
-        getTriggerValue(config.nodeDefaults.temperature) ?? FACTORY_NODE_DEFAULTS.temperature,
-    };
+    snapshot.nodeDefaults = readTriggerDefaults(
+      config.nodeDefaults as Record<string, unknown>,
+      FACTORY_NODE_DEFAULTS,
+    );
   }
 
   if (config.pbsDefaults) {
-    snapshot.pbsDefaults = {
-      cpu: getTriggerValue(config.pbsDefaults.cpu) ?? FACTORY_PBS_DEFAULTS.cpu,
-      memory: getTriggerValue(config.pbsDefaults.memory) ?? FACTORY_PBS_DEFAULTS.memory,
-    };
+    snapshot.pbsDefaults = readTriggerDefaults(
+      config.pbsDefaults as Record<string, unknown>,
+      FACTORY_PBS_DEFAULTS,
+    );
   }
 
   if (config.kubernetesDefaults) {
-    snapshot.kubernetesDefaults = {
-      cpu: getTriggerValue(config.kubernetesDefaults.cpu) ?? FACTORY_KUBERNETES_DEFAULTS.cpu,
-      memory:
-        getTriggerValue(config.kubernetesDefaults.memory) ?? FACTORY_KUBERNETES_DEFAULTS.memory,
-      disk: getTriggerValue(config.kubernetesDefaults.disk) ?? FACTORY_KUBERNETES_DEFAULTS.disk,
-      diskRead:
-        getTriggerValue(config.kubernetesDefaults.diskRead) ?? FACTORY_KUBERNETES_DEFAULTS.diskRead,
-      diskWrite:
-        getTriggerValue(config.kubernetesDefaults.diskWrite) ??
-        FACTORY_KUBERNETES_DEFAULTS.diskWrite,
-      networkIn:
-        getTriggerValue(config.kubernetesDefaults.networkIn) ??
-        FACTORY_KUBERNETES_DEFAULTS.networkIn,
-      networkOut:
-        getTriggerValue(config.kubernetesDefaults.networkOut) ??
-        FACTORY_KUBERNETES_DEFAULTS.networkOut,
-    };
+    snapshot.kubernetesDefaults = readTriggerDefaults(
+      config.kubernetesDefaults as Record<string, unknown>,
+      FACTORY_KUBERNETES_DEFAULTS,
+    );
   }
 
   if (config.truenasDefaults) {
-    snapshot.trueNASDefaults = {
-      cpu: getTriggerValue(config.truenasDefaults.cpu) ?? FACTORY_TRUENAS_DEFAULTS.cpu,
-      memory: getTriggerValue(config.truenasDefaults.memory) ?? FACTORY_TRUENAS_DEFAULTS.memory,
-      disk: getTriggerValue(config.truenasDefaults.disk) ?? FACTORY_TRUENAS_DEFAULTS.disk,
-      usage: getTriggerValue(config.truenasDefaults.usage) ?? FACTORY_TRUENAS_DEFAULTS.usage,
-      temperature:
-        getTriggerValue(config.truenasDefaults.temperature) ?? FACTORY_TRUENAS_DEFAULTS.temperature,
-      diskRead:
-        getTriggerValue(config.truenasDefaults.diskRead) ?? FACTORY_TRUENAS_DEFAULTS.diskRead,
-      diskWrite:
-        getTriggerValue(config.truenasDefaults.diskWrite) ?? FACTORY_TRUENAS_DEFAULTS.diskWrite,
-      networkIn:
-        getTriggerValue(config.truenasDefaults.networkIn) ?? FACTORY_TRUENAS_DEFAULTS.networkIn,
-      networkOut:
-        getTriggerValue(config.truenasDefaults.networkOut) ?? FACTORY_TRUENAS_DEFAULTS.networkOut,
-    };
+    snapshot.trueNASDefaults = readTriggerDefaults(
+      config.truenasDefaults as Record<string, unknown>,
+      FACTORY_TRUENAS_DEFAULTS,
+    );
   }
 
   if (config.truenasDiskDefaults) {
@@ -448,49 +441,22 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   }
 
   if (config.vmwareDefaults) {
-    snapshot.vmwareDefaults = {
-      cpu: getTriggerValue(config.vmwareDefaults.cpu) ?? FACTORY_VMWARE_DEFAULTS.cpu,
-      memory: getTriggerValue(config.vmwareDefaults.memory) ?? FACTORY_VMWARE_DEFAULTS.memory,
-      disk: getTriggerValue(config.vmwareDefaults.disk) ?? FACTORY_VMWARE_DEFAULTS.disk,
-      usage: getTriggerValue(config.vmwareDefaults.usage) ?? FACTORY_VMWARE_DEFAULTS.usage,
-      diskRead: getTriggerValue(config.vmwareDefaults.diskRead) ?? FACTORY_VMWARE_DEFAULTS.diskRead,
-      diskWrite:
-        getTriggerValue(config.vmwareDefaults.diskWrite) ?? FACTORY_VMWARE_DEFAULTS.diskWrite,
-      networkIn:
-        getTriggerValue(config.vmwareDefaults.networkIn) ?? FACTORY_VMWARE_DEFAULTS.networkIn,
-      networkOut:
-        getTriggerValue(config.vmwareDefaults.networkOut) ?? FACTORY_VMWARE_DEFAULTS.networkOut,
-    };
+    snapshot.vmwareDefaults = readTriggerDefaults(
+      config.vmwareDefaults as Record<string, unknown>,
+      FACTORY_VMWARE_DEFAULTS,
+    );
   }
 
   if (config.agentDefaults) {
-    snapshot.agentDefaults = {
-      cpu: getTriggerValue(config.agentDefaults.cpu) ?? FACTORY_AGENT_DEFAULTS.cpu,
-      memory: getTriggerValue(config.agentDefaults.memory) ?? FACTORY_AGENT_DEFAULTS.memory,
-      disk: getTriggerValue(config.agentDefaults.disk) ?? FACTORY_AGENT_DEFAULTS.disk,
-      diskTemperature:
-        getTriggerValue(config.agentDefaults.diskTemperature) ??
-        FACTORY_AGENT_DEFAULTS.diskTemperature,
-      smartHealthFailure:
-        config.agentDefaults.smartHealthFailure ?? FACTORY_AGENT_DEFAULTS.smartHealthFailure,
-      smartReallocated:
-        config.agentDefaults.smartReallocated ?? FACTORY_AGENT_DEFAULTS.smartReallocated,
-      smartPending: config.agentDefaults.smartPending ?? FACTORY_AGENT_DEFAULTS.smartPending,
-      smartUncorrectable:
-        config.agentDefaults.smartUncorrectable ?? FACTORY_AGENT_DEFAULTS.smartUncorrectable,
-      smartMediaErrors:
-        config.agentDefaults.smartMediaErrors ?? FACTORY_AGENT_DEFAULTS.smartMediaErrors,
-      smartCrcErrorDelta:
-        config.agentDefaults.smartCrcErrorDelta ?? FACTORY_AGENT_DEFAULTS.smartCrcErrorDelta,
-      smartLifeWarning:
-        config.agentDefaults.smartLifeWarning ?? FACTORY_AGENT_DEFAULTS.smartLifeWarning,
-      smartLifeCritical:
-        config.agentDefaults.smartLifeCritical ?? FACTORY_AGENT_DEFAULTS.smartLifeCritical,
-      smartSpareWarning:
-        config.agentDefaults.smartSpareWarning ?? FACTORY_AGENT_DEFAULTS.smartSpareWarning,
-      smartSpareCritical:
-        config.agentDefaults.smartSpareCritical ?? FACTORY_AGENT_DEFAULTS.smartSpareCritical,
-    };
+    const rawAgentDefaults = config.agentDefaults as Record<string, unknown>;
+    const agentDefaults: Record<string, number | undefined> = {};
+    for (const [key, fallback] of Object.entries(FACTORY_AGENT_DEFAULTS)) {
+      agentDefaults[key] = key.startsWith('smart')
+        ? ((rawAgentDefaults[key] as number | undefined) ?? fallback)
+        : (getTriggerValue(rawAgentDefaults[key] as HysteresisThreshold | number | undefined) ??
+          fallback);
+    }
+    snapshot.agentDefaults = agentDefaults;
   }
 
   if (config.diskTempByType) {
@@ -554,26 +520,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
     snapshot.storageDefault = getTriggerValue(config.storageDefault) ?? FACTORY_STORAGE_DEFAULT;
   }
   if (config.timeThresholds) {
-    snapshot.timeThresholds = {
-      guest: config.timeThresholds.guest ?? DEFAULT_DELAY_SECONDS,
-      node: config.timeThresholds.node ?? DEFAULT_DELAY_SECONDS,
-      storage: config.timeThresholds.storage ?? DEFAULT_DELAY_SECONDS,
-      pbs: config.timeThresholds.pbs ?? DEFAULT_DELAY_SECONDS,
-      agent: config.timeThresholds.agent ?? DEFAULT_DELAY_SECONDS,
-      'k8s-cluster': config.timeThresholds['k8s-cluster'] ?? DEFAULT_DELAY_SECONDS,
-      'k8s-node': config.timeThresholds['k8s-node'] ?? DEFAULT_DELAY_SECONDS,
-      'k8s-deployment': config.timeThresholds['k8s-deployment'] ?? DEFAULT_DELAY_SECONDS,
-      'k8s-namespace': config.timeThresholds['k8s-namespace'] ?? DEFAULT_DELAY_SECONDS,
-      pod: config.timeThresholds.pod ?? DEFAULT_DELAY_SECONDS,
-      'truenas-system': config.timeThresholds['truenas-system'] ?? DEFAULT_DELAY_SECONDS,
-      'truenas-pool': config.timeThresholds['truenas-pool'] ?? DEFAULT_DELAY_SECONDS,
-      'truenas-dataset': config.timeThresholds['truenas-dataset'] ?? DEFAULT_DELAY_SECONDS,
-      'truenas-disk': config.timeThresholds['truenas-disk'] ?? DEFAULT_DELAY_SECONDS,
-      'vmware-host': config.timeThresholds['vmware-host'] ?? DEFAULT_DELAY_SECONDS,
-      'vmware-vm': config.timeThresholds['vmware-vm'] ?? DEFAULT_DELAY_SECONDS,
-      'vmware-datastore': config.timeThresholds['vmware-datastore'] ?? DEFAULT_DELAY_SECONDS,
-      'vmware-network': config.timeThresholds['vmware-network'] ?? DEFAULT_DELAY_SECONDS,
-    };
+    snapshot.timeThresholds = buildTimeThresholds(config.timeThresholds);
   }
   if (config.metricTimeThresholds) {
     snapshot.metricTimeThresholds = normalizeMetricDelayMap(config.metricTimeThresholds);
@@ -624,61 +571,22 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   }
 
   if (config.pmgDefaults) {
-    snapshot.pmgThresholds = {
-      queueTotalWarning: config.pmgDefaults.queueTotalWarning ?? 500,
-      queueTotalCritical: config.pmgDefaults.queueTotalCritical ?? 1000,
-      oldestMessageWarnMins: config.pmgDefaults.oldestMessageWarnMins ?? 30,
-      oldestMessageCritMins: config.pmgDefaults.oldestMessageCritMins ?? 60,
-      deferredQueueWarn: config.pmgDefaults.deferredQueueWarn ?? 200,
-      deferredQueueCritical: config.pmgDefaults.deferredQueueCritical ?? 500,
-      holdQueueWarn: config.pmgDefaults.holdQueueWarn ?? 100,
-      holdQueueCritical: config.pmgDefaults.holdQueueCritical ?? 300,
-      quarantineSpamWarn: config.pmgDefaults.quarantineSpamWarn ?? 2000,
-      quarantineSpamCritical: config.pmgDefaults.quarantineSpamCritical ?? 5000,
-      quarantineVirusWarn: config.pmgDefaults.quarantineVirusWarn ?? 2000,
-      quarantineVirusCritical: config.pmgDefaults.quarantineVirusCritical ?? 5000,
-      quarantineGrowthWarnPct: config.pmgDefaults.quarantineGrowthWarnPct ?? 25,
-      quarantineGrowthWarnMin: config.pmgDefaults.quarantineGrowthWarnMin ?? 250,
-      quarantineGrowthCritPct: config.pmgDefaults.quarantineGrowthCritPct ?? 50,
-      quarantineGrowthCritMin: config.pmgDefaults.quarantineGrowthCritMin ?? 500,
-    };
+    snapshot.pmgThresholds = readNumberDefaults(config.pmgDefaults, FACTORY_PMG_THRESHOLDS);
   }
 
-  snapshot.disableAllNodes = config.disableAllNodes ?? false;
-  snapshot.disableAllGuests = config.disableAllGuests ?? false;
-  snapshot.disableAllAgents = config.disableAllAgents ?? false;
-  snapshot.disableAllStorage = config.disableAllStorage ?? false;
-  snapshot.disableAllPBS = config.disableAllPBS ?? false;
-  snapshot.disableAllPMG = config.disableAllPMG ?? false;
-  snapshot.disableAllDockerHosts = config.disableAllDockerHosts ?? false;
-  snapshot.disableAllDockerServices = config.disableAllDockerServices ?? false;
-  snapshot.disableAllDockerContainers = config.disableAllDockerContainers ?? false;
-  snapshot.disableAllKubernetes = config.disableAllKubernetes ?? false;
-  snapshot.disableAllTrueNAS = config.disableAllTrueNAS ?? false;
-  snapshot.disableAllVMware = config.disableAllVMware ?? false;
-  snapshot.disableAllNodesOffline = config.disableAllNodesOffline ?? false;
-  snapshot.disableAllGuestsOffline = config.disableAllGuestsOffline ?? false;
-  snapshot.disableAllAgentsOffline = config.disableAllAgentsOffline ?? false;
-  snapshot.disableAllPBSOffline = config.disableAllPBSOffline ?? false;
-  snapshot.disableAllPMGOffline = config.disableAllPMGOffline ?? false;
-  snapshot.disableAllDockerHostsOffline = config.disableAllDockerHostsOffline ?? false;
+  for (const key of DISABLE_ALL_KEYS) {
+    snapshot[key] = config[key] ?? false;
+  }
 
   if (config.schedule) {
     snapshot.initialNotify = normalizeNotificationDeliveryTarget(config.schedule.initialNotify);
 
     if (config.schedule.quietHours) {
       const quietHours = config.schedule.quietHours;
-      const days = Array.isArray(quietHours.days)
-        ? {
-            sunday: quietHours.days.includes(0),
-            monday: quietHours.days.includes(1),
-            tuesday: quietHours.days.includes(2),
-            wednesday: quietHours.days.includes(3),
-            thursday: quietHours.days.includes(4),
-            friday: quietHours.days.includes(5),
-            saturday: quietHours.days.includes(6),
-          }
-        : (quietHours.days as Record<string, boolean>) || createDefaultQuietHours().days;
+      const rawDays = quietHours.days;
+      const days = Array.isArray(rawDays)
+        ? Object.fromEntries(QUIET_HOUR_WEEKDAYS.map((day, idx) => [day, rawDays.includes(idx)]))
+        : (rawDays as Record<string, boolean>) || createDefaultQuietHours().days;
       snapshot.scheduleQuietHours = {
         enabled: quietHours.enabled || false,
         start: quietHours.start || '22:00',
@@ -747,6 +655,132 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   return snapshot;
 }
 
+const roundSnapshotSize = (value: number | undefined): number =>
+  Math.round(Math.max(0, value ?? 0) * 10) / 10;
+
+export interface ThresholdsConfigurationValidationIssue {
+  readonly message: string;
+  readonly locationLabel: string;
+  readonly path: string;
+}
+
+export function getThresholdsConfigurationValidationIssue(
+  snapshot: AlertsConfigurationSnapshot,
+  rawOverridesConfig?: AlertConfig['overrides'],
+): ThresholdsConfigurationValidationIssue | undefined {
+  const dockerMemoryError = getDockerMemoryLimitValidationError(
+    snapshot.dockerDefaults.memoryWarnPct,
+    snapshot.dockerDefaults.memoryCriticalPct,
+  );
+  if (dockerMemoryError) {
+    return {
+      message: dockerMemoryError,
+      locationLabel: 'Thresholds → Docker (Containers)',
+      path: '/alerts/thresholds/docker#dockerContainers',
+    };
+  }
+
+  const backupFreshStaleError = getBackupFreshStaleValidationError(
+    snapshot.backupDefaults.freshHours,
+    snapshot.backupDefaults.staleHours,
+  );
+  if (backupFreshStaleError) {
+    return {
+      message: backupFreshStaleError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const guestBackupFreshStaleError =
+    getGuestBackupFreshnessOverrideValidationError(rawOverridesConfig);
+  if (guestBackupFreshStaleError) {
+    return {
+      message: guestBackupFreshStaleError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const backupAgeError = getWarningCriticalPairValidationError(
+    'Backup age',
+    'Warning Days',
+    'Critical Days',
+    snapshot.backupDefaults.warningDays,
+    snapshot.backupDefaults.criticalDays,
+    'd',
+  );
+  if (backupAgeError) {
+    return {
+      message: backupAgeError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const snapshotAgeError = getWarningCriticalPairValidationError(
+    'Snapshot age',
+    'Warning Days',
+    'Critical Days',
+    snapshot.snapshotDefaults.warningDays,
+    snapshot.snapshotDefaults.criticalDays,
+    'd',
+  );
+  if (snapshotAgeError) {
+    return {
+      message: snapshotAgeError,
+      locationLabel: 'Thresholds → Proxmox (Snapshot Age)',
+      path: '/alerts/thresholds/proxmox#snapshots',
+    };
+  }
+
+  const snapshotSizeError = getWarningCriticalPairValidationError(
+    'Snapshot size',
+    'Warning Size (GiB)',
+    'Critical Size (GiB)',
+    snapshot.snapshotDefaults.warningSizeGiB,
+    snapshot.snapshotDefaults.criticalSizeGiB,
+    ' GiB',
+  );
+  if (snapshotSizeError) {
+    return {
+      message: snapshotSizeError,
+      locationLabel: 'Thresholds → Proxmox (Snapshot Age)',
+      path: '/alerts/thresholds/proxmox#snapshots',
+    };
+  }
+
+  const pmgError = getPMGThresholdValidationIssues(snapshot.pmgThresholds)[0]?.message;
+  if (pmgError) {
+    return {
+      message: pmgError,
+      locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+      path: '/alerts/thresholds/proxmox#pmg',
+    };
+  }
+
+  const smartError =
+    getSMARTBelowPairValidationError(
+      'Life remaining',
+      snapshot.agentDefaults.smartLifeWarning,
+      snapshot.agentDefaults.smartLifeCritical,
+    ) ??
+    getSMARTBelowPairValidationError(
+      'NVMe spare',
+      snapshot.agentDefaults.smartSpareWarning,
+      snapshot.agentDefaults.smartSpareCritical,
+    );
+  if (smartError) {
+    return {
+      message: smartError,
+      locationLabel: 'Thresholds → Machines (SMART alert rules)',
+      path: '/alerts/thresholds/systems#smart',
+    };
+  }
+
+  return undefined;
+}
+
 export function buildAlertsConfigurationPayload({
   snapshot,
   rawOverridesConfig,
@@ -755,6 +789,9 @@ export function buildAlertsConfigurationPayload({
 }: BuildAlertsConfigurationPayloadArgs): {
   alertConfig?: AlertConfig;
   dockerValidationError?: string;
+  thresholdValidationError?: string;
+  thresholdValidationIssue?: ThresholdsConfigurationValidationIssue;
+  quietHoursValidationError?: string;
 } {
   if (
     snapshot.dockerDefaults.serviceCriticalGapPercent > 0 &&
@@ -763,21 +800,32 @@ export function buildAlertsConfigurationPayload({
   ) {
     return {
       dockerValidationError: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+      thresholdValidationIssue: {
+        message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+        locationLabel: 'Thresholds → Docker (Swarm Services)',
+        path: '/alerts/thresholds/docker#dockerServiceGap',
+      },
     };
   }
 
-  const normalizedSnapshotPair = normalizeAgeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningDays,
-    snapshot.snapshotDefaults.criticalDays,
+  const thresholdValidationIssue = getThresholdsConfigurationValidationIssue(
+    snapshot,
+    rawOverridesConfig,
   );
-  const normalizedSnapshotSizePair = normalizeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningSizeGiB,
-    snapshot.snapshotDefaults.criticalSizeGiB,
-  );
-  const normalizedBackupPair = normalizeAgeWarningCriticalPair(
-    snapshot.backupDefaults.warningDays,
-    snapshot.backupDefaults.criticalDays,
-  );
+  if (thresholdValidationIssue) {
+    return {
+      thresholdValidationError: thresholdValidationIssue.message,
+      thresholdValidationIssue,
+    };
+  }
+
+  const quietHoursValidationError = getQuietHoursValidationError(snapshot.scheduleQuietHours);
+  if (quietHoursValidationError) {
+    return {
+      quietHoursValidationError,
+    };
+  }
+
   const normalizedCooldownMinutes = snapshot.scheduleCooldown.enabled
     ? clampCooldownMinutes(snapshot.scheduleCooldown.minutes)
     : 0;
@@ -788,64 +836,43 @@ export function buildAlertsConfigurationPayload({
       : 0;
   const groupingEnabled = snapshot.scheduleGrouping.enabled && groupingWindowSeconds > 0;
 
+  const disableAllFlags = {} as Record<DisableAllKey, boolean>;
+  for (const key of DISABLE_ALL_KEYS) {
+    disableAllFlags[key] = snapshot[key];
+  }
+
+  const agentDefaultsPayload: Record<string, HysteresisThreshold | number | undefined> = {};
+  for (const key of Object.keys(FACTORY_AGENT_DEFAULTS)) {
+    agentDefaultsPayload[key] = key.startsWith('smart')
+      ? snapshot.agentDefaults[key]
+      : createHysteresisThreshold(snapshot.agentDefaults[key]);
+  }
+
+  const snapshotWarningSizeGiB = roundSnapshotSize(snapshot.snapshotDefaults.warningSizeGiB);
+  const rawSnapshotCriticalSizeGiB = roundSnapshotSize(snapshot.snapshotDefaults.criticalSizeGiB);
+  const snapshotCriticalSizeGiB =
+    rawSnapshotCriticalSizeGiB === 0 && snapshotWarningSizeGiB > 0
+      ? snapshotWarningSizeGiB
+      : rawSnapshotCriticalSizeGiB;
+
   return {
     alertConfig: {
       identitySchemaVersion: snapshot.identitySchemaVersion || undefined,
+      ...(isFeatureAvailable('softwareUpdates')
+        ? { packageUpdateMinimum: snapshot.packageUpdateMinimum }
+        : {}),
       enabled: alertsActivationConfig?.enabled ?? true,
       activationState: alertsActivationState ?? undefined,
       activationTime: alertsActivationConfig?.activationTime ?? undefined,
       observationWindowHours: alertsActivationConfig?.observationWindowHours ?? undefined,
-      disableAllNodes: snapshot.disableAllNodes,
-      disableAllGuests: snapshot.disableAllGuests,
-      disableAllAgents: snapshot.disableAllAgents,
-      disableAllStorage: snapshot.disableAllStorage,
-      disableAllPBS: snapshot.disableAllPBS,
-      disableAllPMG: snapshot.disableAllPMG,
-      disableAllDockerHosts: snapshot.disableAllDockerHosts,
-      disableAllDockerContainers: snapshot.disableAllDockerContainers,
-      disableAllDockerServices: snapshot.disableAllDockerServices,
-      disableAllKubernetes: snapshot.disableAllKubernetes,
-      disableAllTrueNAS: snapshot.disableAllTrueNAS,
-      disableAllVMware: snapshot.disableAllVMware,
-      disableAllNodesOffline: snapshot.disableAllNodesOffline,
-      disableAllGuestsOffline: snapshot.disableAllGuestsOffline,
-      disableAllPBSOffline: snapshot.disableAllPBSOffline,
-      disableAllAgentsOffline: snapshot.disableAllAgentsOffline,
-      disableAllPMGOffline: snapshot.disableAllPMGOffline,
-      disableAllDockerHostsOffline: snapshot.disableAllDockerHostsOffline,
+      ...disableAllFlags,
       guestDefaults: {
-        cpu: createHysteresisThreshold(snapshot.guestDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.guestDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.guestDefaults.disk),
-        diskRead: createHysteresisThreshold(snapshot.guestDefaults.diskRead),
-        diskWrite: createHysteresisThreshold(snapshot.guestDefaults.diskWrite),
-        networkIn: createHysteresisThreshold(snapshot.guestDefaults.networkIn),
-        networkOut: createHysteresisThreshold(snapshot.guestDefaults.networkOut),
+        ...buildHysteresisDefaults(snapshot.guestDefaults, FACTORY_GUEST_DEFAULTS),
         disableConnectivity: snapshot.guestDisableConnectivity,
         poweredOffSeverity: snapshot.guestPoweredOffSeverity,
       },
-      nodeDefaults: {
-        cpu: createHysteresisThreshold(snapshot.nodeDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.nodeDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.nodeDefaults.disk),
-        temperature: createHysteresisThreshold(snapshot.nodeDefaults.temperature),
-      },
-      agentDefaults: {
-        cpu: createHysteresisThreshold(snapshot.agentDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.agentDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.agentDefaults.disk),
-        diskTemperature: createHysteresisThreshold(snapshot.agentDefaults.diskTemperature),
-        smartHealthFailure: snapshot.agentDefaults.smartHealthFailure,
-        smartReallocated: snapshot.agentDefaults.smartReallocated,
-        smartPending: snapshot.agentDefaults.smartPending,
-        smartUncorrectable: snapshot.agentDefaults.smartUncorrectable,
-        smartMediaErrors: snapshot.agentDefaults.smartMediaErrors,
-        smartCrcErrorDelta: snapshot.agentDefaults.smartCrcErrorDelta,
-        smartLifeWarning: snapshot.agentDefaults.smartLifeWarning,
-        smartLifeCritical: snapshot.agentDefaults.smartLifeCritical,
-        smartSpareWarning: snapshot.agentDefaults.smartSpareWarning,
-        smartSpareCritical: snapshot.agentDefaults.smartSpareCritical,
-      },
+      nodeDefaults: buildHysteresisDefaults(snapshot.nodeDefaults, FACTORY_NODE_DEFAULTS),
+      agentDefaults: agentDefaultsPayload as AlertConfig['agentDefaults'],
       diskTempByType: Object.fromEntries(
         Object.entries(snapshot.diskTempByType).map(([key, trigger]) => [
           key,
@@ -853,50 +880,23 @@ export function buildAlertsConfigurationPayload({
         ]),
       ),
       diskFillByType: { ...snapshot.diskFillByType },
-      pbsDefaults: {
-        cpu: createHysteresisThreshold(snapshot.pbsDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.pbsDefaults.memory),
-      },
-      kubernetesDefaults: {
-        cpu: createHysteresisThreshold(snapshot.kubernetesDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.kubernetesDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.kubernetesDefaults.disk),
-        diskRead: createHysteresisThreshold(snapshot.kubernetesDefaults.diskRead),
-        diskWrite: createHysteresisThreshold(snapshot.kubernetesDefaults.diskWrite),
-        networkIn: createHysteresisThreshold(snapshot.kubernetesDefaults.networkIn),
-        networkOut: createHysteresisThreshold(snapshot.kubernetesDefaults.networkOut),
-      },
-      truenasDefaults: {
-        cpu: createHysteresisThreshold(snapshot.trueNASDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.trueNASDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.trueNASDefaults.disk),
-        usage: createHysteresisThreshold(snapshot.trueNASDefaults.usage),
-        temperature: createHysteresisThreshold(snapshot.trueNASDefaults.temperature),
-        diskRead: createHysteresisThreshold(snapshot.trueNASDefaults.diskRead),
-        diskWrite: createHysteresisThreshold(snapshot.trueNASDefaults.diskWrite),
-        networkIn: createHysteresisThreshold(snapshot.trueNASDefaults.networkIn),
-        networkOut: createHysteresisThreshold(snapshot.trueNASDefaults.networkOut),
-      },
+      pbsDefaults: buildHysteresisDefaults(snapshot.pbsDefaults, FACTORY_PBS_DEFAULTS),
+      kubernetesDefaults: buildHysteresisDefaults(
+        snapshot.kubernetesDefaults,
+        FACTORY_KUBERNETES_DEFAULTS,
+      ),
+      truenasDefaults: buildHysteresisDefaults(snapshot.trueNASDefaults, FACTORY_TRUENAS_DEFAULTS),
       truenasDiskDefaults: buildTrueNASDiskDefaultsConfig(snapshot.trueNASDiskDefaults.temperature),
       truenasDiskTemperatureByType: true,
-      vmwareDefaults: {
-        cpu: createHysteresisThreshold(snapshot.vmwareDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.vmwareDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.vmwareDefaults.disk),
-        usage: createHysteresisThreshold(snapshot.vmwareDefaults.usage),
-        diskRead: createHysteresisThreshold(snapshot.vmwareDefaults.diskRead),
-        diskWrite: createHysteresisThreshold(snapshot.vmwareDefaults.diskWrite),
-        networkIn: createHysteresisThreshold(snapshot.vmwareDefaults.networkIn),
-        networkOut: createHysteresisThreshold(snapshot.vmwareDefaults.networkOut),
-      },
+      vmwareDefaults: buildHysteresisDefaults(snapshot.vmwareDefaults, FACTORY_VMWARE_DEFAULTS),
       dockerDefaults: {
         cpu: createHysteresisThreshold(snapshot.dockerDefaults.cpu),
         memory: createHysteresisThreshold(snapshot.dockerDefaults.memory),
         disk: createHysteresisThreshold(snapshot.dockerDefaults.disk),
         restartCount: snapshot.dockerDefaults.restartCount,
         restartWindow: snapshot.dockerDefaults.restartWindow,
-        memoryWarnPct: snapshot.dockerDefaults.memoryWarnPct,
-        memoryCriticalPct: snapshot.dockerDefaults.memoryCriticalPct,
+        memoryWarnPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryWarnPct)),
+        memoryCriticalPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryCriticalPct)),
         serviceWarnGapPercent: snapshot.dockerDefaults.serviceWarnGapPercent,
         serviceCriticalGapPercent: snapshot.dockerDefaults.serviceCriticalGapPercent,
         updateAlertDelayHours: normalizeUpdateAlertDelayHours(
@@ -921,15 +921,15 @@ export function buildAlertsConfigurationPayload({
       metricEvaluationWindows: normalizeMetricDelayMap(snapshot.metricEvaluationWindows),
       snapshotDefaults: {
         enabled: snapshot.snapshotDefaults.enabled,
-        warningDays: normalizedSnapshotPair.warning,
-        criticalDays: normalizedSnapshotPair.critical,
-        warningSizeGiB: normalizedSnapshotSizePair.warning,
-        criticalSizeGiB: normalizedSnapshotSizePair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.snapshotDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.snapshotDefaults.criticalDays ?? 0)),
+        warningSizeGiB: snapshotWarningSizeGiB,
+        criticalSizeGiB: snapshotCriticalSizeGiB,
       },
       backupDefaults: {
         enabled: snapshot.backupDefaults.enabled,
-        warningDays: normalizedBackupPair.warning,
-        criticalDays: normalizedBackupPair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.backupDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.backupDefaults.criticalDays ?? 0)),
         freshHours: snapshot.backupDefaults.freshHours ?? 24,
         staleHours: snapshot.backupDefaults.staleHours ?? 72,
         alertOrphaned: snapshot.backupDefaults.alertOrphaned ?? true,

@@ -3,7 +3,7 @@ import Shield from 'lucide-solid/icons/shield';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import ShieldCheck from 'lucide-solid/icons/shield-check';
 
-export interface SecurityScoreTonePresentation {
+interface SecurityScoreTonePresentation {
   headerBg: string;
   headerBorder: string;
   iconWrap: string;
@@ -13,13 +13,13 @@ export interface SecurityScoreTonePresentation {
   badge: string;
 }
 
-export interface SecurityScorePresentation {
+interface SecurityScorePresentation {
   label: 'Strong' | 'Moderate' | 'Weak';
   tone: SecurityScoreTonePresentation;
   icon: 'shield-check' | 'shield' | 'shield-alert';
 }
 
-export interface SecurityWarningPresentation {
+interface SecurityWarningPresentation {
   background: string;
   border: string;
   message: string;
@@ -36,7 +36,7 @@ export interface SecurityWarningPresentation {
  */
 export type SecurityStatusDetailLevel = 'public' | 'authenticated' | 'privileged';
 
-export interface SecurityRuntimeWarningVisibilityOptions {
+interface SecurityRuntimeWarningVisibilityOptions {
   detailLevel?: SecurityStatusDetailLevel;
   hasAuthentication: boolean;
   exportProtected: boolean;
@@ -44,19 +44,19 @@ export interface SecurityRuntimeWarningVisibilityOptions {
   publicAccess?: boolean;
 }
 
-export interface SecurityFeatureStatePresentation {
+interface SecurityFeatureStatePresentation {
   label: 'Yes' | 'No';
   className: string;
 }
 
-export interface SecurityFeatureCardPresentation {
+interface SecurityFeatureCardPresentation {
   cardClassName: string;
   iconClassName: string;
   statusLabel: 'Enabled' | 'Disabled';
   criticalLabelClassName: string;
 }
 
-export type SecurityHardeningActionKey =
+type SecurityHardeningActionKey =
   'enable-authentication' | 'protect-exports' | 'configure-https' | 'create-api-token';
 
 export interface SecurityHardeningAction {
@@ -81,7 +81,7 @@ export interface SecurityPostureStatus {
   clientIP?: string;
 }
 
-export interface SecurityPostureItem {
+interface SecurityPostureItem {
   key: 'authentication' | 'oidc' | 'proxy' | 'token' | 'export' | 'https' | 'audit';
   label: string;
   enabled: boolean;
@@ -249,7 +249,9 @@ export function getSecurityFeatureStatePresentation(
 ): SecurityFeatureStatePresentation {
   return {
     label: enabled ? 'Yes' : 'No',
-    className: enabled ? 'text-green-600' : 'text-red-600',
+    className: enabled
+      ? 'font-medium text-emerald-700 dark:text-emerald-300'
+      : 'font-medium text-red-700 dark:text-red-300',
   };
 }
 
@@ -272,18 +274,18 @@ export function getSecurityFeatureCardPresentation(options: {
     return {
       cardClassName:
         'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/25',
-      iconClassName: 'text-emerald-500 dark:text-emerald-400',
+      iconClassName: 'text-emerald-700 dark:text-emerald-300',
       statusLabel: 'Enabled',
-      criticalLabelClassName: 'text-emerald-600 dark:text-emerald-400',
+      criticalLabelClassName: 'text-emerald-700 dark:text-emerald-300',
     };
   }
 
   if (options.critical) {
     return {
       cardClassName: 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/25',
-      iconClassName: 'text-rose-500 dark:text-rose-400',
+      iconClassName: 'text-rose-700 dark:text-rose-300',
       statusLabel: 'Disabled',
-      criticalLabelClassName: 'text-rose-600 dark:text-rose-400',
+      criticalLabelClassName: 'text-rose-700 dark:text-rose-300',
     };
   }
 

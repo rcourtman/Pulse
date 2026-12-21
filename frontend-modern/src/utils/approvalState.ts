@@ -1,4 +1,5 @@
 import type { ApprovalRequest } from '@/api/ai';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 export const getApprovalExpiryTime = (approval: {
   expiresAt?: ApprovalRequest['expiresAt'] | null;
@@ -9,7 +10,7 @@ export const getApprovalExpiryTime = (approval: {
 
 export const isLivePendingApproval = (
   approval: Pick<ApprovalRequest, 'status'> & { expiresAt?: ApprovalRequest['expiresAt'] | null },
-  now = Date.now(),
+  now = getServerNow(),
 ): boolean => {
   if (approval.status !== 'pending') {
     return false;

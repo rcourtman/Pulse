@@ -54,3 +54,22 @@ func TestConnectionOutboundPolicyPreservesCanceledResolution(t *testing.T) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
 }
+
+// A saved Pulse Cloud tenant connection that resolves into shared address
+// space is refused like one that resolves into RFC 1918; a tenant on a
+// self-hosted LAN policy keeps reaching it.
+func TestConnectionOutboundTenantPublicRefusesSpecialUseResolution(t *testing.T) {
+	resolve := func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("100.64.12.7")}}, nil
+	}
+	dial := ConnectionOutboundTenantPublic.DialContext(time.Second, resolve)
+	if _, err := dial(context.Background(), "tcp", "pve.tenant.example:8006"); !errors.Is(err, ErrTenantOutboundDestination) {
+		t.Fatalf("tenant-public dial to shared address space: %v, want tenant refusal", err)
+	}
+
+	dial = ConnectionOutboundTenantLAN.DialContext(time.Second, resolve)
+	_, err := dial(context.Background(), "tcp", "pve.tenant.example:8006")
+	if errors.Is(err, ErrTenantOutboundDestination) {
+		t.Fatalf("tenant-LAN dial to shared address space refused by policy: %v", err)
+	}
+}

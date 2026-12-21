@@ -16,6 +16,7 @@ import (
 
 // All URLs and credentials in these tests are synthetic, never reporter data.
 func TestHostURLRejectionIsPrivateAndReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, raw string }{
 		{"userinfo", "https://synthetic-user:synthetic-password@private-fixture.invalid"},
 		{"query", "https://private-fixture.invalid/?token=synthetic-query"},
@@ -78,6 +79,7 @@ func TestHostURLRejectionIsPrivateAndReadOnly(t *testing.T) {
 }
 
 func TestHostURLDiagnosticReusePreservesTransportPolicy(t *testing.T) {
+	t.Parallel()
 	t.Cleanup(func() { securityutil.SetOperatorPlaintextHTTPConsent(false) })
 	for _, consent := range []bool{false, true} {
 		securityutil.SetOperatorPlaintextHTTPConsent(consent)

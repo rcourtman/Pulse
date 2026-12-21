@@ -31,6 +31,37 @@ func TestSourceSpecificIDMatchesRegistryIngest(t *testing.T) {
 	}
 }
 
+// TestSourceSpecificIDPinnedValues pins the derived bytes. Overrides, links
+// and alert history persist these IDs, so a faster derivation must keep them.
+func TestSourceSpecificIDPinnedValues(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		resourceType ResourceType
+		source       DataSource
+		sourceID     string
+		want         string
+	}{
+		{ResourceTypeVM, SourceProxmox, "lab:pve-a:100", "vm-5921b18cc82b7da4"},
+		{" VM ", SourceProxmox, "lab:pve-a:100", "vm-5921b18cc82b7da4"},
+		{ResourceTypeAppContainer, SourceDocker, "dock-1/abc123", "app-container-5a82d4a680f203ee"},
+		{ResourceTypePhysicalDisk, SourceAgent, "SERIAL-123", "physical_disk-183967474a8ff1e2"},
+		{ResourceTypePhysicalDisk, SourceAgent, "host-1" + hostPhysicalDiskSourceIDMarker + "SERIAL-123", "physical_disk-183967474a8ff1e2"},
+	}
+	for _, tc := range cases {
+		if got := SourceSpecificID(tc.resourceType, tc.source, tc.sourceID); got != tc.want {
+			t.Errorf("SourceSpecificID(%q, %q, %q) = %q, want %q", tc.resourceType, tc.source, tc.sourceID, got, tc.want)
+		}
+	}
+}
+
+func BenchmarkSourceSpecificID(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = SourceSpecificID(ResourceTypeAppContainer, SourceDocker, "docker-host-01/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	}
+}
+
 func TestSourceSpecificIDCanonicalizesSourceIDWhitespace(t *testing.T) {
 	t.Parallel()
 
@@ -42,6 +73,7 @@ func TestSourceSpecificIDCanonicalizesSourceIDWhitespace(t *testing.T) {
 }
 
 func TestResourceIdentityPinEraIDs(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  buildHashID(ResourceTypeAgent, "machine:machine-1"),
 		ResourceType: ResourceTypeAgent,
@@ -80,6 +112,7 @@ func TestResourceIdentityPinEraIDs(t *testing.T) {
 }
 
 func TestResourceIdentityPinPreservesDottedPrimaryHostname(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  "agent-custom",
 		ResourceType: ResourceTypeAgent,
@@ -93,6 +126,7 @@ func TestResourceIdentityPinPreservesDottedPrimaryHostname(t *testing.T) {
 }
 
 func TestResourceIdentityPinEraIDsSkipsWeakOnlyKeys(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  "agent-custom",
 		ResourceType: ResourceTypeAgent,
@@ -106,6 +140,7 @@ func TestResourceIdentityPinEraIDsSkipsWeakOnlyKeys(t *testing.T) {
 }
 
 func TestMachineIdentityCanonicalIDMatchesRegistryMachineArm(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 	want := registry.canonicalIDFromIdentity(ResourceTypeAgent, ResourceIdentity{MachineID: "machine-123"})
 	if got := MachineIdentityCanonicalID(ResourceTypeAgent, " machine-123 "); got != want {
@@ -114,6 +149,7 @@ func TestMachineIdentityCanonicalIDMatchesRegistryMachineArm(t *testing.T) {
 }
 
 func TestParseProxmoxGuestSourceID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in       string
 		instance string
@@ -148,6 +184,7 @@ func TestParseProxmoxGuestSourceID(t *testing.T) {
 // identity arm mints, so external consumers (recovery subjects, migrations)
 // derive the same node-independent ID as live ingest.
 func TestProxmoxGuestCanonicalIDMatchesRegistryDerivation(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	want := registry.canonicalIDFromIdentity(ResourceTypeVM, ResourceIdentity{ProxmoxGuestKey: ProxmoxGuestIdentityKey("delly", 100)})
 	if got := ProxmoxGuestCanonicalID(ResourceTypeVM, "delly", 100); got != want {
@@ -159,6 +196,7 @@ func TestProxmoxGuestCanonicalIDMatchesRegistryDerivation(t *testing.T) {
 // be destroyed and recreated as the other guest type; the type prefix keeps
 // those identities distinct.
 func TestProxmoxGuestCanonicalIDSeparatesTypes(t *testing.T) {
+	t.Parallel()
 	vmID := ProxmoxGuestCanonicalID(ResourceTypeVM, "delly", 200)
 	ctID := ProxmoxGuestCanonicalID(ResourceTypeSystemContainer, "delly", 200)
 	if vmID == ctID {

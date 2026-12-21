@@ -2,12 +2,20 @@
 
 Pulse's audit log records security-relevant events with tamper-evident signatures. Use it for compliance, incident investigation, and tracking who did what.
 
-**Requires:** Pro, legacy Pro+, or Cloud license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated.
+**Requires:** Pro, Business, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated. On standard self-hosted Community installs, authorised sessions see **Settings → Security → Audit Log** and **Settings → Security → Audit Webhooks** as a locked plan preview, while sessions without audit access or environments that hide commercial surfaces do not see them.
 
 An active licence alone does not enable the audit UI/API on the public
-community runtime. If the panel says **Pulse Pro runtime required**, follow
-**Download Pulse Pro** to the private runtime for your deployment. Do not buy
-a second licence or reset the data directory to clear this gate.
+Community runtime (`audit_logging` is blocked with `paid_runtime_required`).
+If the panel says **Pulse Pro runtime required**, use its **Switch to Pulse
+Pro** button to open **Settings → System → Plans & Billing**
+(`/settings/pulse-intelligence/billing/plan`, **Plan** tab), where you can
+switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this
+install to Pulse Pro**), get digest-pinned image commands on Docker (**Switch
+this container to Pulse Pro**), or follow **Download Pulse Pro**
+(`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
+switch (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+Your data and settings stay as they are. Do not buy a second licence or reset
+the data directory to clear this gate.
 
 For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API Reference](API.md#-audit-log-pro).
 
@@ -62,6 +70,7 @@ Pulse automatically captures the following events:
 | `role_deleted` | Custom RBAC role deleted | Deleted role `ops-viewer` |
 | `role_delete_failed` | Custom RBAC role deletion failed | Failed to delete role `ops-viewer` |
 | `user_roles_updated` | RBAC role assignments changed | Updated roles for user jane: [operator] |
+| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | Blocked role assignment for user jane: license user limit reached |
 | `user_roles_update_failed` | RBAC role assignment update failed | Failed to update roles for user jane |
 | `user_roles_self_modify_denied` | Blocked attempt to modify own RBAC roles | Attempted to modify own role assignments |
 | `user_deprovisioned` | User removed and active sessions revoked | Removed user jane and revoked active sessions |
@@ -115,11 +124,15 @@ The audit log panel shows paginated events in reverse chronological order with f
 
 ### API
 
-Use a token with `audit:read`, bound to a user permitted to read audit logs,
-and the licensed `audit_logging` capability. Prepare the private header file
-in [API authentication](API.md#-authentication); never paste the token or a
+Use an **instance-wide** (non-org-bound) API token with `audit:read`, or a
+signed-in **instance administrator** browser session with permission to read
+`audit_logs`, together with the licensed `audit_logging` capability. Every
+`/api/audit*` endpoint enforces instance-administrator authority and refuses API
+tokens bound to a non-default organization with HTTP `403` (`Admin privileges
+required`), even when they carry `audit:read`. Prepare the private header file
+in [API authentication](API.md#-authentication) and never paste the token or a
 session cookie into a command. For a one-off read, you can instead open the
-API path in your signed-in Pulse browser.
+API path in your signed-in Pulse administrator browser.
 
 Define the `pulse_api` helper from [API authentication](API.md#-authentication)
 **in the same Bash session**, using your `audit:read` header file. It is local
@@ -146,6 +159,13 @@ pulse_api GET '/api/audit?limit=50&event=login&startTime=2026-01-01T00:00:00Z&en
 # Get audit summary
 pulse_api GET /api/audit/summary
 ```
+
+Unified action and export audit trails use the same `audit:read` instance-admin
+and `audit_logging` gates:
+
+- `GET /api/audit/actions`: lists unified governed-action audit records (optional `resourceId`, `since`, and `limit` query filters).
+- `GET /api/audit/actions/{id}/events`: lists lifecycle events for one governed action ID (`[a-zA-Z0-9_-]`, up to 64 characters).
+- `GET /api/audit/exports`: lists unified export audit records (optional `since` and `limit` query filters).
 
 HTTP 401, 402, 403, other errors and redirects are not an empty audit history.
 The helper does not follow redirects or retry. A transport failure can leave a
@@ -314,15 +334,27 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Tenant-aware events (logins, role changes, config updates) are stored per-organization.
 - Global events (`oidc_token_refresh`, `config_auto_import`, `websocket_multitenant_access_denied`, and `websocket_org_access_denied`) are written to the global audit logger rather than a tenant-specific database.
 - Switching organizations shows only that organization's tenant-scoped events.
-- The tenant context is determined by `X-Pulse-Org-ID` header or session cookie.
+- The tenant context is determined by the `X-Pulse-Org-ID` header, the `pulse_org_id` browser cookie, a single-organization-bound API token (when neither header nor cookie is sent), or a signed-in user's landing organization before falling back to `default`. Selection never overrides membership or a token's organization binding.
+- Because `/api/audit*` and `/api/admin/webhooks/audit` require instance-administrator authority, non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
+
+### Audit Webhook Destination Rules
+
+SIEM forwarding configured under **Settings → Security → Audit Webhooks** (`/settings/security-webhooks`, `/api/admin/webhooks/audit`) accepts `http` and `https` targets and validates every destination both at save time and before delivery:
+
+- **Refused addresses and hostnames:** `localhost` (`127.0.0.1`, `::1`), private networks (`RFC 1918` and `fc00::/7`), link-local (`169.254.0.0/16`, `fe80::/10`), multicast, unspecified (`0.0.0.0/8`), and internal hostnames containing `metadata.google`, `metadata.azure`, `169.254.169.254`, `internal`, `.local`, or `.localhost`.
+- **Cloud metadata and credential endpoints:** Every cloud metadata and platform-credential address is always refused at both save time and delivery time, including `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog` (in any case or trailing-dot form), and NAT64/6to4/Teredo/ISATAP IPv6 transition addresses embedding a blocked IPv4 destination.
+- **Overlay receivers:** Audit webhooks do not apply Pulse Cloud's tenant-only special-use block (`TreatSpecialUseAsPrivate`), so a non-metadata receiver in `100.64.0.0/10` (such as a Tailscale endpoint) remains deliverable.
+- **Separate from notification webhook allowlists:** **Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks** applies only to alert notification webhooks and does not relax this audit webhook restriction. Neither path permits cloud metadata or credential endpoints ahead of any operator allowlist.
+
+See [Webhooks](WEBHOOKS.md) for queue size, retry backoff, and signature-verification semantics.
 
 ---
 
 ## Community vs Pro Behavior
 
-| Capability | Community | Pro / legacy Pro+ / Cloud |
+| Capability | Community | Pro / Business / legacy Pro+ / Cloud / MSP / Enterprise |
 |------------|-----------|-------------|
 | Events captured | Yes | Yes |
 | Persistent storage (SQLite) | Yes | Yes |

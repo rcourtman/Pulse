@@ -1,9 +1,11 @@
 package alerts
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -190,8 +192,39 @@ func (hm *HistoryManager) AddAlertTransition(alert Alert) {
 	hm.addAlert(alert, true)
 }
 
+type alertHistoryWriteDiagnostic struct {
+	alertID string
+	message string
+}
+
+func (d *alertHistoryWriteDiagnostic) emit() {
+	if d.message != "" {
+		log.Debug().Str("alertID", d.alertID).Msg(d.message)
+	}
+}
+
 func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
+	diagnostic, callbacks := hm.recordAlert(alert, forceAppend)
+	diagnostic.emit()
+	for _, cb := range callbacks {
+		cb(alert)
+	}
+}
+
+// addAlertWithDeferredLog keeps the history write and its callbacks at the
+// existing lifecycle boundary. Callers holding the alert manager lock must
+// emit the returned diagnostic after unlocking.
+func (hm *HistoryManager) addAlertWithDeferredLog(alert Alert, forceAppend bool) alertHistoryWriteDiagnostic {
+	diagnostic, callbacks := hm.recordAlert(alert, forceAppend)
+	for _, cb := range callbacks {
+		cb(alert)
+	}
+	return diagnostic
+}
+
+func (hm *HistoryManager) recordAlert(alert Alert, forceAppend bool) (alertHistoryWriteDiagnostic, []AlertCallback) {
 	hm.mu.Lock()
+	defer hm.mu.Unlock()
 
 	entry := HistoryEntry{
 		Alert:     *alert.Clone(),
@@ -207,9 +240,7 @@ func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
 			}
 			if sameHistoryIncident(hm.history[i], entry) {
 				hm.history[i].Alert = mergeHistoryAlertSnapshots(hm.history[i].Alert, entry.Alert)
-				hm.mu.Unlock()
-				log.Debug().Str("alertID", alert.ID).Msg("updated existing alert history occurrence")
-				return
+				return alertHistoryWriteDiagnostic{alert.ID, "updated existing alert history occurrence"}, nil
 			}
 			if canTrimHistoryEntryEvidence(&hm.history[i], resolvedCutoff) {
 				hm.history[i].Alert.Evidence = newestHistoryEvidence(hm.history[i].Alert.Evidence)
@@ -219,15 +250,7 @@ func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
 	}
 
 	hm.history = append(hm.history, entry)
-	callbacks := append([]AlertCallback(nil), hm.callbacks...)
-	hm.mu.Unlock()
-
-	log.Debug().Str("alertID", alert.ID).Msg("added alert to history")
-
-	// Call callbacks outside the lock
-	for _, cb := range callbacks {
-		cb(alert)
-	}
+	return alertHistoryWriteDiagnostic{alert.ID, "added alert to history"}, append([]AlertCallback(nil), hm.callbacks...)
 }
 
 func sameHistoryIncident(existing, incoming HistoryEntry) bool {
@@ -432,6 +455,11 @@ func (hm *HistoryManager) UpdateAlertOperationalContractForAlert(alert *Alert) {
 			entry.Resolution = snapshot.Resolution
 			if snapshotResolved {
 				entry.Value = snapshot.Value
+				if snapshot.Type == packageUpdateAlert && packageAlertsAvailable {
+					entry.Summary = snapshot.Summary
+					entry.Threshold = snapshot.Threshold
+					entry.ResourceName = snapshot.ResourceName
+				}
 				if snapshot.Message != "" {
 					entry.Message = snapshot.Message
 				}
@@ -625,8 +653,12 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 	}
 
 	// Serialize all disk writes to prevent concurrent saves from overwriting each other
+	var diagnostics notificationPolicyDiagnostics
 	hm.saveMu.Lock()
-	defer hm.saveMu.Unlock()
+	defer func() {
+		hm.saveMu.Unlock()
+		diagnostics.emit()
+	}()
 
 	hm.mu.RLock()
 	snapshot := make([]HistoryEntry, len(hm.history))
@@ -641,19 +673,33 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 	historyFile := hm.historyFile
 	backupFile := hm.backupFile
 
+	// Skip periodic full-file rewrites when the existing history file is a
+	// safe regular file with identical bytes and no leftover backup file.
+	if info, err := os.Lstat(historyFile); err == nil && info.Mode().IsRegular() &&
+		info.Mode().Perm() == alertsFilePerm && info.Size() == int64(len(data)) {
+		if _, backupErr := os.Lstat(backupFile); os.IsNotExist(backupErr) {
+			if file, err := os.Open(historyFile); err == nil {
+				existing, readErr := io.ReadAll(io.LimitReader(file, int64(len(data))+1))
+				closeErr := file.Close()
+				if readErr == nil && closeErr == nil && bytes.Equal(existing, data) {
+					return nil
+				}
+			}
+		}
+	}
+
 	// Create backup of existing file once before any write attempts.
 	// This ensures we don't lose data if all retries fail.
 	backupCreated := false
 	if _, err := os.Stat(historyFile); err == nil {
 		if err := os.Remove(backupFile); err != nil && !os.IsNotExist(err) {
-			log.Warn().Err(err).Str("file", backupFile).Msg("Failed to remove existing backup file before save")
+			diagnostics.add("Failed to remove existing backup file before save", log.Warn().Err(err).Str("file", backupFile))
 		}
 		if err := os.Rename(historyFile, backupFile); err != nil {
-			log.Warn().
+			diagnostics.add("Failed to create backup file", log.Warn().
 				Err(err).
 				Str("source", historyFile).
-				Str("backup", backupFile).
-				Msg("Failed to create backup file")
+				Str("backup", backupFile))
 		} else {
 			backupCreated = true
 		}
@@ -666,11 +712,10 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 		if err := writeFileSynced(tempFile, data, 0644); err != nil {
 			lastErr = fmt.Errorf("failed to write temp history file: %w", err)
 			_ = os.Remove(tempFile)
-			log.Warn().
+			diagnostics.add("failed to write history file, will retry", log.Warn().
 				Err(lastErr).
 				Int("attempt", attempt).
-				Int("maxRetries", maxRetries).
-				Msg("failed to write history file, will retry")
+				Int("maxRetries", maxRetries))
 
 			// Exponential backoff: 100ms, 200ms, 400ms
 			if attempt < maxRetries {
@@ -683,11 +728,10 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 		if err := os.Rename(tempFile, historyFile); err != nil {
 			lastErr = fmt.Errorf("failed to replace history file with temp file: %w", err)
 			_ = os.Remove(tempFile)
-			log.Warn().
+			diagnostics.add("Failed to write history file, will retry", log.Warn().
 				Err(lastErr).
 				Int("attempt", attempt).
-				Int("maxRetries", maxRetries).
-				Msg("Failed to write history file, will retry")
+				Int("maxRetries", maxRetries))
 
 			// Exponential backoff: 100ms, 200ms, 400ms
 			if attempt < maxRetries {
@@ -698,11 +742,10 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 		}
 		if err := os.Chmod(historyFile, alertsFilePerm); err != nil {
 			lastErr = err
-			log.Warn().
+			diagnostics.add("Failed to harden history file permissions, will retry", log.Warn().
 				Err(err).
 				Int("attempt", attempt).
-				Int("maxRetries", maxRetries).
-				Msg("Failed to harden history file permissions, will retry")
+				Int("maxRetries", maxRetries))
 
 			if attempt < maxRetries {
 				backoff := time.Duration(100*(1<<uint(attempt-1))) * time.Millisecond
@@ -712,16 +755,16 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 		}
 
 		if err := syncDir(filepath.Dir(historyFile)); err != nil {
-			log.Warn().Err(err).Str("dir", filepath.Dir(historyFile)).Msg("Failed to sync history directory")
+			diagnostics.add("Failed to sync history directory", log.Warn().Err(err).Str("dir", filepath.Dir(historyFile)))
 		}
 
 		// Success - remove backup file now that we've successfully written
 		if backupCreated {
 			if err := os.Remove(backupFile); err != nil && !os.IsNotExist(err) {
-				log.Warn().Err(err).Str("file", backupFile).Msg("failed to remove backup file after successful save")
+				diagnostics.add("failed to remove backup file after successful save", log.Warn().Err(err).Str("file", backupFile))
 			}
 		}
-		log.Debug().Int("entries", len(snapshot)).Msg("saved alert history")
+		diagnostics.add("saved alert history", log.Debug().Int("entries", len(snapshot)))
 		return nil
 	}
 
@@ -733,14 +776,13 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 	if backupCreated {
 		if restoreErr := os.Rename(backupFile, historyFile); restoreErr != nil {
 			restoreErr = fmt.Errorf("restore backup file %s to %s: %w", backupFile, historyFile, restoreErr)
-			log.Error().Err(restoreErr).Msg("failed to restore backup after all write attempts failed")
+			diagnostics.add("failed to restore backup after all write attempts failed", log.Error().Err(restoreErr))
 		} else {
 			if err := syncDir(filepath.Dir(historyFile)); err != nil {
-				log.Warn().Err(err).Str("dir", filepath.Dir(historyFile)).Msg("Failed to sync history directory after restore")
+				diagnostics.add("Failed to sync history directory after restore", log.Warn().Err(err).Str("dir", filepath.Dir(historyFile)))
 			}
-			log.Info().Msg("restored backup after history save failure")
+			diagnostics.add("restored backup after history save failure", log.Info())
 		}
-		log.Info().Msg("Restored backup after history save failure")
 	}
 
 	return fmt.Errorf("historyManager.saveHistoryWithRetry: failed to write history file after %d attempts: %w", maxRetries, lastErr)
@@ -834,14 +876,30 @@ func (hm *HistoryManager) cleanupRoutine() {
 // cleanOldEntries removes entries older than MaxHistoryDays and trims excess
 // evidence envelopes from resolved entries past recentlyResolvedRetention.
 func (hm *HistoryManager) cleanOldEntries() {
+	removed, trimmed, remaining := hm.pruneOldEntries()
+	if removed == 0 {
+		if trimmed > 0 {
+			log.Debug().Int("trimmed", trimmed).Msg("trimmed aged alert history evidence")
+		}
+		return
+	}
+
+	log.Info().
+		Int("removed", removed).
+		Int("trimmed", trimmed).
+		Int("remaining", remaining).
+		Msg("cleaned old alert history entries")
+}
+
+// Publish the maintenance result before logging. Alert evaluation also needs
+// this history lock to record new occurrences.
+func (hm *HistoryManager) pruneOldEntries() (removed, trimmed, remaining int) {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
 	now := time.Now()
 	cutoff := now.AddDate(0, 0, -MaxHistoryDays)
 	resolvedCutoff := now.Add(-recentlyResolvedRetention)
-	removed := 0
-	trimmed := 0
 	for i := range hm.history {
 		if !hm.history[i].Timestamp.After(cutoff) {
 			removed++
@@ -853,10 +911,7 @@ func (hm *HistoryManager) cleanOldEntries() {
 		}
 	}
 	if removed == 0 {
-		if trimmed > 0 {
-			log.Debug().Int("trimmed", trimmed).Msg("trimmed aged alert history evidence")
-		}
-		return
+		return 0, trimmed, len(hm.history)
 	}
 
 	// Allocate for survivors, not the loaded file's original row count. A
@@ -870,11 +925,7 @@ func (hm *HistoryManager) cleanOldEntries() {
 	}
 
 	hm.history = newHistory
-	log.Info().
-		Int("removed", removed).
-		Int("trimmed", trimmed).
-		Int("remaining", len(newHistory)).
-		Msg("cleaned old alert history entries")
+	return removed, trimmed, len(newHistory)
 }
 
 // historyDedupWindow is the maximum gap between consecutive same-alert entries
@@ -887,15 +938,23 @@ const historyDedupWindow = 5 * time.Minute
 // to be recorded many times in quick succession. The surviving entry keeps the
 // earliest timestamp and the latest LastSeen.
 func (hm *HistoryManager) deduplicateHistory() {
+	if removed, remaining := hm.compactDuplicateEntries(); removed > 0 {
+		log.Info().
+			Int("removed", removed).
+			Int("remaining", remaining).
+			Msg("deduplicated alert history entries")
+	}
+}
+
+func (hm *HistoryManager) compactDuplicateEntries() (removed, remaining int) {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
 	if len(hm.history) < 2 {
-		return
+		return 0, len(hm.history)
 	}
 
 	lastTimeByKey := make(map[string]time.Time)
-	removed := 0
 	for _, entry := range hm.history {
 		key := historyIdentityKey(&entry.Alert)
 		if lastTime, ok := lastTimeByKey[key]; ok && entry.Timestamp.Sub(lastTime) <= historyDedupWindow {
@@ -904,7 +963,7 @@ func (hm *HistoryManager) deduplicateHistory() {
 		lastTimeByKey[key] = entry.Timestamp
 	}
 	if removed == 0 {
-		return
+		return 0, len(hm.history)
 	}
 
 	// Count first so the new backing array holds only surviving occurrences.
@@ -932,17 +991,12 @@ func (hm *HistoryManager) deduplicateHistory() {
 	}
 
 	hm.history = deduped
-	log.Info().
-		Int("removed", removed).
-		Int("remaining", len(deduped)).
-		Msg("deduplicated alert history entries")
+	return removed, len(deduped)
 }
 
 // RemoveAlert removes a specific alert from history by ID
 func (hm *HistoryManager) RemoveAlert(alertID string) {
 	hm.mu.Lock()
-	defer hm.mu.Unlock()
-
 	removed := 0
 	for _, entry := range hm.history {
 		if entry.Alert.ID == alertID {
@@ -950,6 +1004,7 @@ func (hm *HistoryManager) RemoveAlert(alertID string) {
 		}
 	}
 	if removed == 0 {
+		hm.mu.Unlock()
 		return
 	}
 
@@ -961,11 +1016,22 @@ func (hm *HistoryManager) RemoveAlert(alertID string) {
 	}
 
 	hm.history = newHistory
+	hm.mu.Unlock()
 	log.Debug().Str("alertID", alertID).Msg("removed alert from history")
 }
 
 // ClearAllHistory clears all alert history
 func (hm *HistoryManager) ClearAllHistory() error {
+	if err := hm.clearAllHistory(); err != nil {
+		return err
+	}
+	// New alerts also take hm.mu to append their history before dispatch.
+	// Clearing is complete; a slow diagnostic must not gate that path.
+	log.Info().Msg("cleared all alert history")
+	return nil
+}
+
+func (hm *HistoryManager) clearAllHistory() error {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
@@ -983,8 +1049,6 @@ func (hm *HistoryManager) ClearAllHistory() error {
 	if len(removeErrs) > 0 {
 		return fmt.Errorf("clear alert history files: %w", errors.Join(removeErrs...))
 	}
-
-	log.Info().Msg("cleared all alert history")
 	return nil
 }
 

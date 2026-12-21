@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "40bd6147053e307b2e48ab2c1da84b2c9444283f",
+  "verified_at": "2026-12-01T16:36:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "675a4ee39f6e3ef4abfb7c23326c0215cff6917661e90ba293148c0f244fef04"
+  },
+  "routes": [
+    "/proxmox/backups (Backup Servers table in a standalone browser fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141 / Playwright 1.56.1, desktop light and narrow dark, matching before and after synthetic canonical PBS resources",
+    "Stale PBS with live host-agent status: retained OK and Verify failed show Last report, with failure severity and used capacity intact",
+    "Fresh sibling and missing job evidence stay unqualified; fresh PBS source clears only the age cue and keeps the failure"
+  ],
+  "interactions": [
+    "Open and close existing datastore details by keyboard on desktop and row tap on narrow",
+    "Deliver resumed PBS status while details are open and verify details stay open, the stale cue clears, and Verify failed remains visible",
+    "Inspect paired stale and resumed captures at both sizes with no page overflow or uncaught page errors"
+  ]
+}

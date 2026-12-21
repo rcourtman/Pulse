@@ -115,6 +115,15 @@ func (p *PatrolService) patrolLoop(ctx context.Context) {
 		p.mu.Lock()
 		p.lastActivity = lastActivity
 		p.lastFullPatrol = lastFullPatrol
+		for _, run := range history {
+			if !lastActivity.IsZero() && run.CompletedAt.Equal(lastActivity) {
+				p.resourcesChecked = run.ResourcesChecked
+				p.lastRunStatus = run.Status
+				p.errorCount = run.ErrorCount
+				p.lastDuration = run.Duration
+				break
+			}
+		}
 		p.mu.Unlock()
 	}
 
@@ -330,6 +339,22 @@ type patrolRunStart struct {
 	startedAt time.Time
 }
 
+const patrolRunObservations = "observations"
+
+func applyPatrolFilesystemVerdict(record *PatrolRunRecord, result *AIAnalysisResult, activeAlert string) {
+	if record.Status == "healthy" && result != nil && result.filesystemObservation != "" {
+		record.Status = patrolRunObservations
+		record.FindingsSummary = result.filesystemObservation
+		if activeAlert != "" {
+			record.FindingsSummary += " The " + activeAlert + " is still active."
+		}
+	}
+}
+
+const patrolRunErrorNoResources = "no_resources"
+const patrolNoResourcesSummary = "No resources checked"
+const patrolNoResourcesDetail = "Patrol could not assess infrastructure health because the check covered no resources."
+
 func (p *PatrolService) recordAcceptedRunFailure(start *patrolRunStart, trigger TriggerReason, summary, detail string) {
 	if start == nil || p.runHistoryStore == nil {
 		return
@@ -356,6 +381,7 @@ func (p *PatrolService) recordAcceptedRunFailure(start *patrolRunStart, trigger 
 	p.lastFullPatrol = completedAt
 	p.lastDuration = duration
 	p.resourcesChecked = 0
+	p.lastRunStatus = "error"
 	p.errorCount = 1
 	p.mu.Unlock()
 }
@@ -447,6 +473,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		findingIDs        []string
 		errors            int
 		lastAIError       error // Preserve original error for circuit breaker categorization
+		errorCode         string
 		errorSummary      string
 		errorDetail       string
 		aiAnalysis        *AIAnalysisResult // Stores the AI's analysis for the run record
@@ -577,18 +604,24 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 
 	// Acquire a breaker probe only when this run is actually ready to call the
 	// provider. Early collection/scope exits must not strand a half-open probe.
-	aiServiceEnabled := p.retryProviderInitIfNeeded(ctx)
-	llmAllowed := true
+	hasResources := runStats.resourceCount > 0
+	aiServiceEnabled := hasResources && p.retryProviderInitIfNeeded(ctx)
+	llmAllowed := hasResources
 	if aiServiceEnabled && breaker != nil {
 		llmAllowed = breaker.Allow()
 	}
-	if !llmAllowed {
+	if hasResources && !llmAllowed {
 		log.Warn().Msg("AI Patrol: Circuit breaker is open (LLM calls blocked)")
 	}
 	canRunLLM := aiServiceEnabled && llmAllowed
 
 	// Check if we can run LLM analysis (AI-only patrol)
-	if !canRunLLM {
+	if !hasResources {
+		runStats.errors++
+		runStats.errorCode = patrolRunErrorNoResources
+		runStats.errorSummary = patrolNoResourcesSummary
+		runStats.errorDetail = patrolNoResourcesDetail
+	} else if !canRunLLM {
 		reason, cause := p.providerUnavailableReason()
 		if aiServiceEnabled && !llmAllowed {
 			reason = "circuit breaker is open"
@@ -748,7 +781,11 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		status = "error"
 		// Don't claim "All healthy" if there were errors - the patrol didn't complete properly
 		if findingsSummaryStr == "All healthy" {
-			findingsSummaryStr = fmt.Sprintf("Analysis incomplete (%d errors)", runStats.errors)
+			if !hasResources {
+				findingsSummaryStr = patrolNoResourcesSummary
+			} else {
+				findingsSummaryStr = fmt.Sprintf("Analysis incomplete (%d errors)", runStats.errors)
+			}
 		}
 	}
 
@@ -779,6 +816,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		FindingIDs:        patrolRunFindingIDs(runStats.findingIDs, assessmentsForRun(runStats.aiAnalysis)),
 		ErrorCount:        runStats.errors,
 		Status:            status,
+		ErrorCode:         runStats.errorCode,
 		ErrorSummary:      runStats.errorSummary,
 		ErrorDetail:       runStats.errorDetail,
 	}
@@ -794,6 +832,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 
 	// Add AI analysis details if available
 	if runStats.aiAnalysis != nil {
+		applyPatrolFilesystemVerdict(&runRecord, runStats.aiAnalysis, "")
 		runRecord.AIAnalysis = patrolRunAIAnalysisForRecord(runStats.aiAnalysis, patrolRunAnalysisRecordContext{
 			ResourcesChecked:  runStats.resourceCount,
 			NewFindings:       runStats.newFindings,
@@ -830,6 +869,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 	p.lastFullPatrol = completedAt
 	p.lastDuration = duration
 	p.resourcesChecked = runStats.resourceCount
+	p.lastRunStatus = runRecord.Status
 	p.errorCount = runStats.errors
 	p.mu.Unlock()
 
@@ -1341,6 +1381,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 	}
 
 	if runStats.aiAnalysis != nil {
+		applyPatrolFilesystemVerdict(&runRecord, runStats.aiAnalysis, activeAlertName)
 		runRecord.AIAnalysis = patrolRunAIAnalysisForRecord(runStats.aiAnalysis, patrolRunAnalysisRecordContext{
 			ResourcesChecked:   runStats.resourceCount,
 			NewFindings:        runStats.newFindings,
@@ -1370,6 +1411,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 	p.lastActivity = completedAt
 	p.lastDuration = duration
 	p.resourcesChecked = runStats.resourceCount
+	p.lastRunStatus = runRecord.Status
 	p.errorCount = runStats.errors
 	p.mu.Unlock()
 
@@ -1469,6 +1511,7 @@ func (p *PatrolService) recordScopedPatrolScopeFailure(start time.Time, runID st
 	p.lastActivity = completedAt
 	p.lastDuration = record.Duration
 	p.resourcesChecked = 0
+	p.lastRunStatus = "error"
 	p.errorCount = 1
 	p.mu.Unlock()
 	p.runHistoryStore.Add(record)
@@ -2210,7 +2253,7 @@ func (p *PatrolService) GetStatus() PatrolStatus {
 	}
 
 	summary := p.findings.GetSummary()
-	status.Healthy = summary.IsHealthy()
+	status.Healthy = summary.IsHealthy() && p.lastRunStatus != patrolRunObservations && p.errorCount == 0 && (p.lastActivity.IsZero() || p.resourcesChecked > 0)
 	if status.RuntimeState == PatrolRuntimeStateBlocked {
 		status.Healthy = false
 	}

@@ -12,6 +12,8 @@ import (
 // of capabilities the verifier substrate must understand. Drift either way
 // (missing entry, drift in field/comparator) breaks the verifier contract.
 func TestCapabilityPostconditionsCoversRequiredCapabilities(t *testing.T) {
+	t.Parallel()
+
 	required := []string{
 		"docker.restart", "kubectl.rollout",
 		"pct.reboot", "pct.shutdown", "pct.start", "pct.stop",
@@ -28,6 +30,8 @@ func TestCapabilityPostconditionsCoversRequiredCapabilities(t *testing.T) {
 // TestCapabilityPostconditionLookupReturnsCopy ensures callers cannot mutate
 // the shared substrate by editing the returned slice.
 func TestCapabilityPostconditionLookupReturnsCopy(t *testing.T) {
+	t.Parallel()
+
 	first, ok := LookupCapabilityPostcondition("qm.start")
 	if !ok {
 		t.Fatalf("qm.start not registered")
@@ -43,6 +47,8 @@ func TestCapabilityPostconditionLookupReturnsCopy(t *testing.T) {
 // TestCapabilityPostconditionEntriesParse exercises every entry's checks so
 // missing or unrecognized fields/comparators are caught.
 func TestCapabilityPostconditionEntriesParse(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		capability       string
 		minChecks        int
@@ -177,6 +183,8 @@ func TestCapabilityPostconditionEntriesParse(t *testing.T) {
 }
 
 func TestEvaluateCapabilityPostcondition(t *testing.T) {
+	t.Parallel()
+
 	t.Run("reboot requires uptime reset", func(t *testing.T) {
 		before := map[PostconditionField]string{FieldVMStatus: "running", FieldGuestUptime: "7200"}
 		after := map[PostconditionField]string{FieldVMStatus: "running", FieldGuestUptime: "0"}
@@ -212,6 +220,8 @@ func TestEvaluateCapabilityPostcondition(t *testing.T) {
 // callers can branch into VerificationUnknown rather than seeing a zero-value
 // entry that looks valid.
 func TestLookupCapabilityPostconditionUnknown(t *testing.T) {
+	t.Parallel()
+
 	if _, ok := LookupCapabilityPostcondition("does.not.exist"); ok {
 		t.Fatalf("expected unknown capability to return ok=false")
 	}

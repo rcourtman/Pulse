@@ -114,6 +114,7 @@ func contractTestConfig(m *Manager) AlertConfig {
 }
 
 func TestContractConfigSaveChangingNothingEmitsNothing(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.UpdateConfig(contractTestConfig(m))
 
@@ -146,6 +147,7 @@ func TestContractConfigSaveChangingNothingEmitsNothing(t *testing.T) {
 }
 
 func TestContractConfigChangeResolvesExactlyOnce(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.UpdateConfig(contractTestConfig(m))
 
@@ -252,6 +254,7 @@ func TestContractAcknowledgeStopsEscalation(t *testing.T) {
 }
 
 func TestContractAcknowledgedRecoveryIsSuppressed(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.UpdateConfig(contractTestConfig(m))
 

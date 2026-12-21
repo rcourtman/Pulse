@@ -1,7 +1,7 @@
 import { JSX, mergeProps, splitProps } from 'solid-js';
 import { getSelectablePillButtonClass, type SelectablePillButtonSize } from './selectablePillModel';
 
-export interface SelectablePillButtonProps extends Omit<
+interface SelectablePillButtonProps extends Omit<
   JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   'aria-pressed'
 > {

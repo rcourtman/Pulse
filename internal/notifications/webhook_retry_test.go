@@ -13,8 +13,10 @@ import (
 // A body interrupted after the response headers must not erase the server's
 // rejection. These fixtures use only the HTTP transport, without queue workers.
 func TestWebhookTruncatedResponseClassification(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{200, 401, 403, 421, 422, 423, 425, 429, 503} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			t.Parallel()
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Length", "100")
 				w.Header().Set("Retry-After", "0")
@@ -51,8 +53,10 @@ func TestWebhookTruncatedResponseClassification(t *testing.T) {
 }
 
 func TestWebhookRetryTruncatedResponse(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{403, 421, 423, 425, 503} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			t.Parallel()
 			var attempts atomic.Int32
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("X-Pulse-Event-ID") != "synthetic:alert" {
@@ -94,6 +98,7 @@ func TestWebhookRetryTruncatedResponse(t *testing.T) {
 }
 
 func TestIsRetryableWebhookError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		err      error
@@ -357,6 +362,7 @@ func TestIsRetryableWebhookError(t *testing.T) {
 
 // TestIsRetryableWebhookError_AllStatusCodes verifies status code classification
 func TestIsRetryableWebhookError_AllStatusCodes(t *testing.T) {
+	t.Parallel()
 	// Test all 4xx codes are not retryable (except 429)
 	for code := 400; code <= 499; code++ {
 		err := fmt.Errorf("webhook returned status %d", code)
@@ -387,6 +393,7 @@ func TestIsRetryableWebhookError_AllStatusCodes(t *testing.T) {
 
 // TestIsRetryableWebhookError_NetworkPatterns tests various network error patterns
 func TestIsRetryableWebhookError_NetworkPatterns(t *testing.T) {
+	t.Parallel()
 	networkErrors := []string{
 		"dial tcp 10.0.0.1:443: connect: connection refused",
 		"dial tcp: lookup api.example.com: no such host",
@@ -410,6 +417,7 @@ func TestIsRetryableWebhookError_NetworkPatterns(t *testing.T) {
 
 // Provider diagnostics must not turn a terminal HTTP rejection into a network retry.
 func TestIsRetryableWebhookError_StatusOverridesBody(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{400, 401, 403, 404, 422} {
 		for _, body := range []string{"authentication timeout", "connection refused", "connection reset", "no such host", "network unreachable"} {
 			t.Run(fmt.Sprintf("%d/%s", code, body), func(t *testing.T) {
@@ -424,6 +432,7 @@ func TestIsRetryableWebhookError_StatusOverridesBody(t *testing.T) {
 
 // Exercise the HTTP transport without starting a persistent queue or workers.
 func TestWebhookRetryRejectsForbiddenTimeoutBody(t *testing.T) {
+	t.Parallel()
 	var attempts atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempts.Add(1)
@@ -459,6 +468,7 @@ func TestWebhookRetryRejectsForbiddenTimeoutBody(t *testing.T) {
 
 // A retry hint from an earlier response must not outlive a terminal rejection.
 func TestWebhookRetryRateLimitThenTerminalRejection(t *testing.T) {
+	t.Parallel()
 	var attempts atomic.Int32
 	payload := []byte(`{"test":true}`)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -503,6 +513,7 @@ func TestWebhookRetryRateLimitThenTerminalRejection(t *testing.T) {
 // Queue retry policy consumes the classified, wrapped transport error, not the
 // HTTP response. Keep both retry layers consistent for every rejection status.
 func TestWebhookHTTPRetryPolicyMatchesQueueClassification(t *testing.T) {
+	t.Parallel()
 	for code := 400; code <= 599; code++ {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			nm := &NotificationManager{webhookClient: &http.Client{

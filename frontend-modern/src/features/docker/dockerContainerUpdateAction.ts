@@ -25,7 +25,9 @@ const updateNotOfferedReason = (resource: Resource): string | undefined => {
 const updateLastCheckedMillis = (lastChecked: string | undefined): number => {
   if (!lastChecked) return 0;
   const parsed = Date.parse(lastChecked);
-  return Number.isFinite(parsed) ? parsed : 0;
+  // A zero Go time ("0001-01-01T00:00:00Z") parses to a large negative number;
+  // it means no check time was recorded, not a check two thousand years ago.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
 /** The container's reported image update state, as the update controls read it. */

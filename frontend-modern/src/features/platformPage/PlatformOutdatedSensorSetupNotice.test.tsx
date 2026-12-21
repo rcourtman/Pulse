@@ -1,9 +1,14 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { PlatformOutdatedSensorSetupNotice } from './PlatformOutdatedSensorSetupNotice';
 
 afterEach(() => {
   cleanup();
+  syncSessionPresentationPolicy({
+    requiresAuth: false,
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
 });
 
 describe('PlatformOutdatedSensorSetupNotice', () => {
@@ -54,5 +59,41 @@ describe('PlatformOutdatedSensorSetupNotice', () => {
       '2 nodes are using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures.',
     );
     expect(notice).toHaveTextContent('Affected: pve1, West Production C (pve3).');
+  });
+
+  it('omits the Infrastructure settings link for non-admin viewers and read-only sessions', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    const { unmount } = render(() => (
+      <PlatformOutdatedSensorSetupNotice
+        nodes={[{ id: 'node-1', name: 'pve1' }]}
+        actionHref="/settings/infrastructure"
+      />
+    ));
+    expect(screen.getByTestId('platform-outdated-sensor-setup-notice')).toHaveTextContent(
+      'pve1 is using an older temperature monitoring setup',
+    );
+    expect(screen.queryByRole('link', { name: 'Open Infrastructure settings' })).toBeNull();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    render(() => (
+      <PlatformOutdatedSensorSetupNotice
+        nodes={[{ id: 'node-1', name: 'pve1' }]}
+        actionHref="/settings/infrastructure"
+      />
+    ));
+    expect(screen.getByTestId('platform-outdated-sensor-setup-notice')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Infrastructure settings' })).toBeNull();
   });
 });

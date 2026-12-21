@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
@@ -31,14 +33,48 @@ func (b *versionOutput) Write(p []byte) (int, error) {
 	return b.buffer.Write(p)
 }
 
+func isWindowsIdentityLaunchContention(err error) bool {
+	if runtimeGOOS != goOSWindows {
+		return false
+	}
+	var launch *os.PathError
+	if !errors.As(err, &launch) || launch.Op != "fork/exec" {
+		return false
+	}
+	var errno syscall.Errno
+	if !errors.As(launch.Err, &errno) {
+		return false
+	}
+	const (
+		errorAccessDenied     syscall.Errno = 5
+		errorSharingViolation syscall.Errno = 32
+		errorLockViolation    syscall.Errno = 33
+	)
+	// Access denied can also be permanent. A retry never alters the path,
+	// privileges or policy; persistent denial remains an update failure.
+	return errno == errorAccessDenied || errno == errorSharingViolation || errno == errorLockViolation
+}
+
 func (u *Updater) runIdentityProbe(ctx context.Context, path, flag string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	stdout, stderr := &versionOutput{cancel: cancel}, &versionOutput{cancel: cancel}
-	cmd := execCommandContextFn(ctx, path, flag)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	cmd.WaitDelay = time.Second
-	probeErr := cmd.Run()
+	var probeErr error
+	for attempt := 1; ; attempt++ {
+		cmd := execCommandContextFn(ctx, path, flag)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		cmd.WaitDelay = time.Second
+		probeErr = cmd.Run()
+		// Only retry a failed launch, never a process that ran and failed.
+		// All attempts share the original probe deadline.
+		if cmd.Process != nil || !isWindowsIdentityLaunchContention(probeErr) || attempt == 3 {
+			break
+		}
+		if err := retrySleepFn(ctx, time.Duration(attempt)*250*time.Millisecond); err != nil {
+			probeErr = errors.Join(probeErr, err)
+			break
+		}
+	}
 	if stdout.overflow || stderr.overflow {
 		return "", errors.New("invalid downloaded executable identity output")
 	}

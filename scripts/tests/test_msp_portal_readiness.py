@@ -362,7 +362,8 @@ printf '192.0.2.10 STREAM %s\\n' "$2"
             (install / ".env.example").write_text(
                 "DOMAIN=msp.example.com\nACME_EMAIL=admin@example.com\nCF_DNS_API_TOKEN=\n"
                 "ACME_CHALLENGE_SETTING_1=\nACME_CHALLENGE_SETTING_2=\nPORTAL_CERTIFICATE_SANS_LABEL=\n"
-                "CP_PER_CLIENT_CERTIFICATES=false\nPROVIDER_MSP_TRIAL_ADDRESS=false\n")
+                "CP_PER_CLIENT_CERTIFICATES=false\nPROVIDER_MSP_TRIAL_ADDRESS=false\n"
+                "CP_MSP_ONBOARDING_TELEMETRY=false\n")
             env = {
                 **os.environ,
                 "SETUP_FUNCTIONS": str(self.functions),
@@ -372,6 +373,17 @@ printf '192.0.2.10 STREAM %s\\n' "$2"
             }
             return subprocess.run(["bash", "-c", FIRST_RUN_HARNESS], env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=15)
+
+    def test_onboarding_requires_explicit_consent_and_excludes_install_proof(self):
+        for value, owner, expected in (("", "", "false"), ("yes", "", "false"),
+                                       ("true", "", "true"), ("true", "owner@example.test", "false")):
+            with self.subTest(value=value, owner=owner):
+                result = self.first_run(PULSE_PROVIDER_MSP_TRIAL_ADDRESS="1",
+                                        PULSE_PROVIDER_MSP_ACME_EMAIL="you@pulse-test.dev",
+                                        PULSE_PROVIDER_MSP_OWNER_EMAIL=owner,
+                                        PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=value)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("CP_MSP_ONBOARDING_TELEMETRY=" + expected + "\n", result.stdout)
 
     def test_trial_address_needs_no_domain_or_token(self):
         result = self.first_run(PULSE_PROVIDER_MSP_TRIAL_ADDRESS="1", PULSE_PROVIDER_MSP_ACME_EMAIL="you@pulse-test.dev")

@@ -39,6 +39,8 @@ func TestVerifyConfigPayloadSignature_WithEnvKey(t *testing.T) {
 }
 
 func TestBuildDesiredConfigMetadataStableAndSensitiveToDecisions(t *testing.T) {
+	t.Parallel()
+
 	commandsEnabled := true
 	firstSettings := map[string]interface{}{
 		"interval":      "45s",
@@ -92,6 +94,8 @@ func TestBuildDesiredConfigMetadataStableAndSensitiveToDecisions(t *testing.T) {
 }
 
 func TestBuildDesiredConfigMetadataIgnoresUnknownUnappliedSettings(t *testing.T) {
+	t.Parallel()
+
 	commandsEnabled := true
 	settings := map[string]interface{}{
 		"interval":    "1m",
@@ -115,6 +119,8 @@ func TestBuildDesiredConfigMetadataIgnoresUnknownUnappliedSettings(t *testing.T)
 }
 
 func TestHasAppliedDesiredConfig(t *testing.T) {
+	t.Parallel()
+
 	commandsEnabled := false
 	tests := []struct {
 		name            string
@@ -150,6 +156,8 @@ func TestHasAppliedDesiredConfig(t *testing.T) {
 }
 
 func TestValidateDesiredConfigMetadata(t *testing.T) {
+	t.Parallel()
+
 	commandsEnabled := true
 	settings := map[string]interface{}{"interval": "1m"}
 	metadata, err := BuildDesiredConfigMetadata(&commandsEnabled, settings)
@@ -206,6 +214,8 @@ func TestConfigSignatureUsesLegacyPayloadShape(t *testing.T) {
 }
 
 func TestDecodeEd25519PrivateKey(t *testing.T) {
+	t.Parallel()
+
 	if _, err := DecodeEd25519PrivateKey(""); err == nil {
 		t.Fatal("expected error for empty key")
 	}
@@ -267,6 +277,8 @@ func TestTrustedConfigPublicKeys(t *testing.T) {
 }
 
 func TestMarshalCanonicalValue(t *testing.T) {
+	t.Parallel()
+
 	input := map[string]interface{}{
 		"b": 1,
 		"a": []interface{}{

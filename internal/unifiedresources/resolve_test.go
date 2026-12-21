@@ -8,6 +8,7 @@ import (
 )
 
 func TestResolveResource_NilReadState(t *testing.T) {
+	t.Parallel()
 	loc := ResolveResource(nil, "anything")
 	if loc.Found {
 		t.Fatal("expected not found for nil ReadState")
@@ -15,6 +16,7 @@ func TestResolveResource_NilReadState(t *testing.T) {
 }
 
 func TestResolveResource_TrimmedLookupName(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Hosts: []models.Host{{ID: "host1", Hostname: "myserver", Platform: "linux"}},
@@ -33,6 +35,7 @@ func TestResolveResource_TrimmedLookupName(t *testing.T) {
 }
 
 func TestResolveResource_WhitespaceOnlyInput(t *testing.T) {
+	t.Parallel()
 	loc := ResolveResource(nil, "   ")
 	if loc.Found {
 		t.Fatal("expected whitespace-only lookup to be not found")
@@ -43,6 +46,7 @@ func TestResolveResource_WhitespaceOnlyInput(t *testing.T) {
 }
 
 func TestResolveResource_Node(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "pve-node"}},
@@ -60,6 +64,7 @@ func TestResolveResource_Node(t *testing.T) {
 }
 
 func TestResolveResource_VM(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-1", Name: "alpha", VMID: 101, Node: "node1"}},
@@ -74,6 +79,7 @@ func TestResolveResource_VM(t *testing.T) {
 }
 
 func TestResolveResource_Container(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Containers: []models.Container{{ID: "lxc-1", Name: "beta", VMID: 201, Node: "node1", Type: "lxc"}},
@@ -88,6 +94,7 @@ func TestResolveResource_Container(t *testing.T) {
 }
 
 func TestResolveResource_DockerContainer(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Containers: []models.Container{{ID: "lxc-1", Name: "dock1", VMID: 100, Node: "node1", Type: "lxc", IPAddresses: []string{"10.0.0.5"}}},
@@ -122,6 +129,7 @@ func TestResolveResource_DockerContainer(t *testing.T) {
 }
 
 func TestResolveResource_DockerContainerTargetHostRewrite(t *testing.T) {
+	t.Parallel()
 	// Docker container lookup must rewrite TargetHost to the backing LXC name.
 	// Use Docker host ID matching (not hostname) to verify the rewrite path.
 	rr := NewRegistry(nil)
@@ -159,6 +167,7 @@ func TestResolveResource_DockerContainerTargetHostRewrite(t *testing.T) {
 // A name does not put a Docker host in a guest, so neither its location nor anything
 // read from it, such as the Assistant's context, can claim that guest as its machine.
 func TestResolveResource_DockerHostNamedLikeAGuest(t *testing.T) {
+	t.Parallel()
 	snapshot := func(address string) models.StateSnapshot {
 		return models.StateSnapshot{
 			Containers: []models.Container{{ID: "lab:pve1:200", Instance: "lab", Name: "dock", VMID: 200, Node: "pve1", Type: "lxc", IPAddresses: []string{"10.0.0.5"}}},
@@ -203,6 +212,7 @@ func TestResolveResource_DockerHostNamedLikeAGuest(t *testing.T) {
 }
 
 func TestResolveResource_DockerHost(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
@@ -222,6 +232,7 @@ func TestResolveResource_DockerHost(t *testing.T) {
 // A Docker location names the agent that reports it, so routing never has to
 // guess the machine from a hostname another machine can also hold.
 func TestResolveResource_DockerLocationNamesItsOwnAgent(t *testing.T) {
+	t.Parallel()
 	container := models.DockerContainer{ID: "ctr-1", Name: "web", State: "running"}
 
 	t.Run("a standalone host and its container", func(t *testing.T) {
@@ -276,6 +287,7 @@ func TestResolveResource_DockerLocationNamesItsOwnAgent(t *testing.T) {
 }
 
 func TestResolveResource_TrueNASAppDoesNotUseDockerRouting(t *testing.T) {
+	t.Parallel()
 	rr := newTrueNASAppRegistryFixture()
 
 	loc := ResolveResource(rr, "Nextcloud")
@@ -291,6 +303,7 @@ func TestResolveResource_TrueNASAppDoesNotUseDockerRouting(t *testing.T) {
 }
 
 func TestResolveResource_VMwareStorage(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	rr.IngestRecords(SourceVMware, []IngestRecord{{
@@ -333,6 +346,7 @@ func TestResolveResource_VMwareStorage(t *testing.T) {
 }
 
 func TestResolveResourceContext_TrueNASAppUsesCanonicalAppContainerSet(t *testing.T) {
+	t.Parallel()
 	rr := newTrueNASAppRegistryFixture()
 
 	resource := ResolveResourceContext(rr, "Nextcloud").Resource
@@ -409,6 +423,7 @@ func stringPtr(value string) *string {
 }
 
 func TestResolveResource_Host(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Hosts: []models.Host{{ID: "host1", Hostname: "myserver", Platform: "linux"}},
@@ -432,6 +447,7 @@ func TestResolveResource_Host(t *testing.T) {
 }
 
 func TestResolveResource_K8sCluster(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -450,6 +466,7 @@ func TestResolveResource_K8sCluster(t *testing.T) {
 }
 
 func TestResolveResource_K8sPod(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -475,6 +492,7 @@ func TestResolveResource_K8sPod(t *testing.T) {
 }
 
 func TestResolveResource_K8sDeployment(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -497,6 +515,7 @@ func TestResolveResource_K8sDeployment(t *testing.T) {
 }
 
 func TestResolveResource_NotFound(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{})
 	loc := ResolveResource(rr, "nonexistent")
@@ -509,6 +528,7 @@ func TestResolveResource_NotFound(t *testing.T) {
 }
 
 func TestResolveResourceContext_ReturnsGovernedResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Containers: []models.Container{{
@@ -546,6 +566,7 @@ func TestResolveResourceContext_ReturnsGovernedResource(t *testing.T) {
 }
 
 func TestResolveResourceContext_NotFound(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{})
 
@@ -621,6 +642,7 @@ func (e linkedGuestEstate) readStateAfterRestart(store ResourceStore) *MonitorAd
 // the resources API, which seeds a registry from that listing and re-applies
 // the links.
 func TestContinuityAgentLinkedIntoLiveGuestAnswersToTheGuest(t *testing.T) {
+	t.Parallel()
 	estate := newLinkedGuestEstate(t)
 	store := NewMemoryStore()
 	if err := store.AddLink(ResourceLink{ResourceA: estate.vmID, ResourceB: estate.agentID, PrimaryID: estate.agentID}); err != nil {
@@ -689,6 +711,7 @@ func TestContinuityAgentLinkedIntoLiveGuestAnswersToTheGuest(t *testing.T) {
 // references and telemetry, and the saved row its own, until the primary
 // reports and the link folds them.
 func TestContinuityPrimaryLeavesLiveLinkMemberItsOwnIdentity(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	live := models.Host{ID: "host-live", MachineID: "machine-live", Hostname: "live", Platform: "linux", Status: "online", LastSeen: now, CPUUsage: 23}
 	saved := models.Host{ID: "host-saved", MachineID: "machine-saved", Hostname: "saved", Platform: "linux", Status: "offline", LastSeen: now.Add(-time.Hour)}
@@ -733,6 +756,7 @@ func TestContinuityPrimaryLeavesLiveLinkMemberItsOwnIdentity(t *testing.T) {
 // An observation that merges into a saved row makes it a live row again, so
 // the link folds it: the resources API's record replay is one such path.
 func TestObservationMergedIntoASavedRowLetsItsLinkFold(t *testing.T) {
+	t.Parallel()
 	estate := newLinkedGuestEstate(t)
 	store := NewMemoryStore()
 	if err := store.AddLink(ResourceLink{ResourceA: estate.vmID, ResourceB: estate.agentID, PrimaryID: estate.vmID}); err != nil {
@@ -758,6 +782,7 @@ func TestObservationMergedIntoASavedRowLetsItsLinkFold(t *testing.T) {
 // member held under a saved primary answers to that primary's own target, and
 // a cycle of saved members resolves each to itself.
 func TestLinkHoldsFollowTheirPrimaryThroughThePass(t *testing.T) {
+	t.Parallel()
 	saved := func(id string) Resource {
 		return Resource{ID: id, Type: ResourceTypeAgent, Name: id, Status: StatusOffline, Sources: []DataSource{SourceAgent}, continuityOnly: true}
 	}
@@ -834,6 +859,7 @@ func TestLinkHoldsFollowTheirPrimaryThroughThePass(t *testing.T) {
 // itself. When two links would fold the agent, the chain precedence picks:
 // the guest outranks the pool, whichever link the store lists first.
 func TestSavedLinkMemberHoldsFollowTheChainInAnyLinkOrder(t *testing.T) {
+	t.Parallel()
 	estate := newLinkedGuestEstate(t)
 	now := time.Now().UTC()
 	pool := func(name string) IngestRecord {
@@ -923,6 +949,7 @@ func TestSavedLinkMemberHoldsFollowTheChainInAnyLinkOrder(t *testing.T) {
 // that the changed links now fold into a guest, so the hold ranks the guest,
 // not the row that left the registry, and repeating the pass changes nothing.
 func TestSavedLinkMemberHoldFollowsThePartnersSurvivingRow(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	created := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	vm, pool, otherPool, guest := estate.ids["pve-vm"], estate.ids["tank"], estate.ids["vault"], estate.ids["vsphere-vm"]

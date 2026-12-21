@@ -140,7 +140,7 @@ func HandlePortalDashboardWithSetupFacts(reg *registry.TenantRegistry, setupFact
 
 			resp.Workspaces = append(resp.Workspaces, workspaceSummaryItem{
 				ID:                          t.ID,
-				DisplayName:                 t.DisplayName,
+				DisplayName:                 portalWorkspaceDisplayName(t),
 				State:                       t.State,
 				HealthCheckOK:               t.HealthCheckOK,
 				SetupStatus:                 workspaceSetupStatus(t.State, t.HealthCheckOK, t.LastHealthCheck, facts),
@@ -255,6 +255,16 @@ func isPortalVisibleTenant(t *registry.Tenant) bool {
 	return t.State != registry.TenantStateDeleted
 }
 
+func portalWorkspaceDisplayName(t *registry.Tenant) string {
+	if t == nil {
+		return ""
+	}
+	if name := strings.TrimSpace(t.DisplayName); name != "" {
+		return name
+	}
+	return t.ID
+}
+
 func sortWorkspaceSummaries(workspaces []workspaceSummaryItem) {
 	sort.SliceStable(workspaces, func(i, j int) bool {
 		leftCritical := derefInt(workspaces[i].ActiveCriticalAlertCount)
@@ -334,8 +344,9 @@ func HandlePortalBootstrapWithEnvironment(sessionSvc *cpauth.Service, reg *regis
 
 // BillingPortalConfig holds the configuration for the billing portal redirect handler.
 type BillingPortalConfig struct {
-	StripeAPIKey string
-	ReturnURL    string // URL the user returns to after leaving the Stripe portal
+	StripeAPIKey       string
+	ReturnURL          string // URL the user returns to after leaving the Stripe portal
+	MSPConfigurationID string // Optional dedicated Stripe Billing Portal configuration ID for MSP accounts
 }
 
 // billingPortalHandler is the internal handler for Stripe billing portal session creation.
@@ -405,6 +416,13 @@ func (h *billingPortalHandler) serveHTTP(w http.ResponseWriter, r *http.Request)
 	}
 	if returnURL := strings.TrimSpace(h.cfg.ReturnURL); returnURL != "" {
 		params.ReturnURL = stripe.String(returnURL)
+	}
+	if mspConfigID := strings.TrimSpace(h.cfg.MSPConfigurationID); mspConfigID != "" {
+		if acct, acctErr := h.reg.GetAccount(accountID); acctErr != nil {
+			log.Warn().Err(acctErr).Str("account_id", accountID).Msg("cloudcp.portal: lookup account for MSP billing portal configuration")
+		} else if acct != nil && acct.Kind == registry.AccountKindMSP {
+			params.Configuration = stripe.String(mspConfigID)
+		}
 	}
 
 	session, err := h.createSession(params)

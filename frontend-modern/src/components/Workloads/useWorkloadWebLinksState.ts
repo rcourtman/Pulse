@@ -148,5 +148,3 @@ export function useWorkloadWebLinksState(props: WorkloadWebLinksStateProps) {
     close: props.onClose,
   };
 }
-
-export type WorkloadWebLinksState = ReturnType<typeof useWorkloadWebLinksState>;

@@ -1,9 +1,10 @@
 package alerts
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,44 @@ import (
 // GetActiveAlerts returns all active alerts
 func (m *Manager) GetActiveAlerts() []Alert {
 	return sortActiveAlerts(m.collectActiveAlertReadCopies(nil))
+}
+
+// HasActiveAlertOccurrence checks the exported ID and occurrence start used
+// by history replay. A missing start time on either side retains the legacy
+// ID-only match. Unlike GetActiveAlerts, this does not copy or sort payloads.
+func (m *Manager) HasActiveAlertOccurrence(id string, startedAt time.Time) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	// Most entries are already keyed by their exported identity. Still scan
+	// on a miss: restored entries can be keyed differently or share an ID.
+	if matchesActiveAlertOccurrence(m.activeAlerts[id], id, startedAt) {
+		return true
+	}
+	for key, alert := range m.activeAlerts {
+		if key != id && matchesActiveAlertOccurrence(alert, id, startedAt) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesActiveAlertOccurrence(alert *Alert, id string, startedAt time.Time) bool {
+	if alert == nil || (!startedAt.IsZero() && !alert.StartTime.IsZero() && !startedAt.Equal(alert.StartTime)) {
+		return false
+	}
+	if alert.CanonicalState != "" {
+		return alert.CanonicalState == id
+	}
+	// Backfill writes only scalar fields. Do it on a local value so legacy
+	// identity matches the output projection without mutating shared state
+	// or cloning metadata, evidence, or the rest of the payload.
+	legacy := *alert
+	backfillCanonicalIdentity(&legacy)
+	return exportedAlertID(&legacy, legacy.ID) == id
 }
 
 // collectActiveAlertReadCopies applies keep under the read lock, before cloning.
@@ -35,7 +74,8 @@ func (m *Manager) collectActiveAlertReadCopies(keep func(*Alert) bool) []Alert {
 		if keep != nil && !keep(alert) {
 			continue
 		}
-		a := *cloneAlertForOutput(alert)
+		a := alert.cloneValue()
+		normalizeOwnedAlertForOutput(&a)
 		// Ensure display name is current (handles upgrades, renames, and
 		// alerts created before the cache was populated).
 		if dn := m.resolveNodeDisplayName(a.Instance, a.Node); dn != "" {
@@ -46,35 +86,80 @@ func (m *Manager) collectActiveAlertReadCopies(keep func(*Alert) bool) []Alert {
 	return alerts
 }
 
+// activeAlertOrderKey keeps the sort's working set compact: comparison never
+// reinterprets metadata, and sort swaps do not have to move whole alert rows.
+type activeAlertOrderKey struct {
+	index, impact                        int
+	severity, protection, recoverability int8
+	kind                                 int8
+}
+
 func sortActiveAlerts(alerts []Alert) []Alert {
 	if len(alerts) < 2 {
 		return alerts
 	}
-	sort.Slice(alerts, func(i, j int) bool {
-		if left, right := alertSeveritySortRank(alerts[i]), alertSeveritySortRank(alerts[j]); left != right {
-			return left > right
+
+	var small [32]activeAlertOrderKey
+	var order []activeAlertOrderKey
+	if len(alerts) <= len(small) {
+		order = small[:len(alerts)]
+	} else {
+		order = make([]activeAlertOrderKey, len(alerts))
+	}
+	for i, alert := range alerts {
+		order[i] = activeAlertOrderKey{
+			index:          i,
+			severity:       int8(alertSeveritySortRank(alert)),
+			protection:     int8(alertProtectionSortRank(alert)),
+			recoverability: int8(alertRecoverabilitySortRank(alert)),
+			impact:         alertImpactSortRank(alert),
+			kind:           int8(alertTypeSortRank(alert)),
 		}
-		if left, right := alertProtectionSortRank(alerts[i]), alertProtectionSortRank(alerts[j]); left != right {
-			return left > right
+	}
+	slices.SortFunc(order, func(left, right activeAlertOrderKey) int {
+		if rank := cmp.Compare(right.severity, left.severity); rank != 0 {
+			return rank
 		}
-		if left, right := alertRecoverabilitySortRank(alerts[i]), alertRecoverabilitySortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.protection, left.protection); rank != 0 {
+			return rank
 		}
-		if left, right := alertImpactSortRank(alerts[i]), alertImpactSortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.recoverability, left.recoverability); rank != 0 {
+			return rank
 		}
-		if left, right := alertTypeSortRank(alerts[i]), alertTypeSortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.impact, left.impact); rank != 0 {
+			return rank
 		}
-		if !alerts[i].StartTime.Equal(alerts[j].StartTime) {
-			return alerts[i].StartTime.Before(alerts[j].StartTime)
+		if rank := cmp.Compare(right.kind, left.kind); rank != 0 {
+			return rank
 		}
-		if alerts[i].Node != alerts[j].Node {
-			return alerts[i].Node < alerts[j].Node
+		a, b := &alerts[left.index], &alerts[right.index]
+		if byTime := a.StartTime.Compare(b.StartTime); byTime != 0 {
+			return byTime
 		}
-		return alerts[i].ID < alerts[j].ID
+		if byNode := cmp.Compare(a.Node, b.Node); byNode != 0 {
+			return byNode
+		}
+		return cmp.Compare(a.ID, b.ID)
 	})
 
+	// Each key now maps a destination to its original row. Follow each
+	// cycle in place, marking completed positions, so a row moves at most
+	// once and the caller still owns the same snapshot slice.
+	for i := range order {
+		if order[i].index == i {
+			continue
+		}
+		saved := alerts[i]
+		j := i
+		for order[j].index != i {
+			src := order[j].index
+			alerts[j] = alerts[src]
+			order[j].index = j
+			j = src
+		}
+		alerts[j] = saved
+		order[j].index = j
+	}
 	return alerts
 }
 
@@ -283,6 +368,8 @@ func metadataBoolValue(metadata map[string]interface{}, key string) bool {
 // NotifyExistingAlert re-dispatches a notification for an existing active alert
 // Used when activation state changes from pending to active
 func (m *Manager) NotifyExistingAlert(alertID string) {
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -291,9 +378,7 @@ func (m *Manager) NotifyExistingAlert(alertID string) {
 		return
 	}
 
-	// Dispatch notification for existing alert while holding lock
-	// dispatchAlert expects caller to hold m.mu for checkFlapping safety
-	m.dispatchAlert(alert, true)
+	m.dispatchAlertLocked(alert, true, &dispatchLogs)
 }
 
 // GetRecentlyResolved returns recently resolved alerts
@@ -303,48 +388,55 @@ func (m *Manager) GetRecentlyResolved() []models.ResolvedAlert {
 	}
 
 	m.resolvedMutex.RLock()
-	resolvedSnapshot := make([]*ResolvedAlert, 0, len(m.recentlyResolved))
-	for _, alert := range m.recentlyResolved {
-		resolvedSnapshot = append(resolvedSnapshot, &ResolvedAlert{
-			Alert:        cloneAlertForOutput(alert.Alert),
-			ResolvedTime: alert.ResolvedTime,
-		})
+	resolved := make([]models.ResolvedAlert, 0, len(m.recentlyResolved))
+	for _, entry := range m.recentlyResolved {
+		resolved = append(resolved, projectRecentlyResolvedAlert(entry))
 	}
 	m.resolvedMutex.RUnlock()
 
-	resolved := make([]models.ResolvedAlert, 0, len(resolvedSnapshot))
+	// Node names are owned by the primary manager lock. Take it only
+	// after releasing resolvedMutex; the rows already own their payloads.
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	for _, alert := range resolvedSnapshot {
-		exported := cloneAlertForOutput(alert.Alert)
-		nodeDisplayName := exported.NodeDisplayName
-		if current := m.resolveNodeDisplayName(exported.Instance, exported.Node); current != "" {
-			nodeDisplayName = current
+	for i := range resolved {
+		row := &resolved[i]
+		if current := m.resolveNodeDisplayName(row.Instance, row.Node); current != "" {
+			row.NodeDisplayName = current
 		}
-		resolved = append(resolved, models.ResolvedAlert{
-			Alert: models.Alert{
-				ID:              exported.ID,
-				Type:            exported.Type,
-				Level:           string(exported.Level),
-				ResourceID:      exported.ResourceID,
-				ResourceName:    exported.ResourceName,
-				Node:            exported.Node,
-				NodeDisplayName: nodeDisplayName,
-				Instance:        exported.Instance,
-				Message:         exported.Message,
-				Summary:         exported.Summary,
-				Value:           exported.Value,
-				Threshold:       exported.Threshold,
-				StartTime:       exported.StartTime,
-				Acknowledged:    exported.Acknowledged,
-				// exported is a deep clone, so the map is already private.
-				Metadata:   exported.Metadata,
-				Resolution: modelAlertResolution(exported.Resolution),
-			},
-			ResolvedTime: alert.ResolvedTime,
-		})
 	}
 	return resolved
+}
+
+// projectRecentlyResolvedAlert reads a stored entry under resolvedMutex.
+func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
+	// Normalize only the local value. The identity normalizer reads metadata
+	// but writes scalar fields, and only the projected metadata needs a deep
+	// copy. The live alert's internal evidence and transitions are not returned.
+	exported := *entry.Alert
+	normalizeOwnedAlertForOutput(&exported)
+	// Keep the existing legacy resource backfill on the exported ID.
+	normalizeOwnedAlertForOutput(&exported)
+	return models.ResolvedAlert{
+		Alert: models.Alert{
+			ID:              exported.ID,
+			Type:            exported.Type,
+			Level:           string(exported.Level),
+			ResourceID:      exported.ResourceID,
+			ResourceName:    exported.ResourceName,
+			Node:            exported.Node,
+			NodeDisplayName: exported.NodeDisplayName,
+			Instance:        exported.Instance,
+			Message:         exported.Message,
+			Summary:         exported.Summary,
+			Value:           exported.Value,
+			Threshold:       exported.Threshold,
+			StartTime:       exported.StartTime,
+			Acknowledged:    exported.Acknowledged,
+			Metadata:        cloneMetadata(exported.Metadata),
+			Resolution:      modelAlertResolution(exported.Resolution),
+		},
+		ResolvedTime: entry.ResolvedTime,
+	}
 }
 
 // modelAlertResolution projects a non-recovery close into the state model, so
@@ -409,6 +501,9 @@ func (m *Manager) GetAlertHistorySince(since time.Time, limit int) []Alert {
 }
 
 func (m *Manager) applyCurrentNodeDisplayNames(alerts []Alert) []Alert {
+	if !packageAlertsAvailable {
+		alerts = slices.DeleteFunc(alerts, func(a Alert) bool { return a.Type == packageUpdateAlert })
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for idx := range alerts {

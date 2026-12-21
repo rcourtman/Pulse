@@ -3,7 +3,7 @@ import type { StorageSortKey } from './storageModelCore';
 import type { PlatformTableColumnKind } from '@/features/platformPage/columnAlignment';
 import { getPlatformTableWeightedColumnWidthStyle } from '@/features/platformPage/sharedPlatformPage';
 
-export type StorageViewOption = {
+type StorageViewOption = {
   value: 'pools' | 'disks';
   label: string;
 };
@@ -11,7 +11,7 @@ export type StorageViewOption = {
 export type StoragePoolTableColumnId =
   'name' | 'state' | 'type' | 'host' | 'protection' | 'usage' | 'growth';
 
-export type StoragePoolTableColumn = {
+type StoragePoolTableColumn = {
   id: StoragePoolTableColumnId;
   label: string;
   compactLabel: string;
@@ -74,7 +74,7 @@ export const isStoragePoolColumnVisible = (
 // headers (via the shared container query) and the physical-disk rows do:
 // four cells at 12px each were 48px of a 361px row, and the measured values
 // fit the tracks with only a pixel or two to spare.
-export const STORAGE_POOL_PHONE_CELL_PADDING_CLASS = 'px-1!';
+const STORAGE_POOL_PHONE_CELL_PADDING_CLASS = 'px-1!';
 
 export const getStoragePoolCellPaddingClass = (layout: StoragePoolTableLayoutMode): string =>
   layout === 'narrow' || layout === 'compact' ? STORAGE_POOL_PHONE_CELL_PADDING_CLASS : '';
@@ -177,5 +177,5 @@ export const getStorageTableHeading = (view: 'pools' | 'disks'): string =>
 
 export const getStorageLoadingMessage = (): string => 'Loading storage resources...';
 
-export const getStorageEmptyStateMessage = (): string =>
-  'No storage records match the current filters.';
+export const getStorageEmptyStateMessage = (hasActiveFilters = true): string =>
+  hasActiveFilters ? 'No storage records match the current filters.' : 'No storage pools found.';

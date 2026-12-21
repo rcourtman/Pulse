@@ -203,6 +203,7 @@ func TestVzdumpTaskLogShorterReadRetainsAcceptedEvidence(t *testing.T) {
 }
 
 func TestVzdumpTaskLogShortPrefixIsUsableWithoutPreviousObservation(t *testing.T) {
+	t.Parallel()
 	f := newShorterVzdumpLogFixture(t)
 	tasks := f.poll(context.Background(), 1).BackupTasks
 	require.Len(t, tasks, 2, "a short cold read may contain useful evidence")

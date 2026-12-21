@@ -15,7 +15,7 @@
 // this allows roughly 30-45 seconds for a real restart to surface.
 export const MAX_SAME_VERSION_HEALTHY_ATTEMPTS = 6;
 
-export type PostUpdateReloadDecision = 'reload' | 'wait';
+type PostUpdateReloadDecision = 'reload' | 'wait';
 
 export const resolvePostUpdateReload = (input: {
   preUpdateVersion: string | null;

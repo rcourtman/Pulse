@@ -8,6 +8,7 @@ import (
 )
 
 func TestFindingsStore_PersistsManualSuppressionRules(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -51,6 +52,7 @@ func TestFindingsStore_PersistsManualSuppressionRules(t *testing.T) {
 }
 
 func TestFindingsStore_PersistsSuppressionFromSuppressAction(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)

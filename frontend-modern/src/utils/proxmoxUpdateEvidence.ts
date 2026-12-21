@@ -2,7 +2,7 @@ import type { Node } from '@/types/api';
 import type { HelpContentId } from '@/content/help';
 import { formatRelativeTime } from '@/utils/format';
 
-export interface ProxmoxUpdateEvidencePresentation {
+interface ProxmoxUpdateEvidencePresentation {
   value: string;
   title: string;
   tone: 'success' | 'warning' | 'default';

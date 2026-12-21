@@ -124,6 +124,7 @@ func (f *pbsNamespaceContinuityFixture) live() map[string]models.PBSBackup {
 }
 
 func TestPBSNamespaceTransientGroupReadKeepsLiveInventory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		for _, ns := range []string{"", "tenant"} {
 			for _, status := range []int{http.StatusServiceUnavailable, http.StatusOK, http.StatusRequestTimeout, http.StatusTooManyRequests} {
@@ -206,6 +207,7 @@ func TestPBSNamespaceTransientGroupReadKeepsLiveInventory(t *testing.T) {
 }
 
 func TestPBSNamespaceDiscoveryContinuityAndAccessWithdrawal(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		for _, denied := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/denied=%t", kind, denied), func(t *testing.T) {
@@ -262,6 +264,7 @@ func TestPBSNamespaceDiscoveryContinuityAndAccessWithdrawal(t *testing.T) {
 }
 
 func TestPBSNamespaceMixedFailuresDoNotResurrectDeniedScope(t *testing.T) {
+	t.Parallel()
 	for _, rootDenied := range []bool{false, true} {
 		for _, discoveryFailed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("root-denied=%t/discovery-failed=%t", rootDenied, discoveryFailed), func(t *testing.T) {
@@ -321,6 +324,7 @@ func TestPBSNamespaceMixedFailuresDoNotResurrectDeniedScope(t *testing.T) {
 }
 
 func TestPBSNamespaceSuccessfulEmptySiblingStaysEmpty(t *testing.T) {
+	t.Parallel()
 	f := newPBSNamespaceContinuityFixture(t, "vm")
 	f.collect(t, true, nil)
 	before := f.live()["101"]
@@ -345,6 +349,7 @@ func TestPBSNamespaceSuccessfulEmptySiblingStaysEmpty(t *testing.T) {
 // The registered Go suite checks each phase. Optional frame export is evidence
 // for the production Coverage/API-hook browser proof, not a separate test page.
 func TestPBSNamespaceContinuityLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newPBSNamespaceContinuityFixture(t, "vm")
 	frames := map[string]any{}
 	original := map[string]models.PBSBackup{}
@@ -416,6 +421,7 @@ func TestPBSNamespaceContinuityLifecycle(t *testing.T) {
 }
 
 func TestPBSNamespaceCarryForwardCannotDisplaceAcceptedRowsAtLimit(t *testing.T) {
+	t.Parallel()
 	f := newPBSNamespaceContinuityFixture(t, "vm")
 	f.collect(t, true, nil)
 	root, child := f.live()["100"], f.live()["101"]

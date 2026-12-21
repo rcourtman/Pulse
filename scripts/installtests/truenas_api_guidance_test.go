@@ -108,6 +108,7 @@ func runTrueNASRecipe(t *testing.T, recipe, home, bin string, extraEnv ...string
 }
 
 func TestTrueNASAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"new", "existing", "config symlink", "directory symlink", "file symlink", "non-regular", "mkdir failure", "chmod failure"} {
 		t.Run(mode, func(t *testing.T) {
 			home := t.TempDir()
@@ -199,6 +200,7 @@ func TestTrueNASAPIGuidancePreparationIsPrivateAndFailClosed(t *testing.T) {
 }
 
 func TestTrueNASAPIGuidanceRejectsUnsafeRecipesAndExactParent(t *testing.T) {
+	t.Parallel()
 	blocks := trueNASAPIGuidance(t)
 	for name, edit := range map[string][2]string{
 		"config": {"curl --disable ", "curl "}, "body": {`--output "$result_file" `, ""},
@@ -243,6 +245,7 @@ func TestTrueNASAPIGuidanceRejectsUnsafeRecipesAndExactParent(t *testing.T) {
 // both fixture secrets. This is credential/transport safety, not native
 // TrueNAS collection, Pulse authorisation or a customer's setup acceptance.
 func TestTrueNASAPIGuidanceCopiedRequestsKeepSecretsPrivate(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"success", "HTTP error", "redirect", "wrong success status", "trusted HTTPS", "untrusted HTTPS"} {
 		for index, recipe := range trueNASAPIGuidance(t)[1:] {
 			t.Run(fmt.Sprintf("%s/%d", scenario, index+1), func(t *testing.T) {

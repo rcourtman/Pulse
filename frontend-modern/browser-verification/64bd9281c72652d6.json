@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "751080424e336337707017270e9732fd94fdf913",
+  "verified_at": "2026-12-15T23:12:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/Settings/useSettingsInfrastructurePanelProps.ts",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "2db39a0926d76d03398df0c29cb028f59bfe98d00b588ac9fdd07e4b88a7f53c",
+    "frontend-modern/src/components/AptChecks.tsx": "eb0f65d7b72bc4bffc0219faf45856b62db69de4f7f47d5ebec23437f7a88428",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "aa6114b7dc6ca2e12d63801681cd9aab289c2887c28d7903956d27a91419f85b",
+    "frontend-modern/src/components/Settings/useSettingsInfrastructurePanelProps.ts": "817dcef7e92aa8293802788710c1d64208e4b0bf1a1d59479a1c8db8b51e3854",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "3e89d1b2aba60d0a8d5f60bcb8ba5a4ef06854a77ce980e1cc429b455a7333ec",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "6d63475699f78c9b73ab7ef3cb7fe8c359d4f0cd5f925c523e76807531d7aab0",
+    "frontend-modern/src/types/resource.ts": "ec848e7c4b7d5db5db761013e98aa0c63a9c5f75e35839c873aa7f1d0a26048c"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production frontend with the development feature off, synthetic live agent reports on /infrastructure and /settings/infrastructure at 1440x900, 768x1024 and 390x844. One upgraded agent also linked to a node, a new opt-out, unsupported, zero updates, failed check and missing report.",
+    "Inspected screenshots of the upgrade notice, collapsed and expanded guidance, agent list, systemd steps, agent details and the dismissed state after reload. Checked narrow wrapping, unobscured status, dialog placement and scrolling.",
+    "At 1280x720 the normal /software-updates route returned Page not found and / had no link. With the test build marker the page opened and shared permission instructions were available.",
+    "At desktop and phone widths checked the empty fleet redirect to Settings, first-run opt-out, opt-in and restricted sessions without a Settings link or APT notice."
+  ],
+  "interactions": [
+    "Hovered and focused the upgrade link, followed it with Enter, expanded with Enter, scrolled the agent list and setup instructions, collapsed with Space and checked focus.",
+    "Dismissed the notice, reloaded and verified guidance remained. Opened Manage by keyboard, inspected the status with remote commands off, used Escape and checked focus return, then reopened by pointer and clicked outside.",
+    "Opened the development page from navigation, expanded and closed the instructions with the keyboard and checked the grant, denial and command.",
+    "Sent live resource changes for fresh opt-out, upgraded opt-out and enabled checks. Verified the banner appeared only for the upgrade and cleared on opt-in. Reopened with restricted scopes."
+  ]
+}

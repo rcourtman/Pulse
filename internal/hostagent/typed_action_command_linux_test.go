@@ -63,6 +63,7 @@ func withTypedActionLinuxHooks(t *testing.T) {
 }
 
 func TestTypedActionSystemdArgumentsAreHardenedAndTerminateOptions(t *testing.T) {
+	t.Parallel()
 	args, err := typedActionSystemdRunArgs(
 		"pulse-agent-action-0123456789abcdef0123456789abcdef.service",
 		"/usr/local/bin/pulse-agent-runner", "/var/lib/pulse-agent-runner/typed-actions/result.json",
@@ -95,6 +96,7 @@ func TestTypedActionSystemdArgumentsAreHardenedAndTerminateOptions(t *testing.T)
 }
 
 func TestTypedActionNonPackageCatalogKeepsKernelAndSUIDRestrictions(t *testing.T) {
+	t.Parallel()
 	args, err := typedActionSystemdRunArgs(
 		"pulse-agent-action-0123456789abcdef0123456789abcdef.service",
 		"/usr/local/bin/pulse-agent-runner", "/var/lib/pulse-agent-runner/typed-actions/result.json",
@@ -112,6 +114,7 @@ func TestTypedActionNonPackageCatalogKeepsKernelAndSUIDRestrictions(t *testing.T
 }
 
 func TestTypedActionAddressFamiliesAreCatalogSpecific(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		catalog typedActionCatalog
@@ -156,6 +159,7 @@ func TestTypedActionAddressFamiliesAreCatalogSpecific(t *testing.T) {
 }
 
 func TestTypedActionProxmoxHandoffOmitsInheritableSandbox(t *testing.T) {
+	t.Parallel()
 	args, err := typedActionSystemdRunArgs(
 		"pulse-agent-action-0123456789abcdef0123456789abcdef.service",
 		"/usr/local/bin/pulse-agent-runner", "/var/lib/pulse-agent-runner/typed-actions/result.json",
@@ -306,6 +310,7 @@ func TestTypedActionAdoptedChildFailureIsIndeterminate(t *testing.T) {
 }
 
 func TestValidateTrustedExecutableRequiresControlledExecutableFile(t *testing.T) {
+	t.Parallel()
 	valid := filepath.Join(t.TempDir(), "valid")
 	if err := os.WriteFile(valid, []byte("binary"), 0o700); err != nil {
 		t.Fatal(err)

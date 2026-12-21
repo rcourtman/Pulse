@@ -1,8 +1,10 @@
 # Pulse Cloud (Hosted)
 
+> **Availability:** Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the primary installation path, and MSP and Enterprise access are explicit commercial paths rather than defaults in self-hosted setup.
+
 Pulse Cloud is the hosted version of Pulse. It is a fully managed monitoring instance that runs in the cloud so you don't have to self-host.
 
-Pulse Cloud is for a hosted Pulse instance. Pulse MSP is a separate provider path: the MSP normally runs a Stripe-free provider-hosted control plane with one isolated Pulse runtime per client. Pulse-hosted MSP is available only as a request-assisted option where Pulse operates that provider stack for the MSP.
+Pulse Cloud is for hosted Pulse environments. Individual single-tenant Pulse Cloud is not generally available. For managed service providers, **Pulse Cloud hosted MSP** is live with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) and provider portal at [cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal) alongside the self-hosted provider-hosted MSP control plane (see [MSP.md](MSP.md)). Both MSP options run one isolated Pulse runtime per client workspace, capped at Scale (40 client workspaces) with no larger MSP plan today.
 
 ## How It Works
 
@@ -43,7 +45,7 @@ Cloud Enterprise shared-process organizations are for one owner separating inter
 
 ### 1. Create Your Account
 
-Sign up via the Pulse Cloud portal. Your instance is provisioned automatically after checkout.
+For **Pulse Cloud hosted MSP**, start a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) on Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40). Signup shows the renewal terms before Stripe checkout, requires a card up front (cancel before the trial ends to pay nothing), and provisions your first client workspace automatically as part of your plan quota. You can enter an optional **First workspace label** (such as a site alias) separate from your company name, or leave it blank to use your company name. Stripe receives that label. After checkout, open the emailed sign-in link, open your first workspace, and select **Install agents** (on the Proxmox VE node for VM inventory, and on Proxmox Backup Server for backups).
 
 ### 2. Connect Agents
 
@@ -62,13 +64,27 @@ the download fails, and inspect the saved script before running it. Keep TLS
 verification enabled; do not pipe an unchecked response into a privileged shell
 or substitute the top-level GitHub server installer.
 
+If an agent reinstall is refused because an older unexpired token is still bound
+to that agent ID, check the server warning for `bound_by_token_ids` and
+`bound_by_token_names` (never raw token secrets). Open **Settings → Security →
+API Access** and revoke the superseded token so the running agent is admitted on
+its next reconnect, without recreating the workspace or rotating unrelated
+tokens. See
+[Commands enabled but remote control blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked).
+
 ### 3. Add Proxmox / TrueNAS Connections
 
-Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**).
+Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
+
+Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`, HTTP `403` without saving) enforce those same hosted-tenant refusals in addition to the unconditional cloud metadata floor, and importing a configuration backup (`POST /api/config/import`) holds `deadMan.pingUrl` to the same policy, refusing the entire archive with HTTP `403` (`Backup not imported.`) before staging anything when it points at a blocked address. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks also enforce the shared cloud metadata and credential endpoint floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time, and Cloud Companion off-site webhooks refuse private, loopback, link-local, and shared/special-use internal ranges. AI `fetch_url` enforces the same unconditional cloud metadata floor with pre-connect pinned-IP dialing. Hosted Pulse Cloud also ignores `PULSE_SSO_TRUSTED_ORIGINS`, so SSO providers must be reachable on public endpoints rather than loopback or link-local addresses. Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks, External watchdog pings, SSO, or SMTP.
 
 ### 4. Phone Alerts and Existing Mobile Pairings
 
 Pulse Mobile is being retired on 31 March 2027, and Relay is no longer sold. For alerts on your phone, add an **ntfy**, **Gotify**, or **Pushover** destination under **Alerts → Notifications**, and open your Cloud URL in your phone's browser. Existing paired phones remain managed under **Settings → Security → Pulse Mobile** (`/settings/system-relay`) until 31 March 2027.
+
+### Monitoring Workspace Health in the Portal
+
+In the hosted Pulse Account portal ([cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal)), each active client row in **Clients** shows how recently a reporting agent checked in (`Last agent <age>`) alongside workspace **Setup**, **Alerts**, and **Health** status. When control-plane health checks stop updating for more than 5 minutes, the portal flags the workspace as **Stale** (for example, `Stale · 8m`) and moves it into **Review** instead of showing green **Healthy**. Opening a client in **Client onboarding** shows the latest health-check age, reporting-agent check-in recency, and an **Active alerts** tile with its as-of recency. Under **Alerts and reports**, use **Open alerts** (`/alerts`), or **Set up alerts** (`/alerts/notifications`) when a workspace has no active alerts and no configured alert routes, alongside **Open reports** (`/settings/support/reporting`) to jump directly into the client workspace. In **Access**, pending team invitations display a **Pending** badge so unaccepted invites stand out from active members on desktop and phone. Client health-check staleness, recency ages, onboarding diagnostics, and provider plan expiry windows (`plan.expires_at`) anchor to the control plane's live non-cached HTTP `Date` clock rather than the browser's local clock so workstation clock skew does not mark healthy workspaces stale or expire active plans early, while local 60-second reload cooldowns keep using local elapsed time.
 
 ## Data & Privacy
 
@@ -124,7 +140,10 @@ stop before importing rather than cancel the source or run two connected copies.
    Backup**, using a strong, unique passphrase stored separately. If Cloud
    already has useful configuration, export it first. **Restore Configuration →
    Restore Backup** replaces the included settings and API-token records. It
-   does not merge them.
+   does not merge them. If the exported archive includes a private-network
+   External watchdog ping URL or another destination blocked by hosted tenant
+   outbound policy, Cloud refuses the entire import with HTTP `403` (`Backup not
+   imported.`) without changing existing settings.
 4. Re-create the excluded connections and settings you need. Retarget existing
    agents using the [address-change procedure](UNIFIED_AGENT.md#moving-pulse-to-a-new-address),
    not by uninstalling or re-enrolling them. It preserves the saved identity and
@@ -156,6 +175,17 @@ stop before importing rather than cancel the source or run two connected copies.
 
 - Verify destination-local login, imported SSO mappings and the new callback
   address. Imported settings do not override every deployment-managed value.
+  OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes use a
+  15-second per-request HTTP client timeout on both default and custom CA bundle
+  clients, so a stalled IdP endpoint fails after 15 seconds and retries on the
+  next sign-in without restarting Pulse. On self-hosted destinations where a
+  same-host SSO provider is reachable only over loopback or a link-local host
+  gateway (such as rootless Podman `169.254.1.1`), set
+  `PULSE_SSO_TRUSTED_ORIGINS` to the provider's exact `https://` origin (and add
+  its host to `NO_PROXY` when `HTTP_PROXY` or `HTTPS_PROXY` is set). Hosted
+  Pulse Cloud ignores `PULSE_SSO_TRUSTED_ORIGINS`. Cloud metadata and credential
+  endpoints remain blocked ahead of every allow flag. See
+  [OIDC and SSO](OIDC.md).
 - Keep HTTPS verification enabled for both the new installer download and the
   agent connection. An old endpoint's custom CA or certificate pin is not
   automatically trust for the new endpoint; follow the retargeting guide.
@@ -180,7 +210,7 @@ of full recovery.
 
 ### Can I use my own domain?
 
-Custom domain support is planned for a future release. Currently, instances use `*.cloud.pulserelay.pro` subdomains.
+Custom domains are not supported. Cloud instances use `*.cloud.pulserelay.pro` subdomains.
 
 ### Is my data shared with other users?
 
@@ -198,7 +228,8 @@ state need separate handling. Verify the destination before retiring the source.
 
 ## See Also
 
-- [Plans & Entitlements](PULSE_PRO.md): feature comparison across Community, Pro, legacy Relay/Pro+, and Cloud
+- [MSP Multi-Client Management](MSP.md): hosted Pulse Cloud MSP and self-hosted provider-hosted control plane setup
+- [Plans & Entitlements](PULSE_PRO.md): feature comparison across Community, Pro, Business, Enterprise, legacy Relay/Pro+, and Cloud
 - [Installation (Self-Hosted)](INSTALL.md) — self-hosted installation guide
 - [Relay / Mobile Access](RELAY.md): retirement schedule and existing paired-phone guidance
 - [Multi-Tenant](MULTI_TENANT.md), Enterprise/internal multi-organization mode

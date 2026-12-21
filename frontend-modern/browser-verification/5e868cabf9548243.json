@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "e06abc3de9ab810cff92fbb1d319366ad05dc344",
+  "verified_at": "2026-11-29T06:45:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/DiskList.tsx",
+    "frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts",
+    "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts",
+    "frontend-modern/src/utils/format.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/DiskList.tsx": "083cf99ea1afc44653af71c5b5f6010092a97991f8d9a18c73887fe481f1e7ba",
+    "frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx": "2c1d71c4a6ce7e2bbc402e4eee74c322f7ead7447079aae28fb4911c88454c0e",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "6a6ff8a34eeaa314cdce577f1bc4b83577723bba5607d27fab0dfa5da59b5671",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "1a198f6d30bc99687727a4a6b65b5637443c86beed65514e1ffce255414ea7ce",
+    "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts": "b76cee9fef62fe1a5fa366e83bf58c423faa375912a95ef32a2fa6c18365b5dd",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts": "bd17fbeacac2f6048495a3eb6d950f139b2ee31c184b5529932a20dbd01fbf74",
+    "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts": "a59712c64a1b55a85050e06967cb048a368851ee94cce84254dfccfc6c8b5209",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "68906b9a44951d6b6f6868c69c430d089339d5e095bb543c613b9ada76e75f6c",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts": "dc47e7ecb864e2c04f5faff1904502c50118a10e896230313f0d9feab926128b",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts": "24a8191982b015c48b2f7f49e9b595e805cb3b0163b6babdb95f09dddf3f844c",
+    "frontend-modern/src/utils/format.ts": "3b53be7ac020abee0a80b76bd1425cd571c7fea1730e8865960e13b9164b910e"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/standalone",
+    "/truenas"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired before (e06abc3de9) and after production builds on Chromium desktop 1440x940 light/dark and WebKit mobile 360x820 light/dark with reduced motion, 0px horizontal overflow, and zero console/page errors",
+    "EnhancedCPUBar tooltip raises light-mode contrast on CPU Details (1.48:1 -> 17.85:1), CPUs/Usage labels (2.56:1 -> 7.58:1), and critical 94% usage (2.77:1 -> 6.47:1) while preserving dark-mode readability (13.35:1 / 9.85:1 / 5.29:1)",
+    "StackedMemoryBar tooltip and TrueNAS mobile/desktop memory dialog raise light-mode contrast on Used (1.74:1 -> 5.48:1) and Reclaimable cache (1.67:1 -> 5.02:1), and raise dark-mode contrast on Shown in Proxmox (3.07:1 -> 9.85:1)",
+    "GuestRow raises light-mode contrast on short uptime <1h (2.80:1 -> 5.18:1) and stopped workload fallback dashes (2.56:1 -> 7.58:1) while preserving semantic dark-mode tones, alongside semantic GuestRowCells OS/Info tooltips and DiskList fallback",
+    "EnhancedStorageBar ZFS tooltip raises light-mode contrast on Storage Details (1.48:1 -> 17.85:1), Used/State labels (2.56:1 -> 7.58:1), ZFS Status heading (1.80:1 -> 6.70:1), and DEGRADED status (2.77:1 -> 6.47:1), and replaces the hardcoded border-slate-600 divider with semantic border-border",
+    "AgentsMachinesTable Disk I/O table cells and tooltip raise light-mode contrast on R (3.52:1 -> 6.41:1), W (2.05:1 -> 4.80:1), Read (3.68:1 -> 6.70:1), and Write (2.15:1 -> 5.02:1) alongside Network RX/TX arrows"
+  ],
+  "interactions": [
+    "Hovered web-edge-01 CPU bar and Memory bar on /proxmox/overview in desktop light/dark modes to inspect TooltipPortal contrast and values",
+    "Verified archive-vm fallback dashes and web-edge-01 short uptime on /proxmox/overview across desktop 1440x940 and narrow 360x820 light/dark viewports",
+    "Hovered backup-zfs EnhancedStorageBar on /proxmox/storage in desktop light/dark modes to inspect Storage Details and ZFS Status tooltip contrast and divider border, and inspected narrow 360x820 storage table",
+    "Opened View -> Columns on /standalone to enable Net I/O and Disk I/O, hovered app-host-01 Disk I/O cell to inspect tooltip and table Read/Write glyph contrast, and verified narrow 360x820 Machines table",
+    "Clicked Memory composition for nas-prod-01 on /truenas across desktop 1440x940 and narrow 360x820 light/dark viewports to inspect StackedMemoryBar Dialog label contrast"
+  ]
+}

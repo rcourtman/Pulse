@@ -1,11 +1,15 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import * as tooltipModule from '@/components/shared/Tooltip';
 import { AlertHistoryFrequencyCard } from '../AlertHistoryFrequencyCard';
 import type { AlertHistoryState } from '../useAlertHistoryState';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const counts = (critical: number, warning: number, info: number) => ({ critical, warning, info });
 
@@ -188,5 +192,88 @@ describe('AlertHistoryFrequencyCard', () => {
       'Showing latest',
     );
     expect(container.querySelector('[data-alert-frequency-fade="left"]')).not.toBeNull();
+  });
+
+  it('opens tooltips on full-button hover and keyboard focus without native title collision and dismisses on Escape or unmount', () => {
+    const showSpy = vi.spyOn(tooltipModule, 'showTooltip').mockImplementation(() => undefined);
+    const hideSpy = vi.spyOn(tooltipModule, 'hideTooltip').mockImplementation(() => undefined);
+    const { state } = createFrequencyCardState({
+      buckets: [0, 3],
+      severityBuckets: [counts(0, 0, 0), counts(1, 2, 0)],
+    });
+    const view = render(() => <AlertHistoryFrequencyCard state={state} />);
+
+    const quietButton = view.container.querySelector<HTMLButtonElement>(
+      '[data-alert-frequency-bucket="0"]',
+    )!;
+    const activeButton = view.container.querySelector<HTMLButtonElement>(
+      '[data-alert-frequency-bucket="1"]',
+    )!;
+    const activeBar = activeButton.querySelector('[data-alert-frequency-bar]')!;
+    expect(activeBar).not.toHaveAttribute('title');
+
+    fireEvent.focus(activeButton);
+    expect(showSpy).toHaveBeenLastCalledWith(
+      '3 alerts: 1 critical, 2 warnings\n1 hour period\nPeriod 3600000',
+      expect.any(Number),
+      expect.any(Number),
+      { align: 'center', direction: 'up' },
+    );
+
+    fireEvent.keyDown(activeButton, { key: 'Escape' });
+    expect(hideSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseEnter(quietButton);
+    expect(showSpy).toHaveBeenLastCalledWith(
+      'No alerts\n1 hour period\nPeriod 0',
+      expect.any(Number),
+      expect.any(Number),
+      { align: 'center', direction: 'up' },
+    );
+
+    fireEvent.blur(quietButton);
+    expect(hideSpy).toHaveBeenCalledTimes(2);
+
+    view.unmount();
+    expect(hideSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('highlights selected quiet periods visibly and shows the selected bucket count summary', () => {
+    const { selectedBarIndex, state } = createFrequencyCardState({
+      buckets: [0, 3],
+      severityBuckets: [counts(0, 0, 0), counts(1, 2, 0)],
+    });
+    const stateWithSelection = {
+      ...state,
+      selectedBucketDetails: () =>
+        selectedBarIndex() === null
+          ? null
+          : {
+              rangeLabel: `Period ${selectedBarIndex()! * 3600000}`,
+              start: selectedBarIndex()! * 3600000,
+              end: (selectedBarIndex()! + 1) * 3600000,
+            },
+    } as unknown as AlertHistoryState;
+
+    const { container } = render(() => <AlertHistoryFrequencyCard state={stateWithSelection} />);
+    const quietButton = container.querySelector<HTMLButtonElement>(
+      '[data-alert-frequency-bucket="0"]',
+    )!;
+    const activeButton = container.querySelector<HTMLButtonElement>(
+      '[data-alert-frequency-bucket="1"]',
+    )!;
+
+    fireEvent.click(quietButton);
+    expect(quietButton).toHaveClass('bg-blue-500/15', 'ring-1');
+    expect(container.querySelector('[data-alert-frequency-selection-summary]')).toHaveTextContent(
+      'No alerts',
+    );
+
+    fireEvent.click(activeButton);
+    expect(activeButton).toHaveClass('bg-blue-500/15', 'ring-1');
+    expect(quietButton).not.toHaveClass('bg-blue-500/15');
+    expect(container.querySelector('[data-alert-frequency-selection-summary]')).toHaveTextContent(
+      '3 alerts (1 critical, 2 warnings)',
+    );
   });
 });

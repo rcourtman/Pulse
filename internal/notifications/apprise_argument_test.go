@@ -11,6 +11,7 @@ import (
 // dash would be read as an option, such as --attach with a server file or
 // --plugin-path with code to load.
 func TestAppriseTargetsNeverReachTheCommandLineAsOptions(t *testing.T) {
+	t.Parallel()
 	const destination = "discord://id/token"
 	cfg := AppriseConfig{
 		Enabled: true,

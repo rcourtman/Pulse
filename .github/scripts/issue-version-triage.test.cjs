@@ -82,7 +82,10 @@ for (const [name, summary, evidence] of [
     assert.ok(stall, "keep the stall guidance by the description, not in a new submitted field");
     assert.match(stall, /Connecting to Pulse.*dashboard opened but readings stopped changing/);
     assert.match(stall, /If known, give the last time you saw fresh readings.*time zone.*one source or several/);
-    assert.match(stall, /agent's \*\*Last seen\*\* time advanced.*new alerts appeared/);
+    assert.match(stall, /already saw agent reports timing out.*separately.*Last seen.*readings changed in Pulse/);
+    assert.match(stall, /already expected a particular alert.*what should have triggered it.*appeared in Pulse/);
+    assert.match(stall, /No new alerts alone doesn't tell us whether alert checks stopped/);
+    assert.match(stall, /Don't trigger a test alert for this report/);
     assert.match(stall, /already have a Pulse health check from the same time, give only its status/);
     assert.match(stall, /Pulse answered, not that it was collecting data/);
     assert.match(stall, /write "unknown"/);
@@ -99,7 +102,7 @@ for (const [name, summary, evidence] of [
     assert.match(sso, /passing \*\*Test\*\* or a session that was already open does not show that a new sign-in works/);
     assert.match(sso, /role mapping.*saved without changing anything/);
     assert.match(sso, /client secret field blank or entered a value, but never include the value/);
-    assert.match(sso, /redacted error if known.*cookies, tokens, full return URLs and SAML responses private/);
+    assert.match(sso, /redacted error(?: \([^)]*\))? if known.*cookies, tokens, full return URLs and SAML responses private/);
     assert.match(sso, /Keep any working administrator session open/);
     assert.match(sso, /write "unknown"/);
     assert.match(sso, /Do not sign out, save again, run \*\*Test\*\* or repeat the sign-in/);
@@ -1975,6 +1978,12 @@ test("both bug forms keep an optional failed-upgrade timeline without unsafe col
       "starting version, intended version or asset", "original time and timezone",
       "last recorded updater/installer result or exit code",
       "whole LXC, VM or host stopping", "recovery you already performed",
+      "If the update never finished, say so",
+      "No output is useful to know and is different from an unknown result",
+      "the updater, Pulse after it started, another process or unknown",
+      "last stage or output separately for each attempt",
+      "Outcome: still running / Pulse service stopped",
+      "process name and duration, if already observed",
       "A verified download signature is not a completed upgrade",
       "a later boot does not explain the stop",
       "Today's running version does not establish the version at failure",
@@ -4728,5 +4737,31 @@ for (const action of ["opened", "edited", "reopened"]) {
     assert.deepEqual(calls.removeLabel, []);
     assert.deepEqual(calls.createComment, []);
     assert.deepEqual(calls.getLatestRelease, []);
+  });
+}
+
+test("v6 pre-release feedback license tier includes Business", () => {
+  const form = fs.readFileSync(
+    path.resolve(__dirname, "../ISSUE_TEMPLATE/v6_rc_feedback.yml"),
+    "utf8"
+  );
+  const field = form.split("    id: license_tier\n")[1].split("  - type: ")[0];
+  const selections = [...field.matchAll(/^        - (.+)$/gm)].map(match => match[1]);
+  assert.ok(selections.includes("Business"), "license_tier must include Business");
+  assert.ok(selections.includes("Pro+"), "license_tier must retain Pro+");
+  assert.ok(selections.includes("Enterprise"), "license_tier must retain Enterprise");
+});
+
+for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+  test(`failed upgrade guidance covers optional LXC tmpfs and agent auto-update AV cues: ${name}`, () => {
+    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
+    const guidance = fieldGuidance(form, "upgrade_context");
+    assert.match(guidance, /LXC in-app upgrade stall/);
+    assert.match(guidance, /container RAM limit/);
+    assert.match(guidance, /`\/tmp` is `tmpfs`/);
+    assert.match(guidance, /df -hT \/ \/tmp \/var\/lib\/pulse/);
+    assert.match(guidance, /Access is denied/);
+    assert.match(guidance, /antivirus or endpoint security/);
+    assert.match(guidance, /do not disable protection or retry just to check/);
   });
 }

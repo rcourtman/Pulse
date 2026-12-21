@@ -31,13 +31,14 @@ func TestCollectorLifecycleTokenReaderProcess(t *testing.T) {
 }
 
 func TestCollectorTokenReaderInstallerIngress(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(filepath.Join("..", "..", "scripts", "install.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var functions strings.Builder
 	for _, name := range []string{"portable_path_uid", "portable_path_mode", "trusted_lifecycle_regular_file",
-		"trusted_private_lifecycle_regular_file", "read_collector_token_file_safely"} {
+		"trusted_private_lifecycle_regular_file", "run_collector_lifecycle_read", "read_collector_token_file_safely"} {
 		function := regexp.MustCompile(`(?ms)^` + name + `\(\) \{\n.*?^\}`).Find(source)
 		if len(function) == 0 {
 			t.Fatalf("missing production function %s", name)
@@ -63,7 +64,10 @@ func TestCollectorTokenReaderInstallerIngress(t *testing.T) {
 		"UTF8": "synthetic-caf\u00e9", "limit": strings.Repeat("s", 4096),
 	} {
 		for _, option := range []string{"collector", "action"} {
+			encoded := encoded
+			option := option
 			t.Run(name+"/"+option, func(t *testing.T) {
+				t.Parallel()
 				directory := t.TempDir()
 				// The installer distrusts group-writable parents; a 0002 umask
 				// would otherwise make the fixture fail on the host, not the code.

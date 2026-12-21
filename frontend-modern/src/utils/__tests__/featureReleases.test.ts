@@ -67,21 +67,32 @@ describe('feature release stages', () => {
 
   // Moving a feature past build is Richard's call after its review. This fails
   // on purpose when a stage changes, so the change is never a side effect.
-  it('holds the map and standalone VMs in preview', () => {
-    expect(getFeatureStage('infrastructureMap')).toBe('preview');
-    expect(isFeatureInPreview('infrastructureMap')).toBe(true);
-    expect(getFeatureStage('standaloneVms')).toBe('preview');
-    expect(isFeatureInPreview('standaloneVms')).toBe(true);
+  it('releases the map and standalone VMs while holding Cloud Companion in preview', () => {
+    expect(getFeatureStage('infrastructureMap')).toBe('released');
+    expect(isFeatureInPreview('infrastructureMap')).toBe(false);
+    expect(getFeatureStage('standaloneVms')).toBe('released');
+    expect(isFeatureInPreview('standaloneVms')).toBe(false);
+    expect(getFeatureStage('cloudCompanion')).toBe('preview');
+    expect(isFeatureInPreview('cloudCompanion')).toBe(true);
   });
 
-  it('shows the map in this development build and not in a release build', () => {
+  it('shows released features in every build and holds preview features until the build identifies itself', () => {
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(isFeatureAvailable('infrastructureMap')).toBe(true);
+    expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(isFeatureAvailable('standaloneVms')).toBe(true);
+    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
+    expect(isFeatureAvailable('cloudCompanion')).toBe(true);
 
-    // A production bundle shows nothing until the server has said what it is.
+    // A production bundle shows released features immediately and holds preview
+    // features until the server has said what build it is.
     vi.stubEnv('DEV', false);
-    expect(getFeatureAvailability('infrastructureMap')).toBe('pending');
-    expect(isFeatureAvailable('infrastructureMap')).toBe(false);
+    expect(getFeatureAvailability('infrastructureMap')).toBe('on');
+    expect(isFeatureAvailable('infrastructureMap')).toBe(true);
+    expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(isFeatureAvailable('standaloneVms')).toBe(true);
+    expect(getFeatureAvailability('cloudCompanion')).toBe('pending');
+    expect(isFeatureAvailable('cloudCompanion')).toBe(false);
   });
 
   it('knows which feature a guide belongs to, however the address is spelled', () => {
@@ -89,17 +100,22 @@ describe('feature release stages', () => {
     expect(getGuideFeature('map')).toBe('infrastructureMap');
     expect(getGuideFeature('docs/MAP.md')).toBe('infrastructureMap');
     expect(getGuideFeature('MAP.MD')).toBe('infrastructureMap');
+    expect(getGuideFeature('CLOUD_COMPANION')).toBe('cloudCompanion');
+    expect(getGuideFeature('docs/CLOUD_COMPANION.md')).toBe('cloudCompanion');
     expect(getGuideFeature('ROADMAP')).toBeUndefined();
     expect(getGuideFeature('README')).toBeUndefined();
     expect(getGuideFeature('')).toBeUndefined();
   });
 
-  it('opens the map guide in this development build and not in a release build', () => {
+  it('opens released guides in every build and holds preview guides in release builds', () => {
     expect(isFeatureGuideAvailable('MAP')).toBe(true);
+    expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(true);
 
     vi.stubEnv('DEV', false);
-    expect(isFeatureGuideAvailable('MAP')).toBe(false);
-    expect(isFeatureGuideAvailable('map.md')).toBe(false);
+    expect(isFeatureGuideAvailable('MAP')).toBe(true);
+    expect(isFeatureGuideAvailable('map.md')).toBe(true);
+    expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(false);
+    expect(isFeatureGuideAvailable('cloud_companion.md')).toBe(false);
     expect(isFeatureGuideAvailable('README')).toBe(true);
     expect(isFeatureGuideAvailable('AVAILABILITY')).toBe(true);
   });

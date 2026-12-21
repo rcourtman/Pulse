@@ -212,6 +212,7 @@ func discreteParityScenarios() []discreteParityScenario {
 }
 
 func TestReducerParityWithManagerDiscretePath(t *testing.T) {
+	t.Parallel()
 	epoch := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
 
 	for _, scenario := range discreteParityScenarios() {

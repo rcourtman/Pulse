@@ -10,6 +10,7 @@ import (
 // --- mergeResourceIncidents ---
 
 func TestMergeResourceIncidents_BothEmpty(t *testing.T) {
+	t.Parallel()
 	merged := mergeResourceIncidents(nil, nil)
 	if len(merged) != 0 {
 		t.Errorf("expected 0 incidents, got %d", len(merged))
@@ -17,6 +18,7 @@ func TestMergeResourceIncidents_BothEmpty(t *testing.T) {
 }
 
 func TestMergeResourceIncidents_ExistingEmpty(t *testing.T) {
+	t.Parallel()
 	incoming := []ResourceIncident{
 		{Provider: "p1", Code: "c1", Summary: "s1"},
 	}
@@ -30,6 +32,7 @@ func TestMergeResourceIncidents_ExistingEmpty(t *testing.T) {
 }
 
 func TestMergeResourceIncidents_IncomingEmpty(t *testing.T) {
+	t.Parallel()
 	existing := []ResourceIncident{
 		{Provider: "p1", Code: "c1", Summary: "s1"},
 	}
@@ -40,6 +43,7 @@ func TestMergeResourceIncidents_IncomingEmpty(t *testing.T) {
 }
 
 func TestMergeResourceIncidents_Dedup(t *testing.T) {
+	t.Parallel()
 	existing := []ResourceIncident{
 		{Provider: "p1", NativeID: "n1", Code: "c1", Summary: "same"},
 	}
@@ -54,6 +58,7 @@ func TestMergeResourceIncidents_Dedup(t *testing.T) {
 }
 
 func TestMergeResourceIncidents_ClonesSafety(t *testing.T) {
+	t.Parallel()
 	existing := []ResourceIncident{
 		{Provider: "p1", Code: "c1", Summary: "original"},
 	}
@@ -67,6 +72,7 @@ func TestMergeResourceIncidents_ClonesSafety(t *testing.T) {
 // --- incidentSeverityRank ---
 
 func TestIncidentSeverityRank_Ordering(t *testing.T) {
+	t.Parallel()
 	levels := []storagehealth.RiskLevel{
 		storagehealth.RiskHealthy,
 		storagehealth.RiskMonitor,
@@ -81,6 +87,7 @@ func TestIncidentSeverityRank_Ordering(t *testing.T) {
 }
 
 func TestIncidentSeverityRank_Unknown(t *testing.T) {
+	t.Parallel()
 	if incidentSeverityRank("unknown") != 0 {
 		t.Error("unknown level should have rank 0")
 	}
@@ -92,6 +99,7 @@ func TestIncidentSeverityRank_Unknown(t *testing.T) {
 // --- highestIncidentSeverity ---
 
 func TestHighestIncidentSeverity_EmptySlice(t *testing.T) {
+	t.Parallel()
 	got := highestIncidentSeverity(nil)
 	if got != storagehealth.RiskHealthy {
 		t.Errorf("expected healthy for empty, got %s", got)
@@ -99,6 +107,7 @@ func TestHighestIncidentSeverity_EmptySlice(t *testing.T) {
 }
 
 func TestHighestIncidentSeverity_PicksHighest(t *testing.T) {
+	t.Parallel()
 	incidents := []ResourceIncident{
 		{Severity: storagehealth.RiskMonitor},
 		{Severity: storagehealth.RiskCritical},
@@ -113,12 +122,14 @@ func TestHighestIncidentSeverity_PicksHighest(t *testing.T) {
 // --- IncidentsStatus ---
 
 func TestIncidentsStatus_NoIncidents(t *testing.T) {
+	t.Parallel()
 	if got := IncidentsStatus(StatusOnline, nil); got != StatusOnline {
 		t.Errorf("expected online, got %s", got)
 	}
 }
 
 func TestIncidentsStatus_WarningIncidentOnOnlineResource(t *testing.T) {
+	t.Parallel()
 	incidents := []ResourceIncident{
 		{Severity: storagehealth.RiskWarning, Summary: "something wrong"},
 	}
@@ -129,6 +140,7 @@ func TestIncidentsStatus_WarningIncidentOnOnlineResource(t *testing.T) {
 }
 
 func TestIncidentsStatus_CriticalIncidentOnOnlineResource(t *testing.T) {
+	t.Parallel()
 	incidents := []ResourceIncident{
 		{Severity: storagehealth.RiskCritical, Summary: "critical issue"},
 	}
@@ -139,6 +151,7 @@ func TestIncidentsStatus_CriticalIncidentOnOnlineResource(t *testing.T) {
 }
 
 func TestIncidentsStatus_WarningDoesNotDowngradeOffline(t *testing.T) {
+	t.Parallel()
 	incidents := []ResourceIncident{
 		{Severity: storagehealth.RiskWarning, Summary: "issue"},
 	}
@@ -149,6 +162,7 @@ func TestIncidentsStatus_WarningDoesNotDowngradeOffline(t *testing.T) {
 }
 
 func TestIncidentsStatus_MonitorDoesNotChangeOnline(t *testing.T) {
+	t.Parallel()
 	incidents := []ResourceIncident{
 		{Severity: storagehealth.RiskMonitor, Summary: "minor"},
 	}
@@ -161,6 +175,7 @@ func TestIncidentsStatus_MonitorDoesNotChangeOnline(t *testing.T) {
 // --- incidentsFromAssessment ---
 
 func TestIncidentsFromAssessment_EmptyReasons(t *testing.T) {
+	t.Parallel()
 	got := incidentsFromAssessment("prov", "src", "prefix",
 		storagehealth.Assessment{}, time.Now())
 	if got != nil {
@@ -169,6 +184,7 @@ func TestIncidentsFromAssessment_EmptyReasons(t *testing.T) {
 }
 
 func TestIncidentsFromAssessment_CreatesIncidents(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	assessment := storagehealth.Assessment{
 		Reasons: []storagehealth.Reason{
@@ -198,6 +214,7 @@ func TestIncidentsFromAssessment_CreatesIncidents(t *testing.T) {
 }
 
 func TestIncidentsFromAssessment_SkipsEmptyCodeOrSummary(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{
 		Reasons: []storagehealth.Reason{
 			{Code: "", Severity: storagehealth.RiskWarning, Summary: "No code"},
@@ -215,6 +232,7 @@ func TestIncidentsFromAssessment_SkipsEmptyCodeOrSummary(t *testing.T) {
 }
 
 func TestIncidentsFromAssessment_EmptyPrefix(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{
 		Reasons: []storagehealth.Reason{
 			{Code: "test_code", Severity: storagehealth.RiskMonitor, Summary: "Test"},
@@ -233,11 +251,13 @@ func TestIncidentsFromAssessment_EmptyPrefix(t *testing.T) {
 // --- refreshResourceIncidentRollup ---
 
 func TestRefreshResourceIncidentRollup_NilResource(t *testing.T) {
+	t.Parallel()
 	// Should not panic on nil.
 	refreshResourceIncidentRollup(nil)
 }
 
 func TestRefreshResourceIncidentRollup_NoIncidents(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Incidents:        nil,
 		IncidentCode:     "leftover",
@@ -260,6 +280,7 @@ func TestRefreshResourceIncidentRollup_NoIncidents(t *testing.T) {
 }
 
 func TestRefreshResourceIncidentRollup_SingleIncident(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Incidents: []ResourceIncident{
 			{Code: "raid_degraded", Severity: storagehealth.RiskCritical, Summary: "Array failed"},
@@ -278,6 +299,7 @@ func TestRefreshResourceIncidentRollup_SingleIncident(t *testing.T) {
 }
 
 func TestRefreshResourceIncidentRollup_PicksHighestSeverity(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Incidents: []ResourceIncident{
 			{Code: "minor", Severity: storagehealth.RiskMonitor, Summary: "Minor issue"},

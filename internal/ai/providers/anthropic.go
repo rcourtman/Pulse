@@ -757,6 +757,20 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 	var currentToolName string
 	var currentToolInput strings.Builder
 	var inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens int
+	doneSent := false
+	defer func() {
+		if !doneSent && (inputTokens > 0 || outputTokens > 0 || cacheCreationTokens > 0 || cacheReadTokens > 0) {
+			callback(StreamEvent{
+				Type: "usage",
+				Data: UsageEvent{
+					InputTokens:              inputTokens,
+					OutputTokens:             outputTokens,
+					CacheCreationInputTokens: cacheCreationTokens,
+					CacheReadInputTokens:     cacheReadTokens,
+				},
+			})
+		}
+	}()
 
 	for {
 		n, err := reader.Read(buf)
@@ -863,7 +877,7 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 						// The final message_delta repeats the prompt-side usage
 						// as cumulative values, so this assigns rather than adds.
 						captureAnthropicPromptUsage(*event.Usage, &inputTokens, &cacheCreationTokens, &cacheReadTokens)
-						if event.Delta != nil && event.Delta.StopReason != "" {
+						if event.Usage.OutputTokens > 0 || (event.Delta != nil && event.Delta.StopReason != "") {
 							outputTokens = event.Usage.OutputTokens
 						}
 					}
@@ -873,6 +887,7 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 					if len(toolCalls) > 0 {
 						stopReason = "tool_use"
 					}
+					doneSent = true
 					callback(StreamEvent{
 						Type: "done",
 						Data: DoneEvent{

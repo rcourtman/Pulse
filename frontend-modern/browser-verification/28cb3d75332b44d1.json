@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "2013a4706b275a82a4fe838cee5110d76e25ae42",
+  "verified_at": "2026-12-09T12:54:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "ac567f1aadeec41eb7c42e8967fafa15fc267efe8bad0224d301648011f2a396"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired baseline (2013a4706b) and candidate production builds on /alerts/notifications with Email notifications enabled in Chromium 141.0.7390.37, Firefox 142.0.1, and WebKit 26.0 via pulse-worker-browser (Playwright 1.56.1), zero page errors, zero off-origin requests, zero horizontal overflow",
+    "Desktop 1280x900 light and dark themes: baseline blurs SMTP server input to BODY after first character ('s'); candidate retains focus on the exact input node with blue focus border and full 'smtp.example.com' while mounting the unsaved-changes bar at identical bounds (896x70 at y=814..884)",
+    "Mobile 390x844 light and dark themes: baseline blurs SMTP server input to BODY after first character ('s'); candidate retains focus on the exact input node with full 'smtp.example.com' while mounting the unsaved-changes bar above bottom nav at identical bounds (366x96 at y=668..764)"
+  ],
+  "interactions": [
+    "Clicked clean SMTP server input on /alerts/notifications and continuously typed 'smtp.example.com' via keyboard without re-focusing across Chromium, Firefox, and WebKit at 1280x900 and 390x844; confirmed document.activeElement remained the exact input node after first character and full string and unsaved-changes bar appeared",
+    "Clicked clean Recipients textarea on /alerts/notifications and continuously typed a second line ('\\noncall@example.com'); confirmed document.activeElement remained the textarea with both lines present and unsaved-changes bar appeared",
+    "Clicked Discard in the unsaved-changes bar at 1280x900 and 390x844 and confirmed the unsaved-changes bar cleared cleanly (barCountAfterDiscard === 0)"
+  ]
+}

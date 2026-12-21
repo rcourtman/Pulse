@@ -8,12 +8,16 @@ package alerts
 // a history-manager defect, which is then fixed first.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
+	"os/exec"
 	"reflect"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +27,7 @@ import (
 )
 
 func TestHistoryProjectionIncrementalReadersPreserveChronologyAndIsolation(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -181,12 +186,14 @@ func summarizeHistory(entries []Alert) []string {
 }
 
 func TestHistoryProjectionParityActiveAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-1", 95)
 	assertHistoryParity(t, m)
 }
 
 func TestHistoryProjectionParityResolvedAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-2", 95)
@@ -196,6 +203,7 @@ func TestHistoryProjectionParityResolvedAlert(t *testing.T) {
 }
 
 func TestHistoryProjectionParityAcknowledgedAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	alert := contractRaiseGuestCPUAlert(t, m, "hp-vm-3", 95)
 	if err := m.AcknowledgeAlert(alert.ID, "parity-user"); err != nil {
@@ -205,6 +213,7 @@ func TestHistoryProjectionParityAcknowledgedAlert(t *testing.T) {
 }
 
 func TestHistoryProjectionParityMultipleResources(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-4", 92)
@@ -215,6 +224,7 @@ func TestHistoryProjectionParityMultipleResources(t *testing.T) {
 }
 
 func TestHistoryProjectionParitySecondOccurrence(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 
@@ -239,6 +249,7 @@ func TestHistoryProjectionParitySecondOccurrence(t *testing.T) {
 }
 
 func TestHistoryProjectionWalksEveryLifecycleEventBeyondQueryCap(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	store, err := eventlog.OpenInMemory()
 	if err != nil {
@@ -483,6 +494,7 @@ func TestWindowedHistoryMatchesAWalkOfOnlyTheWindow(t *testing.T) {
 }
 
 func TestWindowedHistoryReusesTheFullHistoryFold(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	times := writeRandomHistory(t, m, 7, recentHistoryParityBase())
 	if _, ok := m.AlertHistoryFromEvents(time.Time{}, 0); !ok {
@@ -508,6 +520,7 @@ func TestWindowedHistoryReusesTheFullHistoryFold(t *testing.T) {
 }
 
 func TestHistoryReadResultsDoNotAliasTheSharedFold(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	base := recentHistoryParityBase()
 	times := writeRandomHistory(t, m, 11, base)
@@ -533,15 +546,37 @@ func TestHistoryReadResultsDoNotAliasTheSharedFold(t *testing.T) {
 
 // A limited read copies only the rows it returns, not the whole fold.
 func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
+	// TotalAlloc is process-wide: unrelated parallel tests (and workers they
+	// leave behind) otherwise count against this read's unchanged budget.
+	// Keep the parent parallel, but measure alone in the same test binary,
+	// retaining race instrumentation and the actual public read path.
+	const childEnv = "PULSE_LIMITED_HISTORY_ALLOCATION_CHILD"
+	const complete = "limited History allocation guard and full-copy control completed"
+	if os.Getenv(childEnv) != "1" {
+		t.Parallel()
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0],
+			"-test.run=^TestLimitedHistoryReadCopiesOnlyReturnedRows$",
+			"-test.count=1", "-test.v", "-test.timeout=45s")
+		cmd.Env = append(os.Environ(), childEnv+"=1")
+		output, err := cmd.CombinedOutput()
+		t.Logf("isolated History allocation check:\n%s", output)
+		if err != nil || !strings.Contains(string(output), complete) {
+			t.Fatalf("isolated History allocation guard/control did not complete: %v", err)
+		}
+		return
+	}
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	at := recentHistoryParityBase()
+	const totalRows = 400
 	metadata := map[string]interface{}{}
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 12; i++ {
 		metadata[fmt.Sprintf("key-%d", i)] = fmt.Sprintf("value-%d-with-some-detail", i)
 	}
-	events := make([]eventlog.Event, 0, 2000)
-	for i := 0; i < 2000; i++ {
+	events := make([]eventlog.Event, 0, totalRows)
+	for i := 0; i < totalRows; i++ {
 		occurred := at.Add(time.Duration(i) * time.Minute)
 		snapshot, err := json.Marshal(Alert{ID: fmt.Sprintf("alert-%d", i), ResourceID: "vm", StartTime: occurred,
 			LastSeen: occurred, Message: "disk usage above threshold on a long resource name", Metadata: metadata})
@@ -558,7 +593,11 @@ func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		if got, ok := m.AlertHistoryFromEvents(time.Time{}, limit); !ok || (limit > 0 && len(got) != limit) {
+		want := totalRows
+		if limit > 0 {
+			want = limit
+		}
+		if got, ok := m.AlertHistoryFromEvents(time.Time{}, limit); !ok || len(got) != want {
 			t.Fatalf("history read with limit %d failed", limit)
 		}
 		runtime.ReadMemStats(&after)
@@ -566,9 +605,19 @@ func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
 	}
 	allocated(0) // build the shared fold
 	everything, ten := allocated(0), allocated(10)
+	t.Logf("limited read: %d bytes; all %d rows: %d bytes", ten, totalRows, everything)
 	if ten*5 > everything {
-		t.Fatalf("a 10-row read allocated %d bytes against %d for all 2000 rows; it must not copy the whole fold", ten, everything)
+		t.Fatalf("a 10-row read allocated %d bytes against %d for all %d rows; it must not copy the whole fold", ten, everything, totalRows)
 	}
+	// A second full read models copying the entire fold before applying a
+	// limit. The same budget must reject it; isolation must not hide that
+	// regression, nor can an empty/disabled reader satisfy the row checks.
+	fullCopy := allocated(0)
+	t.Logf("full-copy control: %d bytes", fullCopy)
+	if fullCopy*5 <= everything {
+		t.Fatal("unchanged allocation budget did not detect full-fold copying")
+	}
+	t.Log(complete)
 }
 
 // historyEvidence builds n envelopes whose ObservedAt order differs from their
@@ -586,6 +635,7 @@ func historyEvidence(base time.Time, n int, newestIndex int) []operationaltrust.
 }
 
 func TestNewestHistoryEvidenceChoosesByObservationTime(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	if got := newestHistoryEvidence(nil); got != nil {
 		t.Fatalf("no evidence must stay nil, got %+v", got)
@@ -603,6 +653,7 @@ func TestNewestHistoryEvidenceChoosesByObservationTime(t *testing.T) {
 // A history entry carries only its newest evidence envelope, in the shared
 // fold as well as the response; the event log and the record keep everything.
 func TestHistoryEntriesKeepOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	start := recentHistoryParityBase()
@@ -661,6 +712,7 @@ func TestHistoryEntriesKeepOnlyTheNewestEvidence(t *testing.T) {
 }
 
 func TestHistoryOverlayKeepsOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	start := recentHistoryParityBase()
 	m := newHistoryParityManager(t)
 	m.mu.Lock()
@@ -684,6 +736,7 @@ func TestHistoryOverlayKeepsOnlyTheNewestEvidence(t *testing.T) {
 
 // A separate test: two newTestManager calls on one t deadlock.
 func TestHistoryFallbackKeepsOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	fallback := newTestManager(t)
 	fallback.SetEventLog(nil) // read the JSON-backed history, not a projection

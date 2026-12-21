@@ -7,11 +7,7 @@ import (
 )
 
 func TestCurrentFixtureGraphCarriesActionInboxFixtures(t *testing.T) {
-	previous := IsMockEnabled()
-	if err := SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	graph := CurrentFixtureGraph()
 	if len(graph.ActionFixtures) != 7 {
@@ -59,11 +55,7 @@ func TestCurrentFixtureGraphCarriesActionInboxFixtures(t *testing.T) {
 }
 
 func TestActionFixturesReturnsDefensiveCopies(t *testing.T) {
-	previous := IsMockEnabled()
-	if err := SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	first := ActionFixtures()
 	if len(first) == 0 {

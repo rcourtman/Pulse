@@ -27,13 +27,6 @@ var NewNotificationQueueHandlers = alertingapi.NewNotificationQueueHandlers
 var NewAlertMonitorWrapper = alertingapi.NewAlertMonitorWrapper
 var NewNotificationMonitorWrapper = alertingapi.NewNotificationMonitorWrapper
 
-func externalProbePushNotification(
-	alert *alerts.Alert,
-	hasProbeAssignments func(string) bool,
-) (relay.PushNotificationPayload, bool) {
-	return alertingapi.ExternalProbePushNotification(alert, hasProbeAssignments)
-}
-
 func canonicalAlertPushNotification(
 	alert *alerts.Alert,
 	hasProbeAssignments func(string) bool,

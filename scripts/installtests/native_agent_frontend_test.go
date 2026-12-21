@@ -14,9 +14,43 @@ type nativeAgentFrontendStep struct {
 	If               string
 	Uses             string
 	With             map[string]string
+	Env              map[string]string
 	WorkingDirectory string `yaml:"working-directory"`
 	Run              string
 	ContinueOnError  bool `yaml:"continue-on-error"`
+}
+
+func TestNativeMacOSFixtureProvisioningDoesNotUpgradeInstalledFormulae(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs map[string]struct{ Steps []nativeAgentFrontendStep }
+	}
+	if err := yaml.Unmarshal(content, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	missing := map[string]string{
+		"Supply GNU timeout for macOS guidance checks":         "brew install coreutils",
+		"Supply Linux server installer fixture tools on macOS": "brew install bash gnu-tar gawk flock gnu-sed",
+	}
+	for _, step := range workflow.Jobs["native-agent"].Steps {
+		install, ok := missing[step.Name]
+		if !ok {
+			continue
+		}
+		if step.If != nativeMacOSInstallerToolsIf || step.ContinueOnError ||
+			step.Env["HOMEBREW_NO_INSTALL_UPGRADE"] != "1" ||
+			!strings.Contains("\n"+step.Run, "\n"+install+"\n") {
+			t.Errorf("%s must provision missing tools without upgrading installed formulae or masking failure", step.Name)
+		}
+		delete(missing, step.Name)
+	}
+	if len(missing) != 0 {
+		t.Errorf("missing macOS fixture provisioning steps: %v", missing)
+	}
 }
 
 const (
@@ -51,6 +85,7 @@ func validateNativeImagePreflight(steps []nativeAgentFrontendStep) error {
 }
 
 func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -65,9 +100,11 @@ func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
 	if err := validateNativeImagePreflight(steps); err != nil {
 		t.Fatal(err)
 	}
-	checkAt, nodeAt := -1, -1
+	goAt, checkAt, nodeAt := -1, -1, -1
 	for i, step := range steps {
 		switch step.Name {
+		case "Set up Go":
+			goAt = i
 		case "Check immutable integration images before frontend preparation":
 			checkAt = i
 		case "Set up Node.js for native runtime test assets":
@@ -83,7 +120,7 @@ func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
 			case "late":
 				changed[checkAt], changed[nodeAt] = changed[nodeAt], changed[checkAt]
 			case "before Go":
-				changed[checkAt], changed[checkAt-1] = changed[checkAt-1], changed[checkAt]
+				changed[checkAt], changed[goAt] = changed[goAt], changed[checkAt]
 			case "Linux only":
 				changed[checkAt].If = "runner.os == 'Linux'"
 			case "hidden failure":
@@ -137,6 +174,7 @@ func validateNativeAgentFrontendTriggers(content []byte) error {
 }
 
 func TestNativeAgentWorkflowAdmitsFrontendGraphChanges(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +256,7 @@ func validateNativeSerializationPreflight(steps []nativeAgentFrontendStep, setup
 }
 
 func TestNativeFrontendSerializationPreflight(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +331,7 @@ func validateNativeAgentFrontendPreparation(steps []nativeAgentFrontendStep) err
 		previous = i
 	}
 	node, dependencies, build := steps[indices[names[0]]], steps[indices[names[1]]], steps[indices[names[2]]]
-	if node.Uses != "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" ||
+	if !isPinnedActionRef(node.Uses, "actions/setup-node") ||
 		node.With["node-version"] != "24" || node.With["cache"] != "npm" ||
 		node.With["cache-dependency-path"] != "frontend-modern/package-lock.json" {
 		return fmt.Errorf("native frontend preparation must use the pinned Node tool and locked cache")
@@ -305,6 +344,7 @@ func validateNativeAgentFrontendPreparation(steps []nativeAgentFrontendStep) err
 }
 
 func TestNativeAgentWorkflowBuildsRealFrontendBeforeRuntime(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

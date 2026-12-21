@@ -118,6 +118,70 @@ class LocalizedPublicDocsTest(unittest.TestCase):
                 shipped = ROOT / "frontend-modern/public/docs" / rel.removeprefix("docs/")
                 self.assertEqual(shipped.read_text(encoding="utf-8"), content)
 
+    def test_localized_docs_include_shipped_pro_runtime_switch_cards(self) -> None:
+        plan_section = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "Switch this install to Pulse Pro",
+            "Switch to Pulse Pro",
+            "Switch this container to Pulse Pro",
+            "Sign in to the Pulse Pro registry",
+            "Save the Pulse Pro image in .env",
+        ):
+            self.assertIn(label, plan_section)
+        for rel in LOCALIZED_DOCS:
+            content = read(rel)
+            prose = " ".join(content.split())
+            for label in (
+                "Switch this install to Pulse Pro",
+                "Switch to Pulse Pro",
+                "Switch this container to Pulse Pro",
+                "PULSE_IMAGE",
+                ".env",
+                "docker compose up -d",
+                "(`beta`/`rc`)",
+                "(`rc`)",
+                "../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
+            ):
+                with self.subTest(path=rel, label=label):
+                    self.assertIn(label, prose)
+
+    def test_localized_docs_cover_hosted_cloud_and_msp_tiers(self) -> None:
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn('TierMSP', features_go)
+        self.assertIn('TierCloud', features_go)
+        for rel in LOCALIZED_DOCS:
+            content = read(rel)
+            prose = " ".join(content.split())
+            with self.subTest(path=rel):
+                self.assertIn("Pulse Cloud", prose)
+                self.assertIn("Pulse Cloud hosted MSP", prose)
+                self.assertIn("MSP", prose)
+                self.assertIn("../../MSP.md", content)
+
+    def test_localized_docs_and_index_cover_business_tier_and_stale_reading_links(self) -> None:
+        docs_index = " ".join(read("docs/README.md").split())
+        self.assertIn("Pro and Business remote observation locations", docs_index)
+        self.assertIn("relevant Pro or Business capabilities", docs_index)
+        troubleshooting_quick_links = (
+            "[Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)",
+            "[Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners)",
+            "[Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable)",
+            "[Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)",
+            "[Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server)",
+            "[Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)",
+            "[Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)",
+        )
+        for rel in LOCALIZED_DOCS:
+            content = read(rel)
+            prose = " ".join(content.split())
+            with self.subTest(path=rel):
+                self.assertIn("Business", prose)
+                for link in troubleshooting_quick_links:
+                    with self.subTest(path=rel, link=link):
+                        self.assertIn(link, content)
+
 
 if __name__ == "__main__":
     unittest.main()

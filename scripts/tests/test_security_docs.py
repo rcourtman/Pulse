@@ -362,7 +362,10 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertEqual({key: ("Unset" if not value else f"`{value}`")
                           for key, value in defaults.items()}, rows)
         writer = (ROOT / "internal/logging/logging.go").read_text()
-        self.assertRegex(writer, r'func newRollingFileWriter\(cfg Config\).*?\{\s*'
+        # The configured server calls the shared constructor with its bounded
+        # warning callback; the standalone wrapper passes no callback.
+        self.assertIn("newRollingFileWriterWithWarning(cfg, warnFile)", writer)
+        self.assertRegex(writer, r'func newRollingFileWriterWithWarning\(cfg Config, warn fileWarning\).*?\{\s*'
                                 r'path := strings.TrimSpace\(cfg.FilePath\)\s*'
                                 r'if path == "" \{\s*return nil, nil')
         guide = " ".join(logging.split())
@@ -443,8 +446,8 @@ class SecurityDocsTest(unittest.TestCase):
             "func defaultVerifyAutoRegisterCredential(",
             "func refuseAgentAutoRegisterCredential(",
             "func (h *ConfigHandlers) agentAutoRegisterAuthorityStands(",
-            "config.ProxmoxFingerprintsConflict(instance.Fingerprint,",
-            "if !(agentAuth && !agentAuthority.installGrant) && !instance.VerifySSLExplicit && instance.VerifySSL && instance.Fingerprint == \"\"",
+            "config.ProxmoxFingerprintsConflict(inst.Fingerprint,",
+            "if !(agentAuth && !agentAuthority.installGrant) && !inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == \"\"",
             "if req.EnableCommands && !apihttp.EnsureScope(w, r, config.ScopeAgentExec)",
         ):
             self.assertIn(marker, setup_go)
@@ -464,6 +467,864 @@ class SecurityDocsTest(unittest.TestCase):
         bullet_lines = [line for line in section.splitlines() if line.startswith("- ")]
         self.assertEqual(len(bullet_lines), 2)
         self.assertEqual(DOC.read_bytes(), (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes())
+
+    def test_security_review_packet_and_diagnostics_log_api_docs_match_source(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        api_doc = ROOT / "docs/API.md"
+
+        review_text = review_doc.read_text(encoding="utf-8")
+        auth_packet_text = auth_packet_doc.read_text(encoding="utf-8")
+        api_text = api_doc.read_text(encoding="utf-8")
+
+        # Shipped Help mirrors must match repo docs byte-for-byte.
+        for src in (review_doc, auth_packet_doc, api_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        # Verify container SSH warning vs block and cluster-peer SSH runtime markers.
+        container_ssh_test = (ROOT / "internal/monitoring/container_ssh_collection_test.go").read_text(encoding="utf-8")
+        self.assertIn("TestContainerSSHCollectionWarnsWithoutBypassingKeyOrHostTrust", container_ssh_test)
+        self.assertNotIn("Review the block on storing host SSH private keys inside Pulse containers", review_text)
+        review_norm = " ".join(review_text.split())
+        for phrase in (
+            "logs a security warning while still using an existing mounted private key under strict host-key verification, rather than blocking key use",
+            "Proxmox host-agent cluster-peer SSH sensor reads (enabled under `--enable-proxmox` unless `--disable-cluster-peer-sensors` is set)",
+            "internal/monitoring/container_ssh_collection_test.go",
+            "internal/hostagent/cluster_sensors.go",
+            "internal/api/request_body_authority.go",
+            "internal/api/session_read_authority.go",
+            "internal/api/token_response_authority.go",
+            "internal/api/token_stream_lifetime.go",
+            "internal/api/websocket_auth.go",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        # Verify every backticked repository file path in both review packets exists.
+        path_re = re.compile(r"`((?:internal|pkg|cmd|scripts|docs|\.github)/[A-Za-z0-9_./-]+\.(?:go|sh|md|yml|py))`")
+        for doc_path, text in ((review_doc, review_text), (auth_packet_doc, auth_packet_text)):
+            for ref in sorted(set(path_re.findall(text))):
+                with self.subTest(doc=str(doc_path.relative_to(ROOT)), ref=ref):
+                    self.assertTrue((ROOT / ref).exists(), f"missing referenced path {ref}")
+
+        # Verify AUTH_CREDENTIAL_REVIEW.md covers current landed auth/CSRF/SAML/withdrawal/bundle boundaries.
+        packet_norm = " ".join(auth_packet_text.split())
+        for phrase in (
+            "CSRF token lifecycle (4-hour TTL, 3-hour 55-minute cookie cap, proactive GET refresh)",
+            "exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes",
+            "SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals",
+            "Logged-out sessions and revoked or narrowed tokens lose access promptly on in-flight request bodies, SSE streams, ZIP support-bundle downloads, and open WebSocket connections.",
+            "support-bundle `system-info.json` summaries expose only allowlisted diagnostic metadata or credential presence",
+            "internal/api/log_bundle.go",
+            "internal/api/log_handlers.go",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        # Verify docs/API.md Diagnostics and Logs contracts match Go source.
+        diagnostics_go = (ROOT / "internal/api/diagnostics.go").read_text(encoding="utf-8")
+        routes_go = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        log_handlers_go = (ROOT / "internal/api/log_handlers.go").read_text(encoding="utf-8")
+        log_bundle_go = (ROOT / "internal/api/log_bundle.go").read_text(encoding="utf-8")
+
+        self.assertIn("const diagnosticsCacheTTL = 45 * time.Second", diagnostics_go)
+        self.assertIn('w.Header().Set("X-Diagnostics-Cached-At"', diagnostics_go)
+        self.assertIn("func (r *Router) diagnosticsForCaller(", diagnostics_go)
+        self.assertIn('r.mux.HandleFunc("/api/logs/stream", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.logHandlers.HandleStreamLogs)))', routes_go)
+        self.assertIn('r.mux.HandleFunc("/api/logs/download", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.logHandlers.HandleDownloadBundle)))', routes_go)
+        self.assertIn("ticker := time.NewTicker(15 * time.Second)", log_handlers_go)
+        self.assertIn("retainResponseAuthority(h.config, config.ScopeSettingsRead, true, responseMediaZIP, h.writeDownloadBundle)", log_handlers_go)
+        self.assertIn("http.MaxBytesReader(w, r.Body, 4096)", log_handlers_go)
+        self.assertIn('validLevels := map[string]bool{"debug": true, "info": true, "warn": true, "error": true}', log_handlers_go)
+        for env_key in ('"GOMAXPROCS"', '"GOGC"', '"GOMEMLIMIT"'):
+            self.assertIn(env_key, log_bundle_go)
+
+        api_norm = " ".join(api_text.split())
+        for phrase in (
+            "cached per scope for 45 seconds (singleflight-deduped with a 30-second compute timeout and an `X-Diagnostics-Cached-At` RFC3339 response header)",
+            "API-token callers see only the API tokens they are permitted to manage",
+            "All four log routes require instance-level administrator authority (`403` for tenant-bound API tokens and non-admin proxy-auth callers):",
+            "Rechecks session and instance-token authority before writes and every 15 seconds while idle so logout or token withdrawal closes the stream.",
+            "downloads a private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing `pulse.log`",
+            "plus validated `GOMAXPROCS`, `GOGC`, and `GOMEMLIMIT` values (invalid values become `[REDACTED]`), never the full process environment.",
+            "Raw log files are **not** scrubbed, so treat the archive as private rather than an anonymised export or a configuration backup.",
+            "accepts a JSON body up to 4096 bytes (`{\"level\": \"debug\"|\"info\"|\"warn\"|\"error\"}`, case-insensitive, returning `400` on invalid levels)",
+            "persists it to `system.json` so `debug` stays active across restarts until set back to `info`.",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_norm)
+
+    def test_sso_outbound_network_boundaries_match_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        section = source.split("### SSO / Single Sign-On\n", 1)[1].split("\n### ", 1)[0]
+        guide = " ".join(section.split())
+
+        for phrase in (
+            "public and private LAN/VLAN addresses over `http://` or `https://`",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`",
+            "rootless Podman `pasta` host gateways such as `169.254.1.1`",
+            "`169.254.169.254`",
+            "`169.254.169.0/24`",
+            "`169.254.170.0/24`",
+            "`fd00:ec2::/64`",
+            "`fd20:ce::254`",
+            "`100.100.100.200`",
+            "`192.0.0.192`",
+            "`168.63.129.16`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "always blocked ahead of every allow flag",
+            "`100.64.0.0/10`",
+            "`192.0.0.0/24`",
+            "`198.18.0.0/15`",
+            "`240.0.0.0/4`",
+            "15-second HTTP client timeout on both the default and custom CA bundle clients",
+            "IPv6 transition addresses embedding blocked IPv4 destinations",
+            "redirects must stay on the same origin",
+            "docs/OIDC.md#outbound-network-boundaries-for-idp-fetches",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:      []string{"http", "https"}',
+            "AllowPrivateIPs:     true",
+            "AllowLoopback:       allowLoopbackSSOFetch",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"169.254.169.0/24"',
+            '"169.254.170.0/24"',
+            '"fd00:ec2::/64"',
+            '"fd20:ce::254"',
+            '"100.100.100.200"',
+            '"192.0.0.192"',
+            '"168.63.129.16"',
+            "TreatSpecialUseAsPrivate",
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+            "EmbeddedIPv4Candidates(ip)",
+        ):
+            self.assertIn(marker, outbound_http)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_service)
+
+        full_guide = " ".join(source.split())
+        for phrase in (
+            "`bound_by_token_ids`, `bound_by_token_names`",
+            "Revoke the superseded token in **Settings → Security → API Access**",
+            "admitted on its next reconnect instead of reinstalling again",
+        ):
+            with self.subTest(reinstall_phrase=phrase):
+                self.assertIn(phrase, full_guide)
+
+        token_binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in (
+            'Strs("bound_by_token_ids", holderIDs)',
+            'Strs("bound_by_token_names", holderNames)',
+            "revoke the superseded token (Settings > Security > API Access) instead of reinstalling again",
+        ):
+            self.assertIn(marker, token_binding)
+
+    def test_host_local_agent_security_opt_outs_match_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "pvesh get /cluster/status",
+            "/root/.ssh/id_ed25519",
+            "/root/.ssh/id_rsa",
+            "8 seconds per peer and 15 seconds total",
+            "--disable-cluster-peer-sensors",
+            "PULSE_DISABLE_CLUSTER_PEER_SENSORS=true",
+            "Centralized agent profiles cannot override this local opt-out.",
+            "docs/TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection",
+            "Host-local Docker registry credentials",
+            "X-Registry-Auth",
+            "Those credentials stay on the agent host and are never sent to the Pulse server.",
+            "--disable-registry-credentials",
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS=true",
+            "docs/AGENT_SECURITY.md#agent-privilege-model",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        agent_main = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        for marker in (
+            "PULSE_DISABLE_CLUSTER_PEER_SENSORS",
+            '"disable-cluster-peer-sensors"',
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS",
+            '"disable-registry-credentials"',
+        ):
+            self.assertIn(marker, agent_main)
+
+        cluster_sensors = (
+            ROOT / "internal/hostagent/cluster_sensors.go"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "clusterSensorsPerPeerTimeout = 8 * time.Second",
+            "clusterSensorsTotalBudget    = 15 * time.Second",
+            '"/root/.ssh/id_ed25519"',
+            '"/root/.ssh/id_rsa"',
+        ):
+            self.assertIn(marker, cluster_sensors)
+
+        docker_agent = (ROOT / "internal/dockeragent/agent.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("if cfg.DisableRegistryCredentials {", docker_agent)
+
+    def test_global_security_warning_banner_guidance_matches_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "### Global Security Warning Banner",
+            "Enable Security →",
+            "Settings → Security → Overview",
+            "Show Details",
+            "detailLevel=privileged",
+            "Security score: X/5",
+            "Credentials encrypted at rest",
+            "Export requires authentication",
+            "API token configured",
+            "Authentication enabled",
+            "HTTPS connection",
+            "Audit logging enabled (not scored)",
+            "backend-detected `hasHTTPS`",
+            "detailLevel=public",
+            "Authentication is disabled",
+            "Full posture checks require authentication and administrator access.",
+            "detailLevel=authenticated",
+            "For 1 day",
+            "For 1 week",
+            "Forever",
+            "securityWarningDismissed",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        warning_tsx = (
+            ROOT / "frontend-modern/src/components/SecurityWarning.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "const DISMISSED_STORAGE_KEY = 'securityWarningDismissed';",
+            "{ duration: 'day', label: 'For 1 day' }",
+            "{ duration: 'week', label: 'For 1 week' }",
+            "{ duration: 'forever', label: 'Forever' }",
+            "Boolean(data.hasHTTPS || runningOverHttps)",
+            "label: 'Credentials encrypted at rest'",
+            "label: 'Export requires authentication'",
+            "label: 'API token configured'",
+            "label: 'Authentication enabled'",
+            "label: 'HTTPS connection'",
+            "label: 'Audit logging enabled'",
+            "note: 'not scored'",
+            'fallback="Authentication is disabled"',
+            "Full posture checks require authentication and administrator access.",
+            "Enable Security →",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, warning_tsx)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/securityScorePresentation.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "if (detailLevel === 'authenticated')",
+            "if (detailLevel === 'public')",
+            "if (!options.exportProtected)",
+            "return Boolean(options.publicAccess && !options.hasHTTPS);",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation_ts)
+
+    def test_export_contents_and_org_bound_token_boundaries_match_source(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "SSO provider configuration (including client secrets)",
+            "API-token records",
+            "Apprise and external dead-man watchdog settings",
+            "alert rules, overrides, intent policies and schedules",
+            "guest metadata",
+            "TrueNAS, vSphere, and Machine Availability connections",
+            '"accessCredentialsRestored": false',
+            "Organization binding boundary:",
+            "POST /api/security/reset-lockout",
+            "/api/security/tokens",
+            "/api/security/sso/providers",
+            "/api/system/settings/update",
+            "/api/logs/level",
+            "/api/updates/status",
+            "/api/settings/relay",
+            "instance-wide (unbound or `default`-bound) `settings:write` token",
+            "Tokens bound to a non-default organization are refused with HTTP `403`.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        export_go = (ROOT / "internal/config/export.go").read_text(encoding="utf-8")
+        for marker in (
+            'AlertIntent   *alerts.AlertIntentPolicyDocument `json:"alertIntentPolicies,omitempty"`',
+            'Apprise       notifications.AppriseConfig       `json:"apprise"`',
+            'DeadMan       notifications.DeadManConfig       `json:"deadMan"`',
+            'GuestMetadata map[string]*GuestMetadata         `json:"guestMetadata,omitempty"`',
+            'SSO           *SSOConfig                        `json:"sso,omitempty"`',
+            'APITokens     []APITokenRecord                  `json:"apiTokens,omitempty"`',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, export_go)
+
+        export_handler = (
+            ROOT / "internal/api/configapi/config_export_import_handlers.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"accessCredentialsRestored": !keepAccessCredentials', export_handler)
+
+        org_bound_test = (
+            ROOT / "internal/api/org_bound_token_authority_test.go"
+        ).read_text(encoding="utf-8")
+        for route in (
+            '"/api/system/settings/update"',
+            '"/api/system/settings"',
+            '"/api/security/sso/providers"',
+            '"/api/security/tokens"',
+            '"/api/security/reset-lockout"',
+            '"/api/logs/level"',
+            '"/api/updates/status"',
+            '"/api/settings/relay"',
+        ):
+            with self.subTest(route=route):
+                self.assertIn(route, org_bound_test)
+
+    def test_proxmox_proxy_channel_and_runtime_branding_boundaries_match_source(self):
+        security_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        agent_sec_path = ROOT / "docs/AGENT_SECURITY.md"
+        self.assertEqual(
+            agent_sec_path.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        agent_sec = " ".join(agent_sec_path.read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Narrow white-label branding boundary:",
+            "PUT /api/runtime/branding",
+            "256 KiB request body limit",
+            "403 white_label_required",
+            "GET /api/runtime/branding",
+            "/api/agent/proxmox-proxy/ws",
+            "keeping `/api/agent/ws` restricted to `agent:exec`",
+            "docs/AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, security_doc)
+
+        for phrase in (
+            "### Read-Only Outbound Proxmox and PBS API Proxy",
+            "/api/agent/proxmox-proxy/ws",
+            "opens no `operation-receipts.db`",
+            "separate `proxmoxProxyAgents` table",
+            "continues to reject `monitoring_collector` tokens unchanged",
+            "`agent:report` scope bound to at most one organization",
+            "`bound_agent_id`, `bound_hostname`, and token-identity ownership checks",
+            "**30-second** default (**60-second** max) timeout",
+            "**8 MiB** uncompressed response cap",
+            "**768 KiB** base64-gzipped frame cap",
+            "`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`",
+            "`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS",
+            "`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS",
+            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+        ):
+            with self.subTest(doc="docs/AGENT_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, agent_sec)
+
+        agentexec_proxy = (ROOT / "internal/agentexec/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultProxmoxProxyTimeoutSeconds  = 30',
+            'maxProxmoxProxyTimeoutSeconds      = 60',
+            'maxProxmoxProxyDecompressedBytes   = 8 << 20',
+            'maxProxmoxProxyEncodedPayloadBytes = 768 << 10',
+            'strings.HasPrefix(path, "/api2/json/")',
+            'func (s *Server) HandleProxmoxProxyWebSocket(',
+            's.proxmoxProxyAgents[sessionKey] = ac',
+        ):
+            with self.subTest(file="internal/agentexec/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, agentexec_proxy)
+
+        token_binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in (
+            "func (r *Router) admitProxmoxProxyToken(",
+            "record.HasScope(config.ScopeAgentReport)",
+            "if len(orgs) > 1 {",
+            'record.Metadata["bound_agent_id"]',
+            'record.Metadata["bound_hostname"]',
+            "agenttokens.CredentialKindMonitoringCollector",
+        ):
+            with self.subTest(file="internal/api/agent_exec_token_binding.go", marker=marker):
+                self.assertIn(marker, token_binding)
+
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultPVELoopbackBaseURL = "https://127.0.0.1:8006"',
+            'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
+            '"proxmox-pve-proxy.json"',
+            '"proxmox-pbs-proxy.json"',
+            '0o600',
+            'certPath = "/etc/pve/local/pve-ssl.pem"',
+            'certPath = "/etc/proxmox-backup/proxy.pem"',
+        ):
+            with self.subTest(file="internal/hostagent/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, hostagent_proxy)
+
+        hostagent_commands = (ROOT / "internal/hostagent/commands.go").read_text(encoding="utf-8")
+        self.assertIn("func NewProxmoxProxyClient(", hostagent_commands)
+        self.assertIn('wsEndpoint = "/api/agent/proxmox-proxy/ws"', hostagent_commands)
+
+        branding_go = (ROOT / "internal/api/runtime_branding.go").read_text(encoding="utf-8")
+        self.assertIn("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_go)
+        self.assertIn('"white_label_required"', branding_go)
+        reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        self.assertIn("HandleUpdateRuntimeBranding", reg_router)
+        server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
+        self.assertIn('case "/api/agent/ws",', server_go)
+        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+
+    def test_security_review_and_auth_packet_cover_proxmox_proxy_branding_redaction_and_sqlite_bounds(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        for src in (review_doc, auth_packet_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "dedicated read-only `/api/agent/proxmox-proxy/ws` channel (`proxmoxProxyAgents` session isolation",
+            "`internal/agentexec/proxmox_proxy.go`",
+            "`internal/agentexec/proxmox_proxy_test.go`",
+            "`internal/api/agent_exec_token_binding.go`",
+            "`internal/hostagent/proxmox_proxy.go`",
+            "`internal/hostagent/proxmox_proxy_test.go`",
+            "signed download URL redaction (`scheme://host/path`, stripping query credentials, fragments, and userinfo",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+            "`internal/updates/pro_runtime_switch.go`",
+            "`internal/updates/pro_runtime_switch_test.go`",
+            "fail-fast SQLite driver panic containment through `pkg/db.OpenSQLite` (enforced across all production SQLite opens, including `cloudcp`)",
+            "bounded 45-second `metrics.db` write transactions, and 3-minute `metrics.db` persistence-stall detection wired into both the independent `metrics-persistence` system alert and external watchdog `/fail`",
+            "`pkg/db/sqlite_fatal.go`",
+            "`pkg/db/sqlite_fatal_test.go`",
+            "`pkg/metrics/store.go`",
+            "`internal/monitoring/monitor_alerts.go`",
+            "`internal/monitoring/system_alerts.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        packet_norm = " ".join(auth_packet_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "signed Pro download URL query-string stripping (`scheme://host/path`)",
+            "signed Pro download URLs strip query-string credentials, fragments, and userinfo to `scheme://host/path`",
+            "Organization-admin white-label edits via `PUT /api/runtime/branding` require the `white_label` entitlement and `settings:write`, stay bounded to the branding fields (256 KiB payload limit)",
+            "`internal/api/router_routes_registration.go`",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        # Bind SQLite panic containment and metrics write/stall bounds to source.
+        sqlite_fatal = (ROOT / "pkg/db/sqlite_fatal.go").read_text(encoding="utf-8")
+        self.assertIn("func OpenSQLite(dsn string) (*sql.DB, error)", sqlite_fatal)
+        sqlite_test = (ROOT / "pkg/db/sqlite_fatal_test.go").read_text(encoding="utf-8")
+        self.assertIn("func TestProductionCodeUsesOpenSQLiteInsteadOfRawSQLiteOpen(", sqlite_test)
+        metrics_store = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+        self.assertIn("defaultWriteTxTimeout  = 45 * time.Second", metrics_store)
+        self.assertIn("DefaultIngestionStallAfter = 3 * time.Minute", metrics_store)
+        monitor_alerts = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())", monitor_alerts)
+        system_alerts = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts)
+
+    def test_security_review_covers_outbound_metadata_floor_oidc_timeout_and_superseded_tokens(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_doc.read_bytes(), review_mirror.read_bytes())
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "15-second HTTP client timeout on OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests across both default and custom-CA clients",
+            "`internal/api/oidc_service.go`",
+            "`internal/api/oidc_service_test.go`",
+            "`internal/api/oidc_jwks_timeout_test.go`",
+            "exclusive token-to-agent ownership binding (`bound_agent_id`) refuses conflicting unexpired command-token bindings even for a live holder",
+            "Settings → Security → API Access",
+            "`internal/agentexec/server.go`",
+            "`internal/agentexec/server_coverage_test.go`",
+            "`internal/api/host_agent_removal_lifecycle_integration_test.go`",
+            "never-allowed cloud metadata and credential endpoint floor (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`",
+            "Pulse Cloud hosted-tenant outbound refusals covering private, loopback, link-local, and shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`)",
+            "`internal/securityutil/connection_outbound.go`",
+            "`internal/securityutil/connection_outbound_test.go`",
+            "`internal/securityutil/tenant_outbound.go`",
+            "`internal/securityutil/tenant_outbound_test.go`",
+            "`pkg/securityutil/outbound_http_test.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        outbound_go = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for cidr in ("169.254.170.0/24", "fd20:ce::254", "100.100.100.200"):
+            self.assertIn(cidr, outbound_go)
+        oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
+        binding_go = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding_go)
+
+    def test_security_review_and_auth_packet_cover_sso_trusted_origins_and_oidc_timeout(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        for src in (review_doc, auth_packet_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO providers",
+            "keys origins by IDNA ASCII host to match `net/http` connection pooling",
+            "binds dialer relaxation to the round tripper's matched origin context",
+            "ignored in hosted Pulse Cloud mode",
+            "`internal/api/sso_outbound.go`",
+            "`internal/api/sso_trusted_origins_test.go`",
+            "`pkg/securityutil/local_address_origins.go`",
+            "`pkg/securityutil/local_address_origins_test.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        packet_norm = " ".join(auth_packet_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "15-second OIDC IdP HTTP client timeout across default and custom-CA clients",
+            "host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)",
+            "OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests enforce a 15-second HTTP client timeout on both default and custom-CA clients",
+            "host-configured `PULSE_SSO_TRUSTED_ORIGINS` relaxes loopback and link-local unicast checks only for exact IDNA ASCII `https://` SSO origins bound to the round tripper's request context",
+            "`internal/api/sso_outbound.go`",
+            "`internal/api/oidc_jwks_timeout_test.go`",
+            "`internal/api/sso_trusted_origins_test.go`",
+            "`pkg/securityutil/local_address_origins.go`",
+            "`pkg/securityutil/local_address_origins_test.go`",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        sso_outbound_go = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound_go)
+        self.assertIn("LocalAddressOrigins: ssoTrustedOrigins()", sso_outbound_go)
+        local_origins_go = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
+        self.assertIn("func ParseLocalAddressOrigins(", local_origins_go)
+
+    def test_root_security_guide_covers_sso_trusted_origins(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide_norm = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "PULSE_SSO_TRUSTED_ORIGINS",
+            "host environment variable only",
+            "opt in exact `https://` origins",
+            "keeping TLS verification, same-origin redirects, and the cloud metadata block enforced",
+            "add the provider host to `NO_PROXY` if `HTTP_PROXY` or `HTTPS_PROXY` is set",
+            "hosted Pulse Cloud ignores this variable",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, guide_norm)
+
+        sso_outbound_go = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound_go)
+        self.assertIn("Ignoring SSO trusted origins in hosted mode", sso_outbound_go)
+
+    def test_security_guides_cover_webhook_and_companion_cloud_metadata_floor(self):
+        for rel_src, rel_mirror in (
+            ("SECURITY.md", "frontend-modern/public/docs/SECURITY.md"),
+            ("docs/PRODUCTION_SECURITY.md", "frontend-modern/public/docs/PRODUCTION_SECURITY.md"),
+        ):
+            src = ROOT / rel_src
+            mirror = ROOT / rel_mirror
+            self.assertEqual(src.read_bytes(), mirror.read_bytes())
+            guide_norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in (
+                "Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce",
+                "ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time",
+                "Cloud Companion off-site webhooks also refuse private, loopback, link-local, and special-use internal ranges",
+            ):
+                with self.subTest(doc=rel_src, phrase=phrase):
+                    self.assertIn(phrase, guide_norm)
+
+        outbound_go = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertIn("func IsCloudMetadataIP(", outbound_go)
+        self.assertIn("func IsCloudMetadataHostname(", outbound_go)
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        self.assertIn("if isCloudMetadataWebhookHost(host)", webhook_ssrf)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_ssrf)
+        webhook_delivery = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_delivery)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
+        companion_go = (ROOT / "internal/api/companion_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("pkgsecurityutil.IsCloudMetadataHostname(lowerHost)", companion_go)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
+
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+        review_norm = " ".join(review_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks",
+            "ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and pinned dial time",
+            "`6to4`/`Teredo` embedded IPv4 forms",
+            "trailing-dot FQDNs",
+            "URL link-local literals parsed via `net.IP` refused unconditionally",
+            "`pkg/securityutil/outbound_http.go`",
+            "`pkg/securityutil/cloud_metadata_test.go`",
+            "`internal/notifications/webhook_ssrf.go`",
+            "`internal/notifications/webhook_delivery.go`",
+            "`internal/notifications/webhook_metadata_floor_test.go`",
+            "`internal/api/companion_handlers.go`",
+            "`internal/api/companion_webhook_validation_test.go`",
+        ):
+            with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+    def test_security_review_baseline_script_runs_documented_boundaries(self):
+        script = (ROOT / "scripts/security_review_auth_credentials.sh").read_text(encoding="utf-8")
+        self.assertIn("./pkg/securityutil", script)
+        for test_name in (
+            "TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement",
+            "TestHandleUserRoleActions",
+            "TestLicenseEntitlementsWithholdLicenseeFieldsFromTokensWithoutSettingsRead",
+            "TestLicenseStatusAndLedgerRoutesRequireReadScopes",
+            "TestLogStreamRejectsWithdrawnTokenAuthority",
+            "TestOIDCServiceRecoversAfterHungJWKSRequest",
+            "TestRBACAdminResetRequestLifetime",
+            "TestRBACEndpointsRequireAuthInAPIMode",
+            "TestRBACHandlersReportLegacyMigrationFailure",
+            "TestRBACHandlersReportSQLiteReadFailure",
+            "TestRBACIntegrityCheck_RejectsCrossTenantQueryOrgID",
+            "TestRBACIntegrityQueryRejectsDamagedSelection",
+            "TestRBACUserActionPathsRejectBeforeStoreAndBody",
+            "TestResetAdminRoleEndpoint_RejectsCrossTenantBodyOrgID",
+            "TestSAMLSPPathsStayOnPublicAuthority",
+            "TestSSOOutboundHTTPOptions_TrustedOrigins",
+            "TestSSOProviderWritesRequireInstanceWideToken",
+            "TestSessionReadLogoutJSON",
+            "TestSessionReadLogoutWebSocket",
+            "TestSupportBundleMediaDoesNotWidenAssistantResults",
+            "TestWithoutLicenseeBillingFieldsClearsEveryLicenseeField",
+        ):
+            with self.subTest(test_name=test_name):
+                self.assertIn(test_name, script)
+
+    def test_security_review_packet_covers_rbac_boundaries_and_deduplicates_entries(self):
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        packet_src = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        packet_mirror = ROOT / "frontend-modern/public/docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+        self.assertEqual(packet_src.read_bytes(), packet_mirror.read_bytes())
+
+        review_text = review_src.read_text(encoding="utf-8")
+        self.assertEqual(review_text.count("- `pkg/securityutil/outbound_http.go`"), 1)
+
+        for label, path in (
+            ("docs/SECURITY_REVIEW.md", review_src),
+            ("docs/security-review/AUTH_CREDENTIAL_REVIEW.md", packet_src),
+        ):
+            norm = " ".join(path.read_text(encoding="utf-8").split())
+            for phrase in (
+                "rbac_store_unavailable",
+                "self_modification_denied",
+                "self_deprovision_denied",
+                "/api/admin/rbac/integrity",
+                "/api/admin/rbac/reset-admin",
+                "request_cancelled",
+                "`internal/api/access_control_handlers.go`",
+                "`internal/api/access_admin_handlers.go`",
+                "`internal/api/access_admin_recovery.go`",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, norm)
+
+    def test_security_guides_and_review_packet_cover_license_route_scopes(self):
+        for rel_src, rel_mirror in (
+            ("SECURITY.md", "frontend-modern/public/docs/SECURITY.md"),
+            ("docs/UPGRADE_v6.md", "frontend-modern/public/docs/UPGRADE_v6.md"),
+            ("docs/PRODUCTION_SECURITY.md", "frontend-modern/public/docs/PRODUCTION_SECURITY.md"),
+            ("docs/SECURITY_REVIEW.md", "frontend-modern/public/docs/SECURITY_REVIEW.md"),
+            (
+                "docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+                "frontend-modern/public/docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+            ),
+        ):
+            src = ROOT / rel_src
+            mirror = ROOT / rel_mirror
+            self.assertEqual(src.read_bytes(), mirror.read_bytes())
+            norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in (
+                "/api/license/status",
+                "settings:read",
+                "/api/license/monitored-system-ledger",
+                "monitoring:read",
+                "/api/license/entitlements",
+                "licensed_email",
+                "expires_at",
+                "days_remaining",
+                "in_grace_period",
+                "grace_period_end",
+                "payment_failed",
+                "/api/license/commercial-posture",
+            ):
+                with self.subTest(doc=rel_src, phrase=phrase):
+                    self.assertIn(phrase, norm)
+
+        for rel_review in (
+            "docs/SECURITY_REVIEW.md",
+            "docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+        ):
+            norm = " ".join((ROOT / rel_review).read_text(encoding="utf-8").split())
+            for source_ref in (
+                "`internal/api/router_routes_licensing.go`",
+                "`internal/api/subscription_entitlements.go`",
+                "`internal/api/license_route_scope_test.go`",
+            ):
+                with self.subTest(doc=rel_review, source_ref=source_ref):
+                    self.assertIn(source_ref, norm)
+
+        router_go = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))',
+            router_go,
+        )
+        self.assertIn(
+            'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedger)))',
+            router_go,
+        )
+        entitlements_go = (ROOT / "internal/api/subscription_entitlements.go").read_text(encoding="utf-8")
+        self.assertIn("func withoutLicenseeBillingFields(", entitlements_go)
+        scope_tests_go = (ROOT / "internal/api/license_route_scope_test.go").read_text(encoding="utf-8")
+        for test_name in (
+            "TestLicenseStatusAndLedgerRoutesRequireReadScopes",
+            "TestLicenseEntitlementsWithholdLicenseeFieldsFromTokensWithoutSettingsRead",
+            "TestWithoutLicenseeBillingFieldsClearsEveryLicenseeField",
+        ):
+            self.assertIn(f"func {test_name}(", scope_tests_go)
+
+    def test_security_review_covers_fetch_url_watchdog_audit_and_scheduler_health(self):
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+
+        review_norm = " ".join(review_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`GET /api/monitoring/scheduler/health` requiring `monitoring:read`",
+            "`internal/api/router_routes_monitoring.go`",
+            "AI `fetch_url` enforcing the same unconditional cloud metadata floor ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` with pre-connect resolution and pinned-IP dialing (`DialPinnedIPs`) to close the DNS rebinding window",
+            "save-time normalization and validation of `ollama_base_url`, `openai_base_url`, and `zai_base_url` (returning HTTP `400` without persisting invalid overrides)",
+            "External watchdog (`/api/alerts/deadman`) save-time and dial-time refusal of cloud metadata hostnames and addresses plus NAT64, 6to4, Teredo, and ISATAP embedded IPv4 forms (`IsDeadManForbiddenIP`) alongside Pulse Cloud hosted-tenant HTTP `403` refusals via `withTenantOutboundPolicy` (leaving self-hosted LAN watchdogs unchanged)",
+            "audit webhook save-time validation applying the same metadata floor and embedded IPv4 checks in both `internal/api` and `pkg/audit`",
+            "`internal/ai/service.go`",
+            "`internal/ai/service_tools_test.go`",
+            "`internal/api/ai_handlers.go`",
+            "`internal/api/ai_handlers_test.go`",
+            "`internal/api/alerting/alerts.go`",
+            "`internal/api/alerting/deadman_handlers_test.go`",
+            "`internal/monitoring/deadman.go`",
+            "`internal/monitoring/deadman_test.go`",
+            "`internal/notifications/deadman_config.go`",
+            "`internal/notifications/deadman_config_test.go`",
+            "`internal/api/activity_audit_handlers.go`",
+            "`internal/api/audit_handlers_test.go`",
+            "`pkg/audit/webhook.go`",
+            "`pkg/audit/webhook_validation_test.go`",
+        ):
+            with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.DialPinnedIPs(", ai_service)
+        self.assertIn("func isBlockedFetchHost(", ai_service)
+        self.assertIn("func isBlockedFetchIP(", ai_service)
+        ai_handlers = (ROOT / "internal/api/ai_handlers.go").read_text(encoding="utf-8")
+        self.assertIn('"zai_base_url "+err.Error()', ai_handlers)
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_go)
+        monitoring_routes = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleSchedulerHealth)))',
+            monitoring_routes,
+        )
+
+    def test_security_deployment_and_api_docs_cover_watchdog_import_policy(self):
+        expectations = {
+            "PRODUCTION_SECURITY.md": (
+                "Organization backup imports (`POST /api/config/import`) enforce that same tenant outbound policy on `deadMan.pingUrl`",
+                "HTTP `403` (`Backup not imported.`) before staging anything",
+            ),
+            "SECURITY_REVIEW.md": (
+                "organization backup imports (`POST /api/config/import`) holding `archive.DeadMan.PingURL` to `CheckTenantOutboundDestination` in `checkTenantImport`",
+                "`internal/api/configapi/config_import_tenant_limits.go`",
+                "`internal/api/configapi/config_import_tenant_limits_test.go`",
+            ),
+            "DEPLOYMENT_MODELS.md": (
+                "Organization backup imports (`POST /api/config/import`) hold `deadMan.pingUrl` to that same tenant outbound policy",
+                "HTTP `403` (`Backup not imported.`) before staging anything",
+            ),
+            "API.md": (
+                "External watchdog `deadMan.pingUrl` excluded by tenant outbound policy",
+                "Organization backup imports (`POST /api/config/import`) enforce that same tenant outbound policy on `deadMan.pingUrl`",
+            ),
+        }
+        for name, phrases in expectations.items():
+            src = ROOT / "docs" / name
+            mirror = ROOT / "frontend-modern/public/docs" / name
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"{name} mirror out of sync")
+            norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in phrases:
+                with self.subTest(doc=f"docs/{name}", phrase=phrase):
+                    self.assertIn(phrase, norm)
+
+        import_limits = (ROOT / "internal/api/configapi/config_import_tenant_limits.go").read_text(encoding="utf-8")
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', import_limits)
 
 
 if __name__ == "__main__":

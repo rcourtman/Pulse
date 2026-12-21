@@ -10,6 +10,7 @@ import (
 )
 
 func TestGetReplicationStatusIgnoresOversizedStatusBody(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/cluster/replication":

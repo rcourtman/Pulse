@@ -51,8 +51,9 @@ func (p ConnectionOutboundPolicy) DialContext(timeout time.Duration, resolve fun
 		}
 	}
 	dial := pubsec.NewValidatedOutboundDialer(pubsec.RestrictedOutboundHTTPOptions{
-		AllowPrivateIPs: p == ConnectionOutboundTenantLAN,
-		ResolveIPAddrs:  resolve,
+		AllowPrivateIPs:          p == ConnectionOutboundTenantLAN,
+		TreatSpecialUseAsPrivate: true,
+		ResolveIPAddrs:           resolve,
 	}, timeout)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)

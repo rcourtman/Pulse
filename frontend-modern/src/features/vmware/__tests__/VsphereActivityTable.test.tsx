@@ -1,10 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { createSignal, type JSX } from 'solid-js';
+import { batch, createMemo, createSignal, type JSX } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VsphereActivityTable } from '@/features/vmware/VsphereActivityTable';
-import { buildVmwareActivityRows, filterVmwareActivity } from '@/features/vmware/vmwarePageModel';
+import {
+  buildVmwareActivityRows,
+  buildVmwarePageModel,
+  filterVmwareActivity,
+} from '@/features/vmware/vmwarePageModel';
 import type { Resource } from '@/types/resource';
 
 // Record drawers link to the object they are about, which needs a router.
@@ -295,15 +300,15 @@ describe('VsphereActivityTable', () => {
 
     const staleRow = screen.getByText('Reconfigure virtual machine').closest('tr')!;
     const freshRow = screen.getByText('Virtual machine billing-worker-01 migrated').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Collection error · 18m')).toHaveAttribute(
       'data-vsphere-activity-stale',
       'true',
     );
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('vsphere-activity-stale-readings-notice');
-    expect(notice).toHaveTextContent('Stale data.');
+    expect(notice).toHaveTextContent('Collection error.');
     expect(notice).toHaveTextContent('dial tcp 10.0.0.5:443: i/o timeout');
     expect(notice).toHaveTextContent('last report 18m ago');
     expect(notice).toHaveTextContent(
@@ -320,10 +325,363 @@ describe('VsphereActivityTable', () => {
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Collection error/)).not.toBeInTheDocument();
       expect(
         screen.queryByTestId('vsphere-activity-stale-readings-notice'),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('shows a filter-aware stale-readings banner above the activity table and hides it for current-only views and live recovery', async () => {
+    const staleVm = makeVm({
+      id: 'vm-201',
+      name: 'warehouse-api-01',
+      displayName: 'warehouse-api-01',
+      sourceStatus: { vmware: { status: 'stale', error: 'vCenter poll timed out' } },
+      recentChanges: [makeVm().recentChanges![0]],
+    });
+    const freshVm = makeVm({
+      id: 'vm-202',
+      name: 'billing-worker-01',
+      displayName: 'billing-worker-01',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      recentChanges: [
+        {
+          id: 'activity-event-fresh',
+          observedAt: '2026-05-21T10:20:00Z',
+          occurredAt: '2026-05-21T10:20:00Z',
+          resourceId: 'vm-202',
+          kind: 'activity',
+          sourceType: 'platform_event',
+          sourceAdapter: 'vmware_adapter',
+          confidence: 'high',
+          reason: 'Virtual machine billing-worker-01 migrated',
+          metadata: {
+            activity_type: 'vmware_event',
+            activity_native_id: 'event-601',
+            activity_title: 'Virtual machine billing-worker-01 migrated',
+            vmwareEventType: 'VmMigratedEvent',
+            vmwareEventMessage: 'Virtual machine billing-worker-01 migrated',
+            vmwareManagedObjectId: 'vm-202',
+            vmwareEntityType: 'vm',
+          },
+        },
+      ],
+    });
+    const [resources, setResources] = createSignal([staleVm, freshVm]);
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={buildVmwareActivityRows(resources())}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    const banner = () => screen.queryByTestId('vsphere-activity-stale-banner');
+    expect(banner()).toBeInTheDocument();
+    expect(banner()).toHaveAttribute('role', 'status');
+    expect(banner()).toHaveTextContent('Some vSphere activity readings are stale.');
+
+    // Narrow to Events (only the fresh VM has an event) — banner hides.
+    await fireEvent.click(screen.getByRole('button', { name: 'Events, 1' }));
+    expect(banner()).not.toBeInTheDocument();
+
+    // Return to All — banner reappears.
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 2' }));
+    expect(banner()).toBeInTheDocument();
+
+    // Search to current-only row — banner hides.
+    const search = screen.getByPlaceholderText('Search vSphere activity');
+    await fireEvent.input(search, { target: { value: 'billing-worker-01' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    // Zero matches — banner hides.
+    await fireEvent.input(search, { target: { value: 'no-such-activity' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    // Clear search — banner returns.
+    await fireEvent.input(search, { target: { value: '' } });
+    expect(banner()).toBeInTheDocument();
+
+    // Live recovery clears the banner.
+    setResources([
+      makeVm({
+        ...staleVm,
+        sourceStatus: { vmware: { status: 'online' } },
+        health: { verdict: 'ok', reasons: [] },
+      }),
+      freshVm,
+    ]);
+    await waitFor(() => {
+      expect(banner()).not.toBeInTheDocument();
+    });
+  });
+
+  it('does not show the stale-readings banner when all activity rows have current vCenter readings', () => {
+    const currentVm = makeVm({
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+    });
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={buildVmwareActivityRows([currentVm])}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('clears the stale-readings banner after filter toggles and fine-grained store recovery', async () => {
+    const staleHost = makeVm({
+      id: 'esxi-01',
+      type: 'agent',
+      name: 'esxi-01.lab.local',
+      displayName: 'esxi-01.lab.local',
+      sourceStatus: { vmware: { status: 'stale', error: 'vCenter poll timed out' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+      vmware: {
+        entityType: 'host',
+        managedObjectId: 'host-101',
+        connectionId: 'vc-lab',
+        connectionName: 'Lab vCenter',
+      },
+      recentChanges: [],
+    });
+    const freshHost = makeVm({
+      id: 'esxi-02',
+      type: 'agent',
+      name: 'esxi-02.lab.local',
+      displayName: 'esxi-02.lab.local',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'ok', reasons: [] },
+      vmware: {
+        entityType: 'host',
+        managedObjectId: 'host-102',
+        connectionId: 'vc-prod',
+        connectionName: 'Prod vCenter',
+      },
+      recentChanges: [],
+    });
+    const changes = [
+      {
+        ...makeVm().recentChanges![0],
+        id: 'activity-task-host',
+        resourceId: 'esxi-01',
+        metadata: {
+          ...makeVm().recentChanges![0].metadata,
+          vmwareManagedObjectId: 'host-101',
+          vmwareEntityType: 'host',
+        },
+      },
+      {
+        ...makeVm().recentChanges![1],
+        id: 'activity-event-host',
+        resourceId: 'esxi-02',
+        metadata: {
+          ...makeVm().recentChanges![1].metadata,
+          vmwareManagedObjectId: 'host-102',
+          vmwareEntityType: 'host',
+        },
+      },
+    ];
+    const [resources, setResources] = createStore<Resource[]>([staleHost, freshHost]);
+    const model = createMemo(() => buildVmwarePageModel(resources, changes));
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={model().activity}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    expect(screen.getByTestId('vsphere-activity-stale-banner')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Events, 1' }));
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 2' }));
+    expect(screen.getByTestId('vsphere-activity-stale-banner')).toBeInTheDocument();
+
+    batch(() => {
+      setResources(0, 'sourceStatus', reconcile({ vmware: { status: 'online' } }));
+      setResources(0, 'health', reconcile({ verdict: 'ok', reasons: [] }));
+    });
+    expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('does not mark vSphere activity stale when vCenter is online or pending despite agent staleness', () => {
+    const hybridVm = makeVm({
+      id: 'vm-hybrid',
+      name: 'warehouse-hybrid-01',
+      displayName: 'warehouse-hybrid-01',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const pendingVm = makeVm({
+      id: 'vm-pending',
+      name: 'warehouse-pending-01',
+      displayName: 'warehouse-pending-01',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const model = buildVmwarePageModel([hybridVm, pendingVm], []);
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={model.activity}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    expect(model.activity.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('names stale vCenter connections longest silence first, deduplicates activity rows, ticks live, and reacts to filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+      const baseChanges = makeVm().recentChanges!;
+
+      const makeScopedVm = (
+        id: string,
+        connectionId: string,
+        connectionName: string,
+        sourceStatus: Resource['sourceStatus'],
+        extra: Partial<Resource> = {},
+      ) =>
+        makeVm({
+          id,
+          name: id,
+          displayName: id,
+          vmware: {
+            entityType: 'vm',
+            managedObjectId: id,
+            connectionId,
+            connectionName,
+            vcenterHost: `${connectionId}.local`,
+          },
+          sourceStatus,
+          recentChanges: [
+            { ...baseChanges[0], id: `${id}-task`, resourceId: id },
+            { ...baseChanges[1], id: `${id}-event`, resourceId: id },
+          ],
+          ...extra,
+        });
+
+      const resources = [
+        makeScopedVm('vm-live', 'vc-live', 'Live vCenter', {
+          vmware: { status: 'online', lastSeen: agoIso(5_000) },
+        }),
+        makeScopedVm(
+          'vm-eu-1',
+          'vc-eu',
+          'EU vCenter',
+          {
+            vmware: { status: 'stale', lastSeen: agoIso(6 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+          { lastSeen: now - 5_000 },
+        ),
+        makeScopedVm('vm-eu-2', 'vc-eu', 'EU vCenter', {
+          vmware: { status: 'stale', lastSeen: agoIso(3 * HOUR) },
+        }),
+        makeScopedVm('vm-us', 'vc-us', 'US vCenter', {
+          vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) },
+        }),
+        makeScopedVm('vm-ap', 'vc-ap', 'AP vCenter', {
+          vmware: { status: 'error', lastSeen: agoIso(40 * MIN) },
+        }),
+        makeScopedVm(
+          'vm-dr',
+          'vc-dr',
+          'DR vCenter',
+          { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          { health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '21m' }] } },
+        ),
+      ];
+
+      renderInRouter(() => (
+        <VsphereActivityTable
+          activity={buildVmwareActivityRows(resources)}
+          emptyIcon={<span />}
+          emptyTitle="No activity"
+          emptyDescription="No activity"
+        />
+      ));
+
+      const detail = screen.getByTestId('vsphere-activity-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 21m).',
+      );
+      // AP vCenter reports an explicit collection error, so it is named in the
+      // separate collections-failed banner instead of the stale one.
+      expect(detail).not.toHaveTextContent('AP vCenter');
+      expect(screen.getByTestId('vsphere-activity-collection-banner')).toHaveTextContent(
+        'Some vSphere activity collections failed.',
+      );
+      const collectionDetail = screen.getByTestId('vsphere-activity-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 40 mins ago.');
+      expect(collectionDetail).not.toHaveTextContent('EU vCenter');
+      expect(detail).not.toHaveTextContent('Live vCenter');
+      // Each row names its own condition and keeps the reading age, matching the
+      // banner that lists its vCenter.
+      const rowCue = (vcenter: string) =>
+        [...document.querySelectorAll('[data-vsphere-activity-stale]')].find((el) =>
+          el.closest('tr')?.textContent?.includes(vcenter),
+        );
+      expect(rowCue('AP vCenter')).toHaveTextContent('Collection error · 40m');
+      expect(rowCue('US vCenter')).toHaveTextContent('Stale data · 2h');
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 7 hours ago, US vCenter 3 hours ago and DR vCenter (no report for 21m).',
+      );
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
+
+      const search = screen.getByPlaceholderText('Search vSphere activity');
+      await fireEvent.input(search, { target: { value: 'vm-dr' } });
+      expect(screen.queryByTestId('vsphere-activity-collection-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('vsphere-activity-stale-banner-detail')).toHaveTextContent(
+        'Last vCenter reading: DR vCenter (no report for 21m).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={buildVmwareActivityRows([makeVm()])}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere activity');
+    await fireEvent.input(search, { target: { value: 'no-such-activity-xyz' } });
+    expect(screen.getByText('No activity matches current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(document.querySelectorAll('[data-vsphere-activity-row]').length).toBeGreaterThan(0);
+    expect((search as HTMLInputElement).value).toBe('');
   });
 });

@@ -11,6 +11,7 @@ import (
 )
 
 func TestStabilizeGuestLowTrustDiskCarriesForwardPreviousSnapshot(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	prev := &models.VM{
 		Type:         "qemu",
@@ -53,6 +54,7 @@ func TestStabilizeGuestLowTrustDiskCarriesForwardPreviousSnapshot(t *testing.T) 
 }
 
 func TestStabilizeGuestLowTrustDiskRejectsPreviouslyCarriedForwardSnapshotWithoutAgentEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	prev := &models.VM{
 		Type:             "qemu",
@@ -95,6 +97,7 @@ func TestStabilizeGuestLowTrustDiskRejectsPreviouslyCarriedForwardSnapshotWithou
 }
 
 func TestStabilizeGuestLowTrustDiskCarriesPreviouslyForwardedSnapshotWithAgentEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	prev := &models.VM{
 		Type:             "qemu",
@@ -148,6 +151,7 @@ func (c failingFSInfoClient) GetVMFSInfo(ctx context.Context, node string, vmid 
 }
 
 func TestUpdateVMDisksFromGuestAgentFSInfoErrorUsesUnavailableSentinel(t *testing.T) {
+	t.Parallel()
 	// Cluster/resources reports 0 used for QEMU, so a failed agent query must
 	// not pass those zeros through as a confident 0% (it renders as
 	// "0% (0 B/120 GB)" instead of unavailable + reason in the UI).

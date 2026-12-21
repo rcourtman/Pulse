@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "687a43a4efb69edb2ebb26e14246321217aa12e4",
+  "verified_at": "2026-12-01T13:04:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "6c286a9e269fe5cf9d0a484296cfc5a2581c2f26bf834b267e546f1322dadf4f"
+  },
+  "routes": [
+    "Notifications / External watchdog: production section and AlertsAPI, with synthetic status GET responses"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before/after: desktop light and narrow dark, same fixed clock, saved URL placeholder, and initial confirmed Monitoring stalled snapshot.",
+    "Incomplete HTTP 200 healthy response: baseline goes green with Last success Never and loses the interruption; candidate shows Status unavailable, retains last known stall, heartbeat age, monitor progress, failure count, last interruption and stall detail.",
+    "Valid HTTP 200 with a recent successful heartbeat restores Heartbeat healthy and clears the historical-stall warning. All twelve before/after captures inspected through the native image tool."
+  ],
+  "interactions": [
+    "Playwright 1.56.1 / Chromium 141.0.7390.37. Refresh via keyboard Enter (desktop) or tap (phone). Three read-only fixture GETs per run; no page exceptions, overflow, real ping, or writes."
+  ]
+}

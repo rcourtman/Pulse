@@ -9,6 +9,7 @@ import (
 )
 
 func TestNotificationSeverityCooldown(t *testing.T) {
+	t.Parallel()
 	for _, cooldown := range []time.Duration{0, time.Hour} {
 		for _, tc := range []struct {
 			from, to alerts.AlertLevel
@@ -45,6 +46,7 @@ func TestNotificationSeverityCooldown(t *testing.T) {
 }
 
 func TestNotificationSeverityReceiptOrder(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
 	a := &alerts.Alert{ID: "severity", StartTime: time.Now(), Level: alerts.AlertLevelCritical}

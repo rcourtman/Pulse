@@ -11,6 +11,7 @@ import (
 )
 
 func TestProjectPatrolCost_DefaultRunUsesMeasuredTokensAndPriceTable(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	got := ProjectPatrolCost(PatrolCostProjectionInput{
 		Provider:        "gemini",
@@ -52,6 +53,7 @@ func TestProjectPatrolCost_DefaultRunUsesMeasuredTokensAndPriceTable(t *testing.
 }
 
 func TestProjectPatrolCost_ExpensiveModelSlowsScheduleToFitBudgetShare(t *testing.T) {
+	t.Parallel()
 	got := ProjectPatrolCost(PatrolCostProjectionInput{
 		Provider:        "anthropic",
 		Model:           "claude-sonnet-5",
@@ -69,6 +71,7 @@ func TestProjectPatrolCost_ExpensiveModelSlowsScheduleToFitBudgetShare(t *testin
 }
 
 func TestProjectPatrolCost_OpusExceedsBudgetShareEvenDaily(t *testing.T) {
+	t.Parallel()
 	got := ProjectPatrolCost(PatrolCostProjectionInput{
 		Provider:        "anthropic",
 		Model:           "claude-fable-5-1",
@@ -85,6 +88,7 @@ func TestProjectPatrolCost_OpusExceedsBudgetShareEvenDaily(t *testing.T) {
 }
 
 func TestProjectPatrolCost_LocalModelIsNotBilledPerToken(t *testing.T) {
+	t.Parallel()
 	got := ProjectPatrolCost(PatrolCostProjectionInput{
 		Provider:        "ollama",
 		Model:           "qwen3:8b",
@@ -99,6 +103,7 @@ func TestProjectPatrolCost_LocalModelIsNotBilledPerToken(t *testing.T) {
 }
 
 func TestProjectPatrolCost_UnknownPricingStaysHonest(t *testing.T) {
+	t.Parallel()
 	got := ProjectPatrolCost(PatrolCostProjectionInput{
 		Provider:        "openai",
 		Model:           "gpt-9-unpriced",
@@ -113,6 +118,7 @@ func TestProjectPatrolCost_UnknownPricingStaysHonest(t *testing.T) {
 }
 
 func TestProjectPatrolCost_UsesInstallHistoryMedianAndTriggeredRate(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	runs := []PatrolRunRecord{
 		{StartedAt: now.Add(-6 * time.Hour), TriggerReason: string(TriggerReasonScheduled), InputTokens: 200_000, OutputTokens: 6_000},
@@ -150,6 +156,7 @@ func TestProjectPatrolCost_UsesInstallHistoryMedianAndTriggeredRate(t *testing.T
 }
 
 func TestProjectPatrolCost_BudgetReachedMirrorsEnforcement(t *testing.T) {
+	t.Parallel()
 	store := cost.NewStore(30)
 	store.Record(cost.UsageEvent{Timestamp: time.Now(), Provider: "anthropic", RequestModel: "claude-opus-5", UseCase: "patrol", InputTokens: 3_000_000, OutputTokens: 200_000})
 	summary := store.GetSummary(30)
@@ -169,6 +176,7 @@ func TestProjectPatrolCost_BudgetReachedMirrorsEnforcement(t *testing.T) {
 }
 
 func TestProjectPatrolCostForConfig_ResolvesPatrolModelAndInterval(t *testing.T) {
+	t.Parallel()
 	cfg := config.NewDefaultAIConfig()
 	cfg.Model = "gemini:gemini-2.5-flash"
 	cfg.PatrolModel = "anthropic:claude-haiku-4-5"
@@ -188,6 +196,7 @@ func TestProjectPatrolCostForConfig_ResolvesPatrolModelAndInterval(t *testing.T)
 }
 
 func TestCostBudgetExceededError_IsSentinelAndKeepsLegacyWording(t *testing.T) {
+	t.Parallel()
 	err := &CostBudgetExceededError{SpentUSD: 27.08, BudgetUSD: 20, Days: 30}
 	if !errors.Is(err, ErrCostBudgetExceeded) {
 		t.Fatal("expected budget error to match the sentinel")
@@ -202,6 +211,7 @@ func TestCostBudgetExceededError_IsSentinelAndKeepsLegacyWording(t *testing.T) {
 }
 
 func TestPatrolRuntimeFailureFromError_BudgetExhaustedIsNotAProviderFault(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(&CostBudgetExceededError{SpentUSD: 21, BudgetUSD: 20, Days: 30})
 	if failure.Cause != PatrolFailureCauseBudgetExhausted {
 		t.Fatalf("expected budget cause, got %q", failure.Cause)
@@ -215,6 +225,7 @@ func TestPatrolRuntimeFailureFromError_BudgetExhaustedIsNotAProviderFault(t *tes
 }
 
 func TestBlockOnExhaustedBudget_SetsPatrolBlockedState(t *testing.T) {
+	t.Parallel()
 	p := &PatrolService{}
 	err := &CostBudgetExceededError{SpentUSD: 21, BudgetUSD: 20, Days: 30}
 	p.blockOnExhaustedBudget(err, patrolRuntimeFailureFromError(err))
@@ -233,6 +244,7 @@ func TestBlockOnExhaustedBudget_SetsPatrolBlockedState(t *testing.T) {
 }
 
 func TestProjectPatrolCost_HistoryCarriesPromptCacheBuckets(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	runs := []PatrolRunRecord{
 		{StartedAt: now.Add(-6 * time.Hour), TriggerReason: string(TriggerReasonScheduled), InputTokens: 10_000, OutputTokens: 4_000, CacheCreationInputTokens: 20_000, CacheReadInputTokens: 100_000},

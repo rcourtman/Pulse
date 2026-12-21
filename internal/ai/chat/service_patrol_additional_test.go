@@ -71,6 +71,7 @@ func (m *mockStreamingProvider) ListModels(ctx context.Context) ([]providers.Mod
 }
 
 func TestService_CreateProviderForModel(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 	if _, err := svc.createProviderForModel("bad"); err == nil {
 		t.Fatalf("expected error with nil config")
@@ -116,6 +117,7 @@ func TestService_CreateProviderForModel(t *testing.T) {
 }
 
 func TestService_CreateProviderForModel_UsesConfiguredRequestTimeout(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(1500 * time.Millisecond)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -151,6 +153,7 @@ func TestService_CreateProviderForModel_UsesConfiguredRequestTimeout(t *testing.
 }
 
 func TestService_CreateProviderForModel_OllamaUsesConfiguredBasicAuth(t *testing.T) {
+	t.Parallel()
 	versionHits := 0
 	tagsHits := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +196,7 @@ func TestService_CreateProviderForModel_OllamaUsesConfiguredBasicAuth(t *testing
 }
 
 func TestService_ExecutePatrolStream_Success(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -265,6 +269,7 @@ func TestService_ExecutePatrolStream_Success(t *testing.T) {
 }
 
 func TestService_ExecutePatrolStream_AcceptsCoreValidatedFindingWriteWithoutSyntheticRead(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -336,6 +341,7 @@ func TestService_ExecutePatrolStream_AcceptsCoreValidatedFindingWriteWithoutSynt
 }
 
 func TestRestrictPatrolProviderToolsFailsClosed(t *testing.T) {
+	t.Parallel()
 	available := []providers.Tool{
 		{Name: agentcapabilities.PatrolGetFindingsToolName},
 		{Name: agentcapabilities.PatrolReportFindingToolName},
@@ -353,6 +359,7 @@ func TestRestrictPatrolProviderToolsFailsClosed(t *testing.T) {
 }
 
 func TestServiceExecutePatrolStreamReturnsPartialTokenCountsOnError(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -418,6 +425,7 @@ func TestServiceExecutePatrolStreamReturnsPartialTokenCountsOnError(t *testing.T
 }
 
 func TestService_ExecutePatrolStream_PulseStorageSnapshotsToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -552,6 +560,7 @@ func TestService_ExecutePatrolStream_PulseStorageSnapshotsToleratesMalformedReco
 }
 
 func TestService_ExecutePatrolStream_PulseStorageBackupTasksToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -689,6 +698,7 @@ func TestService_ExecutePatrolStream_PulseStorageBackupTasksToleratesMalformedRe
 }
 
 func TestService_ExecutePatrolStream_Errors(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -718,6 +728,7 @@ func TestService_ExecutePatrolStream_Errors(t *testing.T) {
 }
 
 func TestService_ListAvailableToolsAndSetters(t *testing.T) {
+	t.Parallel()
 	stateProvider := &mockStateProvider{state: models.StateSnapshot{}}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{StateProvider: stateProvider})
 
@@ -742,6 +753,7 @@ func TestService_ListAvailableToolsAndSetters(t *testing.T) {
 }
 
 func TestService_isAutonomousModeEnabled(t *testing.T) {
+	t.Parallel()
 	for _, level := range []string{config.ControlLevelReadOnly, config.ControlLevelControlled, config.ControlLevelAutonomous, "suggest", "unknown", ""} {
 		t.Run(level, func(t *testing.T) {
 			service := &Service{cfg: &config.AIConfig{ControlLevel: level}}
@@ -764,6 +776,7 @@ func TestService_isAutonomousModeEnabled(t *testing.T) {
 }
 
 func TestService_ExecuteAssistantTool(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 	if _, err := service.ExecuteAssistantTool(context.Background(), "pulse_knowledge", nil); err == nil {
 		t.Fatalf("expected error when executor missing")

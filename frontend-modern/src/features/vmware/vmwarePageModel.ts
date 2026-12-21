@@ -1,3 +1,4 @@
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import {
   formatVmwareClusterServices,
@@ -7,26 +8,32 @@ import {
 } from '@/utils/vmwareDisplay';
 import type { Resource, ResourceChange, ResourceIncident, ResourceType } from '@/types/resource';
 import type { PlatformIssue } from '@/features/platformPage/PlatformIssueReason';
-import { getPlatformResourceStaleNotice } from '@/features/platformPage/resourceStaleness';
+import {
+  getPlatformResourceStaleNotice,
+  getResourceStaleness,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  compareStaleSourceItems,
+  getSourceLastReadingMs,
+  pickLongerReportedAge,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
 
 export type VmwarePageTabId = 'overview' | 'storage' | 'networks' | 'health' | 'activity';
 export type VmwareDatastoreStatusFilter =
   'all' | 'accessible' | 'attention' | 'inaccessible' | 'maintenance' | 'unknown';
-export type VmwareVirtualMachineStatusFilter =
+type VmwareVirtualMachineStatusFilter =
   'all' | 'powered-on' | 'attention' | 'powered-off' | 'suspended' | 'unknown';
 export type VmwareNetworkStatusFilter = 'all' | 'healthy' | 'attention' | 'unknown';
 export type VmwareIncidentSeverityFilter = 'all' | 'attention' | 'critical' | 'warning' | 'info';
-export type VmwareIncidentSeverityBucket = Exclude<
-  VmwareIncidentSeverityFilter,
-  'all' | 'attention'
->;
+type VmwareIncidentSeverityBucket = Exclude<VmwareIncidentSeverityFilter, 'all' | 'attention'>;
 export type VmwareActivityStatusFilter = 'all' | 'tasks' | 'events' | 'failed';
-export type VmwareActivityKind = 'task' | 'event' | 'activity';
+type VmwareActivityKind = 'task' | 'event' | 'activity';
 export type VmwareActivityStateBucket = 'success' | 'running' | 'failed' | 'unknown';
 
-export type VmwareTabSpec = {
+type VmwareTabSpec = {
   id: VmwarePageTabId;
   label: string;
   path: string;
@@ -141,7 +148,7 @@ export function buildVmwarePageModel(
   };
 }
 
-export type VmwareTabInventoryEvidence = {
+type VmwareTabInventoryEvidence = {
   typeCounts?: Partial<Record<ResourceType, number>>;
   incidentCount?: number;
   hasActivityInventory?: boolean;
@@ -203,6 +210,103 @@ export const isSingleVmwareVcenter = (resources: readonly Resource[]): boolean =
 
 export const vmwareVcenterLabel = (resource: Resource): string =>
   resource.vmware?.connectionName?.trim() || resource.vmware?.vcenterHost?.trim() || '';
+
+export interface VmwareStaleSourceSummary {
+  items: StaleSourceItem[];
+  hasResourceFallback: boolean;
+}
+
+// Group stale vSphere resources by their owning vCenter connection (matching
+// connection aliases so one vCenter is never listed twice), keeping the oldest
+// valid vCenter reading timestamp per connection and falling back to the
+// resource name only when a record carries no vCenter identity.
+export const summarizeStaleVmwareSources = (
+  staleResources: readonly Resource[],
+): VmwareStaleSourceSummary => {
+  if (staleResources.length === 0) {
+    return { items: [], hasResourceFallback: false };
+  }
+
+  const fieldsByResource = staleResources.map(vmwareConnectionFields);
+  const keyByAlias = new Map<string, string>();
+  for (const { id, aliases } of fieldsByResource) {
+    if (id) {
+      for (const alias of aliases) {
+        if (!keyByAlias.has(alias)) keyByAlias.set(alias, id);
+      }
+    }
+  }
+  for (const { id, aliases } of fieldsByResource) {
+    if (id || aliases.length < 2) continue;
+    const canonical = aliases.map((alias) => keyByAlias.get(alias)).find(Boolean) || aliases[0];
+    for (const alias of aliases) {
+      if (!keyByAlias.has(alias)) keyByAlias.set(alias, canonical);
+    }
+  }
+
+  const grouped = new Map<string, StaleSourceItem & { hasPreferredName: boolean }>();
+  let hasResourceFallback = false;
+
+  for (let index = 0; index < staleResources.length; index += 1) {
+    const resource = staleResources[index];
+    const { id, aliases } = fieldsByResource[index];
+    const connectionKey =
+      id || aliases.map((alias) => keyByAlias.get(alias)).find(Boolean) || aliases[0] || '';
+    const lastReadingMs = getSourceLastReadingMs(resource, 'vmware-vsphere');
+    const reportedAge = getResourceStaleness(resource)?.age ?? null;
+
+    let groupKey: string;
+    let displayName: string;
+    let hasPreferredName = false;
+    if (connectionKey) {
+      const connectionName = resource.vmware?.connectionName?.trim() || '';
+      const vcenterHost = resource.vmware?.vcenterHost?.trim() || '';
+      groupKey = `vcenter:${connectionKey}`;
+      displayName =
+        connectionName || vcenterHost || resource.vmware?.connectionId?.trim() || connectionKey;
+      hasPreferredName = Boolean(connectionName);
+    } else {
+      hasResourceFallback = true;
+      groupKey = `resource:${resource.id}`;
+      displayName = resource.displayName?.trim() || resource.name?.trim() || resource.id;
+    }
+
+    const existing = grouped.get(groupKey);
+    if (!existing) {
+      grouped.set(groupKey, {
+        id: groupKey,
+        name: displayName,
+        lastReadingMs,
+        reportedAge,
+        hasPreferredName,
+      });
+      continue;
+    }
+
+    if (hasPreferredName && !existing.hasPreferredName) {
+      existing.name = displayName;
+      existing.hasPreferredName = true;
+    }
+    if (
+      lastReadingMs !== null &&
+      (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+    ) {
+      existing.lastReadingMs = lastReadingMs;
+    }
+    existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
+  }
+
+  const items: StaleSourceItem[] = Array.from(grouped.values())
+    .map(({ id, name, lastReadingMs, reportedAge }) => ({
+      id,
+      name,
+      lastReadingMs,
+      reportedAge,
+    }))
+    .sort((a, b) => compareStaleSourceItems(a, b));
+
+  return { items, hasResourceFallback };
+};
 
 /**
  * The VM-table scope a vSphere host row narrows to: the scope the workload
@@ -526,17 +630,44 @@ const DATASTORE_ISSUE_LABELS = {
   attention: 'Attention',
 } as const;
 
-export type VmwareRowIssue = PlatformIssue & {
+type VmwareRowIssue = PlatformIssue & {
   stale: boolean;
+  // The vCenter connection reported an explicit collection failure (error,
+  // failed or unauthorized), not just a reading that aged out.
+  staleCollectionFailed?: boolean;
+  staleAge?: string;
+  staleDetail?: string;
+  staleLastReadingMs?: number;
 };
 
-export function getVmwareDatastoreIssue(resource: Resource): VmwareRowIssue | null {
+const buildVmwareRowIssue = (
+  tone: PlatformIssue['tone'],
+  label: string,
+  reasons: string[],
+  staleNotice: ReturnType<typeof getVmwareStaleNotice>,
+): VmwareRowIssue => ({
+  tone,
+  label,
+  reasons: reasons.length ? reasons : ['vCenter reports a problem'],
+  stale: staleNotice !== null,
+  ...(staleNotice?.kind === 'error' ? { staleCollectionFailed: true } : {}),
+  ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
+  ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
+  ...(staleNotice?.lastReadingMs !== undefined
+    ? { staleLastReadingMs: staleNotice.lastReadingMs }
+    : {}),
+});
+
+export function getVmwareDatastoreIssue(
+  resource: Resource,
+  nowMs = getServerNow(),
+): VmwareRowIssue | null {
   const bucket = mapVmwareDatastoreStatus(resource);
   if (bucket === 'accessible' || bucket === 'unknown') return null;
   // The bucket picks one filter, but a datastore in maintenance can also be
   // unreachable or carry a critical alarm: each condition gives its reason,
   // and the worst sets the colour.
-  const staleNotice = getVmwareStaleNotice(resource);
+  const staleNotice = getVmwareStaleNotice(resource, nowMs);
   const stale = staleNotice !== null;
   const inaccessible = datastoreInaccessible(resource);
   const leading: string[] = [];
@@ -549,28 +680,29 @@ export function getVmwareDatastoreIssue(resource: Resource): VmwareRowIssue | nu
         : 'In maintenance mode',
     );
   }
-  const reasons = vmwareAttentionReasons(resource, leading, staleNotice);
-  return {
-    tone: inaccessible || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
-    label: DATASTORE_ISSUE_LABELS[bucket],
-    reasons: reasons.length ? reasons : ['vCenter reports a problem'],
-    stale,
-  };
+  return buildVmwareRowIssue(
+    inaccessible || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
+    DATASTORE_ISSUE_LABELS[bucket],
+    vmwareAttentionReasons(resource, leading, staleNotice),
+    staleNotice,
+  );
 }
 
-export function getVmwareNetworkIssue(resource: Resource): VmwareRowIssue | null {
+export function getVmwareNetworkIssue(
+  resource: Resource,
+  nowMs = getServerNow(),
+): VmwareRowIssue | null {
   if (mapVmwareNetworkStatus(resource) !== 'attention') return null;
-  const staleNotice = getVmwareStaleNotice(resource);
+  const staleNotice = getVmwareStaleNotice(resource, nowMs);
   const stale = staleNotice !== null;
   const offline = normalize(resource.status) === 'offline';
   const leading = offline ? [stale ? 'Last reported offline' : 'vCenter reports it offline'] : [];
-  const reasons = vmwareAttentionReasons(resource, leading, staleNotice);
-  return {
-    tone: offline || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
-    label: 'Attention',
-    reasons: reasons.length > 0 ? reasons : ['vCenter reports a problem'],
-    stale,
-  };
+  return buildVmwareRowIssue(
+    offline || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
+    'Attention',
+    vmwareAttentionReasons(resource, leading, staleNotice),
+    staleNotice,
+  );
 }
 
 export const formatVmwareIdentifierLabel = (value: string): string =>
@@ -681,7 +813,7 @@ export function buildVmwareIncidentRows(resources: Resource[]): VmwareIncidentRo
   );
 }
 
-export type VmwareHealthPosture = {
+type VmwareHealthPosture = {
   critical: number;
   warning: number;
   info: number;
@@ -907,20 +1039,26 @@ const buildSearchHaystack = (parts: readonly unknown[]): string =>
     .join(' ')
     .toLowerCase();
 
-const commonResourceSearchFields = (resource: Resource): readonly unknown[] => [
-  resource.id,
-  resource.name,
-  resource.displayName,
-  resource.parentName,
-  resource.status,
-  resource.vmware?.connectionName,
-  resource.vmware?.vcenterHost,
-  resource.vmware?.managedObjectId,
-  resource.vmware?.datacenterName,
-  resource.vmware?.folderName,
-  resource.vmware?.overallStatus,
-  ...(resource.tags ?? []),
-];
+const commonResourceSearchFields = (resource: Resource): readonly unknown[] => {
+  const staleNotice = getVmwareStaleNotice(resource);
+  return [
+    resource.id,
+    resource.name,
+    resource.displayName,
+    resource.parentName,
+    resource.status,
+    resource.vmware?.connectionName,
+    resource.vmware?.vcenterHost,
+    resource.vmware?.managedObjectId,
+    resource.vmware?.datacenterName,
+    resource.vmware?.folderName,
+    resource.vmware?.overallStatus,
+    staleNotice?.badge,
+    staleNotice?.kind === 'error' ? 'collection error' : undefined,
+    staleNotice?.detail,
+    ...(resource.tags ?? []),
+  ];
+};
 
 const filterBySearch = <T>(
   items: T[],
@@ -1073,6 +1211,7 @@ const commonRowSearchFields = (row: VmwareIncidentRow | VmwareActivityRow): read
     row.resource.vmware?.clusterName,
     row.resource.vmware?.runtimeHostName,
     staleNotice?.label,
+    staleNotice ? 'Stale data' : undefined,
     staleNotice?.detail,
     ...(row.resource.tags ?? []),
   ];

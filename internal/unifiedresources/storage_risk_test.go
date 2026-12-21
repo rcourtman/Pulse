@@ -9,6 +9,7 @@ import (
 // --- StorageRiskFromAssessment ---
 
 func TestStorageRiskFromAssessment_HealthyNoReasons(t *testing.T) {
+	t.Parallel()
 	got := StorageRiskFromAssessment(storagehealth.Assessment{Level: storagehealth.RiskHealthy})
 	if got != nil {
 		t.Error("healthy with no reasons should return nil")
@@ -16,6 +17,7 @@ func TestStorageRiskFromAssessment_HealthyNoReasons(t *testing.T) {
 }
 
 func TestStorageRiskFromAssessment_HealthyWithReasons(t *testing.T) {
+	t.Parallel()
 	got := StorageRiskFromAssessment(storagehealth.Assessment{
 		Level: storagehealth.RiskHealthy,
 		Reasons: []storagehealth.Reason{
@@ -31,6 +33,7 @@ func TestStorageRiskFromAssessment_HealthyWithReasons(t *testing.T) {
 }
 
 func TestStorageRiskFromAssessment_CriticalConvertsReasons(t *testing.T) {
+	t.Parallel()
 	got := StorageRiskFromAssessment(storagehealth.Assessment{
 		Level: storagehealth.RiskCritical,
 		Reasons: []storagehealth.Reason{
@@ -55,6 +58,7 @@ func TestStorageRiskFromAssessment_CriticalConvertsReasons(t *testing.T) {
 // --- StorageStatus ---
 
 func TestStorageStatus_NilRisk(t *testing.T) {
+	t.Parallel()
 	got := StorageStatus(StatusOnline, nil)
 	if got != StatusOnline {
 		t.Errorf("nil risk should return base status, got %q", got)
@@ -62,6 +66,7 @@ func TestStorageStatus_NilRisk(t *testing.T) {
 }
 
 func TestStorageStatus_CriticalRisk(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{Level: storagehealth.RiskCritical}
 	got := StorageStatus(StatusOnline, risk)
 	if got != StatusWarning {
@@ -70,6 +75,7 @@ func TestStorageStatus_CriticalRisk(t *testing.T) {
 }
 
 func TestStorageStatus_WarningRisk(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{Level: storagehealth.RiskWarning}
 	got := StorageStatus(StatusOnline, risk)
 	if got != StatusWarning {
@@ -78,6 +84,7 @@ func TestStorageStatus_WarningRisk(t *testing.T) {
 }
 
 func TestStorageStatus_CriticalRiskButAlreadyOffline(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{Level: storagehealth.RiskCritical}
 	got := StorageStatus(StatusOffline, risk)
 	if got != StatusOffline {
@@ -86,6 +93,7 @@ func TestStorageStatus_CriticalRiskButAlreadyOffline(t *testing.T) {
 }
 
 func TestStorageStatus_HealthyRisk(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{Level: storagehealth.RiskHealthy}
 	got := StorageStatus(StatusOnline, risk)
 	if got != StatusOnline {
@@ -96,6 +104,7 @@ func TestStorageStatus_HealthyRisk(t *testing.T) {
 // --- isInternalHostRAIDDevice ---
 
 func TestIsInternalHostRAIDDevice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		device   string
 		expected bool

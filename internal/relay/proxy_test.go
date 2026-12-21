@@ -16,6 +16,7 @@ import (
 )
 
 func TestHTTPProxy_HandleRequest(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	// Set up a mock local Pulse API
@@ -196,6 +197,7 @@ func TestHTTPProxy_HandleRequest(t *testing.T) {
 }
 
 func TestHTTPProxy_HandleStreamRequest(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	t.Run("SSE response sends multiple stream frames", func(t *testing.T) {

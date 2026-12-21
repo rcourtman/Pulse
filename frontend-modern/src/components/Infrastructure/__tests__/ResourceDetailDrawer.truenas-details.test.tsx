@@ -404,4 +404,46 @@ describe('ResourceDetailDrawer TrueNAS details', () => {
     ));
     expect(worthChecking(recovered.queryByTestId)).toBeNull();
   });
+
+  it('ticks open TrueNAS drawer Readings silence age live from sourceStatus.truenas.lastSeen', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
+    try {
+      const staleSystem = baseResource({
+        id: 'truenas-tick-sys',
+        type: 'agent',
+        displayName: 'truenas-tick',
+        lastSeen: baseNow - 5 * 1000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+          truenas: {
+            status: 'error',
+            error: 'WebSocket read timed out',
+            lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+          },
+        },
+        truenas: { hostname: 'truenas-tick', version: 'TrueNAS-SCALE-25.04' },
+      });
+
+      const { queryByTestId } = render(() => (
+        <ResourceDetailDrawer resource={staleSystem} presentation="table-row" />
+      ));
+      const lifted = worthChecking(queryByTestId);
+      expect(
+        lifted?.getByText(
+          'TrueNAS collection error: WebSocket read timed out (last report 25m ago)',
+        ),
+      ).toBeInTheDocument();
+
+      vi.advanceTimersByTime(60 * 1000);
+
+      expect(
+        lifted?.getByText(
+          'TrueNAS collection error: WebSocket read timed out (last report 26m ago)',
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

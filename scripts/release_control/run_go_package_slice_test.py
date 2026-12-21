@@ -1,5 +1,6 @@
 """Exercise the actual sliced Go runner, recorder and required-check verdict."""
 
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import contextlib
 import importlib.util
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/release_control/run_go_package_slice.py"
 SHARD = ROOT / "scripts/release_control/run_go_rest_shard.py"
 WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
+SUBPROCESS_WORKERS = min(4, max(2, os.cpu_count() or 2))
 spec = importlib.util.spec_from_file_location("package_slices", RUNNER)
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
@@ -103,6 +105,10 @@ class SliceTest(unittest.TestCase):
     def test_shorter_filter_never_combines_run_and_skip_and_bounds_actual_bytes(self):
         names = ["TestA", "Test" + "Long" * 20]
         self.assertEqual(runner.test_filter(names, [names[1]])[0], "-skip")
+        self.assertEqual(runner.binary_test_filter(["-run", "^(TestA)$"]), ["-test.run", "^(TestA)$"])
+        self.assertEqual(runner.binary_test_filter(["-skip", "^(TestA)$"]), ["-test.skip", "^(TestA)$"])
+        with self.assertRaises(ValueError):
+            runner.binary_test_filter(["-count", "1"])
         with self.assertRaises(ValueError):
             runner.test_filter(["Test" + "A" * 120000, "Test" + "B" * 120000],
                                ["Test" + "A" * 120000])
@@ -121,92 +127,239 @@ class ExecutedRunnerTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         go = self.root / "go"
-        go.write_text('''#!/usr/bin/env python3
-import json, os, re, sys
-from pathlib import Path
+        shebang = f'#!{sys.executable} -S' if ' ' not in sys.executable else '#!/usr/bin/env python3'
+        go.write_text(shebang + '\n' + f'SHEBANG = {shebang!r}\n' + '''import json, os, sys
 args = sys.argv[1:]
-ordinary = args[-1].startswith('github.com/')
-json_mode = '-json' in args or '-json=true' in os.environ.get('GOFLAGS','').split()
-with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
-if os.environ.get('ENV_CALLS'):
-    with Path(os.environ['ENV_CALLS']).open('a') as f:
-        f.write(json.dumps(os.environ.get('GOFLAGS', ''))+'\\n')
-if os.environ.get('RACE_ENV_CALLS'):
-    with Path(os.environ['RACE_ENV_CALLS']).open('a') as f:
-        f.write(json.dumps(os.environ.get('GORACE'))+'\\n')
 if args[0] == 'list':
+    with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
+    if '-f' in args:
+        print(os.getcwd())
+        sys.exit(0)
     print('\\n'.join('github.com/rcourtman/pulse-go-rewrite/'+n for n in
           ['internal/api','internal/monitoring','scripts/installtests']+
           ['internal/'+str(i) for i in range(12)]))
     sys.exit(int(os.environ.get('INVENTORY_EXIT','0')))
-events = os.environ.get('EVENTS')
-if events and '-list' not in args:
-    import fcntl, time
-    def event(kind):
-        with open(events,'a') as f:
-            fcntl.flock(f,fcntl.LOCK_EX)
-            f.write(json.dumps({'kind':kind,'pid':os.getpid(),'ordinary':ordinary,
-                                'goflags':os.environ.get('GOFLAGS',''),
-                                'at':time.monotonic()})+'\\n')
-    import atexit
-    event('start'); atexit.register(event,'end')
-    time.sleep(0.4 if ordinary else 0.06)
-if '-list' not in args and not json_mode:
-    print('ok ordinary packages 0.01s')
-    sys.exit(int(os.environ.get('ORDINARY_EXIT','0')))
-names = json.loads(os.environ.get('SOURCE_NAMES',
-                    '["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"]'))
-if '-list' in args:
-    if os.environ.get('LISTING_EXIT'):
-        print('original listing failure', file=sys.stderr)
-        sys.exit(int(os.environ['LISTING_EXIT']))
-    print('\\n'.join(names)); print('ok package 0.01s'); sys.exit(0)
-if not ordinary:
-    flag = '-run' if '-run' in args else '-skip'
-    pattern = args[args.index(flag)+1]
-    names = [n for n in names if bool(re.fullmatch(pattern,n)) == (flag == '-run')]
-pkg = args[-1] if ordinary else 'github.com/rcourtman/pulse-go-rewrite/'+args[-1][2:]
-mode = os.environ.get('MODE','')
-if mode == 'wrong-package': pkg = 'example.invalid/other'
-if mode == 'extra': names.append('TestUnexpected')
-if mode == 'missing': names.pop()
-if mode == 'duplicate': names.append(names[0])
-def emit(action, **kw): print(json.dumps({'Action':action,'Package':pkg,**kw}))
-emit('start')
-for name in names:
-    emit('run',Test=name)
-    if mode != 'unfinished':
-        emit('skip' if mode == 'skip' else ('fail' if mode == 'failed-root' else 'pass'),
-             Test=name,Elapsed=0.01)
-if mode != 'truncated': emit('pass',Elapsed=0.02)
-sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
+if args[0] == 'test' and '-c' in args:
+    with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
+    if os.environ.get('ENV_CALLS'):
+        with open(os.environ['ENV_CALLS'], 'a') as f:
+            f.write(json.dumps(os.environ.get('GOFLAGS', ''))+'\\n')
+    if os.environ.get('COMPILE_EXIT'):
+        print('original compile failure', file=sys.stderr)
+        sys.exit(int(os.environ['COMPILE_EXIT']))
+    if os.environ.get('EMPTY_PACKAGE') == '1':
+        sys.exit(0)
+    out_idx = args.index('-o')
+    out = args[out_idx + 1]
+    targets = args[out_idx + 2:]
+    is_dir_target = out.endswith(os.sep) or os.path.isdir(out)
+    for pkg in targets:
+        full_pkg = pkg if pkg.startswith('github.com/') else 'github.com/rcourtman/pulse-go-rewrite/' + pkg[2:]
+        script_lines = [
+            SHEBANG,
+            'import json, os, signal, sys',
+            f'pkg = {pkg!r}',
+            f'full_pkg = {full_pkg!r}',
+            'args = sys.argv[1:]',
+            'with open(os.environ["CALLS"], "a") as f:',
+            '    f.write(json.dumps(["testbin", pkg, *args]) + chr(10))',
+            'if os.environ.get("RACE_ENV_CALLS"):',
+            '    with open(os.environ["RACE_ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
+            'if "-test.list=." in args:',
+            '    if os.environ.get("LISTING_EXIT"):',
+            '        print("original listing failure", file=sys.stderr)',
+            '        sys.exit(int(os.environ["LISTING_EXIT"]))',
+            '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            '    print(chr(10).join(names))',
+            '    sys.exit(0)',
+            'if os.environ.get("ENV_CALLS"):',
+            '    with open(os.environ["ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GOFLAGS", "")) + chr(10))',
+            'if os.environ.get("ASSERT_SIGINT_NOT_IGNORED") == "1" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN:',
+            '    print("SIGINT was unexpectedly ignored", file=sys.stderr)',
+            '    sys.exit(99)',
+            'ordinary = "-test.run" not in args and "-test.skip" not in args',
+            'events = os.environ.get("EVENTS")',
+            'if events:',
+            '    import atexit, fcntl, time',
+            '    def event(kind):',
+            '        with open(events, "a") as f:',
+            '            fcntl.flock(f, fcntl.LOCK_EX)',
+            '            f.write(json.dumps({"kind": kind, "pid": os.getpid(), "ordinary": ordinary,',
+            '                                "goflags": os.environ.get("GOFLAGS", ""),',
+            '                                "at": time.monotonic()}) + chr(10))',
+            '    event("start"); atexit.register(event, "end")',
+            '    time.sleep(0.4 if ordinary else 0.06)',
+            'default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            'names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            'if not ordinary:',
+            '    import re',
+            '    flag = "-test.run" if "-test.run" in args else "-test.skip"',
+            '    pattern = args[args.index(flag) + 1]',
+            '    names = [n for n in names if bool(re.fullmatch(pattern, n)) == (flag == "-test.run")]',
+            'target_pkg = full_pkg',
+            'mode = os.environ.get("MODE", "")',
+            'if mode == "wrong-package": target_pkg = "example.invalid/other"',
+            'if mode == "extra": names.append("TestUnexpected")',
+            'if mode == "missing": names.pop()',
+            'if mode == "duplicate": names.append(names[0])',
+            'def emit(action, **kw): print(json.dumps({"Action": action, "Package": target_pkg, **kw}))',
+            'emit("start")',
+            'for name in names:',
+            '    emit("run", Test=name)',
+            '    if mode != "unfinished":',
+            '        emit("skip" if mode == "skip" else ("fail" if mode == "failed-root" else "pass"),',
+            '             Test=name, Elapsed=0.01)',
+            'if mode != "truncated": emit("pass", Elapsed=0.02)',
+            'sys.exit(int(os.environ.get("ORDINARY_EXIT" if ordinary else "TEST_EXIT", "0")))',
+        ]
+        dest = os.path.join(out, pkg.rsplit('/', 1)[-1] + '.test') if is_dir_target else out
+        with open(dest, 'w') as f:
+            f.write(chr(10).join(script_lines) + chr(10))
+        os.chmod(dest, 0o700)
+    sys.exit(0)
+if args[:2] == ['tool', 'test2json']:
+    with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
+    if len(args) != 5 or args[2:4] != ['-t', '-p']:
+        print('test2json must run in stdin mode without a child command:', args, file=sys.stderr)
+        sys.exit(2)
+    sys.stdout.write(sys.stdin.read())
+    sys.stdout.flush()
+    sys.exit(int(os.environ.get('CONVERTER_EXIT', '0')))
+with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
+print('unexpected go invocation:', args, file=sys.stderr)
+sys.exit(2)
 ''')
         go.chmod(0o700)
 
-    def execute(self, package="internal/monitoring", index=0, **overrides):
-        target = self.root / "result"
+    def execute(self, package="internal/monitoring", index=0, *, count=2, target=None, calls=None, **overrides):
+        target = target or (self.root / "result")
+        calls_path = calls or (self.root / "calls")
         env = {**os.environ, "PATH": str(self.root) + ":" + os.environ["PATH"],
-               "CALLS": str(self.root / "calls"), **overrides}
+               "CALLS": str(calls_path), **overrides}
         result = subprocess.run(
-            ["python3", str(RUNNER), "--package", package, "--index", str(index),
+            ["python3", str(RUNNER), "--package", package, "--index", str(index), "--count", str(count),
              "--output", str(target)], env=env, capture_output=True, text=True, timeout=20)
         return result, target
 
+    def test_three_way_monitoring_uses_its_measured_schedule_and_keeps_all_roots(self):
+        def heavy_root(lines):
+            return max((line.split() for line in lines
+                        if line and not line.startswith(("#", "DEFAULT_WEIGHT"))),
+                       key=lambda fields: float(fields[1]))[0]
+
+        plans = []
+        for package in runner.PACKAGES:
+            weights = runner.WEIGHTS[package]
+            lines = weights.read_text().splitlines()
+            profile = "default"
+            if package == "internal/monitoring":
+                profile = "three-way-pr"
+                lines = [line.removeprefix(runner.PR_WEIGHT_PREFIX) for line in lines
+                         if line.startswith(runner.PR_WEIGHT_PREFIX)]
+            names = [heavy_root(lines), *[f"TestNewUnmeasured{i}" for i in range(6)]]
+            plans.append((package, weights, profile, names))
+
+        jobs = [
+            (pkg_idx, package, index, names)
+            for pkg_idx, (package, _, _, names) in enumerate(plans)
+            for index in range(3)
+        ]
+
+        def run_case(job):
+            pkg_idx, package, index, names = job
+            target = self.root / f"three-way-{pkg_idx}-{index}"
+            calls = self.root / f"three-way-calls-{pkg_idx}-{index}"
+            result, _ = self.execute(package, index, count=3, target=target, calls=calls,
+                                     SOURCE_NAMES=json.dumps(names),
+                                     DEFAULT_WEIGHT="99999")
+            return pkg_idx, index, result, target
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            outcomes = list(pool.map(run_case, jobs))
+
+        by_pkg = {pkg_idx: {} for pkg_idx in range(len(plans))}
+        for pkg_idx, index, result, target in outcomes:
+            by_pkg[pkg_idx][index] = (result, target)
+
+        for pkg_idx, (package, weights, profile, names) in enumerate(plans):
+            pieces = []
+            for index in range(3):
+                result, target = by_pkg[pkg_idx][index]
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                receipt = json.loads((target / "receipt.json").read_text())
+                self.assertEqual(receipt["weights"], str(weights.relative_to(ROOT)))
+                self.assertEqual(receipt["weight_profile"], profile)
+                self.assertEqual((receipt["test_exit"], receipt["recorder_exit"]), (0, 0))
+                pieces.append((target / "selected.tests").read_text().splitlines())
+            self.assertEqual(pieces[0], names[:1])
+            self.assertTrue(all(pieces))
+            self.assertEqual([name for piece in pieces for name in piece], names)
+
+    def test_two_way_monitoring_ignores_pr_weights_and_missing_pr_profile_cannot_pass(self):
+        weights = self.root / "fixture-weights.txt"
+        names = ["TestFirst", "TestSecond", "TestThird", "TestFourth"]
+        weights.write_text("DEFAULT_WEIGHT 1\n# PR_WEIGHT DEFAULT_WEIGHT 1\n"
+                           "# PR_WEIGHT TestFirst 100\n")
+        package = "internal/monitoring"
+        with patch.dict(runner.WEIGHTS, {package: weights}):
+            self.assertEqual(runner.select_for_package(names, 0, package, 2),
+                             (names[:2], "default"))
+            self.assertEqual(runner.select_for_package(names, 0, package, 3),
+                             (names[:1], "three-way-pr"))
+            weights.write_text("DEFAULT_WEIGHT 1\n")
+            with self.assertRaisesRegex(ValueError, "three-way monitoring weights have no default"):
+                runner.select_for_package(names, 0, package, 3)
+
     def test_actual_command_runs_all_fixed_package_slices_through_recorder(self):
+        jobs = [(pkg_idx, package, index)
+                for pkg_idx, package in enumerate(runner.PACKAGES)
+                for index in range(2)]
+
+        def run_case(job):
+            pkg_idx, package, index = job
+            target = self.root / f"fixed-{pkg_idx}-{index}"
+            calls = self.root / f"fixed-calls-{pkg_idx}-{index}"
+            calls.write_text("")
+            result, _ = self.execute(package, index, target=target, calls=calls)
+            return package, index, result, target, calls
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            outcomes = list(pool.map(run_case, jobs))
+
+        by_pkg = {package: {} for package in runner.PACKAGES}
+        for package, index, result, target, calls in outcomes:
+            by_pkg[package][index] = (result, target, calls)
+
         for package in runner.PACKAGES:
             selected = []
             for index in range(2):
-                result, target = self.execute(package, index)
+                result, target, calls = by_pkg[package][index]
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 receipt = json.loads((target / "receipt.json").read_text())
                 self.assertEqual((receipt['test_exit'], receipt['recorder_exit']), (0, 0))
                 self.assertEqual(receipt['package'], runner.MODULE + package)
                 selected += (target / "selected.tests").read_text().splitlines()
-                actual = json.loads((self.root / "calls").read_text().splitlines()[-1])
-                self.assertIn("-race", actual)
-                self.assertIn("-count=1", actual)
-                self.assertIn("50m", actual)
-                self.assertEqual(sum(x in actual for x in ("-run", "-skip")), 1)
+                recorded_calls = [json.loads(line) for line in calls.read_text().splitlines()]
+                self.assertEqual(len(recorded_calls), 4)
+                compile_call, list_call = recorded_calls[:2]
+                self.assertEqual(compile_call[:4], ["test", "-race", "-json=false", "-c"])
+                self.assertEqual(compile_call[4], "-o")
+                binary = compile_call[5]
+                self.assertEqual(compile_call[6], "./" + package)
+                self.assertFalse(Path(binary).exists(), "temporary compiled test binary was not cleaned up")
+                self.assertEqual(list_call, ["testbin", "./" + package, "-test.list=."])
+                run_calls = [c for c in recorded_calls[2:] if c[0] == "testbin"]
+                json_calls = [c for c in recorded_calls[2:] if c[:2] == ["tool", "test2json"]]
+                self.assertEqual(len(run_calls), 1)
+                self.assertEqual(run_calls[0][:5], [
+                    "testbin", "./" + package, "-test.paniconexit0", "-test.v=test2json",
+                    "-test.timeout=50m",
+                ])
+                self.assertEqual(sum(x in run_calls[0] for x in ("-test.run", "-test.skip")), 1)
+                self.assertEqual(json_calls, [["tool", "test2json", "-t", "-p", runner.MODULE + package]])
             self.assertEqual(selected, ['TestZ', 'TestA', 'FuzzB', 'ExampleC', 'TestLast'])
 
     def test_complete_explicit_skips_stay_observed_not_missing_execution(self):
@@ -219,42 +372,89 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
         overrides = ['-run=', '-skip=', '-list=', '-exec=', '-fuzz=',
                      '-short=false', '-failfast=false', '-c=false', '-n=false',
                      '-bench=', '-shuffle=off']
-        for package in runner.PACKAGES:
-            for index in (0, 1):
+        cases = [
+            (case_id, package, index, inherited)
+            for case_id, (package, index, inherited) in enumerate(
+                (package, index, inherited)
+                for package in runner.PACKAGES
+                for index in (0, 1)
                 for inherited in ('', '-p=2 -mod=readonly -json=true',
                                   "-tags='fixture tag' -run=TestOnly -skip=. -list=. "
                                   '-exec=/bin/true -fuzz=FuzzOnly -short -failfast '
-                                  '-c -n -bench=. -shuffle=1 -count=0'):
-                    with self.subTest(package=package, index=index, inherited=inherited):
-                        calls = self.root / 'calls'
-                        environments = self.root / 'environments'
-                        calls.write_text('')
-                        environments.write_text('')
-                        result, target = self.execute(package, index, GOFLAGS=inherited,
-                                                      ENV_CALLS=str(environments))
-                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                        actual = [json.loads(line) for line in calls.read_text().splitlines()]
-                        observed = [json.loads(line) for line in environments.read_text().splitlines()]
-                        expected = inherited + ' ' + ' '.join(overrides)
-                        self.assertEqual(observed, [expected, expected])
-                        self.assertEqual(actual[0], ['test', '-race', '-json=false',
-                                                     '-list', '.', './' + package])
-                        self.assertIn('-count=1', actual[1])
-                        self.assertIn('-json', actual[1])
-                        self.assertEqual(sum(flag in actual[1] for flag in ('-run', '-skip')), 1)
-                        self.assertEqual(json.loads((target / 'receipt.json').read_text())
-                                         ['test_exit'], 0)
+                                  '-c -n -bench=. -shuffle=1 -count=0')
+            )
+        ]
+
+        def run_case(case):
+            case_id, package, index, inherited = case
+            calls = self.root / f'mode-calls-{case_id}'
+            environments = self.root / f'mode-envs-{case_id}'
+            target = self.root / f'mode-result-{case_id}'
+            calls.write_text('')
+            environments.write_text('')
+            result, _ = self.execute(package, index, target=target, calls=calls,
+                                     GOFLAGS=inherited, ENV_CALLS=str(environments))
+            return package, index, inherited, result, target, calls, environments
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            outcomes = list(pool.map(run_case, cases))
+
+        for package, index, inherited, result, target, calls, environments in outcomes:
+            with self.subTest(package=package, index=index, inherited=inherited):
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                actual = [json.loads(line) for line in calls.read_text().splitlines()]
+                observed = [json.loads(line) for line in environments.read_text().splitlines()]
+                expected = inherited + ' ' + ' '.join(overrides)
+                self.assertEqual(observed, [expected, expected])
+                self.assertEqual(actual[0][:5], ['test', '-race', '-json=false', '-c', '-o'])
+                self.assertEqual(actual[0][6], './' + package)
+                self.assertEqual(actual[1], ['testbin', './' + package, '-test.list=.'])
+                run_calls = [c for c in actual[2:] if c[0] == 'testbin']
+                json_calls = [c for c in actual[2:] if c[:2] == ['tool', 'test2json']]
+                self.assertEqual(len(run_calls), 1)
+                self.assertEqual(run_calls[0][:5], ['testbin', './' + package,
+                                                    '-test.paniconexit0', '-test.v=test2json',
+                                                    '-test.timeout=50m'])
+                self.assertEqual(sum(flag in run_calls[0] for flag in ('-test.run', '-test.skip')), 1)
+                self.assertEqual(json_calls, [['tool', 'test2json', '-t', '-p',
+                                               runner.MODULE + package]])
+                self.assertEqual(json.loads((target / 'receipt.json').read_text())
+                                 ['test_exit'], 0)
 
     def test_actual_runner_uses_package_weights_not_their_names_as_an_allowlist(self):
+        plans = []
         for package, weights in runner.WEIGHTS.items():
             heavy = max((line.split() for line in weights.read_text().splitlines()
                          if line and not line.startswith(('#', 'DEFAULT_WEIGHT'))),
                         key=lambda fields: float(fields[1]))[0]
             names = [heavy] + [f'TestNewUnmeasured{i}' for i in range(6)]
+            plans.append((package, weights, names))
+
+        jobs = [
+            (pkg_idx, package, index, names)
+            for pkg_idx, (package, _, names) in enumerate(plans)
+            for index in (0, 1)
+        ]
+
+        def run_case(job):
+            pkg_idx, package, index, names = job
+            target = self.root / f'weights-{pkg_idx}-{index}'
+            calls = self.root / f'weights-calls-{pkg_idx}-{index}'
+            result, _ = self.execute(package, index, target=target, calls=calls,
+                                     SOURCE_NAMES=json.dumps(names), DEFAULT_WEIGHT='99999')
+            return pkg_idx, index, result, target
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            outcomes = list(pool.map(run_case, jobs))
+
+        by_pkg = {pkg_idx: {} for pkg_idx in range(len(plans))}
+        for pkg_idx, index, result, target in outcomes:
+            by_pkg[pkg_idx][index] = (result, target)
+
+        for pkg_idx, (package, weights, names) in enumerate(plans):
             pieces = []
             for index in (0, 1):
-                result, target = self.execute(package, index,
-                                              SOURCE_NAMES=json.dumps(names), DEFAULT_WEIGHT='99999')
+                result, target = by_pkg[pkg_idx][index]
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
                 pieces.append((target / 'selected.tests').read_text().splitlines())
                 receipt = json.loads((target / 'receipt.json').read_text())
@@ -263,14 +463,29 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
             self.assertEqual(pieces, [names[:1], names[1:]])
 
     def test_actual_pipeline_cannot_hide_go_recorder_or_incomplete_coverage_failure(self):
-        for options in ({"TEST_EXIT": "9"}, {"LISTING_EXIT": "7"},
-                        *({"MODE": mode} for mode in ('wrong-package', 'extra', 'missing',
-                                                      'duplicate', 'unfinished', 'failed-root', 'truncated'))):
+        option_cases = list(enumerate((
+            {"COMPILE_EXIT": "6"}, {"TEST_EXIT": "9"}, {"LISTING_EXIT": "7"},
+            *({"MODE": mode} for mode in ('wrong-package', 'extra', 'missing',
+                                          'duplicate', 'unfinished', 'failed-root', 'truncated')),
+        )))
+
+        def run_case(case):
+            case_id, options = case
+            target = self.root / f"fail-{case_id}"
+            calls = self.root / f"fail-calls-{case_id}"
+            result, _ = self.execute(target=target, calls=calls, **options)
+            return options, result
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            outcomes = list(pool.map(run_case, option_cases))
+
+        for options, result in outcomes:
             with self.subTest(options=options):
-                result, _ = self.execute(**options)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        result, _ = self.execute(LISTING_EXIT="7")
-        self.assertIn('original listing failure', result.stderr)
+                if options.get("COMPILE_EXIT") == "6":
+                    self.assertIn('original compile failure', result.stderr)
+                if options.get("LISTING_EXIT") == "7":
+                    self.assertIn('original listing failure', result.stderr)
 
 
 class WorkflowTest(unittest.TestCase):
@@ -347,10 +562,17 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual((result['listing_exit'], result['exit'], result['coverage_exit']),
                                  (0, 0, 0))
                 self.assertEqual(result['listed_roots'], 5)
-                self.assertEqual(list(map(json.loads, calls.read_text().splitlines())), [
-                    ['test', '-race', '-json=false', '-list', '.', name],
-                    ['test', '-race', '-timeout', '50m', name],
-                ])
+                recorded_calls = list(map(json.loads, calls.read_text().splitlines()))
+                self.assertEqual(len(recorded_calls), 4)
+                compile_call, list_call = recorded_calls[:2]
+                self.assertEqual(compile_call[:5], ['test', '-race', '-json=false', '-c', '-o'])
+                binary = compile_call[5]
+                self.assertEqual(compile_call[6], name)
+                self.assertFalse(Path(binary).exists())
+                self.assertEqual(list_call, ['testbin', name, '-test.list=.'])
+                self.assertIn(['testbin', name, '-test.paniconexit0', '-test.v=test2json',
+                               '-test.timeout=50m'], recorded_calls[2:])
+                self.assertIn(['tool', 'test2json', '-t', '-p', name], recorded_calls[2:])
                 self.assertEqual(list(map(json.loads, race_options.read_text().splitlines())), [
                     ((inherited or '') + ' atexit_sleep_ms=0').strip(), inherited,
                 ])
@@ -546,17 +768,25 @@ class WorkflowTest(unittest.TestCase):
         names, orders = ordinary_fixture_orders(root)
         self.assertTrue(all(orders))
         self.assertCountEqual(orders[0] + orders[1], names)
-        cases = ((0, {}), (1, {}), (0, {'ORDINARY_EXIT':'9'}), (0, {'MODE':'failed-root'}),
-                 (0, {'LISTING_EXIT':'7'}), (0, {'CONTROL_EXIT':'5'}), (0, {'INVENTORY_EXIT':'8'}))
-        for index, (shard, options) in enumerate(cases):
+        cases = list(enumerate(((0, {}), (1, {}), (0, {'ORDINARY_EXIT':'9'}), (0, {'MODE':'failed-root'}),
+                                (0, {'LISTING_EXIT':'7'}), (0, {'CONTROL_EXIT':'5'}), (0, {'INVENTORY_EXIT':'8'}))))
+
+        def run_two_way(case):
+            index, (shard, options) = case
+            calls = root / f'calls{index}'
+            calls.write_text('')
+            env = {**os.environ, 'PATH': str(root)+':'+os.environ['PATH'],
+                   'REST_SHARDS':'2', 'COMPONENT_ONLY':'false',
+                   'CALLS':str(calls), 'RUNNER_TEMP':str(root / f'output{index}'), **options}
+            result = subprocess.run(['bash', '-c', command.replace('${{ matrix.shard }}', f'rest-{shard}')],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            return index, shard, options, calls, result
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            two_way_outcomes = list(pool.map(run_two_way, cases))
+
+        for index, shard, options, calls, result in two_way_outcomes:
             with self.subTest(shard=shard, options=options):
-                calls = root / 'calls'
-                calls.write_text('')
-                env = {**os.environ, 'PATH': str(root)+':'+os.environ['PATH'],
-                       'REST_SHARDS':'2', 'COMPONENT_ONLY':'false',
-                       'CALLS':str(calls), 'RUNNER_TEMP':str(root / f'output{index}'), **options}
-                result = subprocess.run(['bash', '-c', command.replace('${{ matrix.shard }}', f'rest-{shard}')],
-                                        cwd=root, env=env, capture_output=True, text=True, timeout=20)
                 self.assertEqual(result.returncode == 0, not options, result.stdout+result.stderr)
                 observed = [json.loads(line) for line in calls.read_text().splitlines()]
                 if 'CONTROL_EXIT' in options:
@@ -568,12 +798,19 @@ class WorkflowTest(unittest.TestCase):
                     ordinary = orders[shard]
                     sliced = ['internal/monitoring', 'scripts/installtests']
                     # Scheduling changes partition sizes, not the need to
-                    # independently list and execute every selected package.
-                    self.assertCountEqual([call[-1] for call in observed if '-list' in call],
+                    # compile once, list roots, and execute every selected package.
+                    self.assertCountEqual(
+                        [pkg for call in observed if call[0] == 'test' and '-c' in call
+                         for pkg in call[call.index('-o') + 2:]],
+                        ['./' + name for name in sliced] + ordinary)
+                    self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin' and '-test.list=.' in call],
                                           ['./' + name for name in sliced] + ordinary)
-                    self.assertCountEqual([call[-1] for call in observed if call[0] == 'test'
-                                           and '-json' not in call and '-list' not in call],
+                    self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin'
+                                           and '-test.v=test2json' in call
+                                           and '-test.run' not in call and '-test.skip' not in call],
                                           [] if 'LISTING_EXIT' in options else ordinary)
+                    self.assertCountEqual([call[4] for call in observed if call[:2] == ['tool', 'test2json']],
+                                          [] if 'LISTING_EXIT' in options else [runner.MODULE + name for name in sliced] + ordinary)
                     receipt = json.loads((root / f'output{index}/backend-slices/ordinary-packages.json').read_text())
                     self.assertEqual(receipt['slots'], 4)
                     self.assertEqual([task['package'] for task in receipt['tasks']], sliced + ordinary)
@@ -592,18 +829,36 @@ class WorkflowTest(unittest.TestCase):
                          "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
                          "steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' "
                          "&& '3' || '2' }}")
-        self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'backend-api'])
+        self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'test-compile', 'backend-api'])
         self.assertFalse(jobs['backend-api']['strategy']['fail-fast'])
+        pr_jobs = [
+            (part, command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'], {})
+            for part in range(3)
+        ] + [
+            ('failed', extra['run'], {'ORDINARY_EXIT': '9'}),
+        ]
+
+        def run_pr_case(job):
+            tag, recipe, extra_env = job
+            output = root / f'pr-{tag}'
+            calls = root / f'pr-calls-{tag}'
+            env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
+                   'CALLS': str(calls), 'RUNNER_TEMP': str(output),
+                   'REST_SHARDS': '3', 'COMPONENT_ONLY': 'false', **extra_env}
+            result = subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', recipe],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=30)
+            return tag, output, result
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            pr_outcomes = list(pool.map(run_pr_case, pr_jobs))
+
         all_ordinary = []
         selected = {package: [] for package in runner.PACKAGES}
-        for part in range(3):
-            recipe = command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run']
-            output = root / f'pr-{part}'
-            env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
-                   'CALLS': str(root / 'calls'), 'RUNNER_TEMP': str(output),
-                   'REST_SHARDS': '3', 'COMPONENT_ONLY': 'false'}
-            result = subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', recipe],
-                                    cwd=root, env=env, capture_output=True, text=True, timeout=20)
+        for tag, output, result in pr_outcomes:
+            if tag == 'failed':
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                continue
+            part = tag
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             artifacts = output / 'backend-slices'
             receipt = json.loads((artifacts / 'ordinary-packages.json').read_text())
@@ -617,10 +872,6 @@ class WorkflowTest(unittest.TestCase):
                 if part == 2:
                     self.assertEqual(roots, (directory / 'listed.tests').read_text().splitlines())
         self.assertCountEqual(all_ordinary, names)
-        failed = subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', extra['run']],
-                                cwd=root, env={**env, 'ORDINARY_EXIT': '9'},
-                                capture_output=True, text=True, timeout=20)
-        self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
 
     def test_real_process_queue_reuses_finished_slice_slots_and_drains_all_tasks(self):
         fixture = ExecutedRunnerTest()
@@ -644,15 +895,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertCountEqual(all_ordinary, names)
         calls = [json.loads(line) for line in (fixture.root / 'calls').read_text().splitlines()]
         for call in calls:
-            if call[0]=='test' and '-list' not in call and '-json' not in call:
-                self.assertEqual(call[:-1], ['test','-race','-timeout','50m'])
+            if call[0] == 'test':
+                self.assertEqual(call[:5], ['test', '-race', '-json=false', '-c', '-o'])
         active = {}; peak = ordinary_peak = 0
         for event in map(json.loads,events.read_text().splitlines()):
             if event['ordinary']:
-                self.assertEqual(event['goflags'].split()[-12:],
+                self.assertEqual(event['goflags'].split()[-11:],
                                  ['-p=1', '-count=1', '-run=', '-skip=', '-list=',
                                   '-exec=', '-fuzz=', '-short=false', '-failfast=false',
-                                  '-c=false', '-n=false', '-json=true'])
+                                  '-c=false', '-n=false'])
             if event['kind']=='start': active[event['pid']] = event['ordinary']
             else: del active[event['pid']]
             peak = max(peak,len(active)); ordinary_peak = max(ordinary_peak,sum(active.values()))
@@ -660,14 +911,37 @@ class WorkflowTest(unittest.TestCase):
         self.assertLessEqual(peak,4)
         self.assertGreaterEqual(ordinary_peak,3, 'finished slices did not release their slots')
 
-        for supplied in ('', '\n'.join(names), '\n'.join(reversed(orders[0])), '\n'.join(orders[1])):
-            result = subprocess.run(['python3', str(SHARD), '--index','0',
-                                     '--ordinary-command','go test -race -timeout 50m $pkgs',
-                                     '--output',str(output / 'rejected')],
-                                    input=supplied, cwd=ROOT, env=env,
+        # Reversing a single-package shard produces the same valid selection when
+        # fixed-slice offsets skew the 12-package fixture onto the lighter shard.
+        # Exercise reversed-order rejection on every multi-package shard instead.
+        reordered = [index for index, ordinary in enumerate(orders) if len(ordinary) >= 2]
+        self.assertTrue(reordered, f"expected a multi-package shard in {orders!r}")
+        rejected_cases = list(enumerate([
+            (0, ''),
+            (0, '\n'.join(names)),
+            (0, '\n'.join(orders[1])),
+            (1, '\n'.join(orders[0])),
+            *((index, '\n'.join(reversed(orders[index]))) for index in reordered),
+        ]))
+
+        def run_rejected(case):
+            case_id, (index, supplied) = case
+            out_dir = output / f'rejected-{case_id}'
+            case_env = {**env, 'CALLS': str(fixture.root / f'calls-rejected-{case_id}')}
+            result = subprocess.run(['python3', str(SHARD), '--index', str(index),
+                                     '--ordinary-command', 'go test -race -timeout 50m $pkgs',
+                                     '--output', str(out_dir)],
+                                    input=supplied, cwd=ROOT, env=case_env,
                                     capture_output=True, text=True, timeout=20)
-            self.assertNotEqual(result.returncode,0)
-            self.assertFalse((output / 'rejected').exists())
+            return index, supplied, out_dir, result
+
+        with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
+            rejected_outcomes = list(pool.map(run_rejected, rejected_cases))
+
+        for index, supplied, out_dir, result in rejected_outcomes:
+            with self.subTest(index=index, supplied=supplied):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(out_dir.exists())
 
     def test_inventory_and_launch_failures_cannot_admit_partial_success(self):
         spec = importlib.util.spec_from_file_location('rest_shard', SHARD)
@@ -815,6 +1089,176 @@ sys.exit(0 if release.exists() else 13)
             self.assertFalse(receipt['tasks'][0]['started'])
             self.assertIsNone(receipt['tasks'][0]['exit'])
             self.assertEqual(receipt['tasks'][0]['start_error_errno'], 2)
+
+    def test_compiled_test_binary_preserves_sigint_and_fails_on_converter_exit(self):
+        # Go's cmd/test2json ignores SIGINT before execing a child command,
+        # leaking SIG_IGN to non-interactive shell traps (e.g. LXC recovery).
+        # Both runners must execute the compiled binary directly and pipe its
+        # output to `go tool test2json -t -p <pkg>` in stdin mode, and fail
+        # closed if the converter exits non-zero even when the binary exits 0.
+        fixture = ExecutedRunnerTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+
+        result, target = fixture.execute("scripts/installtests", 0,
+                                         ASSERT_SIGINT_NOT_IGNORED="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads((target / "receipt.json").read_text())["test_exit"], 0)
+
+        failed_slice, failed_target = fixture.execute("scripts/installtests", 0,
+                                                      CONVERTER_EXIT="9")
+        self.assertNotEqual(failed_slice.returncode, 0)
+        self.assertEqual(json.loads((failed_target / "receipt.json").read_text())["test_exit"], 9)
+
+        spec = importlib.util.spec_from_file_location('sigint_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        command = ['bash', '-euo', 'pipefail', '-c', shard.ORDINARY_COMMAND]
+        name = runner.MODULE + 'internal/ordinary'
+        calls = fixture.root / 'calls'
+        with patch.dict(os.environ, {
+                'PATH': str(fixture.root) + ':' + os.environ['PATH'],
+                'CALLS': str(calls), 'GOFLAGS': '-mod=readonly',
+                'ASSERT_SIGINT_NOT_IGNORED': '1'}), contextlib.redirect_stdout(io.StringIO()):
+            calls.write_text('')
+            ok = shard.run_task((name, command), fixture.root / 'output-ok')
+            self.assertEqual((ok['listing_exit'], ok['exit'], ok['coverage_exit']), (0, 0, 0))
+        with patch.dict(os.environ, {
+                'PATH': str(fixture.root) + ':' + os.environ['PATH'],
+                'CALLS': str(calls), 'GOFLAGS': '-mod=readonly',
+                'CONVERTER_EXIT': '9'}), contextlib.redirect_stdout(io.StringIO()):
+            calls.write_text('')
+            bad = shard.run_task((name, command), fixture.root / 'output-bad')
+            self.assertEqual(bad['exit'], 9)
+
+    def test_partition_compile_batches_splits_collisions_and_skips_singletons(self):
+        spec = importlib.util.spec_from_file_location('batch_partition_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        self.assertEqual(shard.partition_compile_batches([]), [])
+        self.assertEqual(shard.partition_compile_batches(['m/a']), [])
+        pkgs = [
+            'm/a/client', 'm/a/server', 'm/b/client', 'm/b/store',
+            'm/c/util', 'm/c/extra',
+        ]
+        # Basename collision on "client" starts a new batch before m/b/client.
+        batches = shard.partition_compile_batches(pkgs, batch_size=4)
+        self.assertEqual(batches, [
+            ['m/a/client', 'm/a/server'],
+            ['m/b/client', 'm/b/store', 'm/c/util', 'm/c/extra'],
+        ])
+        # A trailing singleton after a collision is omitted so it uses the single-package path.
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a/x', 'm/b/y', 'm/c/x'], batch_size=4),
+            [['m/a/x', 'm/b/y']],
+        )
+        # Striping across 4 lanes places adjacent tail packages into distinct batches.
+        striped = shard.partition_compile_batches([f'm/p{i}' for i in range(12)], batch_size=8, lanes=4)
+        self.assertEqual(striped, [
+            ['m/p0', 'm/p4', 'm/p8'],
+            ['m/p1', 'm/p5', 'm/p9'],
+            ['m/p2', 'm/p6', 'm/p10'],
+            ['m/p3', 'm/p7', 'm/p11'],
+        ])
+        # Small tails degrade effective_lanes so 2-3 packages still form one batch.
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a', 'm/b', 'm/c'], batch_size=8, lanes=4),
+            [['m/a', 'm/b', 'm/c']],
+        )
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a', 'm/b', 'm/c', 'm/d'], batch_size=8, lanes=4),
+            [['m/a', 'm/c'], ['m/b', 'm/d']],
+        )
+
+    def test_test2json_command_resolves_gotooldir_and_falls_back(self):
+        spec = importlib.util.spec_from_file_location('t2j_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            goroot = root / 'go-install'
+            go_bin = goroot / 'bin' / 'go'
+            go_bin.parent.mkdir(parents=True)
+            go_bin.write_text('#!/bin/sh\nexit 0\n')
+            go_bin.chmod(0o755)
+            t2j = goroot / 'pkg' / 'tool' / 'linux_amd64' / 'test2json'
+            t2j.parent.mkdir(parents=True)
+            t2j.write_text('#!/bin/sh\nexit 0\n')
+            t2j.chmod(0o755)
+            env = {'PATH': str(go_bin.parent), 'GOROOT': ''}
+            cmd1 = shard.test2json_command('example.com/p1', env)
+            cmd2 = shard.test2json_command('example.com/p2', env)
+            self.assertEqual(cmd1, [str(t2j.resolve()), '-t', '-p', 'example.com/p1'])
+            self.assertEqual(cmd2, [str(t2j.resolve()), '-t', '-p', 'example.com/p2'])
+
+            fake_dir = root / 'fake-go'
+            fake_dir.mkdir()
+            fake_go = fake_dir / 'go'
+            fake_go.write_text('#!/bin/sh\nexit 0\n')
+            fake_go.chmod(0o755)
+            fallback_env = {'PATH': str(fake_dir), 'GOROOT': ''}
+            cmd_fallback = shard.test2json_command('example.com/p3', fallback_env)
+            self.assertEqual(cmd_fallback, ['go', 'tool', 'test2json', '-t', '-p', 'example.com/p3'])
+
+    def test_batch_compiler_compiles_once_handles_empty_and_falls_back_on_error(self):
+        spec = importlib.util.spec_from_file_location('batch_compiler_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pkgs = ['m/lead0', 'm/lead1', 'm/a', 'm/b', 'm/empty']
+            compiler = shard.BatchCompiler(pkgs, root, leading_single=2, batch_size=4)
+            # Leading packages are unbatched so heavy slots start immediately.
+            self.assertEqual(compiler.acquire('m/lead0', {'GOFLAGS': '-p=1'}), (None, None))
+            self.assertEqual(compiler.acquire('m/lead1', {'GOFLAGS': '-p=1'}), (None, None))
+
+            calls = []
+            def fake_run(cmd, **kwargs):
+                calls.append((cmd, kwargs.get('env', {})))
+                out_dir = Path(cmd[cmd.index('-o') + 1])
+                (out_dir / 'a.test').write_text('bin-a')
+                (out_dir / 'b.test').write_text('bin-b')
+                # m/empty intentionally produces no binary
+                return subprocess.CompletedProcess(cmd, 0, '', '')
+
+            with patch.object(shard.subprocess, 'run', side_effect=fake_run):
+                st_a, bin_a = compiler.acquire('m/a', {'GOFLAGS': '-p=1', 'pkgs': 'm/a'})
+                st_b, bin_b = compiler.acquire('m/b', {'GOFLAGS': '-p=1', 'pkgs': 'm/b'})
+                st_e, bin_e = compiler.acquire('m/empty', {'GOFLAGS': '-p=1', 'pkgs': 'm/empty'})
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn('pkgs', calls[0][1])
+            self.assertEqual(st_a, 'binary')
+            self.assertTrue(bin_a.is_file())
+            self.assertEqual(st_b, 'binary')
+            self.assertTrue(bin_b.is_file())
+            self.assertEqual((st_e, bin_e), ('empty', None))
+
+            # Failed batch compile cleans up and falls back to per-package compile (None, None).
+            fail_compiler = shard.BatchCompiler(['m/x', 'm/y'], root / 'fail', leading_single=0, batch_size=4)
+            with patch.object(shard.subprocess, 'run',
+                              return_value=subprocess.CompletedProcess([], 1, '', 'compile error')) as run_mock:
+                self.assertEqual(fail_compiler.acquire('m/x', {'GOFLAGS': '-p=1'}), (None, None))
+                self.assertEqual(fail_compiler.acquire('m/y', {'GOFLAGS': '-p=1'}), (None, None))
+            self.assertEqual(run_mock.call_count, 1)
+            self.assertFalse((root / 'fail' / 'batch-0').exists())
+
+            # Adjacent tail packages compile concurrently across 4 striped lanes (no lock convoy).
+            import threading
+            striped_pkgs = [f'm/s{i}' for i in range(8)]
+            striped_compiler = shard.BatchCompiler(striped_pkgs, root / 'striped', leading_single=0, batch_size=8, lanes=4)
+            barrier = threading.Barrier(4, timeout=5)
+
+            def concurrent_run(cmd, **kwargs):
+                barrier.wait()
+                out_dir = Path(cmd[cmd.index('-o') + 1])
+                for pkg in cmd[cmd.index('-o') + 2:]:
+                    (out_dir / (pkg.rsplit('/', 1)[-1] + '.test')).write_text(pkg)
+                return subprocess.CompletedProcess(cmd, 0, '', '')
+
+            with patch.object(shard.subprocess, 'run', side_effect=concurrent_run):
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    results = list(pool.map(
+                        lambda pkg: striped_compiler.acquire(pkg, {'GOFLAGS': '-p=1', 'pkgs': pkg}),
+                        striped_pkgs[:4],
+                    ))
+            self.assertEqual([st for st, _ in results], ['binary'] * 4)
+            self.assertEqual(len({b.parent for _, b in results}), 4)
 
     def test_helpers_are_part_of_the_exact_main_controls_copied_to_patches(self):
         stable_patch = (ROOT / 'scripts/release_control/stable_patch.py').read_text()

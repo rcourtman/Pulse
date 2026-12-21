@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown, stripLeadingTitle } from '../docMarkdown';
+import { stripLeadingTitle } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const shippedDocs = path.join(repoRoot, 'frontend-modern/public/docs');
@@ -14,8 +15,7 @@ const readGuide = (name: string) =>
 const source = readGuide('AI_TRANSPARENCY');
 
 function renderGuide(name: string, markdown: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(stripLeadingTitle(markdown), name);
+  const article = renderSharedGuideArticle(name, stripLeadingTitle(markdown));
   return article;
 }
 
@@ -88,7 +88,7 @@ describe('public issue follow-through guidance', () => {
     );
     const release = renderGuide('RELEASE_PROCESS', releaseSource);
     expect(prose(release)).toContain('Nothing brings that cut forward');
-    expect(prose(release)).toContain('an important fix ships in the next daily beta');
+    expect(prose(release)).toContain('an important fix ships in the next beta');
     expect(prose(release)).toContain('Only a release-blocker requires a fresh candidate');
     expect(prose(release)).not.toContain('can bring');
   });

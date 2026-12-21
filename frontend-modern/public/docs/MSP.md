@@ -7,14 +7,30 @@ alert routing, and reporting. It assumes you have read
 
 ## Deployment models
 
-**Provider-hosted MSP (canonical).** A control plane runs one isolated Pulse
+**Pulse Cloud hosted MSP.** Prefer not to manage your own control-plane host,
+wildcard TLS, Docker socket proxy, and backups? Start a 14-day free hosted
+trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup)
+on Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40).
+Signup shows the renewal terms before Stripe checkout, requires a card up front
+(cancel before the trial ends to pay nothing), and provisions your first client
+workspace automatically as part of your plan quota. You can enter an optional
+**First workspace label** (such as a site alias) separate from your company
+name, or leave it blank to use your company name. Stripe receives that label.
+After checkout, open the emailed sign-in link, open your first workspace, and
+select **Install agents** (on the Proxmox VE node for VM inventory, and on
+Proxmox Backup Server for backups).
+Pulse Cloud runs the same isolated container-per-client architecture and
+provider portal (`https://cloud.pulserelay.pro/portal`), paired with outbound
+agent collection and zero-VPN Proxmox/PBS proxying.
+
+**Provider-hosted MSP (self-hosted).** A control plane runs one isolated Pulse
 runtime per client workspace. Alerts, webhook destinations, branded report
 settings, and metrics stay inside the client runtime;
 duplicate hostnames across clients never collide because they never share a
 runtime namespace.
 
-The canonical install is the deploy bundle at
-[`deploy/provider-msp/`](../deploy/provider-msp/): a Docker Compose stack
+The canonical install is the `deploy/provider-msp/` deploy bundle in the Pulse
+repository: a Docker Compose stack
 (Traefik ingress with wildcard TLS, a hardened Docker socket proxy, and the
 control plane), a guided `setup.sh` for fresh hosts, `upgrade.sh` for
 backup-gated upgrades, and `run-install-proof.sh` for an end-to-end fresh
@@ -72,10 +88,34 @@ tenant-bound sign-in link.
 Portal sessions last 7 days on provider-hosted control planes; override with
 `CP_SESSION_TTL` (Go duration, e.g. `12h`, `168h`).
 
+On **Pulse Cloud hosted MSP** (`https://cloud.pulserelay.pro`), visiting `/`
+redirects to `/portal` (and both `/cloud/msp/signup` and its completion page
+link directly to `/portal`), where the portal emails one-time sign-in links
+automatically. Sign-in links expire after 15 minutes or on first use. Opening an
+expired or already-used link redirects browsers to `/portal?auth=expired` with a
+notice prompting you to request a fresh link. Inside `/portal`, the **Clients**
+and **Billing** tabs display your hosted plan name, status badge (`Trial`,
+`Active`, `Past due`, or `Canceled`), active client workspace quota usage, and
+trial-end or renewal date. When a hosted MSP account reaches its client limit,
+**Add client** is disabled and an **Upgrade plan** shortcut opens **Billing** to
+switch across Solo, Starter, Growth, or Scale in Stripe Customer Portal (using
+the dedicated MSP billing portal configuration when set). Each active client row
+in **Clients** also shows how recently a reporting agent checked in and flags
+the workspace as **Stale** (requiring review instead of showing green
+**Healthy**) when control-plane health checks stop updating for more than 5
+minutes, with both ages shown in **Client onboarding**. Client health-check
+staleness, recency ages, and provider plan expiry windows are anchored to the
+control plane's live HTTP `Date` clock rather than the browser's local clock so
+workstation clock skew does not mark healthy clients stale or hide stalled
+checks. Inside every hosted
+client workspace, a top-left **Portal** link (`cloud_portal_url`) returns to the
+hosted Pulse Account portal.
+
 Each client runtime is a normal Pulse instance, so it connects to that
 client's infrastructure with the standard methods: agents push over HTTPS for
-hosts, and Proxmox/PBS polling reaches across networks through your existing
-VPN or tunnel to the client site.
+hosts, and Proxmox/PBS polling reaches across networks either through your
+existing VPN or tunnel to the client site or through the zero-VPN
+[outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy).
 
 **Shared-process organizations (alternative).** One Pulse process serves
 multiple organizations with isolated data directories, org-bound tokens, and
@@ -126,6 +166,43 @@ and port isolation are independent layers.
 If agents reach the central server over per-client VPN tunnels instead of the
 public internet, the same split still applies: expose only the agent port into
 the tunnels and keep the management port out of them.
+
+### Outbound boundaries (hosted vs self-hosted MSP)
+
+Tenant outbound connections follow different rules depending on whether the
+control plane runs on Pulse Cloud or on your own host:
+
+- **Pulse Cloud hosted MSP (`PULSE_HOSTED_MODE`):** Tenant connections,
+  availability checks, address probes, SMTP targets, and External watchdog
+  (dead-man switch) ping URLs (`/api/alerts/deadman`, returning HTTP `403`
+  without saving) refuse private networks
+  (`RFC 1918`, `fc00::/7`), loopback, link-local, shared and special-use
+  internal ranges (`100.64.0.0/10` such as CGNAT/Tailscale, `192.0.0.0/24`,
+  `198.18.0.0/15`, `240.0.0.0/4`), cloud metadata and platform-credential
+  endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`,
+  `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`,
+  `metadata.google.internal`, `metadata.goog`), and IPv6 transition addresses
+  embedding any blocked IPv4 destination. Configuration backup imports
+  (`POST /api/config/import`) hold Proxmox connections, SMTP servers, and
+  External watchdog (`deadMan.pingUrl`) ping URLs to the same policy, refusing
+  the entire archive with HTTP `403` (`Backup not imported.`) before staging
+  anything when any target violates it. Use outbound agent reporting and the
+  zero-VPN [outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy)
+  rather than direct private-IP polling.
+- **Provider-hosted MSP and self-hosted shared-process organizations:** Private
+  and overlay networks remain reachable through your VPN or tunnel (including
+  LAN External watchdog receivers and self-hosted tenant backup imports), while
+  tenant administrators remain blocked from loopback, link-local, and those
+  cloud metadata and credential endpoints on both live settings and
+  `POST /api/config/import` (including `deadMan.pingUrl`).
+- **OIDC and SAML identity-provider fetches:** OIDC discovery, JWKS key
+  refreshes, token exchanges, and token refreshes apply a 15-second per-request
+  timeout on both default and custom CA clients. On self-hosted deployments, an
+  operator can allow specific exact `https://` loopback or link-local origins
+  with `PULSE_SSO_TRUSTED_ORIGINS` (see
+  [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches)).
+  In hosted Pulse Cloud workspaces, `PULSE_SSO_TRUSTED_ORIGINS` is ignored and
+  IdP fetches keep the default outbound boundary.
 
 ### Validation checklist (run after setup, repeat after network changes)
 
@@ -277,6 +354,29 @@ network path does not: every runtime leaves through this host's routes, so
 two clients that both use `192.168.1.0/24` need distinct addresses from the
 provider side, for example a NAT mapping (netmap) on each client's tunnel.
 
+### Connecting Proxmox or PBS without a VPN (outbound agent proxy)
+
+When running hosted Pulse Cloud MSP or monitoring client sites without a
+site-to-site VPN, install `pulse-agent` on a Proxmox VE or Proxmox Backup
+Server host with `--enable-proxmox`. The agent connects outbound over HTTPS to
+the client workspace and opens a dedicated read-only proxy WebSocket
+(`/api/agent/proxmox-proxy/ws`, authorized by the standard `agent:report`
+scope without enabling remote shell commands).
+
+How the proxy stays minimal and safe:
+
+- **Strictly read-only:** The agent only forwards HTTP `GET` requests under
+  `/api2/json/...` to the local Proxmox VE (`https://127.0.0.1:8006`) or PBS
+  (`https://127.0.0.1:8007`) API. Non-`GET` methods, path traversal, and
+  non-`/api2/json/` paths are rejected locally before touching the API.
+- **Local credential and TLS pinning:** The Proxmox API token stays on the
+  client host (`0600` local token store) and local TLS verification pins the
+  host's own `/etc/pve/local/pve-ssl.pem` or `/etc/proxmox-backup/proxy.pem`
+  certificate fingerprint.
+- **Zero overlapping-subnet conflict:** Because polling travels through each
+  client's outbound agent (`proxyAgentId` on the node record), two clients with
+  identical `192.168.1.x` LANs require no NAT mapping or VPN tunnel.
+
 ## Per-client alert routing
 
 Configure notification destinations inside each client's scope — the client
@@ -288,7 +388,13 @@ Webhook targets on private IPs (a Gotify server reached over a VPN tunnel,
 for example) are blocked by default for SSRF safety. Allow them once in
 **Settings → System → Network → Webhook Security**; the allowlist is
 instance-wide and applies to every organization, including ones created
-later. A provider opening a client runtime cannot reach system settings, so the
+later. Even when a private range is allowlisted, cloud metadata and platform
+credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including
+IPv4-mapped and NAT64/6to4/Teredo transition forms and resolved DNS answers)
+remain refused ahead of the allowlist at both URL validation and dial time. A
+provider opening a client runtime cannot reach system settings, so the
 provider bundle can't send to private addresses yet. Use a public HTTPS endpoint.
 
 Apprise command-line delivery is also limited to instance administrators,
@@ -297,9 +403,12 @@ API server instead.
 
 Alert webhook payloads carry the firing tenant's identity (`{{.TenantID}}`,
 `{{.TenantName}}`), so a single central PSA endpoint can also route by client.
-For ticket bridges (ConnectWise and similar), use the delivery contract —
-stable severity/type fields, `X-Pulse-Event-ID` deduplication, and HMAC-signed
-deliveries via `signingSecret` — documented in [WEBHOOKS.md](WEBHOOKS.md).
+Built-in webhook templates are included for **HaloPSA** (`halopsa`) and
+**ConnectWise Manage** (`connectwise`), pre-populating client tags, severity
+mapping, and deduplication keys. For custom ticket bridges, use the delivery
+contract (stable severity/type fields, `X-Pulse-Event-ID` deduplication, and
+HMAC-signed deliveries via `signingSecret`) documented in
+[WEBHOOKS.md](WEBHOOKS.md).
 
 In the provider-hosted model, client runtimes receive `PULSE_TENANT_ID` and
 `PULSE_TENANT_NAME` (the workspace display name) from the control plane, so
@@ -314,9 +423,11 @@ Each client runtime (or organization) generates its own reports, scoped to
 that client's resources:
 
 - **UI**: **Settings → Support → Data & Reports** (`/settings/support/reporting`).
-- **API**: `POST /api/admin/reports/generate` (single resource) and
+- **API**: `POST /api/admin/reports/generate` (single resource),
   `POST /api/admin/reports/generate-multi` (up to 50 resources per report),
-  returning PDF or CSV. In shared-process mode, scope with `X-Pulse-Org-ID`
+  returning PDF or CSV, and `GET /api/admin/reports/inventory/vms/export`
+  (current-state CSV inventory of all VMs in the workspace). In shared-process
+  mode, scope with `X-Pulse-Org-ID`
   or an org-bound token. Report generation uses `settings:read`. For
   single-resource and fleet PDF narration, an API token also needs
   `ai:execute` (or full access). Without it, the report still succeeds with a
@@ -328,42 +439,61 @@ that client's resources:
   narrative.
 - **Schedules**: `GET`/`POST /api/admin/reports/schedules`,
   `PUT`/`DELETE /api/admin/reports/schedules/{id}`, and
-  `POST /api/admin/reports/schedules/{id}/run`. Schedules can target explicit
-  resources and/or comma-separated resource tags, choose weekly or monthly
-  cadence, and deliver PDF or CSV output by email or to disk.
-  A schedule's `kind` is `resources` (the default, a PDF or CSV performance
-  report) or `patrol_digest`, which emails the weekly "what Patrol did for you"
-  summary for the whole workspace: runs, new and resolved issues,
-  investigations, fixes, and estimated spend. Digest schedules are weekly and
-  email-only; scope, format, and attachments are fixed by the server.
+  `POST /api/admin/reports/schedules/{id}/run` (with optional `?retry=true` for
+  a failed, retrying, or unconfirmed run window). Schedules choose weekly or
+  monthly cadence, and deliver PDF or CSV output by email or to disk, depending
+  on `kind`:
+  - `resources` (the default): a PDF or CSV performance report targeting
+    explicit resources (up to 50) and/or comma-separated resource tags.
+  - `vm_inventory`: a current-state CSV inventory of all VMs in the workspace.
+    Resource and tag filters are not supported.
+  - `backup_health`: a completed-period PDF or CSV backup health report for VMs
+    and system containers, with optional resource or tag filters (all VMs and
+    containers when empty) and explicit `complete`, `incomplete`,
+    `not_observed`, or `unavailable` history coverage. Rendering requires a
+    Pulse Pro runtime with backup health reporting.
+  - `patrol_digest`: emails the weekly "what Patrol did for you" summary for the
+    whole workspace: runs, new and resolved issues, investigations, fixes, and
+    estimated spend. Digest schedules are weekly and email-only, with scope,
+    format (`email`), and attachments fixed by the server, and nothing is
+    written to disk.
 
 Report branding (logo + display name) supports a provider-wide default via
 environment (`PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME`,
 `PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH` or `..._LOGO_BASE64` +
-`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted
-model each client runtime has its own settings, so the override is
-per-client; in shared-process mode the settings override applies
+`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted and
+hosted Pulse Cloud MSP models each client runtime has its own settings, so the
+override is per-client. In shared-process mode the settings override applies
 instance-wide, so all organizations share one brand (usually yours). Branding
-requires the `white_label` entitlement on the licence. Entitled administrators
-can edit the settings-based display name and bounded inline PNG, JPEG, or GIF
-under **Settings → System → General → Appearance**. That override is used by
-both generated reports and the authenticated application header; the browser
-title follows the configured display name. Without the entitlement, the
-runtime returns and renders the built-in Pulse identity even if branding
-settings remain stored.
+requires the `white_label` entitlement on the licence (included on self-hosted
+Business, MSP, and Enterprise licences). Entitled instance administrators, and entitled org owners inside hosted MSP
+workspaces (via `PUT /api/runtime/branding`, while instance-admin server
+controls remain hidden), can edit the settings-based display name and bounded
+inline PNG, JPEG, or GIF under **Settings → System → General → Appearance**. That override is used by both generated reports and the
+authenticated application header, and the browser title follows the configured
+display name. Without the entitlement, the runtime returns and renders the
+built-in Pulse identity even if branding settings remain stored.
 
 Scheduled reports are tenant-local. In provider-hosted MSP, each client
 runtime stores its own schedules in `report_schedules.json`, writes generated
-outputs under `reports/generated/`, and applies its own SMTP settings,
-recipients, resource tags, branding, and entitlement checks. If email delivery
-is selected before SMTP is configured, Pulse records the run and saves the
-report to disk instead of sending it. The Pulse Account portal may show whether
+file-backed outputs under `reports/generated/` (keeping 12 files per schedule by
+default), and applies its own SMTP settings, recipients, resource tags,
+branding, and entitlement checks. Enabled email schedules require enabled, valid
+SMTP settings and at least one recipient in **Alerts → Notifications**. Saving
+an enabled email schedule without ready email settings is rejected with HTTP 400
+(`email_not_ready`), and running an email schedule checks SMTP before generating
+or saving a file so a missing email configuration fails the run rather than
+falling back to disk. Transient SMTP errors retry automatically up to 3 attempts
+(after 1 minute, then 5 minutes), while uncertain mail-server acceptance is
+recorded as `unconfirmed` so you can check the recipient before retrying.
+File-backed email reports enforce a 15 MiB attachment limit (disable attachment
+to email a saved-path notice instead). The Pulse Account portal may show whether
 a workspace has an enabled report schedule, but it does not render cross-client
 reports or collect report data in the provider control plane.
 
 ## Licensing
 
-MSP and Enterprise capabilities (`multi_tenant`, `unlimited`, `white_label`)
+MSP and Enterprise capabilities (`multi_tenant`, `unlimited`, and `white_label`, with `white_label` also included on self-hosted Business licences)
 are carried on the licence key. MSP plans are sized by client workspace count
 (Solo 3, Starter 5, Growth 15, Scale 40); workspace creation is blocked, not
 billed, when the limit is reached. The 60-day, two-workspace evaluation and
@@ -373,7 +503,7 @@ every paid plan are self-service: you evaluate on your own host and buy from
 ### Evaluating without a licence
 
 Self-service evaluation is available from the signed provider bundle published
-with Pulse v6.9.0. Use this exact release asset and its integrity sidecars. Do
+with Pulse v6.10.0. Use this exact release asset and its integrity sidecars. Do
 **not** download the moving `main` branch archive or run its `setup.sh` as
 root. For a later release, first confirm its release page contains the
 versioned provider archive, checksum, and SSH signature before changing the
@@ -385,7 +515,7 @@ failed download, signature or checksum stops before anything is extracted or
 run as root:
 
 ```bash
-export PULSE_VERSION=v6.9.0
+export PULSE_VERSION=v6.10.0
 export PULSE_MSP_BUNDLE="pulse-provider-msp-${PULSE_VERSION}.tar.gz"
 export PULSE_RELEASE_BASE="https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}"
 
@@ -462,6 +592,16 @@ that setup makes no other network requests. You can then onboard
 two real clients and confirm the isolation boundary on your own infrastructure
 before buying.
 
+For new signed self-hosted evaluations, `setup.sh` also offers an optional
+opt-in prompt (off by default, `CP_MSP_ONBOARDING_TELEMETRY=false` in `.env`,
+or set `PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true` before running `setup.sh`)
+to share onboarding milestones with Pulse for up to 30 days: a random evaluation
+receipt, workspace creation, first accepted agent data within 30 minutes or
+later, enabled alert delivery, report generation, and monitoring after seven
+days. No client names, inventory, report contents, or licence identifiers are
+sent with these counts. Leave it off in labs. To stop it at any time, set
+`CP_MSP_ONBOARDING_TELEMETRY=false` and recreate the control plane.
+
 The evaluation licence lasts 60 days and re-running `setup.sh` reuses the one
 already on disk. On an air-gapped host set
 `PULSE_PROVIDER_MSP_SKIP_EVAL_LICENSE=1`; the portal, provisioning and client
@@ -516,8 +656,8 @@ your control plane's entitlement lease signing key:
    key do not match, so a misconfigured stack fails at startup instead of
    provisioning client workspaces that silently run unlicensed.
 
-Scale, at 40 client workspaces, is the largest plan; there is no larger or
-Pulse-hosted MSP plan today.
+Scale, at 40 client workspaces, is the largest plan across both
+provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.
 
 Client runtimes lease their entitlements from your control plane (the
 control plane injects the refresh endpoint; nothing phones Pulse Cloud) and

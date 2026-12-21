@@ -224,6 +224,349 @@ describe('KubernetesPageSurface contract', () => {
     ).toBeTruthy();
   });
 
+  it('keeps retained incidents visible while Kubernetes readings are stale', () => {
+    const [sourceStatus, setSourceStatus] = createStore<NonNullable<Resource['sourceStatus']>>({
+      agent: { status: 'online', lastSeen: '2026-12-01T19:00:00Z' },
+      kubernetes: { status: 'pending', lastSeen: '2026-12-01T19:00:00Z' },
+    });
+    setResources([
+      makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+      makeResource({
+        id: 'node-1',
+        type: 'agent',
+        sources: ['agent', 'kubernetes'],
+        sourceStatus,
+        kubernetes: { ready: true },
+      }),
+      makeResource({
+        id: 'pod-1',
+        type: 'pod',
+        incidents: [{ code: 'pod_crashloop', severity: 'warning', summary: 'CrashLoopBackOff' }],
+      }),
+    ]);
+    renderSurface();
+
+    const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+    const signals = screen.getByTestId('alerts-table');
+    expect(warning()).toBeNull();
+    expect(signals).toHaveAttribute('data-rows', '1');
+
+    setSourceStatus('kubernetes', 'status', 'stale');
+    const notice = warning()?.closest('[role="status"]');
+    expect(notice).toHaveTextContent('Readiness and alerts may reflect an older report.');
+    expect(
+      notice!.compareDocumentPosition(signals) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(signals).toBeVisible();
+
+    setSourceStatus('kubernetes', 'status', 'online');
+    expect(warning()).toBeNull();
+    expect(signals).toBeVisible();
+  });
+
+  it('does not infer stale Kubernetes readings from a different stale source', () => {
+    setResources([
+      makeResource({
+        id: 'node-1',
+        type: 'agent',
+        sources: ['agent', 'kubernetes'],
+        sourceStatus: { agent: { status: 'stale', lastSeen: '2026-12-01T18:00:00Z' } },
+        kubernetes: { ready: true },
+      }),
+    ]);
+    renderSurface();
+    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+  });
+
+  it.each([
+    ['/kubernetes/nodes', 'k8s-node', 'nodes-table'],
+    ['/kubernetes/workloads', 'k8s-deployment', 'deployments-table'],
+    ['/kubernetes/services', 'k8s-service', 'services-table'],
+    ['/kubernetes/storage', 'k8s-storage-class', 'storage-table'],
+    ['/kubernetes/configuration', 'k8s-configmap', 'config-table'],
+    ['/kubernetes/events', 'k8s-event', 'events-table'],
+  ] as const)(
+    'shows and clears the stale Kubernetes banner on %s without hiding tab rows',
+    (path, type, tableTestId) => {
+      mockPathname.mockReturnValue(path);
+      const [sourceStatus, setSourceStatus] = createStore<NonNullable<Resource['sourceStatus']>>({
+        agent: { status: 'online', lastSeen: '2026-12-01T19:00:00Z' },
+        kubernetes: { status: 'pending', lastSeen: '2026-12-01T19:00:00Z' },
+      });
+      setResources([
+        makeResource({ id: 'cluster-1', type: 'k8s-cluster', sourceStatus }),
+        makeResource({ id: `${type}-1`, type, sourceStatus }),
+      ]);
+      renderSurface();
+
+      const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+      const table = screen.getByTestId(tableTestId);
+      expect(warning()).toBeNull();
+      expect(table).toHaveAttribute('data-rows', '1');
+
+      setSourceStatus('kubernetes', 'status', 'stale');
+      const notice = warning()?.closest('[role="status"]');
+      expect(notice).toHaveTextContent('Readiness and alerts may reflect an older report.');
+      expect(
+        notice!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(table).toBeVisible();
+
+      setSourceStatus('kubernetes', 'status', 'online');
+      expect(warning()).toBeNull();
+      expect(table).toBeVisible();
+    },
+  );
+
+  it('does not infer stale Kubernetes readings from a stale agent source on non-Overview tabs', () => {
+    mockPathname.mockReturnValue('/kubernetes/nodes');
+    setResources([
+      makeResource({
+        id: 'node-1',
+        type: 'agent',
+        sources: ['agent', 'kubernetes'],
+        sourceStatus: { agent: { status: 'stale', lastSeen: '2026-12-01T18:00:00Z' } },
+        kubernetes: { ready: true },
+      }),
+    ]);
+    renderSurface();
+    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+  });
+
+  it('shows and clears the degraded collection banner when Kubernetes sources report collection errors', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      mockPathname.mockReturnValue('/kubernetes/nodes');
+      const [sourceStatus, setSourceStatus] = createStore<NonNullable<Resource['sourceStatus']>>({
+        kubernetes: {
+          status: 'error',
+          lastSeen: new Date(Date.now() - 25 * 60_000).toISOString(),
+          error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+        },
+      });
+      setResources([
+        makeResource({
+          id: 'cluster-1',
+          name: 'cluster-1-raw',
+          type: 'k8s-cluster',
+          kubernetes: { clusterName: 'prod-eu' } as Resource['kubernetes'],
+          sourceStatus,
+        }),
+        makeResource({ id: 'node-1', type: 'k8s-node', sourceStatus }),
+      ]);
+      renderSurface();
+
+      const banner = screen.getByTestId('kubernetes-stale-readings-banner');
+      const detail = screen.getByTestId('kubernetes-degraded-readings-detail');
+      expect(banner).toHaveTextContent('Some Kubernetes collection sources are degraded');
+      expect(banner).toHaveTextContent('Pulse could not refresh Kubernetes data');
+      expect(banner).toContainElement(detail);
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent('Last Kubernetes reading: prod-eu 25 mins ago.');
+
+      setSourceStatus('kubernetes', 'status', 'online');
+      expect(screen.queryByTestId('kubernetes-stale-readings-banner')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps stale and degraded sources separate and clears each as it recovers', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      mockPathname.mockReturnValue('/kubernetes/nodes');
+      const [staleSource, setStaleSource] = createStore<NonNullable<Resource['sourceStatus']>>({
+        kubernetes: { status: 'stale', lastSeen: '2026-12-05T11:00:00Z' },
+      });
+      const [degradedSource, setDegradedSource] = createStore<
+        NonNullable<Resource['sourceStatus']>
+      >({
+        kubernetes: { status: 'degraded', lastSeen: '2026-12-05T11:50:00Z' },
+      });
+      setResources([
+        makeResource({ id: 'west', type: 'k8s-cluster', sourceStatus: staleSource }),
+        makeResource({ id: 'east', type: 'k8s-cluster', sourceStatus: degradedSource }),
+        makeResource({
+          id: 'pending',
+          type: 'k8s-cluster',
+          sourceStatus: { kubernetes: { status: 'pending' } },
+        }),
+        makeResource({ id: 'west-node', type: 'k8s-node', sourceStatus: staleSource }),
+      ]);
+      renderSurface();
+
+      const banner = () => screen.queryByTestId('kubernetes-stale-readings-banner');
+      const staleHeading = 'Some Kubernetes readings are stale';
+      const degradedHeading = 'Some Kubernetes collection sources are degraded';
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).toHaveTextContent('Last Kubernetes reading: west 1 hour ago.');
+      expect(banner()).toHaveTextContent('Last Kubernetes reading: east 10 mins ago.');
+      expect(banner()).not.toHaveTextContent('pending');
+
+      setDegradedSource('kubernetes', 'status', 'online');
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent('east');
+
+      setDegradedSource('kubernetes', 'status', 'error');
+      setStaleSource('kubernetes', 'status', 'online');
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent('west');
+
+      setDegradedSource('kubernetes', 'status', 'online');
+      expect(banner()).toBeNull();
+      expect(screen.getByTestId('nodes-table')).toHaveAttribute('data-rows', '1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names stale clusters longest-silence-first using the Kubernetes source time and keeps it ticking', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      const at = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+      setResources([
+        makeResource({
+          id: 'cluster-staging',
+          name: 'staging',
+          type: 'k8s-cluster',
+          lastSeen: Date.now(),
+          sourceStatus: {
+            agent: { status: 'online', lastSeen: at(0) },
+            kubernetes: { status: 'stale', lastSeen: at(45 * 60_000) },
+          },
+        }),
+        makeResource({
+          id: 'cluster-prod-eu',
+          name: 'k8s-prod-eu-id',
+          type: 'k8s-cluster',
+          kubernetes: { clusterName: 'prod-eu' } as Resource['kubernetes'],
+          lastSeen: Date.now(),
+          sourceStatus: {
+            agent: { status: 'online', lastSeen: at(0) },
+            kubernetes: { status: 'stale', lastSeen: at(4 * 3_600_000) },
+          },
+        }),
+        makeResource({
+          id: 'cluster-prod-us',
+          name: 'prod-us',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'stale', lastSeen: at(2 * 3_600_000) },
+          },
+        }),
+        makeResource({
+          id: 'cluster-edge',
+          name: 'edge-west',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'stale', lastSeen: at(15 * 60_000) },
+          },
+        }),
+        makeResource({
+          id: 'cluster-dev',
+          name: 'dev-lab',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'stale', lastSeen: at(10 * 60_000) },
+          },
+        }),
+        makeResource({
+          id: 'cluster-fresh',
+          name: 'fresh-cluster',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'online', lastSeen: at(0) },
+          },
+        }),
+      ]);
+      renderSurface();
+
+      const banner = screen.getByTestId('kubernetes-stale-readings-banner');
+      const detail = screen.getByTestId('kubernetes-stale-readings-detail');
+      expect(banner).toContainElement(detail);
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last Kubernetes reading: prod-eu 4 hours ago, prod-us 2 hours ago, staging 45 mins ago and 2 more clusters.',
+      );
+      expect(detail).not.toHaveTextContent('fresh-cluster');
+
+      vi.advanceTimersByTime(3_600_000);
+      expect(detail).toHaveTextContent(
+        'Last Kubernetes reading: prod-eu 5 hours ago, prod-us 3 hours ago, staging 1 hour ago and 2 more clusters.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('falls back to reported age or no reading time when a stale cluster has Go zero lastSeen', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      setResources([
+        makeResource({
+          id: 'cluster-reported',
+          name: 'alpha',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          },
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+          },
+        }),
+        makeResource({
+          id: 'cluster-unreported',
+          name: 'beta',
+          type: 'k8s-cluster',
+          sourceStatus: {
+            kubernetes: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          },
+        }),
+      ]);
+      renderSurface();
+
+      expect(screen.getByTestId('kubernetes-stale-readings-detail')).toHaveTextContent(
+        'Last Kubernetes reading: beta (no reading time reported) and alpha (no report for 19m).',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts stale non-cluster resources when no cluster row itself is stale', () => {
+    setResources([
+      makeResource({
+        id: 'cluster-1',
+        name: 'prod-eu',
+        type: 'k8s-cluster',
+        sourceStatus: { kubernetes: { status: 'online', lastSeen: '2026-12-05T12:00:00Z' } },
+      }),
+      makeResource({
+        id: 'node-1',
+        type: 'k8s-node',
+        sourceStatus: { kubernetes: { status: 'stale', lastSeen: '2026-12-05T10:00:00Z' } },
+      }),
+      makeResource({
+        id: 'pod-1',
+        type: 'pod',
+        sourceStatus: { kubernetes: { status: 'stale', lastSeen: '2026-12-05T10:00:00Z' } },
+      }),
+    ]);
+    renderSurface();
+
+    expect(screen.getByTestId('kubernetes-stale-readings-detail')).toHaveTextContent(
+      'Affected: 2 resources.',
+    );
+  });
+
   it('names a Ready node with an open alert among the nodes needing attention', () => {
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),

@@ -18,7 +18,7 @@ export type AvailabilityTargetPresetID =
   | 'esphome-dashboard'
   | 'push-job';
 
-export interface AvailabilityTargetPreset {
+interface AvailabilityTargetPreset {
   id: AvailabilityTargetPresetID;
   label: string;
   targetKind: AvailabilityTargetKind;
@@ -33,7 +33,7 @@ export interface AvailabilityTargetPreset {
   featureGate?: FeatureId;
 }
 
-export interface AvailabilityPresetFields {
+interface AvailabilityPresetFields {
   targetKind: AvailabilityTargetKind;
   protocol: AvailabilityProbeProtocol;
   port: string;

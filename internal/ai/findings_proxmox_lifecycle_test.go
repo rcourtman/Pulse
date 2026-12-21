@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatrolRunWiresProxmoxGuestLifecycleWatcherBeforeProviderGate(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	patrol := NewPatrolService(nil, nil)
 	patrol.SetReadState(proxmoxLifecycleReadState(
@@ -30,6 +31,7 @@ func TestPatrolRunWiresProxmoxGuestLifecycleWatcherBeforeProviderGate(t *testing
 }
 
 func TestDetectProxmoxGuestLifecycleFindingsEmitsVMAndLXCStoppedTransitions(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	before := proxmoxLifecycleReadState(
 		proxmoxLifecycleTestResource("vm:160", unifiedresources.ResourceTypeVM, unifiedresources.StatusOnline, now),
@@ -63,6 +65,7 @@ func TestDetectProxmoxGuestLifecycleFindingsEmitsVMAndLXCStoppedTransitions(t *t
 }
 
 func TestProxmoxGuestLifecycleWatcherSeedsWithoutFlaggingExistingStoppedGuests(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	watcher := newProxmoxGuestLifecycleWatcher()
 	emit, resolve := watcher.Observe(patrolRuntimeState{readState: proxmoxLifecycleReadState(
@@ -74,6 +77,7 @@ func TestProxmoxGuestLifecycleWatcherSeedsWithoutFlaggingExistingStoppedGuests(t
 }
 
 func TestProxmoxGuestLifecycleWatcherSuppressesGovernedStopWithinObservationWindow(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	running := proxmoxLifecycleTestResource("vm:160", unifiedresources.ResourceTypeVM, unifiedresources.StatusOnline, now)
 	stopped := proxmoxLifecycleTestResource("vm:160", unifiedresources.ResourceTypeVM, unifiedresources.StatusOffline, now.Add(10*time.Second))
@@ -99,6 +103,7 @@ func TestProxmoxGuestLifecycleWatcherSuppressesGovernedStopWithinObservationWind
 }
 
 func TestProxmoxGuestLifecycleWatcherEmitsWhenGovernedStopAuditIsNotCausal(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	before := proxmoxGuestLifecycleSnapshot{id: "vm:160", observedAt: now}
 	after := proxmoxGuestLifecycleSnapshot{id: "vm:160", observedAt: now.Add(10 * time.Second)}
@@ -136,6 +141,7 @@ func TestProxmoxGuestLifecycleWatcherEmitsWhenGovernedStopAuditIsNotCausal(t *te
 }
 
 func TestProxmoxGuestLifecycleWatcherFailsOpenWhenActionAuditLookupFails(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	watcher := newProxmoxGuestLifecycleWatcher(func(string, time.Time, int) ([]unifiedresources.ActionAuditRecord, error) {
 		return nil, errors.New("audit store unavailable")
@@ -152,6 +158,7 @@ func TestProxmoxGuestLifecycleWatcherFailsOpenWhenActionAuditLookupFails(t *test
 }
 
 func TestNewPatrolServiceWiresProxmoxLifecycleToOrgScopedActionStore(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	service := &Service{orgID: "org-1", resourceExportStore: store, resourceExportStoreOrgID: "org-1"}
 	patrol := NewPatrolService(service, nil)
@@ -170,6 +177,7 @@ func TestNewPatrolServiceWiresProxmoxLifecycleToOrgScopedActionStore(t *testing.
 }
 
 func TestProxmoxGuestLifecycleWatcherFailsClosedOnFreshnessCapabilityAndGuestGuards(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resourceIDs := []string{"vm:stale", "vm:same-clock", "vm:no-capability", "vm:template", "vm:locked"}
 	running := make([]unifiedresources.Resource, 0, len(resourceIDs))
@@ -196,6 +204,7 @@ func TestProxmoxGuestLifecycleWatcherFailsClosedOnFreshnessCapabilityAndGuestGua
 }
 
 func TestProxmoxGuestLifecycleWatcherReconcilesOnlyFreshRunningOrRemoval(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	watcher := newProxmoxGuestLifecycleWatcher()
 	watcher.Observe(patrolRuntimeState{readState: proxmoxLifecycleReadState(

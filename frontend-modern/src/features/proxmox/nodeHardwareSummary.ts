@@ -58,7 +58,7 @@ export const physicalNetworkInterfaces = (
     return Boolean(name) && !VIRTUAL_INTERFACE.test(name) && !name.includes('.');
   });
 
-export const formatLinkSpeed = (mbps: number): string => {
+const formatLinkSpeed = (mbps: number): string => {
   if (mbps >= 1000) {
     const gbps = mbps / 1000;
     return `${Number.isInteger(gbps) ? gbps : gbps.toFixed(1)} Gb/s`;
@@ -68,14 +68,14 @@ export const formatLinkSpeed = (mbps: number): string => {
 
 const WIRELESS_INTERFACE = /^(?:wl|wlan|wifi)/i;
 
-export interface NodeHardwarePort {
+interface NodeHardwarePort {
   name: string;
   wireless: boolean;
   linkUp?: boolean;
   speedLabel?: string;
 }
 
-export interface NodeHardwareModel {
+interface NodeHardwareModel {
   cpu?: { name: string; threads?: number; title: string };
   memory?: { label: string; title: string };
   ports: NodeHardwarePort[];

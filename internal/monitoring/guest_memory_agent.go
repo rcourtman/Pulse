@@ -18,7 +18,11 @@ const (
 	vmAgentMemNegativeTTL           = 5 * time.Minute  // Back off on unsupported or failing guests.
 	vmAgentMemPermissionDeniedTTL   = 30 * time.Minute // Back off on HTTP 403 (matching APT optional-check denial cadence).
 	vmAgentMemNegativeKnownGuestTTL = 30 * time.Second // Retry sooner for guests we know are non-Windows.
-	vmAgentMemCleanupMaxAge         = 2 * vmAgentMemNegativeTTL
+	// After this read itself left the shared QGA channel uncertain and there is
+	// no earlier successful sample to retain, wait this long before sending it
+	// again. Shorter than vmAgentMemCleanupMaxAge, so routine cleanup keeps it.
+	vmAgentMemUncertainCompletionTTL = 5 * time.Minute
+	vmAgentMemCleanupMaxAge          = 2 * vmAgentMemNegativeTTL
 )
 
 type agentMemCacheEntry struct {
@@ -27,7 +31,10 @@ type agentMemCacheEntry struct {
 	negative         bool
 	permissionDenied bool // Only an observed HTTP 403 overrides known-Linux retry cadence.
 	commandDisabled  bool // QGA explicitly disabled guest-file-open/read for this instance.
-	fetchedAt        time.Time
+	// The read was dispatched but its completion was never established, so the
+	// guard paused the guest's whole agent channel. Not a memory observation.
+	uncertainCompletion bool
+	fetchedAt           time.Time
 }
 
 type guestAgentMemAvailableClient interface {
@@ -122,6 +129,8 @@ func (m *Monitor) getVMAgentMemoryAvailability(ctx context.Context, client PVECl
 		if entry.negative {
 			if entry.permissionDenied || entry.commandDisabled {
 				ttl = vmAgentMemPermissionDeniedTTL
+			} else if entry.uncertainCompletion {
+				ttl = vmAgentMemUncertainCompletionTTL
 			} else {
 				ttl = m.vmAgentMemNegativeCacheTTL(instanceName, node, vmid)
 			}
@@ -183,6 +192,22 @@ func (m *Monitor) getVMAgentMemoryAvailability(ctx context.Context, client PVECl
 		// last successful cache and its original timestamp for normal resumption.
 		// Cancellation cannot establish completion of a consumed guest command,
 		// or let its old reply/backoff repopulate a replacement lifecycle.
+		if !fetch.invalidated && ctx.Err() == nil && guestAgentReadLeftCompletionUncertain(err) {
+			// This optional read was sent and then fenced the guest's whole
+			// agent channel for the guard's one-minute pause. A guest whose
+			// /proc/meminfo never completes (non-Linux, or a broken agent) would
+			// otherwise repeat that pause every minute, holding filesystem and
+			// metadata reads in deferral and adding commands that can meet a
+			// backup freeze (#2439). With no earlier success there is nothing to
+			// retain, so wait before the next attempt. A retained success keeps
+			// its original timestamp and the ordinary retry, as before.
+			if entry, ok := m.vmAgentMemCache[cacheKey]; !ok || entry.negative || entry.fetchedAt.IsZero() {
+				if m.vmAgentMemCache == nil {
+					m.vmAgentMemCache = make(map[string]agentMemCacheEntry)
+				}
+				m.vmAgentMemCache[cacheKey] = agentMemCacheEntry{negative: true, uncertainCompletion: true, fetchedAt: now}
+			}
+		}
 		if errors.Is(err, proxmox.ErrGuestAgentDeferred) && !fetch.invalidated && requestCtx.Err() == nil {
 			return proxmox.LinuxMemoryAvailability{}, err
 		}
@@ -212,6 +237,18 @@ func (m *Monitor) getVMAgentMemoryAvailability(ctx context.Context, client PVECl
 		fetchedAt: now,
 	}
 	return info, nil
+}
+
+// guestAgentReadLeftCompletionUncertain reports the guard's post-dispatch
+// deferrals: the command may have reached the guest, so the channel is paused.
+// Admission refusals (busy, cooldown, locks, replication, local transport) were
+// never sent and say nothing about whether this guest can answer the read.
+func guestAgentReadLeftCompletionUncertain(err error) bool {
+	switch proxmox.GuestAgentDeferredReason(err) {
+	case "agent-timeout", "agent-completion-unverified", "agent-response-incomplete", "agent-redirect":
+		return true
+	}
+	return false
 }
 
 func guestOSIsWindows(name string) bool {

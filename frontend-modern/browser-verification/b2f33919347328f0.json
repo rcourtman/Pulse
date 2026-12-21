@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "dd86143f5536d770a49c27a22848fae249b19702",
+  "verified_at": "2026-11-28T19:36:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useTableWindowing.ts",
+    "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts",
+    "frontend-modern/src/stores/websocket-global.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/useAppRuntimeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useTableWindowing.ts": "cef33f5a92a9fa3e6815e52e73a765db20f49cf1dfde30fc4d50b09ca581c78e",
+    "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts": "f46d7065dd6ad999f2ee042079b8d1f8c69d113d5d28f534bc62a85afb8a15d6",
+    "frontend-modern/src/stores/websocket-global.ts": "6877585f940253c225e82cb70fe43c33b3c3fdfc4a62288cd422abdd896d32be",
+    "frontend-modern/src/stores/websocket.ts": "f22011342037e7f7e1ea0524dae17224a691d7d20875b12f008c94901286b468",
+    "frontend-modern/src/useAppRuntimeState.ts": "e60df379376c40d79147a555ac5fbd7281aceb5cd6aee466a40dc04326cc7a72"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production dist builds of base dd86143f55 and patched tree served over loopback HTTP in Playwright Chromium (1440x940 dark and light) and touch WebKit (360x820 dark, isMobile/hasTouch).",
+    "Signed-in Proxmox overview with open WebSocket, delivered initialState snapshot (node pve-node-01 and VM web-prod-01), and GET /api/health returning websocketStateStalled: true.",
+    "Before: header ConnectionStatusBadge rendered a green Connected dot with label opacity 0 and aria-label 'Live updates are connected. Source readings may be older.' despite the stalled server state build.",
+    "After: header ConnectionStatusBadge renders the visible amber Updates stalled pill (opacity 1, 8.15:1 contrast dark, 7.28:1 contrast light, 116x24px, 0px overflow) with aria-label 'Backend is reachable, but live dashboard state updates are stalled.' while non-stalled /api/health stays green Connected."
+  ],
+  "interactions": [
+    "Verified WebSocket initialState hydration, /api/health websocketStateStalled polling in connected state, healthy-control comparison with websocketStateStalled omitted, zero console/page/HTTP errors, zero horizontal overflow, and native pixel inspection of all 7 captured PNGs."
+  ]
+}

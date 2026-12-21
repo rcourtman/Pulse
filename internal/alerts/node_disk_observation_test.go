@@ -65,6 +65,7 @@ func nodeDiskJSON(t *testing.T, value any) []byte {
 }
 
 func TestNodeDiskUnknownPreservesOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"missing", "capacity-only", "no-capacity", "negative-capacity", "over-capacity", "negative", "over-100", "NaN", "+Inf"} {
 		t.Run(gap, func(t *testing.T) {
 			m, clock := nodeDiskManager(t, false)
@@ -95,6 +96,7 @@ func TestNodeDiskUnknownPreservesOccurrence(t *testing.T) {
 }
 
 func TestNodeDiskUnknownNeverStartsAnIncident(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"missing", "capacity-only", "no-capacity", "negative-capacity", "over-capacity", "negative", "over-100", "NaN", "+Inf"} {
 		t.Run(gap, func(t *testing.T) {
 			m, clock := nodeDiskManager(t, false)
@@ -110,6 +112,7 @@ func TestNodeDiskUnknownNeverStartsAnIncident(t *testing.T) {
 }
 
 func TestNodeDiskGapRestartsActivation(t *testing.T) {
+	t.Parallel()
 	for _, intent := range []bool{false, true} {
 		for _, gap := range []string{"missing", "no-capacity", "over-capacity"} {
 			t.Run(fmt.Sprintf("intent=%v/%s", intent, gap), func(t *testing.T) {
@@ -153,6 +156,7 @@ func TestNodeDiskGapRestartsActivation(t *testing.T) {
 }
 
 func TestNodeDiskUnknownHonoursExplicitPolicy(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"nil-threshold", "zero-threshold", "override", "node-disabled", "all-nodes-disabled"} {
 		for _, gap := range []string{"missing", "NaN"} {
 			t.Run(policy+"/"+gap, func(t *testing.T) {
@@ -187,6 +191,7 @@ func TestNodeDiskUnknownHonoursExplicitPolicy(t *testing.T) {
 }
 
 func TestNodeDiskUnknownLeavesIndependentMetricsAndAgentHandover(t *testing.T) {
+	t.Parallel()
 	m, clock := nodeDiskManager(t, false)
 	m.mu.Lock()
 	m.config.NodeDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 70}
@@ -238,6 +243,7 @@ func TestNodeDiskUnknownLeavesIndependentMetricsAndAgentHandover(t *testing.T) {
 
 // Export only opt-in synthetic manager frames for the real consuming UI proof.
 func TestNodeDiskBrowserProducer(t *testing.T) {
+	t.Parallel()
 	m, clock := nodeDiskManager(t, false)
 	node := nodeDiskSample("site-browser-pve", 95)
 	frames := map[string]json.RawMessage{}

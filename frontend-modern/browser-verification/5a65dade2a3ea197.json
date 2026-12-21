@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "d49b8784dfae7fdea39ca1b9404f3b4cbfc42323",
+  "verified_at": "2026-12-09T12:49:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/WhatsNewCard.tsx",
+    "frontend-modern/src/components/WhatsNewContent.tsx",
+    "frontend-modern/src/components/shared/InlineNotice.tsx",
+    "frontend-modern/src/components/whatsNewModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/WhatsNewCard.tsx": "2289361b0ea2eb1036b6c452561765349d8b4694bf5bd8b34f8cc70d215d620b",
+    "frontend-modern/src/components/WhatsNewContent.tsx": "06ba7929407ba821b9a34863f7106e3d6dc55c5c35e0cb057b447ec7df03dc0d",
+    "frontend-modern/src/components/shared/InlineNotice.tsx": "8b64d14ee10923cd344b5e5dcc1d269a52b0369b8051e3d856a7906b0d5ad1c3",
+    "frontend-modern/src/components/whatsNewModel.ts": "9615d8ae98c82bb2de4a3b8c17a85e96ffcf118cba890691ed6047ff3f55875f"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "opaque floating post-update notice in dark mode",
+    "opaque floating post-update notice in light mode",
+    "opaque floating post-update notice on mobile",
+    "visual highlights gallery with two single-shot cards and one before/now comparison",
+    "collapsed dropdown with screenshot count pill",
+    "expanded dropdown with linked screenshot thumbnail preview",
+    "in-app screenshot lightbox with next/previous navigation and before/now toggle"
+  ],
+  "interactions": [
+    "click See what's new on floating notice",
+    "expand Alerts and notifications dropdown",
+    "open lightbox from dropdown screenshot thumbnail",
+    "navigate between screenshots with Next",
+    "toggle Before/Now comparison inside lightbox",
+    "press Escape to close only the lightbox while keeping What's New open",
+    "click Got it to close What's New modal"
+  ],
+  "notes": "Verified against a freshly built production binary rebased on origin/main in mock mode across dark desktop (1440x900), light desktop (1440x900), and dark mobile (390x844) with zero console/page errors and zero horizontal overflow."
+}

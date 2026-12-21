@@ -141,6 +141,7 @@ func pulseAPIReference(t *testing.T) (string, string, []pulseAPIRecipe) {
 }
 
 func TestPulseAPIGuidanceRecipeCatalogueIsCompleteAndOrderIndependent(t *testing.T) {
+	t.Parallel()
 	doc := pulseAPIReferenceDocument(t)
 	prep, helper, calls := pulseAPIReference(t)
 	fence := func(block string) string { return "```bash\n" + block + "```\n" }
@@ -741,6 +742,7 @@ func TestPulseAPIGuidanceTimedOutPOSTIsNotRepeated(t *testing.T) {
 }
 
 func TestPulseAPIGuidanceExactParentPrintsPrivateResponse(t *testing.T) {
+	t.Parallel()
 	inputs := os.Getenv("PULSE_PROOF_INPUTS")
 	if inputs == "" {
 		t.Skip("exact-parent input is provided by the candidate source proof")
@@ -788,6 +790,7 @@ func TestPulseAPIGuidanceExactParentPrintsPrivateResponse(t *testing.T) {
 }
 
 func TestPulseAPIGuidanceRejectsExactOldReference(t *testing.T) {
+	t.Parallel()
 	inputs := os.Getenv("PULSE_PROOF_INPUTS")
 	if inputs == "" {
 		t.Skip("exact-parent input is provided by the candidate source proof")

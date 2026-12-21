@@ -2,6 +2,7 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { ArrowRight, Info } from 'lucide-solid';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
 import type { OutdatedAgentHost } from './agentVersion';
 
 type PlatformOutdatedAgentNoticeProps = {
@@ -75,7 +76,7 @@ export function PlatformOutdatedAgentNotice(props: PlatformOutdatedAgentNoticePr
             {showAllHosts() ? 'Hide names' : `Which ${subjectPlural()}?`}
           </button>
         </Show>
-        <Show when={props.actionHref}>
+        <Show when={sessionCanReadInfrastructureSettings() ? props.actionHref : undefined}>
           {(href) => (
             <>
               {' '}

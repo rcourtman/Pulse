@@ -28,19 +28,19 @@ import { getFeatureGuideAvailability } from '@/utils/featureReleases';
 
 const DOCS_INDEX_PATH = 'README';
 
-export interface DocTocItem {
+interface DocTocItem {
   id: string;
   text: string;
   level: 2 | 3;
 }
 
-export interface FilteredDocsIndexResult {
+interface FilteredDocsIndexResult {
   html: string;
   matchCount: number;
   totalCount: number;
 }
 
-export function extractDocToc(renderedHtml: string): DocTocItem[] {
+function extractDocToc(renderedHtml: string): DocTocItem[] {
   if (!renderedHtml || typeof globalThis.document === 'undefined') return [];
   const container = globalThis.document.createElement('div');
   container.innerHTML = renderedHtml;
@@ -58,10 +58,7 @@ export function extractDocToc(renderedHtml: string): DocTocItem[] {
   return items;
 }
 
-export function filterDocsIndexHtml(
-  renderedHtml: string,
-  rawQuery: string,
-): FilteredDocsIndexResult {
+function filterDocsIndexHtml(renderedHtml: string, rawQuery: string): FilteredDocsIndexResult {
   if (!renderedHtml || typeof globalThis.document === 'undefined') {
     return { html: renderedHtml, matchCount: 0, totalCount: 0 };
   }

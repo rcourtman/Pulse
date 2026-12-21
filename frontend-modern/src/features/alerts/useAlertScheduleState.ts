@@ -7,6 +7,7 @@ import {
   createDefaultQuietHours,
   createDefaultResolveNotifications,
   clampEscalationDelayMinutes,
+  clampMaxAlertsPerHour,
   fallbackMaxAlertsPerHour,
 } from './helpers';
 import type {
@@ -19,9 +20,9 @@ import type {
   NotificationDeliveryTarget,
   QuietHoursConfig,
 } from './types';
-import { fallbackCooldownMinutes } from './types';
+import { clampCooldownMinutes, fallbackCooldownMinutes } from './types';
 
-export interface UseAlertScheduleStateProps {
+interface UseAlertScheduleStateProps {
   setHasUnsavedChanges: (value: boolean) => void;
   quietHours: () => QuietHoursConfig;
   setQuietHours: (value: QuietHoursConfig) => void;
@@ -38,7 +39,7 @@ export interface UseAlertScheduleStateProps {
   escalationDestinations: () => EscalationDestination[];
 }
 
-export const ALERT_SCHEDULE_TIMEZONES = [
+const ALERT_SCHEDULE_TIMEZONES = [
   'UTC',
   'Africa/Cairo',
   'Africa/Johannesburg',
@@ -110,14 +111,22 @@ export const ALERT_SCHEDULE_TIMEZONES = [
   'Pacific/Honolulu',
 ] as const;
 
+export function getAlertScheduleTimezoneOptions(currentTimezone?: string | null): string[] {
+  const trimmed = currentTimezone?.trim();
+  if (trimmed && !(ALERT_SCHEDULE_TIMEZONES as readonly string[]).includes(trimmed)) {
+    return [trimmed, ...ALERT_SCHEDULE_TIMEZONES];
+  }
+  return [...ALERT_SCHEDULE_TIMEZONES];
+}
+
 export const ALERT_SCHEDULE_DAYS = [
-  { id: 'monday', label: 'M', fullLabel: 'Monday' },
-  { id: 'tuesday', label: 'T', fullLabel: 'Tuesday' },
-  { id: 'wednesday', label: 'W', fullLabel: 'Wednesday' },
-  { id: 'thursday', label: 'T', fullLabel: 'Thursday' },
-  { id: 'friday', label: 'F', fullLabel: 'Friday' },
-  { id: 'saturday', label: 'S', fullLabel: 'Saturday' },
-  { id: 'sunday', label: 'S', fullLabel: 'Sunday' },
+  { id: 'monday', label: 'Mon', fullLabel: 'Monday' },
+  { id: 'tuesday', label: 'Tue', fullLabel: 'Tuesday' },
+  { id: 'wednesday', label: 'Wed', fullLabel: 'Wednesday' },
+  { id: 'thursday', label: 'Thu', fullLabel: 'Thursday' },
+  { id: 'friday', label: 'Fri', fullLabel: 'Friday' },
+  { id: 'saturday', label: 'Sat', fullLabel: 'Saturday' },
+  { id: 'sunday', label: 'Sun', fullLabel: 'Sunday' },
 ] as const;
 
 type AlertScheduleDayId = (typeof ALERT_SCHEDULE_DAYS)[number]['id'];
@@ -238,7 +247,7 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     const parsed = Number.parseInt(rawValue, 10);
     props.setCooldown({
       ...props.cooldown(),
-      minutes: Number.isNaN(parsed) ? props.cooldown().minutes : parsed,
+      minutes: Number.isNaN(parsed) ? props.cooldown().minutes : clampCooldownMinutes(parsed),
     });
     markUnsaved();
   };
@@ -247,7 +256,7 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     const parsed = Number.parseInt(rawValue, 10);
     props.setCooldown({
       ...props.cooldown(),
-      maxAlerts: Number.isNaN(parsed) ? props.cooldown().maxAlerts : parsed,
+      maxAlerts: Number.isNaN(parsed) ? props.cooldown().maxAlerts : clampMaxAlertsPerHour(parsed),
     });
     markUnsaved();
   };
@@ -380,17 +389,41 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
       typeof lastLevel?.after === 'number' ? lastLevel.after + 30 : 15,
       15,
     );
-    const destinationIds = props.escalationDestinations().map((destination) => destination.id);
+    const allDestinations = props.escalationDestinations();
+    const enabledDestinations = allDestinations.filter((destination) => destination.enabled);
+    const defaultDestinations =
+      enabledDestinations.length > 0 ? enabledDestinations : allDestinations;
+    const destinationIds = defaultDestinations.map((destination) => destination.id);
+    const uniqueKinds = new Set(defaultDestinations.map((destination) => destination.kind));
+    const notify: EscalationNotifyTarget =
+      defaultDestinations.length > 0 &&
+      defaultDestinations.length < allDestinations.length &&
+      uniqueKinds.size === 1
+        ? defaultDestinations[0].kind
+        : 'all';
     props.setEscalation({
       ...props.escalation(),
       levels: [
         ...props.escalation().levels,
         {
           after: nextAfter,
-          notify: 'all' as EscalationNotifyTarget,
+          notify,
           ...(destinationIds.length > 0 ? { destinationIds } : {}),
         },
       ],
+    });
+    markUnsaved();
+  };
+
+  const sortEscalationLevelsByDelay = () => {
+    const currentLevels = props.escalation().levels;
+    if (currentLevels.length < 2) return;
+    const sortedLevels = [...currentLevels].sort((left, right) => left.after - right.after);
+    const changed = sortedLevels.some((level, index) => level !== currentLevels[index]);
+    if (!changed) return;
+    props.setEscalation({
+      ...props.escalation(),
+      levels: sortedLevels,
     });
     markUnsaved();
   };
@@ -422,5 +455,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     setEscalationRepeatEvery,
     removeEscalationLevel,
     addEscalationLevel,
+    sortEscalationLevelsByDelay,
   };
 }

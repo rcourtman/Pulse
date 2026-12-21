@@ -1,4 +1,5 @@
 import { For, Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
@@ -36,9 +37,17 @@ import {
   PlatformResourceDetailTableRow,
   PlatformResourceDetailToggleButton,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import { ensureStaleNoticeSentence } from '@/features/platformPage/resourceStaleness';
+import {
+  describeStaleSourceItems,
+  summarizePartitionedStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
 import {
   describeMailGatewayDegradation,
+  getMailGatewayStaleNotice,
   hasStaleMailGatewayReadings,
 } from './ProxmoxMailGatewayDrawer';
 
@@ -63,6 +72,7 @@ type PMGPayloadLike = {
     countTotal?: number;
   };
   quarantine?: PMGQuarantineLike;
+  nodes?: readonly { queueStatus?: { total: number; deferred: number } }[];
 };
 
 const readPmgPayload = (resource: Resource): PMGPayloadLike | undefined => {
@@ -75,6 +85,41 @@ const readPmgPayload = (resource: Resource): PMGPayloadLike | undefined => {
     ...direct,
     mailStats: direct.mailStats ?? fallback.mailStats,
     quarantine: direct.quarantine ?? fallback.quarantine,
+  };
+};
+
+const getMailGatewayQueue = (resource: Resource) => {
+  const nodes = readPmgPayload(resource)?.nodes;
+  if (!nodes?.length) {
+    // Slim payloads without a node roster do not establish reading coverage.
+    return {
+      total: resource.pmg?.queueTotal ?? resource.pmg?.queueActive,
+      deferred: resource.pmg?.queueDeferred,
+      partial: false,
+      coverageLabel: '',
+    };
+  }
+
+  let count = 0;
+  let total = 0;
+  let deferred = 0;
+  for (const { queueStatus } of nodes) {
+    if (!queueStatus) continue;
+    count++;
+    total += queueStatus.total;
+    deferred += queueStatus.deferred;
+  }
+  const partial = count > 0 && count < nodes.length;
+  return {
+    total: count > 0 ? total : undefined,
+    deferred: count > 0 ? deferred : undefined,
+    partial,
+    coverageLabel:
+      count === 0
+        ? 'Queue not reported'
+        : partial
+          ? `Queue: ${count} of ${nodes.length} nodes reported`
+          : '',
   };
 };
 
@@ -111,9 +156,9 @@ export const resolveMailGatewayQuarantineTotal = (resource: Resource): number | 
 };
 
 // Each mail gateway alert is about one number in the row, so that number
-// carries it: coloured, with the alert on hover and for screen readers. The
-// row keeps its single line (the shared platform-table rhythm), and an alert
-// with no column of its own (offline) rides on the status dot and drawer.
+// carries it: coloured, with the alert on hover and for screen readers.
+// Affected rows also name their state, including when no metric has a column
+// of its own (such as offline).
 export const mailGatewayAlertColumn = (type: string | undefined): MailGatewayAlertColumn | null => {
   const normalized = (type ?? '').toLowerCase();
   if (normalized === 'queue-deferred') return 'deferred';
@@ -144,7 +189,7 @@ const AlertedMetric: Component<{
     <span
       class={`font-semibold ${
         props.alerts.some((alert) => alert.level === 'critical')
-          ? 'text-red-600 dark:text-red-300'
+          ? 'text-red-700 dark:text-red-300'
           : 'text-amber-700 dark:text-amber-300'
       }`}
       title={props.alerts.map((alert) => alert.message).join('\n')}
@@ -158,7 +203,7 @@ const AlertedMetric: Component<{
   </Show>
 );
 
-export type MailGatewayPhoneColumn = 'instance' | 'uptime' | 'mail' | 'queue' | 'deferred';
+type MailGatewayPhoneColumn = 'instance' | 'uptime' | 'mail' | 'queue' | 'deferred';
 
 export type MailGatewayColumn =
   MailGatewayPhoneColumn | 'nodes' | 'version' | 'spam' | 'virus' | 'quarantine';
@@ -205,6 +250,42 @@ export const MAIL_GATEWAY_COLUMN_WEIGHTS: Readonly<Record<MailGatewayColumn, num
 // omits the queue / spam / virus / quarantine counts that are the
 // operator columns. This bespoke table reuses canonical shared
 // primitives and surfaces those PMG-native columns.
+
+// Names the affected Mail Gateways and the age of each one's last PMG reading,
+// so operators see at a glance which gateway failed or went quiet without
+// scanning or hovering rows. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const MailGatewayFreshnessNotice = (props: {
+  items: readonly StaleSourceItem[];
+  'data-testid': string;
+  children: JSX.Element;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Mail Gateway',
+      moreNoun: ['more gateway', 'more gateways'],
+    });
+
+  return (
+    <Show when={props.items.length > 0}>
+      <InlineNotice tone="warning" role="status" data-testid={props['data-testid']}>
+        {props.children}
+        <Show when={detail()}>
+          {(text) => (
+            <p
+              class="mt-1 text-xs font-medium leading-5"
+              aria-live="off"
+              data-testid={`${props['data-testid']}-detail`}
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
+      </InlineNotice>
+    </Show>
+  );
+};
 
 export const ProxmoxMailGatewayTable: Component<{
   resources: Resource[];
@@ -255,11 +336,54 @@ export const ProxmoxMailGatewayTable: Component<{
       ? resource.status
       : 'warning';
   };
+  const mailGatewayStaleSearchTerms = (resource: Resource): readonly (string | undefined)[] => {
+    const staleNotice = getMailGatewayStaleNotice(resource);
+    if (!staleNotice) return [];
+    return ['readings stale stale data', staleNotice.badge, staleNotice.detail, staleNotice.error];
+  };
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterPlatformResources(resources, search, status, effectiveStatus),
+      filterPlatformResources(
+        resources,
+        search,
+        status,
+        effectiveStatus,
+        mailGatewayStaleSearchTerms,
+      ),
+  });
+  const hasStaleDisplayedInstances = createMemo(() =>
+    tableState.filtered().some(hasStaleMailGatewayReadings),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined,
+  );
+  // Explicit PMG poll failures and silent polls get separate notices: the
+  // first needs the connection checked in Settings, the second does not.
+  // Same-named gateways are told apart by their PMG host.
+  const displayedFreshness = createMemo(() => {
+    if (!hasStaleDisplayedInstances())
+      return { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    const failedConnections = new Set<string>();
+    const summary = summarizePartitionedStaleSourceItems(
+      tableState.filtered(),
+      'pmg',
+      (gateway) => {
+        const notice = getMailGatewayStaleNotice(gateway);
+        if (notice?.connectionFailed) failedConnections.add(gateway.id);
+        return notice?.kind ?? null;
+      },
+      (gateway) => gateway.pmg?.hostname,
+    );
+    // Do not date a reading using the failed connection attempt or a
+    // resource-wide health age. The other gateway ages remain useful.
+    return {
+      ...summary,
+      collectionError: summary.collectionError.map((item) =>
+        failedConnections.has(item.id) ? { ...item, lastReadingMs: null, reportedAge: null } : item,
+      ),
+    };
   });
   const detail = createPlatformResourceDetailState({ idPrefix: 'proxmox-mail-gateway-detail' });
   const observedWidth = useObservedElementWidth();
@@ -320,6 +444,8 @@ export const ProxmoxMailGatewayTable: Component<{
           visible={tableState.visible()}
           total={tableState.total()}
           rowNoun="instances"
+          hasActiveFilters={tableState.hasActiveFilters()}
+          onResetFilters={tableState.resetFilters}
         />
 
         <Show
@@ -328,9 +454,34 @@ export const ProxmoxMailGatewayTable: Component<{
             <PlatformTableEmptyState
               title="No instances match current filters"
               description="Adjust the search or status filter to see more instances."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >
+          <MailGatewayFreshnessNotice
+            items={displayedFreshness().collectionError}
+            data-testid="proxmox-mail-gateway-collection-notice"
+          >
+            <span>
+              <strong>Some Mail Gateway collections failed.</strong> Affected uptime, mail-flow,
+              quarantine, and queue figures may be missing or out of date. Check the affected Mail
+              Gateway connections in Settings.
+            </span>
+          </MailGatewayFreshnessNotice>
+          <MailGatewayFreshnessNotice
+            items={displayedFreshness().stale}
+            data-testid="proxmox-mail-gateway-stale-notice"
+          >
+            <span>
+              <strong>Some Mail Gateway readings are stale.</strong> Affected uptime, mail-flow,
+              quarantine, and queue figures reflect the last successful Mail Gateway poll, not
+              current conditions.
+            </span>
+          </MailGatewayFreshnessNotice>
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
             colgroup={
@@ -401,16 +552,24 @@ export const ProxmoxMailGatewayTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(instance) => {
                     const pmg = () => instance.pmg;
+                    const queue = createMemo(() => getMailGatewayQueue(instance));
+                    const formatQueueCount = (value: number) =>
+                      `${queue().partial ? '≥' : ''}${formatPlatformTableIntegerValue(value)}`;
                     const name = () => asTrimmedString(instance.name) || instance.id;
                     const version = () => asTrimmedString(pmg()?.version) || '—';
                     const rowAlerts = createMemo(() => openAlertsFor(instance));
                     const columnAlerts = (column: MailGatewayAlertColumn) =>
                       rowAlerts().filter((alert) => mailGatewayAlertColumn(alert.type) === column);
                     const topAlert = () => rowAlerts()[0];
-                    const readingsStale = () => hasStaleMailGatewayReadings(instance);
+                    const staleNotice = () => {
+                      const base = getMailGatewayStaleNotice(instance);
+                      if (!base?.lastReadingMs) return base;
+                      return getMailGatewayStaleNotice(instance, readStaleNow()());
+                    };
+                    const readingsStale = () => Boolean(staleNotice());
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
-                    const indicator = (): StatusIndicator => {
+                    const indicator = createMemo((): StatusIndicator => {
                       const base = getSimpleStatusIndicator(instance.status);
                       if (base.variant === 'danger') return base;
                       const top = topAlert();
@@ -420,7 +579,7 @@ export const ProxmoxMailGatewayTable: Component<{
                           label: 'Needs attention',
                         };
                       return readingsStale() ? { variant: 'warning', label: STALE_READINGS } : base;
-                    };
+                    });
                     const degradation = () =>
                       topAlert() ? '' : describeMailGatewayDegradation(instance).join(' ');
                     // Same tint as the other platform tables, from the cached alerts.
@@ -463,10 +622,42 @@ export const ProxmoxMailGatewayTable: Component<{
                                 >
                                   {name()}
                                 </span>
-                                <Show when={readingsStale()}>
-                                  <span class="block text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                                    {STALE_READINGS}
+                                <Show
+                                  when={
+                                    indicator().variant !== 'success' &&
+                                    indicator().label !== STALE_READINGS
+                                  }
+                                >
+                                  <span
+                                    class="block break-words text-[11px] font-medium"
+                                    classList={{
+                                      'text-red-700 dark:text-red-300':
+                                        indicator().variant === 'danger',
+                                      'text-amber-700 dark:text-amber-300':
+                                        indicator().variant === 'warning',
+                                      'text-muted': indicator().variant === 'muted',
+                                    }}
+                                  >
+                                    {indicator().label}
                                   </span>
+                                </Show>
+                                <Show when={staleNotice()}>
+                                  {(notice) => (
+                                    <span
+                                      class="block text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                                      data-proxmox-pmg-stale="gateway"
+                                      title={notice().detail}
+                                    >
+                                      {notice().badge}
+                                    </span>
+                                  )}
+                                </Show>
+                                <Show when={queue().coverageLabel}>
+                                  {(label) => (
+                                    <span class="block whitespace-normal break-words text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                      {label()}
+                                    </span>
+                                  )}
                                 </Show>
                               </span>
                               <Show when={rowAlerts().length > 0}>
@@ -540,16 +731,16 @@ export const ProxmoxMailGatewayTable: Component<{
                           <TableCell class={NUMERIC_CELL_CLASS}>
                             <AlertedMetric alerts={columnAlerts('queue')} column="queue">
                               <PlatformTableNumberValue
-                                value={pmg()?.queueTotal ?? pmg()?.queueActive}
-                                format={formatPlatformTableIntegerValue}
+                                value={queue().total}
+                                format={formatQueueCount}
                               />
                             </AlertedMetric>
                           </TableCell>
                           <TableCell class={NUMERIC_CELL_CLASS}>
                             <AlertedMetric alerts={columnAlerts('deferred')} column="deferred">
                               <PlatformTableNumberValue
-                                value={pmg()?.queueDeferred}
-                                format={formatPlatformTableIntegerValue}
+                                value={queue().deferred}
+                                format={formatQueueCount}
                               />
                             </AlertedMetric>
                           </TableCell>
@@ -562,13 +753,31 @@ export const ProxmoxMailGatewayTable: Component<{
                           colSpan={visibleColumnCount()}
                           onClose={() => detail.close(instance)}
                           context={
-                            <Show when={readingsStale() || degradation()}>
+                            <Show when={staleNotice() || degradation()}>
                               <div class="mb-3" data-testid="pmg-drawer-degradation-context">
                                 <InlineNotice tone="warning" role="status">
                                   <span class="font-medium">
-                                    {readingsStale() ? STALE_READINGS : 'Why degraded:'}
+                                    {staleNotice()?.connectionFailed
+                                      ? 'Poll failed'
+                                      : staleNotice()
+                                        ? STALE_READINGS
+                                        : 'Why degraded:'}
                                   </span>
-                                  {readingsStale() ? '. Showing the last poll. ' : ' '}
+                                  {staleNotice()?.connectionFailed
+                                    ? '. This poll did not return readings. '
+                                    : staleNotice()
+                                      ? '. Showing the last poll. '
+                                      : ' '}
+                                  <Show when={staleNotice()}>
+                                    {(notice) => (
+                                      <>
+                                        <span aria-live="off">
+                                          {ensureStaleNoticeSentence(notice().detail)}
+                                        </span>
+                                        <Show when={degradation()}> </Show>
+                                      </>
+                                    )}
+                                  </Show>
                                   {degradation()}
                                 </InlineNotice>
                               </div>

@@ -19,6 +19,7 @@ import {
   getBackupInfo,
   type BackupThresholds,
 } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getWorkloadGuestDiskRead,
   getWorkloadGuestDiskStatusMessage,
@@ -30,10 +31,7 @@ import { getWorkloadDiskUsagePercent } from '@/utils/workloadDiskUsage';
 import type { NestedWorkloadContext } from './nestedWorkloadContext';
 import type { WorkloadsMemoryDisplayBasis } from './workloadsFilterModel';
 
-import {
-  getWorkloadMemoryObservationPresentation,
-  type MemoryObservationPresentation,
-} from '@/utils/memoryObservation';
+import { getWorkloadMemoryObservationPresentation } from '@/utils/memoryObservation';
 
 type Guest = WorkloadGuest;
 
@@ -67,7 +65,7 @@ export interface GuestDrawerHistoryTarget {
   pollAfterRead?: boolean;
 }
 
-export interface GuestDrawerHistoryChartConfig {
+interface GuestDrawerHistoryChartConfig {
   metric: string;
   label: string;
   unit: string;
@@ -81,7 +79,7 @@ export interface GuestDrawerHistoryGroupConfig {
   series: GuestDrawerHistoryChartConfig[];
 }
 
-export interface GuestDrawerHistoryScale {
+interface GuestDrawerHistoryScale {
   minValue: number;
   maxValue: number;
 }
@@ -129,8 +127,6 @@ const getGuestDrawerDiskUsage = (guest: Guest): number | undefined => {
     ? undefined
     : (getWorkloadDiskUsagePercent(guest.disk) ?? undefined);
 };
-
-export type GuestDrawerMemoryReading = MemoryObservationPresentation;
 
 const getGuestDrawerMemoryUsage = (guest: Guest): number | undefined => {
   const usage = guest.memory?.usage;
@@ -422,6 +418,54 @@ export const getGuestDrawerHistoryValueLabel = (
   return formatHistoryChartTooltipValue(latest.value, unit);
 };
 
+export const getEffectiveHiddenHistoryMetrics = (
+  allMetrics: readonly string[],
+  hiddenMetrics: ReadonlySet<string>,
+): ReadonlySet<string> => {
+  if (allMetrics.length <= 1 || hiddenMetrics.size === 0) return new Set();
+  const next = new Set<string>();
+  for (const metric of allMetrics) {
+    if (hiddenMetrics.has(metric)) next.add(metric);
+  }
+  return next.size >= allMetrics.length ? new Set() : next;
+};
+
+// Grafana-style legend visibility toggle:
+// - Regular click isolates the clicked series, or restores all series when that
+//   series is already the only visible one.
+// - Modifier click (Ctrl, Cmd, or Shift) toggles just the clicked series on or
+//   off, restoring all series instead of hiding the last visible one.
+export const toggleGuestDrawerHistorySeriesVisibility = (
+  allMetrics: readonly string[],
+  currentHidden: ReadonlySet<string>,
+  clickedMetric: string,
+  multiSelect: boolean,
+): ReadonlySet<string> => {
+  if (allMetrics.length <= 1 || !allMetrics.includes(clickedMetric)) {
+    return new Set();
+  }
+  const normalizedHidden = getEffectiveHiddenHistoryMetrics(allMetrics, currentHidden);
+  const visible = allMetrics.filter((metric) => !normalizedHidden.has(metric));
+
+  if (!multiSelect) {
+    if (visible.length === 1 && visible[0] === clickedMetric) {
+      return new Set();
+    }
+    return new Set(allMetrics.filter((metric) => metric !== clickedMetric));
+  }
+
+  const next = new Set(normalizedHidden);
+  if (next.has(clickedMetric)) {
+    next.delete(clickedMetric);
+    return next;
+  }
+  if (visible.length <= 1) {
+    return new Set();
+  }
+  next.add(clickedMetric);
+  return next;
+};
+
 export const getGuestDrawerHistoryRangeBounds = (
   groupedSeries: readonly { points: readonly AggregatedMetricPoint[] }[],
   window?: { start: number; end: number },
@@ -482,7 +526,7 @@ export const getGuestDrawerAgentTitle = (guest: Guest): string => {
 export const getGuestDrawerAgentHeading = (guest: Guest): string =>
   guest.agentKind === 'pulse' ? 'Pulse Agent' : 'Guest agent';
 
-export interface GuestDrawerGuestReadPresentation {
+interface GuestDrawerGuestReadPresentation {
   label: string;
   detail: string;
   tone: 'muted' | 'warning';
@@ -622,7 +666,7 @@ export const getGuestDrawerGuestReadPrecaution = (
     : presentation.detail;
 };
 
-export interface GuestDrawerMemoryRow {
+interface GuestDrawerMemoryRow {
   label: string;
   value: string;
 }
@@ -701,7 +745,7 @@ export const normalizeGuestDrawerTags = (tags: Guest['tags']): string[] => {
 export const getGuestDrawerBackupPresentation = (
   lastBackup: string | number | Date | null | undefined,
   thresholds?: BackupThresholds,
-  now: number | Date = Date.now(),
+  now: number | Date = getServerNow(),
 ): GuestDrawerBackupPresentation => {
   const timestamp = lastBackup instanceof Date ? lastBackup.getTime() : lastBackup;
   const info = getBackupInfo(timestamp, thresholds, now);

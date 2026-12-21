@@ -25,6 +25,7 @@ func (m *failingMetadataProvider) SetHostURL(hostID, customURL string) error {
 }
 
 func TestService_SetMetadataProvider(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 	mp := &mockMetadataProvider{}
 
@@ -36,6 +37,7 @@ func TestService_SetMetadataProvider(t *testing.T) {
 }
 
 func TestService_SetResourceURL_InvalidScheme(t *testing.T) {
+	t.Parallel()
 	svc := &Service{metadataProvider: &mockMetadataProvider{}}
 
 	err := svc.SetResourceURL("vm", "id-1", "ftp://example.com")
@@ -45,6 +47,7 @@ func TestService_SetResourceURL_InvalidScheme(t *testing.T) {
 }
 
 func TestService_SetResourceURL_MissingHost(t *testing.T) {
+	t.Parallel()
 	svc := &Service{metadataProvider: &mockMetadataProvider{}}
 
 	err := svc.SetResourceURL("vm", "id-1", "http://")
@@ -54,6 +57,7 @@ func TestService_SetResourceURL_MissingHost(t *testing.T) {
 }
 
 func TestService_SetResourceURL_ProviderErrors(t *testing.T) {
+	t.Parallel()
 	svc := &Service{metadataProvider: &failingMetadataProvider{
 		guestErr:  errors.New("guest error"),
 		dockerErr: errors.New("docker error"),
@@ -77,6 +81,7 @@ func TestService_SetResourceURL_ProviderErrors(t *testing.T) {
 }
 
 func TestService_SetResourceURL_RejectsLegacyResourceTypeAliases(t *testing.T) {
+	t.Parallel()
 	svc := &Service{metadataProvider: &mockMetadataProvider{}}
 
 	for _, legacyType := range []string{"host", "guest", "docker", "container", "lxc", "qemu", "docker_container", "docker_service"} {

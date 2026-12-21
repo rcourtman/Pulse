@@ -28,6 +28,7 @@ func availabilityFixedIntervalTestMonitor(t *testing.T, targets []config.Availab
 }
 
 func TestAvailabilityPollProviderFixedInstanceInterval(t *testing.T) {
+	t.Parallel()
 	monitor := availabilityFixedIntervalTestMonitor(t, []config.AvailabilityTarget{
 		{ID: "plex", Name: "Plex", Address: "plex.local", Protocol: config.AvailabilityProbeICMP, Enabled: true, PollIntervalSecs: 120},
 		{ID: "defaulted", Name: "Defaulted", Address: "defaulted.local", Protocol: config.AvailabilityProbeICMP, Enabled: true},
@@ -57,6 +58,7 @@ func TestAvailabilityPollProviderFixedInstanceInterval(t *testing.T) {
 // End-to-end wiring: the scheduler descriptor for an availability target must
 // carry the configured interval as FixedInterval.
 func TestDescribeInstancesForSchedulerPinsAvailabilityFixedInterval(t *testing.T) {
+	t.Parallel()
 	monitor := availabilityFixedIntervalTestMonitor(t, []config.AvailabilityTarget{
 		{ID: "plex", Name: "Plex", Address: "plex.local", Protocol: config.AvailabilityProbeICMP, Enabled: true, PollIntervalSecs: 120},
 	})

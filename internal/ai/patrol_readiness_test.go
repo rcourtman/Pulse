@@ -8,6 +8,7 @@ import (
 )
 
 func TestEvaluatePatrolConfigReadiness_AssignsStableCause(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		configure func(*config.AIConfig)
@@ -151,6 +152,7 @@ func TestEvaluatePatrolConfigReadiness_AssignsStableCause(t *testing.T) {
 }
 
 func TestPatrolRuntimeReadinessUsesMatchingPreflightEvidence(t *testing.T) {
+	t.Parallel()
 	cfg := config.NewDefaultAIConfig()
 	cfg.Enabled = true
 	cfg.OpenRouterAPIKey = "test-key"
@@ -208,6 +210,7 @@ func TestPatrolRuntimeReadinessUsesMatchingPreflightEvidence(t *testing.T) {
 }
 
 func TestPatrolPreflightEvidenceCannotCrossRoutesOrInvalidationGeneration(t *testing.T) {
+	t.Parallel()
 	cfg := config.NewDefaultAIConfig()
 	cfg.Enabled = true
 	cfg.OpenRouterAPIKey = "test-key"
@@ -244,6 +247,7 @@ func TestPatrolPreflightEvidenceCannotCrossRoutesOrInvalidationGeneration(t *tes
 }
 
 func TestEvaluatePatrolConfigReadiness_NilConfigUsesAssistantPatrolSettingsCopy(t *testing.T) {
+	t.Parallel()
 	readiness := EvaluatePatrolConfigReadiness(nil)
 
 	if readiness.Cause != PatrolFailureCauseSettingsPersistence {

@@ -25,7 +25,13 @@ follow the [transfer and validation steps](MIGRATION.md#transfer-the-included-co
 First [confirm the installation, organisation and access](MIGRATION.md#confirm-organisation-and-access)
 for each side of the transfer. The archive passphrase does not grant permission
 to replace settings, and configuration import does not migrate organisation
-membership or rebind API tokens to a different organisation.
+membership or rebind API tokens to a different organisation. On Hosted Pulse
+Cloud, tenant administrators' configuration imports are also checked against
+the tenant outbound destination policy, including any saved External watchdog
+ping URL (`deadMan.pingUrl`): a disallowed private-network target is rejected
+with HTTP `403` before anything is staged, leaving the saved watchdog unchanged
+(instance administrators and self-hosted tenant imports still restore
+private-network targets).
 Do not import configuration, restore Pulse data or restart monitoring to clear
 a guest freeze or an incorrect backup badge. Follow the independent guest-safety
 checks below and the provider's recovery procedure instead.
@@ -35,26 +41,83 @@ checks below and the provider's recovery procedure instead.
 There is no top-level Recovery page. Open the existing platform view:
 
 - **Proxmox → Backups** (`/proxmox/backups`): **By date** lists recorded
-  artifacts; **Coverage** groups them by workload. Expand a coverage row to
-  inspect its protection reason and individual artifacts. Backup servers have
-  their own rows on the same page. When Proxmox VE or PBS polling goes quiet or
-  hits an error, stale indicators mark affected summaries and rows rather than
-  showing retained data as fresh. See
+  artifacts. **Coverage** groups them by workload. For an unprotected workload,
+  the reason appears beneath its name. For example, **Only guest snapshots**
+  means Pulse found snapshots but no separate backup. **OK** in the Task
+  column describes the job result. Expand the row to inspect the restore
+  points and task history. Backup servers have their own rows on the same page,
+  including monitoring-mode badges and direct restore controls when alerts are
+  muted or expected offline. When Proxmox VE or PBS polling goes quiet or hits
+  an error, separate stale and failed-poll indicators mark affected summaries
+  and rows rather than showing retained data as fresh. Active **Backup
+  Evaluation** system alerts in **Alerts → Overview** link straight here via
+  **Open Proxmox Backups**. See
   [Stale Proxmox backup telemetry](#stale-proxmox-backup-telemetry).
 - **Proxmox → Replication** (`/proxmox/replication`): scheduled ZFS
   replication jobs between Proxmox VE nodes, read separately from PBS backups.
   See [Proxmox replication freshness](#proxmox-replication-freshness).
 - **TrueNAS → Protection** (`/truenas/protection`): snapshots and replication
-  activity reported by the TrueNAS connection. When the owning TrueNAS system
-  has a collection error, stale telemetry, or goes offline in Pulse, cached
-  events surface amber **Stale data** indicators (**Stale** on phones for stale
-  **Healthy** rows), move out of **Healthy** and **Running** into **Attention**
-  and the dynamic **Stale** filter chip, and show **Status** and **Last
-  reported** with a stale warning notice in expanded details. See
+  activity reported by the TrueNAS connection. **Snapshots & Replication**
+  separates a failed TrueNAS collection from readings that went quiet, with two
+  filter-aware amber warning banners above the table. When the owning TrueNAS
+  system reports an explicit collection failure (`error`, `failed`, or
+  `unauthorized`), it shows **Some TrueNAS protection collections failed.**
+  (`Affected snapshot and replication outcomes reflect the last successful
+  TrueNAS poll because Pulse could not refresh TrueNAS protection data. Newer
+  runs or failures may be missing. Check the affected TrueNAS connections in
+  Settings.`). Open that connection in **Settings** to fix its credentials or
+  reachability. When the owning system has stale telemetry or goes offline in
+  Pulse without a reported failure, it shows **Some TrueNAS protection readings
+  are stale.** (`Affected snapshot and replication outcomes reflect the last
+  successful TrueNAS poll. Newer runs or failures may be missing.`). A system
+  with both failed and stale rows is listed only under the failure banner, and
+  both banners can appear together for different appliances. Each banner
+  appends its own live-ticking detail line (`Last TrueNAS reading: ...`) naming
+  up to three affected TrueNAS systems, longest silence first (ranking systems
+  that have never delivered a reading since startup first), with each system's
+  last TrueNAS reading age (ignoring online linked agent refreshes) and
+  counting any remaining systems (`more system` / `more systems`), without
+  re-announcing the status region. When two affected appliances share a name,
+  each is labelled with its connection ID (`<name> (<connection ID>)`) so you
+  can tell which one failed and which went quiet. Each banner updates with
+  active status or search filters, hides on its own when filters narrow to
+  current-only rows or when live polling recovers, and coexists with
+  refresh-failure alerts. Cached events surface amber **Stale data** indicators
+  (**Stale** on phones for stale **Healthy** rows), or **Collection error**
+  when the TrueNAS source reports a failed collection, appending live-ticking
+  silence ages (**Stale data · `<age>`** at desktop widths, compact **Stale ·
+  `<age>`** on phones, or **Stale data** when no timestamp is available, derived
+  from validated `sourceStatus.truenas.lastSeen` while ignoring fresh
+  linked-agent refreshes and unset pre-2000 zero timestamps and keeping healthy
+  tables unsubscribed), move out of **Healthy** and **Running** into
+  **Attention** and the dynamic **Stale** filter chip, and show live-ticking
+  **Status** and **Last reported** rows with a stale warning notice
+  (`aria-live="off"` inside `role="status"`) in expanded details. See
   [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 - **Kubernetes**: recovery records depend on the agent reporting VolumeSnapshot
   or Velero inventory. An installed agent or a connected cluster does not
-  establish that either is available.
+  establish that either is available. When Kubernetes reporting stops updating,
+  an amber **Some Kubernetes readings are stale** banner appears across
+  Kubernetes tabs alongside row and drawer **Stale data** cues until live
+  reporting recovers (or **Some Kubernetes collection sources are degraded**
+  when collection reports an error or degraded state without a stale reading,
+  and both banners can appear together for different clusters). For collection
+  failures (`error`, `failed`, `unauthorized`, `offline`, `unreachable`, or
+  `disconnected`) or degraded states (`degraded` or `warning`) without a stale
+  reading, affected rows and drawers show **Collection error** or **Collection
+  degraded** instead of **Stale data**, appending live-ticking silence ages
+  (`Collection error · <age>` or `Collection degraded · <age>`) derived from
+  `sourceStatus.kubernetes.lastSeen` (omitting the age when no Kubernetes
+  reading timestamp is available) and including `Last Kubernetes report: <age>
+  ago.` in open drawer notices.
+  Both banners append a live-ticking detail line (`Last Kubernetes reading: ...`)
+  naming up to three stale or degraded clusters, longest silence first (ranking
+  clusters that have never delivered a reading since startup first), with each cluster's last Kubernetes reading age (ignoring linked host agent
+  refreshes) and counting additional clusters (`more cluster` /
+  `more clusters`), or counting affected non-cluster resources (`Affected: ...
+  resource` / `resources`) when no cluster row itself is affected, without
+  re-announcing the status region. See
+  [Stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings).
 
 Provider collection is separate from presentation. Not every platform displays
 the same columns or filters, and a missing reading is not proof that no backup
@@ -89,8 +152,14 @@ counts answer different questions:
   bar for outcomes and failed guests. Select a bar to show that day's restore
   points in **By date**. Use **Clear day** above the list or select the same
   bar again to remove the day filter. **Running** can mean a fresh read with
-  [no guest result](#backup-task-results-and-backup-age).
-  Stale reads count as **Unknown**.
+  [no guest result](#backup-task-results-and-backup-age). Stale reads count as
+  **Unknown**. In the **Last 24h** header summary, a complete window with zero
+  recorded tasks shows neutral **No jobs recorded** rather than a green zero or
+  success badge, because a complete summary can end before the request and does
+  not assert that no backup ran. An incomplete window with no recorded outcomes
+  shows **No outcomes observed** alongside **incomplete data**, while unreadable
+  counts show **Last 24h unavailable** or **History unavailable** with a
+  **Retry backup jobs** action rather than implying zero jobs.
 - Guest **snapshots** can contribute to completed-point totals. They are not
   independent backups and do not fill Coverage's **Last backup**. If a
   completed backup's date is unavailable or in the future, the latest backup
@@ -149,6 +218,29 @@ fails, instead of hiding the whole view or guessing guest coverage:
   and name the connection when multiple readers exist (including when a healthy
   namesake shares the same storage or datastore name), pointing to connection
   reachability rather than token permissions.
+- **Backup polling or per-connection collection turned off:** When global backup
+  polling is disabled or a Proxmox VE or PBS connection has backup or datastore
+  monitoring turned off, **Proxmox → Backups** surfaces an amber notice above
+  the page instead of presenting an empty list or cached green coverage as
+  current. When global polling is off, the banner reads **Backup polling is
+  turned off.** and includes **Open General settings** when your session can
+  read system settings. When per-connection collection is off, the banner names
+  the affected connections with `(Backup monitoring off)`, `(Backup snapshots
+  off)`, or `(Datastore monitoring off)` and includes **Open Infrastructure
+  settings** when your session can read infrastructure settings. Both links are
+  hidden in read-only or restricted sessions. **Backup health** switches a green
+  protected verdict indicator to amber with `· Polling off` (and **Protected at
+  last read**) or `· Collection off` (and **Protected (active sources)**) while
+  keeping exact counts visible. An empty **By date** list shows **Backup polling
+  is turned off** or **Backup collection is turned off for some connections**,
+  explaining that missing restore points do not mean no backups exist. Affected
+  **Backup servers** rows switch a green reachability dot to amber, add
+  **Backup polling off**, **Backup snapshots off**, or **Datastore monitoring
+  off** in the server header, replace a bare `0 listed` **Backups** cell with
+  **Polling off**, **Snapshots off**, or **Collection off** (and qualify
+  non-zero counts), and add a **Backup collection** row in expanded datastore
+  details without hiding capacity or jobs. See
+  [PBS status and jobs work, but no backups are listed](PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed).
 - **Undated entries under a day filter:** Selecting a bar in **Backup jobs**
   matches only entries with a known date. When matching entries have
   unavailable or future dates, **By date** notes that entries with unknown
@@ -430,6 +522,24 @@ comparison and follow [Backup safety](VM_DISK_MONITORING.md#backup-safety).
 Neither an OK task nor a corrected badge confirms independent thaw, fresh
 successful writes to every covered filesystem and workload liveness.
 
+### Backup freshness hours and per-guest cycles
+
+Backup shield and age-badge colours use **Fresh Hours** and **Stale Hours**,
+separately from the **Warning Days** and **Critical Days** alert thresholds.
+An amber age badge on a weekly or multi-day schedule does not by itself mean a
+backup failed or that an alert fired.
+
+In **Alerts → Thresholds → Proxmox → Recovery**, **Global Defaults** sets the
+shared **Fresh Hours** and **Stale Hours** windows. For guests on a different
+cycle, use **Per-guest backup freshness**, choose the guest, click **Add
+guest**, and enter **Fresh Hours** and/or **Stale Hours** before clicking
+**Save Changes**. Leave a field blank to inherit **Global Defaults**, or click
+**Reset** to return the guest to Global Defaults. Adjusting freshness hours
+changes display colours only and never turns missing or unknown backup evidence
+into a healthy reading. For full examples and `alerts.json` syntax, see
+[Backup age colours for a longer backup cycle](PBS.md#backup-age-colours-for-a-longer-backup-cycle)
+and [Different backup cycles for different guests](PBS.md#different-backup-cycles-for-different-guests).
+
 ### Backup-age alerts for unlisted guests
 
 A notification can refer to a backup that still exists after a guest was
@@ -507,32 +617,90 @@ look like current protection:
   (`pbs`) source status, connection health, and resource staleness. An optional
   stale host agent on a Proxmox host does not mark backup telemetry stale while
   the underlying PVE or PBS API poll itself is healthy.
-- **Page-level banner:** A warning banner names up to three stale PVE or PBS
-  sources with their last-report age (plus any remaining count):
-  `Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`
+- **Page-level banners:** **Proxmox → Backups** separates explicit collection
+  failures from silent staleness into two independent warning banners at the top
+  of the page. When a PVE node or PBS server reports a collection error
+  (`error`, `failed`, or `unauthorized`), a warning banner reads **Some Proxmox
+  backup collections failed.** `Protection status, job counts, and restore
+  points for affected sources show the last values received before polling
+  failed. Check the affected Proxmox VE or PBS connections in Settings.` When a
+  source stops updating without reporting an explicit failure, a warning banner
+  reads **Some Proxmox backup readings are stale.** `Protection status, job
+  counts, and restore points show the last values received before polling
+  stopped.` Each banner appends a live-ticking detail line (`Last backup
+  reading: ...`) naming up to three quiet PVE nodes or PBS servers, longest
+  silence first (or up to three failed sources on the collection-failure banner,
+  ranking sources that have never delivered a reading since startup first), with
+  each source's last backup reading age (using provider `lastSeen` even without
+  a separate backend stale detail string, disambiguating namesake sources with
+  `(<instance>)` or `(PBS)` / `(PVE)`, and counting any remaining sources as
+  `more source` / `more sources`) without re-announcing the status region.
+  Failed collections date their last backup reading only from the provider's own
+  `lastSeen` timestamp, never from a linked host agent, and show
+  `(no reading time reported)` when no provider timestamp is present. When a
+  stale source has a longer reported telemetry gap than its recent provider
+  reading, the stale banner keeps `(reported stale age: <age>)` visible (and can
+  name one extra source when its longer gap would otherwise be hidden) until the
+  provider clock catches up. Each
+  banner clears independently on live recovery and stays visible while **Backup
+  servers** remain mounted during inventory failures or loading.
 - **Backup health and Backup jobs:** **Backup health** switches a green
-  protected verdict indicator to amber and adds `· Stale data` in the header
-  without hiding protected counts, exception groups, or share bars. **Backup
-  jobs** adds `· Stale data` in its header while keeping **Last 24h** pills and
-  14-day bars intact.
-- **Coverage rows and drawers:** Only workloads affected by a stale PVE node,
-  PVE connection, or PBS scope show a stale cue beneath their posture
-  (`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts) and switch
-  a green **Protected** indicator to amber. Unaffected fresh siblings stay
+  protected verdict indicator to amber and adds `· Stale data` (or `· Poll
+  failed` when any affected source reports an explicit collection failure) in
+  the header without hiding protected counts, exception groups, or share bars.
+  Its **Protected** row also relabels to **Protected at last read** with an
+  amber indicator and neutral count pill and bar so cached totals are not
+  coloured as current success. **Backup jobs** adds `· Stale data` (or `· Poll
+  failed` for collection failures) in its header while keeping **Last 24h**
+  pills and 14-day bars intact. Header tooltips in both cards tick their
+  silence ages live in lockstep with the top banner.
+- **Coverage rows and drawers:** Only workloads affected by a stale or failed
+  PVE node, PVE connection, or PBS scope show a live-ticking cue beneath their
+  posture (`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact
+  phone layouts, when any affecting source reports an explicit collection
+  failure, or `Stale · <age>` or `Stale data`, or `Stale` on compact
+  phone layouts), derived from validated provider `sourceStatus.{proxmox,pbs}.lastSeen`
+  timestamps (rejecting pre-2000 zero timestamps, sorting multi-source notices
+  never-read and longest-silence first so badges surface the longest silence
+  across PVE and PBS sources, dating `Poll failed` badges strictly from failed
+  sources, and keeping healthy tables unsubscribed from the clock) and switch a
+  green **Protected** indicator to amber. Unaffected fresh siblings stay
   untouched, and backup ages remain visible. Expanding an affected row shows
-  `<posture> · <stale cue>` in the drawer status and an amber warning notice
-  starting `Readings are stale.` (`protection status and restore points show the
-  last values received.`).
+  `<posture> · <cue>` in the drawer status and an amber warning notice starting
+  `Poll failed.` for explicit collection failures or `Readings are stale.` for
+  quiet staleness (`protection status and restore points show the last values
+  received.`) whose silence age ticks live with `aria-live="off"` inside
+  `role="status"`.
 - **By date rows and drawers:** Only restore points whose owning PVE or PBS
-  source is stale show the amber stale cue beneath **State** while keeping
-  **Verified**, **Unverified**, **Kept**, **Running**, **Failed**, and
+  source is stale or failed show the live-ticking amber cue (`Poll failed ·
+  <age>` / `Poll failed` for explicit collection failures, or `Stale · <age>` /
+  `Stale data`, and `Poll failed` / `Stale` on phones) beneath **State** while
+  keeping **Verified**, **Unverified**, **Kept**, **Running**, **Failed**, and
   **Snapshot** badges visible. Expanding an affected restore point shows an
-  amber warning notice starting `Source telemetry is stale.` (`newer backups or
-  prunes may not appear yet.`).
+  amber warning notice starting `Poll failed.` for explicit collection failures
+  or `Source telemetry is stale.` for quiet staleness (`newer backups or prunes
+  may not appear yet.`) ticking live with `aria-live="off"` inside
+  `role="status"`.
 - **Search and Backup servers:** Search in both **Coverage** and **By date**
-  matches stale labels, stale details, and recorded source error text. The
-  **Backup servers** table uses the same PBS poll-staleness check. See
-  [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
+  matches `poll failed` and `collection error` for failed-poll rows, `stale` /
+  `stale data` across non-fresh rows, stale details, and recorded source error
+  text. The **Backup servers** table shows **PBS data stale** for quiet polls and
+  **PBS collection failed** for explicit failures. Server header badges,
+  status indicators, and expanded datastore **PBS data** notices update the
+  age live when it is known. A failed collection takes its age only from
+  `sourceStatus.pbs.lastSeen`, not from a linked agent. With no PBS reading
+  time, the failure badge has no age and the collection banner says
+  **no reading time reported**. A muted, expected-offline, or retired PBS server
+  also displays an **Alerts muted**, **Expected offline**, or **Retired** badge
+  in its **Backup servers** header (and in the collapsed **Server** disclosure
+  summary on its datastore rows). For **Alerts muted** and **Expected offline**,
+  choose **Resume monitoring** beside the badge to restore **Normal monitoring**
+  without clearing unrelated operator overrides. To inspect all overrides or
+  restore a **Retired** server's **Active** lifecycle, open one of its datastore
+  rows (or the server row when it has no datastores), choose **Show server**,
+  and switch to the **Manage** tab. See
+  [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)
+  and [Un-muting an API-only PBS server](PBS.md#un-muting-an-api-only-pbs-server).
 
 When live PVE or PBS polling recovers, the banner, header cues, row cues, and
 drawer notices clear automatically. While telemetry is stale, check the affected
@@ -555,21 +723,72 @@ the owning PVE connection when every node on that connection is stale or
 impaired), using backend Proxmox staleness and poll health rather than a
 fixed browser timer:
 
+- **Table warning banners:** **Proxmox → Replication** separates explicit
+  Proxmox collection failures from silent staleness into two independent
+  banners above the table. When any displayed job's owning Proxmox VE source
+  reports a collection error (`error`, `failed`, or `unauthorized`), a
+  filter-aware warning banner appears above the table (**Some replication job
+  collections failed.**: `Affected status, sync times, duration, and failure
+  counts reflect the last values received before polling failed. Check the
+  affected Proxmox VE connections in Settings.`). When a displayed job has
+  stale Proxmox readings without an explicit failure, a filter-aware warning
+  banner appears above the table (**Some replication job readings are stale.**:
+  `Affected status, sync times, duration, and failure counts reflect the last
+  successful Proxmox poll, not current conditions.`), hiding automatically when
+  active filters narrow to current-only jobs or when live polling recovers.
+  Each banner also names up to three affected Proxmox nodes or all-stale
+  connections, longest silence first (ranking sources that have never delivered
+  a reading since startup first), with the age of each source's own last
+  Proxmox reading (`Last Proxmox reading: ...`, deduplicating multiple jobs on
+  the same node or connection, disambiguating namesake nodes across instances
+  with `(<instance>)`, falling back to `(no report for <age>)` when only
+  backend health staleness age is available, counting any remaining entries as
+  `more node` / `more nodes` or `more source` / `more sources`, ignoring
+  linked-agent timestamps, and ticking live without re-announcing the status
+  region).
 - **Healthy jobs when the source goes stale:** Jobs whose last reported sync
   succeeded move out of **Healthy** into the amber **Stale** filter chip and
-  display **Stale data** (**Stale** on compact phone layouts), instead of
-  remaining green while polling is impaired.
+  display live-ticking **Stale · `<age>`** or **Stale data** (**Stale** on
+  compact phone layouts), derived from validated provider `sourceStatus.proxmox.lastSeen`
+  timestamps (including all-stale instance fallbacks using the oldest reading
+  across instance nodes, while keeping healthy tables unsubscribed from the
+  clock), instead of remaining green while polling is impaired. When the owning
+  Proxmox VE source reports an explicit collection failure (`error`, `failed`,
+  or `unauthorized`), those rows display live-ticking **Poll failed · `<age>`**
+  or **Poll failed** (and **Poll failed** on compact phone layouts) instead,
+  omitting the age when no Proxmox reading timestamp is available.
 - **Impaired or non-healthy jobs:** **Failed**, **Pending**, **Unknown** and
   **Disabled** jobs keep their primary status and add a compact inline amber
-  **Stale** cue beside it so existing failures are never masked by staleness.
+  **Stale** cue (or stacked live-ticking `Stale · <age>` cue on desktop) beside
+  it so existing failures are never masked by staleness. For explicit
+  collection failures, that cue reads **Poll failed · `<age>`** or **Poll
+  failed** (and **Poll failed** on compact phone layouts).
 - **Finding affected jobs:** Select the **Stale** filter chip (shown whenever
-  at least one job is stale) or search for `stale` to list stale jobs.
+  at least one job is stale) or search for `stale` to list stale jobs, or
+  search for `poll failed` to list only jobs affected by a Proxmox collection
+  failure.
+- **Stale schedule times:** When a job's readings are stale, **Next sync** does
+  not raise a red overdue warning after the last reported schedule passes or an
+  amber imminent highlight before it. A past schedule displays a neutral
+  elapsed time (for example, `5m ago`) in the table and **Last scheduled sync**
+  in expanded details, while a future schedule displays `in <time> (last read)`
+  in expanded details. Valid overdue and imminent warnings stay active for
+  fresh sibling jobs and return automatically when live polling recovers.
 - **Inspecting an affected job:** Expand the row to read the amber **Stale
-  data.** warning banner, **Last reported** (**Healthy** for stale jobs whose
+  data.** (or **Poll failed.** when the owning Proxmox poll failed) warning
+  banner (whose silence age ticks live with `aria-live="off"` inside
+  `role="status"`), **Last reported** (**Healthy** for stale jobs whose
   last sync succeeded), **Failures**, **Route**, **Last sync**, **Next sync**
-  and **Last polled** (when supplied by `/api/replication/jobs`). A changing
-  relative **Last sync** or overdue **Next sync** countdown follows the
-  browser clock and is not proof of a new poll.
+  (or **Last scheduled sync** once a stale schedule has passed) and **Last
+  polled** (when supplied by `/api/replication/jobs`). Live relative ages,
+  backup-age shields, and schedule countdowns anchor to live Pulse server wall
+  time (synchronized from same-origin non-cached HTTP `Date` headers and
+  WebSocket `pong` timestamps, never from snapshot `lastUpdate`, with a 2.5 s
+  engage and 1.5 s release deadband so synced browsers stay at 0 ms offset) so
+  a skewed workstation clock neither makes live backups or syncs look falsely
+  stale nor masks real staleness. A changing relative **Last sync** or elapsed
+  schedule time still only reflects advancing time and is not proof of a new
+  poll.
 
 When live Proxmox polling resumes, incoming node updates clear the stale
 banner, inline cues and **Stale** filter count automatically without

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "0bcc6ed62defeb4c7fb14c542db104fdd90c5751",
+  "verified_at": "2026-12-06T13:50:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "f38f8e0e8a54d4c18e2b473fa07e25d151a0dbaac197644f60a3fd491774c8b2",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "587cc59ae4f265c179beecf8a597acc93ae58a91668a0054f5a1cadff62d1baf",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "687665d12a5ba6c8d6d85f19f9eafd6f6166c24def65bddaa67c5593a9614dc5",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "2dbbbd38e50c0a15b026e312833f6dd37bc06663831da4fd3586f1e9489396d3",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx": "2c1d03e837b7f63eb928d21a2459e23c9b392ebd39ff4931715cf39e66840322",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts": "730a8aff31f4b693d215af746034133b41ed8bd0c4e210343db3b55dd63f1ce1",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "c58295d0d319c6355e4ead1f9c5b5389209ddad7d8931c721f185081e6731451"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base 0bcc6ed62d) vs after production builds on /alerts/overview and /alerts/notifications across desktop (1440x900) and touch mobile (390x900) in light and dark themes (32 captures total: 16 before + 16 after, visually inspected via native multimodal image reads, 0 console/page errors, 0px horizontal overflow)",
+    "/alerts/overview active alert card renders threshold lastBreach copy inline (Last reading at or above 60°C: 64°C, 30s ago) under recovery guidance instead of hiding it behind a hover-only title, and the portaled Monitoring policy menu loads and highlights the active mode (Expected offline with CURRENT badge and aria-current=true)",
+    "/alerts/notifications degraded delivery health card renders an inline confirmation bar (Dismiss 3 retained failures? with Cancel and Confirm dismiss, and Retry 3 retained deliveries now? with Cancel and Confirm retry) with 0 blocking window.confirm() dialogs and 0 premature API mutations",
+    "/alerts/notifications Recent delivery activity renders human-readable alert type labels on held and deferred rows (database (Temperature), pve-node-1 (Host Offline)) instead of raw machine keys (disk_temperature, host_offline)",
+    "/alerts/notifications Delivery rehearsal shows an In progress status badge on the collapsed summary while an active rehearsal is open, and renders a styled severity badge (CRITICAL) beside routing tags in the expanded report instead of raw lowercase critical"
+  ],
+  "interactions": [
+    "expanded More and opened Monitoring on the first active alert card on /alerts/overview across desktop and touch mobile, verified GET /api/resources/*/operator-state populated the CURRENT badge on Expected offline, and closed the menu cleanly with Escape",
+    "clicked Dismiss retained failures on /alerts/notifications, verified 0 native confirm() dialogs and 0 POST /api/notifications/terminal-failures/dismiss calls before confirmation, dismissed inline confirmation with Cancel, then clicked Retry retained deliveries and Confirm retry and verified 1 POST /api/notifications/terminal-failures/retry call and success toast",
+    "verified collapsed Delivery rehearsal summary showed Rehearse alert delivery + In progress badge, expanded it to inspect the styled CRITICAL severity badge and destination results"
+  ]
+}

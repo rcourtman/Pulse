@@ -2,14 +2,20 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/rs/zerolog/log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"time"
 )
 
 const reportingActivityFile = "reporting_activity.json"
+const maxReportingActivityFileSizeBytes int64 = 4 * 1024 * 1024
+const maxReportingActivitySchedules = 512
+const maxReportingActivityPeriodsPerSchedule = 256
 const reportingActivityLimit = 100000
 
 // The array order is fixed by ReportingActivityKindIndex, never by user input.
@@ -47,10 +53,21 @@ type ReportingActivityEvent struct {
 }
 
 type reportingActivityStore struct {
-	Version       int                                `json:"version"`
-	ObservedSince string                             `json:"observed_since"`
-	Daily         map[string]ReportingActivityCounts `json:"daily"`
-	Periods       map[string]map[string]string       `json:"periods"`
+	Version           int                                `json:"version"`
+	ObservedSince     string                             `json:"observed_since"`
+	DedupEvictedUntil string                             `json:"dedup_evicted_until,omitempty"`
+	Daily             map[string]ReportingActivityCounts `json:"daily"`
+	Periods           map[string]map[string]string       `json:"periods"`
+}
+
+func markReportingDedupEvicted(store *reportingActivityStore, now time.Time) {
+	if store == nil {
+		return
+	}
+	until := now.UTC().AddDate(0, 0, 90).Format(time.DateOnly)
+	if store.DedupEvictedUntil < until {
+		store.DedupEvictedUntil = until
+	}
 }
 
 var reportingActivityToken = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -70,37 +87,47 @@ func ReportingActivityKindIndex(kind string) (int, bool) {
 	}
 }
 
-func (c *ConfigPersistence) loadReportingActivityLocked(now time.Time) (*reportingActivityStore, error) {
+func (c *ConfigPersistence) loadReportingActivityLocked(now time.Time, allowOversizedReset bool) (*reportingActivityStore, error) {
+	store, _, err := c.loadReportingActivityWithExistsLocked(now, allowOversizedReset)
+	return store, err
+}
+
+func (c *ConfigPersistence) loadReportingActivityWithExistsLocked(now time.Time, allowOversizedReset bool) (*reportingActivityStore, bool, error) {
 	store := &reportingActivityStore{Version: 1, ObservedSince: now.UTC().Format(time.DateOnly), Daily: map[string]ReportingActivityCounts{}, Periods: map[string]map[string]string{}}
-	raw, err := c.fs.ReadFile(filepath.Join(c.configDir, reportingActivityFile))
+	raw, err := readLimitedRegularFileFS(c.fs, filepath.Join(c.configDir, reportingActivityFile), maxReportingActivityFileSizeBytes)
 	if os.IsNotExist(err) {
-		return store, nil
+		return store, false, nil
 	}
 	if err != nil {
-		return nil, err
+		if allowOversizedReset && errors.Is(err, ErrFileTooLarge) {
+			log.Warn().Err(err).Str("file", filepath.Join(c.configDir, reportingActivityFile)).Msg("Resetting oversized reporting activity store to recover within size limit")
+			markReportingDedupEvicted(store, now)
+			return store, true, nil
+		}
+		return nil, false, err
 	}
 	if c.crypto != nil {
 		raw, err = c.crypto.Decrypt(raw)
 		if err != nil {
-			return nil, fmt.Errorf("decrypt reporting activity: %w", err)
+			return nil, true, fmt.Errorf("decrypt reporting activity: %w", err)
 		}
 	}
 	// Defaults apply only to a genuinely absent file. An incomplete existing
 	// file must not become apparently measured zero usage.
 	store = &reportingActivityStore{}
 	if err := json.Unmarshal(raw, store); err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	if store.Version != 1 {
-		return nil, fmt.Errorf("unsupported reporting activity version")
+		return nil, true, fmt.Errorf("unsupported reporting activity version")
 	}
 	if _, err := time.Parse(time.DateOnly, store.ObservedSince); err != nil {
-		return nil, fmt.Errorf("invalid reporting observation day")
+		return nil, true, fmt.Errorf("invalid reporting observation day")
 	}
 	if store.Daily == nil || store.Periods == nil {
-		return nil, fmt.Errorf("incomplete reporting activity store")
+		return nil, true, fmt.Errorf("incomplete reporting activity store")
 	}
-	return store, nil
+	return store, true, nil
 }
 
 func pruneReportingActivity(store *reportingActivityStore, now time.Time) {
@@ -109,6 +136,13 @@ func pruneReportingActivity(store *reportingActivityStore, now time.Time) {
 	previous := now.UTC().AddDate(0, 0, -90).Format(time.DateOnly)
 	if store.ObservedSince > day {
 		store.ObservedSince = day
+	}
+	if store.DedupEvictedUntil != "" {
+		if _, err := time.Parse(time.DateOnly, store.DedupEvictedUntil); err != nil {
+			markReportingDedupEvicted(store, now)
+		} else if day > store.DedupEvictedUntil {
+			store.DedupEvictedUntil = ""
+		}
 	}
 	for date := range store.Daily {
 		if _, err := time.Parse(time.DateOnly, date); err != nil || date < first || date > day {
@@ -127,20 +161,98 @@ func pruneReportingActivity(store *reportingActivityStore, now time.Time) {
 		}
 		if len(periods) == 0 {
 			delete(store.Periods, key)
+			continue
 		}
+		if len(periods) > maxReportingActivityPeriodsPerSchedule {
+			trimReportingActivityPeriodMap(periods, maxReportingActivityPeriodsPerSchedule)
+			markReportingDedupEvicted(store, now)
+		}
+	}
+	if len(store.Periods) > maxReportingActivitySchedules {
+		trimReportingActivitySchedules(store.Periods, maxReportingActivitySchedules)
+		markReportingDedupEvicted(store, now)
 	}
 }
 
-func (c *ConfigPersistence) saveReportingActivityLocked(store *reportingActivityStore) error {
+func trimReportingActivityPeriodMap(periods map[string]string, limit int) {
+	type entry struct {
+		k, d string
+	}
+	entries := make([]entry, 0, len(periods))
+	for k, d := range periods {
+		entries = append(entries, entry{k: k, d: d})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].d != entries[j].d {
+			return entries[i].d < entries[j].d
+		}
+		return entries[i].k < entries[j].k
+	})
+	for i := 0; i < len(entries)-limit; i++ {
+		delete(periods, entries[i].k)
+	}
+}
+
+func trimReportingActivitySchedules(schedules map[string]map[string]string, limit int) {
+	type schedEntry struct {
+		k      string
+		newest string
+	}
+	entries := make([]schedEntry, 0, len(schedules))
+	for k, periods := range schedules {
+		newest := ""
+		for _, d := range periods {
+			if d > newest {
+				newest = d
+			}
+		}
+		entries = append(entries, schedEntry{k: k, newest: newest})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].newest != entries[j].newest {
+			return entries[i].newest < entries[j].newest
+		}
+		return entries[i].k < entries[j].k
+	})
+	for i := 0; i < len(entries)-limit; i++ {
+		delete(schedules, entries[i].k)
+	}
+}
+
+func (c *ConfigPersistence) encodeReportingActivityLocked(store *reportingActivityStore) ([]byte, error) {
 	raw, err := json.Marshal(store)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if c.crypto != nil {
 		raw, err = c.crypto.Encrypt(raw)
 		if err != nil {
+			return nil, err
+		}
+	}
+	return raw, nil
+}
+
+func (c *ConfigPersistence) saveReportingActivityLocked(store *reportingActivityStore, now time.Time) error {
+	raw, err := c.encodeReportingActivityLocked(store)
+	if err != nil {
+		return err
+	}
+	for int64(len(raw)) > maxReportingActivityFileSizeBytes && len(store.Periods) > 0 {
+		nextLimit := len(store.Periods) / 2
+		if nextLimit == 0 {
+			clear(store.Periods)
+		} else {
+			trimReportingActivitySchedules(store.Periods, nextLimit)
+		}
+		markReportingDedupEvicted(store, now)
+		raw, err = c.encodeReportingActivityLocked(store)
+		if err != nil {
 			return err
 		}
+	}
+	if int64(len(raw)) > maxReportingActivityFileSizeBytes {
+		return fmt.Errorf("%w: reporting activity payload is %d bytes", ErrFileTooLarge, len(raw))
 	}
 	if err := c.fs.MkdirAll(c.configDir, 0700); err != nil {
 		return err
@@ -162,26 +274,53 @@ func reportingCountIncrement(value *int) {
 // period on the same saved schedule, observed in the preceding 90 days. This
 // allows monthly schedules to qualify without mistaking retries for reuse.
 func (c *ConfigPersistence) RecordReportingActivity(event ReportingActivityEvent) error {
+	_, err := c.recordReportingActivity(nil, event, false, 0)
+	return err
+}
+
+// RecordReportingActivityWithRootConsent records reporting activity ONLY inside
+// AcquireRootActivityConsentBarrier after re-confirming root telemetry consent
+// at expectedConsentGen (strict lock order: c.mu -> root.activityConsentMu ->
+// root.telemetryWriteMu -> c.fsMu).
+func (c *ConfigPersistence) RecordReportingActivityWithRootConsent(root *ConfigPersistence, event ReportingActivityEvent, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordReportingActivity(root, event, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordReportingActivity(root *ConfigPersistence, event ReportingActivityEvent, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if c == nil || c.configDir == "" || event.At.IsZero() {
-		return nil
+		return false, nil
 	}
 	index, ok := ReportingActivityKindIndex(event.Kind)
 	if !ok {
-		return fmt.Errorf("unrecognized reporting activity kind")
+		return false, fmt.Errorf("unrecognized reporting activity kind")
 	}
 	switch event.Event {
 	case "generated", "saved", "email_accepted", "delivery_failed", "delivery_unconfirmed", "successful_period":
 	default:
-		return fmt.Errorf("unrecognized reporting activity outcome")
+		return false, fmt.Errorf("unrecognized reporting activity outcome")
 	}
 	if event.Event == "successful_period" && (!reportingActivityToken.MatchString(event.ScheduleKey) || !reportingActivityToken.MatchString(event.PeriodKey)) {
-		return fmt.Errorf("invalid reporting period marker")
+		return false, fmt.Errorf("invalid reporting period marker")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	store, err := c.loadReportingActivityLocked(event.At)
+	if checkConsent {
+		consentOwner := root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		releaseActivityBarrier := AcquireRootActivityConsentBarrier(consentOwner.configDir)
+		defer releaseActivityBarrier()
+		if consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+			return false, nil
+		}
+	}
+	store, err := c.loadReportingActivityLocked(event.At, true)
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Concurrent completions can arrive out of order across midnight. Prune
 	// against the newest retained day rather than deleting a later completion.
@@ -194,7 +333,7 @@ func (c *ConfigPersistence) RecordReportingActivity(event ReportingActivityEvent
 	pruneReportingActivity(store, anchor)
 	day := event.At.UTC().Format(time.DateOnly)
 	if day < anchor.AddDate(0, 0, -29).Format(time.DateOnly) {
-		return nil
+		return false, nil
 	}
 	if day < store.ObservedSince {
 		store.ObservedSince = day
@@ -234,7 +373,10 @@ func (c *ConfigPersistence) RecordReportingActivity(event ReportingActivityEvent
 		}
 	}
 	store.Daily[day] = counts
-	return c.saveReportingActivityLocked(store)
+	if err := c.saveReportingActivityLocked(store, anchor); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func reportingCountAdd(dst *int, value int) {
@@ -255,22 +397,64 @@ func reportingCountAdd(dst *int, value int) {
 // and previous 29 UTC days. An unreadable tally is unavailable, never evidence
 // of zero usage. The first observation day is persisted even before first use.
 func (c *ConfigPersistence) ReportingActivitySnapshot(now time.Time) (ReportingActivitySummary, error) {
+	return c.reportingActivitySnapshot(now, false, false, 0)
+}
+
+// ReportingActivitySnapshotWithConsentGen persists pruned/initialized reporting
+// activity ONLY inside AcquireTelemetryDiskWriteBarrier after re-confirming
+// disk+generation consent at expectedConsentGen (strict lock order: c.mu ->
+// root.telemetryWriteMu -> c.fsMu), so a background snapshot paused during
+// opt-out can never create or rewrite reporting_activity.json after opt-out.
+func (c *ConfigPersistence) ReportingActivitySnapshotWithConsentGen(now time.Time, expectedConsentGen uint64) (ReportingActivitySummary, error) {
+	return c.reportingActivitySnapshot(now, false, true, expectedConsentGen)
+}
+
+// ReportingActivitySnapshotReadOnly reads reporting activity without ever
+// creating or mutating reporting_activity.json on disk. Used by Settings
+// telemetry preview and opted-out snapshots so preview writes zero bytes.
+func (c *ConfigPersistence) ReportingActivitySnapshotReadOnly(now time.Time) (ReportingActivitySummary, error) {
+	return c.reportingActivitySnapshot(now, true, false, 0)
+}
+
+func (c *ConfigPersistence) reportingActivitySnapshot(now time.Time, readOnly, checkConsent bool, expectedConsentGen uint64) (ReportingActivitySummary, error) {
 	var result ReportingActivitySummary
 	if c == nil || c.configDir == "" {
 		return result, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	store, err := c.loadReportingActivityLocked(now)
+	// Strict lock order: c.systemSettingsMu -> ... -> c.mu -> root.telemetryWriteMu -> c.fsMu.
+	canWrite := !readOnly
+	var releaseBarrier func()
+	if canWrite && checkConsent {
+		releaseBarrier = AcquireTelemetryDiskWriteBarrier(c.configDir)
+		defer releaseBarrier()
+		if !ConfirmTelemetryDiskConsentAtGen(c.configDir, expectedConsentGen) {
+			canWrite = false
+		}
+	}
+	store, existed, err := c.loadReportingActivityWithExistsLocked(now, false)
 	if err != nil {
 		return result, err
 	}
+	if !canWrite && !existed {
+		return result, nil
+	}
 	pruneReportingActivity(store, now)
-	if err := c.saveReportingActivityLocked(store); err != nil {
-		return result, err
+	if canWrite {
+		if err := c.saveReportingActivityLocked(store, now); err != nil {
+			return result, err
+		}
+	}
+	day := now.UTC().Format(time.DateOnly)
+	if store.DedupEvictedUntil != "" && day <= store.DedupEvictedUntil {
+		// Deduplication evidence was evicted within the active 90-day window.
+		// Fail closed as unavailable until the lost history ages out rather than
+		// reporting potentially double-counted or under-classified repeat counts.
+		return ReportingActivitySummary{}, nil
 	}
 	start, _ := time.Parse(time.DateOnly, store.ObservedSince)
-	end, _ := time.Parse(time.DateOnly, now.UTC().Format(time.DateOnly))
+	end, _ := time.Parse(time.DateOnly, day)
 	result.Available = true
 	result.ObservationDays = int(end.Sub(start)/(24*time.Hour)) + 1
 	if result.ObservationDays > 30 {

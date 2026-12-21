@@ -68,7 +68,7 @@ describe('organizationSettingsPresentation', () => {
     expect(ORGANIZATION_SETTINGS_UNAVAILABLE_MESSAGE).toBe(
       'Organization settings are not available on this server.',
     );
-    expect(ORGANIZATION_SETTINGS_UNAVAILABLE_CLASS).toContain('text-slate-500');
+    expect(ORGANIZATION_SETTINGS_UNAVAILABLE_CLASS).toContain('text-muted');
   });
 
   it('normalizes organization settings load errors', () => {

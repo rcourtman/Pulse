@@ -62,6 +62,7 @@ func (o *integrationOrchestrator) Shutdown(_ context.Context) error {
 // - Finding is created in the FindingsStore
 // - Investigation is triggered on the orchestrator
 func TestIntegration_PatrolRunCreatesFindings(t *testing.T) {
+	t.Parallel()
 	// Setup AI service with mock provider
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
@@ -183,6 +184,7 @@ func TestIntegration_PatrolRunCreatesFindings(t *testing.T) {
 // TestIntegration_FindingRejectedByThreshold verifies that findings for resources
 // with metrics below the actionability threshold are rejected.
 func TestIntegration_FindingRejectedByThreshold(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{
@@ -375,6 +377,7 @@ func TestIntegration_StaleFindingReconciliation(t *testing.T) {
 // TestIntegration_GracefulShutdownStopsClealy verifies that Stop() on a
 // PatrolService returns cleanly and doesn't panic even with an orchestrator set.
 func TestIntegration_GracefulShutdownStopsCleanly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	orch := newIntegrationOrchestrator(true)
 	ps.SetInvestigationOrchestrator(orch)

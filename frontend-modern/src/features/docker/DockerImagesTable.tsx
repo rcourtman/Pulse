@@ -6,6 +6,7 @@ import {
   PlatformResponsiveTableLabel,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -26,6 +27,7 @@ import {
   DockerResourceNameCell,
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStaleSourcesBanner,
   dockerByteValue,
   dockerHostName,
   dockerResourceName,
@@ -172,6 +174,8 @@ export const DockerImagesTable: Component<
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="images"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -182,9 +186,19 @@ export const DockerImagesTable: Component<
               icon={props.emptyIcon}
               title="No images match current filters"
               description="Adjust the search or status filter to see more Docker images."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
+          <DockerStaleSourcesBanner
+            resources={tableState.filtered()}
+            collectionHeading="Some Docker image collections failed."
+            heading="Some Docker image readings are stale."
+            body="Image inventory, container usage, and update-check figures reflect the last successful Docker report, not current conditions."
+            affectedNoun={['image', 'images']}
+            testId="docker-images-stale-banner"
+            collectionTestId="docker-images-collection-error-banner"
+          />
           <PlatformTableShell
             title={props.title ?? 'Images'}
             tableClass="min-w-full table-fixed text-xs md:min-w-[880px]"
@@ -285,6 +299,7 @@ export const DockerImagesTable: Component<
                             indicator={indicator()}
                             imageReference
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="image" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

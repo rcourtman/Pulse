@@ -1,7 +1,7 @@
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import LayersIcon from 'lucide-solid/icons/layers';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -9,6 +9,7 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import {
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableShell,
   PlatformTableToolbar,
   getPlatformTableCellClassForKind,
@@ -16,35 +17,58 @@ import {
   type PlatformTableFilterOption,
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildDockerPath } from '@/routing/resourceLinks';
-import { formatAbsoluteTime } from '@/utils/format';
+import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
 import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getSimpleStatusIndicator } from '@/utils/status';
+import type { StatusIndicatorVariant } from '@/utils/status';
 import {
   buildDockerComposeApplications,
   composeActivity,
-  composeAttentionCount,
   composeGuestLocation,
   getDockerComposeApplicationStaleness,
+  summarizeComposeContainers,
   type DockerComposeApplication,
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
-import { dockerComposeMembership, type DockerStaleNotice } from './dockerPageModel';
-import { DockerComposeDeployments } from './DockerComposeDeployments';
-import { DockerLiveLogs } from './DockerLiveLogs';
-import { DockerStaleDataCue } from './DockerNativeTableShared';
+import {
+  dockerComposeMembership,
+  isDockerCollectionErrorNotice,
+  summarizeStaleDockerApplicationHosts,
+} from './dockerPageModel';
+// Loaded only when an operator opens an application detail view.
+const DockerComposeDeployments = lazy(() =>
+  import('./DockerComposeDeployments').then(({ DockerComposeDeployments }) => ({
+    default: DockerComposeDeployments,
+  })),
+);
+const DockerLiveLogs = lazy(() =>
+  import('./DockerLiveLogs').then(({ DockerLiveLogs }) => ({
+    default: DockerLiveLogs,
+  })),
+);
+import {
+  DockerStaleCueBadge,
+  DockerStaleDataCue,
+  DockerStaleReadingsNoticeContent,
+} from './DockerNativeTableShared';
 import { DockerPortChecksNotice } from './DockerPortChecksNotice';
 import { DockerContainersTable } from './DockerContainersTable';
 import { DockerHostsTable } from './DockerHostsTable';
 
 const applicationsPath = buildDockerPath('applications');
 
-type DockerApplicationStatusFilter = 'all' | 'attention' | 'healthy';
+type DockerApplicationStatus = 'attention' | 'running' | 'other';
+type DockerApplicationStatusFilter = 'all' | DockerApplicationStatus;
+type DockerApplicationStatusVariant = Exclude<StatusIndicatorVariant, 'info'>;
 
 const DOCKER_APPLICATION_FILTER_OPTIONS: PlatformTableFilterOption<DockerApplicationStatusFilter>[] =
   [
@@ -56,12 +80,26 @@ const DOCKER_APPLICATION_FILTER_OPTIONS: PlatformTableFilterOption<DockerApplica
       leading: filterChipStatusDot('bg-amber-500'),
     },
     {
-      value: 'healthy',
-      label: 'Healthy',
+      value: 'running',
+      label: 'Running normally',
+      compactLabel: 'Running',
       tone: 'success',
       leading: filterChipStatusDot('bg-emerald-500'),
     },
+    {
+      value: 'other',
+      label: 'Not all running',
+      compactLabel: 'Not all up',
+      leading: filterChipStatusDot('bg-slate-400'),
+    },
   ];
+
+const APPLICATION_STATUS_PILL_CLASSES: Record<DockerApplicationStatusVariant, string> = {
+  success: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  warning: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+  danger: 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300',
+  muted: 'bg-surface-alt text-base-content',
+};
 
 function applicationPath(app: Pick<DockerComposeApplication, 'hostId' | 'project'>) {
   return (
@@ -78,18 +116,70 @@ function attachedChecks(container: Resource) {
   return checks.filter((check) => check.correlationState === 'attached');
 }
 
-function endpointVariant(
+type EndpointCheckAttentionCue = {
+  kind: 'stale' | 'freshness-unknown';
+  label: string;
+  title: string;
+};
+
+function endpointOutcomeVariant(
   check: ResourceAvailabilityMeta,
 ): 'success' | 'warning' | 'danger' | 'muted' {
   if (check.enabled === false) return 'muted';
-  if (check.available === false || check.applicationOutcome === 'failed') return 'danger';
+  if (
+    check.available === false ||
+    check.applicationOutcome === 'failed' ||
+    check.aggregateState === 'unavailable'
+  ) {
+    return 'danger';
+  }
   const code = check.applicationStatusCode;
   if (typeof code === 'number') {
     if (code >= 500) return 'danger';
     if (code >= 400) return 'warning';
   }
+  if (
+    check.probeOutcome === 'indeterminate' ||
+    check.aggregateState === 'degraded' ||
+    check.disagreement === true
+  ) {
+    return 'warning';
+  }
   if (check.available === true) return 'success';
   return 'muted';
+}
+
+function endpointAttentionCue(
+  check: ResourceAvailabilityMeta,
+  presentation: ReturnType<typeof getAvailabilityProbePresentation>,
+): EndpointCheckAttentionCue | null {
+  if (check.enabled === false || !presentation) return null;
+  if (presentation.freshnessLabel === 'stale') {
+    return {
+      kind: 'stale',
+      label: 'Stale reading',
+      title: presentation.detailLabel,
+    };
+  }
+  if (presentation.freshnessLabel === 'freshness unknown' && Boolean(check.lastChecked)) {
+    return {
+      kind: 'freshness-unknown',
+      label: 'Freshness unknown',
+      title: presentation.detailLabel,
+    };
+  }
+  return null;
+}
+
+function endpointVariant(
+  check: ResourceAvailabilityMeta,
+  attentionCue: EndpointCheckAttentionCue | null,
+): 'success' | 'warning' | 'danger' | 'muted' {
+  const outcome = endpointOutcomeVariant(check);
+  if (check.enabled === false) return 'muted';
+  if (outcome === 'danger' || outcome === 'warning') return outcome;
+  if (attentionCue) return 'warning';
+  return outcome;
 }
 
 function EndpointResult(props: { check: ResourceAvailabilityMeta; container: Resource }) {
@@ -105,36 +195,56 @@ function EndpointResult(props: { check: ResourceAvailabilityMeta; container: Res
       new Date(now()),
     ),
   );
-  const variant = () => endpointVariant(props.check);
-  const isFailing = () => variant() === 'danger' || variant() === 'warning';
+  const outcome = () => endpointOutcomeVariant(props.check);
+  const attentionCue = () => endpointAttentionCue(props.check, presentation());
+  const variant = () => endpointVariant(props.check, attentionCue());
+  const isOutcomeAttention = () => outcome() === 'danger' || outcome() === 'warning';
+  const dotTitle = () =>
+    props.check.enabled === false
+      ? 'Disabled'
+      : attentionCue()?.title || presentation()?.detailLabel || undefined;
   return (
-    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 last:border-0">
+    <li
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 last:border-0"
+      data-endpoint-check-row={props.check.targetId || props.check.name || props.container.id}
+    >
       <div class="flex min-w-0 items-center gap-2">
-        <StatusDot size="sm" variant={variant()} ariaHidden />
+        <StatusDot size="sm" variant={variant()} title={dotTitle()} ariaHidden />
         <span class="font-medium text-base-content">
           {props.check.name || props.container.name}
         </span>
         <span class="break-all text-muted">{getAvailabilityProbeEndpointLabel(props.check)}</span>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
           class={
             props.check.enabled === false
               ? 'text-xs text-muted'
-              : isFailing()
+              : isOutcomeAttention()
                 ? `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                    variant() === 'danger'
+                    outcome() === 'danger'
                       ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
                   }`
-                : `text-xs font-medium ${presentation()?.toneClassName ?? 'text-base-content'}`
+                : attentionCue()
+                  ? 'text-xs font-medium text-amber-700 dark:text-amber-300'
+                  : `text-xs font-medium ${presentation()?.toneClassName ?? 'text-base-content'}`
           }
+          title={props.check.enabled === false ? 'Disabled' : presentation()?.detailLabel}
           data-endpoint-check-result
         >
           {props.check.enabled === false ? 'Disabled' : presentation()?.rowLabel}
         </span>
-        <Show when={props.check.enabled !== false && presentation()?.freshnessLabel === 'stale'}>
-          <span class="text-xs text-muted">Stale reading</span>
+        <Show when={attentionCue()}>
+          {(cue) => (
+            <span
+              class="text-xs font-medium text-amber-700 dark:text-amber-300"
+              title={cue().title}
+              data-endpoint-check-attention-cue={cue().kind}
+            >
+              {cue().label}
+            </span>
+          )}
         </Show>
       </div>
     </li>
@@ -147,6 +257,17 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
   const [events, setEvents] = createStore<ReturnType<typeof composeActivity>>([]);
   createEffect(() => setEvents(reconcile(composeActivity(props.app.containers))));
+  const readActivityNow = createMemo<() => number | undefined>(() =>
+    events.length > 0 ? useRelativeTimeNow() : () => undefined,
+  );
+  const activityVariantFor = (
+    event: ReturnType<typeof composeActivity>[number],
+  ): StatusIndicatorVariant => {
+    if (event.lines?.length) return 'danger';
+    if (event.message === 'Started') return 'success';
+    if (event.message === 'Exited') return 'muted';
+    return 'warning';
+  };
   const checks = createMemo(() =>
     props.app.containers.flatMap((container) =>
       attachedChecks(container).map((check) => ({ container, check })),
@@ -157,7 +278,10 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   return (
     <div class="space-y-4">
       <div>
-        <A class="text-sm text-primary hover:underline" href={applicationsPath}>
+        <A
+          class="inline-flex items-center rounded-sm text-sm font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+          href={applicationsPath}
+        >
           All applications
         </A>
         <h1 class="break-words text-xl font-semibold">{props.app.project}</h1>
@@ -169,7 +293,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
         {(stale) => (
           <div data-testid="docker-application-stale-notice">
             <InlineNotice tone="warning" role="status">
-              <span class="font-medium">{stale().label}.</span> {stale().detail}
+              <DockerStaleReadingsNoticeContent notice={stale()} />
             </InlineNotice>
           </div>
         )}
@@ -183,6 +307,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
           emptyTitle="Runtime host unavailable"
           emptyDescription=""
           showToolbar={false}
+          showStaleBanner={false}
         />
       </Show>
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
@@ -204,12 +329,14 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
           </For>
         </ul>
       </section>
-      <DockerComposeDeployments runtime={props.app.hostId} project={props.app.project} />
-      <DockerLiveLogs
-        hostId={props.app.hostId}
-        enabled={props.app.host?.docker?.liveLogsEnabled === true}
-        containers={props.app.containers}
-      />
+      <Suspense>
+        <DockerComposeDeployments runtime={props.app.hostId} project={props.app.project} />
+        <DockerLiveLogs
+          hostId={props.app.hostId}
+          enabled={props.app.host?.docker?.liveLogsEnabled === true}
+          containers={props.app.containers}
+        />
+      </Suspense>
       <DockerContainersTable
         resources={props.app.containers}
         hosts={hosts()}
@@ -221,30 +348,59 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
       />
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
         <h2 class="font-semibold">Recent activity</h2>
-        <ol class="divide-y divide-border">
+        <ol class="mt-1 divide-y divide-border">
           <For
             each={events}
             fallback={<li class="mt-2 text-muted">No timestamped activity reported.</li>}
           >
-            {(event) => (
-              <li class="py-2">
-                <time class="mr-3 text-xs text-muted" dateTime={new Date(event.time).toISOString()}>
-                  {formatAbsoluteTime(event.time)}
-                </time>
-                <span class="mr-2 break-all font-medium">{event.container}</span>
-                {event.message}
-                <Show when={event.lines}>
-                  {(lines) => (
-                    <details class="mt-1">
-                      <summary class="cursor-pointer">Last log lines</summary>
-                      <pre class="mt-2 max-h-64 overflow-auto rounded bg-surface-alt p-2 text-xs whitespace-pre-wrap wrap-anywhere">
-                        {lines().join('\n')}
-                      </pre>
-                    </details>
-                  )}
-                </Show>
-              </li>
-            )}
+            {(event) => {
+              const variant = () => activityVariantFor(event);
+              const relative = () => formatRelativeTime(event.time, { now: readActivityNow()() });
+              return (
+                <li class="py-2">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <StatusDot size="sm" variant={variant()} ariaHidden />
+                    <span class="break-all font-medium text-base-content">{event.container}</span>
+                    <span
+                      class={
+                        variant() === 'danger'
+                          ? 'font-medium text-red-700 dark:text-red-300'
+                          : variant() === 'warning'
+                            ? 'font-medium text-amber-700 dark:text-amber-300'
+                            : 'text-base-content'
+                      }
+                    >
+                      {event.message}
+                    </span>
+                    <time
+                      class="text-xs text-muted"
+                      dateTime={new Date(event.time).toISOString()}
+                      title={formatAbsoluteTime(event.time)}
+                    >
+                      <Show when={relative()} fallback={formatAbsoluteTime(event.time)}>
+                        {(rel) => (
+                          <>
+                            {rel()} · {formatAbsoluteTime(event.time)}
+                          </>
+                        )}
+                      </Show>
+                    </time>
+                  </div>
+                  <Show when={event.lines}>
+                    {(lines) => (
+                      <details class="mt-1.5 pl-4">
+                        <summary class="cursor-pointer rounded-xs text-xs font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                          Last log lines
+                        </summary>
+                        <pre class="mt-2 max-h-64 overflow-auto rounded bg-surface-alt p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+                          {lines().join('\n')}
+                        </pre>
+                      </details>
+                    )}
+                  </Show>
+                </li>
+              );
+            }}
           </For>
         </ol>
       </section>
@@ -252,17 +408,30 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
 }
 
-function applicationStatusVariant(
-  app: DockerComposeApplication,
-  staleness: DockerStaleNotice | null,
-): 'success' | 'warning' | 'danger' {
-  const attention = composeAttentionCount(app);
-  if (attention === 0) return staleness ? 'warning' : 'success';
-  const hasCritical = app.containers.some(
-    (container) => getSimpleStatusIndicator(container.status).variant === 'danger',
+const DockerApplicationsStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId?: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Docker',
+      moreNoun: ['more host', 'more hosts'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid={props.testId ?? 'docker-applications-stale-notice-detail'}
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
   );
-  return hasCritical ? 'danger' : 'warning';
-}
+};
 
 export function DockerApplications(props: {
   hosts: Resource[];
@@ -285,10 +454,30 @@ export function DockerApplications(props: {
             .map((container) => dockerComposeMembership(container.docker).service)
             .filter(Boolean),
         ).size;
-        const attentionCount = composeAttentionCount(app);
+        const { attentionCount, hasCritical, allRunning, allHealthy } =
+          summarizeComposeContainers(app);
         const staleness = getDockerComposeApplicationStaleness(app);
-        const needsAttention = attentionCount > 0 || Boolean(staleness);
-        const variant = applicationStatusVariant(app, staleness);
+        const status: DockerApplicationStatus =
+          attentionCount > 0 || staleness ? 'attention' : allRunning ? 'running' : 'other';
+        const variant: DockerApplicationStatusVariant =
+          attentionCount > 0 && hasCritical
+            ? 'danger'
+            : status === 'attention'
+              ? 'warning'
+              : status === 'running'
+                ? 'success'
+                : 'muted';
+        const statusLabel =
+          attentionCount > 0
+            ? `${attentionCount} ${attentionCount === 1 ? 'needs' : 'need'} attention`
+            : (staleness?.label ??
+              (status === 'other' ? 'Not all running' : allHealthy ? 'Healthy' : 'Running'));
+        const statusDetail = [
+          status === 'other' ? 'Not all containers report running.' : statusLabel,
+          staleness?.detail,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         const searchHaystack = [
           app.project,
           hostLabel,
@@ -305,8 +494,10 @@ export function DockerApplications(props: {
           serviceCount,
           attentionCount,
           staleness,
-          needsAttention,
+          status,
           variant,
+          statusLabel,
+          statusDetail,
           searchHaystack,
         };
       })
@@ -332,14 +523,41 @@ export function DockerApplications(props: {
   const filterEntries = (filter: DockerApplicationStatusFilter) => {
     const needle = search().trim().toLowerCase();
     return appEntries().filter((entry) => {
-      if (filter === 'attention' && !entry.needsAttention) return false;
-      if (filter === 'healthy' && entry.needsAttention) return false;
+      if (filter !== 'all' && entry.status !== filter) return false;
       if (!needle) return true;
       return entry.searchHaystack.includes(needle);
     });
   };
 
   const filteredEntries = createMemo(() => filterEntries(statusFilter()));
+  const hasStaleDisplayedApplications = createMemo(() =>
+    filteredEntries().some((entry) => Boolean(entry.staleness)),
+  );
+  const collectionErrorDisplayedEntries = createMemo(() =>
+    hasStaleDisplayedApplications()
+      ? filteredEntries().filter((entry) => isDockerCollectionErrorNotice(entry.staleness))
+      : [],
+  );
+  const staleDisplayedEntries = createMemo(() =>
+    hasStaleDisplayedApplications()
+      ? filteredEntries().filter(
+          (entry) => Boolean(entry.staleness) && !isDockerCollectionErrorNotice(entry.staleness),
+        )
+      : [],
+  );
+  const hasCollectionErrorDisplayedApplications = () =>
+    collectionErrorDisplayedEntries().length > 0;
+  const hasQuietStaleDisplayedApplications = () => staleDisplayedEntries().length > 0;
+  const collectionErrorDisplayedHosts = createMemo<StaleSourceItem[]>(() =>
+    hasCollectionErrorDisplayedApplications()
+      ? summarizeStaleDockerApplicationHosts(collectionErrorDisplayedEntries())
+      : [],
+  );
+  const staleDisplayedHosts = createMemo<StaleSourceItem[]>(() =>
+    hasQuietStaleDisplayedApplications()
+      ? summarizeStaleDockerApplicationHosts(staleDisplayedEntries())
+      : [],
+  );
   const countForStatus = (value: DockerApplicationStatusFilter) => filterEntries(value).length;
   const hasActiveFilters = () => search().trim().length > 0 || statusFilter() !== 'all';
   const resetFilters = () => {
@@ -386,9 +604,37 @@ export function DockerApplications(props: {
                   icon={<LayersIcon class="h-6 w-6 text-slate-400" />}
                   title="No applications match current filters"
                   description="Adjust the search or status filter to see more Compose applications."
+                  actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
                 />
               }
             >
+              <Show when={hasCollectionErrorDisplayedApplications()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="docker-applications-collection-error-notice"
+                >
+                  <strong>Some Compose application collections failed.</strong> Affected service,
+                  container, and status figures reflect the last successful Docker report, not
+                  current conditions.
+                  <DockerApplicationsStaleDetail
+                    items={collectionErrorDisplayedHosts()}
+                    testId="docker-applications-collection-error-notice-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={hasQuietStaleDisplayedApplications()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="docker-applications-stale-notice"
+                >
+                  <strong>Some Compose application readings are stale.</strong> Affected service,
+                  container, and status figures reflect the last successful Docker report, not
+                  current conditions.
+                  <DockerApplicationsStaleDetail items={staleDisplayedHosts()} />
+                </InlineNotice>
+              </Show>
               <PlatformTableShell
                 title="Compose applications"
                 tableClass="min-w-full table-fixed text-xs md:min-w-[780px]"
@@ -434,27 +680,26 @@ export function DockerApplications(props: {
                         }}
                       >
                         <TableCell class={getPlatformTableCellClassForKind('name')}>
-                          <div class="flex min-w-0 items-center gap-2">
+                          <div class="flex min-w-0 items-start gap-2 sm:items-center">
                             <StatusDot
                               size="sm"
                               variant={entry.variant}
-                              title={
-                                entry.attentionCount > 0
-                                  ? `${entry.attentionCount} ${entry.attentionCount === 1 ? 'needs' : 'need'} attention${entry.staleness ? ` · ${entry.staleness.detail}` : ''}`
-                                  : (entry.staleness?.detail ?? 'Healthy')
-                              }
+                              title={entry.statusDetail}
+                              class="mt-1 sm:mt-0"
                               ariaHidden
                             />
-                            <A
-                              href={entry.path}
-                              class="truncate font-semibold text-base-content hover:text-primary hover:underline"
-                              title={entry.app.project}
-                            >
-                              {entry.app.project}
-                            </A>
-                            <Show when={entry.attentionCount > 0 && entry.staleness}>
-                              <DockerStaleDataCue notice={entry.staleness} scope="application" />
-                            </Show>
+                            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                              <A
+                                href={entry.path}
+                                class="block max-w-full truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
+                                title={entry.app.project}
+                              >
+                                {entry.app.project}
+                              </A>
+                              <Show when={entry.attentionCount > 0 && entry.staleness}>
+                                <DockerStaleDataCue notice={entry.staleness} scope="application" />
+                              </Show>
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>
@@ -474,39 +719,26 @@ export function DockerApplications(props: {
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>
                           <Show
-                            when={entry.attentionCount > 0}
+                            when={entry.attentionCount === 0 && entry.staleness}
                             fallback={
-                              <Show
-                                when={entry.staleness}
-                                fallback={
-                                  <span class="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                    Healthy
-                                  </span>
+                              <span
+                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
+                                title={entry.statusDetail}
+                                data-docker-application-attention-pill={
+                                  entry.attentionCount > 0 ? '' : undefined
                                 }
                               >
-                                {(stale) => (
-                                  <span
-                                    class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-                                    title={stale().detail}
-                                    data-docker-application-stale-pill
-                                  >
-                                    {stale().label}
-                                  </span>
-                                )}
-                              </Show>
+                                {entry.statusLabel}
+                              </span>
                             }
                           >
-                            <span
-                              class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                entry.variant === 'danger'
-                                  ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
-                              }`}
-                              data-docker-application-attention-pill
-                            >
-                              {entry.attentionCount} {entry.attentionCount === 1 ? 'needs' : 'need'}{' '}
-                              attention
-                            </span>
+                            {(stale) => (
+                              <DockerStaleCueBadge
+                                notice={stale()}
+                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
+                                pillAttr
+                              />
+                            )}
                           </Show>
                         </TableCell>
                         <TableCell class="platform-table-phone-hidden text-right text-muted">
@@ -528,9 +760,17 @@ export function DockerApplications(props: {
       <Show
         when={selection()}
         fallback={
-          <div class="space-y-2">
-            <p>This application is missing from the current Docker inventory.</p>
-            <A href={applicationsPath} class="text-primary hover:underline">
+          <div class="space-y-2 rounded-lg border border-border bg-surface p-6 text-sm">
+            <p class="font-medium text-base-content">
+              This application is missing from the current Docker inventory.
+            </p>
+            <p class="text-muted">
+              It may have been stopped, removed, or reported under another host.
+            </p>
+            <A
+              href={applicationsPath}
+              class="inline-flex items-center rounded-sm font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+            >
               All applications
             </A>
           </div>

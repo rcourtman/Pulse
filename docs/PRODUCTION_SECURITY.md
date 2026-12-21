@@ -15,6 +15,7 @@ utilization, storage, guests, and status.
 | Collection path and coverage | Privilege boundary |
 | --- | --- |
 | **Proxmox API only:** PVE, PBS, and PMG inventory; node and guest state; storage usage; and normal API metrics | No Pulse software runs on the Proxmox host. Use a dedicated read-only or narrowly scoped API token. |
+| **Proxmox outbound agent proxy (NAT/firewall):** Read-only PVE and PBS API polls over `/api/agent/proxmox-proxy/ws` when Pulse cannot dial the Proxmox host directly | Monitoring-only `--enable-proxmox` agent (`proxyAgentId` on the node) with `agent:report` scope and local `0600` read-only tokens (`proxmox-pve-proxy.json` / `proxmox-pbs-proxy.json`), without `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN. Direct API-only stays preferred whenever reachable. See [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy). |
 | **Proxmox API plus host agent:** API coverage plus host-local telemetry; the available readings depend on the chosen agent profile | The full-telemetry Linux agent runs as `root` by default. Compare the [Linux agent profiles](#choose-a-linux-agent-profile) before granting host access. |
 | **Guest-local agent:** Host metrics and optional Docker/Podman inventory inside a VM or LXC | The agent is trusted inside that guest only; it does not grant Pulse access to the hypervisor. |
 
@@ -62,6 +63,33 @@ The fresh-install posture limits that boundary:
   connections are report-only;
 - Proxmox guest Docker inventory through `pct exec` is disabled by default and
   requires an explicit server setting.
+- On a Linux Proxmox VE cluster host running with `--enable-proxmox`, the agent
+  also reads sibling node temperatures over Proxmox's inter-node root SSH keys
+  (`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa`) unless disabled locally with
+  `--disable-cluster-peer-sensors` or `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`.
+- When `--enable-proxmox` is active, the agent also connects outbound to the
+  dedicated read-only `/api/agent/proxmox-proxy/ws` channel using `agent:report`
+  (not `agent:exec`). On the server, those sessions live in a separate
+  `proxmoxProxyAgents` table that is never visible to `ExecuteCommand`,
+  `ReadFile`, host updates, Docker actions, or guest lifecycle operations, while
+  `/api/agent/ws` continues to reject `monitoring_collector` tokens unchanged.
+  Local read-only PVE/PBS proxy tokens stay on disk (`0600` in
+  `proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`), loopback requests dial
+  only `https://127.0.0.1:8006` or `https://127.0.0.1:8007` with local TLS leaf
+  certificate pinning when readable, and proxy schemas reject any non-GET
+  operation or path outside `/api2/json/`.
+- When Docker monitoring is enabled, the agent reads local Docker registry
+  credentials (`config.json` / credential helpers) for private-registry update
+  checks and forwards `X-Registry-Auth` only to the local Docker daemon (never
+  to the Pulse server) unless disabled locally with
+  `--disable-registry-credentials` or `PULSE_DISABLE_REGISTRY_CREDENTIALS=true`.
+  Registry update lookups share a 2-minute per-cycle budget (at most 60 seconds
+  per lookup), deferring unstarted lookups with an unknown update status, and a
+  collection cycle whose context expires before inventory completes fails
+  instead of sending a partial container list.
+
+Both host-local opt-outs stay on the host and cannot be overridden by a
+centralized agent profile.
 
 The **Allow Pulse to run commands on this host** install option (the combined command
 profile) is a separate trust decision.
@@ -130,14 +158,68 @@ selection.
 Normal network paths are:
 
 - Pulse server → Proxmox API over HTTPS;
-- agent → Pulse server for enrollment, reports, configuration, and updates;
+- Pulse server → OIDC/SAML identity provider over `https://` (or `http://` on a
+  private LAN/VLAN)
+- agent → Pulse server for enrollment, reports, configuration, updates, and
+  (when `--enable-proxmox` proxies a NATted PVE/PBS host) strictly read-only
+  `GET /api2/json/...` polling over `/api/agent/proxmox-proxy/ws`
 - browser → Pulse web UI/API, preferably through HTTPS or a trusted reverse
   proxy.
+
+Server-side OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata
+downloads, and SSO connection tests validate both the configured URL and its
+resolved IP addresses before dialing. All cloud metadata endpoints
+(`169.254.169.254`, `metadata.google.internal`, `metadata.goog`) and related
+cloud platform and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
+AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
+`192.0.0.192`, and Azure `168.63.129.16`), including trailing-dot hostnames and
+IPv4-mapped or transition IPv6 forms, are blocked **unconditionally ahead of
+every outbound allow option**. Public and private LAN/VLAN addresses are
+allowed by default for self-hosted instances, while loopback (`127.0.0.0/8`,
+`::1`), other link-local (`169.254.0.0/16`, `fe80::/10`, including rootless
+Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified
+addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any
+blocked IPv4 destination are blocked by default. On self-hosted servers where a
+same-host SSO provider is reachable only over loopback or a link-local host
+gateway, `PULSE_SSO_TRUSTED_ORIGINS` can opt in exact `https://` origins for
+server-side SSO fetches only while keeping TLS verification, same-origin
+redirects, and the unconditional cloud-metadata block active (add the host to
+`NO_PROXY` if an HTTP proxy is configured, and hosted Pulse Cloud ignores this
+variable). OIDC IdP requests (discovery,
+JWKS refresh, code exchange, and token refresh, on both default and custom CA
+clients) enforce a 15-second HTTP client timeout so a stalled IdP cannot block
+subsequent sign-ins until restart. Redirects must stay on the same scheme,
+host, and effective port (`redirects must stay on the same origin`). In hosted
+**Pulse Cloud**, tenant outbound checks (connections, availability checks,
+address probes, and SMTP targets) also refuse private RFC 1918 / `fc00::/7`
+networks and shared or special-use internal ranges (`100.64.0.0/10`,
+`192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`), while self-hosted
+organizations retain private LAN/VLAN access and public-only audit webhooks
+keep their existing behaviour. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks
+enforce the same shared cloud metadata and platform credential floor ahead of
+**Allowed Private IP Ranges for Webhooks** at both URL validation and dial time
+(covering literals, IPv4-mapped and NAT64/6to4/Teredo transition forms,
+trailing-dot metadata hostnames, and resolved DNS answers), and Cloud Companion
+off-site webhooks also refuse private, loopback, link-local, and special-use
+internal ranges. External watchdog ping URLs, audit webhooks, and AI `fetch_url`
+calls enforce that same unconditional cloud metadata floor ahead of
+`PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` (including
+NAT64/6to4/Teredo/ISATAP transition forms). AI `fetch_url` resolves and checks
+every IP before any TCP connect and dials only the checked IPs, and External
+watchdog saves in hosted **Pulse Cloud** enforce tenant outbound policy
+(returning HTTP `403` without saving when refused, while self-hosted LAN
+watchdogs keep working). Organization backup imports (`POST /api/config/import`)
+enforce that same tenant outbound policy on `deadMan.pingUrl`, refusing the
+whole archive with HTTP `403` (`Backup not imported.`) before staging anything
+when it points at a blocked address, while instance administrators and
+self-hosted tenant imports with private addresses keep working. See
+[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 For agents crossing an untrusted network, use HTTPS and consider the
 [split-port agent ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation)
 mode so the agent control plane can be firewalled separately from the web UI
-and management API.
+and management API. Note that split-port agent ingest currently routes
+`/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
 
 ## Credentials, authentication, and data
 
@@ -148,7 +230,14 @@ and management API.
   cannot be recovered.
 - Use a separate API token for each platform or trust boundary. Grant only the
   permissions Pulse needs, and rotate a token before revoking the credential
-  currently used by a live connection or agent.
+  currently used by a live connection or agent. For a commands-enabled agent
+  (`agent:exec`), token-to-agent ownership is exclusive: if an older unexpired
+  token remains bound to the same agent ID after a reinstall or rotation, the
+  server refuses the new command-channel registration and logs the conflicting
+  token IDs and names (`bound_by_token_ids`, `bound_by_token_names`, never raw
+  token secrets). Revoke the superseded token in **Settings → Security → API
+  Access** instead of reinstalling again so the running agent is admitted on
+  its next reconnect.
 - Do not put host SSH private keys in a Pulse Docker or LXC container. Pulse
   logs a security warning when it collects temperatures over SSH from a
   container but still uses the key; use API-only monitoring or a host-local
@@ -158,8 +247,13 @@ and management API.
   material needed by the installation.
 - Browser session writes require the `X-CSRF-Token` header (query parameters
   and form fields are not accepted), and Pulse issues CSRF cookies only for
-  validated live sessions. Proxy-authenticated, Basic-authenticated and
-  proxy-attached API-token browser writes also enforce exact-origin checks (see
+  validated live sessions. Server-side CSRF tokens expire after 4 hours, browser
+  `pulse_csrf` cookies are capped at 3 hours 55 minutes (or the session duration
+  when shorter), and `GET /api/*` traffic for live sessions refreshes missing,
+  invalid, or expired cookies and proactively rotates valid cookies with less
+  than 30 minutes remaining (coalesced over a 30-second window).
+  Proxy-authenticated, Basic-authenticated and proxy-attached API-token browser
+  writes also enforce exact-origin checks (see
   [Proxy Authentication](PROXY_AUTH.md#-header-trust-boundary)).
 - Failed-login lockout is enforced atomically across login, Basic
   authentication, password changes and configuration transfer. Admitted
@@ -168,6 +262,28 @@ and management API.
 - SSO provider changes and RBAC administration require full-access instance
   authority rather than narrowly scoped or tenant-bound tokens. In hosted
   multi-organization deployments, credential-less loopback trust is disabled.
+- When the active runtime carries the `white_label` entitlement (Business,
+  Enterprise, or entitled MSP workspaces), organization owners and admins can
+  save or clear their own organization's custom application header and PDF
+  report branding narrowly through `PUT /api/runtime/branding` (requiring
+  organization-admin authority, `settings:write`, and a 256 KiB payload cap)
+  without gaining instance-administrator access to
+  `/api/system/settings/update`, SSO, or RBAC administration. `GET /api/runtime/branding`
+  exposes only presentation branding (`enabled`, `displayName`, `logoDataUrl`)
+  to authenticated `monitoring:read` callers.
+- Licence and monitored-system ledger endpoints follow least-privilege token
+  scopes: `GET /api/license/status` requires administrator authority and
+  `settings:read`, while `GET /api/license/monitored-system-ledger`,
+  `POST /api/license/monitored-system-ledger/explain`, and
+  `POST /api/license/monitored-system-ledger/preview` require
+  `monitoring:read`. `GET /api/license/entitlements` stays readable to
+  authenticated callers for plan, capability, and limit checks, but omits
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed` for API tokens without
+  `settings:read`. `GET /api/license/commercial-posture` remains readable by
+  authenticated callers so the global payment-failed banner works on kiosk
+  sessions, exposing `payment_failed`, `payment_grace_end`, subscription state,
+  and trial end without licensee email, licence expiry, or capabilities.
 
 The canonical disclosure, reporting process, and hardening checklist are in
 the [Security Policy](../SECURITY.md). Data and optional telemetry behavior are
@@ -184,9 +300,23 @@ For a controlled production installation:
    replacing a binary or image does not reverse data migrations.
 2. Obtain the correct server edition. **Public GitHub release archives and the
    public Docker image are Community builds**, even with an activation key.
-   Paid Pro, continuing Relay and legacy customers must use their private Pro
-   image or archive from the [existing download route](INSTALL.md). Do not
-   replace an installed paid runtime with a public build during an update.
+   Paid Pro, Business, continuing Relay and legacy customers must use their private Pro
+   image or archive from the [existing download route](INSTALL.md). Eligible
+   activated Community installs on systemd or Proxmox VE LXC can switch in
+   place from **Settings → System → Plans & Billing** (**Switch this install to
+   Pulse Pro**), which verifies the signed broker download, SHA-256 checksum,
+   self-test and rollback backup before restarting. Running preview builds
+   (`-beta` or `-rc`) automatically resolve the preview (`rc`) broker channel
+   during a Pro runtime switch even when the Update Channel setting stays on
+   `stable`. Eligible Docker installs receive four-step digest-pinned commands
+   under **Switch this container to Pulse Pro** that sign in to the Pulse Pro
+   registry first and save `PULSE_IMAGE=<image>@sha256:...` in `.env` before
+   pulling and recreating so a later plain `docker compose up -d` does not
+   silently revert to Community (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+   Short-lived signed Pro download URLs are stripped to `scheme://host/path`
+   (removing query credentials, fragments, and userinfo) in update errors,
+   update status responses, update history, and server logs.
+   Do not replace an installed paid runtime with a public build during an update.
 3. For a Community server installation, download `install.sh` and
    `install.sh.sshsig` from the exact release. Verify the installer with the
    published Ed25519 installer key and the `pulse-install` namespace before
@@ -206,13 +336,19 @@ can verify the installer before execution. See [Installation](INSTALL.md) and
 [Agent Security](AGENT_SECURITY.md#supply-chain-boundary) for the commands and
 the documented v5-to-v6 first-update limitation.
 
-## Community and Pro boundaries
+## Community, Pro, and Business boundaries
 
 Current self-hosted plans do not sell monitoring capacity by node, VM,
 container, or other child-resource volume. Community includes core self-hosted
-monitoring and 90 days of metric history. Pro adds Patrol
-investigation and governed fixes, RBAC, audit logging, reporting and centralized
-agent profiles. SSO is included with Community and higher tiers.
+monitoring and 90 days of metric history. Pro ($79/yr or $8.99/mo, 3 named
+seats) adds Patrol investigation and governed fixes, RBAC, audit logging,
+reporting, and centralized agent profiles. Business ($399/yr) includes all Pro
+capabilities plus unlimited team seats, custom application header and PDF
+report branding (`white_label`), and a next-business-day commercial support
+target. SSO is included with Community and higher tiers. On Community installs,
+workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit
+Log**, **Audit Webhooks**) remain visible in Settings as locked previews until
+a qualifying Pro or Business licence is active on the Pro runtime.
 
 **Relay is no longer sold. Pulse Mobile and Relay retire on 31 March 2027.**
 Existing paired phones keep working until then; continuing Relay subscribers
@@ -223,6 +359,15 @@ phone afterwards, add an ntfy, Gotify or Pushover destination under **Alerts**
 and open Pulse in your phone's browser. See [Relay / Pulse Mobile](RELAY.md)
 for existing pairing and security details; do not plan a new deployment around
 the retiring app.
+
+**Pulse Cloud and MSP plans** are separate commercial paths for managed or
+multi-client operations: **Cloud** runs hosted Pro-level workspaces, and
+**MSP** (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces) is
+available either self-hosted with a signed MSP license or managed via **Pulse
+Cloud hosted MSP**. Both MSP options include `white_label` per-workspace
+branding (editable by organization owners through `PUT /api/runtime/branding`),
+and hosted control-plane isolation and portal access are documented separately
+in [Pulse Cloud](CLOUD.md) and [MSP Management](MSP.md).
 
 That means an estate with 50 Proxmox hosts does not need Pro merely to add the
 fiftieth host. Review the current [Plans and Entitlements](PULSE_PRO.md) for the

@@ -13,7 +13,7 @@ export type InfrastructureOnboardingConnectionType = Extract<
   'agent' | 'availability' | 'pve' | 'pbs' | 'pmg' | 'truenas' | 'vmware'
 >;
 
-export interface InfrastructureOnboardingProductPresentation {
+interface InfrastructureOnboardingProductPresentation {
   type: InfrastructureOnboardingConnectionType;
   label: string;
   bestFor: string;
@@ -30,7 +30,7 @@ export interface InfrastructureOnboardingProductPresentation {
   defaultSurfaceKeys: readonly string[];
 }
 
-export interface InfrastructureSourceManagerProductPresentation extends InfrastructureOnboardingProductPresentation {
+interface InfrastructureSourceManagerProductPresentation extends InfrastructureOnboardingProductPresentation {
   actionLabel: string;
 }
 
@@ -71,15 +71,15 @@ interface BaseProductPresentation {
   defaultSurfaceKeys: readonly string[];
 }
 
-export type InfrastructureSourceStrategy = 'api' | 'agent' | 'api-agent' | 'probe';
+type InfrastructureSourceStrategy = 'api' | 'agent' | 'api-agent' | 'probe';
 
-export interface InfrastructureSourceStrategyPresentation {
+interface InfrastructureSourceStrategyPresentation {
   label: string;
   summary: string;
   detail: string;
 }
 
-export interface InfrastructureOnboardingPathPresentation {
+interface InfrastructureOnboardingPathPresentation {
   title: string;
   description: string;
   bestFor: string;
@@ -392,13 +392,13 @@ export const INFRASTRUCTURE_ONBOARDING_PATHS: Record<
   },
 };
 
-export const INFRASTRUCTURE_AGENT_DISCOVERY_LABELS = [
+const INFRASTRUCTURE_AGENT_DISCOVERY_LABELS = [
   'Pulse Agent hosts',
   'Docker',
   'Kubernetes',
 ] as const;
 
-export const INFRASTRUCTURE_AGENT_HOST_LABELS = getInfrastructureAgentHostProfileLabels();
+const INFRASTRUCTURE_AGENT_HOST_LABELS = getInfrastructureAgentHostProfileLabels();
 
 const SOURCE_PICKER_ITEM_ORDER: InfrastructureSourcePickerItemId[] = [
   // Proxmox suite kept adjacent so a Proxmox-heavy lab finds PVE, PBS, and
@@ -488,7 +488,7 @@ export const getInfrastructureSourceStrategyPresentation = (
   strategy: InfrastructureSourceStrategy,
 ): InfrastructureSourceStrategyPresentation => SOURCE_STRATEGY_PRESENTATION[strategy];
 
-export const getInfrastructureApiProductPresentations =
+const getInfrastructureApiProductPresentations =
   (): InfrastructureOnboardingProductPresentation[] =>
     API_PRODUCT_ORDER.map((type) => getInfrastructureOnboardingProductPresentation(type));
 

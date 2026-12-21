@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "a97186d99ee58a7762e05f946d01aaae12151de4",
+  "verified_at": "2026-12-16T05:21:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts",
+    "frontend-modern/src/types/config.ts",
+    "frontend-modern/src/utils/alertTabsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "2f70820f5654c462012ad1de88aff869b9eae45d55ea8f656dc528e39577f082",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "dae478a05e3a6108a73f6286c69f8b73818888ee7b0f8b31eec3c3943f25a485",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "7586aac6fe837f1ccc31f2b488bc5dfe814b16fbf8b368ba075995e2133c65e1",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "50cddfc09f48e868ca15afa5b8a1fec52d622c284ce5cd435675afb40a708a64",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx": "8bd38f5ea30787d52bacab02587c57a0b47367cd097a3986a930da6d141cbb63",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "f95b14159a56967aadccbe8e0a0aaba453937aa3da6477dec595e7fb3516ffb0",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "2990a26893313a36bbe352a890900a81b4909f4777732a26281caeffeaacb2b2",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx": "54986948dc75d2c0a42f85c5972c7f45e859a8138ce5c56bd2b01cda0f33b4f0",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "df2377b5a3f2f09212bae5b186b43388c983eff789619ed04ccfc3b8d9085e07",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "96cd0188ac2420219c39a7cb7349fabc454f1906e506c606b626d7548a8cc1dc",
+    "frontend-modern/src/pages/Alerts.tsx": "a06e997abd1fdd41a2ff5aa41750093e4b6944097c8f74841a433c4bbff5a8fa",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "7a1ce98e690cd01db7328a35de77abfef4a61e39e26d8a984a1280d6d7127155",
+    "frontend-modern/src/types/config.ts": "78608720a05fd778f3db1b1d126a0e7523ce85f3268eb5f4e87f44076d8040ca",
+    "frontend-modern/src/utils/alertTabsPresentation.ts": "e5bf7e1df0ac2d7103c3cece00e32bea9f2239e304556a92c2fabdf00d11e995"
+  },
+  "routes": [
+    "/alerts/thresholds",
+    "/alerts/schedule",
+    "/alerts/overview",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base a97186d99e vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 6 pixel-reviewed before/after capture pairs (12 PNGs)",
+    "/alerts/thresholds RBAC alert operator (alertPolicyWrite: true, infrastructureRead: false, 1440x900 light): no longer redirects to /alerts/overview; renders Overview, History, Thresholds, and Schedule tabs (hiding Notifications), fires 0 /api/notifications/* requests, enables Save Changes, saves threshold edit via PUT /api/alerts/config (200), and shows Configuration saved successfully toast",
+    "/alerts/schedule RBAC alert operator (390x844 dark phone): no longer redirects to /alerts/overview; renders Overview, History, Thresholds, and Schedule in the mobile tab rail, avoids false No notification destinations are currently enabled warnings and dead /alerts/notifications links, and preserves escalation targets with a clear access note (0px overflow)",
+    "/alerts/overview RBAC alert operator with paused delivery (1440x900 light): keeps Send notifications toggle, Turn on delivery button, and Thresholds/Schedule tabs while hiding Notifications tab and dead /alerts/notifications links with 0 /api/notifications/* requests",
+    "/alerts/overview and /alerts/history non-admin browser viewer (alertPolicyWrite: false, infrastructureRead: false, 1440x900 light and 390x844 dark): hides doomed Send notifications toggle, Turn on delivery button, and Clear All History button while keeping truthful paused banner, active alert triage, and alert history inspection",
+    "/alerts/thresholds instance admin control (alertPolicyWrite: true, infrastructureRead: true, 1440x900 light): preserves all 5 tabs (Overview, History, Thresholds, Notifications, Schedule) and full destination loading unchanged"
+  ],
+  "interactions": [
+    "Loaded /alerts/thresholds as RBAC alert operator at 1440x900 light, expanded VMs & Containers, edited CPU % default from 80 to 82, clicked Save Changes, and verified 1 PUT /api/alerts/config (200), 0 /api/notifications/* requests, and Configuration saved successfully toast",
+    "Loaded /alerts/schedule as RBAC alert operator at 390x844 dark and verified Schedule controls, 0 false disabled-destination warnings, preserved escalation target summary, and 0px horizontal overflow",
+    "Loaded /alerts/overview with paused delivery as RBAC alert operator at 1440x900 light and verified Send notifications toggle, Turn on delivery button, and Thresholds/Schedule tabs remained visible without Notifications links",
+    "Loaded /alerts/overview (1440x900 light) and /alerts/history (390x844 dark) as non-admin viewer and verified Send notifications toggle, Turn on delivery button, and Clear All History button were withheld with 0 console errors",
+    "Loaded /alerts/thresholds as instance admin at 1440x900 light and verified all 5 tabs and destination fetches remained intact"
+  ]
+}

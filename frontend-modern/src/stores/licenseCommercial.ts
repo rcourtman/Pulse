@@ -104,6 +104,7 @@ const PRO_TIERS = new Set([
   'pro',
   'pro_annual',
   'pro_plus',
+  'business',
   'lifetime',
   'cloud',
   'msp',
@@ -120,11 +121,6 @@ export const isPro = createRoot(() =>
     return Boolean(current && PRO_TIERS.has(current.tier));
   }),
 );
-
-export function commercialOverflowDaysRemaining(): number | null {
-  const current = commercialPostureState()?.overflow_days_remaining;
-  return typeof current === 'number' && Number.isFinite(current) ? current : null;
-}
 
 export function getUpgradeReason(key: string) {
   const current = commercialPostureState();

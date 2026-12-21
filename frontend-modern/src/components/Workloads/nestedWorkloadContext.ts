@@ -8,7 +8,7 @@ import {
 
 const LXC_DOCKER_HOST_PREFIX = 'proxmox-lxc-docker:';
 
-export interface NestedWorkloadContextItem {
+interface NestedWorkloadContextItem {
   id: string;
   name: string;
   status: string;

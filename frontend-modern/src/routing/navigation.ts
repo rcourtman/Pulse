@@ -10,7 +10,7 @@ import {
   VMWARE_PATH,
 } from './resourceLinks';
 
-export type AppTabId =
+type AppTabId =
   | 'availability'
   | 'standalone'
   | 'proxmox'
@@ -23,7 +23,7 @@ export type AppTabId =
   | 'ai'
   | 'settings';
 
-export type ActiveAppTabId = AppTabId | null;
+type ActiveAppTabId = AppTabId | null;
 
 export function getActiveTabForPath(path: string): ActiveAppTabId {
   if (path.startsWith(PROXMOX_PATH)) return 'proxmox';

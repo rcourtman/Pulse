@@ -10,6 +10,7 @@ import (
 )
 
 func TestAgentBuildRecipePreservesEveryPublishedTarget(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("requires Bash")
 	}
@@ -84,6 +85,7 @@ func TestAgentBuildRecipePreservesEveryPublishedTarget(t *testing.T) {
 }
 
 func TestUniversalAgentWrapperDispatchesPublishedLinuxTargets(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"pulse", "pulse-agent"} {
 		t.Run(name, func(t *testing.T) { checkUniversalWrapper(t, name) })
 	}
@@ -136,6 +138,7 @@ func checkUniversalWrapper(t *testing.T, name string) {
 }
 
 func TestAgentBuildRecipeDevDeploymentUsesCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"scripts/dev-deploy-agent.sh", "scripts/release_build_targets.sh", "scripts/release_ldflags.sh", "internal/agentidentity/version-pattern.txt"} {
 		body, err := os.ReadFile(repoFile(strings.Split(name, "/")...))
@@ -190,6 +193,7 @@ done
 }
 
 func TestAgentBuildRecipeDevDeploymentContinuesAfterFailedHost(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"scripts/dev-deploy-agent.sh", "scripts/release_build_targets.sh", "scripts/release_ldflags.sh", "internal/agentidentity/version-pattern.txt"} {
 		body, err := os.ReadFile(repoFile(strings.Split(name, "/")...))
@@ -249,6 +253,7 @@ esac
 // and the dev toolchain installer to the toolchain go.mod declares, so a
 // toolchain bump cannot leave a release path on the previous compiler.
 func TestReleaseScriptsRequireGovernedToolchain(t *testing.T) {
+	t.Parallel()
 	module, err := os.ReadFile(repoFile("go.mod"))
 	if err != nil {
 		t.Fatal(err)

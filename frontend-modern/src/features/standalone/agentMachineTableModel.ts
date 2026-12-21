@@ -44,7 +44,7 @@ export type AgentMachineSortKey =
   | 'arch'
   | 'kernel';
 
-export type AgentMachineSortDirection = 'asc' | 'desc';
+type AgentMachineSortDirection = 'asc' | 'desc';
 
 export type AgentMachineColumn = ColumnDef & {
   id: AgentMachineColumnId;
@@ -173,7 +173,7 @@ export type AgentMachineTemperatureDetailSection = {
   rows: AgentMachineTemperatureDetailRow[];
 };
 
-export type AgentMachineThermalPressurePresentation = {
+type AgentMachineThermalPressurePresentation = {
   label: string;
   title: string;
   className: string;
@@ -295,13 +295,13 @@ const section = (
 
 const TEMPERATURE_SECTION_ROW_CAP = 6;
 
-// Hover tooltips can't scroll, so each section is capped — but truncation must
-// be visible, not silent (readings are sorted worst-first, so the cap drops
-// the least alarming ones).
+// Hover tooltips can't scroll. If only one reading would be hidden, use the
+// overflow line to show that reading instead. Larger sections still show six
+// readings and exactly how many were omitted, without growing the tooltip.
 const capTemperatureRows = (
   rows: AgentMachineTemperatureDetailRow[],
 ): AgentMachineTemperatureDetailRow[] =>
-  rows.length > TEMPERATURE_SECTION_ROW_CAP
+  rows.length > TEMPERATURE_SECTION_ROW_CAP + 1
     ? [
         ...rows.slice(0, TEMPERATURE_SECTION_ROW_CAP),
         {
@@ -816,6 +816,7 @@ export const matchesAgentMachineSearch = (
       staleNotice.compactBadge,
       staleNotice.detail,
       staleNotice.error,
+      'stale data',
     ]);
   }
   appendSearchValues(values, [

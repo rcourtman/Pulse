@@ -10,6 +10,7 @@ import (
 )
 
 func TestNormalizePVEUser(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -145,6 +146,7 @@ func TestNormalizePVEUser(t *testing.T) {
 }
 
 func TestShouldSkipClusterAutoDetection(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		host   string
@@ -455,6 +457,7 @@ func TestShouldSkipClusterAutoDetection(t *testing.T) {
 }
 
 func TestFindInstanceNameByHost(t *testing.T) {
+	t.Parallel()
 	t.Run("pve instances", func(t *testing.T) {
 		cfg := &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -617,6 +620,7 @@ func TestFindInstanceNameByHost(t *testing.T) {
 }
 
 func TestValidateSetupToken(t *testing.T) {
+	t.Parallel()
 	t.Run("empty token returns false", func(t *testing.T) {
 		h := &ConfigHandlers{
 			setupTokens:       make(map[string]*SetupTokenRecord),
@@ -752,6 +756,7 @@ func TestValidateSetupToken(t *testing.T) {
 }
 
 func TestValidateSetupTokenForOrg(t *testing.T) {
+	t.Parallel()
 	token := "org-bound-token-12345"
 	tokenHash := auth.HashAPIToken(token)
 
@@ -775,6 +780,7 @@ func TestValidateSetupTokenForOrg(t *testing.T) {
 }
 
 func TestValidateSetupTokenForOrg_AllowsRecentTokenForMatchingOrg(t *testing.T) {
+	t.Parallel()
 	token := "recent-org-bound-token-12345"
 	tokenHash := auth.HashAPIToken(token)
 

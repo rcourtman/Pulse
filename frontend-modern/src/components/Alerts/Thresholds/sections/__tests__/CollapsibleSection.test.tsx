@@ -245,7 +245,10 @@ describe('CollapsibleSection', () => {
       </CollapsibleSection>
     ));
 
-    expect(screen.getByText(ALERT_THRESHOLDS_SECTION_DISABLED_LABEL)).toBeInTheDocument();
+    const badge = screen.getByText(ALERT_THRESHOLDS_SECTION_DISABLED_LABEL);
+    expect(badge).toBeInTheDocument();
+    expect(badge.className).toContain('text-amber-950');
+    expect(badge.className).toContain('bg-amber-100');
   });
 
   it('does not show "Disabled" badge by default', () => {
@@ -359,6 +362,45 @@ describe('CollapsibleSection', () => {
     expect(screen.getByText('Fallback content')).toBeInTheDocument();
   });
 
+  it('renders a Reset filters action inside the empty state when onClearFilters is provided', () => {
+    const onClearFilters = vi.fn();
+    render(() => (
+      <CollapsibleSection
+        id="test"
+        title="PBS Servers"
+        resourceCount={0}
+        emptyMessage="No PBS servers match the current filters."
+        onClearFilters={onClearFilters}
+      >
+        <span>Hidden children</span>
+      </CollapsibleSection>
+    ));
+
+    const resetButton = screen.getByRole('button', { name: 'Reset filters' });
+    expect(resetButton.className).toContain('min-h-11');
+    fireEvent.click(resetButton);
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders custom emptyAction ahead of onClearFilters when provided', () => {
+    const onClearFilters = vi.fn();
+    render(() => (
+      <CollapsibleSection
+        id="test"
+        title="Title"
+        resourceCount={0}
+        emptyMessage="No items"
+        emptyAction={<button type="button">Custom recovery</button>}
+        onClearFilters={onClearFilters}
+      >
+        <span />
+      </CollapsibleSection>
+    ));
+
+    expect(screen.getByRole('button', { name: 'Custom recovery' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+  });
+
   it('renders headerActions and clicking them does not toggle the section', () => {
     const onToggle = vi.fn();
     const actionClick = vi.fn();
@@ -402,6 +444,8 @@ describe('CollapsibleSection', () => {
     ));
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
+    expect(wrapper.className).toContain('border-border');
+    expect(wrapper.className).toContain('bg-surface-alt');
     expect(wrapper.className).toContain('opacity-60');
   });
 
@@ -414,7 +458,8 @@ describe('CollapsibleSection', () => {
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
     expect(wrapper.className).toContain('ring-2');
-    expect(wrapper.className).toContain('ring-blue-400');
+    expect(wrapper.className).toContain('ring-blue-400/50');
+    expect(wrapper.className).not.toContain('ring-opacity-50');
   });
 });
 
@@ -445,7 +490,10 @@ describe('SectionActionButton', () => {
   it('renders with default variant classes', () => {
     render(() => <SectionActionButton label="Action" onClick={() => {}} />);
     const button = screen.getByRole('button');
-    expect(button.className).toContain('text-slate-600');
+    expect(button.className).toContain('text-muted');
+    expect(button.className).toContain('hover:bg-surface-hover');
+    expect(button.className).not.toContain('hover:bg-slate-100');
+    expect(button.className).toContain('min-h-11');
   });
 
   it('renders with primary variant classes', () => {

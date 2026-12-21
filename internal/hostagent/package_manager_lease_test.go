@@ -10,6 +10,7 @@ import (
 )
 
 func TestPackageManagerLeaseNilFailsClosed(t *testing.T) {
+	t.Parallel()
 	if release, err := (*packageManagerLease)(nil).acquire(context.Background()); err == nil || release != nil {
 		t.Fatalf("nil lease acquire returned a release function=%t err=%v", release != nil, err)
 	}
@@ -26,6 +27,7 @@ func TestPackageManagerLeaseNilFailsClosed(t *testing.T) {
 }
 
 func TestSupportsAPTPlatformUsesCanonicalRuntimeIdentity(t *testing.T) {
+	t.Parallel()
 	for _, platform := range []string{"linux", "debian", "ubuntu", "debian gnu/linux"} {
 		if !supportsAPTPlatform(platform) {
 			t.Fatalf("APT platform %q was rejected", platform)
@@ -39,7 +41,7 @@ func TestSupportsAPTPlatformUsesCanonicalRuntimeIdentity(t *testing.T) {
 }
 
 func TestConfigurePackageManagersInjectsOneSharedLeaseAndSerializesRefresh(t *testing.T) {
-	reporter, cleanup := configurePackageManagers("linux", nil, nil)
+	reporter, cleanup := configurePackageManagers("linux", true, nil, nil)
 	updates := reporter.(*packageUpdateInspector).manager
 	if updates.lease == nil || cleanup.lease == nil || updates.lease != cleanup.lease {
 		t.Fatalf("managers do not share one lease: update=%p cleanup=%p", updates.lease, cleanup.lease)
@@ -80,9 +82,10 @@ func TestConfigurePackageManagersInjectsOneSharedLeaseAndSerializesRefresh(t *te
 }
 
 func TestConfigurePackageManagersRebindsInjectedManagersToOneAuthority(t *testing.T) {
+	t.Parallel()
 	updates := newPackageUpdateManager("linux", nil)
 	cleanup := newStorageCleanupManager("linux", nil)
-	gotUpdates, gotCleanup := configurePackageManagers("linux", updates, cleanup)
+	gotUpdates, gotCleanup := configurePackageManagers("linux", true, updates, cleanup)
 	if gotUpdates != updates || gotCleanup != cleanup || updates.lease == nil || updates.lease != gotCleanup.lease {
 		t.Fatal("runtime composition did not inject one shared package manager authority")
 	}

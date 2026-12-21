@@ -31,6 +31,8 @@ func (m *mockUpdater) GetDeploymentType() string {
 }
 
 func TestNewUpdaterRegistry(t *testing.T) {
+	t.Parallel()
+
 	registry := NewUpdaterRegistry()
 	if registry == nil {
 		t.Fatal("NewUpdaterRegistry() returned nil")
@@ -41,6 +43,8 @@ func TestNewUpdaterRegistry(t *testing.T) {
 }
 
 func TestUpdaterRegistry_Register(t *testing.T) {
+	t.Parallel()
+
 	registry := NewUpdaterRegistry()
 	updater := &mockUpdater{deploymentType: "docker"}
 
@@ -57,6 +61,8 @@ func TestUpdaterRegistry_Register(t *testing.T) {
 }
 
 func TestUpdaterRegistry_Register_Overwrites(t *testing.T) {
+	t.Parallel()
+
 	registry := NewUpdaterRegistry()
 	updater1 := &mockUpdater{deploymentType: "docker", supportsApply: false}
 	updater2 := &mockUpdater{deploymentType: "docker", supportsApply: true}
@@ -77,6 +83,8 @@ func TestUpdaterRegistry_Register_Overwrites(t *testing.T) {
 }
 
 func TestUpdaterRegistry_Get_NotFound(t *testing.T) {
+	t.Parallel()
+
 	registry := NewUpdaterRegistry()
 
 	_, err := registry.Get("nonexistent")
@@ -91,6 +99,8 @@ func TestUpdaterRegistry_Get_NotFound(t *testing.T) {
 }
 
 func TestUpdaterRegistry_MultipleDeploymentTypes(t *testing.T) {
+	t.Parallel()
+
 	registry := NewUpdaterRegistry()
 
 	dockerUpdater := &mockUpdater{deploymentType: "docker"}
@@ -124,6 +134,8 @@ func TestUpdaterRegistry_MultipleDeploymentTypes(t *testing.T) {
 }
 
 func TestUpdateRequest_Fields(t *testing.T) {
+	t.Parallel()
+
 	req := UpdateRequest{
 		Version: "1.2.3",
 		Channel: "stable",
@@ -146,6 +158,8 @@ func TestUpdateRequest_Fields(t *testing.T) {
 }
 
 func TestUpdatePlan_Fields(t *testing.T) {
+	t.Parallel()
+
 	plan := UpdatePlan{
 		CanAutoUpdate:   true,
 		Instructions:    []string{"step1", "step2"},
@@ -180,6 +194,8 @@ func TestUpdatePlan_Fields(t *testing.T) {
 }
 
 func TestUpdatePlan_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
+
 	plan := EmptyUpdatePlan()
 	if plan.Instructions == nil {
 		t.Fatal("expected instructions to normalize to an empty slice")
@@ -190,6 +206,8 @@ func TestUpdatePlan_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestUpdatePlan_NormalizeCollectionsInitializesReadinessChecks(t *testing.T) {
+	t.Parallel()
+
 	plan := UpdatePlan{
 		Readiness: &UpdateReadiness{
 			Status:  "ready",
@@ -206,6 +224,8 @@ func TestUpdatePlan_NormalizeCollectionsInitializesReadinessChecks(t *testing.T)
 }
 
 func TestMockUpdater_SupportsApply(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		supports bool
@@ -225,6 +245,8 @@ func TestMockUpdater_SupportsApply(t *testing.T) {
 }
 
 func TestMockUpdater_PrepareUpdate(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	req := UpdateRequest{Version: "1.0.0"}
 
@@ -250,6 +272,8 @@ func TestMockUpdater_PrepareUpdate(t *testing.T) {
 }
 
 func TestMockUpdater_GetDeploymentType(t *testing.T) {
+	t.Parallel()
+
 	updater := &mockUpdater{deploymentType: "custom-type"}
 	if got := updater.GetDeploymentType(); got != "custom-type" {
 		t.Errorf("GetDeploymentType() = %q, want %q", got, "custom-type")

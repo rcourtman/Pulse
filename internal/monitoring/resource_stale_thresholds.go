@@ -33,12 +33,20 @@ func adaptiveResourcePollIntervals(maxInterval time.Duration) resourcePollInterv
 }
 
 func resourcePollIntervalsForConfig(cfg *config.Config) resourcePollIntervals {
-	if cfg != nil && cfg.AdaptivePollingEnabled {
-		return adaptiveResourcePollIntervals(normalizedSchedulerConfig(SchedulerConfig{
-			BaseInterval: cfg.AdaptivePollingBaseInterval,
-			MinInterval:  cfg.AdaptivePollingMinInterval,
-			MaxInterval:  cfg.AdaptivePollingMaxInterval,
-		}).MaxInterval)
+	if cfg != nil {
+		config.Mu.RLock()
+		adaptive := cfg.AdaptivePollingEnabled
+		baseInterval := cfg.AdaptivePollingBaseInterval
+		minInterval := cfg.AdaptivePollingMinInterval
+		maxInterval := cfg.AdaptivePollingMaxInterval
+		config.Mu.RUnlock()
+		if adaptive {
+			return adaptiveResourcePollIntervals(normalizedSchedulerConfig(SchedulerConfig{
+				BaseInterval: baseInterval,
+				MinInterval:  minInterval,
+				MaxInterval:  maxInterval,
+			}).MaxInterval)
+		}
 	}
 	return resourcePollIntervals{
 		pve: effectivePVEPollingIntervalForConfig(cfg),
@@ -137,10 +145,84 @@ func resourceStaleThresholdsForIntervals(
 // A consumer that rebuilds a registry from the snapshot, as the resources API
 // does, judges by the same thresholds, so its stale pass and presentation
 // agree with the monitor's views.
+type monitorMockProvenanceSample struct {
+	fence          mockModeFenceState
+	aligned        bool
+	retired        bool
+	switches       uint64
+	globalSwitches uint64
+	hasStore       bool
+}
+
+func (s monitorMockProvenanceSample) isMock() bool {
+	if s.aligned || s.retired || s.switches != s.globalSwitches {
+		return true
+	}
+	if s.hasStore && !s.fence.registryCurrent {
+		return true
+	}
+	return false
+}
+
+func (m *Monitor) captureMockProvenanceSample() monitorMockProvenanceSample {
+	if m == nil {
+		return monitorMockProvenanceSample{}
+	}
+	m.mu.RLock()
+	hasStore := m.resourceStore != nil
+	m.mu.RUnlock()
+	return monitorMockProvenanceSample{
+		fence:          m.mockModeFence.state(),
+		aligned:        m.mockModeAlignedAtomic.Load(),
+		retired:        m.retired.Load(),
+		switches:       m.mockModeSwitchesAtomic.Load(),
+		globalSwitches: mockModeSwitchCount.Load(),
+		hasStore:       hasStore,
+	}
+}
+
 func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholds() ([]unifiedresources.Resource, time.Time, map[unifiedresources.DataSource]time.Duration) {
+	resources, freshness, thresholds, _ := m.UnifiedResourceSnapshotWithStaleThresholdsAndProvenance()
+	return resources, freshness, thresholds
+}
+
+// UnifiedResourceSnapshotWithStaleThresholdsAndProvenance returns the
+// canonical unified-resource seed, freshness, stale thresholds, and whether
+// mock mode was active, transitioning, or still reflected in the monitor's
+// alignment/fence/store provenance when the snapshot was captured.
+func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholdsAndProvenance() ([]unifiedresources.Resource, time.Time, map[unifiedresources.DataSource]time.Duration, bool) {
+	genBefore := mock.ModeGeneration()
+	mockBefore := mock.IsMockEnabled()
 	m.refreshUnifiedResourceRead()
+
+	before := m.captureMockProvenanceSample()
 	view := m.currentUnifiedStateView()
-	return m.applyPersistedMetadataToUnifiedResources(unifiedSnapshotResources(view)), view.freshness, view.staleThresholds
+	resources := unifiedSnapshotResources(view)
+	m.applyPersistedMetadataToOwnedUnifiedResources(resources)
+	after := m.captureMockProvenanceSample()
+	if m != nil && m.testAfterProvenanceSample != nil {
+		m.testAfterProvenanceSample()
+	}
+
+	mockAfter := mock.IsMockEnabled()
+	genAfter := mock.ModeGeneration()
+
+	isMock := view.mockMode || mockBefore || mockAfter ||
+		genBefore&1 != 0 || genAfter&1 != 0 || genBefore != genAfter
+	if !isMock && m != nil {
+		if before.aligned || after.aligned || before.retired || after.retired ||
+			before.switches != before.globalSwitches ||
+			after.switches != after.globalSwitches ||
+			before.switches != after.switches ||
+			before.globalSwitches != after.globalSwitches ||
+			before.fence.epoch != after.fence.epoch ||
+			before.fence.lateFinishes != after.fence.lateFinishes {
+			isMock = true
+		} else if (before.hasStore || after.hasStore) && (!before.fence.registryCurrent || !after.fence.registryCurrent) {
+			isMock = true
+		}
+	}
+	return resources, view.freshness, view.staleThresholds, isMock
 }
 
 // unifiedSnapshotResources carries the captured generation's resolved History
@@ -149,11 +231,14 @@ func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholds() ([]unifiedresourc
 // targets already belong to this read, so never consult the live store again or
 // guess from a display name. Copy top-level rows before decorating: mock views
 // and cached read-state overlays may share their resource slice with readers.
+// The copy is the caller's, so the persisted-metadata decoration that follows
+// edits it in place rather than copying the estate a second time on every
+// REST read and broadcast readiness pass.
 func unifiedSnapshotResources(view monitorUnifiedStateView) []unifiedresources.Resource {
-	if view.metricsTargets == nil {
-		return view.resources
-	}
 	resources := append([]unifiedresources.Resource(nil), view.resources...)
+	if view.metricsTargets == nil {
+		return resources
+	}
 	for i := range resources {
 		// Missing in this captured generation is authoritative too; do not
 		// carry a stale target from an earlier presentation row.
@@ -208,9 +293,16 @@ func (m *Monitor) refreshUnifiedResourceReadWithin(maxAge time.Duration) {
 	if _, ok := store.(readRefreshResourceStore); !ok {
 		return
 	}
+	// When the monitor's mockModeFence reports the registry is not current for
+	// the active epoch (for example right after leaving mock mode or after a
+	// late old-epoch publish), force maxAge=0 through both read-refresh checks
+	// and TryReplaceRegistryForRead so the first live read actually replaces it.
+	if !m.mockModeFence.registryCurrent() {
+		maxAge = 0
+	}
 	if timed, ok := store.(interface{ LastRebuiltAt() time.Time }); ok {
 		last := timed.LastRebuiltAt()
-		if !last.IsZero() && time.Since(last) < maxAge {
+		if !last.IsZero() && maxAge > 0 && time.Since(last) < maxAge {
 			return
 		}
 	}
@@ -225,19 +317,31 @@ type unifiedResourceThresholdProjectionLister interface {
 	GetAllWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration)
 }
 
+type unifiedResourceReadOnlyThresholdProjectionLister interface {
+	GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration)
+}
+
+type unifiedResourceReadGenerationPeeker interface {
+	PeekReadGenerationAndStaleThresholds() (unifiedresources.ReadGeneration, map[unifiedresources.DataSource]time.Duration, bool)
+}
+
 // unifiedProjectionResourcesWithStaleThresholds lists a read state with the
 // thresholds the listed generation was judged by: the resource store's
 // configured ones, or nil (the registry defaults) for a read state that
 // reports none, such as a view built from mock fixtures or a bare snapshot.
 func unifiedProjectionResourcesWithStaleThresholds(
 	lister unifiedResourceReadStateLister,
-) ([]unifiedresources.Resource, MetricsTargetResourceStore, map[unifiedresources.DataSource]time.Duration) {
+) ([]unifiedresources.Resource, MetricsTargetResourceStore, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration) {
+	if projection, ok := lister.(unifiedResourceReadOnlyThresholdProjectionLister); ok {
+		resources, targets, thresholds, gen := projection.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
+		return resources, projectionMetricsTargets(targets), thresholds, gen
+	}
 	if projection, ok := lister.(unifiedResourceThresholdProjectionLister); ok {
 		resources, targets, thresholds := projection.GetAllWithMetricsTargetsAndStaleThresholds()
-		return resources, projectionMetricsTargets(targets), thresholds
+		return resources, projectionMetricsTargets(targets), thresholds, unifiedresources.ReadGeneration{}
 	}
 	resources, targets := unifiedProjectionResources(lister)
-	return resources, targets, nil
+	return resources, targets, nil, unifiedresources.ReadGeneration{}
 }
 
 func (m *Monitor) resourceStaleThresholds() map[unifiedresources.DataSource]time.Duration {
@@ -281,8 +385,12 @@ func effectivePVEPollingIntervalForConfig(cfg *config.Config) time.Duration {
 	const maxInterval = time.Hour
 
 	interval := minInterval
-	if cfg != nil && cfg.PVEPollingInterval > 0 {
-		interval = cfg.PVEPollingInterval
+	if cfg != nil {
+		config.Mu.RLock()
+		if cfg.PVEPollingInterval > 0 {
+			interval = cfg.PVEPollingInterval
+		}
+		config.Mu.RUnlock()
 	}
 	return clampInterval(interval, minInterval, maxInterval)
 }
@@ -291,11 +399,15 @@ func effectivePlatformPollingIntervalForConfig(cfg *config.Config, platform stri
 	if cfg == nil {
 		return 60 * time.Second
 	}
+	config.Mu.RLock()
+	pbsInterval := cfg.PBSPollingInterval
+	pmgInterval := cfg.PMGPollingInterval
+	config.Mu.RUnlock()
 	switch platform {
 	case "pbs":
-		return clampInterval(cfg.PBSPollingInterval, 10*time.Second, time.Hour)
+		return clampInterval(pbsInterval, 10*time.Second, time.Hour)
 	case "pmg":
-		return clampInterval(cfg.PMGPollingInterval, 10*time.Second, time.Hour)
+		return clampInterval(pmgInterval, 10*time.Second, time.Hour)
 	default:
 		return 60 * time.Second
 	}

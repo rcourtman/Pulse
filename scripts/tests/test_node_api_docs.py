@@ -197,6 +197,32 @@ class NodeAPIDocsTest(unittest.TestCase):
         )
         self.assertIn("explicit tests and active discovery stay unchanged", prose)
 
+    def test_pbs_collector_flags_match_node_response_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/API.md").read_bytes(),
+        )
+        handlers = (ROOT / "internal/api/configapi/config_handlers.go").read_text(encoding="utf-8")
+        for tag in (
+            'json:"monitorDatastores"',
+            'json:"monitorSyncJobs"',
+            'json:"monitorVerifyJobs"',
+            'json:"monitorPruneJobs"',
+            'json:"monitorGarbageJobs"',
+            "MonitorBackups:               pbs.MonitorBackups,",
+        ):
+            with self.subTest(handler_token=tag):
+                self.assertIn(tag, handlers)
+        prose = " ".join(section().replace("`", "").split())
+        self.assertIn(
+            "PBS entries report their saved monitorBackups, monitorDatastores, monitorSyncJobs, monitorVerifyJobs, monitorPruneJobs, and monitorGarbageJobs booleans explicitly (including false)",
+            prose,
+        )
+        self.assertIn(
+            "preserves disabled collectors and reflects its real backup-collection setting",
+            prose,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

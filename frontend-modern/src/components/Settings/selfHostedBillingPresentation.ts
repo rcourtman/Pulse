@@ -1,4 +1,4 @@
-export interface SelfHostedProBillingPresentation {
+interface SelfHostedProBillingPresentation {
   navLabel: string;
   shellTitle: string;
   shellDescription: string;
@@ -54,8 +54,8 @@ export const INFRASTRUCTURE_MSP_REFERRAL_DISMISSED_STORAGE_KEY =
 // provider's: several separate Proxmox VE or Backup Server connections, or a
 // large agent fleet. A home lab with one cluster and one backup server never
 // sees it.
-export const MSP_REFERRAL_MIN_PROXMOX_CONNECTIONS = 3;
-export const MSP_REFERRAL_MIN_AGENTS = 25;
+const MSP_REFERRAL_MIN_PROXMOX_CONNECTIONS = 3;
+const MSP_REFERRAL_MIN_AGENTS = 25;
 
 export interface InfrastructureMspReferralRow {
   ownerType: string;

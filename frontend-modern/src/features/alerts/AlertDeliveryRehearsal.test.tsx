@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { NotificationsAPI, type DeliveryRehearsal } from '@/api/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { AlertDeliveryRehearsal } from './AlertDeliveryRehearsal';
 
 let org = 'org-a';
@@ -50,7 +51,10 @@ describe('AlertDeliveryRehearsal', () => {
     vi.resetAllMocks();
     vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([]);
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    syncSessionPresentationPolicy(null);
+    cleanup();
+  });
 
   it('summarizes firing separately from recovery and keeps destination evidence expandable', async () => {
     const run = fixture();
@@ -152,13 +156,15 @@ describe('AlertDeliveryRehearsal', () => {
     vi.mocked(NotificationsAPI.startRehearsal).mockResolvedValue(newer);
     render(() => <AlertDeliveryRehearsal />);
     open();
-    expect(await screen.findByText('warning · retained-old')).toBeInTheDocument();
+    expect(await screen.findByText('retained-old')).toBeInTheDocument();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('Warning')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
-    expect(await screen.findByText('warning · current-new')).toBeInTheDocument();
+    expect(await screen.findByText('current-new')).toBeInTheDocument();
     const select = screen.getByRole('combobox', { name: /Recent rehearsals/ }) as HTMLSelectElement;
     expect(Array.from(select.options, (option) => option.value)).toEqual(['run-b', 'run-a']);
+    expect(select.options[0].textContent).toContain('Warning');
     fireEvent.change(select, { target: { value: 'run-a' } });
-    expect(await screen.findByText('warning · retained-old')).toBeInTheDocument();
+    expect(await screen.findByText('retained-old')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resume current rehearsal' })).toBeInTheDocument();
   });
 
@@ -179,7 +185,7 @@ describe('AlertDeliveryRehearsal', () => {
     vi.mocked(NotificationsAPI.getRehearsal).mockResolvedValue(old);
     const [requested, setRequested] = createSignal<string | undefined>('older-run');
     render(() => <AlertDeliveryRehearsal requestedRehearsalID={requested} />);
-    expect(await screen.findByText('warning · linked-older')).toBeInTheDocument();
+    expect(await screen.findByText('linked-older')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: /Rehearsal started/ })).toHaveFocus(),
     );
@@ -189,7 +195,7 @@ describe('AlertDeliveryRehearsal', () => {
       retry: false,
     });
     setRequested('recent-run');
-    expect(await screen.findByText('warning · recent')).toBeInTheDocument();
+    expect(await screen.findByText('recent')).toBeInTheDocument();
   });
 
   it('returns to recent evidence when a linked report cannot be read', async () => {
@@ -199,7 +205,7 @@ describe('AlertDeliveryRehearsal', () => {
     render(() => <AlertDeliveryRehearsal requestedRehearsalID={() => 'expired-link'} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('evidence is unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Show recent rehearsals' }));
-    expect(await screen.findByText('warning · recent')).toBeInTheDocument();
+    expect(await screen.findByText('recent')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -323,5 +329,359 @@ describe('AlertDeliveryRehearsal', () => {
     resolve(fixture());
     await Promise.resolve();
     expect(screen.queryByText('Receiver rejected the message.')).not.toBeInTheDocument();
+  });
+
+  it('uses plain-language failure categories, guards Go zero-time nextAt, and wraps timestamps in <time>', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations[0].firing = {
+      ...run.destinations[0].firing,
+      failureClass: 'server_error',
+      nextAt: '0001-01-01T00:00:00Z',
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    const { container } = render(() => <AlertDeliveryRehearsal />);
+    open();
+    expect(await screen.findByText('Receiver rejected the message.')).toBeVisible();
+    fireEvent.click(screen.getByText('Delivery details', { exact: true }));
+    expect(screen.getByText('Destination server error')).toBeVisible();
+    expect(screen.queryByText(/Next eligible check/)).toBeNull();
+    expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+    const times = Array.from(container.querySelectorAll('time'));
+    expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:00:00Z')).toBe(true);
+    expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:05:00Z')).toBe(true);
+  });
+
+  it('marks manual Refresh busy while in flight and re-enables once settled', async () => {
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([fixture()]);
+    let resolveRefresh!: (runs: DeliveryRehearsal[]) => void;
+    vi.mocked(NotificationsAPI.listRehearsals).mockReturnValueOnce(
+      new Promise((done) => {
+        resolveRefresh = done;
+      }),
+    );
+    render(() => <AlertDeliveryRehearsal />);
+    const refreshBtn = screen.getByRole('button', { name: 'Refresh rehearsal' });
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
+    fireEvent.click(refreshBtn);
+    expect(refreshBtn).toBeDisabled();
+    resolveRefresh([fixture()]);
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
+  });
+
+  it('surfaces an In progress badge on the collapsed summary while an active rehearsal is open and shows loading during recovery', async () => {
+    const activeRun: DeliveryRehearsal = { ...fixture(), level: 'critical', tags: ['prod'] };
+    let resolveRecover!: (run: DeliveryRehearsal) => void;
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    vi.mocked(NotificationsAPI.recoverRehearsal).mockReturnValueOnce(
+      new Promise((done) => {
+        resolveRecover = done;
+      }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    expect(await screen.findByTestId('rehearsal-summary-status')).toHaveTextContent('In progress');
+
+    open();
+    const details = screen.getByTestId('delivery-rehearsal') as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    expect(screen.queryByTestId('rehearsal-summary-status')).toBeNull();
+    expect(
+      within(screen.getByTestId('rehearsal-report')).getByText('Critical'),
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('prod')).toBeInTheDocument();
+
+    const finishBtn = screen.getByRole('button', { name: 'Send recovery and finish rehearsal' });
+    fireEvent.click(finishBtn);
+    expect(finishBtn).toBeDisabled();
+    expect(finishBtn).toHaveAttribute('aria-busy', 'true');
+
+    resolveRecover({ ...activeRun, recoveredAt: '2026-11-16T12:06:00Z' });
+    expect(await screen.findByText('Recovery requested')).toBeInTheDocument();
+  });
+
+  it('keeps saved rehearsal reports inspectable while hiding start and recovery controls for settings:read-only tokens', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    const activeRun: DeliveryRehearsal = { ...fixture(), level: 'warning', tags: ['prod'] };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+
+    expect(await screen.findByTestId('rehearsal-readonly-notice')).toHaveTextContent(
+      'settings:write',
+    );
+    expect(await screen.findByText('Receiver rejected the message.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Send rehearsal alert' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send recovery and finish rehearsal' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh rehearsal' })).toBeEnabled();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('In progress')).toBeVisible();
+    fireEvent.click(screen.getByText('Delivery details', { exact: true }));
+    expect(screen.getByText('Firing notification')).toBeVisible();
+    expect(NotificationsAPI.startRehearsal).not.toHaveBeenCalled();
+    expect(NotificationsAPI.recoverRehearsal).not.toHaveBeenCalled();
+  });
+
+  it('surfaces inline failure categories, Not retried badges, actionable guidance, and recovery summary', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations = [
+      {
+        id: 'webhook:wh-discord',
+        name: 'Discord Ops',
+        firing: {
+          status: 'failed',
+          reason: 'rejected',
+          message: 'Webhook rejected the payload (HTTP 400).',
+          attempts: 1,
+          failureClass: 'rejected',
+          diagnostic: 'Provider HTTP 400, response body withheld.',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt for recovery.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:apprise-1',
+        name: 'Apprise',
+        firing: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        },
+        recovery: {
+          status: 'failed',
+          reason: 'server_error',
+          message: 'Apprise returned HTTP 503.',
+          attempts: 2,
+          failureClass: 'server_error',
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+
+    expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+      'Last rehearsal: 2 failed',
+    );
+    open();
+
+    expect(await screen.findByTestId('rehearsal-recovery-summary')).toHaveTextContent(
+      'Recovery delivery: 1 failed · 1 suppressed',
+    );
+    const discordRow = within(screen.getByRole('listitem', { name: 'Discord Ops' }));
+    expect(discordRow.getByText('Rejected by destination')).toBeVisible();
+    expect(discordRow.getByTestId('rehearsal-not-retried')).toHaveTextContent('Not retried');
+    fireEvent.click(discordRow.getByText('Delivery details', { exact: true }));
+    expect(discordRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
+      /Check the URL path, recipient, and any custom payload template/,
+    );
+
+    const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
+    expect(appriseRow.getByText('Destination server error')).toBeVisible();
+    expect(appriseRow.queryByTestId('rehearsal-not-retried')).toBeNull();
+    fireEvent.click(appriseRow.getByText('Delivery details', { exact: true }));
+    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toBeVisible();
+  });
+
+  it('shows collapsed failure count alongside In progress for active failing rehearsals', async () => {
+    const activeRun = fixture();
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    render(() => <AlertDeliveryRehearsal />);
+
+    expect(await screen.findByTestId('rehearsal-summary-status')).toHaveTextContent('In progress');
+    expect(screen.getByTestId('rehearsal-summary-failure')).toHaveTextContent('1 failed');
+    open();
+    expect(screen.queryByTestId('rehearsal-recovery-summary')).toBeNull();
+  });
+
+  it('resolves destination settings jump links and Disabled/Removed badges truthfully and stays fail-closed when unavailable', async () => {
+    const onJump = vi.fn();
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations = [
+      {
+        id: 'webhook:wh-discord',
+        name: 'Discord Ops',
+        firing: {
+          status: 'failed',
+          reason: 'rejected',
+          message: 'HTTP 400.',
+          attempts: 1,
+          failureClass: 'rejected',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'webhook:wh-ntfy',
+        name: 'ntfy Backup',
+        firing: {
+          status: 'suppressed',
+          reason: 'disabled',
+          message: 'Destination is disabled.',
+          attempts: 0,
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'webhook:wh-deleted-email',
+        name: 'Email',
+        firing: {
+          status: 'failed',
+          reason: 'authentication',
+          message: 'HTTP 401.',
+          attempts: 1,
+          failureClass: 'authentication',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:email-hash',
+        name: 'Email',
+        firing: {
+          status: 'failed',
+          reason: 'tls',
+          message: 'TLS handshake failed.',
+          attempts: 1,
+          failureClass: 'tls',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:apprise-hash',
+        name: 'Apprise',
+        firing: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        },
+        recovery: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Recovery accepted.',
+          attempts: 1,
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+
+    const webhooks = [
+      {
+        id: 'wh-discord',
+        name: 'Discord Ops',
+        url: 'https://discord.com/api/webhooks/1/a',
+        method: 'POST',
+        service: 'discord',
+        enabled: true,
+        headers: {},
+      },
+      {
+        id: 'wh-ntfy',
+        name: 'ntfy Backup',
+        url: 'https://ntfy.sh/backup',
+        method: 'POST',
+        service: 'ntfy',
+        enabled: false,
+        headers: {},
+      },
+    ];
+
+    render(() => (
+      <AlertDeliveryRehearsal
+        webhooks={webhooks}
+        destinationsAvailable
+        emailEnabled={false}
+        appriseEnabled
+        onJumpToDestination={onJump}
+      />
+    ));
+    open();
+
+    const discordRow = within(await screen.findByRole('listitem', { name: 'Discord Ops' }));
+    expect(discordRow.queryByTestId('rehearsal-destination-state')).toBeNull();
+    fireEvent.click(discordRow.getByRole('button', { name: 'Open settings for Discord Ops' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-discord',
+    });
+
+    const ntfyRow = within(screen.getByRole('listitem', { name: 'ntfy Backup' }));
+    expect(ntfyRow.getByTestId('rehearsal-destination-state')).toHaveTextContent('Disabled');
+    fireEvent.click(ntfyRow.getByRole('button', { name: 'Open settings for ntfy Backup' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-ntfy',
+    });
+
+    const emailNamedItems = screen.getAllByRole('listitem', { name: 'Email' });
+    expect(emailNamedItems).toHaveLength(2);
+    // Deleted webhook literally named "Email" must resolve as Removed, not the Email panel.
+    const deletedWebhookRow = within(emailNamedItems[0]);
+    expect(deletedWebhookRow.getByTestId('rehearsal-destination-state')).toHaveTextContent(
+      'Removed',
+    );
+    expect(deletedWebhookRow.queryByTestId('rehearsal-jump-destination')).toBeNull();
+
+    // Actual Email destination (hashed ID) resolves as Disabled and links to #email-notifications.
+    const emailRow = within(emailNamedItems[1]);
+    expect(emailRow.getByTestId('rehearsal-destination-state')).toHaveTextContent('Disabled');
+    fireEvent.click(emailRow.getByRole('button', { name: 'Open settings for Email' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'email',
+      sectionId: 'email-notifications',
+    });
+
+    // Healthy enabled Apprise omits Open settings and state badges.
+    const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
+    expect(appriseRow.queryByTestId('rehearsal-destination-state')).toBeNull();
+    expect(appriseRow.queryByTestId('rehearsal-jump-destination')).toBeNull();
+
+    // Fail-closed when destinationsAvailable is false.
+    cleanup();
+    render(() => (
+      <AlertDeliveryRehearsal
+        webhooks={[]}
+        destinationsAvailable={false}
+        emailEnabled={false}
+        appriseEnabled={false}
+        onJumpToDestination={onJump}
+      />
+    ));
+    open();
+    await screen.findByRole('listitem', { name: 'Discord Ops' });
+    expect(screen.queryByTestId('rehearsal-destination-state')).toBeNull();
+    expect(screen.queryByTestId('rehearsal-jump-destination')).toBeNull();
   });
 });

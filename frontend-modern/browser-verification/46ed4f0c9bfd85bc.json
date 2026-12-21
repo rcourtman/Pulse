@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "c32c81995e468d938cfce8e034bec7c8cbb84d30",
+  "verified_at": "2026-12-02T05:59:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/__tests__/ProxmoxMailGatewayTable.freshness.test.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "f5bab74f56f23b8bd773d63263e88a3db63ae8334528c3cb600798b6af856e36",
+    "frontend-modern/src/features/proxmox/__tests__/ProxmoxMailGatewayTable.freshness.test.tsx": "6e3689cf914a0f10f92dbb40aae30573a68ee06502d583febfc71cd680dcbd28"
+  },
+  "routes": [
+    "/proxmox/mail (verified via standalone production-styled ProxmoxMailGatewayTable fixture in pulse-worker-browser; synthetic local evidence, not a new application route)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "desktop-light-stale-all (before/after paired: amber warning notice appears above table; existing columns and row cue preserved)",
+    "desktop-light-healthy-filter (before/after paired: notice hidden when only healthy gateway displayed)",
+    "desktop-light-degraded-filter (notice visible when stale gateway displayed)",
+    "desktop-light-live-recovery (notice clears when stale gateway recovers)",
+    "desktop-light-all-current (before/after paired: control unchanged, no notice)",
+    "phone-dark-stale-all (before/after paired: amber dark-mode notice wraps cleanly above phone table, zero overflow)",
+    "phone-dark-healthy-filter (before/after paired: notice hidden when Healthy filter active)",
+    "phone-dark-degraded-filter (notice visible when stale gateway displayed)",
+    "phone-dark-live-recovery (notice clears on live recovery)",
+    "phone-dark-all-current (before/after paired: control unchanged, no notice)"
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Opened stale+fresh Mail Gateway table on desktop-light (1440x900) and phone-dark (390x900) and verified amber warning notice above PlatformTableShell",
+    "Opened Filters disclosure on phone-dark and clicked Healthy filter on both viewports to verify stale notice hides when only fresh gateways are displayed",
+    "Clicked Degraded filter on both viewports to verify stale notice remains visible for stale gateways",
+    "Returned to All and triggered live recovery (sourceStatus.pmg.status -> ok) on both viewports to verify stale notice clears dynamically",
+    "Loaded all-current control on both viewports to verify no notice and unchanged layout with zero console/page errors and zero horizontal overflow"
+  ]
+}

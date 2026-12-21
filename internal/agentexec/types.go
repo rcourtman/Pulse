@@ -7,6 +7,7 @@ import (
 	"time"
 
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 // MessageType identifies the type of WebSocket message
@@ -29,6 +30,7 @@ const (
 	MsgTypeDockerContainerObserveResult   MessageType = "docker_container_observe_result"
 	MsgTypeActionPreflightResult          MessageType = "action_preflight_result"
 	MsgTypeOperationQueryResult           MessageType = "agent_operation_query_result"
+	MsgTypeProxmoxAPIProxyResult          MessageType = "proxmox_api_proxy_result"
 
 	// Server -> Agent messages
 	MsgTypeRegistered               MessageType = "registered"
@@ -43,6 +45,7 @@ const (
 	MsgTypeDockerContainerObserve   MessageType = "docker_container_observe"
 	MsgTypeActionPreflight          MessageType = "action_preflight"
 	MsgTypeOperationQuery           MessageType = "agent_operation_query"
+	MsgTypeProxmoxAPIProxy          MessageType = "proxmox_api_proxy"
 	MsgTypeDeployPreflight          MessageType = "deploy_preflight"
 	MsgTypeDeployInstall            MessageType = "deploy_install"
 	MsgTypeDeployCancelJob          MessageType = "deploy_cancel"
@@ -259,6 +262,8 @@ type DockerContainerLifecyclePayload struct {
 }
 
 type DockerContainerLifecycleSnapshot struct {
+	// Local preflight only. Never add new fields to the v1 receipt.
+	StartBlocked bool      `json:"-"`
 	ContainerID  string    `json:"container_id"`
 	State        string    `json:"state"`
 	Running      bool      `json:"running"`
@@ -335,8 +340,10 @@ const (
 // the plan observed; the agent refuses when the container no longer runs that
 // digest, then pulls the container's own configured image reference and
 // recreates it from its inspected configuration. It never carries command
-// text, flags, a pull reference, or a user-controlled container name.
+// text or flags. Network group names and image references must match the
+// agent's own live inspection before the first pull.
 type DockerContainerUpdatePayload struct {
+	Network             *agentsdocker.NetworkChange      `json:"network,omitempty"`
 	Compose             *agentsdocker.ComposeImageChange `json:"compose,omitempty"`
 	RequestID           string                           `json:"request_id"`
 	ActionID            string                           `json:"action_id"`
@@ -349,11 +356,22 @@ type DockerContainerUpdatePayload struct {
 	Timeout             int                              `json:"timeout,omitempty"`
 }
 
+type DockerNetworkReadback struct {
+	OriginalID  string `json:"original_id"`
+	ContainerID string `json:"container_id"`
+	ImageID     string `json:"image_id"`
+	ProviderID  string `json:"provider_id,omitempty"`
+	Running     bool   `json:"running"`
+	Health      string `json:"health,omitempty"`
+}
+
 // DockerContainerUpdateResultPayload reports an update outcome. ContainerID
 // is the container the request targeted; a successful update recreates it, so
 // NewContainerID carries the replacement identity and the compensation fields
 // say whether a backup existed and whether rollback was applied on failure.
 type DockerContainerUpdateResultPayload struct {
+	Network           *agentsdocker.NetworkChange      `json:"network,omitempty"`
+	NetworkResults    []DockerNetworkReadback          `json:"network_results,omitempty"`
 	SourceStage       string                           `json:"source_stage,omitempty"`
 	ProposalCommit    string                           `json:"proposal_commit,omitempty"`
 	ProposalBranch    string                           `json:"proposal_branch,omitempty"`
@@ -385,6 +403,7 @@ type DockerContainerUpdateResultPayload struct {
 // module's update implementation and the typed command channel, so the host
 // command client does not import the Docker module directly.
 type DockerContainerUpdateOutcome struct {
+	NetworkResults        []DockerNetworkReadback
 	SourceStage           string
 	ProposalCommit        string
 	ProposalBranch        string
@@ -472,14 +491,19 @@ type HostPackageUpdate struct {
 }
 
 type HostPackageUpdateSnapshot struct {
-	Supported      bool                `json:"supported"`
-	Manager        string              `json:"manager,omitempty"`
-	InventoryHash  string              `json:"inventory_hash,omitempty"`
-	PendingCount   int                 `json:"pending_count"`
-	Packages       []HostPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time           `json:"checked_at,omitempty"`
-	RebootRequired bool                `json:"reboot_required,omitempty"`
-	Error          string              `json:"error,omitempty"`
+	Supported     bool                `json:"supported"`
+	Manager       string              `json:"manager,omitempty"`
+	InventoryHash string              `json:"inventory_hash,omitempty"`
+	PendingCount  int                 `json:"pending_count"`
+	Packages      []HostPackageUpdate `json:"packages,omitempty"`
+	// Collector-only evidence. Never part of an action payload or inventory hash.
+	APTRefreshMarkerAt time.Time                     `json:"-"`
+	APTMetadataIssue   string                        `json:"-"`
+	APTInspectionIssue agentshost.APTInspectionIssue `json:"-"`
+	KernelInventory    *agentshost.KernelInventory   `json:"-"`
+	CheckedAt          time.Time                     `json:"checked_at,omitempty"`
+	RebootRequired     bool                          `json:"reboot_required,omitempty"`
+	Error              string                        `json:"error,omitempty"`
 }
 
 const (
@@ -609,6 +633,7 @@ const (
 	ActionRefusalTargetInspectionUnavailable = "target_inspection_unavailable"
 	ActionRefusalTargetStateChanged          = "target_state_changed"
 	ActionRefusalTargetPreconditionFailed    = "target_precondition_failed"
+	ActionRefusalDockerNetworkShared         = "docker_network_shared"
 	ActionRefusalPackageManagerBusy          = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed   = "package_index_refresh_failed"
 	ActionRefusalPackagePreflightFailed      = "package_preflight_failed"

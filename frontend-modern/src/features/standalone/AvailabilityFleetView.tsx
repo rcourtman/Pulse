@@ -4,6 +4,7 @@ import {
   For,
   Show,
   createEffect,
+  Suspense,
   createMemo,
   createSignal,
   onCleanup,
@@ -12,7 +13,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
-import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
 import { Button } from '@/components/shared/Button';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
@@ -40,14 +41,22 @@ export {
   getAvailabilityUptimeCell,
   type AvailabilityHistoryRangeMeta,
 };
-import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
+import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
-import { getProbeSourceChipLabel, type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
-import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
+import { type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
+import {
+  availabilityFor,
+  formatAvailabilityAttentionCueLabel,
+  getAvailabilityCheckAttentionCue,
+  getAvailabilityCheckResultToneClassName,
+  getAvailabilityCheckStatusIndicator,
+  getAvailabilityProbeSourceLabel,
+} from './availabilityViewPresentation';
+import { AvailabilityCheckStaleNotice } from './AvailabilityCheckStaleNotice';
 
 const AVAILABILITY_FLEET_DETAIL_ID = 'availability-fleet-detail';
 const FLEET_TILE = '[data-availability-fleet-tile]';
@@ -87,10 +96,6 @@ function recoverWithdrawnTileFocus(
     if (target?.isConnected) target.focus();
   });
 }
-
-const availabilityFor = (resource: Resource): ResourceAvailabilityMeta | undefined =>
-  resource.availability ??
-  (resource.platformData?.availability as ResourceAvailabilityMeta | undefined);
 
 const statePresentation = AVAILABILITY_STATE_PRESENTATION;
 const historyState = classifyAvailabilityBucket;
@@ -280,20 +285,28 @@ export const AvailabilityFleetView: Component<{
                 aria-label="History window"
                 value={range()}
                 onChange={(value) => onChange()(value as AvailabilityHistoryRange)}
-                options={AVAILABILITY_HISTORY_RANGE_OPTIONS.map((option) => ({
-                  value: option.value,
-                  label: option.label,
-                }))}
+                options={[...AVAILABILITY_HISTORY_RANGE_OPTIONS]}
               />
             )}
           </Show>
           {props.headerActions}
           <Show when={props.historyError}>
-            <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <div
+              role="alert"
+              data-testid="availability-fleet-history-error"
+              class="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-amber-900 dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100"
+            >
               <span>History unavailable. Current health is unchanged.</span>
               <Show when={props.onRetryHistory}>
-                <Button type="button" size="xs" variant="secondary" onClick={props.onRetryHistory}>
-                  <RefreshCwIcon class="h-3 w-3" />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  class="min-h-11 gap-1.5 sm:min-h-0"
+                  disabled={props.historyLoading}
+                  onClick={props.onRetryHistory}
+                >
+                  <RefreshCwIcon class="h-3 w-3" aria-hidden="true" />
                   Retry
                 </Button>
               </Show>
@@ -319,36 +332,48 @@ export const AvailabilityFleetView: Component<{
             onCleanup(() => {
               if (tile) recoverWithdrawnTileFocus(tile, detail, () => props.getFocusFallback?.());
             });
-            const availability = () => availabilityFor(resource);
-            const probe = () => getAvailabilityProbePresentation(resource, new Date(now()));
-            const indicator = () => getStandaloneResourceStatusIndicator(resource, now());
-            const targetID = () => availability()?.targetId ?? resource.platformId ?? resource.id;
-            const history = () => props.historyByTarget.get(targetID());
+            const tileData = createMemo(() => {
+              const nowMs = now();
+              const availability = availabilityFor(resource);
+              const probe = getAvailabilityProbePresentation(resource, new Date(nowMs));
+              const indicator = getAvailabilityCheckStatusIndicator(resource, nowMs, probe);
+              const attentionCue = getAvailabilityCheckAttentionCue(resource, probe, nowMs);
+              const latencyValue = availability?.latencyMillis;
+              return {
+                availability,
+                probe,
+                indicator,
+                attentionCue,
+                resultToneClass: getAvailabilityCheckResultToneClassName(
+                  probe,
+                  indicator,
+                  availability,
+                  'text-muted',
+                  attentionCue?.kind === 'stale',
+                ),
+                source:
+                  getAvailabilityProbeSourceLabel(availability, props.probeAgentOptions ?? []) ??
+                  'Local Pulse',
+                endpoint:
+                  (availability && getAvailabilityProbeEndpointLabel(availability)) ||
+                  resource.name,
+                checked: formatRelativeTime(availability?.lastChecked, {
+                  compact: true,
+                  emptyText: 'Not checked',
+                  now: nowMs,
+                }),
+                latency:
+                  typeof latencyValue === 'number' &&
+                  Number.isFinite(latencyValue) &&
+                  latencyValue > 0
+                    ? `${latencyValue.toLocaleString()} ms`
+                    : undefined,
+                targetID: availability?.targetId ?? resource.platformId ?? resource.id,
+              };
+            });
+            const history = () => props.historyByTarget.get(tileData().targetID);
             const buckets = () => history()?.buckets ?? [];
-            const source = () =>
-              getProbeSourceChipLabel(
-                props.probeAgentOptions ?? [],
-                availability()?.probeAgentId,
-              ) ?? 'Local Pulse';
-            const endpoint = () => {
-              const current = availability();
-              return current
-                ? getAvailabilityProbeEndpointLabel(current) || resource.name
-                : resource.name;
-            };
-            const checked = () =>
-              formatRelativeTime(availability()?.lastChecked, {
-                compact: true,
-                emptyText: 'Not checked',
-                now: now(),
-              });
             const isSelected = () => selectedResourceId() === resource.id;
-            const latency = () => {
-              const value = availability()?.latencyMillis;
-              return typeof value === 'number' && Number.isFinite(value) && value > 0
-                ? `${value.toLocaleString()} ms`
-                : undefined;
-            };
 
             return (
               <>
@@ -371,8 +396,8 @@ export const AvailabilityFleetView: Component<{
                       <div class="flex min-w-0 items-center gap-2">
                         <StatusDot
                           size="sm"
-                          variant={indicator().variant}
-                          title={indicator().label}
+                          variant={tileData().indicator.variant}
+                          title={tileData().indicator.label}
                           ariaHidden
                         />
                         <span
@@ -382,24 +407,42 @@ export const AvailabilityFleetView: Component<{
                           {resource.name}
                         </span>
                       </div>
-                      <div class="mt-1 truncate text-[11px] text-muted" title={endpoint()}>
-                        {endpoint()}
+                      <div class="mt-1 truncate text-[11px] text-muted" title={tileData().endpoint}>
+                        {tileData().endpoint}
                       </div>
                     </div>
-                    <span class={probe()?.toneClassName ?? 'text-muted'}>
-                      {probe()?.resultLabel ?? indicator().label}
-                    </span>
+                    <div class="flex shrink-0 flex-col items-end text-right">
+                      <span
+                        class={tileData().resultToneClass}
+                        title={tileData().probe?.detailLabel}
+                      >
+                        {tileData().probe?.resultLabel ?? tileData().indicator.label}
+                      </span>
+                      <Show when={tileData().attentionCue}>
+                        {(cue) => (
+                          <span
+                            class="text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300"
+                            title={cue().title}
+                            data-availability-attention-cue={cue().kind}
+                          >
+                            {formatAvailabilityAttentionCueLabel(cue())}
+                          </span>
+                        )}
+                      </Show>
+                    </div>
                   </div>
 
                   <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
                     <MetadataBadge tone="muted" size="xs" appearance="outline">
-                      {probe()?.methodLabel ?? availability()?.protocol ?? 'Probe'}
+                      {tileData().probe?.methodLabel ??
+                        tileData().availability?.protocol ??
+                        'Probe'}
                     </MetadataBadge>
                     <MetadataBadge tone="muted" size="xs" appearance="outline">
-                      {source()}
+                      {tileData().source}
                     </MetadataBadge>
-                    <span>Checked {checked()}</span>
-                    <Show when={latency()}>{(value) => <span>{value()}</span>}</Show>
+                    <span>Checked {tileData().checked}</span>
+                    <Show when={tileData().latency}>{(value) => <span>{value()}</span>}</Show>
                   </div>
 
                   <div class="mt-3 space-y-1.5">
@@ -439,14 +482,17 @@ export const AvailabilityFleetView: Component<{
                     data-testid="availability-fleet-detail"
                     class="col-span-full rounded-sm border border-border bg-surface px-2 py-3 sm:px-4 sm:py-4"
                   >
-                    <ResourceDetailDrawer
-                      resource={resource}
-                      statusIndicator={indicator()}
-                      presentation="table-row"
-                      resolveResourceLabel={resolveResourceLabel}
-                      headerActions={props.renderDetailActions?.(resource)}
-                      onClose={() => closeResource(tile)}
-                    />
+                    <AvailabilityCheckStaleNotice cue={tileData().attentionCue} />
+                    <Suspense>
+                      <LazyResourceDetailDrawer
+                        resource={resource}
+                        statusIndicator={tileData().indicator}
+                        presentation="table-row"
+                        resolveResourceLabel={resolveResourceLabel}
+                        headerActions={props.renderDetailActions?.(resource)}
+                        onClose={() => closeResource(tile)}
+                      />
+                    </Suspense>
                   </div>
                 </Show>
               </>

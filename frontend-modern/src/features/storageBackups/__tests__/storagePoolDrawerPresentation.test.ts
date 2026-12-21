@@ -9,6 +9,7 @@ import {
   buildStoragePoolDrawerExceptionRows,
   buildStoragePoolDrawerZfsSections,
   getStoragePoolDrawerFacts,
+  getStoragePoolLinkedDiskSummary,
 } from '@/features/storageBackups/storagePoolDrawerPresentation';
 
 const record = (overrides: Partial<StorageRecord> = {}): StorageRecord => ({
@@ -54,6 +55,32 @@ describe('storage pool drawer presentation', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ['online', 'warning', ''],
+    ['faulted', 'danger', 'Faulted: '],
+  ])('explains a failed poll without hiding a pool state of %s', (status, tone, prefix) => {
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: record({
+          statusLabel: status,
+          freshness: 'stale',
+          freshnessWarning: 'collection',
+          freshnessObservedAt: null,
+          freshnessError: 'API token rejected',
+        }),
+        zfsSummary: null,
+        linkedDisks: [],
+        getDiskHeat: () => null,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        label: 'State',
+        tone,
+        value: `${prefix}Poll failed. Retained last-known storage values. API token rejected`,
+      }),
+    ]);
+  });
+
   it('lifts reduced protection, disk errors and hot disks, but not a retained reading', () => {
     const rows = buildStoragePoolDrawerExceptionRows({
       record: record({ protectionReduced: true, protectionSummary: 'One mirror member missing' }),
@@ -76,6 +103,74 @@ describe('storage pool drawer presentation', () => {
       ['Disk', '/dev/sdb: reallocated sectors', 'warning'],
       ['Disk temperature', '/dev/sdc: 66°C', 'danger'],
     ]);
+  });
+
+  it('names linked disks whose readings stopped refreshing while the pool is current', () => {
+    const detail = 'Retained last-known disk readings. Last successful refresh 2 hours ago.';
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record({ freshness: 'fresh' }),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdb' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => [row.label, row.value, row.tone])).toEqual([
+      ['Disk data', `/dev/sda: ${detail}`, 'warning'],
+    ]);
+  });
+
+  it('groups several stale linked disks into one row and keeps a shared reason', () => {
+    const detail = 'Retained last-known disk readings. Agent stopped reporting';
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record(),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdb', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdc' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => row.value)).toEqual([`2 of 3 disks (/dev/sda, /dev/sdb): ${detail}`]);
+  });
+
+  it('falls back to a plain reason when stale linked disks disagree on why', () => {
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record(),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: 'Retained last-known disk readings. A' }),
+        linkedDisk({ devPath: '/dev/sdb', staleDetail: 'Retained last-known disk readings. B' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => row.value)).toEqual([
+      '2 of 2 disks (/dev/sda, /dev/sdb): Retained last-known disk readings.',
+    ]);
+  });
+
+  it('carries a stale disk reason into the row hover text', () => {
+    expect(
+      getStoragePoolLinkedDiskSummary(
+        linkedDisk({ state: 'ONLINE', staleDetail: 'Retained last-known disk readings.' }),
+      ),
+    ).toBe('Disk A · ONLINE · Stale data: Retained last-known disk readings.');
+    expect(getStoragePoolLinkedDiskSummary(linkedDisk({ state: 'ONLINE' }))).toBe(
+      'Disk A · ONLINE',
+    );
+  });
+
+  it('does not repeat disk staleness for a pool that is itself stale', () => {
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: record({ freshness: 'stale', health: 'warning' }),
+        zfsSummary: null,
+        linkedDisks: [linkedDisk({ staleDetail: 'Retained last-known disk readings.' })],
+        getDiskHeat: () => null,
+      }).some((row) => row.label === 'Disk data'),
+    ).toBe(false);
   });
 
   it('keeps the whole device tree in front and moves pool counters into Worth checking', () => {
@@ -126,6 +221,55 @@ describe('storage pool drawer presentation', () => {
     // Proxmox lists content types comma-separated without spaces.
     expect(getStoragePoolDrawerFacts(record({ details: { content: 'images,rootdir' } }))).toContain(
       'Holds images, rootdir',
+    );
+  });
+
+  it('keeps linked disk poll failures distinct from quiet stale disks without duplicating prefixes', () => {
+    const failedLinked = {
+      id: 'disk-failed',
+      devPath: '/dev/sda',
+      model: 'Samsung 870 EVO',
+      role: 'data',
+      state: 'online',
+      sizeLabel: '1 TB',
+      diskType: 'ssd',
+      alertResourceIds: [],
+      temperature: 38,
+      staleDetail:
+        'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl failed',
+      hasIssue: false,
+      spunDown: false,
+      errorCount: 0,
+      ioLabel: '',
+    };
+    const quietLinked = {
+      ...failedLinked,
+      id: 'disk-stale',
+      devPath: '/dev/sdb',
+      staleDetail: 'Retained last-known disk readings. Last successful refresh 15 mins ago.',
+    };
+
+    expect(getStoragePoolLinkedDiskSummary(failedLinked)).toContain(
+      'Poll failed. Retained last-known disk readings.',
+    );
+    expect(getStoragePoolLinkedDiskSummary(failedLinked)).not.toContain('Stale data: Poll failed.');
+    expect(getStoragePoolLinkedDiskSummary(quietLinked)).toContain(
+      'Stale data: Retained last-known disk readings.',
+    );
+
+    const failedRows = buildStoragePoolDrawerExceptionRows({
+      record: record({ freshness: 'fresh' }),
+      zfsSummary: null,
+      linkedDisks: [failedLinked],
+      getDiskHeat: () => null,
+    });
+    expect(failedRows).toContainEqual(
+      expect.objectContaining({
+        label: 'Disk data',
+        value:
+          '/dev/sda: Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl failed',
+        tone: 'warning',
+      }),
     );
   });
 });

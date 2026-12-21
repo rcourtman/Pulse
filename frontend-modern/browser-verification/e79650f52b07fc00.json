@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "76b566749f6a881f0fecf681fd1cc49a90df5af2",
+  "verified_at": "2026-11-28T23:50:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableTrueNASTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableVMwareTab.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx": "847d13eb003a4afee1b5408548613546228e0f0340258cb37255ed29cecdc2fd",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "de124d3aa85b934453997e701d00c0bd12b63b22bf7122984e68618a37196e17",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "e6e1a2a40f944c970815b6ae9aa2c7c60ded49b44aba14591385be4a81cb5b35",
+    "frontend-modern/src/components/Alerts/ThresholdsTableTrueNASTab.tsx": "d379e87f0167d577b8c54f430f85bb2bbf6c96847874f25c3ac3fab8b39fb3f2",
+    "frontend-modern/src/components/Alerts/ThresholdsTableVMwareTab.tsx": "eba275935a6e7fcda6e974651a263803e5c9f758b16574a1c6425070301bf54a",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "043da70d703fe306300f3451e99b4ef80f440271b8b248a13f9f80d17f9cf531",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "e43e0b5a3315f8523b0cc815cd58db5da1bcd7259568e31317a5adac86fe9caf",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsPlatformData.ts": "ecea643499d443a57297d2ebd5e80070aecf3325e8e36ed0896a6a683c611336"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production builds served locally (before on 76b566749f vs after with SMART alert rules fix and shared ThresholdsTableResourceSection) via pulse-worker-browser in Chromium desktop (1440x940 dark/light) and WebKit mobile (360x820 dark/light).",
+    "SMART alert rules card in dark mode: outer and rule card borders move from broken white fallback rgb(229, 231, 235) to themed border-border rgb(51, 65, 85); light mode uses rgb(226, 232, 240).",
+    "ShieldAlert icon uses warning amber rgb(251, 191, 36) dark / rgb(217, 119, 6) light instead of plain foreground text.",
+    "Failed health status switch renders as styled TogglePrimitive button (40x24 desktop, 44x28 phone, aria-pressed=true) instead of unstyled 13x13 / 12x12 native checkbox.",
+    "All 9 numeric SMART inputs render with 1px themed border, 10px horizontal padding, 13.35:1 dark / 17.85:1 light text contrast, 34px desktop height and 44px phone touch target height (up from borderless 24px).",
+    "TrueNAS (Systems, Pools, Datasets, Disks), vSphere (Hosts, Virtual Machines, Datastores, Networks), and Kubernetes (Clusters, Nodes, Namespaces, Deployments, Pods) tabs render all 13 sections cleanly with 0px horizontal overflow and zero console, page, or HTTP errors.",
+    "All 10 paired before/after PNG captures were copied to the lane output directory and visually inspected pixel-by-pixel."
+  ],
+  "interactions": [
+    "Switched from Machines to TrueNAS, vSphere, and Kubernetes tabs and back in clean saved state, verifying all 13 sections and zero horizontal overflow before and after.",
+    "Toggled Failed health status button off and back on (aria-pressed true -> false -> true).",
+    "Cleared Pending sectors threshold numeric input from fixture value 2 to empty string without snapping to 0, blurred to restore saved value 2, and entered 4."
+  ]
+}

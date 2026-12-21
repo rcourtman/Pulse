@@ -14,7 +14,16 @@ import (
 	"time"
 )
 
+// These fixtures assert observation counts, never elapsed time; the context
+// only stops a broken helper from hanging. The whole installtests package in
+// one process starves parallel tests for seconds (a 3s budget saw a single
+// observation of a 100ms poll), so a tight budget fails correct code.
+// Deadline and cancellation behaviour is pinned by explicit contexts in
+// TestAgentInstalledProfileAcknowledgedStateDeadline, not by this budget.
+const nativeProfileAwaitHangGuard = 30 * time.Second
+
 func TestAgentInstalledProfileAcknowledgedState(t *testing.T) {
+	t.Parallel()
 	for _, pendingReads := range []int{0, 1, 2} {
 		t.Run(string(rune('0'+pendingReads))+"-pending-reads", func(t *testing.T) {
 			root := t.TempDir()
@@ -28,7 +37,7 @@ func TestAgentInstalledProfileAcknowledgedState(t *testing.T) {
 			paths := []string{id, token, optional, root}
 			before := nativeProfileObserveProtected(paths...)
 			reads := 0
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), nativeProfileAwaitHangGuard)
 			defer cancel()
 			got, err := nativeProfileAwaitAcknowledgedState(ctx, before, id, func() map[string]nativeProfileProtectedIdentity {
 				value := secureRuntimeLabAgentID
@@ -58,6 +67,7 @@ func TestAgentInstalledProfileAcknowledgedState(t *testing.T) {
 }
 
 func TestAgentInstalledProfileAcknowledgedStateRejectsOtherChanges(t *testing.T) {
+	t.Parallel()
 	const id, token, optional, root = "agent-id", "token", "optional", "state-root"
 	baseline := map[string]nativeProfileProtectedIdentity{
 		id:       {Present: true, Type: "regular", Mode: 0o600, Hash: secureRuntimeHash([]byte(secureRuntimeLabAgentID))},
@@ -111,7 +121,7 @@ func TestAgentInstalledProfileAcknowledgedStateRejectsOtherChanges(t *testing.T)
 				delete(after, optional)
 			}
 			reads := 0
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), nativeProfileAwaitHangGuard)
 			defer cancel()
 			got, err := nativeProfileAwaitAcknowledgedState(ctx, baseline, id, func() map[string]nativeProfileProtectedIdentity {
 				reads++
@@ -125,6 +135,7 @@ func TestAgentInstalledProfileAcknowledgedStateRejectsOtherChanges(t *testing.T)
 }
 
 func TestAgentInstalledProfileAcknowledgedStateDeadline(t *testing.T) {
+	t.Parallel()
 	const id = "agent-id"
 	before := map[string]nativeProfileProtectedIdentity{id: {Present: true, Type: "regular", Mode: 0o600,
 		Hash: secureRuntimeHash([]byte(secureRuntimeLabAgentID))}}

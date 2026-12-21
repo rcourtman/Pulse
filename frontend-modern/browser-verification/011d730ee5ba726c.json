@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "fd3fd6ff7329f6434dca78696b77641013cd889e",
+  "verified_at": "2026-12-07T13:33:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "5e60cb64c6a5f1c62c0c32b420c436bb530a40e54574da7c7cc9efdc9ce69a30",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "703b70e95a5b2236ef6e5b2457b82d33b4d1e77f00b3ffca03a3af8d61ca7b88"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (fd3fd6ff73) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (16 matched before/after pairs = 32 captures, 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/map overview: Busiest traffic summary pill truncates cleanly inside 390px phone viewport (width 364px, right 372px vs 484px/492px clipping before); summary pills, search input, and zoom controls meet 44px mobile touch targets with explicit keyboard focus-visible rings",
+    "/map active attention filter: pressed N need attention pill uses WCAG AA amber-700 (rgb(180, 83, 9)) with white text in light mode (5.02:1 vs 3.19:1 amber-600 before); Critical & Warning filter-bar chip includes an inline Clear attention filter dismiss button and Clear filters uses blue-700 contrast and 44px mobile height",
+    "/map Networks and Host/Group drawers: pve-core 6-VM drawer displays All 6, Needs attention 2, Not reporting 2, and Healthy 2 status chips (accounting for all 6 rows instead of omitting the 2 stale VMs); per-network Filter buttons carry descriptive aria-labels (Filter map by 10.10.0.0/24); drawer close button, search input, status chips, and sort buttons reach 44px on mobile"
+  ],
+  "interactions": [
+    "Clicked N need attention pill across all 4 viewport/theme combinations, verified WCAG AA active background color and inline Clear attention filter chip, typed a query into Search map..., pressed Escape to verify the query clears, and clicked Clear filters to restore the map",
+    "Opened the Networks drawer via 2 networks pill, verified descriptive per-network aria-labels and 44px mobile close/filter targets, then opened the pve-core host drawer",
+    "Clicked the new Not reporting 2 status filter chip in the pve-core drawer to confirm it narrows the 6 resources to the 2 stale VMs (legacy-worker-01 and legacy-worker-02), then typed into drawer search and pressed Escape to verify search clears without closing the drawer"
+  ]
+}

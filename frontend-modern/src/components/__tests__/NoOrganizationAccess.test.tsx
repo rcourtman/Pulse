@@ -663,4 +663,35 @@ describe('no-organization invitation recovery', () => {
     expectRequest(3, '/api/org-invitations', 'GET');
     expect(onReload).not.toHaveBeenCalled();
   });
+
+  it('keeps WCAG AA error contrast, mobile touch targets, and aria-busy on invitation controls', async () => {
+    const acceptDeferred = deferred<Response>();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ error: 'temporary' }, 500))
+      .mockResolvedValueOnce(jsonResponse([invitations[0]]))
+      .mockReturnValueOnce(acceptDeferred.promise);
+    renderRecovery();
+
+    const errorAlert = await screen.findByRole('alert');
+    expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-300');
+    const retryButton = screen.getByRole('button', { name: 'Retry invitations' });
+    expect(retryButton).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    fireEvent.click(retryButton);
+    const acceptButton = await screen.findByRole('button', {
+      name: 'Accept invitation to East estate (client/east)',
+    });
+    const declineButton = screen.getByRole('button', {
+      name: 'Decline invitation to East estate (client/east)',
+    });
+    expect(acceptButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(declineButton).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    fireEvent.click(acceptButton);
+    expect(acceptButton).toHaveAttribute('aria-busy', 'true');
+    expect(declineButton).toHaveAttribute('aria-busy', 'false');
+
+    acceptDeferred.resolve(jsonResponse({ kind: 'member' }));
+    await waitFor(() => expect(acceptButton).toHaveAttribute('aria-busy', 'false'));
+  });
 });

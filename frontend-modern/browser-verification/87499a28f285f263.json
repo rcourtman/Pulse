@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "1a42faea3ec9897b811458a10cfc4f3705ecbcfc",
+  "verified_at": "2026-12-10T06:50:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "21d8788dbdead6be080375b3544681f16f5f648859465d7c44dd1977cdca09bd"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/docs/ALERTING#detect-an-outage-of-pulse-itself"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Same system-alert payloads before and after. Critical monitoring stall and a separate delivery warning are both visible; candidate preserves backend message, severity, age and actions, and adds a monitoring progress link and a failure-signal receipt caveat only to the stall.",
+    "A fixture WebSocket update clears only the stall without reloading the app; the separate warning remains. Inspected matched captures at both viewport sizes.",
+    "The existing Alerting guide opens at its outage section and contains the collection and evaluation checks. On a phone the checks sit below the section introduction and require scrolling."
+  ],
+  "interactions": [
+    "Used the actual Alerts Overview and embedded Help with synthetic API/WebSocket input. Used keyboard focus and Enter on desktop and tapped the link on the phone.",
+    "Observed both fixture alert states at the same dimensions and themes. Zero API writes, console errors, page errors or horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

@@ -287,14 +287,14 @@ export const DE_MESSAGE_OVERRIDES = {
   'setup.security.showPassword.hide': 'Ausblenden',
   'setup.security.showPassword.show': 'Anzeigen',
   'setup.security.telemetry.description':
-    'Eine kleine taegliche Nutzungszusammenfassung senden, damit die Funktionen und Plattformen, auf die Sie sich verlassen, Prioritaet bekommen. Sie enthaelt Zaehler und An/Aus-Flags mit einer rotierenden pseudonymen Installations-ID, niemals Hostnamen, Zugangsdaten oder IP-Adressen. Sie wird niemals verkauft oder weitergegeben und ist nicht mit einem Pulse-Konto verknuepft. Jederzeit in den Einstellungen aenderbar.',
+    'Beim Start und einmal taeglich eine kleine Nutzungszusammenfassung senden, damit die Funktionen und Plattformen, auf die Sie sich verlassen, Prioritaet bekommen. Bei einem Start- oder Laufzeitfehler kann ausserdem sofort eine einzelne Fehlerzusammenfassung gesendet werden. Sie enthaelt Zaehler und An/Aus-Flags mit einer rotierenden pseudonymen Installations-ID, niemals Hostnamen, Zugangsdaten oder IP-Adressen. Sie wird niemals verkauft oder weitergegeben und ist nicht mit einem Pulse-Konto verknuepft. Jederzeit in den Einstellungen aenderbar.',
   'setup.security.telemetry.title': 'Nutzungsstatistiken',
   'setup.security.title': 'Admin-Konto erstellen',
   'setup.step.firstSource': 'Erste Quelle',
   'setup.step.security': 'Sicherheit',
   'setup.step.unlockServer': 'Server entsperren',
   'setup.welcome.telemetryNotice.description':
-    'Pulse sendet eine kleine taegliche Nutzungszusammenfassung, die zeigt, welche Releases im Einsatz sind und welche Funktionen und Plattformen genutzt werden, damit die Entwicklung dort ansetzt, wo Pulse tatsaechlich genutzt wird. Sie enthaelt Zaehler und An/Aus-Flags mit einer rotierenden pseudonymen Installations-ID, niemals Hostnamen, Zugangsdaten, IP-Adressen oder etwas, das Sie eingeben. Sie wird niemals verkauft, weitergegeben oder fuer Werbung verwendet und ist nicht mit einem Pulse-Konto oder einer Lizenz verknuepft. Sie ist standardmaessig aktiviert. Sie entscheiden im naechsten Schritt und koennen es jederzeit in den Einstellungen aendern.',
+    'Pulse sendet beim Start und einmal taeglich eine kleine Nutzungszusammenfassung, die zeigt, welche Releases im Einsatz sind und welche Funktionen und Plattformen genutzt werden, damit die Entwicklung dort ansetzt, wo Pulse tatsaechlich genutzt wird. Bei einem Start- oder Laufzeitfehler kann ausserdem sofort eine einzelne Fehlerzusammenfassung gesendet werden. Sie enthaelt Zaehler und An/Aus-Flags mit einer rotierenden pseudonymen Installations-ID, niemals Hostnamen, Zugangsdaten, IP-Adressen oder etwas, das Sie eingeben. Sie wird niemals verkauft, weitergegeben oder fuer Werbung verwendet und ist nicht mit einem Pulse-Konto oder einer Lizenz verknuepft. Sie ist standardmaessig aktiviert. Sie entscheiden im naechsten Schritt und koennen es jederzeit in den Einstellungen aendern.',
   'setup.welcome.telemetryNotice.title': 'Nutzungsstatistiken',
   'setup.wizard.ariaLabel': 'Pulse-Einrichtungsassistent',
   'setup.welcome.action.continueSecurity': 'Weiter zu Sicherheit',
@@ -390,12 +390,12 @@ export const DE_MESSAGE_OVERRIDES = {
     'Steuern Sie, wie oft Pulse Proxmox VE-Knoten abfragt.',
   'settings.general.monitoringCadence.section.title': 'Monitoring-Takt',
   'settings.general.telemetry.description':
-    'Helfen Sie, Pulse zu verbessern, indem Sie eine taegliche Nutzungszusammenfassung teilen. Payload anzeigen zeigt genau, was gesendet wuerde: eine rotierende pseudonyme Installations-ID, normalisierte Release-Identitaet, Laufzeitplattform, grobe Kategorien fuer Bereitstellungsart und Lebenszyklus, aggregierte Ressourcen- und Ergebniszahlen, grobe Funktionsflags, inhaltsfreie Nutzungszaehler fuer Patrol, Assistant und Capability-APIs sowie vier sitzungsdeduplizierte Zaehler zur Nutzung des Workload-Verlaufs. Er enthaelt niemals Hostnamen, Zugangsdaten, Infrastrukturkennungen, URLs, Pfade, Gebietsschema, Browser-Ereignisse, Clickstream-Daten, Prompts, Chatnachrichten, Befehlstexte, Aktionsausgaben, Token-Werte, Namen, E-Mail-Adressen oder IP-Adressen. Er wird niemals verkauft, an andere weitergegeben oder fuer Werbung verwendet und ist nicht mit einem Pulse-Konto oder einer Lizenz verknuepft. Telemetriezeilen werden bis zu 90 Tage aufbewahrt, und Anfrage-IP-Adressen werden nur kurzzeitig fuer Rate-Limiting verwendet und nicht in Telemetriezeilen gespeichert.',
+    'Helfen Sie, Pulse zu verbessern, indem Sie beim Start und einmal taeglich eine Nutzungszusammenfassung teilen. Bei einem Start- oder Laufzeitfehler kann ausserdem sofort eine einzelne Fehlerzusammenfassung gesendet werden, solange Telemetrie aktiviert ist. Payload anzeigen zeigt die Felder, die Pulse senden wuerde (mit einer beispielhaften Installations-ID, wenn keine gueltige, nicht abgelaufene Installations-ID verfuegbar ist): eine rotierende pseudonyme Installations-ID, normalisierte Release-Identitaet, Laufzeitplattform, grobe Kategorien fuer Bereitstellungsart und Lebenszyklus, aggregierte Ressourcen- und Ergebniszahlen, grobe Funktionsflags, inhaltsfreie Nutzungszaehler fuer Patrol, Assistant und Capability-APIs sowie vier sitzungsdeduplizierte Zaehler zur Nutzung des Workload-Verlaufs. Er enthaelt niemals Hostnamen, Zugangsdaten, Infrastrukturkennungen, URLs, Pfade, Gebietsschema, Browser-Ereignisse, Clickstream-Daten, Prompts, Chatnachrichten, Befehlstexte, Aktionsausgaben, Token-Werte, Namen, E-Mail-Adressen oder IP-Adressen. Er wird niemals verkauft, an andere weitergegeben oder fuer Werbung verwendet und ist nicht mit einem Pulse-Konto oder einer Lizenz verknuepft. Telemetriezeilen werden bis zu 90 Tage aufbewahrt, und Anfrage-IP-Adressen werden nur kurzzeitig fuer Rate-Limiting verwendet und nicht in Telemetriezeilen gespeichert.',
   'settings.general.temperature.description': 'Temperaturen in Celsius oder Fahrenheit anzeigen.',
   'settings.general.temperature.title': 'Temperatureinheit',
   'settings.general.telemetry.copyJson': 'JSON kopieren',
   'settings.general.telemetry.disabledPreview':
-    'Telemetrie ist derzeit deaktiviert. Diese Vorschau zeigt den Payload, den Pulse senden wuerde, wenn Sie sie aktivieren.',
+    'Telemetrie ist derzeit deaktiviert. Diese Vorschau zeigt die aktuellen Felder und Zaehler, die Pulse bei Aktivierung senden wuerde, mit einer beispielhaften Installations-ID, wenn keine gueltige, nicht abgelaufene Installations-ID verfuegbar ist.',
   'settings.general.telemetry.fullDetails': 'Details',
   'settings.general.telemetry.payloadAriaLabel': 'Telemetrie-Payload-Vorschau',
   'settings.general.telemetry.payloadTitle': 'Aktueller Heartbeat-Payload',
@@ -480,6 +480,9 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.header.systemRecovery.description':
     'Verwalten Sie Backup-/Snapshot-Abfragen sowie Export- und Importablaeufe der Konfiguration.',
   'settings.header.systemRecovery.title': 'Wiederherstellung',
+  'settings.header.systemCloudCompanion.description':
+    'Konfigurieren Sie externe Ausfall-Watchdog-Alarme und direkten Browser-Fernzugriff ohne Portweiterleitung.',
+  'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     'Verbinden Sie gekoppelte Pulse-Mobile-Geraete mit dieser Instanz. Pulse Mobile wird am 31. Maerz 2027 eingestellt. Gekoppelte Telefone funktionieren bis dahin weiter.',
   'settings.header.systemRelay.title': 'Pulse Mobile',
@@ -521,6 +524,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.nav.item.plans': 'Plaene & Abrechnung',
   'settings.nav.item.providerModels': 'Anbieter & Modelle',
   'settings.nav.item.recovery': 'Wiederherstellung',
+  'settings.nav.item.cloudCompanion': 'Cloud Companion',
   'settings.nav.item.remoteAccess': 'Pulse Mobile',
   'settings.nav.item.resourcePrivacy': 'Ressourcenschutz',
   'settings.nav.item.roles': 'Rollen',

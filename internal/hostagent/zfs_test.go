@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseZpoolStatusMembers(t *testing.T) {
+	t.Parallel()
 	output := `  pool: tank
  state: ONLINE
   scan: none requested
@@ -43,6 +44,7 @@ errors: No known data errors
 }
 
 func TestParseZpoolStatusMembersSkipsPoolAndVdevKeywords(t *testing.T) {
+	t.Parallel()
 	output := `config:
 
 	NAME        STATE     READ WRITE CKSUM
@@ -68,6 +70,7 @@ errors: No known data errors
 }
 
 func TestNormalizeZFSMemberKeysCoverage(t *testing.T) {
+	t.Parallel()
 	got := normalizeZFSMemberKeys("/dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S5Y2NX0R500001Z-part3")
 	expected := []string{
 		"/dev/disk/by-id/ata-samsung_ssd_870_evo_1tb_s5y2nx0r500001z-part3",
@@ -87,6 +90,7 @@ func TestNormalizeZFSMemberKeysCoverage(t *testing.T) {
 }
 
 func TestNormalizeZFSMemberKeysNVMeEUI(t *testing.T) {
+	t.Parallel()
 	got := normalizeZFSMemberKeys("/dev/disk/by-id/nvme-eui.0025385b91501234-part3")
 	expected := []string{
 		"/dev/disk/by-id/nvme-eui.0025385b91501234-part3",
@@ -106,6 +110,7 @@ func TestNormalizeZFSMemberKeysNVMeEUI(t *testing.T) {
 }
 
 func TestNormalizeZFSMemberKeysNVMeNamespaceSuffix(t *testing.T) {
+	t.Parallel()
 	// systemd nvme by-id links may carry a trailing _<n> namespace suffix; the
 	// serial key must be the real serial, not the namespace digit (#1540).
 	got := normalizeZFSMemberKeys(
@@ -121,6 +126,7 @@ func TestNormalizeZFSMemberKeysNVMeNamespaceSuffix(t *testing.T) {
 }
 
 func TestPoolForSMARTEntryMatchesEUIWWN(t *testing.T) {
+	t.Parallel()
 	pools := map[string]string{}
 	for _, key := range normalizeZFSMemberKeys("/dev/disk/by-id/nvme-eui.0025385b91501234-part3") {
 		pools[key] = "local-zfs"
@@ -137,6 +143,7 @@ func TestPoolForSMARTEntryMatchesEUIWWN(t *testing.T) {
 }
 
 func TestStripZFSPartitionSuffix(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"sda":                  "sda",
 		"sda3":                 "sda",

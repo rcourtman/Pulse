@@ -106,6 +106,30 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
             with self.subTest(boundary=boundary):
                 self.assertIn(boundary, guide)
 
+    def test_reporting_lease_and_offline_disable_routes_to_alerting_guide(self):
+        anchor = 'ALERTING.md#wait-before-a-cpu-or-memory-alert-fires'
+        self.assertIn(anchor, self.guide)
+        self.assertIn('### Wait before a CPU or memory alert fires',
+                      (ROOT / 'docs/ALERTING.md').read_text())
+        for phrase in (
+            'Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`)',
+            "when a host or Docker agent's reporting lease expires",
+            'restarts pending metric alert runs and active recovery windows',
+            'even when offline alerts are disabled',
+            'turning off node offline alerts suppresses only offline tracking and alerts',
+            'clears active node metric alerts and drops pending sustained-for runs',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+        runtime_markers = {
+            'internal/alerts/host.go': 'func (m *Manager) interruptHostUsageMetricRuns(hostID string)',
+            'internal/alerts/docker.go': 'func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string)',
+            'internal/alerts/node.go': 'if disableNodesOffline || thresholds.DisableConnectivity',
+        }
+        for rel_path, marker in runtime_markers.items():
+            with self.subTest(path=rel_path):
+                self.assertIn(marker, (ROOT / rel_path).read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

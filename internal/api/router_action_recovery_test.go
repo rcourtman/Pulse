@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -331,5 +332,126 @@ func TestRouterRecoverExecutingActionsQueriesTheActionsOwnOrganization(t *testin
 
 	if len(executor.queriedOrgs) != 1 || executor.queriedOrgs[0] != "acme" {
 		t.Fatalf("receipt queried in organizations %q, want only acme", executor.queriedOrgs)
+	}
+}
+
+func TestRouterRecoveryReconcilesDockerUpdateRollbackReceipt(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	resource := dockerContainerUpdateActionResource("app-container:api", "docker", now)
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	h.SetStateProvider(resourceUnifiedSeedProvider{
+		snapshot:  models.StateSnapshot{LastUpdate: now},
+		resources: []unified.Resource{resource},
+	})
+	agents := &fakeDockerActionAgentCommander{}
+	callbackLoss := &callbackLossDockerExecutor{inner: newDockerContainerActionExecutor(h, agents).(dockerContainerActionExecutor)}
+	h.SetActionExecutor(newRoutedActionExecutor(h, callbackLoss))
+
+	planRec := httptest.NewRecorder()
+	planReq := httptest.NewRequest(http.MethodPost, "/api/actions/plan", bytes.NewBufferString(`{
+		"requestId":"req-docker-rollback-recovery",
+		"resourceId":"app-container:api",
+		"capabilityName":"update",
+		"reason":"update container"
+	}`))
+	h.HandlePlanAction(planRec, actionHandlerTestRequest(planReq, "operator@example.com"))
+	if planRec.Code != http.StatusOK {
+		t.Fatalf("plan status=%d body=%s", planRec.Code, planRec.Body.String())
+	}
+	var plan unified.ActionPlan
+	if err := json.Unmarshal(planRec.Body.Bytes(), &plan); err != nil || plan.ActionID == "" {
+		t.Fatalf("plan decode err=%v plan=%#v", err, plan)
+	}
+
+	decisionRec := httptest.NewRecorder()
+	decisionReq := httptest.NewRequest(http.MethodPost, "/api/actions/"+plan.ActionID+"/decision", bytes.NewBufferString(`{"outcome":"approved","reason":"approve rollback recovery test"}`))
+	decisionReq.SetPathValue("id", plan.ActionID)
+	h.HandleDecideAction(decisionRec, actionHandlerTestRequest(decisionReq, "approver@example.com"))
+	if decisionRec.Code != http.StatusOK {
+		t.Fatalf("decision status=%d body=%s", decisionRec.Code, decisionRec.Body.String())
+	}
+
+	executionReq := httptest.NewRequest(http.MethodPost, "/api/actions/"+plan.ActionID+"/execute", bytes.NewBufferString(`{"reason":"exercise rollback receipt recovery"}`))
+	executionReq.SetPathValue("id", plan.ActionID)
+	h.HandleExecuteAction(httptest.NewRecorder(), actionHandlerTestRequest(executionReq, "operator@example.com"))
+
+	store, err := h.getStore("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, found, err := store.GetActionDispatchAttempt(plan.ActionID)
+	if err != nil || !found || attempt.State != unified.ActionDispatchReceiptPending {
+		t.Fatalf("pending attempt found=%v err=%v attempt=%#v", found, err, attempt)
+	}
+
+	facts := agentexec.DockerContainerUpdateResultPayload{
+		RequestID:         attempt.ID,
+		ActionID:          attempt.ActionID,
+		Operation:         attempt.OperationKind,
+		OperationVersion:  attempt.OperationVersion,
+		RequestDigest:     attempt.RequestDigest,
+		ContainerID:       resource.Docker.ContainerID,
+		NewContainerID:    strings.Repeat("b", 64),
+		ContainerName:     "gluetun",
+		OldImageDigest:    resource.Docker.UpdateStatus.CurrentDigest,
+		ExecutionPhase:    agentexec.DockerContainerPhaseMutate,
+		MutationStarted:   true,
+		MutationCompleted: false,
+		BackupCreated:     true,
+		BackupContainer:   "gluetun_pulse_backup_20261204_155622",
+		RollbackAttempted: true,
+		RolledBack:        true,
+		Error:             "New container crashed immediately (exit code 1): OPENVPN_VERSION=2.6 is not valid",
+		Duration:          13000,
+	}
+	raw, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := operationreceipt.Identity{
+		AttemptID:        attempt.ID,
+		ActionID:         attempt.ActionID,
+		OperationKind:    attempt.OperationKind,
+		OperationVersion: attempt.OperationVersion,
+		RequestDigest:    attempt.RequestDigest,
+		AgentID:          attempt.AgentID,
+	}
+	agents.queryResult = operationreceipt.QueryResult{
+		Version: operationreceipt.ProtocolVersion,
+		Status:  operationreceipt.QueryFoundTerminal,
+		Record: &operationreceipt.Record{
+			Identity:      identity,
+			State:         operationreceipt.StateTerminal,
+			AcceptedAt:    now.Add(-15 * time.Second),
+			StartedAt:     now.Add(-14 * time.Second),
+			TerminalAt:    now,
+			ResultKind:    agentexec.DockerContainerUpdateReceiptKind,
+			ResultVersion: agentexec.DockerContainerUpdateReceiptVersion,
+			Result:        raw,
+		},
+	}
+
+	router := &Router{resourceHandlers: h}
+	router.recoverExecutingActions("system:periodic-recovery")
+
+	audit, found, err := store.GetActionAudit(plan.ActionID)
+	if err != nil || !found || audit.State != unified.ActionStateFailed {
+		t.Fatalf("recovered rollback audit found=%v err=%v audit=%#v", found, err, audit)
+	}
+	if audit.Result == nil || audit.Result.ActionResultV2 == nil {
+		t.Fatalf("recovered rollback result=%#v", audit.Result)
+	}
+	truth := audit.Result.ActionResultV2
+	if truth.Execution.Status != unified.ActionExecutionFailed || truth.Execution.ReasonCode != "update_failed_rolled_back" {
+		t.Fatalf("recovered rollback execution=%#v", truth.Execution)
+	}
+	if !strings.Contains(truth.Execution.Summary, "OPENVPN_VERSION=2.6 is not valid") {
+		t.Fatalf("recovered execution summary missing crash log: %q", truth.Execution.Summary)
+	}
+	if truth.Compensation.Status != unified.ActionCompensationInconclusive || truth.Compensation.ReasonCode != "rollback_verification_unavailable" {
+		t.Fatalf("recovered rollback compensation=%#v", truth.Compensation)
+	}
+	if callbackLoss.executions != 1 {
+		t.Fatalf("executions after recovery=%d, want 1", callbackLoss.executions)
 	}
 }

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "bcd4321a5d97e7ab486e261ff48d1a5685e0ec65",
+  "verified_at": "2026-12-20T06:42:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "423dc8a965be70b502a311154d49f36d79627f5bbc196d81f5f987e95b459cf6",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx": "6ef9ef9fa3f7cd65d7c409fdb790c78c49ef3baead995a3d3887e22ca805efbb",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "7fa67dc0cd74e078db456519cad008ac6463d9966f656d81c1e238711a5ad746",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx": "dcbccc1f32717c6b9508f99e37e5652e6e6d6dcbaf08c447ae168559c4b24f4c",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "4c7a9880bcee3798d8df66fc2c75b6b58494e6a178723989a94633ad3e01278e",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "091e1604ad6a79c81a8adff083996c918a60e1d9ce44cdf01b86722df4f2c0e2",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "9597889850abf946a849fe26b3b489e847ad103ce3c4ffeae0fd6ea3f5428b2f"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (bcd4321a5d) and after production bundles verified in Chromium 141.0.7390.37 via pulse-worker-browser with 0 page errors and 0px horizontal overflow across 1440x900 desktop and 390x844 mobile in light and dark themes",
+    "Escalation level 1 (legacy notify=webhook with 0 configured webhooks): renders accessible role=status warning with Use enabled destinations and Open Notifications actions where base showed no warning",
+    "Escalation level 2 (removed-only webhook:wh-old-pager): renders distinct amber removed badge, removed-destination warning, Use enabled destinations recovery button, and Open Notifications link where base mislabeled it disabled with no recovery actions",
+    "Escalation level 3 (enabled Apprise plus removed webhook:wh-stale): renders amber removed badge, stale-destination warning, and Remove unavailable action where base showed no warning",
+    "Configuration summary panel: surfaces amber bullets for undeliverable escalation levels (1 and 2) and removed-destination references (level 3) while preserving lg:col-span-2 layout, clearing both bullets once recovered",
+    "Destinations load-error state (HTTP 500 on /api/notifications/webhooks): fails closed in AlertEscalationSection, AlertDeliveryRoutingSection, and AlertScheduleSummarySection with accurate reload guidance and zero false disabled/unavailable warnings",
+    "Mobile 390x844 touch targets: Use enabled destinations, Remove unavailable, and Open Notifications all measure 44px height with 0px horizontal overflow"
+  ],
+  "interactions": [
+    "Clicked Use enabled destinations on Level 1 and Level 2 and verified both switched to enabled Apprise and cleared their warnings",
+    "Clicked Remove unavailable on Level 3 and verified webhook:wh-stale was removed while Apprise stayed checked and the warning cleared",
+    "Verified both Configuration summary amber escalation warnings cleared once all three levels were healthy",
+    "Clicked Add Escalation Level and verified Level 4 defaulted to only enabled Apprise (leaving disabled Email unchecked)"
+  ]
+}

@@ -10,6 +10,7 @@ import (
 )
 
 func TestClient_GetContainerInterfaces_NonOKStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes/node1/lxc/101/interfaces" {
 			w.WriteHeader(http.StatusNoContent)
@@ -40,6 +41,7 @@ func TestClient_GetContainerInterfaces_NonOKStatus(t *testing.T) {
 }
 
 func TestClient_GetContainerInterfaces_Success(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes/node1/lxc/101/interfaces" {

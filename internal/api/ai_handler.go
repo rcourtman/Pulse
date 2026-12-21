@@ -640,11 +640,12 @@ func (h *AIHandler) initTenantService(ctx context.Context, orgID string) AIServi
 
 	// Create chat config
 	chatCfg := chat.Config{
-		AIConfig:    aiCfg,
-		DataDir:     dataDir,
-		AgentServer: tenantAgentServerForOrganization(h.agentServer, orgID),
-		ReadState:   h.readStateForOrg(orgID),
-		OrgID:       orgID,
+		AIConfig:               aiCfg,
+		DataDir:                dataDir,
+		AgentServer:            tenantAgentServerForOrganization(h.agentServer, orgID),
+		ReadState:              h.readStateForOrg(orgID),
+		ConfiguredIntegrations: h.configuredIntegrationsForOrg(orgID),
+		OrgID:                  orgID,
 		ControlLevelResolver: func(next *config.AIConfig) string {
 			return h.resolveControlLevel(tenantCtx, next)
 		},
@@ -680,6 +681,112 @@ func (h *AIHandler) getDataDir(aiCfg *config.AIConfig, baseDir string) string {
 	return dataDir
 }
 
+type trueNASConfigReader interface {
+	LoadTrueNASConfigReadOnly() ([]config.TrueNASInstance, error)
+}
+
+func configuredIntegrationsFromSources(cfg *config.Config, truenasReader trueNASConfigReader) tools.ConfiguredIntegrations {
+	var configured tools.ConfiguredIntegrations
+	if cfg != nil {
+		if len(cfg.PVEInstances) > 0 {
+			configured.Proxmox = true
+			configured.Storage = true
+		}
+		if len(cfg.PBSInstances) > 0 {
+			configured.PBS = true
+			configured.Storage = true
+		}
+		if len(cfg.PMGInstances) > 0 {
+			configured.PMG = true
+		}
+		if cfg.EnableProxmoxGuestDockerDetection || cfg.EnableProxmoxGuestDockerInventory {
+			configured.Docker = true
+		}
+	}
+	if truenasReader != nil {
+		instances, err := truenasReader.LoadTrueNASConfigReadOnly()
+		if err != nil || len(instances) > 0 {
+			configured.Storage = true
+		}
+	}
+	return configured
+}
+
+func (h *AIHandler) configuredIntegrationsForOrg(orgID string) tools.ConfiguredIntegrationsProvider {
+	if h == nil {
+		return nil
+	}
+	normalizedOrg := strings.TrimSpace(orgID)
+	if normalizedOrg == "" {
+		normalizedOrg = "default"
+	}
+	return func() tools.ConfiguredIntegrations {
+		mtPersistence, mtMonitor, defaultConfig, defaultPersistence, _, _ := h.stateRefs()
+		var configured tools.ConfiguredIntegrations
+		var hasMonitorSnapshot bool
+		var truenasReader trueNASConfigReader
+
+		if mtMonitor != nil {
+			if m, err := mtMonitor.GetMonitor(normalizedOrg); err == nil && m != nil {
+				summary := m.ConfiguredIntegrationSummary()
+				configured = tools.ConfiguredIntegrations{
+					Proxmox: summary.Proxmox,
+					PBS:     summary.PBS,
+					PMG:     summary.PMG,
+					Docker:  summary.Docker,
+					Storage: summary.Storage,
+				}
+				hasMonitorSnapshot = true
+				if cp := m.GetConfigPersistence(); cp != nil {
+					truenasReader = cp
+				}
+			}
+		}
+		if !hasMonitorSnapshot && normalizedOrg == "default" {
+			h.stateMu.RLock()
+			defaultMon := h.defaultMonitor
+			h.stateMu.RUnlock()
+			if defaultMon != nil {
+				summary := defaultMon.ConfiguredIntegrationSummary()
+				configured = tools.ConfiguredIntegrations{
+					Proxmox: summary.Proxmox,
+					PBS:     summary.PBS,
+					PMG:     summary.PMG,
+					Docker:  summary.Docker,
+					Storage: summary.Storage,
+				}
+				hasMonitorSnapshot = true
+				if cp := defaultMon.GetConfigPersistence(); cp != nil {
+					truenasReader = cp
+				}
+			}
+		}
+		if truenasReader == nil && mtPersistence != nil {
+			if p, err := mtPersistence.GetPersistence(normalizedOrg); err == nil && p != nil {
+				truenasReader = p
+			}
+		}
+		if truenasReader == nil && normalizedOrg == "default" {
+			if reader, ok := defaultPersistence.(trueNASConfigReader); ok {
+				truenasReader = reader
+			}
+		}
+		if !hasMonitorSnapshot {
+			if normalizedOrg == "default" {
+				return configuredIntegrationsFromSources(defaultConfig, truenasReader)
+			}
+			return configuredIntegrationsFromSources(nil, truenasReader)
+		}
+		if truenasReader != nil {
+			instances, err := truenasReader.LoadTrueNASConfigReadOnly()
+			if err != nil || len(instances) > 0 {
+				configured.Storage = true
+			}
+		}
+		return configured
+	}
+}
+
 func (h *AIHandler) readStateForOrg(orgID string) unifiedresources.ReadState {
 	if h == nil {
 		return nil
@@ -696,10 +803,11 @@ func (h *AIHandler) readStateForOrg(orgID string) unifiedresources.ReadState {
 				return readState
 			}
 		}
-		if orgID != "default" {
-			// Security: never fall back to default-org read state for non-default orgs.
-			return nil
-		}
+	}
+	if orgID != "default" {
+		// Security: never fall back to default-org read state for non-default orgs,
+		// even when multi-tenant monitor ownership is nil during startup or reload.
+		return nil
 	}
 
 	return fallbackReadState
@@ -715,10 +823,9 @@ func (h *AIHandler) getConfig(ctx context.Context) *config.Config {
 		if m, err := mtMonitor.GetMonitor(orgID); err == nil && m != nil {
 			return m.GetConfig()
 		}
-		// Security: never fall back to default config for non-default orgs.
-		return nil
 	}
-	return defaultConfig
+	// Security: never fall back to default config for non-default orgs.
+	return nil
 }
 
 func (h *AIHandler) getPersistence(ctx context.Context) AIPersistence {
@@ -731,10 +838,9 @@ func (h *AIHandler) getPersistence(ctx context.Context) AIPersistence {
 		if p, err := mtPersistence.GetPersistence(orgID); err == nil && p != nil {
 			return p
 		}
-		// Security: never fall back to default persistence for non-default orgs.
-		return nil
 	}
-	return defaultPersistence
+	// Security: never fall back to default persistence for non-default orgs.
+	return nil
 }
 
 // loadAIConfig loads AI config for the current context
@@ -889,12 +995,13 @@ func (h *AIHandler) startWithConfig(ctx context.Context, monitor *monitoring.Mon
 
 	// Create chat config
 	chatCfg := chat.Config{
-		AIConfig:      aiCfg,
-		DataDir:       dataDir,
-		StateProvider: monitor,
-		AgentServer:   tenantAgentServerForOrganization(h.agentServer, orgID),
-		ReadState:     h.readStateForOrg(orgID),
-		OrgID:         orgID,
+		AIConfig:               aiCfg,
+		DataDir:                dataDir,
+		StateProvider:          monitor,
+		AgentServer:            tenantAgentServerForOrganization(h.agentServer, orgID),
+		ReadState:              h.readStateForOrg(orgID),
+		ConfiguredIntegrations: h.configuredIntegrationsForOrg(orgID),
+		OrgID:                  orgID,
 		ControlLevelResolver: func(next *config.AIConfig) string {
 			return h.resolveControlLevel(serviceCtx, next)
 		},

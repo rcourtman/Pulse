@@ -76,6 +76,16 @@ func (m *Monitor) retirePVEInstanceRuntime(instanceName string) {
 	if m == nil || instanceName == "" {
 		return
 	}
+	m.removePVEInstanceRuntimeState(instanceName)
+
+	// The publication fence orders state removal, not diagnostic I/O.
+	// A blocked sink here must not stall guest or backup work on other PVE connections.
+	log.Info().
+		Str("instance", instanceName).
+		Msg("Retired consolidated PVE instance from runtime state")
+}
+
+func (m *Monitor) removePVEInstanceRuntimeState(instanceName string) {
 	m.pveGuestPublicationMu.Lock()
 	defer m.pveGuestPublicationMu.Unlock()
 	m.retireGuestMemoryCache(instanceName)
@@ -184,8 +194,4 @@ func (m *Monitor) retirePVEInstanceRuntime(instanceName string) {
 		m.state.UpdateReplicationJobsForInstance(instanceName, []models.ReplicationJob{})
 	}
 	m.removeProviderConnectionHealth(InstanceTypePVE, instanceName)
-
-	log.Info().
-		Str("instance", instanceName).
-		Msg("Retired consolidated PVE instance from runtime state")
 }

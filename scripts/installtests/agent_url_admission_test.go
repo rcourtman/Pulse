@@ -17,6 +17,7 @@ import (
 // The ordinary repository test command builds the real CLI. Only the service
 // and saved installation are fixtures; URL policy is never reimplemented here.
 func TestAgentInstallerURLAdmission(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix installer")
 	}
@@ -43,7 +44,9 @@ func TestAgentInstallerURLAdmission(t *testing.T) {
 		{"invalid-https", "https://pulse.example.invalid/#rejected-fragment", "Check the configured HTTPS address", 14},
 		{"missing-url", "", "Check the configured HTTPS address", 14},
 	} {
+		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			preserved := map[string]string{"pulse-agent": "installed-predecessor\n", "agent-id": "saved-identity\n", "runtime.token": "saved-runtime\n", "token": "saved-token\n", "connection.env": "saved-connection\n", "pulse-agent.service": "saved-service\n", "install.sh": "saved-recovery\n"}
 			for name, value := range preserved {
@@ -118,6 +121,7 @@ printf 'ADMITTED\n'
 }
 
 func TestAgentURLAdmissionPrecedesInstallMutation(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(repoFile("scripts", "install.sh"))
 	if err != nil {
 		t.Fatal(err)

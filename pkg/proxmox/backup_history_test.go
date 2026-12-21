@@ -17,6 +17,7 @@ import (
 )
 
 func TestBackupHistoryPaginationAndCollectionQuality(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name       string
 		audit      bool
@@ -80,6 +81,7 @@ func TestBackupHistoryPaginationAndCollectionQuality(t *testing.T) {
 }
 
 func TestBackupHistoryQualifiesOnlyDisjointPages(t *testing.T) {
+	t.Parallel()
 	taskAt := func(i int) Task {
 		return Task{UPID: fmt.Sprintf("task-%d", i), Type: "vzdump", ID: "101", StartTime: 1700000000}
 	}

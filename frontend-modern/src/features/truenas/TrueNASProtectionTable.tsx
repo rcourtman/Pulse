@@ -33,19 +33,28 @@ import {
   createTrueNASDetailState,
 } from './TrueNASTableFrame';
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { RecoveryPoint } from '@/types/recovery';
 import type { Resource } from '@/types/resource';
 import {
   buildTrueNASProtectionPosture,
   buildTrueNASProtectionStaleNoticeMap,
   filterTrueNASProtectionPoints,
+  formatTrueNASStaleBadge,
+  getTrueNASStaleCompactLabel,
   mapTrueNASProtectionKind,
   mapTrueNASProtectionStatus,
+  partitionTrueNASWarningSystems,
   sortTrueNASProtectionPoints,
   type TrueNASProtectionKind,
   type TrueNASProtectionStaleNotice,
   type TrueNASProtectionStatusBucket,
   type TrueNASProtectionStatusFilter,
+  type TrueNASWarningSystemInput,
 } from './truenasPageModel';
 import {
   InlineDetailPanel,
@@ -288,7 +297,7 @@ const buildProtectionDetailSections = (
     detailRow('Kind', kindLabel(kind)),
     ...(staleNotice
       ? [
-          detailRow('Status', staleNotice.badge, { tone: 'warning' }),
+          detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' }),
           detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) }),
         ]
       : [detailRow('Outcome', outcomeLabel, { tone: outcomeTone(point) })]),
@@ -329,6 +338,27 @@ const buildProtectionDetailSections = (
     { label: kind === 'replication' ? 'Replication' : 'Snapshot', rows: artifactRows },
     { label: 'Target', rows: targetRows },
   ]);
+};
+
+const TrueNASProtectionStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
 };
 
 export const TrueNASProtectionTable: Component<{
@@ -383,6 +413,43 @@ export const TrueNASProtectionTable: Component<{
       getTrueNASProtectionSortValue(point, key, staleNoticeByPointId().get(point.id)),
     ),
   );
+  const hasImpairedDisplayedRows = createMemo(() =>
+    sortedRows().some((point) => staleNoticeByPointId().has(point.id)),
+  );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some(
+      (point) => typeof staleNoticeByPointId().get(point.id)?.lastReadingMs === 'number',
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+  const liveStaleNoticeByPointId = createMemo(() =>
+    hasLiveStaleAge()
+      ? buildTrueNASProtectionStaleNoticeMap(props.points, props.systems ?? [], readStaleNow()())
+      : staleNoticeByPointId(),
+  );
+  const displayedFreshness = createMemo(() => {
+    if (!hasImpairedDisplayedRows()) {
+      return { collectionFailed: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    }
+    const entries: TrueNASWarningSystemInput[] = [];
+    for (const point of sortedRows()) {
+      const notice = staleNoticeByPointId().get(point.id);
+      if (!notice) continue;
+      entries.push({
+        id: notice.systemId || notice.systemName,
+        name: notice.systemName,
+        disambiguator: notice.systemDisambiguator,
+        kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
+        lastReadingMs: notice.lastReadingMs ?? null,
+        reportedAge: notice.age ?? null,
+      });
+    }
+    return partitionTrueNASWarningSystems(entries);
+  });
+  const collectionFailedDisplayedSystems = () => displayedFreshness().collectionFailed;
+  const staleDisplayedSystems = () => displayedFreshness().stale;
 
   return (
     <Show
@@ -415,26 +482,59 @@ export const TrueNASProtectionTable: Component<{
           precounted
           rowNoun="events"
           notice={
-            <Show when={props.error}>
-              <InlineNotice role="alert" tone="warning" aria-label="Protection refresh failed">
-                <p class="font-medium">Could not refresh TrueNAS protection.</p>
-                <p>
-                  Showing previously loaded events. Outcomes and counts may be out of date. Newer
-                  activity may be missing.
-                </p>
-                <Show when={props.onRefresh}>
-                  <Button
-                    size="sm"
-                    class="mt-2"
-                    disabled={props.loading}
-                    aria-label="Refresh TrueNAS protection"
-                    onClick={() => props.onRefresh?.()}
-                  >
-                    {props.loading ? 'Refreshing...' : 'Refresh'}
-                  </Button>
-                </Show>
-              </InlineNotice>
-            </Show>
+            <>
+              <Show when={props.error}>
+                <InlineNotice role="alert" tone="warning" aria-label="Protection refresh failed">
+                  <p class="font-medium">Could not refresh TrueNAS protection.</p>
+                  <p>
+                    Showing previously loaded events. Outcomes and counts may be out of date. Newer
+                    activity may be missing.
+                  </p>
+                  <Show when={props.onRefresh}>
+                    <Button
+                      size="sm"
+                      class="mt-2"
+                      disabled={props.loading}
+                      aria-label="Refresh TrueNAS protection"
+                      onClick={() => props.onRefresh?.()}
+                    >
+                      {props.loading ? 'Refreshing...' : 'Refresh'}
+                    </Button>
+                  </Show>
+                </InlineNotice>
+              </Show>
+              <Show when={collectionFailedDisplayedSystems().length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="truenas-protection-collection-banner"
+                >
+                  <strong>Some TrueNAS protection collections failed.</strong> Affected snapshot and
+                  replication outcomes reflect the last successful TrueNAS poll because Pulse could
+                  not refresh TrueNAS protection data. Newer runs or failures may be missing. Check
+                  the affected TrueNAS connections in Settings.
+                  <TrueNASProtectionStaleDetail
+                    items={collectionFailedDisplayedSystems()}
+                    testId="truenas-protection-collection-banner-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={staleDisplayedSystems().length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="truenas-protection-stale-banner"
+                >
+                  <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
+                  replication outcomes reflect the last successful TrueNAS poll. Newer runs or
+                  failures may be missing.
+                  <TrueNASProtectionStaleDetail
+                    items={staleDisplayedSystems()}
+                    testId="truenas-protection-stale-banner-detail"
+                  />
+                </InlineNotice>
+              </Show>
+            </>
           }
           title="Snapshots & Replication"
           actions={
@@ -459,7 +559,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="text"
                 sort={sort}
                 sortKey="artifact"
-                class="platform-table-phone-hidden md:w-[25%]"
+                class="platform-table-phone-hidden md:w-[24%]"
               >
                 Artifact
               </PlatformSortableTableHead>
@@ -467,7 +567,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="text"
                 sort={sort}
                 sortKey="target"
-                class="platform-table-phone-hidden md:w-[23%]"
+                class="platform-table-phone-hidden md:w-[21%]"
               >
                 Target
               </PlatformSortableTableHead>
@@ -491,7 +591,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="badge"
                 sort={sort}
                 sortKey="outcome"
-                class="platform-table-mobile-w-30 md:w-[9%]"
+                class="platform-table-mobile-w-30 md:w-[13%]"
               >
                 Outcome
               </PlatformSortableTableHead>
@@ -503,7 +603,15 @@ export const TrueNASProtectionTable: Component<{
                 {(point) => {
                   const outcome = () => normalizeRecoveryOutcome(point.outcome);
                   const statusBucket = () => mapTrueNASProtectionStatus(point);
-                  const staleNotice = () => staleNoticeByPointId().get(point.id) ?? null;
+                  const staleNotice = () => liveStaleNoticeByPointId().get(point.id) ?? null;
+                  const staleBadgeLabel = () => {
+                    const stale = staleNotice();
+                    return stale ? formatTrueNASStaleBadge(stale) : '';
+                  };
+                  const staleCompactLabel = () => {
+                    const stale = staleNotice();
+                    return stale ? getTrueNASStaleCompactLabel(stale) : '';
+                  };
                   const isStaleHealthy = () => Boolean(staleNotice()) && outcome() === 'success';
                   const rowVariant = (): StatusIndicatorVariant => {
                     const stale = staleNotice();
@@ -514,9 +622,10 @@ export const TrueNASProtectionTable: Component<{
                     const stale = staleNotice();
                     const outcomeLabel = getRecoveryOutcomeLabel(outcome());
                     if (!stale) return outcomeLabel;
+                    const badge = staleBadgeLabel();
                     return isStaleHealthy()
-                      ? `${stale.badge} · Last reported ${outcomeLabel} · ${stale.detail}`
-                      : `${outcomeLabel} · ${stale.badge} · ${stale.detail}`;
+                      ? `${badge} · Last reported ${outcomeLabel} · ${stale.detail}`
+                      : `${outcomeLabel} · ${badge} · ${stale.detail}`;
                   };
                   const effectiveOutcome = () => {
                     const stale = staleNotice();
@@ -531,9 +640,10 @@ export const TrueNASProtectionTable: Component<{
                     if (!stale) {
                       return { variant: protectionVariant(statusBucket()), label: outcomeLabel };
                     }
+                    const badge = staleBadgeLabel();
                     return {
                       variant: rowVariant(),
-                      label: isStaleHealthy() ? stale.badge : `${outcomeLabel} · ${stale.badge}`,
+                      label: isStaleHealthy() ? badge : `${outcomeLabel} · ${badge}`,
                     };
                   };
                   const artifact = () => artifactLabel(point);
@@ -625,7 +735,10 @@ export const TrueNASProtectionTable: Component<{
                               when={isStaleHealthy()}
                               fallback={getRecoveryOutcomeLabel(outcome())}
                             >
-                              <PlatformResponsiveTableLabel compact="Stale" full="Stale data" />
+                              <PlatformResponsiveTableLabel
+                                compact={staleCompactLabel()}
+                                full={staleBadgeLabel()}
+                              />
                             </Show>
                           </span>
                         </TableCell>
@@ -667,7 +780,7 @@ export const TrueNASProtectionTable: Component<{
                                   <p class="font-medium">
                                     Readings from {notice().systemName} may be out of date.
                                   </p>
-                                  <p>
+                                  <p aria-live="off">
                                     {notice().detail}. Showing the last reported protection event.
                                     Newer snapshots, replication runs, or failures may be missing.
                                   </p>

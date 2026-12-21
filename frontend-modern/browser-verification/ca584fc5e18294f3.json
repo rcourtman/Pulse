@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "e5406e4ca67a0208f15dd0fe620da66db8713895",
+  "verified_at": "2026-12-16T07:51:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx",
+    "frontend-modern/src/features/patrol/patrolSessionAccess.ts",
+    "frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx": "531baa44d0156c1a33e49db258da7199331ef930c554768040ff9bbecbd4f8cf",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "65d8a2f57bc8ca157d8a61fcf8799e59bf9f33752298389498271ffd5375a7c0",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "b1c0b55f04e26ea9133a26d17e3c1114486d0a731349e9392b44b2bb605a45f1",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "a889f37fb48f28a9b1047df7c48d9aa5c744e71988cd0cdd179347d1e972dffc",
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx": "acb571904cd91f85b20e14a09fc0f1b125b759ae7fbfb2e13f88a9f7fc29b968",
+    "frontend-modern/src/features/patrol/patrolSessionAccess.ts": "c8ee97f433a083e65d656510aa2874f31b3032bd669a8b800464cc80a635b230",
+    "frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts": "51ae7aa3a8acadc1688f39e52b0cb2f7571c34741f87d2d974517b5ab76bfd86"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity#patrol-suppression-rules"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base e5406e4ca6 vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 forbidden requests, 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 7 pixel-reviewed before/after capture pairs (14 PNGs)",
+    "/patrol non-admin viewer (1440x900 light): eliminated 5 guaranteed-403 requests (GET /api/ai/approvals, /api/ai/patrol/autonomy x2, /api/ai/models, /api/settings/ai; 8->0 console errors), removed false Patrol could not refresh banner, replaced fabricated Watch only subtitle/badge with neutral subtitle, and hid Toggle Patrol, Check now, Settings link, and Mode and automation controls while preserving Watching your infrastructure and recency",
+    "/patrol non-admin viewer setup-blocked (1440x900 light): eliminated 6 guaranteed-403 requests including /api/ai/patrol/model-guidance (9->0 console errors), removed false Patrol could not refresh and Approval status unavailable banners, and replaced interactive PatrolSetupPanel API-key form with calm administrator-escalation guidance",
+    "/patrol/protection non-admin viewer (390x844 dark phone): eliminated 5 guaranteed-403 requests (8->0 console errors) and hid Add objective, Pause, Edit, and Delete buttons while keeping Protected outcomes summary and truthful coverage badges visible",
+    "/patrol/activity#patrol-suppression-rules non-admin viewer (390x844 dark phone): eliminated 5 guaranteed-403 requests (8->0 console errors) and hid Remove rule controls while keeping manual suppression rule details and Reload rules readable",
+    "/patrol/activity#patrol-suppression-rules org manager (1440x900 light): eliminated 5 guaranteed-403 instance-admin requests (8->0 console errors) and hid instance-admin header controls while preserving RequireOrgAdmin Remove rule button and confirmation dialog",
+    "/patrol read-only demo session (1440x900 light): eliminated dead GET /api/ai/models 403 and false Patrol could not refresh banner while preserving truthful Ask first mode badge/description and hiding Toggle Patrol, Check now, Settings link, and Mode and automation controls",
+    "/patrol instance admin control (1440x900 light): preserved full Toggle Patrol, Check now, Settings link, Ask first/Safe auto-fix mode controls, and interactive Mode and automation switching unchanged"
+  ],
+  "interactions": [
+    "Loaded /patrol at 1440x900 light for non-admin viewer in active and setup-blocked states and verified 0 guaranteed-403 requests, 0 console errors, 0 false banners, 0 doomed header controls, and 0 PatrolSetupPanel mounts",
+    "Loaded /patrol/protection and /patrol/activity#patrol-suppression-rules at 390x844 dark phone for non-admin viewer and verified 0 guaranteed-403 requests, 0 Add objective or Remove rule controls, and preserved read-only objective coverage and suppression rule details",
+    "Loaded /patrol/activity#patrol-suppression-rules at 1440x900 light for org manager and clicked Remove rule to verify the confirmation dialog opens with 0 guaranteed-403 requests",
+    "Loaded /patrol at 1440x900 light in read-only demo mode and verified truthful Ask first mode readback with 0 403s and 0 editable controls",
+    "Loaded /patrol at 1440x900 light for instance admin, expanded Mode and automation, and switched Patrol mode from Ask first to Safe auto-fix with 0 errors"
+  ]
+}

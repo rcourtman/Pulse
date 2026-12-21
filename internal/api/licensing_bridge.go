@@ -31,7 +31,6 @@ type licenseFeatureChecker = pkglicensing.FeatureChecker
 type licenseFeaturesResponse = pkglicensing.LicenseFeaturesResponse
 type activateLicenseRequestModel = pkglicensing.ActivateLicenseRequest
 type activateLicenseResponseModel = pkglicensing.ActivateLicenseResponse
-type activationStateModel = pkglicensing.ActivationState
 type billingStoreModel = pkglicensing.BillingStore
 type billingState = pkglicensing.BillingState
 type subscriptionState = pkglicensing.SubscriptionState
@@ -49,7 +48,6 @@ type entitlementLeaseClaimsModel = pkglicensing.EntitlementLeaseClaims
 
 type licenseTier = pkglicensing.Tier
 type checkoutPortalHandoffRequestModel = pkglicensing.CheckoutPortalHandoffRequest
-type checkoutPortalHandoffResponseModel = pkglicensing.CheckoutPortalHandoffResponse
 
 const (
 	featureMultiTenantKey          = pkglicensing.FeatureMultiTenant

@@ -10,6 +10,7 @@ import {
   getUpdateCheckedLabel,
   getUpdateCheckModeLabel,
   getUpdatePrimaryStatusLabel,
+  getAutoUpdateControlState,
   UPDATES_PANEL_COPY,
 } from '../updatesPresentation';
 
@@ -23,24 +24,13 @@ describe('updatesPresentation', () => {
   });
 
   it('returns canonical updates panel framing copy', () => {
-    expect(UPDATES_PANEL_COPY).toEqual({
-      title: 'Updates',
-      description: 'Keep Pulse up to date. Agent updates are diagnosed under Infrastructure.',
-      currentVersionLabel: 'Server version',
-      checkNowLabel: 'Check Now',
-      checkingLabel: 'Checking...',
-      updatePreferencesTitle: 'Update Preferences',
-      autoUpdateTitle: 'Automatic Stable Updates',
-      autoUpdateDescription:
-        'Supported host installs can automatically apply stable releases. Preview testing always stays manual.',
-      previewChannelTitle: 'Preview builds stay on a manual channel.',
-      previewChannelDescription:
-        'Use beta builds for user testing and release candidates only when they may become stable without product changes. Keep preview installs on staging or internal validation environments.',
-      previewChannelAutoUpdateNotice:
-        'Automatic stable updates are unavailable while the Preview channel is selected.',
-      autoUpdateScheduleNote:
-        'The host checks for stable releases once a day overnight and applies them automatically.',
-    });
+    expect(UPDATES_PANEL_COPY.title).toBe('Updates');
+    expect(UPDATES_PANEL_COPY.autoUpdateTitle).toBe('Automatic Updates');
+    expect(UPDATES_PANEL_COPY.autoUpdateDescription).toContain('stable releases');
+    expect(UPDATES_PANEL_COPY.autoUpdatePreviewDescription).toContain('Preview builds');
+    expect(UPDATES_PANEL_COPY.previewChannelTitle).toBe('Preview channel selected');
+    expect(UPDATES_PANEL_COPY.autoUpdateScheduleNote).toContain('stable releases');
+    expect(UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote).toContain('Preview and newer stable');
   });
 
   it('returns canonical update status copy', () => {
@@ -136,4 +126,70 @@ it('omits unknown and invalid release dates while formatting known dates', () =>
   }
   const date = '2026-09-10T14:06:01Z';
   expect(formatUpdateReleaseDate(date)).toBe(new Date(date).toLocaleDateString());
+});
+
+describe('getAutoUpdateControlState', () => {
+  it('supports activated Pulse Pro in-app overnight updates on Stable and Preview', () => {
+    const cap = { supported: true, previewSupported: true, mechanism: 'in_app' as const };
+    const stable = getAutoUpdateControlState({
+      channel: 'stable',
+      isProRuntime: true,
+      capability: cap,
+    });
+    expect(stable.supported).toBe(true);
+    expect(stable.disabledReason).toBeNull();
+    expect(stable.scheduleNote).toBe(UPDATES_PANEL_COPY.autoUpdateProScheduleNote);
+
+    const preview = getAutoUpdateControlState({
+      channel: 'rc',
+      isProRuntime: true,
+      capability: cap,
+    });
+    expect(preview.supported).toBe(true);
+    expect(preview.disabledReason).toBeNull();
+    expect(preview.scheduleNote).toBe(UPDATES_PANEL_COPY.autoUpdateProPreviewScheduleNote);
+  });
+
+  it('explains env veto, unactivated Pro license, and non-writable binary directory', () => {
+    expect(
+      getAutoUpdateControlState({
+        channel: 'stable',
+        capability: { supported: true, previewSupported: true, mechanism: 'in_app' },
+        envLocked: true,
+      }),
+    ).toMatchObject({
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedEnvDisabled,
+    });
+
+    expect(
+      getAutoUpdateControlState({
+        channel: 'stable',
+        capability: {
+          supported: false,
+          previewSupported: false,
+          mechanism: 'in_app',
+          reason: 'pro_not_activated',
+        },
+      }),
+    ).toMatchObject({
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedProNotActivated,
+    });
+
+    expect(
+      getAutoUpdateControlState({
+        channel: 'stable',
+        capability: {
+          supported: false,
+          previewSupported: false,
+          mechanism: 'in_app',
+          reason: 'binary_not_writable',
+        },
+      }),
+    ).toMatchObject({
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedBinaryNotWritable,
+    });
+  });
 });

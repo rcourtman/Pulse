@@ -1,9 +1,9 @@
 import { splitProps, type JSX } from 'solid-js';
 
-export type LoadingSpinnerSize = 'xs' | 'sm' | 'md' | 'button' | 'xl' | 'lg';
-export type LoadingSpinnerTone = 'current' | 'inverse' | 'info' | 'muted';
+type LoadingSpinnerSize = 'xs' | 'sm' | 'md' | 'button' | 'xl' | 'lg';
+type LoadingSpinnerTone = 'current' | 'inverse' | 'info' | 'muted';
 
-export interface LoadingSpinnerProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class'> {
+interface LoadingSpinnerProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class'> {
   size?: LoadingSpinnerSize;
   tone?: LoadingSpinnerTone;
   label?: string;

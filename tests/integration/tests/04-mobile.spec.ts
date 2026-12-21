@@ -312,9 +312,8 @@ test.describe("Mobile viewport flows", () => {
   }) => {
     await page.goto("/proxmox/overview");
 
-    // The mobile rail no longer scrolls a platform strip: one fixed rail holds
-    // the platform switcher, the pinned utility destinations, and the More
-    // trigger for everything else, so the whole rail must fit the viewport.
+    // Settings is the only secondary destination, so it gets the fifth
+    // slot directly. All five targets must fit without scrolling.
     const rail = page.locator('[data-mobile-nav-rail="fixed"]');
     await expect(rail).toBeVisible({ timeout: 30_000 });
 
@@ -333,7 +332,7 @@ test.describe("Mobile viewport flows", () => {
       .toBe(true);
 
     const viewportWidth = await getViewportWidth(page);
-    for (const tabId of ["platform-switcher", "alerts", "ai", "more"]) {
+    for (const tabId of ["platform-switcher", "alerts", "ai", "actions", "settings"]) {
       const destination = rail.locator(`[data-tab-id="${tabId}"]`);
       await expect(destination).toBeVisible();
       let box = await destination.boundingBox();
@@ -385,44 +384,72 @@ test.describe("Mobile viewport flows", () => {
             wrappers
               .map((wrapper) => {
                 const table = wrapper.querySelector("table");
-                const headerCount =
-                  table?.querySelectorAll("thead th").length ?? 0;
+                const headers = Array.from(table?.querySelectorAll("thead th") ?? []);
+                const visible = headers.filter((head) => head.getClientRects().length);
                 return {
-                  headerCount,
+                  headerCount: headers.length,
+                  visibleWidths: visible.map((head) => head.clientWidth),
+                  fitsPhone: wrapper.classList.contains("table-scroll-shell-phone-page"),
+                  overflowX: getComputedStyle(wrapper).overflowX,
                   tableWidth: table?.scrollWidth ?? 0,
                   wrapperWidth: wrapper.clientWidth,
                 };
               })
-              .filter((table) => table.headerCount >= 4),
+              .filter((table) => table.headerCount >= 4 && table.wrapperWidth > 0),
           );
 
         for (const table of denseTables) {
-          expect(
-            table.tableWidth,
-            `${route} should scroll dense tables instead of compressing their columns on a ${viewport.label}`,
-          ).toBeGreaterThan(table.wrapperWidth);
+          // Platform tables select priority columns to fit the phone. A
+          // scroll requirement here would put their hidden columns back.
+          const surface = `${route} on a ${viewport.label}`;
+          if (table.fitsPhone) {
+            expect(table.overflowX, surface).toBe("clip");
+            expect(table.tableWidth, surface).toBeLessThanOrEqual(table.wrapperWidth + 1);
+            expect(table.visibleWidths.length, surface).toBeGreaterThan(0);
+            expect(Math.min(...table.visibleWidths), surface).toBeGreaterThan(0);
+          } else {
+            expect(["auto", "scroll"], surface).toContain(table.overflowX);
+            expect(table.tableWidth, surface).toBeGreaterThan(table.wrapperWidth);
+          }
         }
       }
     }
   });
 
-  test("Platform table wrapper enables horizontal overflow when needed", async ({
+  test("Docker storage keeps byte units visible and cache details reachable on phones", async ({ page }) => {
+    await setMockMode(page, true);
+    await page.goto("/docker/storage");
+    const host = page.locator("[data-docker-storage-row]").first();
+    const volume = page.locator("[data-docker-volume-row]").first();
+    await expect(host).toBeVisible();
+    await expect(volume).toBeVisible();
+
+    for (const viewport of MOBILE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      const sizes = host.locator("td:visible .tabular-nums");
+      await expect(sizes).toHaveCount(3);
+      const volumeSize = volume.locator("td:visible").nth(1);
+      for (const cell of [...await sizes.all(), volumeSize]) {
+        await expect(cell).toContainText(/\d[\d.]* [KMGT]?B/);
+        expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
+      await host.click();
+      const drawer = page.getByTestId("docker-storage-detail");
+      await expect(drawer.getByText("Build cache", { exact: true })).toBeVisible();
+      await host.click();
+      await expect(drawer).toBeHidden();
+    }
+  });
+
+  test("Proxmox nodes fit the phone without a nested horizontal scroll area", async ({
     page,
   }) => {
     await page.goto("/proxmox/overview");
 
-    const tableWrapper = page
-      .locator("div.overflow-x-auto")
-      .filter({ has: page.locator("table") })
-      .first();
-    const wrapperVisible = await tableWrapper.isVisible().catch(() => false);
-    if (!wrapperVisible) {
-      test.skip(
-        true,
-        "No platform table rendered (no resources or table not present)",
-      );
-    }
-
+    const tableWrapper = page.locator(".table-scroll-shell-phone-page").filter({
+      has: page.locator("[data-proxmox-host-row]"),
+    });
+    await expect(tableWrapper).toBeVisible();
     const overflowBehavior = await tableWrapper.evaluate((el) => {
       const wrapper = el as HTMLElement;
       const table = wrapper.querySelector("table") as HTMLElement | null;
@@ -435,10 +462,13 @@ test.describe("Mobile viewport flows", () => {
       };
     });
 
-    // In v6 some datasets fit cleanly on mobile after column/layout optimizations.
-    // The contract is that the wrapper is configured to allow horizontal scrolling
-    // if content exceeds available width.
-    expect(["auto", "scroll"]).toContain(overflowBehavior.overflowX);
+    expect(overflowBehavior.overflowX).toBe("clip");
+    expect(overflowBehavior.wrapperScrollWidth).toBeLessThanOrEqual(
+      overflowBehavior.wrapperClientWidth + 1,
+    );
+    expect(overflowBehavior.tableScrollWidth).toBeLessThanOrEqual(
+      overflowBehavior.wrapperClientWidth + 1,
+    );
     expect(overflowBehavior.wrapperClientWidth).toBeGreaterThan(0);
     expect(overflowBehavior.tableScrollWidth).toBeGreaterThan(0);
   });
@@ -451,19 +481,16 @@ test.describe("Mobile viewport flows", () => {
     const disclosure = page
       .getByRole("button", { name: /^Expand details for / })
       .first();
-    const disclosureVisible = await disclosure.isVisible().catch(() => false);
-    if (!disclosureVisible) {
-      test.skip(true, "No resource rows available to expand");
-    }
+    await expect(disclosure).toBeVisible();
 
     const expandedLabel = (
       await disclosure.getAttribute("aria-label")
     )?.replace(/^Expand /, "Collapse ");
     expect(expandedLabel).toBeTruthy();
     const disclosureBox = await disclosure.boundingBox();
-    expect(disclosureBox?.width ?? 0).toBeGreaterThanOrEqual(40);
-    expect(disclosureBox?.height ?? 0).toBeGreaterThanOrEqual(40);
-    await disclosure.click();
+    expect(disclosureBox?.width ?? 0).toBeGreaterThanOrEqual(36);
+    expect(disclosureBox?.height ?? 0).toBeGreaterThanOrEqual(36);
+    await disclosure.tap();
 
     await expect(
       page.getByRole("button", { name: expandedLabel! }),

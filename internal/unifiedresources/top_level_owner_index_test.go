@@ -108,6 +108,7 @@ func assertOwnerTargetMatchesOracle(t *testing.T, root int, groups map[int]topLe
 }
 
 func TestTopLevelOwnerIndexExhaustive(t *testing.T) {
+	t.Parallel()
 	hostSets := [][]string{nil, {"alpha"}, {"alpha.lab"}, {"alpha.other"}, {"beta"}, {"alpha", "alpha.lab", "beta"}}
 	ipSets := [][]string{nil, {"192.0.2.8"}}
 	var variants []topLevelSystemResolvedGroup
@@ -137,6 +138,7 @@ func TestTopLevelOwnerIndexExhaustive(t *testing.T) {
 }
 
 func TestTopLevelOwnerIndexRandomized(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(2199))
 	names := []string{"alpha", "alpha.lab", "alpha.other", " ALPHA.LAB. ", "beta", "beta.lab", "beta.other", "192.0.2.8", "", "localhost", "foo-bar", "foo-bar.example"}
 	ips := []string{"192.0.2.8", "192.0.2.9", "2001:db8::8"}
@@ -160,6 +162,7 @@ func TestTopLevelOwnerIndexRandomized(t *testing.T) {
 }
 
 func TestTopLevelOwnerIndexBucketsAreOrderedAndDeduplicated(t *testing.T) {
+	t.Parallel()
 	groups := map[int]topLevelSystemResolvedGroup{
 		1: ownerTestGroup(2, []string{"alpha", "alpha.lab", "alpha.other"}, []string{"192.0.2.8"}),
 		9: ownerTestGroup(0, []string{"alpha", "alpha.lab"}, []string{"192.0.2.8"}),
@@ -175,6 +178,7 @@ func TestTopLevelOwnerIndexBucketsAreOrderedAndDeduplicated(t *testing.T) {
 }
 
 func TestTopLevelOwnerIndexEqualPriorityDoesNotBuildCandidateBuckets(t *testing.T) {
+	t.Parallel()
 	groups := map[int]topLevelSystemResolvedGroup{
 		0: ownerTestGroup(3, []string{"alpha", "alpha.lab"}, []string{"192.0.2.8"}),
 		7: ownerTestGroup(3, []string{"alpha"}, []string{"192.0.2.8"}),
@@ -189,6 +193,7 @@ func TestTopLevelOwnerIndexEqualPriorityDoesNotBuildCandidateBuckets(t *testing.
 }
 
 func TestTopLevelOwnerIndexEvidenceAndAmbiguity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                string
 		source              topLevelSystemResolvedGroup
@@ -221,6 +226,7 @@ func TestTopLevelOwnerIndexEvidenceAndAmbiguity(t *testing.T) {
 }
 
 func TestTopLevelOwnerIndexResolverPreservesEveryResourceAndRecord(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range topLevelOwnerIndexFixtures() {
 		t.Run(fixture.name, func(t *testing.T) {
 			got, want := ResolveTopLevelSystems(fixture.resources), resolveTopLevelSystemsBeforeOwnerIndex(fixture.resources)

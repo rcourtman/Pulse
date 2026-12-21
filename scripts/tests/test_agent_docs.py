@@ -526,6 +526,235 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
                 with self.subTest(doc=name, phrase=phrase):
                     self.assertIn(phrase, normalized)
 
+    def test_standalone_vms_and_stale_telemetry_help_match_runtime(self):
+        feature_releases = json.loads(
+            (ROOT / "frontend-modern/src/utils/featureReleases.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(feature_releases["standaloneVms"]["stage"], "released")
+
+        staleness_ts = (
+            ROOT / "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            staleness_ts,
+        )
+        self.assertIn(
+            "Host agent telemetry is stale for ${list}. VM states and metrics shown for affected guests are last known values.",
+            staleness_ts,
+        )
+
+        surface_tsx = (
+            ROOT / "frontend-modern/src/features/standalone/StandalonePageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM, and XCP-ng) appear here automatically.",
+            surface_tsx,
+        )
+
+        src_bytes = (ROOT / "docs/UNIFIED_AGENT.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "Machines → VMs",
+            "/standalone/vms",
+            "/standalone/vms?host=<id>",
+            "/standalone/vms?q=<name>",
+            "Unraid, Linux libvirt/KVM, and XCP-ng",
+            "Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+    def test_agent_security_v5_upgrade_and_registry_pull_auth_match_runtime(self):
+        registry_go = (ROOT / "internal/dockeragent/registry.go").read_text(encoding="utf-8")
+        self.assertIn("func (r *RegistryChecker) PullRegistryAuth(", registry_go)
+        self.assertIn("if r == nil || r.credentials == nil {", registry_go)
+
+        agent_main_go = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        self.assertIn("PULSE_DISABLE_REGISTRY_CREDENTIALS", agent_main_go)
+        self.assertIn('"disable-registry-credentials"', agent_main_go)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "--disable-registry-credentials",
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS",
+            "X-Registry-Auth",
+            "never sent to the Pulse server",
+            "v6.11.0-beta.3",
+            "pulse version v5.x.y",
+            "UPGRADE_v6.md#do-i-need-to-uninstall-pulse-v5-first",
+            "collector-read-token",
+            "UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+    def test_unified_agent_remote_proxmox_proxy_matches_runtime(self):
+        commands_go = (ROOT / "internal/hostagent/commands.go").read_text(encoding="utf-8")
+        self.assertIn('wsEndpoint = "/api/agent/proxmox-proxy/ws"', commands_go)
+
+        agent_main_go = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        self.assertIn('"proxmox-type"', agent_main_go)
+
+        proxmox_setup_go = (ROOT / "internal/hostagent/proxmox_setup.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('json:"proxyAgentId,omitempty"', proxmox_setup_go)
+
+        src_bytes = (ROOT / "docs/UNIFIED_AGENT.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        self.assertNotIn("The agent does not forward those API reads", normalized)
+        for phrase in (
+            "Direct API over LAN or VPN (preferred when reachable)",
+            "without `--enable-proxmox` and `proxyAgentId`",
+            "Zero-VPN read-only outbound agent proxy",
+            "`--enable-proxmox`",
+            "`--proxmox-type pve` or `--proxmox-type pbs`",
+            "`proxyAgentId`",
+            "`GET /api2/json/...`",
+            "`/api/agent/proxmox-proxy/ws`",
+            "`--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN",
+            "AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+    def test_agent_security_locked_update_pill_command_channel_offline_matches_runtime(self):
+        badge_model = (
+            ROOT / "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts"
+        ).read_text(encoding="utf-8")
+        badge_tsx = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+        docs_links = (
+            ROOT / "frontend-modern/src/utils/docsLinks.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("containerUpdateBadgeModel.ts", badge_model, "isCommandChannelOfflineUpdateRefusal"),
+            ("containerUpdateBadgeModel.ts", badge_model, "reasonCode === 'command_agent_disconnected'"),
+            (
+                "containerUpdateBadgeModel.ts",
+                badge_model,
+                "Command channel to ${host} is offline. Open Help for the connection checks.",
+            ),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "when={state.isCommandChannelOffline()}"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "href={DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL}"),
+            (
+                "docsLinks.ts",
+                docs_links,
+                "DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL = `${getShippedDocUrl('DOCKER.md')}#command-agent-is-not-connected`",
+            ),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "`command_agent_disconnected`",
+            "does not open the **Enable remote commands** dialog or mint a new token",
+            "[Command agent is not connected](DOCKER.md#command-agent-is-not-connected)",
+            "`Update available. Command channel to <host> is offline. Open Help for the connection checks.`",
+            "rather than reinstalling the agent or retrying blindly",
+            "passive locked **Update** badge displaying the refusal reason",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+    def test_agent_security_reinstall_superseded_token_recovery_matches_runtime(self):
+        binding_go = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "decision.admit || decision.firstBind || decision.legacyMigrate || decision.backfillID",
+            "r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID)",
+            'strings.TrimSpace(other.Metadata["bound_agent_id"]) != agentID',
+        ):
+            with self.subTest(source="agent_exec_token_binding.go", token=token):
+                self.assertIn(token, binding_go)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "Exclusive ownership is also enforced on already-bound command registrations",
+            "reinstall a commands-enabled agent with a fresh install token while an older unexpired token in the same organization remains bound to that host's agent ID",
+            "Generating another install command only mints another token and repeats the refusal",
+            "**Settings → Security → API Access**",
+            "revoke the older superseded token bound to that host, and let the running agent reconnect its command channel",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
+    def test_agent_security_conflict_diagnostics_registry_budget_and_server_clocks(self):
+        binding_go = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        budget_go = (
+            ROOT / "internal/dockeragent/registry_check_budget.go"
+        ).read_text(encoding="utf-8")
+        nodes_ts = (ROOT / "frontend-modern/src/api/nodes.ts").read_text(
+            encoding="utf-8"
+        )
+        doctor_ts = (
+            ROOT
+            / "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts"
+        ).read_text(encoding="utf-8")
+        connections_ts = (
+            ROOT
+            / "frontend-modern/src/components/Settings/connectionsTableModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("agent_exec_token_binding.go", binding_go, 'Strs("bound_by_token_ids", holderIDs)'),
+            ("agent_exec_token_binding.go", binding_go, 'Strs("bound_by_token_names", holderNames)'),
+            ("registry_check_budget.go", budget_go, "dockerRegistryCheckCycleBudget = 2 * time.Minute"),
+            ("registry_check_budget.go", budget_go, "dockerRegistryCheckTimeout = 60 * time.Second"),
+            ("nodes.ts", nodes_ts, "const nowUnix = getServerNow() / 1000;"),
+            ("infrastructureAgentUpdateCommandsModel.ts", doctor_ts, "nowMs = getServerNow(),"),
+            ("connectionsTableModel.ts", connections_ts, "nowMs: number = getServerNow(),"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "bounded 2-minute per-cycle budget (at most 60 seconds per lookup)",
+            "incomplete cycle fails rather than sending a partial container list",
+            "Both Agent Doctor and the Connections table anchor agent and connection activity ages to live server wall time rather than the browser's local clock",
+            "logs the conflicting token IDs and names (`bound_by_token_ids` and `bound_by_token_names`)",
+            "validates the setup token's expiry against live server wall time rather than the local workstation clock",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,11 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdatePlan } from '@/api/updates';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 
 // Mutable mock state shared across the hoisted vi.mock factories below.
-const { mock } = vi.hoisted(() => ({
+const { mock, getUpdatePlanMock, copyToClipboardMock } = vi.hoisted(() => ({
+  getUpdatePlanMock: vi.fn(),
+  copyToClipboardMock: vi.fn(),
   mock: {
     runtimeBuild: 'community' as string,
+    hostedMode: false,
     deploymentType: 'systemd' as string,
     dockerUpdate: undefined as
       | {
@@ -30,7 +34,10 @@ const { mock } = vi.hoisted(() => ({
 // runtime.build is the binary-edition signal (business-hooks presence), which
 // is what UpdateBanner keys the Pro paths off of.
 vi.mock('@/stores/license', () => ({
-  runtimeCapabilities: () => ({ runtime: { build: mock.runtimeBuild } }),
+  runtimeCapabilities: () => ({
+    hosted_mode: mock.hostedMode,
+    runtime: { build: mock.runtimeBuild },
+  }),
 }));
 
 vi.mock('@/stores/updates', () => ({
@@ -56,8 +63,12 @@ vi.mock('@/stores/updates', () => ({
 
 vi.mock('@/api/updates', () => ({
   UpdatesAPI: {
-    getUpdatePlan: vi.fn(() => Promise.resolve(mock.plan)),
+    getUpdatePlan: (...args: unknown[]) => getUpdatePlanMock(...args),
   },
+}));
+
+vi.mock('@/utils/clipboard', () => ({
+  copyToClipboard: (...args: unknown[]) => copyToClipboardMock(...args),
 }));
 
 vi.mock('./UpdateConfirmationModal', () => ({
@@ -68,9 +79,13 @@ import { UpdateBanner } from './UpdateBanner';
 
 const PORTAL_URL = 'https://pulserelay.pro/download.html';
 
+getUpdatePlanMock.mockImplementation(() => Promise.resolve(mock.plan));
+copyToClipboardMock.mockResolvedValue(true);
+
 afterEach(() => {
   cleanup();
   mock.runtimeBuild = 'community';
+  mock.hostedMode = false;
   mock.deploymentType = 'systemd';
   mock.dockerUpdate = undefined;
   mock.releaseNotes = '';
@@ -81,6 +96,20 @@ afterEach(() => {
     instructions: [],
     readiness: undefined,
   };
+  syncSessionPresentationPolicy({
+    requiresAuth: false,
+    settingsCapabilities: { systemSettingsRead: true } as never,
+    presentationPolicy: {
+      demoMode: false,
+      readOnly: false,
+      hideCommercial: false,
+      hideUpgrade: false,
+    },
+  });
+  getUpdatePlanMock.mockReset();
+  getUpdatePlanMock.mockImplementation(() => Promise.resolve(mock.plan));
+  copyToClipboardMock.mockReset();
+  copyToClipboardMock.mockResolvedValue(true);
 });
 
 describe('UpdateBanner Pro edition update paths', () => {
@@ -364,5 +393,134 @@ describe('UpdateBanner upgrade readiness checks', () => {
 
     fireEvent.click(screen.getByTitle('Show more'));
     expect(screen.getByText('Upgrade checks passed for this Pulse instance.')).toBeInTheDocument();
+  });
+});
+
+describe('UpdateBanner plan recovery, copy feedback, and accessibility', () => {
+  it('surfaces update plan fetch errors and retries cleanly', async () => {
+    getUpdatePlanMock
+      .mockRejectedValueOnce(new Error('Update planner timed out'))
+      .mockResolvedValueOnce({
+        canAutoUpdate: true,
+        requiresRoot: false,
+        rollbackSupport: true,
+        instructions: [],
+      });
+
+    render(() => <UpdateBanner />);
+
+    expect(await screen.findByText('Update check incomplete')).toBeInTheDocument();
+    const expandButton = screen.getByRole('button', { name: 'Show update details' });
+    expect(expandButton).toHaveAttribute('aria-controls', 'update-banner-details');
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(expandButton);
+    expect(expandButton).toHaveAttribute('aria-expanded', 'true');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Could not load update instructions or upgrade checks');
+    expect(alert).toHaveTextContent('Update planner timed out');
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('button', { name: 'Apply Update Automatically' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('copies Pro Docker commands with feedback and surfaces clipboard failures', async () => {
+    const digest = 'sha256:' + 'cd'.repeat(32);
+    const pinnedRef = `registry.pulserelay.pro/pulse/pulse-pro@${digest}`;
+    mock.runtimeBuild = 'pro';
+    mock.plan = {
+      canAutoUpdate: false,
+      requiresRoot: false,
+      rollbackSupport: false,
+      instructions: [],
+    };
+    mock.dockerUpdate = {
+      version: 'v6.1.0',
+      image: 'registry.pulserelay.pro/pulse/pulse-pro',
+      imageDigest: digest,
+      composePullCommand: `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+      composeUpCommand: `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+    };
+
+    render(() => <UpdateBanner />);
+    await screen.findByRole('link', { name: /Private Release Access/ });
+    fireEvent.click(screen.getByTitle('Show more'));
+
+    const pullCopy = screen.getByRole('button', { name: 'Copy Docker pull command' });
+    fireEvent.click(pullCopy);
+    expect(copyToClipboardMock).toHaveBeenCalledWith(mock.dockerUpdate.composePullCommand);
+    expect(
+      await screen.findByRole('button', { name: 'Copied Docker pull command' }),
+    ).toBeInTheDocument();
+
+    copyToClipboardMock.mockResolvedValueOnce(false);
+    const upCopy = screen.getByRole('button', { name: 'Copy Docker restart command' });
+    fireEvent.click(upCopy);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to copy to clipboard');
+  });
+
+  it('hides the banner and skips /api/updates/plan when the session cannot read system updates or runs hosted', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { systemSettingsRead: false, infrastructureRead: true } as never,
+    });
+
+    const { unmount } = render(() => <UpdateBanner />);
+    expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
+    expect(getUpdatePlanMock).not.toHaveBeenCalled();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+    mock.hostedMode = true;
+    render(() => <UpdateBanner />);
+    expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
+    expect(getUpdatePlanMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps update status visible but hides Apply Update for settings:read-only tokens and read-only sessions', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+
+    const { unmount } = render(() => <UpdateBanner />);
+    expect(await screen.findByText('New version available: 6.1.0')).toBeInTheDocument();
+    expect(getUpdatePlanMock).toHaveBeenCalledWith('6.1.0');
+    expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Show more'));
+    expect(
+      screen.queryByRole('button', { name: 'Apply Update Automatically' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('update-banner-apply-restricted')).toHaveTextContent(
+      'settings:write',
+    );
+    unmount();
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { systemSettingsRead: true } as never,
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    render(() => <UpdateBanner />);
+    expect(await screen.findByText('New version available: 6.1.0')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Show more'));
+    expect(screen.getByTestId('update-banner-apply-restricted')).toHaveTextContent(
+      'read-only mode',
+    );
   });
 });

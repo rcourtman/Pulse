@@ -7,6 +7,7 @@ import (
 )
 
 func TestProviderFailureFollowupSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []string{"", string(InvestigationOutcomeTimedOut)} {
 		t.Run("outcome_"+outcome, func(t *testing.T) {
 			persistence := config.NewConfigPersistence(t.TempDir())

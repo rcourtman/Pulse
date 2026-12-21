@@ -40,6 +40,7 @@ func guestReplyFamily(reader string) string {
 // native command-ID collision replay. A generic type/envelope check accepts
 // them; the actual HTTP reader must retain uncertainty before releasing work.
 func TestGuestAgentForeignReplyDefersEveryReader(t *testing.T) {
+	t.Parallel()
 	replies := map[string]string{
 		"os":         `{"data":{"id":"linux","name":"Linux"}}`,
 		"version":    `{"data":{"result":{"version":"1.0","supported_commands":[]}}}`,
@@ -176,6 +177,7 @@ func TestGuestAgentForeignReplySharesUnrenewedFenceAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentDuplicateForeignEvidenceCannotBeErased(t *testing.T) {
+	t.Parallel()
 	for name, result := range map[string]string{
 		"duplicate": `{"name":"eth0","ip-addresses":[],"ip-addresses":null}`,
 		"escaped":   `{"name":"eth0","ip-addresses":[],"\u0069p-addresses":null}`,
@@ -205,6 +207,7 @@ func TestGuestAgentDuplicateForeignEvidenceCannotBeErased(t *testing.T) {
 }
 
 func TestGuestAgentCommandReplyPreservesCompatibleEmptyAndPartialData(t *testing.T) {
+	t.Parallel()
 	replies := map[string][]string{
 		"os":         {`{"data":{"name":"Linux","version":"fixture","future":{"enabled":true}}}`, `{"data":{"result":{"id":"linux","version-id":"1"}}}`},
 		"version":    {`{"data":{"result":{"version":{"version":"1.0"},"supported_commands":[]}}}`, `{"data":{"result":{"qemu-ga":{"version":"1.0"}}}}`},

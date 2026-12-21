@@ -40,6 +40,9 @@ type canonicalLifecycleAlertParams struct {
 }
 
 type canonicalStatefulAlertParams struct {
+	// Recheck policy under the same lock as admission if it could have
+	// changed while the detector was preparing evidence.
+	PolicyDisabledNoLock  func() bool
 	Spec                  alertspecs.ResourceAlertSpec
 	Evidence              alertspecs.AlertEvidence
 	RecoveryConfirmations int
@@ -67,6 +70,9 @@ type canonicalStatefulAlertParams struct {
 	// A matching lower bound can establish a warning without disproving
 	// critical. Do not downgrade an existing critical incident on that reading.
 	SeverityIsLowerBound bool
+
+	// Package checks carry a verified reading on both sides of the threshold.
+	PackageCheck *packageCheck
 }
 
 func buildCanonicalConnectivitySpec(resourceID, title string, resourceType unifiedresources.ResourceType, severity AlertLevel, confirmations int, disabled bool) (alertspecs.ResourceAlertSpec, error) {
@@ -280,19 +286,63 @@ func canonicalAlertSeverity(level AlertLevel) alertspecs.AlertSeverity {
 	}
 }
 
+// A discrete evaluation can emit at most one of these diagnostics. Capture
+// the decision's fields under the manager lock, then construct and write the
+// log outside it. State, history, notification admission, and shadow feed
+// ordering remain part of the locked evaluation.
+type canonicalDiscreteDiagnostic struct {
+	message     string
+	alertID     string
+	resourceID  string
+	specID      string
+	err         error
+	trackingKey string
+	maxPerHour  int
+}
+
+func (d *canonicalDiscreteDiagnostic) emit() {
+	if d.message == "" {
+		return
+	}
+	if d.err != nil {
+		log.Warn().Err(d.err).
+			Str("alertID", d.alertID).
+			Str("resourceID", d.resourceID).
+			Str("specID", d.specID).
+			Msg(d.message)
+		return
+	}
+
+	event := log.Debug().Str("alertID", d.alertID)
+	if d.maxPerHour > 0 {
+		event.Str("trackingKey", d.trackingKey).Int("maxPerHour", d.maxPerHour)
+	}
+	event.Msg(d.message)
+}
+
 func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlertParams) (alertspecs.EvaluationResult, bool) {
 	if params.Evidence.ObservedAt.IsZero() {
 		params.Evidence.ObservedAt = time.Now()
 	}
 
+	var diagnostic canonicalDiscreteDiagnostic
+	defer diagnostic.emit()
+	var historyLog alertHistoryWriteDiagnostic
+	defer historyLog.emit()
+	var preservationLog alertStatePreservationDiagnostic
+	defer preservationLog.emit()
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("guest lifecycle alert node move")
 		}
+		migrationLog.emit()
 	}()
-	defer m.mu.Unlock()
 	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
@@ -322,7 +372,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
-	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType)); migrated != nil {
+	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType), &migrationLog); migrated != nil {
 		existing = migrated
 		migratedAlertIdentity = true
 	}
@@ -330,21 +380,17 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	// Validate the spec and evidence exactly as the evaluator did, so
 	// malformed input is skipped rather than misread as a recovery.
 	if err := params.Spec.Validate(); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical lifecycle evaluation")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical lifecycle evaluation",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 	if err := alertspecs.ValidateEvidence(params.Spec.Kind, params.Evidence); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical lifecycle evidence")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical lifecycle evidence",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 
@@ -495,7 +541,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 		applyCanonicalIdentity(alert, params.Spec.ID, string(params.Spec.Kind))
 		applyCanonicalOperationalEvidence(alert, params.Spec, params.Evidence, time.Now())
-		m.preserveAlertState(storageKey, alert)
+		preservationLog = m.preserveAlertState(storageKey, alert)
 		// The reducer core is authoritative for occurrence start and
 		// acknowledgement restoration.
 		alert.StartTime = incident.StartedAt
@@ -527,11 +573,11 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			if primary == reducer.EventSeverityChanged {
 				result.Transition = transition(alertspecs.EvaluationTransitionSeverityChanged, alertspecs.AlertStateFiring, alertspecs.AlertStateFiring)
 				if params.AddToHistoryOnSeverityChange {
-					m.historyManager.AddAlertTransition(*alert)
+					historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 				}
 				if params.NotifyOnSeverityChange {
 					if !params.RateLimit || m.checkRateLimit(trackingKey) {
-						m.dispatchAlert(alert, params.DispatchAsync)
+						m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 					}
 				}
 			}
@@ -549,7 +595,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		if primary == reducer.EventRefired {
 			firedType = eventlog.TypeRefired
 		}
-		m.recordAlertEvent(firedType, alert, storageKey, matchReason, params.Message, nil)
+		m.recordAlertEventWithDiagnostics(firedType, alert, storageKey, matchReason, params.Message, nil, &dispatchLogs)
 
 		// Consume the recently-resolved entry for map hygiene and the
 		// new-occurrence history distinction; the reducer already decided
@@ -560,34 +606,27 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			if params.AddToHistory {
 				m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 			}
-			log.Debug().
-				Str("alertID", storageKey).
-				Msg("Alert re-fired within cooldown, reactivated without new history entry")
+			diagnostic = canonicalDiscreteDiagnostic{message: "Alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 			return result, true
 		}
 
 		if params.AddToHistory {
-			if hadResolvedOccurrence {
-				m.historyManager.AddAlertTransition(*alert)
-			} else {
-				m.historyManager.AddAlert(*alert)
-			}
+			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 		}
 
 		if params.RateLimit && !m.checkRateLimit(trackingKey) {
-			log.Debug().
-				Str("alertID", storageKey).
-				Str("trackingKey", trackingKey).
-				Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-				Msg("Lifecycle alert notification suppressed due to rate limit")
+			diagnostic = canonicalDiscreteDiagnostic{
+				message: "Lifecycle alert notification suppressed due to rate limit",
+				alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+			}
 			return result, true
 		}
 
-		m.dispatchAlert(alert, params.DispatchAsync)
+		m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 		return result, true
 	}
 
@@ -624,14 +663,27 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		params.Evidence.ObservedAt = time.Now()
 	}
 
+	var diagnostic canonicalDiscreteDiagnostic
+	defer diagnostic.emit()
+	var historyLog alertHistoryWriteDiagnostic
+	defer historyLog.emit()
+	var preservationLog alertStatePreservationDiagnostic
+	defer preservationLog.emit()
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("guest stateful alert node move")
 		}
+		migrationLog.emit()
 	}()
-	defer m.mu.Unlock()
+	if params.PolicyDisabledNoLock != nil && params.PolicyDisabledNoLock() {
+		return alertspecs.EvaluationResult{}, false
+	}
 	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
@@ -639,30 +691,29 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
+	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(storageKey, params.Spec.ResourceID, *params.PackageCheck, params.Evidence.ObservedAt, &dispatchLogs) {
+		return alertspecs.EvaluationResult{}, true
+	}
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
-	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType)); migrated != nil {
+	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType), &migrationLog); migrated != nil {
 		existing = migrated
 		migratedAlertIdentity = true
 	}
 
 	if err := params.Spec.Validate(); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical stateful evaluation")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical stateful evaluation",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 	if err := alertspecs.ValidateEvidence(params.Spec.Kind, params.Evidence); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical stateful evidence")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical stateful evidence",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 
@@ -799,7 +850,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		applyCanonicalIdentity(alert, params.Spec.ID, string(params.Spec.Kind))
 		applyCanonicalOperationalEvidence(alert, params.Spec, params.Evidence, time.Now())
-		m.preserveAlertState(storageKey, alert)
+		preservationLog = m.preserveAlertState(storageKey, alert)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			result.State.State = alertspecs.AlertStateSuppressed
 			result.State.Reason = "operator-suppressed"
@@ -820,33 +871,26 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				if params.AddToHistory {
 					m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 				}
-				log.Debug().
-					Str("alertID", storageKey).
-					Msg("Stateful alert re-fired within cooldown, reactivated without new history entry")
+				diagnostic = canonicalDiscreteDiagnostic{message: "Stateful alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
 				if params.RateLimit && !m.checkRateLimit(trackingKey) {
 					return result, true
 				}
-				m.dispatchAlert(alert, params.DispatchAsync)
+				m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 				return result, true
 			}
 
-			m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, matchReason, message, nil)
+			m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, matchReason, message, nil, &dispatchLogs)
 			if params.AddToHistory {
-				if hadResolvedOccurrence {
-					m.historyManager.AddAlertTransition(*alert)
-				} else {
-					m.historyManager.AddAlert(*alert)
-				}
+				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				log.Debug().
-					Str("alertID", storageKey).
-					Str("trackingKey", trackingKey).
-					Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-					Msg("Stateful alert notification suppressed due to rate limit")
+				diagnostic = canonicalDiscreteDiagnostic{
+					message: "Stateful alert notification suppressed due to rate limit",
+					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+				}
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 			return result, true
 		}
 
@@ -858,17 +902,16 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		if severityChanged ||
 			(backupRevalidated && m.shouldNotifyAfterCooldown(alert)) {
 			if severityChanged && params.AddToHistoryOnSeverityChange {
-				m.historyManager.AddAlertTransition(*alert)
+				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				log.Debug().
-					Str("alertID", storageKey).
-					Str("trackingKey", trackingKey).
-					Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-					Msg("Stateful escalation notification suppressed due to rate limit")
+				diagnostic = canonicalDiscreteDiagnostic{
+					message: "Stateful escalation notification suppressed due to rate limit",
+					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+				}
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 		}
 		m.setActiveAlertNoLock(storageKey, alert)
 		return result, true
@@ -889,6 +932,14 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
 		if hasRecoveryEvidence {
 			recoveryEvidenceRef = &recoveryEvidence
+		}
+		// Keep the original firing event and queued warning intact. The resolved
+		// snapshot carries the current count and the reason it cleared.
+		if params.PackageCheck != nil {
+			existing = existing.Clone()
+			existing.Value, existing.Threshold = params.Value, params.Threshold
+			existing.Message, existing.Summary = params.Message, params.Summary
+			existing.ResourceName = params.ResourceName
 		}
 		resolvedAlert := m.newResolvedAlert(
 			existing,

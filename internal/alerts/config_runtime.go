@@ -3,12 +3,14 @@ package alerts
 import (
 	"errors"
 	"fmt"
-	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"strings"
 	"time"
 
 	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -16,9 +18,13 @@ import (
 // retains its maps, slices and thresholds for encoding or further edits; only
 // another explicit update may change the running alert policy.
 func (m *Manager) UpdateConfig(config AlertConfig) {
+	var diagnostics alertConfigDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.updateConfigLocked(config.Clone())
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
+	diagnostics = m.updateConfigLocked(config.Clone())
 }
 
 // ErrConfigSnapshot reports an update that was applied but could not be copied
@@ -33,13 +39,17 @@ var ErrConfigSnapshot = errors.New("snapshot applied alert configuration")
 // config that the caller owns, so persisting it cannot write into the live
 // config's maps.
 func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
+	var diagnostics alertConfigDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
 	config, err := alertconfig.ApplyAlertConfigUpdate(m.config, update)
 	if err != nil {
 		return AlertConfig{}, err
 	}
-	m.updateConfigLocked(config)
+	diagnostics = m.updateConfigLocked(config)
 	snapshot, err := alertconfig.CloneAlertConfig(m.config)
 	if err != nil {
 		return AlertConfig{}, fmt.Errorf("%w: %w", ErrConfigSnapshot, err)
@@ -47,7 +57,45 @@ func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
 	return snapshot, nil
 }
 
-func (m *Manager) updateConfigLocked(config AlertConfig) {
+// Capture only owned fields while reconciling under m.mu. A stalled log
+// writer must not keep a different resource from evaluating an alert.
+type alertConfigDiagnostics struct {
+	packageEvents  notificationPolicyDiagnostics
+	normalization  func()
+	report         bool
+	activation     string
+	enabled        bool
+	guestDefaults  ThresholdConfig
+	resolutions    []alertConfigResolutionDiagnostic
+	recoveryClears []string
+	policyClears   []string
+}
+
+func (d alertConfigDiagnostics) emit() {
+	d.packageEvents.emit()
+	if d.normalization != nil {
+		d.normalization()
+	}
+	for _, id := range d.policyClears {
+		logClearedAlert(id)
+	}
+	logClearedRecoveryAlerts(d.recoveryClears)
+	if !d.report {
+		return
+	}
+	if d.activation != "" {
+		log.Info().Msg(d.activation)
+	}
+	log.Info().
+		Bool("enabled", d.enabled).
+		Interface("guestDefaults", d.guestDefaults).
+		Msg("Alert configuration updated")
+	for _, resolution := range d.resolutions {
+		resolution.emit()
+	}
+}
+
+func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics {
 	// Clients and rollback-era config writers may not know about the additive
 	// identity schema marker. Never lower a version already held by this
 	// process; an older binary can still omit it on disk and the migration will
@@ -65,69 +113,39 @@ func (m *Manager) updateConfigLocked(config AlertConfig) {
 		}
 	}
 
-	// Normalize all config sections
-	alertconfig.NormalizeAlertConfigAliases(&config)
-	alertconfig.NormalizeStorageDefaults(&config)
-	alertconfig.NormalizeDockerDefaults(&config)
-	alertconfig.NormalizePMGDefaults(&config)
-	alertconfig.NormalizePBSDefaults(&config)
-	alertconfig.NormalizeSnapshotDefaults(&config)
-	alertconfig.NormalizeBackupDefaults(&config)
-	alertconfig.NormalizeRecoveryOverrides(&config)
-	alertconfig.NormalizeNodeDefaults(&config)
-	alertconfig.NormalizeAgentDefaults(&config)
-	alertconfig.NormalizeKubernetesDefaults(&config)
-	alertconfig.NormalizeTrueNASDefaults(&config)
-	alertconfig.NormalizeVMwareDefaults(&config)
-	alertconfig.NormalizeGeneralSettings(&config)
-	alertconfig.NormalizeTimeThresholds(&config)
-	config.MetricEvaluationWindows = alertconfig.NormalizeMetricEvaluationWindows(config.MetricEvaluationWindows)
-
-	config.GuestDefaults.PoweredOffSeverity = alertconfig.NormalizePoweredOffSeverity(config.GuestDefaults.PoweredOffSeverity)
-	config.NodeDefaults.PoweredOffSeverity = alertconfig.NormalizePoweredOffSeverity(config.NodeDefaults.PoweredOffSeverity)
-	config.DockerIgnoredContainerPrefixes = alertconfig.NormalizeDockerIgnoredPrefixes(config.DockerIgnoredContainerPrefixes)
-	config.Schedule.InitialNotify = alertconfig.NormalizeNotificationDeliveryTarget(config.Schedule.InitialNotify)
-	alertconfig.NormalizeEscalationConfig(&config.Schedule.Escalation)
+	// Normalize and capture diagnostics without writing under m.mu. Keep
+	// merging partial edits and publishing the repaired policy atomic.
+	quietHoursLoc, logNormalization := alertconfig.NormalizeForRuntime(&config)
 
 	// Migration logic for activation state (backward compatibility)
-	m.migrateActivationState(&config)
-
-	// Validate hysteresis thresholds to prevent stuck alerts
-	alertconfig.ValidateHysteresisThresholds(&config)
-
-	// Validate timezone if quiet hours are enabled
-	alertconfig.ValidateQuietHoursTimezone(&config)
+	activation := m.migrateActivationState(&config)
 
 	m.config = config
+	m.quietHoursLoc = quietHoursLoc
 	normalizeOverrides(m.config.Overrides)
 	m.reconcileHostAgentNodeLinksNoLock()
 
-	// Update cached quiet hours location
-	if m.config.Schedule.QuietHours.Enabled && m.config.Schedule.QuietHours.Timezone != "" {
-		loc, err := time.LoadLocation(m.config.Schedule.QuietHours.Timezone)
-		if err == nil {
-			m.quietHoursLoc = loc
-		} else {
-			m.quietHoursLoc = time.Local
-		}
-	} else {
-		m.quietHoursLoc = time.Local
+	diagnostics := alertConfigDiagnostics{
+		normalization: logNormalization,
+		report:        logging.IsLevelEnabled(zerolog.InfoLevel),
 	}
-
 	if !m.config.SnapshotDefaults.Enabled {
-		m.clearSnapshotAlertsForInstanceLocked("")
+		diagnostics.recoveryClears = m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 	}
 	if !m.config.BackupDefaults.Enabled {
-		m.clearBackupAlertsLocked()
+		diagnostics.recoveryClears = append(diagnostics.recoveryClears,
+			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
-	m.reconcileMutedDockerContainersNoLock()
-	m.applyGlobalOfflineSettingsLocked()
+	m.retirePackageAlertsNoLock(nil, &diagnostics.packageEvents)
+	diagnostics.policyClears = m.reconcileMutedDockerContainersNoLock()
+	diagnostics.policyClears = append(diagnostics.policyClears, m.applyGlobalOfflineSettingsLocked()...)
 
-	log.Info().
-		Bool("enabled", config.Enabled).
-		Interface("guestDefaults", config.GuestDefaults).
-		Msg("Alert configuration updated")
+	if diagnostics.report {
+		diagnostics.activation = activation
+		diagnostics.enabled = config.Enabled
+		diagnostics.guestDefaults = config.GuestDefaults.Clone()
+	}
 
 	// Pending-only temperature runs have no active alert to re-evaluate.
 	// Disabling and re-enabling between reports must not reuse their grace.
@@ -139,12 +157,15 @@ func (m *Manager) updateConfigLocked(config AlertConfig) {
 	}
 
 	// Re-evaluate active alerts against new thresholds
-	m.reevaluateActiveAlertsLocked()
+	diagnostics.resolutions = m.reevaluateActiveAlertsLocked()
 	m.pruneHostSMARTDiskAbsencesNoLock()
+	m.pruneHostRAIDAbsencesNoLock()
+	return diagnostics
 }
 
-// migrateActivationState handles backward compatibility for activation state.
-func (m *Manager) migrateActivationState(config *AlertConfig) {
+// migrateActivationState handles backward compatibility for activation state
+// and returns its diagnostic, if any, for emission after releasing m.mu.
+func (m *Manager) migrateActivationState(config *AlertConfig) string {
 	if config.ActivationState == "" {
 		// Determine if this is an existing installation or new.
 		// Existing installations have active alerts already.
@@ -154,13 +175,14 @@ func (m *Manager) migrateActivationState(config *AlertConfig) {
 			config.ActivationState = ActivationActive
 			now := time.Now()
 			config.ActivationTime = &now
-			log.Info().Msg("migrating existing installation to active alert state")
+			return "migrating existing installation to active alert state"
 		} else {
 			// New install: start in pending review.
 			config.ActivationState = ActivationPending
-			log.Info().Msg("new installation: alerts pending activation")
+			return "new installation: alerts pending activation"
 		}
 	}
+	return ""
 }
 
 // normalizeOverrides normalizes all threshold overrides.
@@ -203,8 +225,9 @@ func normalizeOverrides(overrides map[string]ThresholdConfig) {
 }
 
 // applyGlobalOfflineSettingsLocked clears tracking and active alerts for globally disabled offline detectors.
-// Caller must hold m.mu.
-func (m *Manager) applyGlobalOfflineSettingsLocked() {
+// Caller must hold m.mu and emit clear diagnostics after unlocking.
+func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
+	var cleared []string
 	_, nodesOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("node")
 	_, pbsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("pbs")
 	_, guestsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
@@ -228,9 +251,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				nodeAlerts = append(nodeAlerts, storageKey)
 			}
 		}
-		for _, alertID := range nodeAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, nodeAlerts...)
 	}
 
 	if pbsOfflineDisabled {
@@ -242,9 +263,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				}
 			}
 		}
-		for _, alertID := range pbsAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, pbsAlerts...)
 	}
 
 	if guestsOfflineDisabled {
@@ -254,9 +273,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				guestAlerts = append(guestAlerts, storageKey)
 			}
 		}
-		for _, alertID := range guestAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, guestAlerts...)
 	}
 
 	if dockerHostsOfflineDisabled {
@@ -268,9 +285,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				}
 			}
 		}
-		for _, alertID := range hostAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, hostAlerts...)
 	}
 
 	if containersDisabled {
@@ -281,9 +296,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				containerAlerts = append(containerAlerts, id)
 			}
 		}
-		for _, alertID := range containerAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, containerAlerts...)
 		m.dockerRestartTracking = make(map[string]*dockerRestartRecord)
 		m.dockerUpdateFirstSeen = make(map[string]time.Time)
 		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
@@ -291,7 +304,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 		m.dockerUpdateLastObserved = make(map[string]time.Time)
 	}
 	if m.config.DockerDefaults.UpdateAlertDelayHours < 0 && !containersDisabled {
-		m.clearDockerContainerUpdateAlertsLocked()
+		cleared = m.clearDockerContainerUpdateAlertsLocked(cleared)
 		m.dockerUpdateFirstSeen = make(map[string]time.Time)
 		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
 		clear(m.dockerUpdateIdentityOwner)
@@ -305,9 +318,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				serviceAlerts = append(serviceAlerts, id)
 			}
 		}
-		for _, alertID := range serviceAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, serviceAlerts...)
 	}
 
 	if kubernetesDisabled || truenasDisabled || vmwareDisabled {
@@ -326,10 +337,20 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				platformAlerts = append(platformAlerts, effectiveAlertID(alert, storageKey))
 			}
 		}
-		for _, alertID := range platformAlerts {
-			m.clearAlertNoLock(alertID)
+		cleared = m.resolveConfigClearsNoLock(cleared, platformAlerts...)
+	}
+	return cleared
+}
+
+// resolveConfigClearsNoLock settles the original alert occurrences while
+// policy is locked, retaining only public IDs for later diagnostics.
+func (m *Manager) resolveConfigClearsNoLock(cleared []string, alertIDs ...string) []string {
+	for _, id := range alertIDs {
+		if publicID, ok := m.resolveActiveAlertNoLock(id); ok {
+			cleared = append(cleared, publicID)
 		}
 	}
+	return cleared
 }
 
 // dockerAlertResourcePath splits the alert's resource ID after the "docker:"
@@ -365,10 +386,11 @@ func (m *Manager) dockerContainerResourceMutedNoLock(resourceID string) bool {
 
 // A mute affects existing and future containers, including pending-only
 // confirmation windows. A subsequent unmute starts a new observation window.
-func (m *Manager) reconcileMutedDockerContainersNoLock() {
+func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 	if len(m.config.DockerMutedContainerHosts) == 0 {
-		return
+		return nil
 	}
+	var cleared []string
 	changed := false
 	for key, alert := range m.activeAlerts {
 		if alert == nil {
@@ -382,7 +404,7 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() {
 		if muted {
 			alert.Resolution = &AlertResolution{Reason: AlertResolutionContainerRuntimeMuted}
 			m.clearDockerContainerUpdateStateLocked(alert)
-			m.clearAlertNoLock(key)
+			cleared = m.resolveConfigClearsNoLock(cleared, key)
 			changed = true
 		}
 	}
@@ -411,6 +433,7 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() {
 	if changed {
 		m.saveActiveAlertsAsync("Docker container alerts muted on runtime")
 	}
+	return cleared
 }
 
 func isDockerContainerAlert(alert *Alert) bool {
@@ -450,19 +473,64 @@ func alertResourceTypeKeysContain(keys []string, target string) bool {
 	return false
 }
 
+type alertConfigResolutionReason uint8
+
+const (
+	configBelowClear alertConfigResolutionReason = iota
+	configBelowTrigger
+	configResolved
+)
+
+type alertConfigResolutionDiagnostic struct {
+	alertID   string
+	reason    alertConfigResolutionReason
+	value     float64
+	threshold float64 // the original threshold for a clear, or the new trigger
+	clear     float64
+}
+
+func (d alertConfigResolutionDiagnostic) emit() {
+	switch d.reason {
+	case configBelowClear:
+		log.Info().
+			Str("alertID", d.alertID).
+			Float64("value", d.value).
+			Float64("oldThreshold", d.threshold).
+			Float64("newClearThreshold", d.clear).
+			Msg("Resolving alert due to threshold change")
+	case configBelowTrigger:
+		log.Info().
+			Str("alertID", d.alertID).
+			Float64("value", d.value).
+			Float64("newTrigger", d.threshold).
+			Float64("newClear", d.clear).
+			Msg("Resolving alert - value now below trigger threshold after config change")
+	case configResolved:
+		log.Info().
+			Str("alertID", d.alertID).
+			Msg("Alert auto-resolved after configuration change")
+	}
+}
+
 // reevaluateActiveAlertsLocked re-evaluates all active alerts against the current configuration.
-// This should only be called with m.mu already locked.
-func (m *Manager) reevaluateActiveAlertsLocked() {
+// The caller holds m.mu and emits the returned diagnostics after unlocking.
+func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnostic {
 	if len(m.activeAlerts) == 0 {
-		return
+		return nil
 	}
 
+	var diagnostics []alertConfigResolutionDiagnostic
+	report := logging.IsLevelEnabled(zerolog.InfoLevel)
 	// Track alerts that should be resolved.
 	alertsToResolve := make([]string, 0)
 
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		backfillCanonicalIdentity(alert)
+		if alert.Type == packageUpdateAlert {
+			// A policy edit is not a package recovery.
+			continue
+		}
 		if alert.Type == "docker-container-update" || strings.HasPrefix(alertID, "docker-container-update-") {
 			if m.shouldResolveDockerContainerUpdateAlertLocked(alert) {
 				alertsToResolve = append(alertsToResolve, alertID)
@@ -733,20 +801,18 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 
 		if hasRecoveryBand && alert.Value <= clearThreshold {
 			alertsToResolve = append(alertsToResolve, alertID)
-			log.Info().
-				Str("alertID", alertID).
-				Float64("value", alert.Value).
-				Float64("oldThreshold", alert.Threshold).
-				Float64("newClearThreshold", clearThreshold).
-				Msg("Resolving alert due to threshold change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
+					alertID: alertID, reason: configBelowClear, value: alert.Value, threshold: alert.Threshold, clear: clearThreshold,
+				})
+			}
 		} else if alert.Value < threshold.Trigger {
 			alertsToResolve = append(alertsToResolve, alertID)
-			log.Info().
-				Str("alertID", alertID).
-				Float64("value", alert.Value).
-				Float64("newTrigger", threshold.Trigger).
-				Float64("newClear", clearThreshold).
-				Msg("Resolving alert - value now below trigger threshold after config change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
+					alertID: alertID, reason: configBelowTrigger, value: alert.Value, threshold: threshold.Trigger, clear: clearThreshold,
+				})
+			}
 		}
 	}
 
@@ -758,9 +824,9 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 			m.removeActiveAlertNoLock(alertID)
 			m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
-			log.Info().
-				Str("alertID", alertID).
-				Msg("Alert auto-resolved after configuration change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{alertID: alertID, reason: configResolved})
+			}
 
 			m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
 		}
@@ -769,6 +835,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 	if len(alertsToResolve) > 0 {
 		m.saveActiveAlertsAsync("config update")
 	}
+	return diagnostics
 }
 
 // GetConfig returns a copy of the alert configuration that the caller owns.

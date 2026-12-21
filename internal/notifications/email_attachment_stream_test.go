@@ -36,6 +36,7 @@ func expectedAttachmentEncoding(data []byte) string {
 }
 
 func TestBase64LineWriterStreamingParity(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{0, 1, 2, 3, 55, 56, 57, 58, 113, 114, 115, 1023, 1024, 1025, 8193} {
 		data := make([]byte, size)
 		for i := range data {
@@ -65,6 +66,7 @@ func TestBase64LineWriterStreamingParity(t *testing.T) {
 }
 
 func TestBase64LineWriterDefersLineBreakUntilNextByte(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	writer := newBase64LineWriter(&output)
 	first := bytes.Repeat([]byte{'A'}, 76)
@@ -168,6 +170,7 @@ func largeEmailAttachmentFixture() (resolvedEmailAddresses, []EmailAttachment) {
 }
 
 func TestMultipartLargeAttachmentContentIsUnchanged(t *testing.T) {
+	t.Parallel()
 	addresses, attachments := largeEmailAttachmentFixture()
 	raw, err := buildMultipartEmailMessageWithAttachments(addresses, "Scheduled report", "<p>Attached</p>", "Attached", attachments,
 		"<synthetic-thread@example.test>", time.Unix(1700000000, 0).UTC())
@@ -308,6 +311,7 @@ func (w *attachmentFailingWriter) Write(p []byte) (int, error) {
 }
 
 func TestBase64LineWriterStopsOnDestinationFailure(t *testing.T) {
+	t.Parallel()
 	cause := fmt.Errorf("synthetic attachment write failure")
 	for _, tc := range []struct {
 		name                          string
@@ -338,6 +342,7 @@ func TestBase64LineWriterStopsOnDestinationFailure(t *testing.T) {
 }
 
 func TestSMTPLargeAttachmentContentSurvivesAllTransports(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		t.Run(mode, func(t *testing.T) {
 			messages := make(chan []byte, 1)

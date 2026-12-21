@@ -31,6 +31,10 @@ var selfTestVersionTokenRegex = regexp.MustCompile(`v?\d+\.\d+\.\d+(?:-[A-Za-z0-
 // is the version the user approved. --version exits before any server
 // startup, so the probe is side-effect free.
 func selfTestNewBinary(ctx context.Context, binaryPath, workDir, expectedVersion string) error {
+	return selfTestNewBinaryWithOptions(ctx, binaryPath, workDir, expectedVersion, false)
+}
+
+func selfTestNewBinaryWithOptions(ctx context.Context, binaryPath, workDir, expectedVersion string, requireProEdition bool) error {
 	if err := os.Chmod(binaryPath, 0o755); err != nil {
 		return fmt.Errorf("failed to mark new binary executable for self-test: %w", err)
 	}
@@ -49,6 +53,16 @@ func selfTestNewBinary(ctx context.Context, binaryPath, workDir, expectedVersion
 	}
 	if err != nil {
 		return fmt.Errorf("new pulse binary failed --version self-test: %w (output: %q)", err, probeOutput)
+	}
+
+	if requireProEdition {
+		firstLine := probeOutput
+		if idx := strings.IndexByte(firstLine, '\n'); idx >= 0 {
+			firstLine = strings.TrimSpace(firstLine[:idx])
+		}
+		if !strings.HasPrefix(firstLine, "Pulse Pro ") {
+			return fmt.Errorf("new binary self-test reported %q, expected Pulse Pro edition", firstLine)
+		}
 	}
 
 	expected := strings.TrimPrefix(strings.TrimSpace(expectedVersion), "v")

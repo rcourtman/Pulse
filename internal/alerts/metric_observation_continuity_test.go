@@ -202,6 +202,7 @@ func continuityObserver(t *testing.T, m *Manager, route, gap string) (string, st
 }
 
 func TestMetricObservationGapRestartsActivation(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		for _, route := range []string{"legacy", "canonical", "unified", "host", "storage", "guest-memory", "guest-aggregate", "guest-filesystem", "guest-filesystem-expired", "host-disk-temperature"} {
 			gaps := []string{"missing"}
@@ -216,6 +217,7 @@ func TestMetricObservationGapRestartsActivation(t *testing.T) {
 			}
 			for _, gap := range gaps {
 				t.Run(route+"/"+gap+"/explicit="+map[bool]string{false: "false", true: "true"}[explicit], func(t *testing.T) {
+					t.Parallel()
 					m, elapsed := continuityManager(t, explicit)
 					id, metric, observe := continuityObserver(t, m, route, gap)
 					observe(85, false)
@@ -259,6 +261,7 @@ func TestMetricObservationGapRestartsActivation(t *testing.T) {
 }
 
 func TestMetricObservationGapRestartsRecovery(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"legacy", "canonical", "unified", "host", "guest-memory", "host-disk-temperature"} {
 		gaps := []string{"missing"}
 		if route == "legacy" || route == "canonical" {
@@ -269,6 +272,7 @@ func TestMetricObservationGapRestartsRecovery(t *testing.T) {
 		}
 		for _, gap := range gaps {
 			t.Run(route+"/"+gap, func(t *testing.T) {
+				t.Parallel()
 				m, elapsed := continuityManager(t, false)
 				id, metric, observe := continuityObserver(t, m, route, gap)
 				observe(95, false) // Critical evidence retains its legacy immediate activation.
@@ -316,6 +320,7 @@ func TestMetricObservationGapRestartsRecovery(t *testing.T) {
 }
 
 func TestUnifiedMetricObservationGapCoversRejectedAndAbsentValues(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ resourceType, metric string }{
 		{"vm", "cpu"}, {"vm", "memory"}, {"vm", "disk"}, {"vm", "diskRead"}, {"vm", "diskWrite"}, {"vm", "networkIn"}, {"vm", "networkOut"},
 		{"node", "temperature"}, {"agent", "memory"}, {"pbs", "memory"}, {"storage", "usage"}, {"truenas-system", "memory"},
@@ -328,6 +333,7 @@ func TestUnifiedMetricObservationGapCoversRejectedAndAbsentValues(t *testing.T) 
 		}
 		for _, gap := range gaps {
 			t.Run(tc.resourceType+"/"+tc.metric+"/"+gap, func(t *testing.T) {
+				t.Parallel()
 				m, elapsed := continuityManager(t, true)
 				threshold := &HysteresisThreshold{Trigger: 80, Clear: 70}
 				input := &UnifiedResourceInput{ID: "target", Type: tc.resourceType, Name: "target"}
@@ -391,6 +397,7 @@ func TestUnifiedMetricObservationGapCoversRejectedAndAbsentValues(t *testing.T) 
 }
 
 func TestGuestFilesystemGapMatchesMigratedAndEmptyInventory(t *testing.T) {
+	t.Parallel()
 	m, elapsed := continuityManager(t, true)
 	threshold := &HysteresisThreshold{Trigger: 80, Clear: 70}
 	ids := []string{"site:oldnode:105-disk-root", "site:othernode:105-disk-data", "site:oldnode:1050-disk-root", "elsewhere:oldnode:105-disk-root"}

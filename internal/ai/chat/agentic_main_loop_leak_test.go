@@ -29,6 +29,7 @@ func mainLoopLeakProvider(prefix, summary string, calls *int) *stubStreamingProv
 }
 
 func TestInteractiveMainLoopKeepsCleanPrefixBeforeLeakedToolCall(t *testing.T) {
+	t.Parallel()
 	prefix := "The root filesystem on pve1 is 92% full, driven by /var/log. "
 	calls := 0
 	loop := NewAgenticLoop(mainLoopLeakProvider(prefix, "unexpected summary", &calls), tools.NewPulseToolExecutor(tools.ExecutorConfig{}), "Answer the user")
@@ -55,6 +56,7 @@ func TestInteractiveMainLoopKeepsCleanPrefixBeforeLeakedToolCall(t *testing.T) {
 }
 
 func TestInvestigationMainLoopLeakedToolCallIsNotAConclusion(t *testing.T) {
+	t.Parallel()
 	// The orchestrator classifies unmarked prose as NEEDS_ATTENTION, which is
 	// terminal, so a "next I will check" prefix cut off by a leaked tool call
 	// must not end the investigation. It takes the same bounded summary turn
@@ -81,6 +83,7 @@ func TestInvestigationMainLoopLeakedToolCallIsNotAConclusion(t *testing.T) {
 }
 
 func TestInvestigationMainLoopLeakedToolCallRecoversWithRealConclusion(t *testing.T) {
+	t.Parallel()
 	conclusion := "### Conclusion\nNEEDS_ATTENTION: /var/log on pve1 needs rotation by the owner"
 	calls := 0
 	loop := NewAgenticLoop(mainLoopLeakProvider("I will check disk usage on pve1 next. ", conclusion, &calls), tools.NewPulseToolExecutor(tools.ExecutorConfig{}), "Investigate")

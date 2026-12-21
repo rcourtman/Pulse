@@ -6,12 +6,13 @@
  */
 
 import { Component, createEffect, createMemo, on, Show, For } from 'solid-js';
-import { getInvestigationMessages, formatTimestamp, type ChatMessage } from '@/api/patrol';
+import { getInvestigationMessages, type ChatMessage } from '@/api/patrol';
 import { withAPIErrorStatusNull } from '@/api/responseUtils';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getInvestigationMessagesState } from '@/utils/patrolEmptyStatePresentation';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
@@ -95,11 +96,18 @@ export const InvestigationMessages: Component<InvestigationMessagesProps> = (pro
     getInvestigationMessagesState(!messagesQuery.resolvedOnce(), messages().length > 0),
   );
   // The thread stays mounted across refreshes, so its ages re-read on each
-  // tick of the shared clock to keep moving.
+  // tick of the shared server-anchored clock to keep moving.
   const now = useRelativeTimeNow();
   const formatAge = (timestamp: string) => {
-    now();
-    return formatTimestamp(timestamp);
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    const tsMs = date.getTime();
+    if (Number.isNaN(tsMs)) return '';
+    const currentNow = now();
+    if (currentNow - tsMs >= 7 * 86_400_000) {
+      return date.toLocaleDateString();
+    }
+    return formatRelativeTime(tsMs, { compact: true, now: currentNow });
   };
 
   return (
@@ -131,7 +139,7 @@ export const InvestigationMessages: Component<InvestigationMessagesProps> = (pro
         </InlineNotice>
       </Show>
       <Show when={!messagesQuery.error() && !messagesState().empty && messagesState().text}>
-        <div class="flex items-center gap-2 text-xs text-muted py-2">
+        <div role="status" class="flex items-center gap-2 text-xs text-muted py-2">
           <LoadingSpinner size="sm" />
           {messagesState().text}
         </div>
@@ -142,7 +150,11 @@ export const InvestigationMessages: Component<InvestigationMessagesProps> = (pro
       </Show>
 
       <Show when={messages().length > 0}>
-        <div class="space-y-2 max-h-80 overflow-y-auto rounded-sm border border-border p-2 bg-surface-alt">
+        <div
+          tabIndex={0}
+          aria-label="Investigation messages"
+          class="space-y-2 max-h-80 overflow-y-auto rounded-sm border border-border p-2 bg-surface-alt focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
           <For each={messages()}>
             {(msg: ChatMessage) => {
               if (isEmptyMessage(msg)) return null;
@@ -161,7 +173,7 @@ export const InvestigationMessages: Component<InvestigationMessagesProps> = (pro
                     {/* Reasoning content (extended thinking) */}
                     <Show when={msg.reasoning_content}>
                       <details class="mb-1">
-                        <summary class="text-[10px] text-muted cursor-pointer hover:text-base-content hover:underline">
+                        <summary class="inline-flex min-h-11 cursor-pointer items-center rounded-xs text-xs text-muted hover:text-base-content hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
                           Show reasoning
                         </summary>
                         <div class="mt-1 text-[10px] text-muted whitespace-pre-wrap wrap-break-word border-l-2 border-border pl-2">

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "ed29f664c2835a5f2be55338719827af1ec5fd66",
+  "verified_at": "2026-12-06T16:49:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/SecurityWarning.tsx",
+    "frontend-modern/src/utils/securityScorePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/SecurityWarning.tsx": "664892908a335cc106204c72a5c96289fbabb95d9e65a894339ae747a26735bb",
+    "frontend-modern/src/utils/securityScorePresentation.ts": "7bfe8ab58343c361e8d10ce51c91d3a6713e823aa620f6881d2c22e37a1a2c9c"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Truncated public /api/security/status payload (detailLevel=public, hasAuthentication=false) with Details expanded: replaced fabricated Security score 1/5 and omitted No rows with Authentication is disabled heading, Lucide ShieldAlert icon, known-only details (Authentication enabled: No, HTTPS connection: No), and administrator-access note across 1440x900 desktop and 390x900 touch mobile in light and dark themes (0 console/page errors, 0px overflow).",
+    "Privileged TLS-proxy /api/security/status payload (detailLevel=privileged, hasHTTPS=true over http://127.0.0.1, apiTokenConfigured=true, exportProtected=false, hasAuditLogging=false) with Details expanded: consistent Security score 4/5, message naming only protected exports (not missing HTTPS), Lucide ShieldCheck icon, all 5 scored controls including API token configured: Yes and HTTPS connection: Yes plus Audit logging enabled (not scored), and crisp light/dark Yes/No contrast across desktop and touch mobile.",
+    "Dismiss disclosure menu on privileged exposure banner: trigger click opens role=menu popover (For 1 day, For 1 week, Forever) inside desktop (x=341.8, width=144) and mobile (x=185.0, width=144, right<=390) viewports instead of immediately dismissing for 1 day."
+  ],
+  "interactions": [
+    "Clicked Show Details / Hide Details and verified aria-expanded and aria-controls wiring across all 4 viewport/theme combinations.",
+    "Clicked Dismiss trigger, verified aria-haspopup=menu and aria-expanded=true with visible For 1 day / For 1 week / Forever menuitems inside viewport bounds.",
+    "Pressed Escape to close Dismiss menu and confirmed focus returned to the Dismiss trigger button.",
+    "Re-opened Dismiss menu, selected For 1 week, and confirmed banner hid and localStorage.securityWarningDismissed persisted ~7 days ahead."
+  ]
+}

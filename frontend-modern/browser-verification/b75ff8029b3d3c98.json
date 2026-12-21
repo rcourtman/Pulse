@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "bf4940d1797f1993c519fba52eb6d538c2b94465",
+  "verified_at": "2026-12-09T08:51:46Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "a1e805a1877013182fc8c8747b328dda1cd16e94d7f4156d4bba1885d29b4b9f",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts": "23defb13d169875ebd5b6634726d072270e69abf64a3883cfbf682cd928335bf",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "4733b0bcdf67bddf747815764fc548db4116d3c8d841609762d914e2f78e1720"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before (bf4940d179) and after production builds on /alerts/notifications in Chromium at 1280x900 and 390x844 in light and dark themes",
+    "Misconfigured SMTP server with scheme/port (smtps://smtp.gmail.com:465), port 587 without STARTTLS, and comma-separated recipients on one line display inline warnings with one-click fixes and saved-password re-entry guidance",
+    "Provider catalog load failure displays a status notice with Retry recovery and port 25 with implicit TLS displays an inline warning with Switch to None",
+    "No horizontal overflow or uncaught page errors at 1280px or 390px in light or dark themes; mobile action buttons measure 44px high"
+  ],
+  "interactions": [
+    "Clicked Use smtp.gmail.com (port 465) and verified SMTP server updated to smtp.gmail.com and SMTP port updated to 465",
+    "Clicked Split onto separate lines and verified Recipients split ops@example.com and oncall@example.com onto separate lines",
+    "Entered 70000 in SMTP port, verified aria-invalid=true, blurred the input, and verified value normalized back to 587",
+    "Clicked Retry after a 500 provider-catalog error and verified Gmail/SendGrid/Outlook options populated; clicked Switch to None on port 25 implicit TLS and verified the alert cleared"
+  ]
+}

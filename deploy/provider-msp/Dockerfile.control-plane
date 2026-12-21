@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM --platform=linux/amd64 node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS frontend-builder
+FROM --platform=linux/amd64 node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend-builder
 WORKDIR /app/frontend-modern
 COPY frontend-modern/package*.json ./
 RUN --mount=type=cache,id=pulse-control-plane-npm-cache,target=/root/.npm \
@@ -9,10 +9,11 @@ COPY frontend-modern/ ./
 COPY scripts/exclusive-lock.mjs /app/scripts/exclusive-lock.mjs
 COPY docs/ /app/docs/
 COPY SECURITY.md TERMS.md /app/
+COPY ARCHITECTURE.md CONTRIBUTING.md /app/
 RUN --mount=type=cache,id=pulse-control-plane-npm-cache,target=/root/.npm \
     npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS builder
 ARG VERSION=dev
 ARG BUILD_TIME=unknown
 ARG GIT_COMMIT=unknown

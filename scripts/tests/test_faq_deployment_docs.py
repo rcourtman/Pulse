@@ -162,7 +162,7 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             presentation,
         )
 
-    def test_ceph_unknown_health_exclusion_matches_source(self):
+    def test_ceph_unknown_health_stays_visible_and_out_of_healthy(self):
         text = answer("Does Pulse monitor Ceph?")
         for phrase in (
             "**Proxmox → Ceph**",
@@ -175,9 +175,11 @@ class FAQDeploymentDocsTest(unittest.TestCase):
                 self.assertIn(phrase, text)
 
         table = (ROOT / "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx").read_text()
+        # The FAQ promises visibility in All and exclusion from Healthy, not
+        # exclusion from the status options. The mounted table tests exercise
+        # both filters and the dedicated Unknown option.
         for marker in (
             "type CephHealth = 'healthy' | 'warning' | 'critical' | 'unknown';",
-            "type CephStatusFilter = 'all' | Exclude<CephHealth, 'unknown'>;",
             "unknown: { variant: 'muted', label: 'Unknown', tone: 'text-muted' },",
             "if (want !== 'all' && classify(cluster) !== want) return false;",
             "return HEALTH_INDICATORS[reported];",
@@ -187,6 +189,56 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             self.assertIn(marker, table)
         drawer = (ROOT / "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx").read_text()
         self.assertIn("statusLabel={props.statusIndicator.label}", drawer)
+
+    def test_missing_data_faq_documents_mail_gateway_and_truenas_storage_stale_banners(self):
+        text = answer("No data showing?")
+        for phrase in (
+            "**Proxmox Mail Gateway** (`/proxmox/mail`)",
+            "**Some Mail Gateway readings are stale.**",
+            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
+            "**Some Mail Gateway collections failed.**",
+            "`Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.`",
+            "so a quiet gateway cannot hide a failed one",
+            "`PMG API authentication failed` or `PMG collection failed`",
+            "[When readings are stale](MAIL_GATEWAY.md#when-readings-are-stale)",
+            "active status or search filters narrow to current-only instances or live polling recovers",
+            "**TrueNAS Storage** (`/truenas/storage`)",
+            "**Some TrueNAS storage readings are stale.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
+            "**Some TrueNAS storage collections failed.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS connections in Settings.`",
+            "active status, storage type, or search filters narrow to current-only items or live polling recovers",
+            "**Some TrueNAS protection collections failed.**",
+            "**Some TrueNAS protection readings are stale.**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        pmg_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<strong>Some Mail Gateway readings are stale.</strong>", pmg_table)
+        self.assertIn("<strong>Some Mail Gateway collections failed.</strong>", pmg_table)
+        self.assertIn(
+            "Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.",
+            " ".join(pmg_table.split()),
+        )
+        pmg_drawer = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in ("`PMG API authentication failed${ageSuffix}`", "`PMG collection failed${ageSuffix}`"):
+            self.assertIn(marker, pmg_drawer)
+        self.assertIn("Affected uptime, mail-flow,", pmg_table)
+        self.assertIn("quarantine, and queue figures reflect the last successful Mail Gateway poll", pmg_table)
+
+        truenas_table = " ".join(
+            (ROOT / "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        self.assertIn("<strong>Some TrueNAS storage readings are stale.</strong>", truenas_table)
+        self.assertIn("<strong>Some TrueNAS storage collections failed.</strong>", truenas_table)
+        self.assertIn("Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll", truenas_table)
 
     def test_shipped_copy_and_detailed_destinations_exist(self):
         self.assertEqual(faq(), (ROOT / "frontend-modern/public/docs/FAQ.md").read_text())

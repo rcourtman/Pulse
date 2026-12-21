@@ -8,6 +8,7 @@ import (
 )
 
 func TestDiskPoolAssignmentLookup(t *testing.T) {
+	t.Parallel()
 	pools := []proxmox.ZFSPoolInfo{
 		{
 			Name: "rpool",
@@ -115,6 +116,7 @@ func TestDiskPoolAssignmentLookup(t *testing.T) {
 }
 
 func TestNilAssignmentLookupReturnsEmpty(t *testing.T) {
+	t.Parallel()
 	var a *diskPoolAssignment
 	got := a.lookup(models.PhysicalDisk{DevPath: "/dev/sda"})
 	if got != "" {
@@ -123,6 +125,7 @@ func TestNilAssignmentLookupReturnsEmpty(t *testing.T) {
 }
 
 func TestStripPartitionSuffix(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"sda":        "sda",
 		"sda3":       "sda",
@@ -139,6 +142,7 @@ func TestStripPartitionSuffix(t *testing.T) {
 }
 
 func TestSerialFromByID(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"/dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S5Y2NX0R500001Z":       "s5y2nx0r500001z",
 		"/dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S5Y2NX0R500001Z-part3": "s5y2nx0r500001z",

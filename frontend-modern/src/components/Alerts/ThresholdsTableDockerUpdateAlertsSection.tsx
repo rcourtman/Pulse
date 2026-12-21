@@ -7,6 +7,7 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 
 export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   const updateAlertsEnabled = () => tableProps.dockerDefaults.updateAlertDelayHours > 0;
   // Remember the last positive delay so toggling off and back on restores it.
@@ -15,6 +16,8 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
       ? tableProps.dockerDefaults.updateAlertDelayHours
       : FACTORY_DOCKER_DEFAULTS.updateAlertDelayHours,
   );
+  const [clampNotice, setClampNotice] = createSignal('');
+  const clampNoticeId = `${state.dockerUpdateDelayInputId}-notice`;
 
   return (
     <Card padding="md" tone="card" class="mb-6">
@@ -27,7 +30,10 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
         </div>
         <Toggle
           checked={updateAlertsEnabled()}
+          disabled={isReadOnly()}
           onToggle={() => {
+            if (isReadOnly()) return;
+            setClampNotice('');
             if (updateAlertsEnabled()) {
               setLastDelayHours(tableProps.dockerDefaults.updateAlertDelayHours);
               tableProps.setDockerDefaults((prev) => ({ ...prev, updateAlertDelayHours: -1 }));
@@ -67,12 +73,26 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
               min="1"
               step="1"
               id={state.dockerUpdateDelayInputId}
+              disabled={isReadOnly()}
               value={tableProps.dockerDefaults.updateAlertDelayHours}
+              aria-describedby={clampNotice() ? clampNoticeId : undefined}
               onInput={(event) => {
-                const value = Number(event.currentTarget.value);
-                const normalized = Number.isFinite(value)
-                  ? Math.max(1, Math.round(value))
-                  : FACTORY_DOCKER_DEFAULTS.updateAlertDelayHours;
+                if (isReadOnly()) return;
+                const raw = event.currentTarget.value.trim();
+                if (!raw) {
+                  setClampNotice('');
+                  return;
+                }
+                const value = Number(raw);
+                if (!Number.isFinite(value)) return;
+                const rounded = Math.round(value);
+                const normalized = Math.max(1, rounded);
+                if (value < 1) {
+                  event.currentTarget.value = String(normalized);
+                  setClampNotice('Adjusted to 1 hour (minimum: 1 hour).');
+                } else {
+                  setClampNotice('');
+                }
                 setLastDelayHours(normalized);
                 tableProps.setDockerDefaults((prev) => ({
                   ...prev,
@@ -80,8 +100,20 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
                 }));
                 tableProps.setHasUnsavedChanges(true);
               }}
-              class="mt-1 w-full rounded-md border border-border bg-surface p-2 text-sm text-base-content focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-200 dark:focus:border-sky-400 dark:focus:ring-sky-600"
+              onBlur={(event) => {
+                event.currentTarget.value = String(tableProps.dockerDefaults.updateAlertDelayHours);
+              }}
+              class="mt-1 min-h-11 w-full rounded-md border border-border bg-surface p-2 text-sm text-base-content focus:border-sky-500 focus:outline-hidden focus:ring-2 focus:ring-sky-200 dark:focus:border-sky-400 dark:focus:ring-sky-600 sm:min-h-0"
             />
+            <Show when={clampNotice()}>
+              <p
+                id={clampNoticeId}
+                role="status"
+                class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+              >
+                {clampNotice()}
+              </p>
+            </Show>
             <p class="mt-1 text-xs text-muted">{state.dockerUpdatePresentation.delayDescription}</p>
           </div>
         </div>

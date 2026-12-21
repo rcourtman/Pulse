@@ -5,18 +5,306 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/stretchr/testify/require"
+
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
 )
+
+func assertPlatformPollInflight(t *testing.T, kind string, want int) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	r.Header.Set("Accept", "text/plain; version=0.0.4")
+	promhttp.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d", w.Code)
+	}
+	prefix := fmt.Sprintf("pulse_monitor_poll_inflight{instance_type=%q} ", kind)
+	for line := range strings.SplitSeq(w.Body.String(), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			if line != fmt.Sprintf("%s%d", prefix, want) {
+				t.Fatalf("scraped %s, want %d", line, want)
+			}
+			t.Logf("scraped %s", line)
+			return
+		}
+	}
+	t.Fatalf("missing metrics series %q", prefix)
+}
+
+type vmwareProviderWithHeldRecords struct {
+	vmwarePollerProvider
+	readingRecords chan struct{}
+	releaseRecords chan struct{}
+}
+
+func (p *vmwareProviderWithHeldRecords) Records() []unifiedresources.IngestRecord {
+	close(p.readingRecords)
+	<-p.releaseRecords
+	return p.vmwarePollerProvider.Records()
+}
+
+func TestVMwarePollInflightIncludesInventoryPublication(t *testing.T) {
+	previous := vmware.IsFeatureEnabled()
+	vmware.SetFeatureEnabled(true)
+	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
+
+	poller := NewVMwarePoller(nil, time.Minute)
+	provider := &vmwareProviderWithHeldRecords{
+		vmwarePollerProvider: vmware.NewProvider(vmware.InventorySnapshot{
+			ConnectionID: "fixture",
+			Hosts:        []vmware.InventoryHost{{Host: "host-1", Name: "esxi-01"}},
+		}),
+		readingRecords: make(chan struct{}),
+		releaseRecords: make(chan struct{}),
+	}
+	poller.providersByOrg["default"] = map[string]vmwarePollerProvider{"fixture": provider}
+	before := scrapeVMwarePollResults(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		poller.pollAll(t.Context())
+	}()
+	released := false
+	defer func() {
+		if !released {
+			close(provider.releaseRecords)
+		}
+		<-done
+	}()
+	select {
+	case <-provider.readingRecords:
+	case <-time.After(3 * time.Second):
+		t.Fatal("poll did not reach inventory publication")
+	}
+	assertPlatformPollInflight(t, "vmware", 1)
+	assertVMwarePollResultDelta(t, before, nil)
+	close(provider.releaseRecords)
+	released = true
+	<-done
+	assertPlatformPollInflight(t, "vmware", 0)
+	assertVMwarePollResultDelta(t, before, map[string]float64{"published": 1})
+	if records := poller.GetCurrentRecordsForOrg("default"); len(records) != 1 {
+		t.Fatalf("published inventory has %d records, want one host", len(records))
+	}
+}
+
+func scrapeVMwarePollResults(t *testing.T) map[string]float64 {
+	t.Helper()
+	getPollMetrics()
+	families, err := prometheus.DefaultGatherer.Gather()
+	require.NoError(t, err)
+	results := make(map[string]float64, 3)
+	for _, family := range families {
+		if family.GetName() != "pulse_monitor_vmware_poll_results_total" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			labels := metric.GetLabel()
+			require.Len(t, labels, 1, "vSphere poll results must not expose connection or tenant identities")
+			require.Equal(t, "result", labels[0].GetName())
+			require.NotNil(t, metric.GetCounter())
+			results[labels[0].GetValue()] = metric.GetCounter().GetValue()
+		}
+	}
+	require.ElementsMatch(t, []string{"published", "timeout", "error"}, slices.Collect(maps.Keys(results)))
+	return results
+}
+
+func assertVMwarePollResultDelta(t *testing.T, before, want map[string]float64) {
+	t.Helper()
+	after := scrapeVMwarePollResults(t)
+	for result, count := range after {
+		require.Equal(t, want[result], count-before[result], "vSphere result %q", result)
+	}
+}
+
+type vmwareProviderWithRefresh struct {
+	vmwarePollerProvider
+	refresh func(context.Context) error
+}
+
+func (p *vmwareProviderWithRefresh) Refresh(ctx context.Context) error {
+	return p.refresh(ctx)
+}
+
+func TestVMwarePollResultsDistinguishFailureRecoveryAndDiscard(t *testing.T) {
+	previous := vmware.IsFeatureEnabled()
+	vmware.SetFeatureEnabled(true)
+	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
+	t.Setenv("PULSE_VMWARE_POLL_TIMEOUT", "1s")
+	const org, id = "synthetic-org", "synthetic-connection"
+	poller := NewVMwarePoller(nil, time.Minute)
+	provider := &vmwareProviderWithRefresh{
+		vmwarePollerProvider: vmware.NewProvider(vmware.InventorySnapshot{
+			ConnectionID: id,
+			Hosts:        []vmware.InventoryHost{{Host: "host-1", Name: "esxi-01"}},
+		}),
+	}
+	poller.providersByOrg[org] = map[string]vmwarePollerProvider{id: provider}
+	before := scrapeVMwarePollResults(t)
+
+	provider.refresh = func(ctx context.Context) error {
+		<-ctx.Done()
+		return &vmware.ConnectionError{Category: "network", Message: "synthetic redacted deadline"}
+	}
+	synctest.Test(t, func(t *testing.T) { poller.pollAll(t.Context()) })
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 1})
+
+	provider.refresh = func(context.Context) error {
+		return fmt.Errorf("wrapped DNS error: %w", &net.DNSError{IsTimeout: true})
+	}
+	poller.pollAll(t.Context())
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 2})
+
+	rejected := errors.New("synthetic connection failure")
+	provider.refresh = func(context.Context) error { return rejected }
+	poller.pollAll(t.Context())
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 2, "error": 1})
+
+	provider.refresh = func(context.Context) error { return nil }
+	poller.pollAll(t.Context())
+	want := map[string]float64{"timeout": 2, "error": 1, "published": 1}
+	require.Len(t, poller.GetCurrentRecordsForOrg(org), 1)
+	assertVMwarePollResultDelta(t, before, want)
+
+	// A manual test reaches the same status ledger, but not the poll counters.
+	poller.RecordConnectionTestFailure(org, id, rejected, time.Now())
+	poller.RecordConnectionTestSuccess(org, id, nil, time.Now())
+	assertVMwarePollResultDelta(t, before, want)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	provider.refresh = func(context.Context) error {
+		cancel()
+		return rejected
+	}
+	poller.pollAll(ctx)
+	assertVMwarePollResultDelta(t, before, want)
+
+	for _, err := range []error{nil, rejected} {
+		poller.providersByOrg[org][id] = provider
+		provider.refresh = func(context.Context) error {
+			// Simulate a replacement winning while the old refresh is away.
+			poller.mu.Lock()
+			poller.providersByOrg[org][id] = provider.vmwarePollerProvider
+			poller.mu.Unlock()
+			return err
+		}
+		poller.pollAll(t.Context())
+		assertVMwarePollResultDelta(t, before, want)
+	}
+}
+
+func TestVMwarePollerCachedReadCopiesInConnectionOrder(t *testing.T) {
+	t.Parallel()
+	poller := NewVMwarePoller(nil, time.Minute)
+	at := time.Unix(100, 0).UTC()
+	cachedAt := at
+	poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{
+		"c": {{SourceID: "c:vm"}},
+		"b": nil,
+		"a": {{SourceID: "a:host"}, {SourceID: "a:vm"}},
+	}
+	poller.cachedChangesByOrg["default"] = map[string][]unifiedresources.ResourceChange{
+		"c": {{ID: "c:event"}},
+		"b": {},
+		"a": {{ID: "a:event", OccurredAt: &cachedAt, RelatedResources: []string{"a:vm"}, Metadata: map[string]any{"state": "complete"}}},
+	}
+	poller.cachedRecordsByOrg["other"] = map[string][]unifiedresources.IngestRecord{
+		"a": {{SourceID: "other:vm"}},
+	}
+	poller.cachedChangesByOrg["other"] = map[string][]unifiedresources.ResourceChange{
+		"a": {{ID: "other:event"}},
+	}
+	if poller.SupplementalRecords(nil, "missing") != nil || poller.SupplementalChanges(nil, "missing") != nil {
+		t.Fatal("an unknown org returned cached data")
+	}
+	records := poller.SupplementalRecords(nil, " ")
+	recordIDs := make([]string, 0, len(records))
+	for _, item := range records {
+		recordIDs = append(recordIDs, item.SourceID)
+	}
+	if !slices.Equal(recordIDs, []string{"a:host", "a:vm", "c:vm"}) {
+		t.Fatalf("record order or scope changed: %v", recordIDs)
+	}
+	changes := poller.SupplementalChanges(nil, " ")
+	if len(changes) != 2 || changes[0].ID != "a:event" || changes[1].ID != "c:event" {
+		t.Fatalf("activity order or scope changed: %+v", changes)
+	}
+	records[0].SourceID = "mutated"
+	changes[0].ID = "mutated"
+	*changes[0].OccurredAt = time.Time{}
+	changes[0].RelatedResources[0] = "mutated"
+	changes[0].Metadata["state"] = "mutated"
+
+	if got := poller.SupplementalRecords(nil, "default")[0].SourceID; got != "a:host" {
+		t.Fatalf("record write changed the cache: %q", got)
+	}
+	original := poller.SupplementalChanges(nil, "default")[0]
+	if original.ID != "a:event" || !original.OccurredAt.Equal(at) ||
+		original.RelatedResources[0] != "a:vm" || original.Metadata["state"] != "complete" {
+		t.Fatalf("activity write changed the cache: %+v", original)
+	}
+}
+
+func TestVMwarePollerCachedReadsDuringReplacementAndRemoval(t *testing.T) {
+	t.Parallel()
+	poller := NewVMwarePoller(nil, time.Minute)
+	records := make(map[string][]unifiedresources.IngestRecord)
+	changes := make(map[string][]unifiedresources.ResourceChange)
+	poller.cachedRecordsByOrg["default"] = records
+	poller.cachedChangesByOrg["default"] = changes
+
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-start
+		for i := range 256 {
+			generation := fmt.Sprint(i)
+			poller.mu.Lock()
+			records["conn"] = []unifiedresources.IngestRecord{{SourceID: generation}, {SourceID: generation}}
+			changes["conn"] = []unifiedresources.ResourceChange{{ID: generation}, {ID: generation}}
+			poller.mu.Unlock()
+			poller.mu.Lock()
+			delete(records, "conn")
+			delete(changes, "conn")
+			poller.mu.Unlock()
+		}
+	}()
+	close(start)
+	t.Cleanup(func() { <-done })
+	for range 256 {
+		if got := poller.SupplementalRecords(nil, "default"); got != nil && (len(got) != 2 || got[0].SourceID != got[1].SourceID) {
+			t.Fatalf("inventory read mixed batches: %+v", got)
+		}
+		if got := poller.SupplementalChanges(nil, "default"); got != nil && (len(got) != 2 || got[0].ID != got[1].ID) {
+			t.Fatalf("activity read mixed batches: %+v", got)
+		}
+	}
+	<-done
+	if poller.SupplementalRecords(nil, "default") != nil || poller.SupplementalChanges(nil, "default") != nil {
+		t.Fatal("a new read after retirement returned discarded data")
+	}
+}
 
 func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
 	previous := vmware.IsFeatureEnabled()
@@ -138,6 +426,7 @@ func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
 }
 
 func TestVMwarePollerSupplementalInventoryReadyAtUsesPersistedActiveConnections(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 
 	connection := config.NewVMwareVCenterInstance()
@@ -199,6 +488,7 @@ func TestVMwarePollerFeatureFlagGate(t *testing.T) {
 }
 
 func TestVMwarePollerConnectionSummariesCaptureFailuresWithoutClearingObservedSummary(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-1"
@@ -233,6 +523,7 @@ func TestVMwarePollerConnectionSummariesCaptureFailuresWithoutClearingObservedSu
 }
 
 func TestVMwarePollerSyncRecordsProviderConstructionFailure(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-build-fail"
@@ -274,6 +565,7 @@ func TestVMwarePollerSyncRecordsProviderConstructionFailure(t *testing.T) {
 // client, and toggling one must rebuild the provider, or the old client keeps
 // collecting the surface the operator just turned off.
 func TestVMwarePollerHonorsCollectionScope(t *testing.T) {
+	t.Parallel()
 	base := config.NewVMwareVCenterInstance()
 	if cfg := vmwareClientConfig(base); cfg.SkipVMs || cfg.SkipHosts || cfg.SkipDatastores {
 		t.Fatalf("default scope must collect everything, got %+v", cfg)
@@ -396,6 +688,7 @@ func TestVMwarePollerLiveFailureKeepsCachedRecords(t *testing.T) {
 }
 
 func TestVMwarePollerPublishesDegradedObservedSummaryOnPartialSuccess(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-partial"
@@ -548,6 +841,7 @@ func captureVMwarePollerLogs(t *testing.T) *monitoringLogCapture {
 }
 
 func TestVMwarePollerStorageIdentityDiscovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, metadata, peerMetadata string }{
 		{name: "normal_missing_metadata"},
 		{name: "malformed_metadata", metadata: "{broken"},
@@ -787,6 +1081,7 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 }
 
 func TestVMwarePollerPrunesFailedInitConfigAndStatusWhenDisabledOrDeleted(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 	goodConn := config.NewVMwareVCenterInstance()
 	goodConn.ID = "vc-good"

@@ -14,6 +14,7 @@ import (
 // --- TriggerManager construction ---
 
 func TestNewTriggerManager_Defaults(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	tm := NewTriggerManager(cfg)
 
@@ -41,6 +42,7 @@ func TestNewTriggerManager_Defaults(t *testing.T) {
 }
 
 func TestTriggerManagerDoesNotMergeDistinctObjectivesOnSameResource(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(TriggerManagerConfig{MaxPendingTriggers: 10})
 	base := PatrolScope{
 		Reason:      TriggerReasonObjectiveEvidence,
@@ -64,6 +66,7 @@ func TestTriggerManagerDoesNotMergeDistinctObjectivesOnSameResource(t *testing.T
 }
 
 func TestQueueObjectiveCoverageCarriesExactIntentAndExpandsEstateScope(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(TriggerManagerConfig{MaxPendingTriggers: 10})
 	patrol := NewPatrolService(nil, nil)
 	patrol.SetTriggerManager(tm)
@@ -105,6 +108,7 @@ func TestQueueObjectiveCoverageCarriesExactIntentAndExpandsEstateScope(t *testin
 }
 
 func TestNewTriggerManager_ZeroDefaults(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(TriggerManagerConfig{})
 	if tm.minResourceInterval != 2*time.Minute {
 		t.Errorf("expected default minResourceInterval, got %v", tm.minResourceInterval)
@@ -129,6 +133,7 @@ func TestNewTriggerManager_ZeroDefaults(t *testing.T) {
 // --- TriggerPatrol queueing ---
 
 func TestTriggerPatrol_AcceptsAndQueues(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	scope := AlertTriggeredPatrolScope("a1", "res-1", "node", "cpu")
 
@@ -142,6 +147,7 @@ func TestTriggerPatrol_AcceptsAndQueues(t *testing.T) {
 }
 
 func TestTriggerPatrol_QueueFull_RejectsLowerPriority(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MaxPendingTriggers = 2
 	tm := NewTriggerManager(cfg)
@@ -161,6 +167,7 @@ func TestTriggerPatrol_QueueFull_RejectsLowerPriority(t *testing.T) {
 }
 
 func TestTriggerPatrol_QueueFull_ReplacesLowestPriority(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MaxPendingTriggers = 2
 	tm := NewTriggerManager(cfg)
@@ -180,6 +187,7 @@ func TestTriggerPatrol_QueueFull_ReplacesLowestPriority(t *testing.T) {
 }
 
 func TestTriggerPatrol_DeduplicatesMergesPriority(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 
 	// Queue a trigger
@@ -212,6 +220,7 @@ func TestTriggerPatrol_DeduplicatesMergesPriority(t *testing.T) {
 // --- processPendingTriggers ---
 
 func TestProcessPendingTriggers_PriorityOrder(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MinGlobalInterval = 0 // disable global rate limit for this test
 	tm := NewTriggerManager(cfg)
@@ -247,6 +256,7 @@ func TestProcessPendingTriggers_PriorityOrder(t *testing.T) {
 }
 
 func TestProcessPendingTriggers_EmptyQueue(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	var called int32
 	tm.SetOnTrigger(func(_ context.Context, scope PatrolScope) {
@@ -262,6 +272,7 @@ func TestProcessPendingTriggers_EmptyQueue(t *testing.T) {
 }
 
 func TestProcessPendingTriggers_NilCallback(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.TriggerPatrol(PatrolScope{Priority: 50, Reason: TriggerReasonScheduled})
 
@@ -275,6 +286,7 @@ func TestProcessPendingTriggers_NilCallback(t *testing.T) {
 }
 
 func TestProcessPendingTriggers_GlobalRateLimit(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MinGlobalInterval = 1 * time.Hour // very long rate limit
 	tm := NewTriggerManager(cfg)
@@ -308,6 +320,7 @@ func TestProcessPendingTriggers_GlobalRateLimit(t *testing.T) {
 }
 
 func TestProcessPendingTriggers_ResourceRateLimit(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MinGlobalInterval = 0               // disable global rate limit
 	cfg.MinResourceInterval = 1 * time.Hour // very long resource rate limit
@@ -346,6 +359,7 @@ func TestProcessPendingTriggers_ResourceRateLimit(t *testing.T) {
 }
 
 func TestProcessPendingTriggers_RetryAfterBackoff(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.MinGlobalInterval = 0
 	tm := NewTriggerManager(cfg)
@@ -380,6 +394,7 @@ func TestProcessPendingTriggers_RetryAfterBackoff(t *testing.T) {
 // --- updateAdaptiveInterval ---
 
 func TestUpdateAdaptiveInterval_BusyMode(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.BusyThreshold = 3
 	tm := NewTriggerManager(cfg)
@@ -399,6 +414,7 @@ func TestUpdateAdaptiveInterval_BusyMode(t *testing.T) {
 }
 
 func TestUpdateAdaptiveInterval_QuietMode(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 
 	tm.mu.Lock()
@@ -413,6 +429,7 @@ func TestUpdateAdaptiveInterval_QuietMode(t *testing.T) {
 }
 
 func TestUpdateAdaptiveInterval_NormalMode(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.BusyThreshold = 5
 	tm := NewTriggerManager(cfg)
@@ -432,6 +449,7 @@ func TestUpdateAdaptiveInterval_NormalMode(t *testing.T) {
 // --- GetCurrentInterval / GetStatus ---
 
 func TestGetCurrentInterval(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 
 	interval := tm.GetCurrentInterval()
@@ -441,6 +459,7 @@ func TestGetCurrentInterval(t *testing.T) {
 }
 
 func TestGetStatus(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.TriggerPatrol(PatrolScope{Priority: 50, Reason: TriggerReasonScheduled})
 
@@ -464,6 +483,7 @@ func TestGetStatus(t *testing.T) {
 // --- Start / Stop ---
 
 func TestStartStop(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -491,6 +511,7 @@ func TestStartStop(t *testing.T) {
 }
 
 func TestTriggerPatrol_RejectsDisabledAlertTriggerSource(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   false,
@@ -507,6 +528,7 @@ func TestTriggerPatrol_RejectsDisabledAlertTriggerSource(t *testing.T) {
 }
 
 func TestTriggerPatrol_RejectsDisabledAnomalyTriggerSource(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   true,
@@ -523,6 +545,7 @@ func TestTriggerPatrol_RejectsDisabledAnomalyTriggerSource(t *testing.T) {
 }
 
 func TestTriggerPatrol_RejectsBlockedEventTriggerRuntime(t *testing.T) {
+	t.Parallel()
 	tm := NewTriggerManager(DefaultTriggerManagerConfig())
 	tm.SetEventTriggerConfig(PatrolEventTriggerConfig{
 		AlertTriggersEnabled:   true,
@@ -563,6 +586,7 @@ func TestTriggerPatrol_RejectsBlockedEventTriggerRuntime(t *testing.T) {
 // --- Scope factory functions ---
 
 func TestAlertTriggeredPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := AlertTriggeredPatrolScope("alert-1", "res-1", "node", "cpu")
 
 	if scope.Reason != TriggerReasonAlertFired {
@@ -583,6 +607,7 @@ func TestAlertTriggeredPatrolScope(t *testing.T) {
 }
 
 func TestPatrolScopeFactories_IgnoreLegacyResourceTypes(t *testing.T) {
+	t.Parallel()
 	scope := AlertTriggeredPatrolScope("alert-legacy", "res-legacy", "docker_container", "docker_cpu")
 	if len(scope.ResourceTypes) != 0 {
 		t.Fatalf("expected empty resource type filter for legacy alias, got %v", scope.ResourceTypes)
@@ -600,6 +625,7 @@ func TestPatrolScopeFactories_IgnoreLegacyResourceTypes(t *testing.T) {
 }
 
 func TestPatrolScopeFactories_CanonicalizeTrueNASToAgent(t *testing.T) {
+	t.Parallel()
 	scope := AlertTriggeredPatrolScope("alert-truenas", "res-truenas", "truenas", "offline")
 	if len(scope.ResourceTypes) != 1 || scope.ResourceTypes[0] != "agent" {
 		t.Fatalf("expected canonical agent scope for truenas host, got %v", scope.ResourceTypes)
@@ -607,6 +633,7 @@ func TestPatrolScopeFactories_CanonicalizeTrueNASToAgent(t *testing.T) {
 }
 
 func TestAlertClearedPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := AlertClearedPatrolScope("alert-2", "res-2", "vm")
 
 	if scope.Reason != TriggerReasonAlertCleared {
@@ -621,6 +648,7 @@ func TestAlertClearedPatrolScope(t *testing.T) {
 }
 
 func TestAnomalyDetectedPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := AnomalyDetectedPatrolScope("res-3", "node", "cpu", 95.0, 50.0)
 
 	if scope.Reason != TriggerReasonAnomalyDetected {
@@ -635,6 +663,7 @@ func TestAnomalyDetectedPatrolScope(t *testing.T) {
 }
 
 func TestAnomalyTriggeredPatrolScope_SeverityPriority(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		severity string
 		expected int
@@ -656,6 +685,7 @@ func TestAnomalyTriggeredPatrolScope_SeverityPriority(t *testing.T) {
 }
 
 func TestUserActionPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := UserActionPatrolScope("f1", "res-4", "dismiss")
 
 	if scope.Reason != TriggerReasonUserAction {
@@ -670,6 +700,7 @@ func TestUserActionPatrolScope(t *testing.T) {
 }
 
 func TestManualPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := ManualPatrolScope([]string{"r1", "r2"}, PatrolDepthNormal)
 
 	if scope.Reason != TriggerReasonManual {
@@ -687,6 +718,7 @@ func TestManualPatrolScope(t *testing.T) {
 }
 
 func TestScheduledPatrolScope(t *testing.T) {
+	t.Parallel()
 	scope := ScheduledPatrolScope()
 
 	if scope.Reason != TriggerReasonScheduled {
@@ -703,6 +735,7 @@ func TestScheduledPatrolScope(t *testing.T) {
 // --- slicesEqual ---
 
 func TestSlicesEqual(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		a, b     []string
@@ -731,6 +764,7 @@ func TestSlicesEqual(t *testing.T) {
 // --- PatrolDepth.String ---
 
 func TestPatrolDepth_String(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		depth    PatrolDepth
 		expected string
@@ -751,6 +785,7 @@ func TestPatrolDepth_String(t *testing.T) {
 // --- cleanupOldEvents ---
 
 func TestCleanupOldEvents(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultTriggerManagerConfig()
 	cfg.EventWindow = 1 * time.Minute
 	tm := NewTriggerManager(cfg)

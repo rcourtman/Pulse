@@ -18,13 +18,13 @@ const INFRASTRUCTURE_BASE_PATH = '/settings/infrastructure';
 // destination-shaped, so it owns a subroute of the infrastructure workspace.
 export const INFRASTRUCTURE_AGENT_DOCTOR_PATH = `${INFRASTRUCTURE_BASE_PATH}/agent-doctor`;
 export const INFRASTRUCTURE_ADD_QUERY_PARAM = 'add';
-export const INFRASTRUCTURE_COMMAND_ACCESS_QUERY_PARAM = 'commands';
+const INFRASTRUCTURE_COMMAND_ACCESS_QUERY_PARAM = 'commands';
 // Legacy deep links from before Agent Doctor had its own route remain valid.
-export const INFRASTRUCTURE_AGENT_DOCTOR_QUERY_PARAM = 'agentDoctor';
-export const INFRASTRUCTURE_AGENT_UPDATES_QUERY_PARAM = 'agentUpdates';
-export const INFRASTRUCTURE_AGENT_UPDATE_IDS_QUERY_PARAM = 'agents';
+const INFRASTRUCTURE_AGENT_DOCTOR_QUERY_PARAM = 'agentDoctor';
+const INFRASTRUCTURE_AGENT_UPDATES_QUERY_PARAM = 'agentUpdates';
+const INFRASTRUCTURE_AGENT_UPDATE_IDS_QUERY_PARAM = 'agents';
 
-export function normalizeInfrastructurePanelStep(
+function normalizeInfrastructurePanelStep(
   value: string | null | undefined,
 ): InfrastructurePanelStep | null {
   switch ((value || '').trim()) {
@@ -79,8 +79,7 @@ export function buildInfrastructureOnboardingPath(step: InfrastructurePanelStep 
   return `${INFRASTRUCTURE_BASE_PATH}?${params.toString()}`;
 }
 
-export type InfrastructureCommandAccessStep =
-  'agent' | 'linux-host' | 'unraid' | 'docker' | 'kubernetes';
+type InfrastructureCommandAccessStep = 'agent' | 'linux-host' | 'unraid' | 'docker' | 'kubernetes';
 
 export function isCommandAccessInstallerStep(
   step: InfrastructurePanelStep | null | undefined,

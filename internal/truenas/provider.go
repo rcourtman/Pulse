@@ -3191,7 +3191,7 @@ func cloneSystemInfo(system SystemInfo) SystemInfo {
 	cloned.DiskReadRates = cloneDeviceRates(system.DiskReadRates)
 	cloned.DiskWriteRates = cloneDeviceRates(system.DiskWriteRates)
 	if system.Telemetry != nil {
-		availability := *system.Telemetry
+		availability := system.Telemetry.Clone()
 		cloned.Telemetry = &availability
 	}
 	if len(system.TemperatureCelsius) > 0 {

@@ -55,11 +55,15 @@ export function installPortalApp(deps: PortalAppDeps): PortalApp {
   function showToast(message: string, isError = false) {
     var toast = document.getElementById('toast') as ToastElement | null;
     if (!toast) return;
+    toast.setAttribute('role', isError ? 'alert' : 'status');
+    toast.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    toast.setAttribute('aria-atomic', 'true');
     toast.textContent = message;
     toast.className = 'toast visible' + (isError ? ' error' : '');
     clearTimeout(toast._timer);
     toast._timer = setTimeout(function() {
       toast.className = 'toast';
+      toast.textContent = '';
     }, 4000);
   }
 

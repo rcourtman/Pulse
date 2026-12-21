@@ -68,14 +68,71 @@ class SmokeWorkflowTest(unittest.TestCase):
             "      - name: Provide frontend embed stub\n",
         ):
             self.assertIn(required, smoke)
-        self.assertNotRegex(smoke, r"(?m)^\s*(?:include|exclude|continue-on-error):")
-        self.assertEqual(re.findall(r"(?m)^\s*if:.*$", smoke),
-                         ["    if: needs.changes.outputs.code == 'true'", "        if: always()"])
+        self.assertNotRegex(smoke, r"(?m)^\s*(?:include|exclude):")
+        # Only the optional Go stdlib cache transport/seeding steps may carry
+        # continue-on-error or step-level skip conditions; checkout, Go setup,
+        # embed stub, smoke execution, and receipt upload stay unconditional.
+        optional_stdlib_steps = {
+            "Restore Go stdlib cache for script smoke fixtures",
+            "Warm Go stdlib cache for script smoke fixtures",
+            "Save Go stdlib cache for script smoke fixtures",
+            "Seed Go build cache with stdlib objects",
+        }
+        smoke_job = self.jobs["script-smoke"]
+        self.assertEqual(smoke_job["if"], "needs.changes.outputs.code == 'true'")
+        self.assertNotIn("continue-on-error", smoke_job)
+        for step in smoke_job["steps"]:
+            name = step["name"]
+            if name in optional_stdlib_steps:
+                self.assertTrue(step.get("continue-on-error"), name)
+            else:
+                self.assertNotIn("continue-on-error", step, name)
+                if name == "Retain script smoke observations":
+                    self.assertEqual(step.get("if"), "always()")
+                else:
+                    self.assertNotIn("if", step, name)
         self.assertNotIn("continue-on-error:", job_body(self.source, "scripts-and-build"))
         self.assertIn("permissions:\n  contents: read\n", self.source)
         for shard in range(2):
             self.assertEqual(shlex.split(smoke_command(self.source, shard)),
                              ["scripts/tests/run.sh", "--smoke-shard", str(shard)])
+
+    def test_stdlib_cache_is_version_bound_source_free_and_optional(self):
+        steps = {step["name"]: step for step in self.jobs["script-smoke"]["steps"]}
+        setup = steps["Set up Go"]
+        self.assertEqual(setup["id"], "go-setup")
+        restore = steps["Restore Go stdlib cache for script smoke fixtures"]
+        self.assertEqual(restore["id"], "stdlib-cache")
+        self.assertEqual(
+            restore["uses"],
+            "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+        )
+        self.assertEqual(restore["with"], {
+            "path": "${{ runner.temp }}/go-stdlib-gocache",
+            "key": (
+                "script-smoke-go-stdlib-v1-${{ runner.os }}-${{ runner.arch }}"
+                "-ubuntu24-${{ steps.go-setup.outputs.go-version }}"
+            ),
+        })
+        warm = steps["Warm Go stdlib cache for script smoke fixtures"]
+        self.assertEqual(warm["if"], "steps.stdlib-cache.outputs.cache-hit != 'true'")
+        self.assertIn("GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local", warm["run"])
+        self.assertIn('work_dir="$(mktemp -d)"', warm["run"])
+        save = steps["Save Go stdlib cache for script smoke fixtures"]
+        self.assertEqual(
+            save["if"],
+            "steps.stdlib-cache.outputs.cache-hit != 'true' && matrix.shard == 0",
+        )
+        self.assertEqual(
+            save["uses"],
+            "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+        )
+        self.assertEqual(save["with"], {
+            "path": "${{ runner.temp }}/go-stdlib-gocache",
+            "key": "${{ steps.stdlib-cache.outputs.cache-primary-key }}",
+        })
+        seed = steps["Seed Go build cache with stdlib objects"]
+        self.assertIn('cp -rn "$stdlib_cache"/. "$go_cache"/', seed["run"])
 
     def test_returned_suite_observations_are_bound_and_retained_after_failure(self):
         smoke = self.jobs['script-smoke']
@@ -83,7 +140,8 @@ class SmokeWorkflowTest(unittest.TestCase):
         upload = next(step for step in smoke['steps']
                       if step['name'] == 'Retain script smoke observations')
         destination = '${{ runner.temp }}/script-smoke-${{ matrix.shard }}-${{ github.run_attempt }}.json'
-        self.assertEqual(execute['env'], {'PULSE_SCRIPT_TEST_RECEIPT': destination,
+        self.assertEqual(execute['env'], {'PULSE_GO_STDLIB_GOCACHE': '${{ runner.temp }}/go-stdlib-gocache',
+                                         'PULSE_SCRIPT_TEST_RECEIPT': destination,
                                          'PULSE_SCRIPT_TEST_SOURCE_SHA': '${{ github.sha }}'})
         self.assertEqual(upload['if'], 'always()')
         self.assertEqual(upload['with'], {

@@ -3,6 +3,7 @@ package ai
 import "testing"
 
 func TestInferFindingResourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		resourceID   string
@@ -76,6 +77,7 @@ func TestInferFindingResourceType(t *testing.T) {
 }
 
 func TestHasFindingNumericSuffix(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    string
@@ -102,6 +104,7 @@ func TestHasFindingNumericSuffix(t *testing.T) {
 }
 
 func TestCanonicalFindingResourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string
@@ -125,6 +128,7 @@ func TestCanonicalFindingResourceType(t *testing.T) {
 }
 
 func TestNormalizeFindingResourceTypes_RejectsLegacyAndInfers(t *testing.T) {
+	t.Parallel()
 	findings := []*Finding{
 		{ID: "f1", ResourceType: "docker_container", ResourceID: "docker://abc", ResourceName: "Docker Container"},
 		{ID: "f2", ResourceType: "", ResourceID: "lxc/101", ResourceName: "LXC Guest"},
@@ -141,6 +145,7 @@ func TestNormalizeFindingResourceTypes_RejectsLegacyAndInfers(t *testing.T) {
 }
 
 func TestFindingsStoreAdd_InferResourceTypeWhenMissing(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 
 	added := store.Add(&Finding{

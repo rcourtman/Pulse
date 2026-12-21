@@ -51,6 +51,7 @@ type Tier string
 
 const (
 	TierFree       Tier = "free"
+	TierCompanion  Tier = "companion"
 	TierRelay      Tier = "relay"
 	TierPro        Tier = "pro"
 	TierProPlus    Tier = "pro_plus"
@@ -61,6 +62,15 @@ const (
 	TierMSP        Tier = "msp"
 	TierEnterprise Tier = "enterprise"
 )
+
+// PlanKeyCompanionTrial identifies a no-card 14-day Cloud Companion trial licence.
+const PlanKeyCompanionTrial = "companion_trial"
+
+// IsNoCardTrialPlanKey reports whether planKey denotes a time-limited no-card trial
+// that must expire cleanly with no local offline grace period.
+func IsNoCardTrialPlanKey(planKey string) bool {
+	return strings.EqualFold(strings.TrimSpace(planKey), PlanKeyCompanionTrial)
+}
 
 // PriceIDToPlanVersion maps Stripe price IDs to canonical plan version strings.
 // This is the authoritative reverse lookup: given a price ID from a checkout
@@ -83,6 +93,10 @@ var PriceIDToPlanVersion = map[string]string{
 	// Cloud Max
 	"price_1T5kg4BrHBocJIGHHa8Ecqho": "cloud_max", // $79/mo
 	"price_1T5kg5BrHBocJIGH5AIJ4nVc": "cloud_max", // $699/yr
+
+	// MSP Solo
+	"price_1UJ75UBrHBocJIGHqBDmsXep": "msp_solo", // $69/mo
+	"price_1UJ75UBrHBocJIGHymNZAoSA": "msp_solo", // $690/yr
 
 	// MSP Starter
 	"price_1T5kgTBrHBocJIGHjOs15LI2": "msp_starter", // $149/mo
@@ -136,7 +150,7 @@ func IsSelfHostedCommunityPlanVersion(planVersion string) bool {
 // self-hosted v6 contract where core monitoring volume is not monetized.
 func IsSelfHostedCoreMonitoringUncappedTier(tier Tier) bool {
 	switch Tier(strings.ToLower(strings.TrimSpace(string(tier)))) {
-	case TierFree, TierRelay, TierPro, TierProPlus, TierProAnnual, TierLifetime, TierBusiness:
+	case TierFree, TierCompanion, TierRelay, TierPro, TierProPlus, TierProAnnual, TierLifetime, TierBusiness:
 		return true
 	default:
 		return false
@@ -148,6 +162,10 @@ func IsSelfHostedCoreMonitoringUncappedPlanVersion(planVersion string) bool {
 	switch normalized {
 	case "community",
 		string(TierFree),
+		string(TierCompanion),
+		"companion_monthly",
+		"companion_annual",
+		PlanKeyCompanionTrial,
 		string(TierRelay),
 		string(TierPro),
 		string(TierProPlus),
@@ -232,6 +250,12 @@ var freeFeatures = []string{
 	FeatureLongTermMetrics, // Metric history is free; storage retention settings decide how far back it goes.
 }
 
+// companionFeatures adds hosted Cloud Companion (off-site watchdog + browser remote access)
+// on top of free Community features without re-enabling retired mobile/push capabilities.
+var companionFeatures = appendFeatures(freeFeatures,
+	FeatureRelay,
+)
+
 // relayFeatures adds remote access and mobile on top of free.
 var relayFeatures = appendFeatures(freeFeatures,
 	FeatureRelay,
@@ -249,6 +273,11 @@ var proFeatures = appendFeatures(relayFeatures,
 	FeatureAuditLogging,
 	FeatureAdvancedReporting,
 	FeatureExternalProbe,
+)
+
+// businessFeatures adds custom application and report branding on top of pro.
+var businessFeatures = appendFeatures(proFeatures,
+	FeatureWhiteLabel,
 )
 
 // mspFeatures adds multi-tenant policy on top of pro.
@@ -273,13 +302,14 @@ func appendFeatures(base []string, extra ...string) []string {
 // TierFeatures maps each tier to its included features.
 var TierFeatures = map[Tier][]string{
 	TierFree:       freeFeatures,
+	TierCompanion:  companionFeatures,
 	TierRelay:      relayFeatures,
 	TierPro:        proFeatures,
-	TierProPlus:    proFeatures, // Legacy compatibility tier; same runtime features as Pro
-	TierProAnnual:  proFeatures, // Legacy: same features as Pro
-	TierLifetime:   proFeatures, // Legacy: same features as Pro
-	TierBusiness:   proFeatures, // Same features as Pro; differentiated by max_users limit and support
-	TierCloud:      proFeatures, // Cloud includes all Pro features + managed hosting
+	TierProPlus:    proFeatures,      // Legacy compatibility tier; same runtime features as Pro
+	TierProAnnual:  proFeatures,      // Legacy: same features as Pro
+	TierLifetime:   proFeatures,      // Legacy: same features as Pro
+	TierBusiness:   businessFeatures, // Pro features plus white_label branding, unlimited seats, and next-business-day support
+	TierCloud:      proFeatures,      // Cloud includes all Pro features + managed hosting
 	TierMSP:        mspFeatures,
 	TierEnterprise: enterpriseFeatures,
 }
@@ -401,6 +431,8 @@ func GetTierDisplayName(tier Tier) string {
 	switch tier {
 	case TierFree:
 		return "Community"
+	case TierCompanion:
+		return "Cloud Companion"
 	case TierRelay:
 		return "Relay"
 	case TierPro:

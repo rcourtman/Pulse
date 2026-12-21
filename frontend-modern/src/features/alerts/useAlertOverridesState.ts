@@ -15,7 +15,7 @@ import {
 } from './alertOverridesModel';
 import type { Override } from './types';
 
-export interface AlertOverridesStateProps {
+interface AlertOverridesStateProps {
   allResources: Accessor<Resource[]>;
   byType: (resourceType: ResourceType) => Resource[];
   children: (resourceId: string) => Resource[];

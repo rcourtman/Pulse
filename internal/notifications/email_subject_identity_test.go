@@ -29,6 +29,7 @@ func subjectIdentityAlert(node string, level alerts.AlertLevel) *alerts.Alert {
 // These controls use existing entry points only so identical final test bytes
 // can reject the exact parent, rather than test a hand-built replacement subject.
 func TestEmailSubjectIdentitySingle(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, node, display, resource, resourceID, want string
 		level                                           alerts.AlertLevel
@@ -61,6 +62,7 @@ func TestEmailSubjectIdentitySingle(t *testing.T) {
 }
 
 func TestEmailSubjectIdentityDigest(t *testing.T) {
+	t.Parallel()
 	batch := []*alerts.Alert{subjectIdentityAlert("docker-three", alerts.AlertLevelInfo),
 		subjectIdentityAlert("docker-one", alerts.AlertLevelCritical), subjectIdentityAlert("docker-two", alerts.AlertLevelWarning)}
 	for _, a := range batch {
@@ -88,6 +90,7 @@ func TestEmailSubjectIdentityDigest(t *testing.T) {
 }
 
 func TestEmailSubjectIdentityBounds(t *testing.T) {
+	t.Parallel()
 	batch := make([]*alerts.Alert, 0, 22)
 	for i := 19; i >= 0; i-- {
 		a := subjectIdentityAlert(fmt.Sprintf("host-%02d", i), alerts.AlertLevelWarning)
@@ -156,6 +159,7 @@ func readIdentityEmail(t *testing.T, raw []byte) (*mail.Message, string) {
 }
 
 func TestEmailSubjectIdentityLiteralEncodedWord(t *testing.T) {
+	t.Parallel()
 	a := subjectIdentityAlert("=?UTF-8?q?different_host?=", alerts.AlertLevelWarning)
 	a.ResourceName = "=?UTF-8?q?different_resource?="
 	subject, html, text := EmailTemplate([]*alerts.Alert{a}, true, "")
@@ -177,6 +181,7 @@ func TestEmailSubjectIdentityLiteralEncodedWord(t *testing.T) {
 }
 
 func TestEmailSubjectIdentityMIME(t *testing.T) {
+	t.Parallel()
 	a := subjectIdentityAlert("docker-東京\r\nBcc: hidden@example.test", alerts.AlertLevelCritical)
 	a.ResourceName = "café-🚨\x00\t\r\nX-Injected: no"
 	a.NodeDisplayName = "Kitchen\nHouse"

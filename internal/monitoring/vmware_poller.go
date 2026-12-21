@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -116,6 +117,8 @@ type VMwarePoller struct {
 	configsByOrg map[string]map[string]config.VMwareVCenterInstance
 	// statusByOrg is keyed by orgID, then connection ID.
 	statusByOrg map[string]map[string]*vmwareConnectionRuntimeStatus
+	// Published cache batches are replaced or removed under mu, never edited
+	// in place. Readers can hold an old batch while copying it outside mu.
 	// cachedRecordsByOrg is keyed by orgID, then connection ID.
 	cachedRecordsByOrg map[string]map[string][]unifiedresources.IngestRecord
 	// cachedChangesByOrg is keyed by orgID, then connection ID.
@@ -260,8 +263,31 @@ func (p *VMwarePoller) syncConnections() {
 		active[orgID] = activeByConnection
 	}
 
+	type buildFailure struct {
+		orgID, connectionID string
+		err                 error
+	}
+	var retired []vmwarePollerProvider
+	var failures []buildFailure
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer func() {
+		// Publish ownership and cache changes before touching the retired
+		// transports or the log sink. The poll identity fence already rejects
+		// late results from retired providers.
+		p.mu.Unlock()
+		for _, provider := range retired {
+			provider.Close()
+		}
+		for _, failure := range failures {
+			log.Warn().
+				Str("component", "vmware_poller").
+				Str("action", "build_provider").
+				Str("org_id", failure.orgID).
+				Str("connection_id", failure.connectionID).
+				Err(failure.err).
+				Msg("VMware poller failed to build provider")
+		}
+	}()
 
 	for orgID, connectionMap := range active {
 		if p.providersByOrg[orgID] == nil {
@@ -288,7 +314,7 @@ func (p *VMwarePoller) syncConnections() {
 
 			hadProvider := p.providersByOrg[orgID][connectionID] != nil
 			if provider := p.providersByOrg[orgID][connectionID]; provider != nil {
-				provider.Close()
+				retired = append(retired, provider)
 			}
 
 			provider, err := p.newProvider(instance)
@@ -301,17 +327,11 @@ func (p *VMwarePoller) syncConnections() {
 						status.observedIssueKey = ""
 					}
 				}
-				log.Warn().
-					Str("component", "vmware_poller").
-					Str("action", "build_provider").
-					Str("org_id", orgID).
-					Str("connection_id", connectionID).
-					Err(err).
-					Msg("VMware poller failed to build provider")
 				delete(p.providersByOrg[orgID], connectionID)
 				delete(p.cachedRecordsByOrg[orgID], connectionID)
 				delete(p.cachedChangesByOrg[orgID], connectionID)
 				p.configsByOrg[orgID][connectionID] = instance
+				failures = append(failures, buildFailure{orgID: orgID, connectionID: connectionID, err: err})
 				continue
 			}
 
@@ -327,7 +347,7 @@ func (p *VMwarePoller) syncConnections() {
 				continue
 			}
 			if provider != nil {
-				provider.Close()
+				retired = append(retired, provider)
 			}
 			delete(providers, connectionID)
 		}
@@ -382,7 +402,14 @@ func (p *VMwarePoller) syncConnections() {
 }
 
 func (p *VMwarePoller) pollAll(ctx context.Context) {
-	for _, entry := range p.providerEntries() {
+	entries := p.providerEntries()
+	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	pm := getPollMetrics()
+	pm.IncInFlight("vmware")
+	defer pm.DecInFlight("vmware")
+	for _, entry := range entries {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
@@ -400,6 +427,7 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 
 	at := time.Now().UTC()
 	if err := entry.provider.Refresh(pollCtx); err != nil {
+		deadline := errors.Is(pollCtx.Err(), context.DeadlineExceeded)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
@@ -410,6 +438,14 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 		}
 		p.recordConnectionFailureLocked(entry.orgID, entry.connectionID, err, at)
 		p.mu.Unlock()
+		pm := getPollMetrics()
+		result := "error"
+		// A provider can redact the underlying deadline in its diagnostic.
+		// Keep deadline evidence from the poll context for failed reads only.
+		if deadline || pm.classifyError(err) == "timeout" {
+			result = "timeout"
+		}
+		pm.vmwarePollResults.WithLabelValues(result).Inc()
 		log.Warn().
 			Str("component", "vmware_poller").
 			Str("action", "refresh").
@@ -443,6 +479,7 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 	p.cachedRecordsByOrg[entry.orgID][entry.connectionID] = records
 	p.cachedChangesByOrg[entry.orgID][entry.connectionID] = changes
 	p.mu.Unlock()
+	getPollMetrics().vmwarePollResults.WithLabelValues("published").Inc()
 
 	if transition != nil {
 		event := log.Info()
@@ -629,7 +666,10 @@ func (p *VMwarePoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (t
 	}
 
 	orgID = normalizeVMwareOrgID(orgID)
-	configs := p.activeConnectionConfigsForOrg(orgID)
+	configs, known := p.activeConnectionConfigsForOrg(orgID)
+	if !known {
+		return time.Time{}, false
+	}
 	if len(configs) == 0 {
 		return time.Time{}, true
 	}
@@ -664,38 +704,24 @@ func (p *VMwarePoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources.
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	recordsByConnection := p.cachedRecordsByOrg[orgID]
-	if len(recordsByConnection) == 0 {
-		return nil
-	}
-
-	connectionIDs := make([]string, 0, len(recordsByConnection))
-	for connectionID := range recordsByConnection {
-		connectionIDs = append(connectionIDs, connectionID)
-	}
-	sort.Strings(connectionIDs)
-
-	total := 0
-	for _, connectionID := range connectionIDs {
-		total += len(recordsByConnection[connectionID])
-	}
+	batches, total := captureVMwareBatches(p.cachedRecordsByOrg[orgID])
+	p.mu.Unlock()
 	if total == 0 {
 		return nil
 	}
 
 	records := make([]unifiedresources.IngestRecord, 0, total)
-	for _, connectionID := range connectionIDs {
-		records = append(records, cloneIngestRecords(recordsByConnection[connectionID])...)
+	sortVMwareBatches(batches)
+	for _, batch := range batches {
+		records = append(records, batch.items...)
 	}
 	return records
 }
 
-func (p *VMwarePoller) activeConnectionConfigsForOrg(orgID string) map[string]config.VMwareVCenterInstance {
+func (p *VMwarePoller) activeConnectionConfigsForOrg(orgID string) (map[string]config.VMwareVCenterInstance, bool) {
 	orgID = normalizeVMwareOrgID(orgID)
 	if p == nil {
-		return nil
+		return nil, true
 	}
 
 	p.mu.Lock()
@@ -737,56 +763,71 @@ func (p *VMwarePoller) GetCurrentChangesForOrg(orgID string) []unifiedresources.
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	changesByConnection := p.cachedChangesByOrg[orgID]
-	if len(changesByConnection) == 0 {
-		return nil
-	}
-
-	connectionIDs := make([]string, 0, len(changesByConnection))
-	for connectionID := range changesByConnection {
-		connectionIDs = append(connectionIDs, connectionID)
-	}
-	sort.Strings(connectionIDs)
-
-	total := 0
-	for _, connectionID := range connectionIDs {
-		total += len(changesByConnection[connectionID])
-	}
+	batches, total := captureVMwareBatches(p.cachedChangesByOrg[orgID])
+	p.mu.Unlock()
 	if total == 0 {
 		return nil
 	}
 
 	changes := make([]unifiedresources.ResourceChange, 0, total)
-	for _, connectionID := range connectionIDs {
-		changes = append(changes, cloneResourceChanges(changesByConnection[connectionID])...)
+	sortVMwareBatches(batches)
+	for _, batch := range batches {
+		changes = appendClonedResourceChanges(changes, batch.items)
 	}
 	return changes
+}
+
+type vmwareCacheBatch[T any] struct {
+	connectionID string
+	items        []T
+}
+
+// captureVMwareBatches takes a point-in-time view of one org under the
+// caller's lock. Sorting and copying individual items are reader work.
+func captureVMwareBatches[T any](byConnection map[string][]T) ([]vmwareCacheBatch[T], int) {
+	batches := make([]vmwareCacheBatch[T], 0, len(byConnection))
+	total := 0
+	for id, items := range byConnection {
+		if len(items) != 0 {
+			batches = append(batches, vmwareCacheBatch[T]{connectionID: id, items: items})
+			total += len(items)
+		}
+	}
+	return batches, total
+}
+
+func sortVMwareBatches[T any](batches []vmwareCacheBatch[T]) {
+	slices.SortFunc(batches, func(a, b vmwareCacheBatch[T]) int {
+		return strings.Compare(a.connectionID, b.connectionID)
+	})
 }
 
 func cloneResourceChanges(in []unifiedresources.ResourceChange) []unifiedresources.ResourceChange {
 	if in == nil {
 		return nil
 	}
-	out := make([]unifiedresources.ResourceChange, len(in))
-	for i := range in {
-		out[i] = in[i]
-		if in[i].OccurredAt != nil {
-			occurredAt := in[i].OccurredAt.UTC()
-			out[i].OccurredAt = &occurredAt
+	return appendClonedResourceChanges(make([]unifiedresources.ResourceChange, 0, len(in)), in)
+}
+
+func appendClonedResourceChanges(dst, in []unifiedresources.ResourceChange) []unifiedresources.ResourceChange {
+	for _, change := range in {
+		if change.OccurredAt != nil {
+			occurredAt := change.OccurredAt.UTC()
+			change.OccurredAt = &occurredAt
 		}
-		if in[i].RelatedResources != nil {
-			out[i].RelatedResources = append([]string(nil), in[i].RelatedResources...)
+		if change.RelatedResources != nil {
+			change.RelatedResources = append([]string(nil), change.RelatedResources...)
 		}
-		if in[i].Metadata != nil {
-			out[i].Metadata = make(map[string]any, len(in[i].Metadata))
-			for key, value := range in[i].Metadata {
-				out[i].Metadata[key] = value
+		if change.Metadata != nil {
+			metadata := make(map[string]any, len(change.Metadata))
+			for key, value := range change.Metadata {
+				metadata[key] = value
 			}
+			change.Metadata = metadata
 		}
+		dst = append(dst, change)
 	}
-	return out
+	return dst
 }
 
 func (p *VMwarePoller) cloneRuntimeStatusLocked(orgID string, connID string) *vmwareConnectionRuntimeSnapshot {

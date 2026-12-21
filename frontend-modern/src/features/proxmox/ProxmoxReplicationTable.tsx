@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
+import { Button } from '@/components/shared/Button';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import {
   InlineDetailPanel,
@@ -15,9 +16,13 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
+import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
-import { resolveProxmoxSourceStaleness } from './proxmoxBackupStaleness';
+import {
+  resolveProxmoxSourceStaleness,
+  type BackupSourceFreshnessKind,
+} from './proxmoxBackupStaleness';
 import {
   PlatformTableToolbar,
   PlatformErrorState,
@@ -51,6 +56,16 @@ import {
   buildPlatformSearchSuggestions,
   type PlatformSearchSuggestionCandidate,
 } from '@/features/platformPage/platformSearchSuggestions';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  compareStaleSourceItems,
+  describeStaleSourceItems,
+  getSourceLastReadingMs,
+  pickLongerReportedAge,
+  resolveStaleSourceAge,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { asTrimmedString } from '@/utils/stringUtils';
 import { splitSearchExclusions } from '@/utils/searchQuery';
 import { buildProxmoxGuestNativeId } from '@/utils/workloads';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
@@ -71,27 +86,106 @@ type ReplicationJobRecord = ReplicationJob & {
   lastPolled?: number | string;
 };
 
-export interface ReplicationStaleNotice {
+interface ReplicationStaleNotice {
+  kind: BackupSourceFreshnessKind;
   badge: string;
   compactBadge: string;
   detail: string;
   error?: string;
 }
 
+const RETAINED_REPLICATION_NOTICE: ReplicationStaleNotice = {
+  kind: 'stale',
+  badge: 'Stale data',
+  compactBadge: 'Stale',
+  detail: 'Pulse could not refresh replication jobs. This job is shown as last reported.',
+};
+
 const normalizeReplicationToken = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
-const buildProxmoxNodeStaleNotice = (
+interface ResolvedReplicationStaleSource {
+  notice: ReplicationStaleNotice;
+  source: StaleSourceItem;
+  kind: 'node' | 'instance';
+  freshnessKind: BackupSourceFreshnessKind;
+  instance?: string;
+}
+
+const buildProxmoxNodeStaleSource = (
   node: Resource,
   subjectOverride?: string,
-): ReplicationStaleNotice | null => {
-  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride);
+  instanceNodes?: readonly Resource[],
+  nowMs?: number,
+): ResolvedReplicationStaleSource | null => {
+  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs);
   if (!stale) return null;
-  return {
-    badge: 'Stale data',
-    compactBadge: 'Stale',
-    detail: `${stale.reason} — showing the last values received.`,
+  const isInstanceFallback = Boolean(subjectOverride && instanceNodes && instanceNodes.length > 1);
+  const collectionFailed = stale.kind === 'collection-error';
+  let lastReadingMs = stale.lastReadingMs;
+  // Resource-wide telemetry age may describe a different source (e.g. a
+  // linked agent). Never use it as a successful VE-reading age after a failure.
+  let reportedAge = collectionFailed ? null : (getResourceStaleness(node)?.age ?? null);
+  if (isInstanceFallback && instanceNodes) {
+    lastReadingMs = null;
+    for (const candidate of instanceNodes) {
+      const candidateMs = getSourceLastReadingMs(candidate, 'proxmox');
+      if (candidateMs !== null && (lastReadingMs === null || candidateMs < lastReadingMs)) {
+        lastReadingMs = candidateMs;
+      }
+      if (!collectionFailed) {
+        reportedAge = pickLongerReportedAge(
+          reportedAge,
+          getResourceStaleness(candidate)?.age ?? null,
+        );
+      }
+    }
+  }
+  const age =
+    nowMs === undefined && !collectionFailed
+      ? reportedAge?.trim() || null
+      : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
+  const name = isInstanceFallback ? asTrimmedString(subjectOverride) || stale.name : stale.name;
+  const reason =
+    isInstanceFallback && age && age !== stale.age
+      ? stale.error
+        ? `No Proxmox report from ${name} for ${age} (${stale.error})`
+        : stale.kind === 'collection-error'
+          ? stale.age && stale.reason.includes(`(last report ${stale.age} ago)`)
+            ? stale.reason.replace(`(last report ${stale.age} ago)`, `(last report ${age} ago)`)
+            : `${stale.reason} (last report ${age} ago)`
+          : `No Proxmox report from ${name} for ${age}`
+      : stale.reason;
+  const notice: ReplicationStaleNotice = {
+    kind: stale.kind,
+    badge: collectionFailed
+      ? age
+        ? `Poll failed · ${age}`
+        : 'Poll failed'
+      : age
+        ? `Stale · ${age}`
+        : 'Stale data',
+    compactBadge: collectionFailed ? 'Poll failed' : 'Stale',
+    detail: `${reason} — showing the last values received.`,
     ...(stale.error ? { error: stale.error } : {}),
+  };
+  const id = isInstanceFallback
+    ? `instance:${normalizeReplicationToken(subjectOverride) || node.id}`
+    : `node:${node.id}`;
+  const instance = isInstanceFallback
+    ? undefined
+    : asTrimmedString(node.proxmox?.instance) || asTrimmedString(node.platformId) || undefined;
+  return {
+    notice,
+    source: {
+      id,
+      name,
+      lastReadingMs,
+      reportedAge,
+    },
+    kind: isInstanceFallback ? 'instance' : 'node',
+    freshnessKind: stale.kind,
+    ...(instance ? { instance } : {}),
   };
 };
 
@@ -100,10 +194,11 @@ const buildProxmoxNodeStaleNotice = (
 // PVE connection when no specific source node matches) already loaded by the
 // page. This avoids inventing a client-side timeout that would disagree with
 // adaptive PVE polling intervals.
-export const getReplicationJobStaleNotice = (
+const resolveReplicationJobStaleSource = (
   job: ReplicationJob,
   nodes: readonly Resource[] | undefined,
-): ReplicationStaleNotice | null => {
+  nowMs?: number,
+): ResolvedReplicationStaleSource | null => {
   if (!nodes || nodes.length === 0) return null;
   const instance = normalizeReplicationToken(job.instance);
   const sourceNode =
@@ -122,7 +217,7 @@ export const getReplicationJobStaleNotice = (
         normalizeReplicationToken(node.name) === sourceNode,
     );
     if (matched) {
-      return buildProxmoxNodeStaleNotice(matched);
+      return buildProxmoxNodeStaleSource(matched, undefined, undefined, nowMs);
     }
     if (instanceNodes.length === 0) {
       const uninstancedMatches = pveNodes.filter(
@@ -132,23 +227,43 @@ export const getReplicationJobStaleNotice = (
             normalizeReplicationToken(node.name) === sourceNode),
       );
       if (uninstancedMatches.length === 1) {
-        return buildProxmoxNodeStaleNotice(uninstancedMatches[0]);
+        return buildProxmoxNodeStaleSource(uninstancedMatches[0], undefined, undefined, nowMs);
       }
     }
   }
 
   if (instanceNodes.length > 0) {
-    const notices = instanceNodes.map((node) => buildProxmoxNodeStaleNotice(node));
-    if (notices.every((notice): notice is ReplicationStaleNotice => notice !== null)) {
-      if (instanceNodes.length === 1) return notices[0];
-      const preferredIndex = notices.findIndex((notice) => Boolean(notice.error));
-      const representative = instanceNodes[preferredIndex >= 0 ? preferredIndex : 0];
-      return buildProxmoxNodeStaleNotice(representative, job.instance);
+    const resolved = instanceNodes.map((node) =>
+      buildProxmoxNodeStaleSource(node, undefined, undefined, nowMs),
+    );
+    if (resolved.every((entry): entry is ResolvedReplicationStaleSource => entry !== null)) {
+      if (instanceNodes.length === 1) return resolved[0];
+      const preferredIndex = (() => {
+        const collectionWithError = resolved.findIndex(
+          (entry) => entry.freshnessKind === 'collection-error' && Boolean(entry.notice.error),
+        );
+        if (collectionWithError >= 0) return collectionWithError;
+        const anyCollectionError = resolved.findIndex(
+          (entry) => entry.freshnessKind === 'collection-error',
+        );
+        if (anyCollectionError >= 0) return anyCollectionError;
+        const anyError = resolved.findIndex((entry) => Boolean(entry.notice.error));
+        return anyError >= 0 ? anyError : 0;
+      })();
+      const representative = instanceNodes[preferredIndex];
+      return buildProxmoxNodeStaleSource(representative, job.instance, instanceNodes, nowMs);
     }
   }
 
   return null;
 };
+
+export const getReplicationJobStaleNotice = (
+  job: ReplicationJob,
+  nodes: readonly Resource[] | undefined,
+  nowMs?: number,
+): ReplicationStaleNotice | null =>
+  resolveReplicationJobStaleSource(job, nodes, nowMs)?.notice ?? null;
 
 type ReplicationColumn =
   | 'status'
@@ -200,48 +315,48 @@ const REPLICATION_COLUMN_WIDTH_CLASS: Record<
     error: 'w-0',
   },
   basic: {
-    status: 'w-[13%]',
+    status: 'w-[16%]',
     job: 'w-[9%]',
-    guest: 'w-[31%]',
+    guest: 'w-[29%]',
     route: 'w-[16%]',
     schedule: 'w-0',
     lastSync: 'w-[14%]',
-    nextSync: 'w-[17%]',
+    nextSync: 'w-[16%]',
     duration: 'w-0',
     fails: 'w-0',
     error: 'w-0',
   },
   operational: {
-    status: 'w-[11%]',
+    status: 'w-[13%]',
     job: 'w-[8%]',
-    guest: 'w-[25%]',
+    guest: 'w-[24%]',
     route: 'w-[14%]',
     schedule: 'w-0',
     lastSync: 'w-[11%]',
-    nextSync: 'w-[14%]',
+    nextSync: 'w-[13%]',
     duration: 'w-[11%]',
     fails: 'w-[6%]',
     error: 'w-0',
   },
   expanded: {
-    status: 'w-[9%]',
+    status: 'w-[12%]',
     job: 'w-[6%]',
-    guest: 'w-[20%]',
+    guest: 'w-[18%]',
     route: 'w-[11%]',
     schedule: 'w-[8%]',
     lastSync: 'w-[8%]',
     nextSync: 'w-[11%]',
     duration: 'w-[8%]',
     fails: 'w-[5%]',
-    error: 'w-[14%]',
+    error: 'w-[13%]',
   },
   full: {
-    status: 'w-[9%]',
-    job: 'w-[7%]',
+    status: 'w-[11%]',
+    job: 'w-[6%]',
     guest: 'w-[20%]',
     route: 'w-[11%]',
     schedule: 'w-[8%]',
-    lastSync: 'w-[9%]',
+    lastSync: 'w-[8%]',
     nextSync: 'w-[11%]',
     duration: 'w-[8%]',
     fails: 'w-[4%]',
@@ -325,7 +440,7 @@ function indicatorFor(classification: ReplicationStatusFilter): ReplicationStatu
       return {
         variant: 'success',
         label: 'Healthy',
-        tone: 'text-emerald-600 dark:text-emerald-300',
+        tone: 'text-emerald-700 dark:text-emerald-300',
       };
     case 'stale':
       return {
@@ -337,7 +452,7 @@ function indicatorFor(classification: ReplicationStatusFilter): ReplicationStatu
     case 'failed':
       return { variant: 'danger', label: 'Failed', tone: 'text-red-600 dark:text-red-300' };
     case 'pending':
-      return { variant: 'warning', label: 'Pending', tone: 'text-amber-600 dark:text-amber-300' };
+      return { variant: 'warning', label: 'Pending', tone: 'text-amber-700 dark:text-amber-300' };
     case 'unknown':
       return { variant: 'muted', label: 'Unknown', tone: 'text-muted' };
     case 'disabled':
@@ -406,10 +521,17 @@ function lastSyncFor(job: ReplicationJob, now: number) {
 }
 
 type NextSyncTone = 'overdue' | 'imminent' | 'normal' | 'muted' | 'unknown';
+type NextSyncTemporal = 'past' | 'future' | 'none' | 'invalid';
+
+interface NextSyncPresentation {
+  text: string;
+  tone: NextSyncTone;
+  temporal: NextSyncTemporal;
+}
 
 const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
   overdue: 'text-red-600 dark:text-red-300 font-semibold',
-  imminent: 'text-amber-600 dark:text-amber-300',
+  imminent: 'text-amber-700 dark:text-amber-300',
   normal: '',
   muted: 'text-muted',
   unknown: 'text-muted',
@@ -421,23 +543,47 @@ const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
 // job state). The countdown is measured from the shared relative-time clock:
 // a stalled scheduler leaves nextSync unchanged, so a countdown read once at
 // render would sit at "in 3m" and never turn overdue.
-function nextSyncFor(job: ReplicationJob, now: number): { text: string; tone: NextSyncTone } {
-  if (!job.enabled) return { text: '—', tone: 'muted' };
+function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): NextSyncPresentation {
+  if (!job.enabled) return { text: '—', tone: 'muted', temporal: 'none' };
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
-  if (time.state === 'missing') return { text: '—', tone: 'muted' };
-  if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown' };
+  if (time.state === 'missing') return { text: '—', tone: 'muted', temporal: 'none' };
+  if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown', temporal: 'invalid' };
   const minutes = Math.floor((time.ms - now) / 60_000);
   if (minutes < 0) {
     const overdue = Math.abs(minutes);
-    const text = overdue < 60 ? `${overdue}m overdue` : `${Math.floor(overdue / 60)}h overdue`;
-    return { text, tone: 'overdue' };
+    const age = overdue < 60 ? `${overdue}m` : `${Math.floor(overdue / 60)}h`;
+    // A stale source or unread snapshot cannot tell us whether the scheduled sync ran.
+    return unconfirmed
+      ? { text: `${age} ago`, tone: 'normal', temporal: 'past' }
+      : { text: `${age} overdue`, tone: 'overdue', temporal: 'past' };
   }
-  if (minutes < 60) return { text: `in ${minutes}m`, tone: minutes < 5 ? 'imminent' : 'normal' };
-  return { text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`, tone: 'normal' };
+  if (minutes < 60)
+    return {
+      text: `in ${minutes}m`,
+      tone: !unconfirmed && minutes < 5 ? 'imminent' : 'normal',
+      temporal: 'future',
+    };
+  return {
+    text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`,
+    tone: 'normal',
+    temporal: 'future',
+  };
+}
+
+function nextSyncCellNote(next: NextSyncPresentation, unconfirmed: boolean): string | undefined {
+  if (next.tone === 'unknown') return 'Next sync time unknown';
+  if (!unconfirmed) return undefined;
+  if (next.temporal === 'past') {
+    return `Last scheduled ${next.text}. Sync completion is unconfirmed while readings are stale.`;
+  }
+  if (next.temporal === 'future') {
+    return `Scheduled ${next.text} as last reported. Schedule may have changed while readings are stale.`;
+  }
+  return undefined;
 }
 
 export const compactReplicationNextSyncText = (text: string, tone: NextSyncTone): string => {
-  if (tone === 'overdue') return `-${text.replace(/ overdue$/, '')}`;
+  if (tone === 'overdue') return text.replace(/ overdue$/, ' late');
   return text.replace(/^in /, '');
 };
 
@@ -541,16 +687,16 @@ const replicationJobGuestSubject = (job: ReplicationJob) => {
   };
 };
 
-const replicationJobSummary = (job: ReplicationJob, now: number): string => {
+const replicationJobSummary = (job: ReplicationJob, now: number, unconfirmed: boolean): string => {
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now);
+  const next = nextSyncFor(job, now, unconfirmed);
   return [
     last.summary,
     next.tone === 'muted'
       ? ''
       : next.tone === 'unknown'
         ? 'next sync time unknown'
-        : `next sync ${next.text}`,
+        : `${unconfirmed ? 'scheduled' : 'next sync'} ${next.text}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -562,10 +708,11 @@ const buildReplicationJobSections = (
   staleNotice: ReplicationStaleNotice | null,
   guestLabel: string,
   now: number,
+  unconfirmed: boolean,
 ): DetailSection[] => {
   const errorText = (job.error ?? '').trim();
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now);
+  const next = nextSyncFor(job, now, unconfirmed);
   const failCount = replicationFailCount(job);
   const polledRaw = (job as ReplicationJobRecord).lastPolled ?? job.polledAt;
   const polled = readReplicationSyncTime(polledRaw, undefined, now);
@@ -630,9 +777,15 @@ const buildReplicationJobSections = (
       rows: compactDetailRows([
         makeDetailRow('Schedule', job.schedule),
         makeDetailRow('Last sync', last.text === '—' ? 'Not reported' : last.text),
-        makeDetailRow('Next sync', next.tone === 'muted' ? '' : next.text, {
-          tone: NEXT_SYNC_DETAIL_TONE[next.tone],
-        }),
+        makeDetailRow(
+          unconfirmed && next.temporal === 'past' ? 'Last scheduled sync' : 'Next sync',
+          next.tone === 'muted'
+            ? ''
+            : unconfirmed && next.temporal === 'future'
+              ? `${next.text} (last read)`
+              : next.text,
+          { tone: NEXT_SYNC_DETAIL_TONE[next.tone] },
+        ),
         makeDetailRow(
           'Duration',
           formatPlatformTableDurationValue(job.lastSyncDurationSeconds, {
@@ -658,6 +811,7 @@ const ReplicationJobDetail: Component<{
   staleNotice: ReplicationStaleNotice | null;
   guestLabel: string;
   now: number;
+  unconfirmed: boolean;
   onClose: () => void;
 }> = (props) => {
   const indicator = () => indicatorFor(props.classification);
@@ -670,11 +824,17 @@ const ReplicationJobDetail: Component<{
       title={
         props.job.guestName?.trim() || props.job.guest?.trim() || props.job.jobId || props.job.id
       }
-      status={{ variant: indicator().variant, label: indicator().label }}
+      status={{
+        variant: indicator().variant,
+        label:
+          props.classification === 'stale' && props.staleNotice
+            ? props.staleNotice.badge
+            : indicator().label,
+      }}
       summary={
         <Show
           when={props.classification === 'failed' && errorText()}
-          fallback={replicationJobSummary(props.job, props.now)}
+          fallback={replicationJobSummary(props.job, props.now, props.unconfirmed)}
         >
           <span class="text-red-600 dark:text-red-300" data-replication-job-error>
             {errorText()}
@@ -688,13 +848,17 @@ const ReplicationJobDetail: Component<{
         props.staleNotice,
         props.guestLabel,
         props.now,
+        props.unconfirmed,
       )}
       onClose={props.onClose}
     >
       <Show when={props.staleNotice}>
         {(notice) => (
           <InlineNotice tone="warning" role="status" data-testid="replication-job-stale-notice">
-            <span class="font-semibold">{notice().badge}.</span> {notice().detail}
+            <span class="font-semibold">
+              {notice().kind === 'collection-error' ? 'Poll failed.' : 'Stale data.'}
+            </span>{' '}
+            <span aria-live="off">{notice().detail}</span>
           </InlineNotice>
         )}
       </Show>
@@ -715,6 +879,40 @@ export async function fetchReplicationJobs(signal?: AbortSignal): Promise<Replic
   return parseReplicationInventory(await readReplicationInventoryJSON(response));
 }
 
+// Names the affected Proxmox nodes or connections and the age of each one's
+// last Proxmox reading, so operators see at a glance which source failed or
+// went quiet without expanding individual jobs. Ticks on the shared relative
+// clock; aria-live="off" prevents the outer role="status" notice from
+// re-announcing.
+const ReplicationStaleReadingDetail = (props: {
+  items: readonly StaleSourceItem[];
+  hasInstanceFallback: boolean;
+  testId?: string;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Proxmox',
+      moreNoun: props.hasInstanceFallback
+        ? ['more source', 'more sources']
+        : ['more node', 'more nodes'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid={props.testId ?? 'proxmox-replication-stale-notice-detail'}
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 // The jobs resource lives in ProxmoxPageSurface (it also gates the
 // Replication tab's visibility), so this table is purely presentational.
 export const ProxmoxReplicationTable: Component<{
@@ -733,15 +931,44 @@ export const ProxmoxReplicationTable: Component<{
   // the shared clock to keep moving while a job's timestamps do not change.
   const now = useRelativeTimeNow();
 
+  // A failed inventory refresh is not proof that any PVE poll failed. Keep
+  // only a nonempty last snapshot, and never show it on an access denial.
+  const showingRetainedJobs = () =>
+    Boolean(props.error) &&
+    !getAPIReadAccessErrorMessage(props.error) &&
+    (props.jobs?.length ?? 0) > 0;
+
+  const baseStaleResolutionByJobId = createMemo(() => {
+    const resolutions = new Map<string, ResolvedReplicationStaleSource | null>();
+    for (const job of props.jobs ?? []) {
+      resolutions.set(job.id, resolveReplicationJobStaleSource(job, props.nodes));
+    }
+    return resolutions;
+  });
+  const hasTimestampedStaleJob = createMemo(() =>
+    Array.from(baseStaleResolutionByJobId().values()).some(
+      (resolved) => resolved !== null && resolved.source.lastReadingMs !== null,
+    ),
+  );
+  const staleResolutionByJobId = createMemo(() => {
+    if (!hasTimestampedStaleJob()) return baseStaleResolutionByJobId();
+    const currentNow = now();
+    const resolutions = new Map<string, ResolvedReplicationStaleSource | null>();
+    for (const job of props.jobs ?? []) {
+      resolutions.set(job.id, resolveReplicationJobStaleSource(job, props.nodes, currentNow));
+    }
+    return resolutions;
+  });
   const staleNoticeByJobId = createMemo(() => {
     const notices = new Map<string, ReplicationStaleNotice | null>();
-    for (const job of props.jobs ?? []) {
-      notices.set(job.id, getReplicationJobStaleNotice(job, props.nodes));
+    for (const [id, resolved] of staleResolutionByJobId()) {
+      notices.set(id, resolved?.notice ?? null);
     }
     return notices;
   });
   const staleNoticeFor = (job: ReplicationJob): ReplicationStaleNotice | null =>
-    staleNoticeByJobId().get(job.id) ?? null;
+    staleNoticeByJobId().get(job.id) ??
+    (showingRetainedJobs() ? RETAINED_REPLICATION_NOTICE : null);
 
   const matchingJobs = createMemo(() => {
     const jobs = props.jobs ?? [];
@@ -767,7 +994,9 @@ export const ProxmoxReplicationTable: Component<{
         job.error,
         job.comment,
         replicationJobSearchLabel(job),
-        staleNotice ? `${staleNotice.badge} ${staleNotice.detail}` : '',
+        staleNotice
+          ? `${staleNotice.badge} ${staleNotice.detail}${staleNotice.kind === 'collection-error' ? ' stale data' : ''}`
+          : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -788,6 +1017,100 @@ export const ProxmoxReplicationTable: Component<{
       ? matchingJobs()
       : matchingJobs().filter((job) => classifyJob(job, staleNoticeFor(job)) === want);
   const filtered = createMemo(() => filterByStatus(status()));
+  const hasStaleDisplayedJobs = createMemo(() =>
+    filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),
+  );
+  const displayedFreshnessSources = createMemo(() => {
+    const emptyGroup = { items: [] as StaleSourceItem[], hasInstanceFallback: false };
+    if (!hasStaleDisplayedJobs()) {
+      return { collectionError: emptyGroup, stale: emptyGroup };
+    }
+    type MergedReplicationSource = {
+      source: StaleSourceItem;
+      kind: 'node' | 'instance';
+      freshnessKind: BackupSourceFreshnessKind;
+      instance?: string;
+    };
+    const byId = new Map<string, MergedReplicationSource>();
+    for (const job of filtered()) {
+      const resolved = staleResolutionByJobId().get(job.id);
+      if (!resolved) continue;
+      const existing = byId.get(resolved.source.id);
+      if (!existing) {
+        byId.set(resolved.source.id, {
+          source: { ...resolved.source },
+          kind: resolved.kind,
+          freshnessKind: resolved.freshnessKind,
+          ...(resolved.instance ? { instance: resolved.instance } : {}),
+        });
+        continue;
+      }
+      if (resolved.kind === 'instance') existing.kind = 'instance';
+      if (resolved.freshnessKind === 'collection-error') {
+        existing.freshnessKind = 'collection-error';
+      }
+      if (!existing.instance && resolved.instance) {
+        existing.instance = resolved.instance;
+      }
+      if (
+        resolved.source.lastReadingMs !== null &&
+        (existing.source.lastReadingMs === null ||
+          resolved.source.lastReadingMs < existing.source.lastReadingMs)
+      ) {
+        existing.source.lastReadingMs = resolved.source.lastReadingMs;
+      }
+      existing.source.reportedAge = pickLongerReportedAge(
+        existing.source.reportedAge,
+        resolved.source.reportedAge,
+      );
+    }
+
+    const merged = Array.from(byId.values());
+    const nameCounts = new Map<string, number>();
+    for (const entry of merged) {
+      const key = normalizeReplicationToken(entry.source.name);
+      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+    }
+
+    const collectionErrorItems: StaleSourceItem[] = [];
+    let collectionErrorHasInstanceFallback = false;
+    const staleItems: StaleSourceItem[] = [];
+    let staleHasInstanceFallback = false;
+
+    for (const entry of merged) {
+      const key = normalizeReplicationToken(entry.source.name);
+      const displayName =
+        (nameCounts.get(key) ?? 0) > 1 &&
+        entry.instance &&
+        normalizeReplicationToken(entry.instance) !== key
+          ? `${entry.source.name} (${entry.instance})`
+          : entry.source.name;
+      const item: StaleSourceItem = {
+        ...entry.source,
+        name: displayName,
+      };
+      if (entry.freshnessKind === 'collection-error') {
+        collectionErrorItems.push(item);
+        if (entry.kind === 'instance') collectionErrorHasInstanceFallback = true;
+      } else {
+        staleItems.push(item);
+        if (entry.kind === 'instance') staleHasInstanceFallback = true;
+      }
+    }
+
+    collectionErrorItems.sort((a, b) => compareStaleSourceItems(a, b));
+    staleItems.sort((a, b) => compareStaleSourceItems(a, b));
+    return {
+      collectionError: {
+        items: collectionErrorItems,
+        hasInstanceFallback: collectionErrorHasInstanceFallback,
+      },
+      stale: {
+        items: staleItems,
+        hasInstanceFallback: staleHasInstanceFallback,
+      },
+    };
+  });
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;
   const statusFilterOptions = createMemo(() => {
     const showStaleChip = countForStatus('stale') > 0 || status() === 'stale';
@@ -804,6 +1127,11 @@ export const ProxmoxReplicationTable: Component<{
 
   const total = createMemo(() => (props.jobs ?? []).length);
   const visible = createMemo(() => filtered().length);
+  const hasActiveFilters = createMemo(() => search().trim().length > 0 || status() !== 'all');
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('all');
+  };
   const repeatedNativeJobIds = createMemo(() => {
     const seen = new Set<string>();
     const repeated = new Set<string>();
@@ -839,7 +1167,7 @@ export const ProxmoxReplicationTable: Component<{
 
   return (
     <Show
-      when={!props.error}
+      when={!props.error || showingRetainedJobs()}
       fallback={
         <PlatformErrorState
           title="Could not load replication jobs"
@@ -872,6 +1200,21 @@ export const ProxmoxReplicationTable: Component<{
             class="space-y-3"
             data-proxmox-replication-layout={layout()}
           >
+            <Show when={showingRetainedJobs()}>
+              <InlineNotice
+                tone="warning"
+                actionLabel="Refresh"
+                actionOnClick={() => props.onRetry()}
+                actionAriaLabel="Refresh replication jobs"
+                data-testid="proxmox-replication-retained-notice"
+              >
+                <div role="status">
+                  <strong>Could not refresh replication jobs.</strong> Showing the last snapshot.
+                  The job list, statuses, and times may have changed. Next sync shows the last
+                  scheduled time, not whether the sync ran.
+                </div>
+              </InlineNotice>
+            </Show>
             <PlatformTableToolbar
               search={search}
               onSearchChange={setSearch}
@@ -883,6 +1226,8 @@ export const ProxmoxReplicationTable: Component<{
               visible={visible()}
               total={total()}
               rowNoun="jobs"
+              hasActiveFilters={hasActiveFilters()}
+              onResetFilters={resetFilters}
             />
 
             <Show
@@ -892,9 +1237,48 @@ export const ProxmoxReplicationTable: Component<{
                   icon={props.emptyIcon}
                   title="No replication jobs match current filters"
                   description="Adjust the search or status filter to see more jobs."
+                  actions={
+                    <Button variant="secondary" size="sm" onClick={resetFilters}>
+                      Reset filters
+                    </Button>
+                  }
                 />
               }
             >
+              <Show when={displayedFreshnessSources().collectionError.items.length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="proxmox-replication-collection-notice"
+                >
+                  <strong>Some replication job collections failed.</strong> Affected status, sync
+                  times, duration, and failure counts reflect the last values received before
+                  polling failed. Check the affected Proxmox VE connections in Settings.
+                  <ReplicationStaleReadingDetail
+                    items={displayedFreshnessSources().collectionError.items}
+                    hasInstanceFallback={
+                      displayedFreshnessSources().collectionError.hasInstanceFallback
+                    }
+                    testId="proxmox-replication-collection-notice-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={displayedFreshnessSources().stale.items.length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="proxmox-replication-stale-notice"
+                >
+                  <strong>Some replication job readings are stale.</strong> Affected status, sync
+                  times, duration, and failure counts reflect the last successful Proxmox poll, not
+                  current conditions.
+                  <ReplicationStaleReadingDetail
+                    items={displayedFreshnessSources().stale.items}
+                    hasInstanceFallback={displayedFreshnessSources().stale.hasInstanceFallback}
+                    testId="proxmox-replication-stale-notice-detail"
+                  />
+                </InlineNotice>
+              </Show>
               <PlatformTableShell
                 tableClass="min-w-0 table-fixed text-xs"
                 colgroup={
@@ -981,10 +1365,12 @@ export const ProxmoxReplicationTable: Component<{
                     <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
                       {(job) => {
                         const staleNotice = () => staleNoticeFor(job);
+                        const unconfirmedSchedule = () => Boolean(staleNotice());
                         const classification = () => classifyJob(job, staleNotice());
                         const ind = () => indicatorFor(classification());
                         const last = () => lastSyncFor(job, now());
-                        const next = () => nextSyncFor(job, now());
+                        const next = () => nextSyncFor(job, now(), unconfirmedSchedule());
+                        const nextNote = () => nextSyncCellNote(next(), unconfirmedSchedule());
                         const sourceNode = (job.sourceNode ?? '').trim() || '—';
                         const targetNode = (job.targetNode ?? '').trim() || '—';
                         const guestLabel = formatGuestLabel(job);
@@ -1040,28 +1426,40 @@ export const ProxmoxReplicationTable: Component<{
                                     <StatusDot
                                       size="sm"
                                       variant={ind().variant}
-                                      title={ind().label}
+                                      title={
+                                        classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.badge
+                                          : ind().label
+                                      }
                                       ariaHidden
                                     />
                                   </Show>
-                                  <span
-                                    class={`shrink-0 ${isCompact() ? 'text-[10px] leading-tight' : 'text-[11px]'} font-medium ${ind().tone}`}
-                                  >
-                                    {isCompact()
-                                      ? (ind().compactLabel ?? ind().label)
-                                      : ind().label}
-                                  </span>
-                                  <Show when={classification() !== 'stale' ? staleNotice() : null}>
-                                    {(notice) => (
-                                      <span
-                                        data-replication-stale-cue
-                                        class={`truncate font-medium text-amber-700 dark:text-amber-300 ${isCompact() ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
-                                        title={notice().detail}
-                                      >
-                                        {notice().compactBadge}
-                                      </span>
-                                    )}
-                                  </Show>
+                                  <div class="min-w-0">
+                                    <span
+                                      class={`block truncate ${isCompact() ? 'text-[10px] leading-tight' : 'text-[11px]'} font-medium ${ind().tone}`}
+                                    >
+                                      {isCompact()
+                                        ? classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.compactBadge
+                                          : (ind().compactLabel ?? ind().label)
+                                        : classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.badge
+                                          : ind().label}
+                                    </span>
+                                    <Show
+                                      when={classification() !== 'stale' ? staleNotice() : null}
+                                    >
+                                      {(notice) => (
+                                        <span
+                                          data-replication-stale-cue
+                                          class={`block truncate font-medium leading-tight text-amber-700 dark:text-amber-300 ${isCompact() ? 'text-[9px]' : 'text-[10px]'}`}
+                                          title={notice().detail}
+                                        >
+                                          {isCompact() ? notice().compactBadge : notice().badge}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </div>
                                 </div>
                               </TableCell>
                               <Show when={showJob()}>
@@ -1123,17 +1521,9 @@ export const ProxmoxReplicationTable: Component<{
                                   class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()}`}
                                 >
                                   <span
-                                    class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? 'text-[10px]' : ''}`}
-                                    aria-label={
-                                      next().tone === 'unknown'
-                                        ? 'Next sync time unknown'
-                                        : undefined
-                                    }
-                                    title={
-                                      next().tone === 'unknown'
-                                        ? 'Next sync time unknown'
-                                        : undefined
-                                    }
+                                    class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? (next().tone === 'overdue' ? 'text-[10px] whitespace-normal' : 'text-[10px]') : ''}`}
+                                    aria-label={nextNote()}
+                                    title={nextNote()}
                                   >
                                     {isCompact()
                                       ? next().tone === 'unknown'
@@ -1207,6 +1597,7 @@ export const ProxmoxReplicationTable: Component<{
                                   staleNotice={staleNotice()}
                                   guestLabel={guestLabel}
                                   now={now()}
+                                  unconfirmed={unconfirmedSchedule()}
                                   onClose={() => setExpandedJobId(null)}
                                 />
                               </InlineDetailTableRow>

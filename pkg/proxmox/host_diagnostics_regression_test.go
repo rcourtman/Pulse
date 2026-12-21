@@ -130,6 +130,7 @@ func TestClusterRejectedEndpointDiagnosticsContainNoCredentials(t *testing.T) {
 }
 
 func TestClusterDiagnosticHealthSnapshotKeepsEveryEndpoint(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{nodeHealth: map[string]bool{
 		"https://pve.invalid/tenant":                      true,
 		"https://fixture:synthetic-secret@first.invalid":  false,
@@ -160,21 +161,26 @@ func TestClusterDiagnosticHealthSnapshotKeepsEveryEndpoint(t *testing.T) {
 
 // Initial authentication must obey the same caller lifetime as ordinary reads.
 func TestClientConstructionHonoursContext(t *testing.T) {
+	t.Parallel()
 	testClientConstructionHonoursContext(t)
 }
 
 func TestClientConstructionHonoursClientTimeout(t *testing.T) {
+	t.Parallel()
 	testClientConstructionHonoursContext(t, "client-timeout")
 }
 
 func TestClientEndedAuthResponseOwnsErrorAndSession(t *testing.T) {
+	t.Parallel()
 	testClientEndedAuthResponseOwnsErrorAndSession(t)
 }
 
 func TestClusterCancelledCallerStartsNoSession(t *testing.T) {
+	t.Parallel()
 	testClusterCancelledCallerStartsNoSession(t)
 }
 
 func TestClusterSessionConstructionHonoursCallerBudget(t *testing.T) {
+	t.Parallel()
 	testClusterSessionConstructionHonoursCallerBudget(t)
 }

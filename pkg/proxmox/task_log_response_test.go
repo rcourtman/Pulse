@@ -15,6 +15,7 @@ import (
 )
 
 func TestTaskLogRejectsUnverifiedResponse(t *testing.T) {
+	t.Parallel()
 	const row = `{"n":1,"t":"INFO: Starting Backup of VM 101 (qemu)"}`
 	const response = `{"data":[` + row + `]}`
 	for _, tc := range []struct {
@@ -86,6 +87,7 @@ func TestTaskLogRejectsUnverifiedResponse(t *testing.T) {
 }
 
 func TestTaskLogAcceptsExplicitPrefixAndExtensions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body string
 		want       []TaskLogLine
@@ -132,6 +134,7 @@ func TestTaskLogAcceptsExplicitPrefixAndExtensions(t *testing.T) {
 }
 
 func TestTaskLogReadClosureAndStatus(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusNoContent, http.StatusPartialContent, http.StatusInternalServerError} {
 		lines, err := readTaskLogResponse(&http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"data":[]}`))})
 		require.Error(t, err)

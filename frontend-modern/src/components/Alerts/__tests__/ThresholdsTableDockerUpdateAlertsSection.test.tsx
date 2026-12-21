@@ -78,16 +78,37 @@ describe('ThresholdsTableDockerUpdateAlertsSection', () => {
     );
   });
 
-  it('clamps delay input edits to a positive whole number of hours', () => {
+  it('clamps delay input edits to a positive whole number of hours with immediate status feedback', () => {
     const { dockerDefaults } = renderSection(24);
 
     const input = screen.getByLabelText('Delay (hours)') as HTMLInputElement;
+    expect(input.className).toContain('min-h-11');
+
     fireEvent.input(input, { target: { value: '0' } });
     // 0 would read as "unset" server-side and silently become 24; the input
-    // clamps to the minimum positive delay instead.
+    // clamps to the minimum positive delay instead and updates DOM immediately.
     expect(dockerDefaults().updateAlertDelayHours).toBe(1);
+    expect(input.value).toBe('1');
+    expect(screen.getByRole('status')).toHaveTextContent('Adjusted to 1 hour (minimum: 1 hour).');
 
+    fireEvent.input(input, { target: { value: '7' } });
     fireEvent.input(input, { target: { value: '72' } });
     expect(dockerDefaults().updateAlertDelayHours).toBe(72);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('preserves empty backspace editing without clobbering state and restores on blur', () => {
+    const { dockerDefaults, setHasUnsavedChanges } = renderSection(24);
+
+    const input = screen.getByLabelText('Delay (hours)') as HTMLInputElement;
+    input.value = '';
+    fireEvent.input(input, { target: { value: '' } });
+
+    expect(input.value).toBe('');
+    expect(dockerDefaults().updateAlertDelayHours).toBe(24);
+    expect(setHasUnsavedChanges).not.toHaveBeenCalled();
+
+    fireEvent.blur(input);
+    expect(input.value).toBe('24');
   });
 });

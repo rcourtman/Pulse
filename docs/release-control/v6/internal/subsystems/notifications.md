@@ -105,6 +105,173 @@ a local rate hold delivers only the surviving recoveries, with their own
 pointers, attempts, operational links and receipts, leaving a settled sibling
 untouched.
 
+### Fit Discord payloads to the provider's embed limits
+
+Discord rejects a whole message with HTTP 400 when one embed breaks a limit,
+and the queue settles that as a terminal `rejected` failure that retries cannot
+fix. Before sending, every Discord body (live, grouped, resolved, enhanced and
+Test, built-in or custom template) passes through `renderWebhookPayloadJSON`,
+which applies `fitDiscordPayload`. That function:
+
+- Drops embed fields whose name or value is empty or whitespace. Pulse's own
+  system alerts (stalled monitoring, the watchdog, notification delivery and
+  metrics persistence) have no node, so the built-in Node field renders empty.
+- Truncates oversized text with an ellipsis, never splitting a UTF-8 sequence.
+  The limits are content 2,000, title 256, description 4,096, field name 256,
+  field value 1,024, footer 2,048 and author 256 characters.
+- Keeps at most 10 embeds and 25 fields.
+- Holds the combined embed text to 6,000 characters: descriptions shrink
+  first, then trailing fields, then trailing embeds.
+
+A body already within limits, or one that is not a JSON object, is sent byte
+for byte as rendered, so an accepted custom template keeps its exact layout.
+
+A grouped Discord description that fits keeps its `<message> | N alerts:` list
+unchanged. When the list would exceed the description limit,
+`discordGroupedMessage` lists whole alert lines while they fit and ends with
+`… and K more not shown`. Every alert is then either named or counted. The
+named and counted alerts all remain in the alert list. Unlike built-in
+Telegram, Discord groups are not yet split into several queued messages, so
+an oversized Discord group names only part of the batch. Queue-level
+partitioning (as Telegram does) is still to do.
+
+`discord_payload_budget_test.go` sends system alerts with no node (firing and
+resolved), a 200-alert group and a custom template to a local receiver. That
+receiver applies the documented limits and returns Discord's 400 on any
+breach. The file also checks byte-identical pass-through and every limit
+directly. This is source validation against documented limits, not a
+Discord-server acceptance result.
+
+### Fit Pushover payloads and built-in templates to the Messages API
+
+Pushover rejects a whole Messages API request with HTTP 400 when `device` is
+invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
+is blank or longer than 1,024 characters, `title`/`url`/`url_title` exceed
+their limits, or emergency `priority: 2` omits `retry` (>= 30s) and `expire`
+(1..10,800s). The queue settles HTTP 400 as a terminal `rejected` failure that
+retries cannot fix.
+
+- The built-in Pushover firing and resolved templates emit `"device"` only when
+  `CustomFields.device` is set (instead of falling back to `ResourceName` on
+  firing alerts and omitting configured devices on resolved alerts), omit the
+  empty `• Node:` bullet for node-less system alerts, and pass optional
+  `CustomFields.retry` and `CustomFields.expire` on firing alerts.
+- Before sending, every Pushover body (live, grouped, resolved, enhanced and
+  Test, built-in or custom template) passes through `renderWebhookPayloadJSON`,
+  which applies `fitPushoverPayload`. That function omits blank `device`
+  values, converts RFC3339 or numeric-string `timestamp` values to Unix
+  integers (dropping unparseable strings so Pushover uses receive time), bounds
+  `message` (1,024), `title` (250) and `url_title` (100) code points without
+  splitting UTF-8, drops `url` over 512 characters together with `url_title`
+  rather than truncating a link, replaces a blank `message` with the title or
+  `"Pulse Alert"`, and supplies or clamps integer `retry` (default 60s, min
+  30s) and `expire` (default 3,600s, max 10,800s) whenever `priority` is `2`.
+  A JSON body already within Pushover's rules (or a non-object body) is
+  returned byte for byte unchanged.
+- Grouped Pushover firing and resolved notifications that fit keep their
+  existing multi-line / semicolon-separated format unchanged. When a built-in
+  grouped body plus its details footer would exceed 1,024 characters,
+  `pushoverGroupedMessage` and `pushoverGroupedResolvedMessage` list whole
+  entries while they fit and end with `… and K more not shown`, keeping the
+  details footer intact. Queue-level partitioning (as Telegram does) is not
+  implemented for Pushover.
+
+`pushover_payload_budget_test.go` exercises default firing alerts whose
+resource names contain spaces and dots, node-less system alerts (firing and
+resolved), configured `device` on both firing and resolved paths, emergency
+`priority: 2` defaults and bounds, 50-alert grouped firing and resolved
+batches, Test sends, byte-identical pass-through, and UTF-8 limit handling
+against a local receiver that enforces Pushover's documented rules and returns
+HTTP 400 on any violation. This is source validation against documented limits,
+not a Pushover-server acceptance result.
+
+### Fit Slack and PagerDuty payloads and built-in templates to provider limits
+
+Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
+(`invalid_blocks` / `no_text`) when block, field, or context counts exceed
+their limits, when any `header` (150), `section.text` (3,000), `section.fields`
+(2,000), or `context` (3,000) text object is blank or oversized, or when a
+section has neither text nor fields. PagerDuty Events API v2 rejects
+`POST /v2/enqueue` with HTTP 400 when `payload.summary` is blank or exceeds
+1,024 characters, `payload.source` is blank (affecting node-less system or
+availability alerts), `dedup_key` exceeds 255 characters, `payload.severity` is
+invalid, or `client_url` / `links[].href` is empty or not an HTTP(S) URL. The
+queue settles HTTP 400 as a terminal `rejected` failure that retries cannot
+fix.
+
+- The built-in Slack firing template emits the `View in <URL|Pulse> | ` link
+  prefix only when `AlertURL` is non-empty instead of rendering a broken
+  `View in <|Pulse>` link.
+- The built-in PagerDuty firing template falls back from `Node` to
+  `ResourceName` to `"pulse-monitoring"` for `payload.source`, and emits
+  `client_url` and `links` only when `AlertURL` is non-empty.
+- Before sending, every Slack body (live, grouped, resolved, enhanced and Test,
+  built-in or custom template) passes through `renderWebhookPayloadJSON`, which
+  applies `fitSlackPayload`. It bounds top-level `text` (40,000), caps `blocks`
+  and `attachments[].blocks` at 50, truncates text objects without splitting
+  UTF-8, caps `section.fields` and `context.elements` at 10, drops blank text
+  objects and emptied blocks, and supplies `"Pulse Alert"` in top-level `text`
+  if fitting removes all blocks without attachments. Already-valid JSON bodies
+  and non-object bodies are returned byte for byte unchanged.
+- Before sending, every PagerDuty body passes through `renderWebhookPayloadJSON`,
+  which applies `fitPagerDutyPayload`. It deterministically shortens any
+  `dedup_key` over 255 code points with a 16-hex SHA-256 suffix so `trigger`
+  and `resolve` events still correlate, omits invalid or blank `client_url`,
+  `links`, `images`, and `payload.timestamp` values, fills blank `payload.source`
+  and `payload.summary`, truncates `payload.summary` to 1,024 code points, and
+  normalizes `payload.severity` to `critical`, `error`, `warning`, or `info`.
+  Already-valid JSON bodies and non-object bodies are returned byte for byte
+  unchanged.
+- Grouped Slack firing and resolved notifications (`slackGroupedMessage`,
+  `slackGroupedResolvedMessage`) and grouped PagerDuty firing notifications
+  (`pagerDutyGroupedSummary`) keep their existing format unchanged when they
+  fit, and otherwise keep whole entries and end with `… and K more not shown`.
+  Queue-level partitioning (as Telegram does) is not implemented for Slack or
+  PagerDuty.
+
+`slack_payload_budget_test.go` and `pagerduty_payload_budget_test.go` verify
+byte-identical pass-through, UTF-8 truncation, blank/oversized fields,
+deterministic `dedup_key` correlation across `trigger` and `resolve`, oversized
+grouped batches, node-less alerts without a public URL, and `SendTestWebhook`
+against strict local receivers enforcing Slack Block Kit and PagerDuty Events
+API v2 validation rules. This is source validation against documented limits,
+not a live Slack or PagerDuty acceptance result.
+
+### Fit ntfy bodies to the message size limit
+
+ntfy publishes a body as a message only when it is valid UTF-8 and at most the
+server's `message-size-limit`, 4,096 bytes by default. Anything else becomes an
+attachment: ntfy.sh shows "You received a file: attachment.txt" instead of the
+alert. A server without an attachment cache answers HTTP 400, which the queue
+settles as a terminal `rejected` failure. ntfy is the recommended phone route,
+so a large grouped batch must still arrive as a readable alert.
+
+- Every templated ntfy body (live, grouped, enhanced and Test, built-in or
+  custom template) passes through `renderWebhookPayloadJSON`, which applies
+  `fitNtfyBody`. A body that is already valid UTF-8 within 4,096 bytes is
+  returned byte for byte unchanged. Otherwise invalid sequences are replaced
+  with U+FFFD and an oversized body is cut at a rune boundary ending in `…`.
+  Budgets are counted in bytes, the unit ntfy measures, not code points.
+- For built-in grouped firing bodies, `ntfyBuiltInFiringMessage` measures the
+  exact bytes the built-in template adds by rendering it with an empty message.
+  `ntfyGroupedMessage` then lists whole alert lines in the remaining budget and
+  ends with `… and K more not shown`, keeping the heading, `Alert Details` and
+  `View in Pulse` link. A single over-long message is shortened with `…`
+  rather than losing the details block.
+- `sendResolvedWebhookNtfy` builds grouped recoveries with `ntfyResolvedList`,
+  which keeps whole `- entry` lines, and applies `fitNtfyBody` before
+  `setWebhookIntegrityHeaders`, so the signature covers the exact fitted bytes.
+- Queue-level partitioning (as Telegram does) is not implemented for ntfy.
+
+`ntfy_payload_budget_test.go` sends 200-alert grouped firing and resolved
+batches, a single alert with an 8 KB multi-byte message, and a custom template
+that renders invalid UTF-8 past the limit. It also checks byte-identical
+pass-through for small bodies, rune-boundary cuts, and that signatures cover the
+fitted body. The receiver is local and returns HTTP 400 for any body over 4,096
+bytes or not valid UTF-8, as an ntfy server without an attachment cache does.
+This is source validation against ntfy's documented behaviour, not a live ntfy
+acceptance result.
+
 ### Request-owned HTTP transports release completed connections
 
 HTTP Apprise creates a client for each delivery. A webhook request also owns
@@ -358,6 +525,26 @@ share its rate-limit state without mutating its configuration. Saved settings
 and already-admitted queue snapshots remain independent. This does not refresh
 retained destinations or credentials after an edit, or add automatic replay.
 
+Plain, implicit-TLS and STARTTLS email delivery and `TestConnection` explicitly
+introduce the client with `client.Hello(...)` using a valid ASCII FQDN rather
+than `net/smtp`'s default `EHLO localhost`: preferring a valid FQDN OS hostname,
+then the configured `From` address domain (for Docker/LXC containers whose OS
+hostname is bare), and finally `pulse.local`. STARTTLS reuses that same client
+name on the post-upgrade `EHLO`. `buildMultipartEmailMessage` and
+`buildMultipartEmailMessageWithAttachments` emit a unique per-send RFC 5322
+`Message-ID` combining `now.UnixNano()` with 8 random hex bytes (atomic
+sequence fallback) and the sender's valid FQDN domain (falling back to the
+resolved EHLO FQDN, never `@pulse-monitoring`), while keeping
+`alertThreadMessageID` unchanged for `In-Reply-To`/`References`.
+`negotiateAuth` also recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` EHLO
+advertisements alongside standard `AUTH <mechanisms>` while preserving `PLAIN`
+preference, unsupported-mechanism refusal, and the legacy empty-AUTH probe.
+`email_smtp_identity_test.go` verifies FQDN validation, strict-MTA wire sessions
+(refusing non-FQDN `EHLO` with 504 and non-FQDN `Message-ID` with 550 across
+plain/TLS/STARTTLS and `TestConnection`), same-timestamp `Message-ID`
+uniqueness, EHLO error classification, and legacy `AUTH=` negotiation; this is
+synthetic wire proof, not attribution of fleet SMTP rejection counters.
+
 ### Delivery verdicts survive session cleanup and interrupted diagnostics
 
 A successful final SMTP DATA reply establishes server acceptance. Plain SMTP,
@@ -604,6 +791,16 @@ or displayed a notification.
 3. Letting notification queue, DLQ, or provider test paths drift away from the explicit proof routes in `registry.json`
 
 ## Completion Obligations
+
+Before delivering a package warning, verify the exact occurrence against
+the alert owner. A retired warning has no recovery receipt. Exclude it
+from queued retries and direct delivery without cancelling unrelated
+members of a grouped notification. Release builds must also suppress
+delivery of pending development package notifications. A verified package
+recovery uses the original occurrence ID and start time, with the current
+pending count and minimum in both structured and human-readable delivery.
+Crossing the minimum does not establish that the machine is healthy or
+that every package is up to date.
 
 1. Update this contract when canonical notification entry points move
 2. Keep notification API transport and backend delivery proofs aligned in `registry.json`
@@ -1254,15 +1451,20 @@ global by resource tag. Tags may arrive through the canonical `tags`, `resourceT
 `hostTags`, or `serviceTags` alert metadata keys.
 
 Email, every enabled alert webhook, and Apprise may also define a normalized
-minimum severity of `all`, `warning`, or `critical`. Omitted or unknown values
+minimum severity of `all`, `warning`, `warning-only`, or `critical`. Omitted or unknown values
 preserve backwards-compatible all-alert delivery. Grouped firing alerts are
 filtered independently per destination, after both tag and severity policy are
 applied, so one incident batch may produce different destination payloads.
 The meanings are exact: `all` accepts info, warning, and critical; `warning`
 accepts warning and critical but excludes info; `critical` accepts only
-critical. API normalization, frontend editing, and persisted configuration
-must round-trip the warning floor rather than reducing it to all-alert
-delivery.
+critical; `warning-only` is the one exclusive band, accepting warning but
+excluding critical, the legacy `error` alias, and info (#2430). A warning that
+escalates to critical is therefore not re-sent to a `warning-only`
+destination, while its resolution still follows the firing-delivery receipt.
+Delivery rehearsal reports that suppression as reason `severity` with
+warning-only wording. API normalization, frontend editing, and persisted
+configuration must round-trip the warning floor and `warning-only` rather than
+reducing either to all-alert delivery.
 
 The delivered payload must preserve the selected alerts' canonical severity.
 Single and grouped email subjects, summary counts, alert rows, and plain-text
@@ -2282,3 +2484,77 @@ without a server URL. The policy lives in
 `TestSavedWebhookValuesStayWithTheirAddress` in
 `internal/api/alerting/saved_credential_destination_test.go` pin update and
 Test for each destination.
+
+### External watchdog ping URLs never target metadata services or Pulse itself
+
+`ValidateDeadManPingURL` in `internal/notifications/deadman_config.go` refuses
+cloud metadata hostnames (`metadata.google.internal`, `metadata.goog`) and
+literal cloud metadata, credential and platform service addresses (for example
+169.254.169.254, 168.63.129.16, 100.100.100.200, 192.0.0.192, fd00:ec2::254)
+with a message that never echoes the URL. `IsDeadManSameHostIP` also judges the
+IPv4 destination embedded in NAT64, 6to4, Teredo and ISATAP addresses, and
+`IsDeadManForbiddenIP` combines both checks for delivery-time use. Private LAN
+watchdogs on another host stay valid. `TestValidateDeadManPingURL` and
+`TestIsDeadManForbiddenIP` in `internal/notifications/deadman_config_test.go`
+pin the refusals and the private-network control.
+
+### Pushover webhook setup instructions match Messages API defaults (19 December 2026)
+
+`GetWebhookTemplates` in `internal/notifications/webhook_templates.go` describes
+Pushover's optional `device` custom field as defaulting to all devices (removing
+the stale `(optional, overrides ResourceName)` text after `#7072` stopped
+falling back to `ResourceName`), and documents optional `retry` (default 60s,
+min 30s) and `expire` (default 3600s, max 10800s) custom fields for emergency
+`priority: 2`. `TestGetWebhookTemplates_PushoverSettings` in
+`internal/notifications/templates_test.go` pins the instruction text and
+conditional template fields; `scripts/tests/test_webhook_verification_docs.py`
+pins the same instruction text in the template source.
+
+### Email configuration API reports saved-password presence without returning secrets (20 December 2026)
+
+`GetEmailConfig` in `internal/api/alerting/notifications.go` returns
+`emailConfigResponse` via `redactEmailConfig`, adding boolean `hasPassword`
+while continuing to blank `password`, matching `appriseConfigResponse`
+(`hasApiKey`). `frontend-modern/src/api/notifications.ts` reads `hasPassword`
+from `GET /api/notifications/email` and never sends it on
+`PUT /api/notifications/email`. Stored SMTP passwords never leave the server;
+saved-credential retention rules in `allowPreservingSavedSMTPDestination` and
+`EmailConfigKeepsSMTPServer` are unchanged. Verified by
+`TestNotificationHandlers/GetEmailConfig`,
+`TestNotificationHandlers/GetEmailConfig_WithoutSavedPassword`,
+`TestSavedSMTPPasswordStaysWithItsServer`, and `notifications.test.ts`.
+
+### Built-in webhook templates render alert-type units (20 December 2026)
+
+Every built-in webhook template in `internal/notifications/webhook_templates.go`
+renders value and threshold through `{{.ValueFormatted}}` and
+`{{.ThresholdFormatted}}`. No template derives a unit from `.Type`.
+`prepareWebhookDataAtPublicURL` fills both fields from the rounded payload
+`Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
+Those share `metricUnit` with email:
+
+- `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
+  `docker-container-memory-limit` and `docker-service-health`
+- ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
+- `°C` for `temperature`, `diskTemperature` and `disk_temperature`
+- no unit for state, age and count alerts
+
+`pushoverBuiltInFiringDetailsLen` counts the same formatted strings.
+`TestBuiltInWebhookTemplatesRenderAlertTypeUnits` and
+`TestBuiltInWebhookTemplatesDoNotHardCodeMetricUnits` in
+`internal/notifications/webhook_metric_units_test.go` pin the rendered units
+and the absence of hard-coded units. `scripts/tests/test_webhook_verification_docs.py`
+pins the matching `docs/WEBHOOKS.md` text.
+
+### Notification test endpoints expose authoritative `failureClass` (20 December 2026)
+
+`writeTestNotificationError` and `TestWebhook` in
+`internal/api/alerting/notifications.go` now include `failureClass` on `400`
+test-failure JSON responses using the queue's canonical classifiers
+(`notifications.ClassifyNotificationFailureError(err)` and
+`notifications.ClassFromHTTPStatus(status)` for non-2xx webhook replies). This
+keeps live destination test diagnosis aligned with the delivery queue for EOF,
+SMTP 4xx/5xx, and HTTP 408/423/4xx/5xx responses without client-side text
+guessing. Verified by `TestWriteTestNotificationError` and
+`TestTestWebhookReturnsAuthoritativeFailureClass` in
+`internal/api/alerting/notifications_test.go`.

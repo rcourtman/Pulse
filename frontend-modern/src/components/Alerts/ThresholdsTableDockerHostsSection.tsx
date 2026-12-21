@@ -9,6 +9,7 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 
 export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   const runtimes = createMemo(() => {
     const hosts = tableProps.containerRuntimes ?? [];
@@ -24,6 +25,7 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
     return [...labels].sort((left, right) => left[1].localeCompare(right[1]));
   });
   const setMuted = (id: string, mute: boolean) => {
+    if (isReadOnly()) return;
     const previous = tableProps.dockerMutedContainerHosts?.() ?? [];
     const next = new Set(previous);
     if (mute) next.add(id);
@@ -43,6 +45,7 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
         icon={<Server class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerHosts()}
         emptyMessage={state.CONTAINER_RUNTIMES_FILTER_EMPTY_STATE}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerHosts')} class="scroll-mt-24">
           <p class="mb-3 text-sm text-muted">
@@ -55,10 +58,11 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
               <legend class="mb-1 text-sm font-semibold">Mute current and future containers</legend>
               <For each={runtimes()}>
                 {([id, label]) => (
-                  <label class="flex min-h-9 items-center gap-2 text-sm">
+                  <label class="flex min-h-11 items-center gap-2 text-sm sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={tableProps.dockerMutedContainerHosts?.().includes(id) ?? false}
+                      disabled={isReadOnly()}
                       onChange={(event) => setMuted(id, event.currentTarget.checked)}
                     />
                     <span>{label}</span>
@@ -72,6 +76,7 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
           </Show>
           <ResourceTable
             title=""
+            readOnly={isReadOnly()}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.dockerHostsWithOverrides()}
             columns={[]}
@@ -91,6 +96,9 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
             setEditingNote={state.setEditingNote}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
+            globalDefaults={{}}
+            setGlobalDefaults={() => {}}
+            setHasUnsavedChanges={tableProps.setHasUnsavedChanges}
             globalDisableFlag={tableProps.disableAllDockerHosts}
             globalDisableOfflineFlag={tableProps.disableAllDockerHostsOffline}
             onToggleGlobalDisableOffline={() =>

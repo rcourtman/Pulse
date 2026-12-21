@@ -207,6 +207,9 @@ docs/release-control/*
 docs/release-control/v6/*
 !docs/release-control/v6/README.md
 !docs/release-control/v6/status.schema.json
+!docs/release-control/v6/candidate-repairs/
+docs/release-control/v6/candidate-repairs/*
+!docs/release-control/v6/candidate-repairs/v*-rc.*.json
 !docs/release-control/v6/internal/
 docs/release-control/v6/internal/*
 !docs/release-control/v6/internal/*.md
@@ -268,6 +271,8 @@ scripts/release_control/*
 !scripts/release_control/release_promotion_policy_support.py
 !scripts/release_control/release_promotion_policy_support_test.py
 !scripts/release_control/release_promotion_policy_test.py
+!scripts/release_control/workflow_powershell_parse.py
+!scripts/release_control/workflow_powershell_parse_test.py
 !scripts/release_control/render_release_body.py
 !scripts/release_control/render_release_body_test.py
 !scripts/release_control/resolve_release_promotion.py
@@ -275,6 +280,8 @@ scripts/release_control/*
 !scripts/release_control/run_go_package_slice.py
 !scripts/release_control/run_go_package_slice_test.py
 !scripts/release_control/run_go_rest_shard.py
+!scripts/release_control/run_parallel_checks.py
+!scripts/release_control/run_parallel_checks_test.py
 !scripts/release_control/monitoring-test-seconds.txt
 !scripts/release_control/installtests-test-seconds.txt
 !scripts/release_control/repo_file_io.py
@@ -328,8 +335,16 @@ start-pulse-agent.sh
 .devcontainer/.claude/
 .devcontainer/.config/
 
-# Husky
-.husky/_/
+# Husky. Its runtime file and the stubs for the four hooks Pulse defines are
+# tracked, so a linked worktree has working hooks from checkout without its own
+# `npm install`. `npm install` rewrites the same bytes. The other stubs Husky
+# generates stay ignored.
+.husky/_/*
+!.husky/_/h
+!.husky/_/pre-commit
+!.husky/_/commit-msg
+!.husky/_/prepare-commit-msg
+!.husky/_/pre-push
 measure_sessions.sh
 
 # SQLite temp files

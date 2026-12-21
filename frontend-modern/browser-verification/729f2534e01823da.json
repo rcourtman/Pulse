@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "1ed6be184f471563d972c8eecd3e7a1f2ed294bf",
+  "verified_at": "2026-12-16T10:30:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/model.ts": "647a12a6ad7b36568dca2303e7a86c942898949293e134299a4a0bde25508b87",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "c4dc54940aecfe943f0865ee2dff937ccb60bb1b8a6b0a2975d5a65b55c9ec51",
+    "frontend-modern/src/types/api.ts": "0c939e2b7fe63871f8dc1489d9ee0e4791af23e65ecf2dbcd373585aa0153fa0"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Release build with no Software updates route, title or entry point and separate APT upgrade guidance",
+    "Development rows and expanded advice for no local lists, lists without a refresh time, unverifiable files and a scan that reached its limit",
+    "Historical zero under Needs checking, older reports with no reason, current, expired and future markers, failed and disabled checks, independent Proxmox and conflicting reports",
+    "Package versions, restart required, registry results, no matches, loading, empty and failed reads"
+  ],
+  "interactions": [
+    "Visit the direct route and home in the production build, open the upgrade help by keyboard, dismiss and reload",
+    "Follow the header link with Enter on the development test page, expand local APT permission details and close with Space",
+    "Filter to Needs checking, expand each metadata reason by keyboard, check the guidance and historical count, then collapse and check focus and overflow",
+    "Hover and focus rows, open and close package and image details, search, clear with Escape, reset filters, reload and retry a failed read on desktop, tablet and phone"
+  ]
+}

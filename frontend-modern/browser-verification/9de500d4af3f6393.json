@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "6c021b85d271d15d32fdb9580e462503aefff5e0",
+  "verified_at": "2026-11-29T13:02:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx": "1110e7648d507f0c7761f64da5d1a8a9d6d1423437ede08e6f85d9aef8f9116d"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1120,
+      "height": 900
+    },
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Fresh paired production-browser comparison of d38f7b67b0fd937d2df659436997c5676c8b47e5 and 6c021b85d271d15d32fdb9580e462503aefff5e0, same safe fixtures/theme/interaction per pair. This follow-up proof commit records its already-committed containing source as parent.",
+    "Chromium 141.0.7390.37 desktop dark 1120x900 and light 1440x940; WebKit 26.0 narrow light 360x820, Playwright 1.56.1. Twelve screenshots opened natively.",
+    "Restoring the existing main lg summary span brings enabled 15-minute cooldown and 3-alert/hour inputs from y1209..1251 to y561..603 in the initial 1120x900 view. Wide and narrow initial layouts remain unchanged. Existing truncated card descriptions and mobile fixed save-bar overlap remain, not claimed repaired.",
+    "Invalid quiet hours still show an incomplete configuration summary, preserve all delivery limits and block the save. No page errors or horizontal overflow."
+  ],
+  "interactions": [
+    "Open Schedule, verify saved America/Detroit selected, inspect initial enabled cooldown controls without scrolling.",
+    "Clear Start time, submit Save Changes, verify required-time guidance, no config save requests, scroll to and inspect incomplete summary at each viewport."
+  ]
+}

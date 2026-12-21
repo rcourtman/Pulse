@@ -97,5 +97,10 @@ func (a *Agent) preflightContainerImage(ctx context.Context, runtime, containerI
 			return agentexec.NewActionPreflightError(agentexec.ActionRefusalTargetPreconditionFailed, fmt.Errorf("container image digest no longer matches the planned update (expected %s, local image id %s, local repo digest %s)", expectedImageDigest, localImageID, repoDigest))
 		}
 	}
+	if !compose {
+		if err := a.checkDirectUpdateSafety(ctx, inspect); err != nil {
+			return err
+		}
+	}
 	return nil
 }

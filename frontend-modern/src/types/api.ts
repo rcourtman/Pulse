@@ -60,13 +60,13 @@ export interface State {
   aiSafeSummaryCatalog?: Record<string, string> | null;
 }
 
-export interface ResourceStateDelta {
+interface ResourceStateDelta {
   upserts?: Array<Partial<Resource> & Pick<Resource, 'id'>>;
   removed?: string[];
   order?: string[];
 }
 
-export type StateUpdate = Partial<State> & {
+type StateUpdate = Partial<State> & {
   resourceDelta?: ResourceStateDelta;
 };
 
@@ -106,64 +106,6 @@ export interface ConnectedInfrastructureItem {
   uninstallAgentId?: string;
   uninstallHostname?: string;
   surfaces: ConnectedInfrastructureSurface[];
-}
-
-export interface KubernetesNode {
-  uid: string;
-  name: string;
-  ready: boolean;
-  unschedulable?: boolean;
-  kubeletVersion?: string;
-  containerRuntimeVersion?: string;
-  osImage?: string;
-  kernelVersion?: string;
-  architecture?: string;
-  capacityCpuCores?: number;
-  capacityMemoryBytes?: number;
-  capacityPods?: number;
-  allocatableCpuCores?: number;
-  allocatableMemoryBytes?: number;
-  allocatablePods?: number;
-  roles?: string[];
-}
-
-export interface KubernetesPodContainer {
-  name: string;
-  image?: string;
-  ready: boolean;
-  restartCount?: number;
-  state?: string;
-  reason?: string;
-  message?: string;
-}
-
-export interface KubernetesPod {
-  uid: string;
-  name: string;
-  namespace: string;
-  nodeName?: string;
-  phase?: string;
-  reason?: string;
-  message?: string;
-  qosClass?: string;
-  createdAt?: number;
-  startTime?: number;
-  restarts?: number;
-  labels?: Record<string, string>;
-  ownerKind?: string;
-  ownerName?: string;
-  containers?: KubernetesPodContainer[];
-}
-
-export interface KubernetesDeployment {
-  uid: string;
-  name: string;
-  namespace: string;
-  desiredReplicas?: number;
-  updatedReplicas?: number;
-  readyReplicas?: number;
-  availableReplicas?: number;
-  labels?: Record<string, string>;
 }
 
 export interface Node {
@@ -371,7 +313,7 @@ export interface DockerService {
   updatedAt?: number;
 }
 
-export interface DockerServicePort {
+interface DockerServicePort {
   name?: string;
   protocol?: string;
   targetPort?: number;
@@ -379,13 +321,13 @@ export interface DockerServicePort {
   publishMode?: string;
 }
 
-export interface DockerServiceUpdate {
+interface DockerServiceUpdate {
   state?: string;
   message?: string;
   completedAt?: number;
 }
 
-export interface DockerTask {
+interface DockerTask {
   id: string;
   serviceId?: string;
   serviceName?: string;
@@ -404,7 +346,7 @@ export interface DockerTask {
   completedAt?: number | string; // Unix timestamp or ISO string
 }
 
-export interface DockerSwarmInfo {
+interface DockerSwarmInfo {
   nodeId?: string;
   nodeRole?: string;
   localState?: string;
@@ -456,27 +398,27 @@ export interface DockerContainerUpdateStatus {
   error?: string;
 }
 
-export interface DockerContainerPort {
+interface DockerContainerPort {
   privatePort: number;
   publicPort?: number;
   protocol: string;
   ip?: string;
 }
 
-export interface DockerContainerNetwork {
+interface DockerContainerNetwork {
   name: string;
   ipv4?: string;
   ipv6?: string;
 }
 
-export interface DockerContainerBlockIO {
+interface DockerContainerBlockIO {
   readBytes?: number;
   writeBytes?: number;
   readRateBytesPerSecond?: number;
   writeRateBytesPerSecond?: number;
 }
 
-export interface DockerContainerMount {
+interface DockerContainerMount {
   type?: string;
   source?: string;
   destination?: string;
@@ -487,7 +429,7 @@ export interface DockerContainerMount {
   driver?: string;
 }
 
-export interface PodmanContainerMetadata {
+interface PodmanContainerMetadata {
   podName?: string;
   podId?: string;
   infra?: boolean;
@@ -550,11 +492,15 @@ export interface HostPackageUpdateStatus {
   pendingCount: number;
   packages?: HostPackageUpdate[];
   checkedAt?: string;
+  /** A local APT refresh marker, independent of the simulated upgrade time. */
+  aptRefreshMarkerAt?: string;
+  aptMetadataIssue?: 'lists-missing' | 'refresh-unknown' | 'unverifiable' | 'incomplete';
+  aptInspectionIssue?: 'tmp-read-only' | 'tmp-denied' | 'tmp-full' | 'timeout' | 'output-limit';
   rebootRequired?: boolean;
   error?: string;
 }
 
-export interface HostPackageUpdate {
+interface HostPackageUpdate {
   name: string;
   installedVersion?: string;
   availableVersion?: string;
@@ -569,12 +515,12 @@ export interface HostStorageCleanupStatus {
   error?: string;
 }
 
-export interface AgentConfigFingerprint {
+interface AgentConfigFingerprint {
   version: string;
   hash: string;
 }
 
-export interface AgentUpdateStatus {
+interface AgentUpdateStatus {
   state: 'idle' | 'checking' | 'update-available' | 'updating' | 'error' | 'disabled';
   autoUpdate: boolean;
   updatedFrom?: string;
@@ -585,7 +531,7 @@ export interface AgentUpdateStatus {
   lastError?: string;
 }
 
-export interface AgentModuleStatus {
+interface AgentModuleStatus {
   name: string;
   enabled: boolean;
   state: 'disabled' | 'starting' | 'retrying' | 'running';
@@ -666,7 +612,7 @@ export interface HostGPUSensor {
   memoryTotalBytes?: number;
 }
 
-export interface HostThermalState {
+interface HostThermalState {
   source?: string;
   pressure?: 'nominal' | 'constrained' | 'unknown' | string;
   thermalWarningLevel?: number;
@@ -722,7 +668,7 @@ export interface HostDiskIO {
   ioTimeMs?: number;
 }
 
-export interface AgentLookupIdentity {
+interface AgentLookupIdentity {
   id: string;
   hostname: string;
   displayName?: string;
@@ -775,11 +721,6 @@ export interface ReplicationJob {
   polledAt?: number;
 }
 
-export interface ReplicationJobsResponse {
-  data: ReplicationJob[];
-  meta: { total: number };
-}
-
 export interface BackupTask {
   id: string;
   node: string;
@@ -789,6 +730,7 @@ export interface BackupTask {
   status: string;
   startTime: string;
   endTime?: string;
+  guestTimingRecorded?: boolean;
   /** Pulse's last accepted observation of this task, not the inventory read time. */
   observedAt?: string;
   size?: number;
@@ -859,30 +801,28 @@ export interface PBSBackup {
   guestInstance?: string;
 }
 
-export interface PBSBackupsPayload {
-  backups: PBSBackup[];
+export type BackupCollectionDisabledReason = 'backups_disabled' | 'datastores_disabled';
+
+export interface BackupCollectionDisabledConnection {
+  instance: string;
+  reason: BackupCollectionDisabledReason;
 }
 
-export interface PBSBackupsResponse {
-  data: PBSBackupsPayload;
-  meta: {
-    totalBackups: number;
-  };
+export interface BackupCollectionStatus {
+  pollingEnabled: boolean;
+  disabledConnections?: BackupCollectionDisabledConnection[];
+}
+
+export interface PBSBackupsPayload {
+  backups: PBSBackup[];
+  collection?: BackupCollectionStatus;
 }
 
 export interface PVEBackupsPayload {
   backupTasks: BackupTask[];
   storageBackups: StorageBackup[];
   guestSnapshots: GuestSnapshot[];
-}
-
-export interface PVEBackupsResponse {
-  data: PVEBackupsPayload;
-  meta: {
-    totalBackupTasks: number;
-    totalStorageBackups: number;
-    totalGuestSnapshots: number;
-  };
+  collection?: BackupCollectionStatus;
 }
 
 export interface Storage {
@@ -941,7 +881,7 @@ export interface CephCluster {
   lastUpdated: number;
 }
 
-export interface CephPool {
+interface CephPool {
   id: number;
   name: string;
   storedBytes: number;
@@ -950,7 +890,7 @@ export interface CephPool {
   percentUsed: number;
 }
 
-export interface CephServiceStatus {
+interface CephServiceStatus {
   type: string;
   running: number;
   total: number;
@@ -970,7 +910,7 @@ export interface ZFSPool {
   datasets?: ZFSDataset[];
 }
 
-export interface ZFSDataset {
+interface ZFSDataset {
   name: string;
   type?: 'filesystem' | 'volume' | string;
   mountpoint?: string;
@@ -979,7 +919,7 @@ export interface ZFSDataset {
   referencedBytes?: number;
 }
 
-export interface ZFSScan {
+interface ZFSScan {
   function?: string;
   state?: string;
   percentage?: number;
@@ -1126,7 +1066,7 @@ export interface PMGQuarantineTotals {
   blacklisted?: number;
 }
 
-export interface PMGQueueStatus {
+interface PMGQueueStatus {
   active: number;
   deferred: number;
   hold: number;
@@ -1203,7 +1143,7 @@ export interface PBSGarbageJob {
   error?: string;
 }
 
-export interface PBSJobHealthFreshness {
+interface PBSJobHealthFreshness {
   observedAt: string;
   lastRunEndTime?: string;
   nextRun?: string;
@@ -1278,53 +1218,7 @@ export interface Disk {
   device?: string;
 }
 
-export interface SMARTAttributes {
-  powerOnHours?: number;
-  powerCycles?: number;
-  reallocatedSectors?: number;
-  pendingSectors?: number;
-  offlineUncorrectable?: number;
-  udmaCrcErrors?: number;
-  percentageUsed?: number;
-  availableSpare?: number;
-  mediaErrors?: number;
-  unsafeShutdowns?: number;
-}
-
-export interface PhysicalDisk {
-  id: string;
-  node: string;
-  instance: string;
-  devPath: string;
-  device?: string;
-  model: string;
-  serial: string;
-  wwn: string;
-  type: 'nvme' | 'sata' | 'sas' | string;
-  controller?: string;
-  target?: string;
-  size: number;
-  health: 'PASSED' | 'FAILED' | 'UNKNOWN' | string;
-  wearout: number; // 0-100, 100 is best, -1 when the controller doesn't report it
-  temperature: number;
-  rpm: number;
-  used: string;
-  lastChecked: string;
-  smartAttributes?: SMARTAttributes;
-  io?: {
-    device?: string;
-    readBytes?: number;
-    writeBytes?: number;
-    readOps?: number;
-    writeOps?: number;
-    readTimeMs?: number;
-    writeTimeMs?: number;
-    ioTimeMs?: number;
-  };
-  collection?: import('./resource').PhysicalDiskCollectionStatus;
-}
-
-export interface CPUInfo {
+interface CPUInfo {
   model: string;
   cores: number;
   sockets: number;
@@ -1349,19 +1243,19 @@ export interface Temperature {
   lastUpdate: string; // When this data was collected
 }
 
-export interface CoreTemp {
+interface CoreTemp {
   core: number;
   temp: number;
 }
 
-export interface GPUTemp {
+interface GPUTemp {
   device: string; // GPU device identifier (e.g., "amdgpu-pci-0400")
   edge?: number; // Edge temperature
   junction?: number; // Junction/hotspot temperature
   mem?: number; // Memory temperature
 }
 
-export interface NVMeTemp {
+interface NVMeTemp {
   device: string;
   temp: number;
 }
@@ -1400,7 +1294,7 @@ export type AlertFailureClass =
   | 'dependency'
   | 'evidence-coverage';
 
-export interface AlertCorrelationObservation {
+interface AlertCorrelationObservation {
   alertId: string;
   resourceId: string;
   resourceName: string;
@@ -1553,7 +1447,7 @@ export interface IncidentEvent {
   details?: Record<string, unknown>;
 }
 
-export interface IncidentHistoryCoverage {
+interface IncidentHistoryCoverage {
   source: string;
   observedSince: string;
   observedBefore: string;

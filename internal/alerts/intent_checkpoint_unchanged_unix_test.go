@@ -9,6 +9,7 @@ import (
 )
 
 func TestIntentCheckpointRepairsUnsafeDestination(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"permissions", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			m := &Manager{alertsDir: t.TempDir()}

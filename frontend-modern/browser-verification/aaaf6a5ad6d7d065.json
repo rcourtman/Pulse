@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "d46b572e8094b42c2e571557b3a839c4f5366a5d",
+  "verified_at": "2026-12-05T14:47:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerConfigsTable.tsx": "2ba5ad2bfb547b72eeed7428360f284656b51caa72e40c6eff8ace470894a0ce",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "7b0346f5ebbd88a8f77607ec44e593378d425eb143acc016f05cbbf41eb06e15",
+    "frontend-modern/src/features/docker/DockerSecretsTable.tsx": "bed7c3e9ea1d40024e4bd4f579b8681a08119a1249bc31ee8f506fee36191fe9",
+    "frontend-modern/src/features/docker/DockerServicesTable.tsx": "39655709d0f171e1a86e2885c12240dcb518cf5f8d7fa1dec88588a9d27f1f28",
+    "frontend-modern/src/features/docker/DockerSwarmNodesTable.tsx": "9e5726f8bc62cf1e4be52e49ad47f8695259f9095da6b1607a63abc8105826c5",
+    "frontend-modern/src/features/docker/DockerTasksTable.tsx": "06088e5938f492fe8cd00ec4852bd981311a93249222044bef3ecbc2d07915fc",
+    "frontend-modern/src/features/docker/dockerHostIdentity.tsx": "c31d676e1672eb4f39cdca381dde684c59ee68dfa8eea67069d09c1fd90f1966"
+  },
+  "routes": [
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Docker Swarm (/docker/swarm) with full manager inventory (Services, Tasks, Swarm Nodes, Secrets, Configs) across five Swarm managers (swarm-mgr-lon stale 42m with online linked agent 5s ago, swarm-mgr-nyc stale 18m, swarm-mgr-syd stale 8m, swarm-mgr-fra collection error zero-time with 11m backend telemetry_stale fallback, and fresh swarm-mgr-ok online 5s ago): unmodified base (d46b572e80) renders 0 tab-level stale banners while candidate renders strictly 1 unified role=status warning banner above Swarm Services naming longest-silence-first hosts with aria-live=off detail ('Last Docker reading: swarm-mgr-lon 42 mins ago, swarm-mgr-nyc 18 mins ago, swarm-mgr-syd 8 mins ago and 1 more host.'), preserving all Swarm Hosts, Services, replica counts, and per-row Stale data cues",
+    "Docker Swarm (/docker/swarm) with Swarm Services absent (Tasks, Swarm Nodes, Secrets, and Configs only): candidate hands banner ownership cleanly to DockerTasksTable and renders strictly 1 unified role=status warning banner above Swarm Tasks ('Last Docker reading: swarm-mgr-lon 35 mins ago, swarm-mgr-nyc 18 mins ago, swarm-mgr-syd 8 mins ago and 1 more host.'), surfacing stale manager attribution where Swarm Tasks and Swarm Nodes have no Host column even on desktop",
+    "paired unmodified base (d46b572e80) and candidate production builds captured in light and dark themes at 1440x1000 desktop and 390x900 mobile (16 captures total, 12 visually reviewed via native image reads confirming crisp light/dark contrast, clean 2-line detail wrapping on 390px mobile, zero clipping, and zero glance loss); 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /docker/swarm in both full-inventory and services-absent states across desktop (1440x1000) and mobile (390x900) in light and dark themes, verifying banner count (0 on base, strictly 1 on candidate), role=status, aria-live=off, heading, detail wording, and 0px horizontal overflow",
+    "filtered Swarm Services search to 'does-not-exist' (0 matching services) on desktop light and verified the single unified Swarm stale banner stayed visible and dynamically recalculated from remaining stale Tasks, Nodes, Secrets, and Configs ('swarm-mgr-lon 35 mins ago, swarm-mgr-nyc 18 mins ago, swarm-mgr-syd 8 mins ago and 1 more host.')",
+    "cleared Services search and fast-forwarded the fake clock by 60 seconds on both scenarios to confirm live relative-time ticking ('43 mins ago, 19 mins ago, 9 mins ago' and '36 mins ago, 19 mins ago, 9 mins ago')"
+  ]
+}

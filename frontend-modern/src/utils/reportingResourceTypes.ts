@@ -1,6 +1,6 @@
 import type { ResourceType } from '@/types/resource';
 
-export type ReportingResourceType =
+type ReportingResourceType =
   | 'agent'
   | 'docker-host'
   | 'vm'

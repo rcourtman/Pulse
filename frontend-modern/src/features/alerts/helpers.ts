@@ -1,4 +1,8 @@
 import type { EmailConfig } from '@/api/notifications';
+import {
+  toNotificationMinimumSeverity,
+  type NotificationMinimumSeverity,
+} from '@/utils/notificationMinimumSeverity';
 import type { Resource, ResourceType } from '@/types/resource';
 import type { RawOverrideConfig, HysteresisThreshold } from '@/types/alerts';
 import { getResourceTypeLabel } from '@/utils/resourceTypePresentation';
@@ -46,6 +50,25 @@ export const clampEscalationDelayMinutes = (value: number, fallback: number): nu
 };
 
 export const getLocalTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+const QUIET_HOURS_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const isValidQuietHoursTime = (value: string | null | undefined): boolean =>
+  typeof value === 'string' && QUIET_HOURS_TIME_PATTERN.test(value.trim());
+
+const hasSelectedQuietHoursDay = (days: QuietHoursConfig['days'] | undefined): boolean =>
+  Boolean(days && Object.values(days).some(Boolean));
+
+export const getQuietHoursValidationError = (quietHours: QuietHoursConfig): string | null => {
+  if (!quietHours.enabled) return null;
+  if (!isValidQuietHoursTime(quietHours.start) || !isValidQuietHoursTime(quietHours.end)) {
+    return 'Start and end times are required for quiet hours.';
+  }
+  if (!hasSelectedQuietHoursDay(quietHours.days)) {
+    return 'Select at least one quiet day, or disable quiet hours.';
+  }
+  return null;
+};
 
 export const createDefaultQuietHours = (): QuietHoursConfig => ({
   enabled: false,
@@ -107,8 +130,8 @@ export const createDefaultEmailConfig = (): UIEmailConfig => ({
   password: '',
   from: '',
   to: [],
-  tls: true,
-  startTLS: false,
+  tls: false,
+  startTLS: true,
   rateLimit: 60,
   tagFilter: [],
   tagFilterMode: 'all',
@@ -130,27 +153,36 @@ export const readNumberValue = (value: unknown, fallback: number): number =>
 export const readStringArrayValue = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 
-export const normalizeNotificationMinimumSeverity = (
-  value: unknown,
-): 'all' | 'warning' | 'critical' => (value === 'critical' || value === 'warning' ? value : 'all');
+export const normalizeNotificationMinimumSeverity = (value: unknown): NotificationMinimumSeverity =>
+  toNotificationMinimumSeverity(value);
 
 export const normalizeEmailConfigFromAPI = (
   value: Partial<EmailConfig> | null | undefined,
 ): UIEmailConfig => {
   const defaults = createDefaultEmailConfig();
+  const server = readStringValue(value?.server, defaults.server);
+  const port = readNumberValue(value?.port, defaults.port);
+  const password = readStringValue(value?.password, defaults.password);
+  const tls = readBooleanValue(value?.tls, defaults.tls);
+  const startTLS = readBooleanValue(value?.startTLS, defaults.startTLS);
 
   return {
     ...defaults,
     enabled: readBooleanValue(value?.enabled, defaults.enabled),
     provider: readStringValue(value?.provider, defaults.provider),
-    server: readStringValue(value?.server, defaults.server),
-    port: readNumberValue(value?.port, defaults.port),
+    server,
+    port,
     username: readStringValue(value?.username, defaults.username),
-    password: readStringValue(value?.password, defaults.password),
+    password,
+    hasPassword: readBooleanValue(value?.hasPassword, Boolean(password)),
+    savedServer: server,
+    savedPort: port,
+    savedTls: tls,
+    savedStartTLS: startTLS,
     from: readStringValue(value?.from, defaults.from),
     to: readStringArrayValue(value?.to),
-    tls: readBooleanValue(value?.tls, defaults.tls),
-    startTLS: readBooleanValue(value?.startTLS, defaults.startTLS),
+    tls,
+    startTLS,
     rateLimit: readNumberValue(value?.rateLimit, defaults.rateLimit),
     tagFilter: readStringArrayValue(value?.tagFilter),
     tagFilterMode: value?.tagFilterMode === 'any' ? 'any' : 'all',
@@ -316,8 +348,30 @@ export function alertTypeDisplayLabel(type: string): string {
       return 'Powered Off';
     case 'connectivity':
       return 'Connectivity';
+    case 'connection-degraded':
+      return 'Connection Degraded';
+    case 'external-probe-unavailable':
+      return 'Availability Check';
+    case 'custom-sensor':
+      return 'Custom Sensor';
     case 'node':
       return 'Node';
+
+    // Pulse system alert types
+    case 'deadman-monitoring-stalled':
+      return 'Monitoring stalled';
+    case 'deadman-delivery':
+      return 'Watchdog Delivery';
+    case 'deadman-interruption':
+      return 'Monitoring Interruption';
+    case 'deadman-state':
+      return 'Watchdog State';
+    case 'notification-delivery':
+      return 'Notification Delivery';
+    case 'backup-evaluation':
+      return 'Backup Evaluation';
+    case 'metrics-persistence':
+      return 'Metrics Persistence';
 
     // Storage/backup alert types
     case 'snapshot-age':
@@ -336,6 +390,8 @@ export function alertTypeDisplayLabel(type: string): string {
       return 'Disk Wearout';
     case 'raid':
       return 'RAID';
+    case 'storage-topology':
+      return 'Storage Topology';
     case 'resource-incident':
       return 'Resource Health';
 

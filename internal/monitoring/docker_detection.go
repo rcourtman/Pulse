@@ -1714,8 +1714,10 @@ func (m *Monitor) GetDockerChecker() DockerChecker {
 // collection for Docker-enabled LXC containers.
 func (m *Monitor) SetDockerInventoryCollector(collector DockerInventoryCollector) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.dockerInventoryCollector = collector
+	m.mu.Unlock()
+
+	// A slow diagnostic writer must not hold up unrelated poll planning.
 	if collector != nil {
 		log.Info().Msg("Docker inventory collection enabled for LXC containers")
 	} else {

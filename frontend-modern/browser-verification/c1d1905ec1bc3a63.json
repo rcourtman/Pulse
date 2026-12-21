@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "d5468fcfcebb9fcdcdfffad1d4cd423966edac15",
+  "verified_at": "2026-12-06T06:23:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "1bc1a24d6470d00c60af341762021fa34b994912553bd282893ac64e282dee62",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts": "a986eda85c03641b18706826d8d67743abf61796380a97f44881da428adddff1",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "d888d79dfc5a5a22060a5f9e9b639d94aaef84c9bdaded58b817a7140b2ff00e",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "79527ee777166ca44a3df8f9e7a94c3375df1b5bf3b870c801d231fba0441566",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "7d8cfe8356eb83932b6688b9d17715f80ab655d484f5e1145e9566c885f02038",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "bd72b82e3c8ea840e69210c2b6a903157e62ce052706d864d3afa0bb2e623523",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "1cebcc93fc33b9fa907dc3c94cd65b40d0406b85d024281c2e01daf75fccb67a",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "92a2276d6c9a14b46a73af02beaa53069135c3f985164ff7b0e886ee9a9b3e99",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "288d85b005a5f5ec38ec91edae34b5a87e4a92d4063712597f01ec3ae1755f8a"
+  },
+  "routes": [
+    "/truenas",
+    "/truenas/storage",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base d5468fcfce (before) vs candidate build (after) at fixed clock 2026-12-06T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (24 paired captures, 0px horizontal overflow, 0 page/console errors).",
+    "/truenas Systems table and open ResourceDetailDrawer: before showed static Stale data cues and omitted silence ages in open drawer Readings; after ticks nas-primary row cue (Stale data \u00b7 25m -> 26m desktop; compact Stale \u00b7 25m -> 26m mobile) and open drawer Worth checking Readings row (TrueNAS collection error: API timeout (last report 25m ago) -> 26m ago) in lockstep with the top stale banner while ignoring fresh linked-agent timestamps and keeping Go zero-time nas-dr-zero cleanly at Stale data.",
+    "/truenas/storage Storage Topology table and open Pool ResourceDetailDrawer: before showed static Stale data row cues, undated Health column notices, undated drawer Readings, and undated deferred-metrics LATEST READINGS notes; after ticks tank-primary row cue (Stale data \u00b7 25m -> 26m desktop; compact Stale \u00b7 25m -> 26m mobile), Health cell detail, open drawer Readings row, and deferred-metrics LATEST READINGS note ((last report 25m ago) -> 26m ago) in lockstep with the top banner while keeping Go zero-time dr-archive cleanly at Stale data.",
+    "/truenas/protection Snapshots & Replication table and open Protection detail drawer: before showed static Stale data badges/cues and omitted silence ages in drawer Status and notice; after ticks healthy-when-stale Outcome pill (Stale data \u00b7 25m -> 26m desktop; compact Stale mobile), Failed+Stale cue (Stale data \u00b7 25m -> 26m desktop; compact Stale \u00b7 25m -> 26m mobile), open drawer Status row (Stale data \u00b7 25m -> 26m), and open drawer role=status notice (aria-live=off on ticking detail paragraph) in lockstep with the top banner; visual pixel inspection caught and resolved desktop Outcome column clipping by widening md:w-[9%] to md:w-[13%]."
+  ],
+  "interactions": [
+    "Loaded /truenas, /truenas/storage, and /truenas/protection in light and dark themes at 1440x900 and 390x900 for both unmodified base and candidate production builds.",
+    "Expanded stale TrueNAS system, ZFS pool, and protection snapshot drawers via row click and fast-forwarded the Playwright virtual clock by 60 seconds to confirm live silence-age updates across row badges, Health cells, Outcome pills, drawer Readings, deferred-metrics LATEST READINGS notes, Protection drawer notices, and top stale banners."
+  ]
+}

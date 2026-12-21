@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -35,6 +36,7 @@ func (s gatedStalenessSource) StalenessScore(_ InstanceType, name string) (float
 }
 
 func TestAdaptiveSchedulerFreshnessReadDoesNotBlockOtherPlans(t *testing.T) {
+	t.Parallel()
 	source := gatedStalenessSource{reading: make(chan struct{}), release: make(chan struct{})}
 	scheduler := NewAdaptiveScheduler(DefaultSchedulerConfig(), source, mockIntervalSelector{15 * time.Second}, nil)
 	now := time.Now()
@@ -91,6 +93,71 @@ func TestAdaptiveSchedulerFreshnessReadDoesNotBlockOtherPlans(t *testing.T) {
 	}
 }
 
+func TestAdaptiveSchedulerStagesFreshnessAcrossBatches(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		tracker := NewStalenessTracker(nil)
+		tracker.SetBounds(10*time.Second, time.Minute)
+		seen := make(map[string]IntervalRequest)
+		scheduler := NewAdaptiveScheduler(DefaultSchedulerConfig(), tracker, testIntervalSelectorFunc(func(req IntervalRequest) time.Duration {
+			seen[req.InstanceKey] = req
+			return 15 * time.Second
+		}), nil)
+
+		// Two full batches and a partial one, with shared names across
+		// providers and a mix of observed and unobserved connections.
+		inventory := make([]InstanceDescriptor, 2*pollFreshnessBatchSize+3)
+		want := make([]ScheduledTask, len(inventory))
+		wantSuccess := make([]time.Time, len(inventory))
+		for i := range inventory {
+			name := fmt.Sprintf("connection-%d", i/2)
+			kind := InstanceTypePVE
+			if i%2 != 0 {
+				kind = InstanceTypePBS
+			}
+			inventory[i] = InstanceDescriptor{Name: name, Type: kind}
+			want[i] = ScheduledTask{InstanceName: name, InstanceType: kind, Interval: 15 * time.Second, NextRun: now}
+			switch i % 4 {
+			case 0:
+				// No tracker entry: preserve metadata supplied by the roster.
+				inventory[i].Metadata.ChangeHash = "roster"
+				want[i].Metadata.ChangeHash = "roster"
+			case 1:
+				wantSuccess[i] = now.Add(-30 * time.Second)
+				tracker.setSnapshot(FreshnessSnapshot{InstanceType: kind, Instance: name, LastSuccess: wantSuccess[i], ChangeHash: "observed"})
+				want[i].Priority = 0.5
+				want[i].Metadata.ChangeHash = "observed"
+			case 2:
+				tracker.UpdateError(kind, name)
+				want[i].Priority = 1
+			case 3:
+				inventory[i].FixedInterval = 45 * time.Second
+				want[i].Interval = 45 * time.Second
+			}
+		}
+
+		got := make([]ScheduledTask, len(inventory))
+		scheduler.buildUnsortedPlan(now, inventory, 0, got, tracker)
+		for i, task := range got {
+			if task != want[i] {
+				t.Fatalf("task %d = %+v, want %+v", i, task, want[i])
+			}
+			req, selected := seen[schedulerKey(task.InstanceType, task.InstanceName)]
+			if inventory[i].FixedInterval > 0 {
+				if selected {
+					t.Fatalf("fixed-cadence task %d reached the adaptive selector", i)
+				}
+			} else if !selected || !req.LastSuccess.Equal(wantSuccess[i]) || req.StalenessScore != want[i].Priority || req.QueueDepth != i {
+				t.Fatalf("task %d selector inputs = %+v (present %v)", i, req, selected)
+			}
+			if i%4 == 2 && !inventory[i].LastFailure.Equal(now) {
+				t.Fatalf("failure timestamp lost for task %d: %s", i, inventory[i].LastFailure)
+			}
+		}
+	})
+}
+
 // mockIntervalSelector is a test implementation of IntervalSelector
 type mockIntervalSelector struct {
 	interval time.Duration
@@ -107,6 +174,7 @@ func (f testIntervalSelectorFunc) SelectInterval(req IntervalRequest) time.Durat
 }
 
 func TestAdaptiveSchedulerSuccessorMatchesSingleEntryPlan(t *testing.T) {
+	t.Parallel()
 	source := mockStalenessSource{scores: map[string]float64{"pve:cluster": 0.75}}
 	var batchRequest, successorRequest IntervalRequest
 	batch := NewAdaptiveScheduler(DefaultSchedulerConfig(), source, testIntervalSelectorFunc(func(req IntervalRequest) time.Duration {
@@ -212,6 +280,7 @@ func BenchmarkAdaptiveSchedulerInventoryPlan(b *testing.B) {
 }
 
 func TestAdaptiveSchedulerKeepsProviderCadenceAndSelectorKeyForSharedName(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	var requests []IntervalRequest
 	selector := testIntervalSelectorFunc(func(req IntervalRequest) time.Duration {
@@ -267,6 +336,7 @@ func (m *mockTaskEnqueuer) Enqueue(ctx context.Context, task ScheduledTask) erro
 
 // TestNewAdaptiveScheduler tests constructor with various input combinations
 func TestNewAdaptiveScheduler(t *testing.T) {
+	t.Parallel()
 	defaultCfg := DefaultSchedulerConfig()
 
 	tests := []struct {
@@ -503,6 +573,7 @@ func TestNewAdaptiveScheduler(t *testing.T) {
 
 // TestNewAdaptiveScheduler_StalenessType verifies nil staleness becomes noopStalenessSource
 func TestNewAdaptiveScheduler_StalenessType(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -523,6 +594,7 @@ func TestNewAdaptiveScheduler_StalenessType(t *testing.T) {
 
 // TestNewAdaptiveScheduler_IntervalType verifies nil interval becomes adaptiveIntervalSelector
 func TestNewAdaptiveScheduler_IntervalType(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -550,6 +622,7 @@ func TestNewAdaptiveScheduler_IntervalType(t *testing.T) {
 
 // TestNewAdaptiveScheduler_EnqueuerType verifies nil enqueuer becomes noopTaskEnqueuer
 func TestNewAdaptiveScheduler_EnqueuerType(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -574,6 +647,7 @@ func TestNewAdaptiveScheduler_EnqueuerType(t *testing.T) {
 
 // TestNewAdaptiveScheduler_PreservesCustomDependencies verifies custom implementations are preserved
 func TestNewAdaptiveScheduler_PreservesCustomDependencies(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -621,6 +695,7 @@ func TestNewAdaptiveScheduler_PreservesCustomDependencies(t *testing.T) {
 
 // TestClampFloat tests the clampFloat helper function
 func TestClampFloat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		v    float64
@@ -705,6 +780,7 @@ func TestClampFloat(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_StalenessScore tests staleness score impact on interval
 func TestAdaptiveIntervalSelector_StalenessScore(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -778,6 +854,7 @@ func TestAdaptiveIntervalSelector_StalenessScore(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_ErrorPenalty tests error count impact on interval
 func TestAdaptiveIntervalSelector_ErrorPenalty(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -856,6 +933,7 @@ func TestAdaptiveIntervalSelector_ErrorPenalty(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_QueueDepthStretching tests queue depth impact
 func TestAdaptiveIntervalSelector_QueueDepthStretching(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -934,6 +1012,7 @@ func TestAdaptiveIntervalSelector_QueueDepthStretching(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_EMASmoothing tests exponential moving average smoothing
 func TestAdaptiveIntervalSelector_EMASmoothing(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1009,6 +1088,7 @@ func TestAdaptiveIntervalSelector_EMASmoothing(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_Jitter tests jitter application
 func TestAdaptiveIntervalSelector_Jitter(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1058,6 +1138,7 @@ func TestAdaptiveIntervalSelector_Jitter(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_JitterDeterministic tests jitter with seeded RNG
 func TestAdaptiveIntervalSelector_JitterDeterministic(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  20 * time.Second,
@@ -1131,6 +1212,7 @@ func TestAdaptiveIntervalSelector_JitterDeterministic(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_BoundaryConditions tests edge cases
 func TestAdaptiveIntervalSelector_BoundaryConditions(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cfg     SchedulerConfig
@@ -1259,6 +1341,7 @@ func TestAdaptiveIntervalSelector_BoundaryConditions(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_CombinedFactors tests all factors working together
 func TestAdaptiveIntervalSelector_CombinedFactors(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1336,6 +1419,7 @@ func TestAdaptiveIntervalSelector_CombinedFactors(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_MaxIntervalEdgeCases tests max interval edge cases
 func TestAdaptiveIntervalSelector_MaxIntervalEdgeCases(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		minInterval time.Duration
@@ -1407,6 +1491,7 @@ func TestAdaptiveIntervalSelector_MaxIntervalEdgeCases(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_LastIntervalFallback tests LastInterval <= 0 fallback
 func TestAdaptiveIntervalSelector_LastIntervalFallback(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 20 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1473,6 +1558,7 @@ func TestAdaptiveIntervalSelector_LastIntervalFallback(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_InstanceKeyFallback tests empty InstanceKey fallback to InstanceType
 func TestAdaptiveIntervalSelector_InstanceKeyFallback(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1552,6 +1638,7 @@ func TestAdaptiveIntervalSelector_InstanceKeyFallback(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_ErrorPenaltyCalculation tests error penalty branch details
 func TestAdaptiveIntervalSelector_ErrorPenaltyCalculation(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1622,6 +1709,7 @@ func TestAdaptiveIntervalSelector_ErrorPenaltyCalculation(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_QueueDepthCalculation tests queue depth stretch branch details
 func TestAdaptiveIntervalSelector_QueueDepthCalculation(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1702,6 +1790,7 @@ func TestAdaptiveIntervalSelector_QueueDepthCalculation(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_SmoothedBoundsClamping tests smoothed value clamping to bounds
 func TestAdaptiveIntervalSelector_SmoothedBoundsClamping(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  20 * time.Second,
@@ -1761,6 +1850,7 @@ func TestAdaptiveIntervalSelector_SmoothedBoundsClamping(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_StatePersistence tests state is maintained per instance
 func TestAdaptiveIntervalSelector_StatePersistence(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1827,6 +1917,7 @@ func TestAdaptiveIntervalSelector_StatePersistence(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_NegativePenalty tests the penalty <= 0 branch when errorPenalty is negative
 func TestAdaptiveIntervalSelector_NegativePenalty(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1863,6 +1954,7 @@ func TestAdaptiveIntervalSelector_NegativePenalty(t *testing.T) {
 // TestAdaptiveIntervalSelector_TargetClampingEdgeCases tests the target < min and target > max clamps
 // These defensive checks protect against floating point edge cases when using extreme duration values.
 func TestAdaptiveIntervalSelector_TargetClampingEdgeCases(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1909,6 +2001,7 @@ func TestAdaptiveIntervalSelector_TargetClampingEdgeCases(t *testing.T) {
 // TestAdaptiveIntervalSelector_TargetBelowMinClamp tests the target < min branch (line 310-311)
 // by using negative duration values that cause target calculation to underflow
 func TestAdaptiveIntervalSelector_TargetBelowMinClamp(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -1941,6 +2034,7 @@ func TestAdaptiveIntervalSelector_TargetBelowMinClamp(t *testing.T) {
 // TestAdaptiveIntervalSelector_TargetAboveMaxClamp tests the target > max branch (line 313-314)
 // by engineering a scenario where floating point arithmetic could exceed max
 func TestAdaptiveIntervalSelector_TargetAboveMaxClamp(t *testing.T) {
+	t.Parallel()
 	// Use very large durations that could cause floating point precision issues
 	cfg := SchedulerConfig{
 		BaseInterval: time.Duration(1<<62) * time.Nanosecond,
@@ -1968,6 +2062,7 @@ func TestAdaptiveIntervalSelector_TargetAboveMaxClamp(t *testing.T) {
 
 // TestAdaptiveIntervalSelector_InstanceTypeAsKey tests key derivation when InstanceKey is empty
 func TestAdaptiveIntervalSelector_InstanceTypeAsKey(t *testing.T) {
+	t.Parallel()
 	cfg := SchedulerConfig{
 		BaseInterval: 10 * time.Second,
 		MinInterval:  5 * time.Second,
@@ -2604,6 +2699,7 @@ func TestLastScheduled_Found(t *testing.T) {
 // time passes, so once the adaptive interval stretches beyond the tick cadence
 // the instance is never due again and API polling starves permanently (#1437).
 func TestBuildPlanRepeatedPassesKeepPendingSlot(t *testing.T) {
+	t.Parallel()
 	selector := mockIntervalSelector{interval: 60 * time.Second}
 	scheduler := NewAdaptiveScheduler(DefaultSchedulerConfig(), mockStalenessSource{}, selector, &mockTaskEnqueuer{})
 
@@ -2652,6 +2748,7 @@ func TestBuildPlanRepeatedPassesKeepPendingSlot(t *testing.T) {
 // below the remaining wait, the plan moves the run earlier instead of sitting
 // out the rest of a long stretched slot.
 func TestBuildPlanPendingSlotTightensWhenIntervalShrinks(t *testing.T) {
+	t.Parallel()
 	selector := &settableIntervalSelector{interval: 5 * time.Minute}
 	scheduler := NewAdaptiveScheduler(DefaultSchedulerConfig(), mockStalenessSource{}, selector, &mockTaskEnqueuer{})
 

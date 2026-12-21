@@ -3,13 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (name: string): string => readFileSync(path.join(root, name), 'utf8');
 const article = (name: string): HTMLElement => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
+  const element = renderSharedGuideArticle(name, read(`docs/${name}.md`));
   return element;
 };
 const sectionArticle = (name: string, start: string, end: string): HTMLElement => {
@@ -18,8 +17,7 @@ const sectionArticle = (name: string, start: string, end: string): HTMLElement =
     source,
     'privacy precautions must appear at the delivery diagnosis entry point',
   ).toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(source!, name);
+  const element = renderSharedGuideArticle(name, source!);
   return element;
 };
 const sectionText = (name: string, start: string, end: string): string =>

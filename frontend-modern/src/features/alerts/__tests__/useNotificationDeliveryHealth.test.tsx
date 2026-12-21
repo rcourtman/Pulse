@@ -42,23 +42,39 @@ describe('useNotificationDeliveryHealth', () => {
     }));
 
   it.each(['dismissTerminalFailures', 'retryTerminalFailures'] as const)(
-    'confirms only terminal rows for %s while local settlement is pending',
+    'runs %s without native confirm when terminal rows exist during local settlement',
     (action) =>
       createRoot(async (dispose) => {
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        const confirmSpy = vi.spyOn(window, 'confirm');
         try {
           vi.mocked(NotificationsAPI.getHealth).mockResolvedValueOnce({
             queue: { status: 'unavailable', attentionRequired: 99, failed: 1, deadLetter: 1 },
           } as never);
+          vi.mocked(NotificationsAPI[action]).mockResolvedValueOnce({ affected: 2 } as never);
           const state = useNotificationDeliveryHealth();
           await state.loadDeliveryHealth();
           await state[action]();
-          expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('2 retained'));
-          expect(NotificationsAPI[action]).not.toHaveBeenCalled();
+          expect(confirmSpy).not.toHaveBeenCalled();
+          expect(NotificationsAPI[action]).toHaveBeenCalledOnce();
         } finally {
           confirmSpy.mockRestore();
           dispose();
         }
+      }),
+  );
+
+  it.each(['dismissTerminalFailures', 'retryTerminalFailures'] as const)(
+    'does nothing for %s when no terminal failures remain',
+    (action) =>
+      createRoot(async (dispose) => {
+        vi.mocked(NotificationsAPI.getHealth).mockResolvedValueOnce({
+          queue: { status: 'unavailable', attentionRequired: 0, failed: 0, deadLetter: 0 },
+        } as never);
+        const state = useNotificationDeliveryHealth();
+        await state.loadDeliveryHealth();
+        await state[action]();
+        expect(NotificationsAPI[action]).not.toHaveBeenCalled();
+        dispose();
       }),
   );
 
@@ -265,57 +281,52 @@ describe('useNotificationDeliveryHealth', () => {
         }
       }));
 
-    it.each(['cancelled', 'rejected'] as const)(
-      'preserves retained failure evidence when the action is %s',
-      (outcome) =>
-        createRoot(async (dispose) => {
-          const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(outcome !== 'cancelled');
-          const onAfterQueueAction = vi.fn();
-          try {
-            const health = {
-              queue: { status: 'degraded', attentionRequired: 2, failed: 2, deadLetter: 0 },
-            } as never;
-            vi.mocked(NotificationsAPI.getHealth).mockResolvedValueOnce(health);
-            const state = useNotificationDeliveryHealth({ onAfterQueueAction });
-            await state.loadDeliveryHealth();
-            let rejectAction!: (reason: Error) => void;
-            vi.mocked(NotificationsAPI[action]).mockReturnValueOnce(
-              new Promise((_, reject) => {
-                rejectAction = reject;
-              }),
-            );
-            const pending = state[action]();
-            const busy =
-              action === 'dismissTerminalFailures'
-                ? state.dismissingTerminalFailures
-                : state.retryingTerminalFailures;
-            expect(busy()).toBe(outcome === 'rejected');
-            if (outcome === 'rejected') rejectAction(new Error('request rejected'));
-            await pending;
+    it('preserves retained failure evidence when the action is rejected', () =>
+      createRoot(async (dispose) => {
+        const confirmSpy = vi.spyOn(window, 'confirm');
+        const onAfterQueueAction = vi.fn();
+        try {
+          const health = {
+            queue: { status: 'degraded', attentionRequired: 2, failed: 2, deadLetter: 0 },
+          } as never;
+          vi.mocked(NotificationsAPI.getHealth).mockResolvedValueOnce(health);
+          const state = useNotificationDeliveryHealth({ onAfterQueueAction });
+          await state.loadDeliveryHealth();
+          let rejectAction!: (reason: Error) => void;
+          vi.mocked(NotificationsAPI[action]).mockReturnValueOnce(
+            new Promise((_, reject) => {
+              rejectAction = reject;
+            }),
+          );
+          const pending = state[action]();
+          const busy =
+            action === 'dismissTerminalFailures'
+              ? state.dismissingTerminalFailures
+              : state.retryingTerminalFailures;
+          expect(busy()).toBe(true);
+          rejectAction(new Error('request rejected'));
+          await pending;
 
-            expect(confirmSpy).toHaveBeenCalledOnce();
-            expect(NotificationsAPI[action]).toHaveBeenCalledTimes(outcome === 'rejected' ? 1 : 0);
-            expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
-            expect(onAfterQueueAction).not.toHaveBeenCalled();
-            expect(notificationStore.success).not.toHaveBeenCalled();
-            expect(notificationStore.error).toHaveBeenCalledTimes(outcome === 'rejected' ? 1 : 0);
-            if (outcome === 'rejected') {
-              expect(notificationStore.error).toHaveBeenCalledWith(
-                action === 'retryTerminalFailures'
-                  ? 'Unable to retry retained notification deliveries.'
-                  : 'Unable to dismiss retained notification failures.',
-              );
-            }
-            expect(state.deliveryHealth()).toBe(health);
-            expect(state.deliveryNeedsAttention()).toBe(true);
-            expect(state.deliveryHealthUnavailable()).toBe(false);
-            expect(busy()).toBe(false);
-          } finally {
-            confirmSpy.mockRestore();
-            dispose();
-          }
-        }),
-    );
+          expect(confirmSpy).not.toHaveBeenCalled();
+          expect(NotificationsAPI[action]).toHaveBeenCalledTimes(1);
+          expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
+          expect(onAfterQueueAction).not.toHaveBeenCalled();
+          expect(notificationStore.success).not.toHaveBeenCalled();
+          expect(notificationStore.error).toHaveBeenCalledTimes(1);
+          expect(notificationStore.error).toHaveBeenCalledWith(
+            action === 'retryTerminalFailures'
+              ? 'Unable to retry retained notification deliveries.'
+              : 'Unable to dismiss retained notification failures.',
+          );
+          expect(state.deliveryHealth()).toBe(health);
+          expect(state.deliveryNeedsAttention()).toBe(true);
+          expect(state.deliveryHealthUnavailable()).toBe(false);
+          expect(busy()).toBe(false);
+        } finally {
+          confirmSpy.mockRestore();
+          dispose();
+        }
+      }));
   });
   describe.each(['dismissTerminalFailures', 'retryTerminalFailures'] as const)(
     '%s feedback',
@@ -340,9 +351,6 @@ describe('useNotificationDeliveryHealth', () => {
             expect(state.deliveryNeedsAttention()).toBe(false);
             expect(state.queueActionFeedback()).toBe(failure);
             await state.loadDeliveryHealth();
-            confirmSpy.mockReturnValueOnce(false);
-            await state[action]();
-            expect(state.queueActionFeedback()).toBe(failure);
             state.clearQueueActionFeedback();
             expect(state.queueActionFeedback()).toBeNull();
             vi.mocked(NotificationsAPI[action]).mockRejectedValueOnce(new Error('again'));

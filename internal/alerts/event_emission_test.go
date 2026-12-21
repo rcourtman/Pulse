@@ -45,6 +45,7 @@ func queryAlertEvents(t *testing.T, manager *Manager, filter eventlog.Filter) []
 }
 
 func TestEventLogRecordsAcknowledgeAndUnacknowledge(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	addEventLogAlert(manager, &Alert{
 		ID:           "ack-alert",
@@ -76,6 +77,7 @@ func TestEventLogRecordsAcknowledgeAndUnacknowledge(t *testing.T) {
 }
 
 func TestEventLogRecordsResolvedOnClear(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	addEventLogAlert(manager, &Alert{
 		ID:           "resolve-alert",
@@ -103,6 +105,7 @@ func TestEventLogRecordsResolvedOnClear(t *testing.T) {
 }
 
 func TestEventLogRecordsDispatchDecisions(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	manager.SetAlertCallback(func(alert *Alert) {})
 
@@ -152,6 +155,7 @@ func TestEventLogRecordsDispatchDecisions(t *testing.T) {
 }
 
 func TestEventLogRecordsInactiveActivationSuppression(t *testing.T) {
+	t.Parallel()
 	manager := newEventLogManager(t)
 	manager.SetAlertCallback(func(alert *Alert) {})
 
@@ -185,6 +189,7 @@ func TestEventLogRecordsInactiveActivationSuppression(t *testing.T) {
 }
 
 func TestEventLogDisabledManagerRecordsNothing(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 

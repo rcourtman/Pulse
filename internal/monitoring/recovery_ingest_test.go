@@ -26,6 +26,28 @@ func recoveryIngestTestMonitor(t *testing.T) (*Monitor, *recoverymanager.Manager
 	return &Monitor{recoveryManager: manager}, manager
 }
 
+func TestStartupBackupCleanupSynchronizesWithNodePublication(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{}
+	// There is no recovery manager: this exercises the startup snapshot,
+	// not the subsequent store work.
+	m := &Monitor{config: cfg}
+	published := make(chan struct{})
+	go func() {
+		defer close(published)
+		// Publish the PBS slice the same way canonical auto-registration
+		// publishes staged node config, even for a PVE-only registration.
+		config.Mu.Lock()
+		cfg.PBSInstances = []config.PBSInstance{{Name: "new-pbs"}}
+		config.Mu.Unlock()
+	}()
+
+	// No ordering between the writer and this call: -race catches a read
+	// protected only by the otherwise unrelated monitor lock.
+	m.purgeStalePVEPBSBackupsBestEffort(t.Context())
+	<-published
+}
+
 func recoveryIngestTestPoint(id string, instance string, at time.Time) recovery.RecoveryPoint {
 	return recovery.RecoveryPoint{
 		ID:          id,
@@ -60,6 +82,7 @@ func listRecoveryPointIDs(t *testing.T, manager *recoverymanager.Manager) map[st
 // complete enumeration must delete in-scope points the source stopped
 // reporting, so a backup deleted upstream cannot keep re-raising its alert.
 func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {
@@ -77,11 +100,14 @@ func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
 		t.Fatalf("UpsertPoints(): %v", err)
 	}
 
-	// The next poll of pve1 enumerates only vzdump-100.
+	// The next poll of pve1 enumerates only vzdump-100. An unusable row
+	// must not interfere with reconciliation or be filtered in-place.
+	points := []recovery.RecoveryPoint{
+		recoveryIngestTestPoint(" \t", "pve1", now),
+		recoveryIngestTestPoint("pve-backup:pve1-vzdump-100", "pve1", now),
+	}
 	m.ingestRecoveryPointsBestEffort(context.Background(), recoveryIngestBatch{
-		points: []recovery.RecoveryPoint{
-			recoveryIngestTestPoint("pve-backup:pve1-vzdump-100", "pve1", now),
-		},
+		points: points,
 		reconcile: &recoveryReconcileScope{
 			provider: string(recovery.ProviderProxmoxPVE),
 			idPrefix: "pve-backup:",
@@ -89,6 +115,9 @@ func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
 		},
 	})
 
+	if points[0].ID != " \t" || points[1].ID != "pve-backup:pve1-vzdump-100" {
+		t.Fatal("ingest rewrote the caller's inventory")
+	}
 	ids := listRecoveryPointIDs(t, manager)
 	if ids["pve-backup:pve1-vzdump-101"] {
 		t.Fatal("stale point pve-backup:pve1-vzdump-101 should have been reconciled away")
@@ -104,6 +133,7 @@ func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
 // An empty enumeration is meaningful: the source reports no backups at all,
 // so the whole scope clears (the delete-all-backups case from #1580).
 func TestIngestRecoveryPointsBestEffortEmptyEnumerationClearsScope(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {
@@ -139,6 +169,7 @@ func TestIngestRecoveryPointsBestEffortEmptyEnumerationClearsScope(t *testing.T)
 // A failed upsert must not reconcile: deleting on top of a failed batch could
 // drop points the source still reports.
 func TestIngestRecoveryPointsBestEffortSkipsReconcileWhenUpsertFails(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {
@@ -277,6 +308,7 @@ func TestIngestRecoveryPointsBestEffortPersistsProviderObservationBeforePointFai
 }
 
 func TestRecoveryIngestAcceptedProofCoalescesSameScope(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{recoveryIngestRunning: true}
 	scope := recoveryReconcileScope{
 		provider: string(recovery.ProviderProxmoxPBS),
@@ -303,6 +335,7 @@ func TestRecoveryIngestAcceptedProofCoalescesSameScope(t *testing.T) {
 }
 
 func TestRecoveryIngestPendingKeepsDistinctScopesAndEventBatches(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{recoveryIngestRunning: true}
 	pbsScope := recoveryReconcileScope{
 		provider: string(recovery.ProviderProxmoxPBS),
@@ -336,6 +369,7 @@ func TestRecoveryIngestPendingKeepsDistinctScopesAndEventBatches(t *testing.T) {
 // them: coalescing across a non-authoritative batch would resurrect deleted
 // points after a later successful empty enumeration.
 func TestRecoveryIngestCompletePollCannotOvertakePartialBatch(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {
@@ -362,6 +396,7 @@ func TestRecoveryIngestCompletePollCannotOvertakePartialBatch(t *testing.T) {
 }
 
 func TestRecoveryIngestKeepsOverlappingSnapshotReadScopesInOrder(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{recoveryIngestRunning: true}
 	guestA := recoverystore.PVESnapshotGuest{Node: "node-a", Kind: "qemu", VMID: 101}
 	guestB := recoverystore.PVESnapshotGuest{Node: "node-b", Kind: "qemu", VMID: 202}
@@ -392,6 +427,7 @@ func TestRecoveryIngestKeepsOverlappingSnapshotReadScopesInOrder(t *testing.T) {
 }
 
 func TestRecoveryIngestDisjointSnapshotBatchDoesNotBlockPBSCoalescing(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{recoveryIngestRunning: true}
 	pbsScope := recoveryReconcileScope{
 		provider: string(recovery.ProviderProxmoxPBS),
@@ -534,6 +570,7 @@ func (f *snapshotRecoveryFixture) points(t *testing.T) map[string]recovery.Recov
 }
 
 func TestPVESnapshotIncompletePollRetainsRecoveryHistory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, cold := range []bool{false, true} {
 			for _, failure := range []string{"503 unavailable", "403 forbidden", "596 node unavailable", "invalid snapshot response"} {
@@ -581,6 +618,7 @@ func TestPVESnapshotIncompletePollRetainsRecoveryHistory(t *testing.T) {
 }
 
 func TestPVESnapshotUnobservedInventoryPreservesRecoveryHistory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, noInventory := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/no-inventory=%t", kind, noInventory), func(t *testing.T) {
@@ -601,6 +639,7 @@ func TestPVESnapshotUnobservedInventoryPreservesRecoveryHistory(t *testing.T) {
 }
 
 func TestPVESnapshotCancelledAfterListingsCannotReconcile(t *testing.T) {
+	t.Parallel()
 	f := newSnapshotRecoveryFixture(t, "qemu")
 	f.poll(t, "site")
 	before := f.points(t)
@@ -629,6 +668,7 @@ func TestPVESnapshotCancelledAfterListingsCannotReconcile(t *testing.T) {
 }
 
 func TestPVESnapshotCompleteRecoveryKeepsOtherClassesAndUnpolledRows(t *testing.T) {
+	t.Parallel()
 	f := newSnapshotRecoveryFixture(t, "lxc")
 	f.poll(t, "site")
 	at := time.Now().UTC().Add(-time.Hour)
@@ -669,6 +709,7 @@ func TestPVESnapshotCompleteRecoveryKeepsOtherClassesAndUnpolledRows(t *testing.
 // The first PBS polls after a restart run before guests have loaded. Their empty
 // answer must not clear a guest a backup could belong to (#2681).
 func TestRecoveryIngestKeepsUnsettledGuestsUntilAPollCanEvaluateThem(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {
@@ -737,6 +778,7 @@ func TestRecoveryIngestKeepsUnsettledGuestsUntilAPollCanEvaluateThem(t *testing.
 
 // A removed connection never polls again, so any later ingest clears its answer.
 func TestRecoveryIngestForgetsUnsettledGuestsOfARemovedConnection(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	m.config = &config.Config{PBSInstances: []config.PBSInstance{{Name: "shared-pbs"}}}
 	store, err := manager.StoreForOrg("default")
@@ -797,6 +839,7 @@ func TestRecoveryIngestForgetsUnsettledGuestsOfARemovedConnection(t *testing.T) 
 }
 
 func TestRecoveryIngestDigestPreservesBytesAcrossFlushesAndReuse(t *testing.T) {
+	t.Parallel()
 	h := recoveryDigestWriter{hash: sha256.New()}
 	payload := strings.Repeat("backup λ ", len(h.buf))
 	for _, n := range []int{0, len(h.buf) - 11, len(h.buf) - 9, len(h.buf) - 8, len(h.buf) + 7} {
@@ -825,6 +868,7 @@ func TestRecoveryIngestDigestPreservesBytesAcrossFlushesAndReuse(t *testing.T) {
 }
 
 func TestRecoveryIngestSkipsUnchangedCompleteInventoryAndAppliesDeltas(t *testing.T) {
+	t.Parallel()
 	m, manager := recoveryIngestTestMonitor(t)
 	store, err := manager.StoreForOrg("default")
 	if err != nil {

@@ -55,8 +55,23 @@ See [Agent Security](AGENT_SECURITY.md#proxmox-deployment-choices).
 
 The Pulse server must be able to reach the PBS HTTPS URL you save below. If
 Pulse runs at another site, use a private network or VPN. Do not forward the
-PBS API port to the public internet. A connected host agent can send local
-readings but does not carry PBS datastore status or backup history to Pulse.
+PBS API port to the public internet. A host-only agent without
+`--enable-proxmox` sends only local host readings and does not carry PBS
+datastore status or backup history to Pulse.
+
+**Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
+reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
+PBS host with `--enable-proxmox --proxmox-type pbs` can bind `proxyAgentId` on
+the PBS node and proxy strictly read-only `GET /api2/json/...` PBS API queries
+over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
+granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
+local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
+dials local loopback (`https://127.0.0.1:8007`) pinning
+`/etc/proxmox-backup/proxy.pem` when readable, and supports node updates and
+**Test Connection** via `proxyAgentId` without inline PBS credentials in the
+request. Direct API-only remains preferred whenever Pulse can reach PBS
+directly. See
+[Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 
 Use a dedicated PBS monitoring user and token, not a root password. On a new
 setup, run these commands in an administrator shell **on the PBS server**:
@@ -389,6 +404,42 @@ enabled, do not save threshold edits on that version: its editor can re-enable
 critical alerts at the warning age. Cancel rather than changing alert policy
 just to remove an amber badge.
 
+#### Different backup cycles for different guests
+
+When most guests are backed up daily and a few only weekly, one global pair of
+hours cannot fit both. A guest's own backup override can carry its own
+`freshHours` and `staleHours`. The shield, the Workloads **Backup** column, the
+backup status dialog and the guest drawer then judge that guest by its own
+hours. Any hour the override leaves unset falls back to **Global Defaults**,
+and Stale Hours is never treated as lower than Fresh Hours. When the guest's own
+value applied, the hover text and the dialog say "this guest's Fresh Hours
+override" (or Stale Hours). Backup-age alerts still use the day values.
+
+To set per-guest freshness hours in Pulse:
+
+1. Open **Alerts → Thresholds → Proxmox**, then expand **Recovery**.
+2. Under **Per-guest backup freshness**, choose the guest and click **Add guest**.
+3. Enter **Fresh Hours** and/or **Stale Hours** for that guest's schedule (for
+   example, `192` and `216` for a weekly VM). Leave a field blank to inherit
+   **Global Defaults**, or click **Reset** to return the guest to Global
+   Defaults.
+4. Click **Save Changes**. Reload Workloads and hover the guest's backup shield
+   to check which hours applied.
+
+If you edit `alerts.json` directly instead (in `/etc/pulse/` for systemd and LXC
+installs, `/data/` for Docker and Kubernetes), add the hours inside that guest's
+`"backup"` object under `"overrides"`, and keep `"enabled"` and the day values
+as they are. A `"backup"` object without `"enabled": true` switches that guest's
+backup-age alerts off.
+
+For a guest backed up weekly, for example:
+
+```json
+"backup": { "enabled": true, "warningDays": 0, "criticalDays": 0, "freshHours": 192, "staleHours": 216 }
+```
+
+Later edits to that guest's row in **Alerts → Thresholds** keep these hours.
+
 If the problem is missing backups or conflicting protection evidence rather
 than an expected longer cycle, use the [backup health checks](#backups-are-visible-but-coverage-says-unprotected)
 instead. Do not run another backup, change retention, disable alerts or clear
@@ -584,20 +635,106 @@ A count is not protection, verification, restore readiness or guest thaw. If a
 guest is unresponsive or freeze/thaw is uncertain, stop the display comparison
 and follow [Backup safety](VM_DISK_MONITORING.md#backup-safety).
 
+### PBS status and jobs work, but no backups are listed
+
+If a direct PBS connection shows server status, datastores, or jobs, yet lists
+**0** backups and PBS logs show no group or snapshot requests, check Pulse's
+backup-collection gates before changing PBS permissions or recreating tokens:
+
+1. **Global backup polling:** Open **Settings → System → Recovery** and check
+   that **Enable backup polling** is turned on (and that
+   `ENABLE_BACKUP_POLLING` is not set to `false` in the server environment).
+   When global backup polling is off, Pulse skips backup collection for every
+   PVE and PBS connection without logging an error.
+2. **Datastore scope and exclusions:** Open **Settings → Infrastructure →
+   Manage**, edit the PBS connection, and check that **Datastores** is enabled
+   and the affected datastore is not listed in **Excluded datastores**.
+3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
+   per-connection backup-collection flag (`monitorBackups`). If a saved PBS
+   connection has it set to `false`, Pulse skips PBS backup collection.
+   - In the PBS edit dialog under **Settings → Infrastructure → Manage**, check
+     that **Backup snapshots** is enabled alongside **Datastores** (backup
+     snapshots are collected only while **Datastores** is on) and save the
+     connection. Saving from the edit dialog keeps the saved PBS token secret
+     intact. On the next eligible scan, look for `PBS backups fetched` for that
+     connection and check that its inventory appears.
+   - On Pulse releases before the **Backup snapshots** toggle was added to the
+     PBS edit dialog, open `/api/connections` on your Pulse server in a
+     signed-in administrator browser tab and find the matching PBS entry
+     (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally.
+     Do not paste the full response, cookies, or headers into a report. If
+     `scope.backups` is `false`, update the existing connection with
+     `PUT /api/config/nodes/<id>` sending `{"monitorBackups": true}` (using
+     its `pbs-<index>` id from `GET /api/config/nodes` and omitting credential
+     fields). That keeps the saved PBS token secret intact. Only consider
+     removing and re-adding the PBS connection if you already have the PBS
+     token secret or password on hand, because Pulse does not reveal saved
+     token secrets. Record any **Excluded datastores** entries first so you can
+     re-enter them.
+   - If `scope.backups`, `scope.datastores`, and global **Enable backup
+     polling** are all enabled and the datastore is not excluded, report the
+     Pulse version, whether the datastore appears under **Backup servers**, and
+     whether PBS access logs show any group or snapshot requests.
+
+**Proxmox → Backups** surfaces these disabled gates directly on the page so a
+reachable PBS server does not look active while backup collection is off. An
+amber banner names disabled global polling (**Backup polling is turned off.**,
+with **Open General settings** when permitted) or affected connections
+(`(Backup snapshots off)` or `(Datastore monitoring off)`, with **Open
+Infrastructure settings** when permitted). **Backup health** switches a green
+protected indicator to amber with `· Polling off` or `· Collection off`, and
+affected **Backup servers** rows add **Backup polling off**, **Backup snapshots
+off**, or **Datastore monitoring off** to the server header, show **Polling
+off**, **Snapshots off**, or **Collection off** in the **Backups** cell instead
+of a bare `0 listed`, and include a **Backup collection** row in expanded
+datastore details while keeping capacity, jobs, and non-zero counts visible. See
+[Partial reads, unread sources and undated entries](RECOVERY.md#partial-reads-unread-sources-and-undated-entries).
+
+To see why Pulse did not start a scan, temporarily select **Debug** in
+**Settings → Support → System Logs** and filter for `Skipping PBS backup polling
+this cycle`. Match the `instance` and read the `reason`:
+
+- **Disabled scope or global polling:** `backup collection disabled for this
+  connection`, `datastore monitoring disabled for this connection`, or `backup
+  polling globally disabled`.
+- **Normal cadence or an active scan:** `next run scheduled for ...`, `a backup
+  scan is already in progress`, or `backup polling schedule changed`. None of
+  these is a collection failure.
+- **Connection reload or shutdown:** `PBS client is no longer current` or
+  `monitoring runtime has stopped`.
+
+Return the log level to its previous setting once you have the reason.
+
 ### Stale PBS readings and unread datastore capacity
 
 In **Proxmox → Backups**, the **Backup servers** table separates fresh PBS
 polls from retained snapshots and unread datastores:
 
-- **PBS data stale:** When direct PBS polling goes quiet (even if a linked host
-  agent still updates the host's last-seen time), the server header and expanded
-  datastore header show **PBS data stale** (preserving any existing connection
-  error or failed job status as `PBS data stale · Last status: ...`). Datastore
-  capacity cells label retained figures as **Last reading** (or **Last reading &
-  forecast**, and **Last forecast** in compact narrow layouts), and the expanded
-  datastore details note **Stale. Capacity, forecasts and jobs are last reported
-  values.** Existing capacity figures, job findings, backup counts, and
-  connection errors stay visible rather than being hidden or replaced with zeros.
+- **PBS data stale** means direct PBS polling went quiet. **PBS collection
+  failed** means Pulse recorded a collection failure. Both can appear even
+  if a linked host agent still updates the host's last-seen time. Never-polled
+  `pending` or `unknown` PBS sources without an error stay quiet.
+  The server header and expanded datastore header append the age when known,
+  for example `PBS data stale · <age>` or `PBS collection failed · <age>`.
+  For a failed collection, only PBS's own last reading supplies the age. If
+  that time is missing, the badge has no age and the collection banner says
+  **no reading time reported**. The age ticks live in the header and open
+  details. Other connection or job outcomes remain in the status indicator
+  as **Last status** without repeating **Stale**.
+  Datastore capacity cells label retained figures as **Last reading** (or **Last
+  reading & forecast**, and **Last forecast** in compact narrow layouts).
+  Retained datastore job results are labelled **Last report** in the desktop
+  **Jobs** and narrow **State** columns, keeping the recorded result and
+  severity until fresh polls resume. The expanded datastore details say that
+  capacity, forecasts and jobs are last reported values, with `Last error: ...`
+  when recorded. Existing capacity figures, deduplication ratios, fill
+  forecasts, job findings, backup counts, and connection errors stay visible
+  rather than being hidden or replaced with zeros.
+- **Service connection health in the detail drawer:** The PBS detail drawer
+  shows green **Healthy** only for an explicit `healthy` or `online` state. An
+  `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**),
+  and unrecognised or qualified states stay neutral rather than being certified
+  healthy.
 - **Unavailable or Unknown capacity:** A reachable PBS server can still fail to
   read an individual datastore. When a datastore read fails or lacks valid
   capacity bytes, Pulse shows **Unavailable** or **Unknown** with the note
@@ -609,7 +746,43 @@ polls from retained snapshots and unread datastores:
   failure. If a poll times out or is cancelled after version discovery succeeds,
   Pulse stops remaining reads, records the poll failure without publishing a
   truncated datastore list and keeps the last accepted unified storage entries
-  until a complete poll succeeds.
+  until a complete poll succeeds. While a PBS poll is running, Prometheus keeps
+  `pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler
+  accounting, freshness accounting, and PBS publication return, so a poll
+  waiting in finalization does not appear idle.
+- **Partial PBS collection in Prometheus:** In Prometheus
+  (`docs/monitoring/PROMETHEUS_METRICS.md`), a foreground poll that reaches PBS
+  but hits a read failure in node metrics, datastore discovery or status,
+  namespace discovery, or enabled job health collection increments
+  `pulse_monitor_poll_total{instance_type="pbs", result="partial"}` once for
+  that poll instead of `result="success"` or `result="error"`, and does not
+  increment `pulse_monitor_poll_errors_total`. Because PBS was reachable,
+  `pulse_monitor_poll_last_success_timestamp` still advances. A readable empty
+  datastore list, expected optional endpoint limits (such as node metrics
+  unavailable to an API token), or a failed PBS job reported cleanly as job
+  evidence do not by themselves make the poll partial. Count `success` and
+  `partial` together for reachability. Neither measures the separate background
+  backup snapshot scan or proves a backup job passed.
+- **A job failure that stays while task history can't be read:** Some sync,
+  verify, prune and garbage-collection results come only from the PBS task
+  history (**Tasks** in the PBS web interface) rather than from a configured job.
+  If Pulse can't read that history, it treats it as incomplete rather than
+  empty, so a failed run it already saw there stays failed, including after a
+  Pulse restart. The failure clears once a readable history shows a later
+  successful or warning run of the same job, or no run of it at all. Unreadable
+  history alone does not keep a configured job you have removed from PBS in a
+  failed state. If a failure you have fixed in PBS stays in Pulse, check that the
+  Pulse token can still read tasks on that server.
+- **When Scheduler Health advances but PBS data does not:** A newer
+  [Scheduler Health](API.md#scheduler-health) `lastSuccess` with no
+  `lastError` can mean Pulse reached PBS even though some reads failed.
+  If you scrape Pulse, compare the affected server's `success` and `partial`
+  poll counts over the same interval. The metric has no workspace label, so
+  same-named connections can share a series. If you can't isolate the
+  connection, or your version doesn't report partial polls, check whether
+  the affected reading actually updates in **Proxmox → Backups**. For missing
+  restore points, check [whether a backup scan ran](#pbs-status-and-jobs-work-but-no-backups-are-listed)
+  on that connection. Foreground poll counts do not tell you that.
 - **Removed or excluded datastores:** When datastore discovery completes
   normally with no matching datastores (for example after all datastores are
   removed or excluded), Pulse clears the removed entries from unified storage
@@ -617,11 +790,54 @@ polls from retained snapshots and unread datastores:
   preserves the last known storage entries.
 - **Page-wide Proxmox Backups cues:** **Backup servers** shares its PBS
   poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`),
-  so stale PBS polling also surfaces the page-level stale telemetry banner,
-  `· Stale data` header cues on **Backup health** and **Backup jobs**, and
-  scoped stale cues and drawer notices on affected **Coverage** and **By date**
-  rows while leaving unaffected fresh sources intact. See
+  so stale PBS or PVE backup polling surfaces the structured amber warning
+  banner (**Some Proxmox backup readings are stale.** `Protection status, job
+  counts, and restore points show the last values received before polling
+  stopped.`) above the page, while explicit PVE or PBS collection failures
+  (`error`, `failed`, or `unauthorized`) surface a separate structured warning
+  banner (**Some Proxmox backup collections failed.** `Protection status, job
+  counts, and restore points for affected sources show the last values received
+  before polling failed. Check the affected Proxmox VE or PBS connections in
+  Settings.`) that clears independently from stale readings, including while
+  **Backup servers** stay mounted during inventory loading or failure. Beneath
+  each summary, a live-ticking `Last backup reading:` line names up to three
+  stale PVE nodes or PBS servers longest silence first (or up to three failed
+  sources on the collection-failure banner, ranking sources that have never
+  delivered a reading since startup first, disambiguating namesakes with their
+  instance name or `(PBS)`/`(PVE)`, and summarising any remainder as
+  `and <N> more source` / `and <N> more sources`). On the collection-failure
+  banner, each source takes its age only from the provider's own `lastSeen`
+  timestamp, never from a linked host agent, and shows
+  `(no reading time reported)` when no provider timestamp is present. On the
+  stale-readings banner, a source without a provider delivery timestamp falls
+  back to `(no report for <age>)` or `(no reading time reported)`, and a stale
+  source with a longer reported telemetry gap than its recent provider reading
+  keeps `(reported stale age: <age>)` visible alongside the provider reading
+  (and can name one extra source when its longer gap would otherwise be hidden)
+  until the provider clock catches up.
+  The page also keeps `· Poll failed` (for collection failures) or `· Stale
+  data` header cues on **Backup health** and **Backup jobs** whose tooltips
+  tick live in lockstep with the banner, and scoped live-ticking stale cues
+  (`Stale · <age>`, `Stale data`, or compact `Stale` on phones for quiet
+  sources, and `Poll failed · <age>` or `Poll failed`, including on phones, for
+  explicit collection failures) and drawer notices (`Poll failed.` for
+  collection failures, or `Readings are stale.` / `Source telemetry is stale.`
+  for quiet staleness, with `aria-live="off"` inside `role="status"`) on
+  affected **Coverage** and **By date** rows derived from validated
+  `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting multi-source
+  notices never-read and longest-silence first, ignoring unset pre-2000 zero
+  timestamps, and keeping healthy tables unsubscribed from the clock) while
+  leaving unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
+- **Server-anchored relative and staleness ages:** Backup-age shields,
+  `PBS data stale · <age>`, `PBS collection failed · <age>`, `Last backup
+  reading:` banner ages, and storage refresh ages anchor to live Pulse server
+  wall time (derived from same-origin non-cached HTTP `Date` headers and live
+  WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so a
+  skewed workstation clock (such as daylight saving drift) neither marks live
+  PBS backups or polls falsely stale nor hides real staleness. Published
+  releases through v6.10.0 do not yet include this server-clock anchoring and
+  still compare timestamps against the raw browser clock.
 
 ### PBS CPU and memory alerts
 
@@ -638,6 +854,39 @@ fails while the server remains reachable, Pulse treats that poll as a missing
 observation rather than zero usage and does not clear or alter an open alert's
 trusted evidence. When PBS itself is offline or unhealthy, Pulse clears stale
 PBS CPU and memory alerts immediately and keeps connectivity alerting separate.
+
+### Un-muting an API-only PBS server
+
+If you choose **Mute all attention** on an active alert card for an API-only
+PBS server, you do not need to delete or recreate the PBS API connection to
+resume alerts.
+
+1. Open **Proxmox → Backups** (`/proxmox/backups`).
+2. Under **Backup servers**, a muted or expected-offline PBS server shows an
+   **Alerts muted** or **Expected offline** badge in its server header (a
+   retired server shows **Retired**). Choose **Resume monitoring** beside the
+   badge to restore **Normal monitoring** while keeping unrelated operator
+   overrides (such as maintenance windows, criticality, or notes).
+3. To inspect or edit all overrides, or to restore a **Retired** server's
+   **Active** lifecycle, click one of the server's datastore rows (whose
+   collapsed **Server** disclosure summary also shows the monitoring badge) or
+   the server row itself if it has no datastores, choose **Show server**, and
+   switch to the **Manage** tab.
+4. Under **Operator overrides**, set **Monitoring** back to **Normal
+   monitoring** and choose **Save overrides** (or choose **Clear all overrides**
+   and confirm **Clear overrides** to remove all operator overrides on that PBS
+   server). If operator overrides fail to load, the panel shows **Operator
+   overrides unavailable** with **Retry overrides** and pauses editing so saved
+   maintenance windows and locks are not overwritten.
+
+You can also restore **Normal monitoring** from **Alerts → Thresholds → Alert
+intent & grace → Configure policies → Per-resource override and preview**: when
+you select the PBS server, its **Resource monitoring mode:** banner offers
+**Resume normal monitoring** for **Alerts muted** and **Expected offline**
+states. **Operator state override** above that banner only chooses whether
+alert policy evaluation honours or ignores a resource's muted state for that
+signal. It does not change the PBS server's own monitoring mode. See
+[Control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
 
 ### Slow Backup Loading
 

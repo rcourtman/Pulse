@@ -23,7 +23,7 @@ const PHONE_WINDOW_SIZE = 36;
 // collapsing the estimate and desynchronising the window from the scroll
 // position, while uniform tables still measure their real row height.
 const MEASUREMENT_SAMPLE_SIZE = 3;
-export interface PlatformWindowedItemsOptions<Item> {
+interface PlatformWindowedItemsOptions<Item> {
   items: Accessor<readonly Item[]>;
   estimatedItemHeight?: number;
   enableThreshold?: number;

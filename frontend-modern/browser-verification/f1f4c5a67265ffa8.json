@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "77a5ce64129daf23aeae22832de21c93a6d2ef39",
+  "verified_at": "2026-12-01T14:52:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "bae53a749de02d0d36d51ede7141c31645f2d7374317f668e245f37beae82bc8"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched source before/after in managed Chromium with the same fixed clock and read-only synthetic Machines route. Desktop light: new note fits on one line, with both machine rows, ages, stale banner, toolbar and metrics retained. Narrow dark: note wraps above the table without horizontal overflow or losing the stale cue, both timestamps or the row controls.",
+    "Expanded stale row in both profiles: existing last-known readings and agent error remain visible; supplemental note remains separate. History uses the same unavailable fixture in both versions."
+  ],
+  "interactions": [
+    "Typed a nonmatching query, verified empty state without the note, then cleared it and verified both rows returned. Opened stale Archive details with the desktop toggle and narrow row tap, checking the existing stale reason in the controlled region."
+  ]
+}

@@ -44,6 +44,8 @@ func writeTarGz(t *testing.T, path string, files map[string]string) {
 }
 
 func TestManagerExtractTarball(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 	src := filepath.Join(t.TempDir(), "update.tar.gz")
 	dest := filepath.Join(t.TempDir(), "extract")
@@ -65,6 +67,8 @@ func TestManagerExtractTarball(t *testing.T) {
 }
 
 func TestManagerExtractTarballRejectsUnsafePaths(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 	src := filepath.Join(t.TempDir(), "bad.tar.gz")
 	dest := filepath.Join(t.TempDir(), "extract")
@@ -79,6 +83,8 @@ func TestManagerExtractTarballRejectsUnsafePaths(t *testing.T) {
 }
 
 func TestManagerCopyFileSafe(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 	dir := t.TempDir()
 
@@ -113,6 +119,8 @@ func TestManagerCopyFileSafe(t *testing.T) {
 }
 
 func TestManagerCopyDirSafe(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 	srcDir := filepath.Join(t.TempDir(), "src")
 	destDir := filepath.Join(t.TempDir(), "dest")
@@ -139,6 +147,8 @@ func TestManagerCopyDirSafe(t *testing.T) {
 }
 
 func TestManagerCopyDirSafe_SkipsInvalidLeafNames(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 	srcDir := filepath.Join(t.TempDir(), "src")
 	destDir := filepath.Join(t.TempDir(), "dest")

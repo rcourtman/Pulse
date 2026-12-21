@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "8deeae227f24042dfbd678f9584e074e8c70b050",
+  "verified_at": "2026-12-02T22:54:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "93201941c04dfa81003a3764ef90c50417a88601c233e5e035e26aa0e5107f09",
+    "frontend-modern/src/features/proxmox/proxmoxBackupVerdict.ts": "db7f3d88d57b5fb8b05103e8c7e96246ecbd6dc88ffb17ac65c2ee2b9daa2db1"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 800,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 780
+    }
+  ],
+  "states": [
+    "Collapsed dev-portal-01 showed No successful backup and docs-portal-01 showed Only guest snapshots. Both showed Unprotected, backup age None and task OK.",
+    "Protected, unknown and needs-attention workloads kept their own status. On narrow screens the reason wrapped beneath the workload name and the full Unprotected label fitted in the status cell.",
+    "The expanded workload explained the same assessment. A snapshot location filter kept the workload-wide reason visible."
+  ],
+  "interactions": [
+    "Opened and closed workload evidence with the keyboard and checked focus return.",
+    "Filtered by an exception reason, searched for a matching workload and an empty result, reloaded the filtered URL and cleared the filters.",
+    "Selected the Production West pve2 snapshot location and compared the filtered row with the assessment."
+  ]
+}

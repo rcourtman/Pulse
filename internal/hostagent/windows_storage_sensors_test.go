@@ -11,6 +11,7 @@ import (
 )
 
 func TestAgentCollectWindowsTemperatureSensorsMergesNativeStorageAndNVIDIA(t *testing.T) {
+	t.Parallel()
 	const powerShellPath = `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
 	const nvidiaPath = `C:\Windows\System32\nvidia-smi.exe`
 
@@ -82,6 +83,7 @@ func TestAgentCollectWindowsTemperatureSensorsMergesNativeStorageAndNVIDIA(t *te
 }
 
 func TestParseWindowsStorageTemperaturesValidatesAndBoundsReadings(t *testing.T) {
+	t.Parallel()
 	longName := strings.Repeat("温", 140)
 	output := `[
 		{"deviceId":" 0 ","friendlyName":"` + longName + `","busType":"USB","mediaType":"SSD","sizeBytes":1000,"temperature":40.6},
@@ -111,6 +113,7 @@ func TestParseWindowsStorageTemperaturesValidatesAndBoundsReadings(t *testing.T)
 }
 
 func TestParseWindowsStorageTemperaturesAcceptsSingleObjectAndEmptyOutput(t *testing.T) {
+	t.Parallel()
 	got, err := parseWindowsStorageTemperatures(
 		`{"deviceId":"7","friendlyName":"Single Disk","busType":"SAS","temperature":29}`,
 	)
@@ -130,6 +133,7 @@ func TestParseWindowsStorageTemperaturesAcceptsSingleObjectAndEmptyOutput(t *tes
 }
 
 func TestParseWindowsStorageTemperaturesRejectsMalformedAndOversizedOutput(t *testing.T) {
+	t.Parallel()
 	if _, err := parseWindowsStorageTemperatures("{"); err == nil {
 		t.Fatal("expected malformed JSON error")
 	}

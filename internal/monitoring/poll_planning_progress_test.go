@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+	"github.com/rs/zerolog"
 )
 
 type heldPlanningRoster struct {
@@ -22,6 +23,7 @@ type heldPlanningRoster struct {
 }
 
 func TestCanceledPollPlanDoesNotPublishAfterRosterReturns(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"fixed", "adaptive"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -106,6 +108,7 @@ func (p cancelingCadenceProvider) FixedInstanceInterval(*Monitor, string) time.D
 }
 
 func TestCanceledPollPlanSkipsRemainingCadenceReads(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		cancelDuringList bool
@@ -225,5 +228,197 @@ func TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld(t *testing.T) {
 		if m.activePollCount != 0 {
 			t.Fatalf("planning slots left held after both returns: %d", m.activePollCount)
 		}
+	})
+}
+
+// Route through the package's atomic sink instead of replacing log.Logger:
+// earlier tests may still have background goroutines emitting unrelated logs.
+type heldPollLifecycleWriter struct {
+	message string
+	resume  <-chan struct{}
+}
+
+func (w heldPollLifecycleWriter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.message) {
+		<-w.resume
+	}
+	return len(p), nil
+}
+
+func TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		saturated     bool
+	}{
+		{name: "before-planning", message: "starting polling cycle"},
+		{name: "before-slot-release", message: "polling cycle completed"},
+		{name: "at-capacity", message: "too many concurrent polls, skipping", saturated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				m := newScheduleFixture(ctx, false, nil)
+				resume := make(chan struct{})
+				var running sync.WaitGroup
+				restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
+					message: tc.message, resume: resume,
+				}, zerolog.DebugLevel)
+				defer func() {
+					close(resume)
+					running.Wait()
+					restore()
+				}()
+
+				startCycle := func() <-chan struct{} {
+					done := make(chan struct{})
+					running.Go(func() {
+						defer close(done)
+						m.poll(ctx, nil)
+					})
+					return done
+				}
+				checkReturned := func(done <-chan struct{}) bool {
+					select {
+					case <-done:
+						return true
+					default:
+						return false
+					}
+				}
+				if tc.saturated {
+					release := make(chan struct{})
+					unblock := sync.OnceFunc(func() { close(release) })
+					defer unblock()
+					var rosterReads atomic.Int32
+					if err := m.RegisterPollProvider(heldPlanningRoster{
+						testPollProvider: testPollProvider{providerType: "fixture"},
+						hold: func() {
+							rosterReads.Add(1)
+							<-release
+						},
+					}); err != nil {
+						t.Fatal(err)
+					}
+					first, second := startCycle(), startCycle()
+					synctest.Wait()
+					if got := rosterReads.Load(); got != 2 {
+						t.Fatalf("expected two held planners, got %d", got)
+					}
+					var skipped [8]<-chan struct{}
+					for i := range skipped {
+						skipped[i] = startCycle()
+					}
+					synctest.Wait()
+					for i, done := range skipped {
+						if !checkReturned(done) {
+							t.Fatalf("skipped tick %d did not return while its debug output was blocked", i)
+						}
+					}
+					if got := rosterReads.Load(); got != 2 || m.taskQueue.Size() != 0 {
+						t.Fatalf("skipped ticks admitted work: roster reads=%d, queued=%d", got, m.taskQueue.Size())
+					}
+					unblock()
+					<-first
+					<-second
+				} else {
+					done := startCycle()
+					synctest.Wait()
+					if !checkReturned(done) {
+						t.Fatal("admitted cycle did not return while its debug output was blocked")
+					}
+				}
+				if _, ok := m.taskQueue.Get(InstanceTypePVE, scheduleFixtureNode); !ok || m.activePollCount != 0 {
+					t.Fatalf("expected an admitted poll and released cycle slots: queued=%v active=%d", ok, m.activePollCount)
+				}
+				wantCycles := 1
+				if tc.saturated {
+					wantCycles = 2
+				}
+				if got := int(m.state.GetSnapshot().Stats.PollingCycles); got != wantCycles {
+					t.Errorf("completed cycles = %d; want %d", got, wantCycles)
+				}
+			})
+		})
+	}
+}
+
+type heldAvailabilityPanicLog struct {
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (w heldAvailabilityPanicLog) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), `"goroutine":"availabilityPollPlan"`) {
+		close(w.entered)
+		<-w.release
+	}
+	return len(p), nil
+}
+
+func TestAvailabilityPlanningAgeWhilePanicRecoveryHoldsSlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		m := newScheduleFixture(ctx, true, nil)
+		reg := prometheus.NewPedanticRegistry()
+		m.pollMetrics = newPollMetrics(reg)
+		entered, release := make(chan struct{}), make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(release) })
+		restore := setPackageTestLogOutput(t, heldAvailabilityPanicLog{entered, release}, zerolog.ErrorLevel)
+		defer restore()
+		defer unblock()
+
+		var rosterReads int
+		m.pollProviders = map[InstanceType]PollProvider{InstanceTypeAvailability: heldPlanningRoster{
+			testPollProvider: testPollProvider{providerType: InstanceTypeAvailability},
+			hold: func() {
+				rosterReads++
+				if rosterReads == 1 {
+					panic("fixture Availability planner panic")
+				}
+			},
+		}}
+
+		scrape := func(age int) {
+			t.Helper()
+			const name = "pulse_scheduler_poll_planning_age_seconds"
+			want := fmt.Sprintf("# HELP %[1]s Age in seconds of the oldest poll planning pass still running; zero if none.\n"+
+				"# TYPE %[1]s gauge\n%[1]s %[2]d\n", name, age)
+			if err := testutil.GatherAndCompare(reg, strings.NewReader(want), name); err != nil {
+				t.Error(err)
+			}
+		}
+
+		scrape(0)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		select {
+		case <-entered:
+		default:
+			t.Fatal("Availability planner did not reach the held recovery log")
+		}
+
+		// Availability still holds its own slot, not an ordinary cycle slot.
+		time.Sleep(3 * time.Second)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		if rosterReads != 1 || m.state.GetSnapshot().Stats.PollingCycles != 2 {
+			t.Fatal("ordinary cycles must advance without admitting a second Availability read")
+		}
+		if _, ok := m.taskQueue.Get(InstanceTypePVE, scheduleFixtureNode); !ok {
+			t.Fatal("held Availability recovery prevented PVE queue admission")
+		}
+		scrape(3)
+		time.Sleep(4 * time.Second)
+		scrape(7)
+
+		unblock()
+		synctest.Wait()
+		scrape(0)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		if rosterReads != 2 {
+			t.Fatal("the next Availability planning pass did not use the released slot")
+		}
+		scrape(0)
 	})
 }

@@ -97,6 +97,9 @@ LOG_FILE="/var/log/${AGENT_NAME}.log"
 # TrueNAS SCALE configuration (immutable root filesystem)
 TRUENAS=false
 TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"
+# SCALE runtime used when the state directory is mounted noexec (25.10 mounts
+# /data, /tmp, /run, /home and /mnt noexec; /root stays executable).
+TRUENAS_RUNTIME_FALLBACK_DIR="/root/bin"
 TRUENAS_STATE_DIR="$TRUENAS_DEFAULT_STATE_DIR"
 TRUENAS_LOG_DIR="$TRUENAS_STATE_DIR/logs"
 TRUENAS_LOG_FILE=""    # Set during TrueNAS detection
@@ -687,11 +690,30 @@ warn_agent_token_rejected() {
     log_warn "Re-run the full agent install command from the Pulse UI to mint a fresh token. The agent will keep reporting 401/403 until the credential is replaced."
 }
 
+# Agents released before the installer lifecycle commands (every v5 agent and
+# v6 before v6.4.3) parse argv with Go's flag package, which stops at the
+# unknown command word and starts a full foreground agent instead. That agent
+# never exits by itself and logs to stdout, so an upgrade hung and then read
+# its log lines as the token (#5901). Every agent that dispatches a lifecycle
+# command embeds the command's name, so recognise support from the
+# executable's bytes without running it.
+collector_binary_supports_lifecycle_command() {
+    local binary="$1"
+    local command_name="$2"
+
+    [[ -n "$command_name" && -f "$binary" && -r "$binary" ]] || return 1
+    LC_ALL=C grep -qF -- "$command_name" "$binary" 2>/dev/null
+}
+
 # Resolve the newly downloaded/installed pulse-agent command surface used for
 # authenticated installer lifecycle operations. Safe-profile preflight runs
 # after download but before replacement, so it must prefer the new binary over
-# an older installed agent that does not yet expose these commands.
+# an older installed agent that does not yet expose these commands. An
+# installed agent is used only when it embeds the requested command.
 collector_lifecycle_binary() {
+    local command_name="${1:-}"
+    local installed_binary="${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}"
+
     if [[ -n "${COLLECTOR_LIFECYCLE_BINARY_PATH:-}" && -x "$COLLECTOR_LIFECYCLE_BINARY_PATH" ]]; then
         printf '%s\n' "$COLLECTOR_LIFECYCLE_BINARY_PATH"
         return 0
@@ -700,11 +722,32 @@ collector_lifecycle_binary() {
         printf '%s\n' "$TMP_BIN"
         return 0
     fi
-    if [[ -x "${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}" ]]; then
-        printf '%s\n' "${INSTALL_DIR:-/usr/local/bin}/${BINARY_NAME:-pulse-agent}"
+    if [[ -x "$installed_binary" ]] &&
+       collector_binary_supports_lifecycle_command "$installed_binary" "$command_name"; then
+        printf '%s\n' "$installed_binary"
         return 0
     fi
     return 1
+}
+
+# Lifecycle reads answer from local files and return at once. Bound them so a
+# binary that cannot serve the command cannot hang the install, keep them off
+# the installer's stdin (curl | bash), and accept only one bounded line so
+# stray output is never used as a credential or identity. A host whose
+# timeout(1) is missing or uses another syntax runs the read unbounded.
+run_collector_lifecycle_read() {
+    local lifecycle_binary="$1"
+    local answer=""
+    shift
+
+    [[ -n "$lifecycle_binary" && $# -ge 1 ]] || return 1
+    if command -v timeout >/dev/null 2>&1 && timeout -k 1 5 true >/dev/null 2>&1; then
+        answer=$(timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+    else
+        answer=$("$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+    fi
+    [[ -n "$answer" && ${#answer} -le 4096 && "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || return 1
+    printf '%s\n' "$answer"
 }
 
 resolve_safe_profile_hostname() {
@@ -762,7 +805,7 @@ run_collector_lifecycle_command() {
     local lifecycle_rc=1
     local -a lifecycle_args
 
-    lifecycle_binary=$(collector_lifecycle_binary) || return 1
+    lifecycle_binary=$(collector_lifecycle_binary "$command_name") || return 1
     trusted_lifecycle_regular_file "$lifecycle_binary" 755 || return 1
     prepare_collector_lifecycle_token_file || return 1
     lifecycle_args=("$command_name" --url "$PULSE_URL" --token-file "$COLLECTOR_LIFECYCLE_TOKEN_FILE")
@@ -1247,13 +1290,13 @@ revoke_action_runner_credential() {
     else
         [[ "$runner_agent_id_file" == /* && "$runner_agent_id_file" != *'/../'* &&
            -f "$runner_agent_id_file" && ! -L "$runner_agent_id_file" ]] || return 1
-		lifecycle_binary=$(collector_lifecycle_binary) || return 1
+		lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id) || return 1
 		identity_args=(collector-read-agent-id --agent-id-file "$runner_agent_id_file")
 		collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
 		if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
 			identity_args+=(--token-owner-uid "$collector_uid")
 		fi
-		runner_agent_id=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null || true)
+		runner_agent_id=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}" || true)
     fi
     (( ${#runner_agent_id} >= 1 && ${#runner_agent_id} <= 128 &&
        ${#runner_hostname} >= 1 && ${#runner_hostname} <= 253 )) || return 1
@@ -2373,13 +2416,13 @@ resolve_action_runner_agent_id() {
         agent_id=$(read_action_runner_env_value "PULSE_AGENT_RUNNER_AGENT_ID" 2>/dev/null || true)
     fi
     if [[ -z "$agent_id" ]]; then
-        lifecycle_binary=$(collector_lifecycle_binary) || return 1
+        lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id) || return 1
         identity_args=(collector-read-agent-id --agent-id-file "${STATE_DIR%/}/agent-id")
         collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             identity_args+=(--token-owner-uid "$collector_uid")
         fi
-        persisted_agent_id=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null || true)
+        persisted_agent_id=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}" || true)
         agent_id="$persisted_agent_id"
     fi
     [[ ${#agent_id} -ge 1 && ${#agent_id} -le 128 && "$agent_id" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]*$ ]] || return 1
@@ -4421,70 +4464,166 @@ render_unraid_go_launch() {
 # without execution before replacing the original. Normalise CRLF as Unraid's
 # fromdos does, but do not turn an incomplete last line into admitted content.
 write_unraid_go_entry() {
-    local go_script="$1" wrapper_script="$2" runtime_binary="$3"
+    local go_script="$1" wrapper_script="$2" runtime_binary="$3" mode="${4:-write}"
     local STATE_DIR="${2%/start-pulse-agent.sh}" INSTALL_DIR="${3%/*}" BINARY_NAME="${3##*/}"
-    local parent="" staging="" prior="" size="" last="" prefixes="" prefix="" existed=false
-    [[ "$go_script" == /* && "$wrapper_script" == /*/start-pulse-agent.sh && "$runtime_binary" == /*/* &&
+    local parent="" staging="" prior="" size="" last="" prefixes="" prefix="" existed=false expected_launch=""
+    UNRAID_GO_FAILURE_REASON=""
+    if [[ "$mode" != write && "$mode" != preflight ]]; then
+        UNRAID_GO_FAILURE_REASON="invalid Unraid boot setup mode"
+        return 1
+    fi
+    if ! [[ "$go_script" == /* && "$wrapper_script" == /*/start-pulse-agent.sh && "$runtime_binary" == /*/* &&
        "$go_script$wrapper_script$runtime_binary" != *$'\n'* &&
        "$go_script$wrapper_script$runtime_binary" != *$'\r'* &&
-       "$wrapper_script$runtime_binary" != *[\$\`\"\\]* ]] || return 1
-    parent=$(dirname "$go_script") || return 1
-    [[ -d "$parent" && ! -L "$parent" && "$(portable_path_uid "$parent")" == "$(id -u)" ]] || return 1
+       "$wrapper_script$runtime_binary" != *[\$\`\"\\]* ]]; then
+        UNRAID_GO_FAILURE_REASON="invalid Unraid boot or wrapper path"
+        return 1
+    fi
+    parent=$(dirname "$go_script") || { UNRAID_GO_FAILURE_REASON="could not resolve parent directory for ${go_script}"; return 1; }
+    if ! [[ -d "$parent" && ! -L "$parent" && "$(portable_path_uid "$parent")" == "$(id -u)" ]]; then
+        UNRAID_GO_FAILURE_REASON="boot directory ${parent} is missing, linked, or not owned by the current user"
+        return 1
+    fi
     for prior in "$go_script".pulse-setup.* "$go_script".pulse-removal.*; do
-        [[ ! -e "$prior" && ! -L "$prior" ]] || return 1
+        if [[ -e "$prior" || -L "$prior" ]]; then
+            UNRAID_GO_FAILURE_REASON="a previous staging or removal directory (${go_script}.pulse-setup.* or .pulse-removal.*) already exists"
+            return 1
+        fi
     done
     if [[ -e "$go_script" || -L "$go_script" ]]; then
-        nas_agent_removal_file_safe "$go_script" || return 1
-        size=$(wc -c < "$go_script") || return 1
-        [[ "$size" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ && ${BASH_REMATCH[1]} -le 1048576 ]] || return 1
+        if ! nas_agent_removal_file_safe "$go_script"; then
+            UNRAID_GO_FAILURE_REASON="${go_script} is not a readable regular file owned by the current user"
+            return 1
+        fi
+        size=$(wc -c < "$go_script") || { UNRAID_GO_FAILURE_REASON="could not read size of ${go_script}"; return 1; }
+        if ! [[ "$size" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ && ${BASH_REMATCH[1]} -le 1048576 ]]; then
+            UNRAID_GO_FAILURE_REASON="${go_script} exceeds the 1 MiB safety limit"
+            return 1
+        fi
         if (( ${BASH_REMATCH[1]} > 0 )); then
-            last=$(tail -c 1 "$go_script" && printf x) || return 1
-            [[ "$last" == $'\nx' ]] || return 1
+            last=$(tail -c 1 "$go_script" && printf x) || { UNRAID_GO_FAILURE_REASON="could not read end of ${go_script}"; return 1; }
+            if [[ "$last" != $'\nx' ]]; then
+                UNRAID_GO_FAILURE_REASON="${go_script} does not end with a newline"
+                return 1
+            fi
         fi
         existed=true
     fi
-    staging=$(mktemp -d "$go_script.pulse-setup.XXXXXX") || return 1
+    if [[ "$mode" == preflight ]]; then
+        staging=$(mktemp -d) || { UNRAID_GO_FAILURE_REASON="could not create temporary validation directory"; return 1; }
+    else
+        staging=$(mktemp -d "$go_script.pulse-setup.XXXXXX") || { UNRAID_GO_FAILURE_REASON="could not create staging directory beside ${go_script}"; return 1; }
+    fi
     # mktemp requests a private directory where supported. Unraid boot media
     # can be FAT: do not require chmod or executable go files there. rc.local
-    # runs go through bash, and all staging remains on the same boot volume.
+    # runs go through bash, and write-mode staging stays on the boot volume.
     if [[ "$existed" == true ]]; then
-        cp -p "$go_script" "$staging/original" || return 1
-        LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised" || return 1
-        prefixes=$(filter_nas_agent_boot_file Unraid "$staging/normalised" boundaries) || return 1
+        if [[ "$mode" == preflight ]]; then
+            if ! cp "$go_script" "$staging/original"; then
+                UNRAID_GO_FAILURE_REASON="failed to copy ${go_script} for validation"
+                rm -rf -- "$staging"
+                return 1
+            fi
+        else
+            if ! cp -p "$go_script" "$staging/original"; then
+                UNRAID_GO_FAILURE_REASON="failed to stage ${go_script}"
+                return 1
+            fi
+        fi
+        if ! LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised"; then
+            UNRAID_GO_FAILURE_REASON="failed to normalise line endings in ${go_script}"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
+        if ! prefixes=$(filter_nas_agent_boot_file Unraid "$staging/normalised" boundaries); then
+            expected_launch=$(render_unraid_go_launch "$wrapper_script" 2>/dev/null | tr -d '\n' || true)
+            UNRAID_GO_FAILURE_REASON="${go_script} contains a custom, compound, or unrecognized Pulse Agent entry (expected: ${expected_launch})"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
         # An exact launch inside a heredoc, quote, compound or continued line
         # is not an owned top-level command. Parse each bounded prefix without
         # execution; even a successful parse with a heredoc warning is unsure.
         while IFS= read -r prefix; do
             [[ -n "$prefix" ]] || continue
-            [[ "$prefix" =~ ^[0-9]+$ ]] || return 1
-            head -n "$prefix" "$staging/normalised" > "$staging/prefix" || return 1
-            [[ "$(tail -n 1 "$staging/prefix")" != *\\ ]] || return 1
-            bash -n "$staging/prefix" > "$staging/parse-errors" 2>&1 || return 1
-            [[ ! -s "$staging/parse-errors" ]] || return 1
+            if ! [[ "$prefix" =~ ^[0-9]+$ ]] ||
+               ! head -n "$prefix" "$staging/normalised" > "$staging/prefix" ||
+               [[ "$(tail -n 1 "$staging/prefix")" == *\\ ]] ||
+               ! bash -n "$staging/prefix" > "$staging/parse-errors" 2>&1 ||
+               [[ -s "$staging/parse-errors" ]]; then
+                UNRAID_GO_FAILURE_REASON="${go_script} has a Pulse Agent entry inside a compound, quoted, or continued shell block, or has a shell syntax error"
+                [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+                return 1
+            fi
         done <<< "$prefixes"
-        filter_nas_agent_boot_file Unraid "$staging/normalised" filter > "$staging/updated" || return 1
-        # Preserve the boot file's mode on replacement; FAT may ignore modes.
-        cp -p "$staging/original" "$staging/ready" || return 1
+        if ! filter_nas_agent_boot_file Unraid "$staging/normalised" filter > "$staging/updated"; then
+            UNRAID_GO_FAILURE_REASON="failed to filter existing Pulse Agent entry in ${go_script}"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
+        if [[ "$mode" != preflight ]]; then
+            # Preserve the boot file's mode on replacement; FAT may ignore modes.
+            if ! cp -p "$staging/original" "$staging/ready"; then
+                UNRAID_GO_FAILURE_REASON="failed to prepare replacement file for ${go_script}"
+                return 1
+            fi
+        fi
     else
-        printf '#!/bin/bash\n' > "$staging/updated" || return 1
-        printf '' > "$staging/ready" || return 1
+        if ! printf '#!/bin/bash\n' > "$staging/updated"; then
+            UNRAID_GO_FAILURE_REASON="failed to prepare new ${go_script}"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
+        if [[ "$mode" != preflight ]]; then
+            if ! printf '' > "$staging/ready"; then
+                UNRAID_GO_FAILURE_REASON="failed to prepare replacement file for ${go_script}"
+                return 1
+            fi
+        fi
     fi
-    { printf '# Pulse Agent\n' && render_unraid_go_launch "$wrapper_script"; } >> "$staging/updated" || return 1
-    bash -n "$staging/updated" > "$staging/parse-errors" 2>&1 || return 1
-    [[ ! -s "$staging/parse-errors" ]] || return 1
-    cat "$staging/updated" > "$staging/ready" || return 1
-    cmp -s "$staging/ready" "$staging/updated" || return 1
+    if ! { printf '# Pulse Agent\n' && render_unraid_go_launch "$wrapper_script"; } >> "$staging/updated"; then
+        UNRAID_GO_FAILURE_REASON="failed to render Pulse Agent boot entry for ${go_script}"
+        [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+        return 1
+    fi
+    if ! bash -n "$staging/updated" > "$staging/parse-errors" 2>&1 || [[ -s "$staging/parse-errors" ]]; then
+        UNRAID_GO_FAILURE_REASON="updated ${go_script} failed bash syntax check"
+        [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+        return 1
+    fi
+    if [[ "$mode" == preflight ]]; then
+        rm -rf -- "$staging"
+        return 0
+    fi
+    if ! cat "$staging/updated" > "$staging/ready" || ! cmp -s "$staging/ready" "$staging/updated"; then
+        UNRAID_GO_FAILURE_REASON="failed to stage updated ${go_script}"
+        return 1
+    fi
     if [[ "$existed" == true ]]; then
-        nas_agent_removal_file_safe "$go_script" && cmp -s "$go_script" "$staging/original" || return 1
-        mv -- "$staging/ready" "$go_script" || return 1
+        if ! nas_agent_removal_file_safe "$go_script" || ! cmp -s "$go_script" "$staging/original"; then
+            UNRAID_GO_FAILURE_REASON="${go_script} changed while staging the update"
+            return 1
+        fi
+        if ! mv -- "$staging/ready" "$go_script"; then
+            UNRAID_GO_FAILURE_REASON="failed to replace ${go_script}"
+            return 1
+        fi
     else
         # FAT need not support hard links or mv -n. Refuse a concurrent file
         # or link; a failed first write retains the complete staged candidate.
-        (set -o noclobber; cat "$staging/ready" > "$go_script") || return 1
+        if ! (set -o noclobber; cat "$staging/ready" > "$go_script"); then
+            UNRAID_GO_FAILURE_REASON="failed to create ${go_script}"
+            return 1
+        fi
     fi
-    nas_agent_removal_file_safe "$go_script" && cmp -s "$go_script" "$staging/updated" || return 1
-    rm -f -- "$staging/original" "$staging/normalised" "$staging/prefix" "$staging/parse-errors" "$staging/updated" "$staging/ready" || return 1
-    rmdir -- "$staging"
+    if ! nas_agent_removal_file_safe "$go_script" || ! cmp -s "$go_script" "$staging/updated"; then
+        UNRAID_GO_FAILURE_REASON="verification readback of ${go_script} failed"
+        return 1
+    fi
+    if ! rm -f -- "$staging/original" "$staging/normalised" "$staging/prefix" "$staging/parse-errors" "$staging/updated" "$staging/ready" || ! rmdir -- "$staging"; then
+        UNRAID_GO_FAILURE_REASON="failed to clean up staging directory for ${go_script}"
+        return 1
+    fi
 }
 
 write_qnap_wrapper_script() {
@@ -6305,14 +6444,14 @@ read_collector_token_file_safely() {
     fi
 
     [[ -e "$token_path" || -L "$token_path" || -p "$token_path" ]] || return 1
-    lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+    lifecycle_binary=$(collector_lifecycle_binary collector-read-token 2>/dev/null || true)
     if [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
         token_args=(collector-read-token --token-file "$token_path")
         collector_uid=$(id -u "${LEAST_PRIVILEGE_USER:-pulse-agent}" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             token_args+=(--token-owner-uid "$collector_uid")
         fi
-        if token_value=$("$lifecycle_binary" "${token_args[@]}" 2>/dev/null); then
+        if token_value=$(run_collector_lifecycle_read "$lifecycle_binary" "${token_args[@]}"); then
             printf '%s\n' "$token_value"
             return 0
         fi
@@ -6343,14 +6482,15 @@ read_agent_id_file_safely() {
     local -a identity_args
 
     [[ -e "$aid_path" || -L "$aid_path" || -p "$aid_path" ]] || return 1
-    lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+    lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id 2>/dev/null || true)
     if [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
         identity_args=(collector-read-agent-id --agent-id-file "$aid_path")
         collector_uid=$(id -u "$LEAST_PRIVILEGE_USER" 2>/dev/null || true)
         if [[ "$collector_uid" =~ ^[0-9]+$ ]]; then
             identity_args+=(--token-owner-uid "$collector_uid")
         fi
-        if identity=$("$lifecycle_binary" "${identity_args[@]}" 2>/dev/null); then
+        if identity=$(run_collector_lifecycle_read "$lifecycle_binary" "${identity_args[@]}") &&
+           [[ ${#identity} -le 128 && "$identity" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]*$ ]]; then
             printf '%s\n' "$identity"
             return 0
         fi
@@ -6463,7 +6603,7 @@ save_connection_info() {
         # the server-provided SSH signature.
         installer_tmp=$(mktemp "${lifecycle_dir%/}/.install-source.XXXXXX")
         TMP_FILES+=("$installer_tmp")
-        lifecycle_binary=$(collector_lifecycle_binary 2>/dev/null || true)
+        lifecycle_binary=$(collector_lifecycle_binary collector-download-installer 2>/dev/null || true)
         if has_pinned_installer_signature_key &&
            [[ -n "$lifecycle_binary" ]] && trusted_lifecycle_regular_file "$lifecycle_binary" 755; then
             local -a download_args=(collector-download-installer --url "$PULSE_URL" --output "$installer_tmp")
@@ -7186,6 +7326,8 @@ validate_staged_agent_url() {
         local hint
         if [[ "$location" == "download" ]]; then
             hint="This check uses the temporary download directory (TMPDIR, default /tmp), not the installer script directory."
+        elif [[ "$location" == "runtime" ]]; then
+            hint="The installation directory does not allow execution, so this check uses the TrueNAS runtime directory ${TRUENAS_RUNTIME_FALLBACK_DIR}."
         else
             hint="This check uses the agent installation directory."
         fi
@@ -7232,6 +7374,39 @@ prepare_truenas_scale_url_validator() {
         fail "The staged TrueNAS agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
     fi
     VERSION_PROBE_BINARY="$STAGED_AGENT_BIN"
+    # Some SCALE releases (reported on 25.10.8) mount the state directory
+    # noexec too. The service below then runs the agent from the fixed runtime
+    # fallback directory, so check the URL from a private verified copy there.
+    # This is decided from the mount before the check runs, never as a retry
+    # after the validator has refused the URL.
+    if [[ ! -x "$STAGED_AGENT_BIN" ]]; then
+        prepare_truenas_scale_runtime_url_validator
+    fi
+}
+
+# Copy the verified staged agent into the TrueNAS runtime fallback directory
+# for the URL check only. The copy is removed on exit; the service step later
+# publishes its own runtime copy from persistent storage. If the directory is
+# not private to this user, keep the installation-directory probe so the
+# existing "cannot run" failure is reported unchanged.
+prepare_truenas_scale_runtime_url_validator() {
+    local runtime_dir="$TRUENAS_RUNTIME_FALLBACK_DIR" validator
+    if ! truenas_scale_staging_directory_is_private "${runtime_dir%/*}" ||
+       [[ -L "$runtime_dir" ]] ||
+       ! mkdir -p "$runtime_dir" ||
+       ! truenas_scale_staging_directory_is_private "$runtime_dir"; then
+        return 0
+    fi
+    validator=$(mktemp "${runtime_dir}/.${BINARY_NAME}.validate.XXXXXX") || return 0
+    TMP_FILES+=("$validator")
+    if ! cp "$STAGED_AGENT_BIN" "$validator" || ! chmod 0700 "$validator"; then
+        rm -f "$validator" 2>/dev/null || true
+        return 0
+    fi
+    if [[ "$(installer_file_sha256 "$validator")" != "$EXPECTED_SHA" ]]; then
+        fail "The TrueNAS runtime copy of the agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
+    fi
+    VERSION_PROBE_BINARY="$validator"
 }
 
 truenas_scale_staging_directory_is_private() {
@@ -7932,8 +8107,10 @@ VERSION_PROBE_BINARY="$TMP_BIN"
 prepare_truenas_scale_url_validator
 if [[ "$VERSION_PROBE_BINARY" == "$TMP_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" download
-else
+elif [[ "$VERSION_PROBE_BINARY" == "$STAGED_AGENT_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" install
+else
+    validate_staged_agent_url "$VERSION_PROBE_BINARY" runtime
 fi
 if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
     # The irreversible server-side reduction must run only through the staged
@@ -8220,6 +8397,14 @@ if [[ -f /etc/unraid-version ]]; then
     build_exec_args
     build_exec_args_array
 
+    WRAPPER_SCRIPT="${UNRAID_STORAGE_DIR}/start-pulse-agent.sh"
+
+    # Validate /boot/config/go before stopping existing agents so a custom or
+    # unreconciled boot file fails cleanly without leaving the agent stopped.
+    if ! write_unraid_go_entry "$GO_SCRIPT" "$WRAPPER_SCRIPT" "$RUNTIME_BINARY" preflight; then
+        fail "Unraid boot setup cannot update ${GO_SCRIPT}: ${UNRAID_GO_FAILURE_REASON:-boot file check failed}. The existing agent was not stopped. Reconcile ${GO_SCRIPT} before retrying." "$EXIT_GENERAL"
+    fi
+
     # Kill any existing pulse agents.
     log_info "Stopping any existing pulse agents..."
     # Stop the supervisor before the agent it supervises. The wrapper is a
@@ -8303,7 +8488,7 @@ EOF
     if write_unraid_go_entry "$GO_SCRIPT" "$WRAPPER_SCRIPT" "$RUNTIME_BINARY"; then
         log_info "Added startup entry to ${GO_SCRIPT}..."
     else
-        fail "Unraid boot setup was not confirmed; agent recovery files and any go.pulse-setup staging were retained. The agent may already be stopped. Reconcile the boot file before retrying; no automatic restart was attempted." "$EXIT_GENERAL"
+        fail "Unraid boot setup was not confirmed (${UNRAID_GO_FAILURE_REASON:-boot update failed}); agent recovery files and any go.pulse-setup staging were retained. The agent may already be stopped. Reconcile the boot file before retrying; no automatic restart was attempted." "$EXIT_GENERAL"
     fi
 
     # Start the agent now using the wrapper script (includes watchdog)
@@ -8485,8 +8670,8 @@ if [[ "$TRUENAS" == true ]]; then
     else
         # /data has noexec, need to copy to an executable location
         # Try locations in order of preference
-        for RUNTIME_DIR in "/usr/local/bin" "/root/bin" "/var/tmp"; do
-            if [[ "$RUNTIME_DIR" == "/root/bin" ]]; then
+        for RUNTIME_DIR in "/usr/local/bin" "$TRUENAS_RUNTIME_FALLBACK_DIR" "/var/tmp"; do
+            if [[ "$RUNTIME_DIR" == "$TRUENAS_RUNTIME_FALLBACK_DIR" ]]; then
                 mkdir -p "$RUNTIME_DIR" 2>/dev/null || continue
             fi
 

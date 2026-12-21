@@ -7,7 +7,7 @@ import type {
   GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
 
-export interface DockerHostDrawerHistoryTarget extends GuestDrawerHistoryTarget {
+interface DockerHostDrawerHistoryTarget extends GuestDrawerHistoryTarget {
   resourceType: Extract<HistoryResourceType, 'agent' | 'docker-host'>;
 }
 

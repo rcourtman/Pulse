@@ -7,10 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type pollPlanInstance struct {
@@ -31,8 +28,12 @@ func (m *Monitor) describeInstancesForScheduler(ctx context.Context) []InstanceD
 	if ctx.Err() != nil {
 		return nil
 	}
+	return m.describePollProviders(ctx, m.pollProviderSnapshotWithBuiltins())
+}
+
+func (m *Monitor) describePollProviders(ctx context.Context, providers []PollProvider) []InstanceDescriptor {
 	var descriptors []InstanceDescriptor
-	for _, provider := range m.pollProviderSnapshotWithBuiltins() {
+	for _, provider := range providers {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -126,18 +127,47 @@ func (m *Monitor) schedulePollDescriptors(now time.Time, descriptors []InstanceD
 }
 
 func (m *Monitor) planScheduledPolls(ctx context.Context, now time.Time) {
-	if m.pollMetrics != nil {
-		progress := m.pollMetrics.workProgress
-		id := progress.beginPlanning(time.Now())
-		defer progress.finishPlanning(id)
-	}
 	if ctx.Err() != nil {
 		return
 	}
-	// Bind queue admission to the roster revision before reading providers.
-	// A settings refresh can finish while an older planner is still reading.
-	revision := m.taskQueue.availabilityPlanRevision()
-	descriptors := m.describeInstancesForScheduler(ctx)
+	providers := m.pollProviderSnapshotWithBuiltins()
+	for i, provider := range providers {
+		if provider.Type() == InstanceTypeAvailability {
+			// Availability reads saved configuration. Do not make both
+			// ordinary cycle slots wait for that same catalog.
+			m.startAvailabilityPollPlan(ctx, now, provider)
+			providers = slices.Delete(providers, i, i+1)
+			break
+		}
+	}
+	m.planProviderPolls(ctx, now, providers, 0)
+}
+
+func (m *Monitor) startAvailabilityPollPlan(ctx context.Context, now time.Time, provider PollProvider) {
+	q := m.taskQueue
+	if _, builtin := provider.(availabilityPollProvider); builtin && m.configPersist == nil {
+		return // No saved targets to discover.
+	}
+	if ctx.Err() != nil || q == nil || !q.availabilityPlanSlot.TryLock() {
+		return // One admitted read per queue; no pending goroutines.
+	}
+	go func() {
+		defer q.availabilityPlanSlot.Unlock()
+		progress := m.pollWorkProgress()
+		id := progress.beginPhase(pollWorkAvailabilityPlanning, time.Now())
+		defer progress.finishPhase(id)
+		// Recovery logs synchronously while this planner still owns the
+		// slot. Keep the pass visible until that write returns.
+		defer recoverFromPanic("availabilityPollPlan")
+		// Bind queue admission to the roster revision before the read.
+		// A settings refresh may supersede it while the catalog is busy.
+		revision := q.availabilityPlanRevision()
+		m.planProviderPolls(ctx, now, []PollProvider{provider}, revision)
+	}()
+}
+
+func (m *Monitor) planProviderPolls(ctx context.Context, now time.Time, providers []PollProvider, revision uint64) {
+	descriptors := m.describePollProviders(ctx, providers)
 	// Roster reads can outlive the monitor that started them. Do not write
 	// their results to the adaptive plan cache or queue once retired.
 	if ctx.Err() != nil {
@@ -153,30 +183,39 @@ func (m *Monitor) planScheduledPolls(ctx context.Context, now time.Time) {
 
 // poll fetches data from all configured instances
 func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
-	defer recoverFromPanic("poll")
 	if ctx.Err() != nil {
 		return
 	}
 
-	// Limit concurrent polls to 2 to prevent resource exhaustion
+	// Limit concurrent cycles to two. Do not log routine cycle lifecycle
+	// events here: a blocked debug sink must not occupy these slots or
+	// accumulate a waiting goroutine on each skipped tick.
 	currentCount := atomic.AddInt32(&m.activePollCount, 1)
-	if currentCount > 2 {
+	if currentCount > maxConcurrentPollCycles {
 		atomic.AddInt32(&m.activePollCount, -1)
-		if logging.IsLevelEnabled(zerolog.DebugLevel) {
-			log.Debug().Int32("activePolls", currentCount-1).Msg("too many concurrent polls, skipping")
-		}
 		return
 	}
 	defer atomic.AddInt32(&m.activePollCount, -1)
 
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Msg("starting polling cycle")
-	}
 	startTime := time.Now()
+	if m.taskQueue != nil {
+		cycles := &m.taskQueue.cycleProgress
+		slot := cycles.begin(startTime)
+		defer cycles.finish(slot)
+	}
+	progress := m.pollWorkProgress()
+	id := progress.beginPhase(pollWorkPlanning, startTime)
+	defer progress.finishPhase(id)
+	// Keep the slot and both progress markers until synchronous panic
+	// logging returns. Otherwise a blocked sink hides occupied cycles and
+	// each tick can start another cycle behind the same sink.
+	defer recoverFromPanic("poll")
 	m.planScheduledPolls(ctx, startTime)
 	if ctx.Err() != nil {
 		return
 	}
+
+	progress.startPostPlan(id, time.Now())
 
 	// Update performance metrics atomically to prevent data races when
 	// multiple poll() goroutines run concurrently (e.g. mock mode transitions).
@@ -195,11 +234,7 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 
 	// Sync alert state so broadcasts include the latest acknowledgement data
 	if ctx.Err() == nil {
-		m.syncAlertsToState()
-	}
-
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Dur("duration", time.Since(startTime)).Msg("polling cycle completed")
+		m.projectAlertState(false)
 	}
 
 	// Broadcasting is now handled by the timer in Start()
@@ -223,23 +258,37 @@ func (m *Monitor) scheduledBreakerRetryAt(task ScheduledTask) time.Time {
 // current claim. The queue installs it only when that worker returns.
 func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollReschedule) {
 	key := schedulerKey(task.InstanceType, task.InstanceName)
-	m.mu.Lock()
+	m.mu.RLock()
 	outcome, hasOutcome := m.lastOutcome[key]
 	failureCount := m.failureCounts[key]
+	mayRetireDeadLetter := hasOutcome && m.canRetirePollDeadLetterLocked(key, outcome)
+	m.mu.RUnlock()
+
 	// The worker still owns this connection's claim. A later result accepted
 	// as success by the scheduler ends the terminal failure episode. A partial
-	// read can do so too; its outstanding error still lives in pollStatusMap.
-	retiredDeadLetter := false
-	if hasOutcome && outcome.success && m.deadLetterQueue != nil {
-		if record := m.dlqInsightMap[key]; record != nil && !outcome.recordedAt.Before(record.LastAttempt) {
-			m.deadLetterQueue.Remove(task.InstanceType, task.InstanceName)
+	// read can do so too. Only actual recovery needs the monitor write lock.
+	if mayRetireDeadLetter {
+		deadLetters := m.deadLetterQueue
+		// Take the dead-letter queue before the monitor write lock. A
+		// busy queue may delay this cleanup, but must not stall unrelated
+		// polls that need the monitor. Keep the queue and its insight
+		// change together once both locks are held.
+		deadLetters.mu.Lock()
+		m.mu.Lock()
+		// Re-read both records before mutating: a result or retirement may
+		// have changed since the shared read.
+		outcome, hasOutcome = m.lastOutcome[key]
+		failureCount = m.failureCounts[key]
+		retiredDeadLetter := hasOutcome && m.canRetirePollDeadLetterLocked(key, outcome)
+		if retiredDeadLetter {
+			deadLetters.removeByKeyLocked(taskQueueKey{task.InstanceType, task.InstanceName})
 			delete(m.dlqInsightMap, key)
-			retiredDeadLetter = true
 		}
-	}
-	m.mu.Unlock()
-	if retiredDeadLetter {
-		m.pollMetrics.clearDeadLetterCount(string(task.InstanceType), task.InstanceName)
+		m.mu.Unlock()
+		deadLetters.mu.Unlock()
+		if retiredDeadLetter {
+			m.pollMetrics.clearDeadLetterCount(string(task.InstanceType), task.InstanceName)
+		}
 	}
 
 	if hasOutcome && !outcome.success {
@@ -293,4 +342,13 @@ func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollResc
 		FixedInterval: fixedInterval,
 	}
 	return m.scheduler.planSuccessor(time.Now(), desc, m.taskQueue.Size(), m.stalenessTracker), pollOnCadence
+}
+
+// canRetirePollDeadLetterLocked requires m.mu held for reading or writing.
+func (m *Monitor) canRetirePollDeadLetterLocked(key string, outcome taskOutcome) bool {
+	if !outcome.success || m.deadLetterQueue == nil {
+		return false
+	}
+	record := m.dlqInsightMap[key]
+	return record != nil && !outcome.recordedAt.Before(record.LastAttempt)
 }

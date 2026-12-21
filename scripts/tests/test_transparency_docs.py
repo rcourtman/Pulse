@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the public triage disclosure honest about delivery and private support.
+"""Keep the public development disclosure honest about delivery and support.
 
 These checks cover documentation claims, not operation of the release train.
 """
@@ -24,11 +24,17 @@ class TransparencyDocsTest(unittest.TestCase):
         for path, text in self.documents():
             with self.subTest(document=path):
                 self.assertIn("Releases follow a fixed weekly train", text)
+                self.assertIn("betas every two days", text)
+                self.assertIn(
+                    "release candidate cut from a published beta after at least 24 hours of public testing",
+                    text,
+                )
                 self.assertIn("soaks for 24 hours and is promoted unchanged to stable", text)
                 self.assertIn("unless a `release-blocker` issue stops it", text)
                 self.assertIn("Stable patches are not yet available", text)
                 self.assertIn("[limited stable patches](RELEASE_PROCESS.md#limited-stable-patches)", text)
                 self.assertIn("[Releases and update channels](RELEASE_PROCESS.md)", text)
+                self.assertNotIn("daily betas", text)
                 self.assertNotIn("Patch releases are not scheduled", text)
                 self.assertNotIn("takes only backports", text)
                 self.assertNotIn("Every 14 days", text)
@@ -42,11 +48,34 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("seven days after the last minor stable release", text)
                 self.assertIn("one day earlier", text)
                 self.assertIn("Nothing brings that cut forward", text)
-                self.assertIn("an important fix ships in the next daily beta", text)
+                self.assertIn("an important fix ships in the next beta", text)
+                self.assertIn("latest published beta of that minor that has been public for at least 24 hours", text)
                 self.assertIn("Only a `release-blocker` requires a fresh candidate", text)
                 self.assertIn("does not replace a soaking candidate or bring stable publication forward", text)
-                self.assertIn("same required checks and full 24-hour soak", text)
+                self.assertIn("Once an RC is published, that version never goes back to beta", text)
+                self.assertIn("starts from the published RC and includes only reviewed fixes", text)
+                self.assertIn("same required checks and a new full 24-hour soak", text)
+                self.assertNotIn("Every replacement goes through a new beta", text)
                 self.assertNotIn("can bring", text)
+
+    def test_release_guide_matches_mirror_and_explains_preview_feature_eligibility(self):
+        canonical = (ROOT / "docs/RELEASE_PROCESS.md").read_text(encoding="utf-8")
+        mirror = (ROOT / "frontend-modern/public/docs/RELEASE_PROCESS.md").read_text(encoding="utf-8")
+        self.assertEqual(canonical, mirror)
+
+        text = " ".join(canonical.split()).replace("**", "")
+        self.assertIn(
+            "Preview-stage features (features tagged Preview) are shown only in packaged alpha and beta builds",
+            text,
+        )
+        self.assertIn(
+            "an RC carries the stable feature set with Preview-stage features turned off",
+            text,
+        )
+        self.assertIn(
+            "Switching your update channel to Preview on a stable or RC build does not enable Preview-stage features",
+            text,
+        )
 
     def test_patch_policy_is_not_claimed_as_available_delivery(self):
         for directory in ("docs", "frontend-modern/public/docs"):
@@ -86,11 +115,11 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("A fix merged to `main` is not yet a published fix", text)
                 self.assertIn("only after checking its released source", text)
 
-    def test_private_support_is_not_automated_or_public_diagnostics(self):
+    def test_support_email_is_not_denied_and_diagnostics_stay_private(self):
         for path, text in self.documents():
             with self.subTest(document=path):
-                self.assertIn("I handle private support email myself", text)
-                self.assertIn("does not read a support mailbox or send email", text)
+                self.assertIn("I answer support email, with help from AI tools", text)
+                self.assertNotIn("does not read a support mailbox", text)
                 self.assertIn("Keep credentials and private diagnostics out of public threads", text)
                 self.assertNotIn("Automated support replies are sent", text)
                 self.assertIn("[triage contract](ISSUE_TRIAGE.md)", text)
@@ -125,13 +154,14 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("Don't repeat an outage, update or backup just to retest", text)
                 self.assertIn("TROUBLESHOOTING.md#collect-diagnostics-safely", text)
 
-    def test_standing_authority_preserves_review_and_mechanical_releases(self):
+    def test_standing_authority_keeps_checks_and_mechanical_releases(self):
         for path, text in self.documents():
             with self.subTest(document=path):
-                self.assertIn("Automated changes receive independent review", text)
                 self.assertIn("must pass the repository's required checks before merging", text)
                 self.assertIn("without per-release approval", text)
-                self.assertIn("no model chooses what goes in a release or when", text)
+                self.assertIn("New features stay switched off in stable releases until I turn them on", text)
+                self.assertNotIn("Automated changes receive independent review", text)
+                self.assertNotIn("no model chooses what goes in a release", text)
                 self.assertNotIn("maintainer chooses release scope, maturity and timing", text)
                 self.assertNotIn("b64709e7b7ad174e9c94ad2a0d3d841678690935", text)
 

@@ -8,12 +8,17 @@ absichtlich unverändert.
 
 ## Was ist Pulse?
 
-Pulse ist ein self-hosted Monitoring-Arbeitsbereich für Proxmox, Docker,
-Kubernetes, TrueNAS und verwandte Infrastruktur. Community deckt das
-Kernmonitoring, 90 Tage Verlauf, SSO und Pulse Patrol im Watch-only-Modus mit
-eigenem Anbieter oder lokalem Modell kostenlos ab. Pro ergänzt
-Patrol-Ursachenanalyse, sichere Remediation-Workflows, RBAC, Audit Logging,
-Reporting und zentrale Agent-Profile.
+Pulse ist ein Monitoring-Arbeitsbereich für Proxmox, Docker, Kubernetes,
+TrueNAS und verwandte Infrastruktur, selbst gehostet oder gehostet über
+**Pulse Cloud**. Community deckt das Kernmonitoring, 90 Tage Verlauf, SSO und
+Pulse Patrol im Watch-only-Modus mit eigenem Anbieter oder lokalem Modell
+kostenlos ab. Pro ergänzt Patrol-Ursachenanalyse, sichere
+Remediation-Workflows, RBAC (bis zu 3 Team-Plätze), Audit Logging, Reporting
+und zentrale Agent-Profile. Business enthält alle Pro-Funktionen ohne
+Sitzplatzbegrenzung für Teams sowie eigenes Branding für Anwendung und
+PDF-Berichte. Für Dienstleister bietet **MSP** isolierte Kunden-Workspaces
+sowohl selbst gehostet als auch verwaltet über **Pulse Cloud hosted MSP**
+([MSP-Leitfaden](../../MSP.md)).
 
 Relay wird nicht mehr verkauft. Bestehende Relay-Abonnenten erhalten
 Pro-Funktionen zum bisherigen Preis, solange ihr Abonnement weiterläuft.
@@ -23,18 +28,29 @@ Remote-Zugriff auf die Weboberfläche nutze ein eigenes VPN oder einen Tunnel.
 Für Warnmeldungen auf dem Telefon füge ein Ziel für ntfy, Gotify oder Pushover
 hinzu und öffne Pulse im Browser deines Telefons.
 
-## Bezahlte Relay-, Pro- und Legacy-Kunden
+## Bezahlte Relay-, Pro-, Business-, MSP- und Legacy-Kunden
 
 GitHub-Release-Assets und das öffentliche Docker-Image `rcourtman/pulse` sind
 Community-Builds. Aktiviere deinen Lizenzschlüssel unter
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro-Funktionen freizuschalten.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro-, Business- oder MSP-Funktionen freizuschalten.
 
 Diese Community-Builds enthalten nicht die privaten Pulse-Pro-Runtime-Hooks
-für Audit Log, Audit Webhooks, RBAC und governed remediation. Für diese
-Runtime verwende <https://pulserelay.pro/download.html> mit einem
-**v6 activation key**. Ein v6 activation key beginnt mit `ppk_live_`. Ein v5-
-oder Legacy-Lizenzschlüssel ist kein `ppk_live_` activation key und
-funktioniert auf dieser Download-Seite nicht.
+für Audit Log, Audit Webhooks, RBAC und governed remediation. Nach der
+Aktivierung zeigen geeignete systemd- und Proxmox-LXC-Installationen unter
+**Settings → System → Plans & Billing** die Karte **Switch this install to Pulse
+Pro** (**Switch to Pulse Pro**) für den signierten In-Place-Wechsel.
+Docker-Installationen erhalten unter **Switch this container to Pulse Pro**
+eine geführte Befehlsfolge: zuerst an der privaten Pro-Registry anmelden, dann
+das Digest-gepinnte `PULSE_IMAGE` in der `.env`-Datei neben `docker-compose.yml`
+speichern (damit ein späteres `docker compose up -d` nicht auf Community
+zurückfällt), anschließend das Image ziehen und den Container neu erstellen.
+Preview-Installationen (`beta`/`rc`) lösen dabei automatisch den passenden
+Pulse-Pro-Preview-Kanal (`rc`) auf. Details stehen unter
+[Switching from Community to the Pulse Pro Runtime](../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Für den manuellen Download verwende
+<https://pulserelay.pro/download.html> mit einem **v6 activation key**. Ein v6
+activation key beginnt mit `ppk_live_`. Ein v5- oder Legacy-Lizenzschlüssel ist
+kein `ppk_live_` activation key und funktioniert auf dieser Download-Seite nicht.
 
 ## Schnellstart: Proxmox LXC
 
@@ -44,7 +60,7 @@ deinem Proxmox-Host aus: Er prüft die signierte Installer-Datei und startet ers
 dann den Installer:
 
 ```bash
-export PULSE_VERSION=v6.9.0
+export PULSE_VERSION=v6.10.0
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -73,7 +89,7 @@ docker run -d \
   -p 7655:7655 \
   -v pulse_data:/data \
   --restart unless-stopped \
-  rcourtman/pulse:v6.9.0
+  rcourtman/pulse:v6.10.0
 ```
 
 Öffne danach Pulse unter `http://<your-ip>:7655`.
@@ -84,7 +100,7 @@ verwenden, wenn sie die `PULSE_IMAGE`-Variable nutzt:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.9.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.10.0}
     container_name: pulse
     restart: unless-stopped
     ports:
@@ -170,8 +186,15 @@ löschen oder Freeze deaktivieren, um ein Monitoringproblem zu testen.
 - [Installation Guide](../../INSTALL.md) für vollständige Installationspfade.
 - [Configuration](../../CONFIGURATION.md) für Authentifizierung,
   Benachrichtigungen und Systemeinstellungen.
-- [Troubleshooting](../../TROUBLESHOOTING.md) für Logs und häufige Probleme.
+- [Troubleshooting](../../TROUBLESHOOTING.md) für Logs und häufige Probleme,
+  einschließlich [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
+  [Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server),
+  [Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)
+  und [Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 - [Agent Security](../../AGENT_SECURITY.md) für Agent-Rechte,
   Proxmox-API-only-Optionen und Signaturprüfung.
-- [Plans and entitlements](../../PULSE_PRO.md) für Community, Relay, Pro und
-  Cloud.
+- [Plans and entitlements](../../PULSE_PRO.md) für Community, Pro, Business,
+  Relay, Cloud und MSP ([MSP-Leitfaden](../../MSP.md)).

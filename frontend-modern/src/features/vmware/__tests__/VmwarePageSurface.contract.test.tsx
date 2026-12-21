@@ -29,12 +29,12 @@ const setResources = (
   options: { loading?: boolean; error?: Error; refetch?: ReturnType<typeof vi.fn> } = {},
 ) => {
   const refetch = options.refetch ?? vi.fn().mockResolvedValue(resources);
-  mockUseUnifiedResources.mockReturnValue({
+  mockUseUnifiedResources.mockImplementation(() => ({
     resources: () => resources,
     loading: () => options.loading ?? false,
     error: () => options.error ?? null,
     refetch,
-  });
+  }));
   return refetch;
 };
 
@@ -134,7 +134,22 @@ vi.mock('../VsphereActivityTable', () => ({
 }));
 
 vi.mock('../VsphereAlertsTable', () => ({
-  VsphereAlertsTable: () => <div data-testid="alerts-table" />,
+  VsphereAlertsTable: (props: {
+    incidents: Array<{ summary: string }>;
+    emptyTitle: string;
+    emptyDescription: string;
+  }) => (
+    <div data-testid="alerts-table">
+      {props.incidents.length > 0 ? (
+        props.incidents.map((incident) => incident.summary)
+      ) : (
+        <>
+          <h3>{props.emptyTitle}</h3>
+          <p>{props.emptyDescription}</p>
+        </>
+      )}
+    </div>
+  ),
 }));
 
 vi.mock('../VsphereDatastoresTable', () => ({
@@ -191,6 +206,250 @@ describe('VmwarePageSurface contract', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('warns on the overview even when a stale datastore has no reported alarms', () => {
+    const host = makeResource({ id: 'esxi-01', type: 'agent' });
+    const datastore = makeResource({
+      id: 'store-01',
+      type: 'storage',
+      vmware: { entityType: 'datastore' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal([
+      host,
+      { ...datastore, sourceStatus: { vmware: { status: 'pending' } } },
+    ]);
+    setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    setHealthSnapshot([host, { ...datastore, sourceStatus: { vmware: { status: 'unknown' } } }]);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    setHealthSnapshot([host, datastore]);
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
+    expect(screen.queryByTestId('alerts-table')).not.toBeInTheDocument();
+
+    const alarm = {
+      code: 'vmware_alarm_state',
+      summary: 'Datastore degraded',
+      severity: 'critical',
+    };
+    setHealthSnapshot([host, { ...datastore, incidents: [alarm] }]);
+    expect(screen.getByRole('status')).toHaveTextContent('health readings are stale');
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+
+    setHealthSnapshot([
+      host,
+      {
+        ...datastore,
+        incidents: [alarm],
+        sourceStatus: { vmware: { status: 'online' } },
+      },
+    ]);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+  });
+
+  it('qualifies collection-errored and backend health-stale resources on Overview and Health without blaming agent-only staleness', async () => {
+    mockPathname.mockReturnValue('/vmware/health');
+    const erroredHost = makeResource({
+      id: 'esxi-err',
+      type: 'agent',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'dial tcp 10.0.0.5:443: i/o timeout' },
+      },
+    });
+    const healthStaleHost = makeResource({
+      id: 'esxi-health-stale',
+      type: 'agent',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const hybridFreshVcenterHost = makeResource({
+      id: 'esxi-hybrid',
+      type: 'agent',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([erroredHost]);
+    setResources([erroredHost]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      facets: () => ({ byType: { agent: 1 }, incidentCount: 1 }),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+      'Some vSphere collections failed',
+    );
+    expect(await screen.findByTestId('alerts-table')).toHaveTextContent(
+      'No vSphere health signals in the available readings',
+    );
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'Pulse cannot confirm whether there are new alarms.',
+    );
+
+    setHealthSnapshot([healthStaleHost]);
+    expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+      'Some vSphere health readings are stale',
+    );
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'No vSphere health signals in the available readings',
+    );
+
+    setHealthSnapshot([hybridFreshVcenterHost]);
+    expect(screen.queryByTestId('vmware-health-freshness-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'No active vSphere health signals',
+    );
+  });
+
+  it.each(['overview', 'health'])(
+    'distinguishes failed, degraded and stale vCenter readings until each recovers on %s',
+    (tab) => {
+      mockPathname.mockReturnValue(`/vmware/${tab}`);
+      const stale = makeResource({
+        id: 'esxi-west',
+        type: 'agent',
+        sourceStatus: { vmware: { status: 'stale' } },
+      });
+      const failed = makeResource({
+        id: 'esxi-east',
+        type: 'agent',
+        sourceStatus: { vmware: { status: 'unauthorized' } },
+      });
+      const degraded = makeResource({
+        id: 'store-south',
+        type: 'storage',
+        sourceStatus: { vmware: { status: 'degraded' } },
+      });
+      const pending = makeResource({
+        id: 'esxi-pending',
+        type: 'agent',
+        sourceStatus: { vmware: { status: 'pending' } },
+      });
+      const recover = (host: Resource): Resource => ({
+        ...host,
+        sourceStatus: { vmware: { status: 'online' } },
+      });
+      const alarmHost = makeResource({
+        id: 'esxi-north',
+        type: 'agent',
+        sourceStatus: { vmware: { status: 'online' } },
+        incidents: [{ code: 'vmware_alarm', summary: 'Host fan alarm', severity: 'critical' }],
+      });
+      const [healthSnapshot, setHealthSnapshot] = createSignal([
+        stale,
+        failed,
+        degraded,
+        pending,
+        alarmHost,
+      ]);
+      setResources(healthSnapshot());
+      const defaults = mockUseUnifiedResources.getMockImplementation()!;
+      mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+        ...defaults(),
+        facets: () => ({ byType: { agent: 4 }, incidentCount: 1 }),
+        ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+      }));
+
+      render(() => <VmwarePageSurface />);
+      expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', tab);
+      const banner = () => screen.getByTestId('vmware-health-freshness-banner');
+      const staleHeading = 'Some vSphere health readings are stale';
+      const failedHeading = 'Some vSphere collections failed';
+      const degradedHeading = 'Some vSphere collection sources are degraded';
+
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).toHaveTextContent(failedHeading);
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(
+        within(banner())
+          .getAllByTestId('vmware-health-freshness-detail')
+          .map((detail) => detail.textContent),
+      ).toEqual([
+        'Last vCenter reading: esxi-east (no reading time reported).',
+        'Last vCenter reading: store-south (no reading time reported).',
+        'Last vCenter reading: esxi-west (no reading time reported).',
+      ]);
+
+      setHealthSnapshot([stale, recover(failed), degraded, pending, alarmHost]);
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent(failedHeading);
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent('esxi-east');
+
+      setHealthSnapshot([recover(stale), failed, degraded, pending, alarmHost]);
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent('esxi-west');
+
+      setHealthSnapshot([recover(stale), recover(failed), recover(degraded), pending, alarmHost]);
+      expect(screen.queryByTestId('vmware-health-freshness-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('alerts-table')).toHaveTextContent('Host fan alarm');
+    },
+  );
+
+  it('warns when the separate Health read fails and leaves the host overview available', async () => {
+    const host = makeResource({ id: 'esxi-01', type: 'agent' });
+    const [readError, setReadError] = createSignal<Error | null>(new Error('internal read detail'));
+    const retryHealth = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('still unavailable'))
+      .mockImplementationOnce(async () => {
+        setReadError(null);
+        return [host];
+      });
+    const retryOverview = setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { error: readError, refetch: retryHealth } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+    expect(mockUseUnifiedResources).toHaveBeenCalledWith(
+      expect.objectContaining({ cacheKey: 'vmware-health', retainReadError: true }),
+    );
+    expect(screen.getByTestId('hosts-table')).toHaveAttribute('data-rows', '1');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Could not refresh vSphere health signals',
+    );
+    expect(screen.queryByText('internal read detail')).not.toBeInTheDocument();
+
+    const retry = screen.getByRole('button', { name: 'Retry health read' });
+    await fireEvent.click(retry);
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
+    await fireEvent.click(retry);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(retryHealth).toHaveBeenCalledTimes(2);
+    expect(retryOverview).not.toHaveBeenCalled();
+  });
+
+  it('keeps retained Health alarms visible when refreshing the Health tab fails', () => {
+    mockPathname.mockReturnValue('/vmware/health');
+    const alarmed = makeResource({
+      id: 'esxi-01',
+      type: 'agent',
+      incidents: [{ code: 'vmware_alarm', severity: 'critical', summary: 'Datastore degraded' }],
+    });
+    setResources([alarmed], { error: new Error('health read failed') });
+
+    render(() => <VmwarePageSurface />);
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'health');
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
+    expect(screen.queryByTestId('platform-error-state')).not.toBeInTheDocument();
   });
 
   it('renders the one workload toolbar above the VM table once workload state is ready', () => {
@@ -642,6 +901,201 @@ describe('VmwarePageSurface contract', () => {
     expect(notice).toHaveTextContent('Some vSphere inventory details are incomplete');
     expect(notice).toHaveTextContent(
       'Production vCenter: the last successful collection reported 3 optional read issues.',
+    );
+  });
+
+  it('names stale ESXi hosts longest silence first using vCenter lastSeen and ticks live with aria-live="off"', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+
+      const resources: Resource[] = [
+        makeResource({
+          id: 'esxi-fresh',
+          name: 'esxi-fresh',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'online', lastSeen: agoIso(5_000) } },
+        }),
+        makeResource({
+          id: 'esxi-02',
+          name: 'esxi-02',
+          type: 'agent',
+          lastSeen: now - 5_000,
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeResource({
+          id: 'esxi-01',
+          name: 'esxi-01',
+          type: 'agent',
+          lastSeen: now - 5_000,
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(6 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeResource({
+          id: 'esxi-03',
+          name: 'esxi-03',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(45 * MIN) } },
+        }),
+        makeResource({
+          id: 'esxi-04',
+          name: 'esxi-04',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(15 * MIN) } },
+        }),
+      ];
+      setResources(resources);
+
+      render(() => <VmwarePageSurface />);
+
+      const detail = screen.getByTestId('vmware-health-freshness-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: esxi-01 6 hours ago, esxi-02 2 hours ago, esxi-03 45 mins ago and 1 more host.',
+      );
+      expect(detail).not.toHaveTextContent('esxi-fresh');
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: esxi-01 7 hours ago, esxi-02 3 hours ago, esxi-03 1 hour ago and 1 more host.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names failed and degraded hosts independently on the Health tab and falls back cleanly on missing or zero timestamps', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      mockPathname.mockReturnValue('/vmware/health');
+
+      const alarmHost = makeResource({
+        id: 'esxi-north',
+        type: 'agent',
+        sourceStatus: { vmware: { status: 'online' } },
+        incidents: [{ code: 'vmware_alarm', summary: 'Host fan alarm', severity: 'critical' }],
+      });
+      const initialHosts: Resource[] = [
+        alarmHost,
+        makeResource({
+          id: 'esxi-err',
+          name: 'esxi-err',
+          type: 'agent',
+          sourceStatus: {
+            vmware: {
+              status: 'error',
+              error: 'dial tcp 10.0.0.5:443: i/o timeout',
+              lastSeen: new Date(now - 25 * 60_000).toISOString(),
+            },
+          },
+        }),
+        makeResource({
+          id: 'esxi-zero',
+          name: 'esxi-zero',
+          type: 'agent',
+          sourceStatus: {
+            vmware: {
+              status: 'degraded',
+              lastSeen: '0001-01-01T00:00:00Z',
+            },
+          },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+        }),
+      ];
+      const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>(initialHosts);
+      const facets = { byType: { agent: 3 }, incidentCount: 1 };
+      setResources(initialHosts);
+      const defaults = mockUseUnifiedResources.getMockImplementation()!;
+      mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+        ...defaults(),
+        facets: () => facets,
+        ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+      }));
+
+      render(() => <VmwarePageSurface />);
+      await Promise.resolve();
+      expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'health');
+
+      expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+        'Some vSphere collection sources are degraded',
+      );
+      expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+        'Some vSphere collections failed',
+      );
+      expect(
+        screen.getAllByTestId('vmware-health-freshness-detail').map((el) => el.textContent),
+      ).toEqual([
+        'Last vCenter reading: esxi-err 25 mins ago.',
+        'Last vCenter reading: esxi-zero (no report for 14m).',
+      ]);
+
+      setHealthSnapshot([
+        alarmHost,
+        makeResource({
+          id: 'esxi-no-time',
+          name: 'esxi-no-time',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale' } },
+        }),
+      ]);
+      expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+        'Last vCenter reading: esxi-no-time (no reading time reported).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('names affected non-host vSphere resources when all ESXi hosts are fresh', () => {
+    const host = makeResource({
+      id: 'esxi-01',
+      name: 'esxi-01',
+      type: 'agent',
+      sourceStatus: { vmware: { status: 'online' } },
+    });
+    const staleDatastore = makeResource({
+      id: 'store-01',
+      name: 'store-01',
+      type: 'storage',
+      vmware: { entityType: 'datastore' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const staleVm = makeResource({
+      id: 'vm-app-01',
+      name: 'vm-app-01',
+      type: 'vm',
+      vmware: { entityType: 'vm' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([host, staleDatastore]);
+    setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+      'Last vCenter reading: store-01 (no reading time reported).',
+    );
+
+    setHealthSnapshot([host, staleDatastore, staleVm]);
+    expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+      'Last vCenter reading: store-01 (no reading time reported) and vm-app-01 (no reading time reported).',
     );
   });
 });

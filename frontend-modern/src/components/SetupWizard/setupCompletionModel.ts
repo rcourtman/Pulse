@@ -15,8 +15,8 @@ import {
   getPreferredResourceHostname,
 } from '@/utils/resourceIdentity';
 
-export type SetupCompletionConnectionPath = 'agent' | 'api';
-export type SetupCompletionPrimaryAction = 'infrastructure' | 'sources';
+type SetupCompletionConnectionPath = 'agent' | 'api';
+type SetupCompletionPrimaryAction = 'infrastructure' | 'sources';
 
 export interface ConnectedSetupSystem {
   id: string;
@@ -26,7 +26,7 @@ export interface ConnectedSetupSystem {
   connectionPath: SetupCompletionConnectionPath;
 }
 
-export interface SetupCompletionViewModel {
+interface SetupCompletionViewModel {
   connectedSummaryLabel: string;
   credentialsContinuationText: string;
   hasConnectedSystems: boolean;
@@ -251,7 +251,7 @@ export function buildSetupCompletionViewModel(
   };
 }
 
-export interface SetupCompletionProActivationState {
+interface SetupCompletionProActivationState {
   runtimeBuild?: string;
   licenseValid?: boolean;
 }

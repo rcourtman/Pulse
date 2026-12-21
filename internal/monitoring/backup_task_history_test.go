@@ -30,6 +30,7 @@ type historyPVEClient struct {
 }
 
 func TestBackupHistoryGuestLogRequiresCompleteAttribution(t *testing.T) {
+	t.Parallel()
 	job := models.BackupTask{EndTime: time.Now()}
 	guests := []models.BackupTask{{VMID: 100, Status: "OK"}}
 	lines := testLogLines("INFO: Starting Backup of VM 100 (qemu)", "INFO: Finished Backup of VM 100 (00:01:00)", "TASK OK")
@@ -44,6 +45,7 @@ func TestBackupHistoryGuestLogRequiresCompleteAttribution(t *testing.T) {
 }
 
 func TestBackupHistoryIncompleteFinishedJobLogIsRetried(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Hour)
 	client := &jobBackupTaskClient{
 		task:     proxmox.Task{UPID: testJobUPID, Node: "node", Type: "vzdump", Status: "OK", StartTime: start.Unix(), EndTime: start.Add(time.Minute).Unix()},
@@ -64,6 +66,7 @@ func (c *historyPVEClient) GetBackupTaskHistory(context.Context, time.Time) (pro
 }
 
 func TestBackupHistoryPollPersistsFailuresAcrossEmptySubsequentPoll(t *testing.T) {
+	t.Parallel()
 	manager := recoverymanager.New(config.NewMultiTenantPersistence(t.TempDir()))
 	m := &Monitor{state: models.NewState(), recoveryManager: manager}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "node", Complete: true}}, Tasks: []proxmox.Task{{UPID: "UPID:node:1:2:3:vzdump:100:root@pam:", Node: "node", ID: "100", Type: "vzdump", StartTime: time.Now().Add(-time.Minute).Unix(), EndTime: time.Now().Unix(), Status: "ERROR: backup storage unavailable"}}}}
@@ -84,6 +87,7 @@ func TestBackupHistoryPollPersistsFailuresAcrossEmptySubsequentPoll(t *testing.T
 }
 
 func TestBackupHistoryBackfillKeepsLiveTaskPayloadBounded(t *testing.T) {
+	t.Parallel()
 	manager := recoverymanager.New(config.NewMultiTenantPersistence(t.TempDir()))
 	m := &Monitor{state: models.NewState(), recoveryManager: manager}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "node", Complete: true}}}}
@@ -101,6 +105,7 @@ func TestBackupHistoryBackfillKeepsLiveTaskPayloadBounded(t *testing.T) {
 }
 
 func TestBackupHistoryTruncationDoesNotHideAnotherNodesFailure(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "failed", Reason: "collection_failed"}, {Node: "capped", Reason: "history_truncated"}}}}
 	_, collection, err := m.readBackupTaskHistory(context.Background(), "site", client)
@@ -261,6 +266,7 @@ func TestBackupHistoryGuestLogsSurviveUnreadInventory(t *testing.T) {
 }
 
 func TestBackupHistoryGuestLogFallbackRespectsWithdrawal(t *testing.T) {
+	t.Parallel()
 	for _, withdrawal := range []string{"empty-inventory", "access-denied", "removed-node", "empty-log-on-partial-list"} {
 		t.Run(withdrawal, func(t *testing.T) {
 			ctx := context.Background()
@@ -349,6 +355,7 @@ func assertVzdumpGuestResults(t *testing.T, tasks []models.BackupTask, last stri
 }
 
 func TestVzdumpGuestResultMissingVerdictIsUnknown(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"OK", "job errors", "unexpected status", "WARNINGS: 1"} {
 		for _, shape := range []string{"prefix", "gapped", "capped", "terminal-ok", "terminal-error", "terminal-warning"} {
 			t.Run(status+"/"+shape, func(t *testing.T) {
@@ -379,6 +386,7 @@ func TestVzdumpGuestResultMissingVerdictIsUnknown(t *testing.T) {
 }
 
 func TestVzdumpGuestResultRunningStillRunning(t *testing.T) {
+	t.Parallel()
 	job, lines := vzdumpGuestResultFixture()
 	job.EndTime = time.Time{}
 	tasks := parseVzdumpJobLog(job, testJobUPID, lines)
@@ -389,6 +397,7 @@ func TestVzdumpGuestResultRunningStillRunning(t *testing.T) {
 }
 
 func TestVzdumpGuestResultCompleteLogStillRequiresEveryVerdict(t *testing.T) {
+	t.Parallel()
 	job, lines := vzdumpGuestResultFixture()
 	lines = append(lines, proxmox.TaskLogLine{LineNumber: 6, Text: "TASK ERROR: job errors"})
 	for _, status := range []string{"unknown", "running", ""} {
@@ -400,6 +409,7 @@ func TestVzdumpGuestResultCompleteLogStillRequiresEveryVerdict(t *testing.T) {
 }
 
 func TestVzdumpGuestResultExplicitVerdictsKeepLogBounds(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"complete-ok", "complete-error", "complete-warning", "missing-terminal", "gapped", "capped"} {
 		t.Run(shape, func(t *testing.T) {
 			job, lines := vzdumpGuestResultFixture()
@@ -498,6 +508,7 @@ func (c *backupHistoryDeadlineClient) GetTaskLog(ctx context.Context, _, upid st
 }
 
 func TestBackupHistoryRetainsAcceptedResultsAfterLogDeadline(t *testing.T) {
+	t.Parallel()
 	const instance, node = "fixture-site", "pve"
 	const first, later = "fixture-observed-job", "fixture-unread-job"
 
@@ -609,4 +620,36 @@ func TestBackupHistoryRetainsAcceptedResultsAfterLogDeadline(t *testing.T) {
 			require.ElementsMatch(t, points, retained)
 		})
 	}
+}
+
+func TestPVEArchiveWriterSnapshotRejectsStaleCarry(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	observation := models.BackupTask{ID: "job-vm101", Instance: "site", Node: "member",
+		VMID: 101, Type: "vzdump", Status: "running", StartTime: start}
+	m := &Monitor{}
+	m.recordPVEArchiveWriters("site", nil, []models.BackupTask{observation}, nil)
+	missing := map[string]bool{"member": true}
+	previous := m.pveArchiveWriterSnapshot("site")
+	staged := reconcilePVEArchiveWriters("site", missing, previous, nil, nil)
+
+	// A new observation can change the content without changing the count
+	// or task IDs. Neither it nor the old snapshot may be overwritten.
+	newer := observation
+	newer.StartTime = start.Add(time.Minute)
+	m.recordPVEArchiveWriters("site", nil, []models.BackupTask{newer}, nil)
+	require.False(t, m.replacePVEArchiveWriterSnapshot("site", previous, staged))
+	require.Equal(t, start, previous[observation.ID].start)
+	require.Equal(t, newer.StartTime, m.pveArchiveWriterStarts("site")[101]["member"])
+
+	// Use the same withdrawal path as an ordinary client replacement.
+	previous = m.pveArchiveWriterSnapshot("site")
+	staged = reconcilePVEArchiveWriters("site", missing, previous, nil, nil)
+	m.replacePVEClient("site", nil)
+	require.False(t, m.replacePVEArchiveWriterSnapshot("site", previous, staged))
+	require.Empty(t, m.pveArchiveWriterStarts("site"))
+
+	// Retrying a missing read uses the post-withdrawal base, not the old one.
+	m.recordPVEArchiveWriters("site", []proxmox.BackupTaskHistoryNode{{Node: "member", Reason: "collection_failed"}}, nil, nil)
+	require.Empty(t, m.pveArchiveWriterStarts("site"))
 }

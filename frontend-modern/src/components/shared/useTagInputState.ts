@@ -15,6 +15,7 @@ export interface TagInputProps {
   label: string;
   placeholder?: string;
   class?: string;
+  disabled?: boolean;
 }
 
 export function useTagInputState(props: TagInputProps) {
@@ -22,6 +23,7 @@ export function useTagInputState(props: TagInputProps) {
   let inputRef: HTMLInputElement | undefined;
 
   const commitTag = () => {
+    if (props.disabled) return;
     const normalizedValue = normalizeTagInputValue(inputValue());
     if (canAddTag(props.tags, normalizedValue)) {
       props.onChange(getNextTagsAfterAdd(props.tags, normalizedValue));
@@ -30,21 +32,25 @@ export function useTagInputState(props: TagInputProps) {
   };
 
   const containerClass = createMemo(() =>
-    `${TAG_INPUT_CONTAINER_CLASS} ${props.class ?? ''}`.trim(),
+    `${TAG_INPUT_CONTAINER_CLASS} ${props.disabled ? 'opacity-75 bg-surface-alt/50' : ''} ${props.class ?? ''}`.trim(),
   );
 
   return {
     containerClass,
     handleBlur: () => {
+      if (props.disabled) return;
       commitTag();
     },
     handleContainerClick: () => {
+      if (props.disabled) return;
       inputRef?.focus();
     },
     handleInput: (event: InputEvent & { currentTarget: HTMLInputElement; target: Element }) => {
+      if (props.disabled) return;
       setInputValue(event.currentTarget.value);
     },
     handleKeyDown: (event: KeyboardEvent) => {
+      if (props.disabled) return;
       if (isTagInputCommitKey(event.key)) {
         event.preventDefault();
         commitTag();
@@ -57,6 +63,7 @@ export function useTagInputState(props: TagInputProps) {
     },
     handleRemoveTag: (event: MouseEvent, indexToRemove: number) => {
       event.stopPropagation();
+      if (props.disabled) return;
       props.onChange(getNextTagsAfterRemove(props.tags, indexToRemove));
     },
     inputValue,

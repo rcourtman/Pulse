@@ -37,7 +37,7 @@ export const isWorkloadManualSizingSupported = (layoutMode: WorkloadTableLayoutM
  * switches the table into manual sizing — a mode change the operator never
  * asked for.
  */
-export const WORKLOAD_COLUMN_DRAG_ENGAGE_THRESHOLD = 3;
+const WORKLOAD_COLUMN_DRAG_ENGAGE_THRESHOLD = 3;
 
 export const shouldEngageColumnResize = (deltaX: number, alreadyEngaged: boolean): boolean => {
   if (alreadyEngaged) return true;
@@ -134,7 +134,7 @@ export const snapshotWorkloadColumnWidths = (
  */
 export const WORKLOAD_COLUMN_FALLBACK_WIDTH = 120;
 
-export const parsePixelWidth = (value: string | undefined): number | undefined => {
+const parsePixelWidth = (value: string | undefined): number | undefined => {
   if (!value) return undefined;
   const match = /^(\d+(?:\.\d+)?)px$/.exec(value.trim());
   if (!match) return undefined;

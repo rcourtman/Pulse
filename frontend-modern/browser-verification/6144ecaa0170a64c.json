@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "64f3887db9a0ed5f24a2ce44f6e95ec06229f0d6",
+  "verified_at": "2026-12-11T14:53:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "5ac2f98f1560e8fc32c0c9416fe0ed385fd2b8bd95591aa453073e39d6426b35"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired proof from assigned base 9a9cce31649770f52c0f81da44d25f993abab926 and runtime 64f3887db9a0ed5f24a2ce44f6e95ec06229f0d6, identical synthetic estate, fixed clock and matching theme and device per pair.",
+    "A first VE poll rejected while the linked agent is online: baseline implies a last successful poll, candidate reports collection failed and readings may be missing or out of date.",
+    "A rejected VE source and a different stale VE source together show both warnings. Quiet-only shows only historical readings. Fresh VE plus unrelated stale agent shows neither VE warning.",
+    "Inspected all 16 before/after captures: the two warnings wrap above the existing nodes and guests on the phone without horizontal overflow. Per-row status, age, metrics and controls stay visible."
+  ],
+  "interactions": [
+    "Rendered the actual Proxmox Overview route surface in an isolated fixture build with synthetic resource REST responses and WebSocket resource snapshots. Applied the four successive fixture states without a page reload.",
+    "Activated and cleared the existing node guest scope with Enter on desktop and touch on phone. The guest remained visible and the controls were retained."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

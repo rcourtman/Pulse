@@ -18,7 +18,7 @@ import { OrganizationAccessManagementSection } from './OrganizationAccessManagem
 import { OrganizationAccessMembersSection } from './OrganizationAccessMembersSection';
 import { useOrganizationAccessPanelState } from './useOrganizationAccessPanelState';
 
-export interface OrganizationAccessPanelProps {
+interface OrganizationAccessPanelProps {
   currentUser?: string;
 }
 

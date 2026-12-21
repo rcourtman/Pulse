@@ -36,7 +36,9 @@ discover_tests() {
   local -a patterns=(-name 'test-*.sh' -o -name 'test_*.py')
   if [[ "${mode}" == docs ]]; then
     # Keep the established safety helpers whose names predate the docs suffix.
-    patterns=(-name 'test_*docs*.py' -o -name 'test_vm_disk_diagnostics.py'
+    patterns=(-name 'test_*docs*.py' -o -name 'test_api_reference_routes.py'
+      -o -name 'test_pve_helper_guidance.py'
+      -o -name 'test_vm_disk_diagnostics.py'
       -o -name 'test_troubleshooting_logs.py'
       -o -name 'test-retired-trial-acquisition-docs.sh')
   fi

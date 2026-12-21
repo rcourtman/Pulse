@@ -159,6 +159,7 @@ func (lab guestStartLab) catalog(t *testing.T, resourceID string) aicontracts.Ac
 // catalog offers start, still behind an admin's approval, and offers nothing
 // else: stopping or restarting a guest stays with the action runner.
 func TestPatrolCatalogOffersStartThroughACommandsOnAgentAndNothingElse(t *testing.T) {
+	t.Parallel()
 	agents := newFakeProxmoxStartSessionCommander(guestStartSession("agent-pmxlab", "pmxlab"))
 	lab := newGuestStartLab(t, true, agents)
 
@@ -218,6 +219,7 @@ func TestPatrolCatalogOffersStartThroughACommandsOnAgentAndNothingElse(t *testin
 // An agent Pulse tied to the node by name, and cannot match to it by address,
 // is refused in words a person can act on, and the fact travels to Patrol.
 func TestGuestStartRefusalForAnAgentPulseCannotConfirm(t *testing.T) {
+	t.Parallel()
 	agents := newFakeProxmoxStartSessionCommander(guestStartSession("agent-pmxlab", "pmxlab"))
 	lab := newGuestStartLabWithLink(t, true, true, "10.99.0.7", agents)
 	catalog := lab.catalog(t, lab.stopped)
@@ -239,6 +241,7 @@ func TestGuestStartRefusalForAnAgentPulseCannotConfirm(t *testing.T) {
 // start refused. The catalog's separate commands-off fact is about running
 // commands for the resource at all and follows the read route as before.
 func TestGuestStartDoesNotAskForCommandsOnAnAgentPulseCannotConfirm(t *testing.T) {
+	t.Parallel()
 	agents := newFakeProxmoxStartSessionCommander(guestStartSession("agent-pmxlab", "pmxlab"))
 	lab := newGuestStartLabWithLink(t, false, true, "10.99.0.7", agents)
 	catalog := lab.catalog(t, lab.stopped)
@@ -258,6 +261,7 @@ func TestGuestStartDoesNotAskForCommandsOnAnAgentPulseCannotConfirm(t *testing.T
 // and its own sentence, so the page and Patrol can tell a setting from an old
 // agent from a broken one.
 func TestGuestStartRefusalSaysWhyOnEachKindOfNode(t *testing.T) {
+	t.Parallel()
 	session := func(change func(*agentexec.ConnectedAgent)) []agentexec.ConnectedAgent {
 		agent := guestStartSession("agent-pmxlab", "pmxlab")
 		change(&agent)
@@ -360,6 +364,7 @@ func TestGuestStartRefusalSaysWhyOnEachKindOfNode(t *testing.T) {
 // capable its agent says it is. Each is refused when planned, when bound and
 // when executed, and nothing reaches the agent.
 func TestCommandsSessionNeverCarriesStopShutdownOrReboot(t *testing.T) {
+	t.Parallel()
 	for _, verb := range []string{"stop", "shutdown", "reboot"} {
 		t.Run(verb, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -394,6 +399,7 @@ func TestCommandsSessionNeverCarriesStopShutdownOrReboot(t *testing.T) {
 // guest's own node, and to no other. A machine that only reports under the
 // node's name is never that agent: the same VMID there is a different guest.
 func TestGuestStartRunsOnlyOnTheAgentLinkedToTheGuestsNode(t *testing.T) {
+	t.Parallel()
 	start := func(t *testing.T, lab guestStartLab) (unified.ResourceActionReadiness, error) {
 		t.Helper()
 		executor := lab.executor(nil)
@@ -461,6 +467,7 @@ func TestGuestStartRunsOnlyOnTheAgentLinkedToTheGuestsNode(t *testing.T) {
 // same agent ID by then, dispatch refuses, so a collector's answer is never
 // judged by the runner's rules.
 func TestGuestActionPlannedOnARunnerDemandsARunnerAtDispatch(t *testing.T) {
+	t.Parallel()
 	agents := newFakeProxmoxStartSessionCommander()
 	agents.runners = []agentexec.ConnectedAgent{{AgentID: "agent-pmxlab", Hostname: "pmxlab"}}
 	lab := newGuestStartLab(t, true, agents)
@@ -477,6 +484,7 @@ func TestGuestActionPlannedOnARunnerDemandsARunnerAtDispatch(t *testing.T) {
 // session ran. Without that check the run is not verified, and when the check
 // disagrees the run is contradicted.
 func TestAgentRunStartIsConfirmedOnlyByPulsesOwnProxmoxCheck(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		observe  func(time.Time) proxmoxGuestPostconditionObserver

@@ -8,13 +8,13 @@ import { FACTORY_AGENT_DEFAULTS } from '@/utils/alertThresholdDefaults';
 // every type when it is off. It reads the unsaved editor state, so a row shows
 // what saving would apply.
 
-export const DISK_TEMPERATURE_TYPE_FIELDS: readonly { key: string; label: string }[] = [
+const DISK_TEMPERATURE_TYPE_FIELDS: readonly { key: string; label: string }[] = [
   { key: 'nvme', label: 'NVMe' },
   { key: 'sas', label: 'SAS' },
   { key: 'sata', label: 'SATA' },
 ];
 
-export interface DiskTemperaturePolicyState {
+interface DiskTemperaturePolicyState {
   /** The agent Disk Temp default trigger; zero or less is off. */
   agentDiskTemperature: number | undefined;
   diskTempByType: Record<string, number>;

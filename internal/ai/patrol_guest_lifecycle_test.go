@@ -142,6 +142,7 @@ func poweredOffAlertFromManager(t *testing.T, guest any, instance string) models
 // check too. On a Proxmox lab a killed container got a sustained alert run and
 // a manual run, and neither said it had stopped.
 func TestScopedPatrolRunsTheStoppedGuestCheck(t *testing.T) {
+	t.Parallel()
 	rig := newDeadGuestRig(t, config.PatrolAutonomyApproval)
 	// What the action broker answers for a stopped guest on a node with no
 	// action runner: Start is declared and cannot run.
@@ -228,6 +229,7 @@ func TestScopedPatrolRunsTheStoppedGuestCheck(t *testing.T) {
 // A manual run on a dead guest raises the stopped finding too, in Watch only
 // as well, where nothing is investigated.
 func TestManualRunOnADeadGuestRaisesTheStoppedFinding(t *testing.T) {
+	t.Parallel()
 	rig := newDeadGuestRig(t, config.PatrolAutonomyMonitor)
 	rig.collect("running", "running")
 	rig.ps.runPatrol(context.Background())
@@ -269,6 +271,7 @@ func guestWithoutRunnerCatalog(guest, node string) aicontracts.ActionCapabilityC
 // agent has commands off a sustained run wrote that Pulse "lists start and
 // update as available actions". Neither could run there.
 func TestAlertRunSeedStatesWhatPulseCanRunForTheAlertsResource(t *testing.T) {
+	t.Parallel()
 	yes, no := true, false
 	type lookup = func(context.Context, string) (aicontracts.ActionCapabilityCatalog, error)
 	answer := func(catalog aicontracts.ActionCapabilityCatalog) lookup {
@@ -429,6 +432,7 @@ func guestOnRunnerlessNodeCatalog(node, guest string) aicontracts.ActionCapabili
 // the seed says Pulse can read there, and leaves out the power actions no
 // disk alert needs.
 func TestAlertRunSeedSaysPulseCanReadInsideAGuestItCannotPowerCycle(t *testing.T) {
+	t.Parallel()
 	// seedAndDecision returns the run's seed and the finding-decision question
 	// the run would end with.
 	seedAndDecision := func(t *testing.T, alertType, status string, guestIsVM bool, catalog aicontracts.ActionCapabilityCatalog) (string, string) {

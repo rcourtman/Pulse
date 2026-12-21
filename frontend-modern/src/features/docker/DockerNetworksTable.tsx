@@ -14,6 +14,7 @@ import {
   PlatformResponsiveTableLabel,
   type PlatformTableFilterOption,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   getPlatformTableCellClassForKind,
@@ -36,7 +37,9 @@ import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
+  DockerStaleCueBadge,
   DockerStaleDataCue,
+  DockerStaleSourcesBanner,
   dockerLabelsSection,
   dockerReportedBySection,
   dockerJoinValues,
@@ -47,7 +50,6 @@ import {
 } from './DockerNativeTableShared';
 import { useDockerHostIdentities } from './dockerHostIdentity';
 import {
-  DOCKER_STALE_READINGS_LABEL,
   applyDockerSourceFreshness,
   buildDockerNetworkAttachmentRows,
   dockerContainerRunState,
@@ -373,7 +375,7 @@ const AttachmentRowCard: Component<{ row: DockerNetworkAttachmentRow }> = (props
     });
   const staleNotice = () => getDockerStaleNotice(props.row.resource);
   const showSeparateStaleCue = () =>
-    Boolean(staleNotice()) && props.row.status.label !== DOCKER_STALE_READINGS_LABEL;
+    Boolean(staleNotice()) && props.row.status.label !== staleNotice()?.label;
   return (
     <div class="rounded-sm border border-border bg-surface px-3 py-2">
       <div class="grid gap-x-3 gap-y-1 text-[11px] md:grid-cols-[minmax(0,1.2fr)_7rem_9rem_minmax(0,1fr)] md:items-start">
@@ -409,13 +411,26 @@ const AttachmentRowCard: Component<{ row: DockerNetworkAttachmentRow }> = (props
             </Show>
           </div>
         </div>
-        <span
-          class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
-          title={staleNotice()?.detail || props.row.status.label}
-          data-docker-attachment-state={props.row.status.variant}
+        <Show
+          when={props.row.status.label === staleNotice()?.label ? staleNotice() : null}
+          fallback={
+            <span
+              class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
+              title={staleNotice()?.detail || props.row.status.label}
+              data-docker-attachment-state={props.row.status.variant}
+            >
+              {props.row.status.label}
+            </span>
+          }
         >
-          {props.row.status.label}
-        </span>
+          {(stale) => (
+            <DockerStaleCueBadge
+              notice={stale()}
+              class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
+              attachmentState={props.row.status.variant}
+            />
+          )}
+        </Show>
         <span class="min-w-0 font-mono text-base-content wrap-anywhere">{props.row.address}</span>
         <span class="min-w-0 font-mono text-muted wrap-anywhere">{props.row.ports}</span>
       </div>
@@ -496,7 +511,14 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
         <Show
           when={tableState.filtered().length > 0}
           fallback={
-            <InlineNotice tone="info">
+            <InlineNotice
+              tone="info"
+              actionLabel="Reset filters"
+              actionOnClick={() => {
+                tableState.resetFilters();
+                setShowAll(false);
+              }}
+            >
               No attached containers match the current filters.
             </InlineNotice>
           }
@@ -582,6 +604,18 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
     initialStatus: 'all' as DockerNetworkFilter,
     filter: filterNetworks,
   });
+  const staleBannerResources = createMemo(() => {
+    const displayed = tableState.filtered();
+    if (displayed.length === 0) return [];
+    const byId = new Map<string, Resource>();
+    for (const network of displayed) {
+      byId.set(network.id, network);
+      for (const row of networkAttachments(network)) {
+        if (!byId.has(row.resource.id)) byId.set(row.resource.id, row.resource);
+      }
+    }
+    return [...byId.values()];
+  });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-network-drawer' });
   const observedWidth = useObservedElementWidth();
   const layout = createMemo(() =>
@@ -623,6 +657,8 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="networks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -633,9 +669,19 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
               icon={props.emptyIcon}
               title="No networks match current filters"
               description="Adjust the search or status filter to see more Docker networks."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
+          <DockerStaleSourcesBanner
+            resources={staleBannerResources()}
+            collectionHeading="Some Docker network collections failed."
+            heading="Some Docker network readings are stale."
+            body="Attached containers, subnets, and network state reflect the last successful Docker report, not current conditions."
+            affectedNoun={['network', 'networks']}
+            testId="docker-networks-stale-banner"
+            collectionTestId="docker-networks-collection-error-banner"
+          />
           <PlatformTableShell
             title={props.title ?? 'Networks'}
             tableClass="min-w-0 table-fixed text-xs"
@@ -703,6 +749,7 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="network" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

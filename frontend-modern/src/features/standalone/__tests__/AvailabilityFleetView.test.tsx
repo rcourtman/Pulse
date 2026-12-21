@@ -1,5 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyResourceDetailDrawer.preload(), LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import { createSignal, onCleanup } from 'solid-js';
 import type { AvailabilityHistoryTarget } from '@/api/availabilityHistory';
 import type { Resource } from '@/types/resource';
@@ -319,19 +326,26 @@ describe('AvailabilityFleetView', () => {
     expect(close).toHaveFocus();
   });
 
-  it('keeps current health visible when history is unavailable', () => {
+  it('keeps current health visible when history is unavailable and announces Retry alert', () => {
+    const onRetry = vi.fn();
     render(() => (
       <AvailabilityFleetView
         resources={[resource(1)]}
         historyByTarget={new Map()}
         historyLoading={false}
         historyError="request failed"
+        onRetryHistory={onRetry}
       />
     ));
 
-    expect(
-      screen.getByText('History unavailable. Current health is unchanged.'),
-    ).toBeInTheDocument();
+    const alert = screen.getByTestId('availability-fleet-history-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('History unavailable. Current health is unchanged.');
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(retryBtn.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(retryBtn);
+    expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByText('History unavailable')).toBeInTheDocument();
     expect(screen.getByText('Reachable')).toBeInTheDocument();
   });
@@ -384,5 +398,105 @@ describe('AvailabilityFleetView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '1y' }));
     expect(onRangeChange).toHaveBeenCalledWith('365d');
+  });
+
+  it('qualifies stale, freshness-unknown, and unresolved tiles visibly and preserves multi-location reporting and latency', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+
+    const { container } = render(() => (
+      <AvailabilityFleetView
+        resources={[
+          {
+            ...resource(1),
+            id: 'availability:stale-multi',
+            name: 'Edge API gateway',
+            displayName: 'Edge API gateway',
+            availability: {
+              targetId: 'stale-multi',
+              protocol: 'https',
+              address: 'api.edge.lab.local',
+              path: '/health',
+              enabled: true,
+              available: true,
+              latencyMillis: 12,
+              lastChecked: new Date(now - 15 * 60_000).toISOString(),
+              pollIntervalSeconds: 60,
+              reportingLocations: 1,
+              expectedLocations: 2,
+              locations: [
+                { locationId: 'pulse', kind: 'pulse' },
+                { locationId: 'agent:host-edge-01', kind: 'agent', probeAgentId: 'host-edge-01' },
+              ],
+            } as unknown as Resource['availability'],
+          },
+          {
+            ...resource(2),
+            id: 'availability:unknown-freshness',
+            name: 'MQTT power meter',
+            displayName: 'MQTT power meter',
+            availability: {
+              targetId: 'unknown-freshness',
+              protocol: 'tcp',
+              address: 'power-meter-01.lab.local',
+              port: 1883,
+              enabled: true,
+              available: true,
+              latencyMillis: 7,
+              lastChecked: new Date(now - 8 * 60_000).toISOString(),
+            },
+          },
+          {
+            ...resource(3),
+            id: 'availability:fresh-ok',
+            name: 'Core PostgreSQL',
+            displayName: 'Core PostgreSQL',
+            availability: {
+              targetId: 'fresh-ok',
+              protocol: 'tcp',
+              address: 'pg.lab.local',
+              port: 5432,
+              enabled: true,
+              available: true,
+              latencyMillis: 4,
+              lastChecked: new Date(now - 20_000).toISOString(),
+              pollIntervalSeconds: 60,
+            },
+          },
+        ]}
+        historyByTarget={new Map()}
+        historyLoading={false}
+      />
+    ));
+
+    const staleTile = container.querySelector(
+      '[data-availability-fleet-tile="availability:stale-multi"]',
+    )!;
+    expect(staleTile.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale',
+    );
+    expect(staleTile.textContent).toContain('12 ms');
+    expect(staleTile.textContent).toContain('1/2 locations reporting');
+    expect(staleTile.textContent).not.toContain('Local Pulse');
+
+    const unknownTile = container.querySelector(
+      '[data-availability-fleet-tile="availability:unknown-freshness"]',
+    )!;
+    const unknownCue = unknownTile.querySelector(
+      '[data-availability-attention-cue="freshness-unknown"]',
+    );
+    expect(unknownCue).toHaveTextContent('Freshness unknown');
+    const unknownResult = unknownCue?.previousElementSibling;
+    expect(unknownResult).toHaveTextContent('7 ms');
+    expect(unknownResult?.className).toContain('text-amber-');
+    expect(unknownResult?.className).not.toContain('emerald');
+
+    const freshTile = container.querySelector(
+      '[data-availability-fleet-tile="availability:fresh-ok"]',
+    )!;
+    expect(freshTile.querySelector('[data-availability-attention-cue]')).toBeNull();
+    expect(freshTile.textContent).toContain('4 ms');
+
+    vi.restoreAllMocks();
   });
 });

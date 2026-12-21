@@ -8,6 +8,7 @@ import (
 )
 
 func TestGetHealthyClientSingleEndpointFallbackKeepsObservedFailure(t *testing.T) {
+	t.Parallel()
 	endpoint := "http://example.invalid"
 	cc := &ClusterClient{
 		name:            "single",
@@ -43,6 +44,7 @@ func TestGetHealthyClientSingleEndpointFallbackKeepsObservedFailure(t *testing.T
 }
 
 func TestExecuteWithFailoverMovesToAnotherEndpoint(t *testing.T) {
+	t.Parallel()
 	endpoint1 := "node1"
 	endpoint2 := "node2"
 	now := time.Now()

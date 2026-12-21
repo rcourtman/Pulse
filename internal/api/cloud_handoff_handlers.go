@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 
 	_ "modernc.org/sqlite"
@@ -92,7 +93,7 @@ func openHardenedSecretsDB(configDir, fileName, dirLabel, label, schema string) 
 		},
 	}.Encode()
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open %s db: %w", label, err)
 	}
@@ -433,7 +434,7 @@ func HandleHandoffExchange(configDir string) http.HandlerFunc {
 			Name:   CookieNameCSRF,
 			Value:  csrfToken,
 			Path:   "/",
-			MaxAge: cookieMaxAge,
+			MaxAge: csrfCookieMaxAge(sessionDuration),
 		})
 		cookiePolicy.setClientReadable(w, &http.Cookie{
 			Name:   CookieNameOrgID,

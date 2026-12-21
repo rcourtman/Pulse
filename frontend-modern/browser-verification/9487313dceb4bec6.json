@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "ae4ce4231bdd4937992aaacc489a8f1554c53aeb",
+  "verified_at": "2026-12-16T03:32:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx",
+    "frontend-modern/src/pages/Actions.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "ba043ff524e74fa4334e134dd5130cbbec0473bccd0012f638023992a42f9b4e",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "1f972598596cacd50c3559ddda5dfce9cd1d16aa4623322405e14939b013d062",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx": "435a8e538520424912de542e5038b827b3fa976163cc09feb704a907afa64e67",
+    "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx": "099c698ef316db17d8485116f1e8238ec1b01019060f016d03619701a2b27535",
+    "frontend-modern/src/pages/Actions.tsx": "b5bebcefc86eb444426204669be11bc61a9b117796537763040aaf2dce9da218"
+  },
+  "routes": [
+    "/actions",
+    "/docker/applications",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "/actions as non-admin viewer (1440x900 light) and monitoring:read scoped token (390x844 dark): 0 /api/actions requests, 0 /api/ai/patrol/autonomy requests, 0 console errors, Refresh and tabs hidden, calm restricted-access card visible (0px overflow) vs before 2 console 403 errors and red load-error alert",
+    "/actions as writable admin control (1440x900 light): Refresh, Open/History tabs, and pending action row unchanged (0 console errors, 0px overflow)",
+    "/docker/applications Service deployments expanded as non-admin viewer (1440x900 light): 0 /api/actions?view=compose requests, 0 console errors, Refresh observations hidden, calm restricted-access notice visible vs before 403 danger alert and Retry",
+    "/docker/applications Service deployments expanded as admin control (390x844 dark): Completed web deployment entry, digest, observation dots, and Refresh observations unchanged (0 console errors, 0px overflow)",
+    "/docker/overview container row and expanded ResourceDetailDrawer in read-only demo session (1440x900 light and 390x844 dark): 0 clickable Update buttons (passive Update badge preserved in row and Worth checking card), 0 Start/Stop/Restart or Container actions menu buttons (clean dash in desktop table cell, omitted in drawer header), 0 console errors, 0px overflow",
+    "/docker/overview container row and expanded ResourceDetailDrawer as writable admin control (1440x900 light): clickable Update button, row menu trigger, and drawer Start/Stop/Restart buttons preserved unchanged (0 console errors, 0px overflow)"
+  ],
+  "interactions": [
+    "navigated directly to /actions across viewer, monitoring:read token, and admin sessions and verified zero 403 network/console errors on restricted sessions",
+    "opened /docker/applications, clicked edge-gateway application link, expanded Service deployments disclosure across viewer and admin sessions",
+    "opened /docker/overview, clicked edge-web container row to expand ResourceDetailDrawer across read-only demo and admin sessions at 1440x900 light and 390x844 dark",
+    "inspected all 16 before/after PNGs directly with native image viewing"
+  ]
+}

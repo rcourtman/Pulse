@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from test_provider_msp_startup_workflow import triggered, triggers
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +39,57 @@ class WorkflowTrustTest(unittest.TestCase):
             path = Path(temporary_directory) / name
             path.write_text(content, encoding="utf-8")
             return [finding.message for finding in workflow_trust.audit_workflow(path)]
+
+    def test_helm_keeps_pr_proof_without_repeating_unchanged_chart_on_push(self) -> None:
+        helm = triggers("helm-ci.yml")
+        self.assertIn("workflow_dispatch", helm)
+        self.assertEqual(helm["push"]["branches"], ["main"])
+        for guide in ("docs/KUBERNETES.md", "README.md"):
+            with self.subTest(guide=guide):
+                self.assertTrue(triggered([guide], helm["pull_request"]["paths"]))
+                self.assertFalse(triggered([guide], helm["push"]["paths"]))
+                for event in ("push", "pull_request"):
+                    for path in (
+                        "deploy/helm/pulse/Chart.yaml",
+                        "deploy/helm/pulse/templates/deployment.yaml",
+                        ".github/workflows/helm-ci.yml",
+                    ):
+                        self.assertTrue(triggered([guide, path], helm[event]["paths"]))
+
+    def test_patrol_regression_only_coalesces_first_attempts_for_the_same_pr(self) -> None:
+        path = REPO_ROOT / ".github/workflows/patrol-qualification-regression.yml"
+        workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))
+        first_pr = "github.event_name == 'pull_request' && github.run_attempt == 1"
+        self.assertEqual(workflow.get("concurrency"), {
+            "group": "${{ github.workflow }}-${{ " + first_pr + " && github.ref || github.run_id }}",
+            "cancel-in-progress": "${{ " + first_pr + " }}",
+        })
+        # Cancellation must not substitute for qualifying the surviving PR
+        # revision or remove independently scheduled/merged-catalogue proof.
+        triggers = workflow[True]  # PyYAML's YAML 1.1 loader reads 'on' as True.
+        self.assertEqual(set(triggers), {"pull_request", "push", "schedule", "workflow_dispatch"})
+        job = workflow["jobs"]["deterministic-regression"]
+        self.assertNotIn("if", job)
+        self.assertNotIn("continue-on-error", job)
+
+    def test_patrol_guide_changes_keep_docs_checks_without_starting_go_qualification(self) -> None:
+        patrol = triggers("patrol-qualification-regression.yml")
+        docs = triggers("public-docs.yml")
+        guides = ["docs/AI_PATROL_QUALIFICATION.md",
+                  "frontend-modern/public/docs/AI_PATROL_QUALIFICATION.md"]
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                if event == "push":
+                    self.assertEqual(patrol[event]["branches"], ["main"])
+                paths = patrol[event]["paths"]
+                for guide in guides:
+                    self.assertTrue(triggered([guide], docs[event]["paths"]))
+                    self.assertFalse(triggered([guide], paths))
+                for retained in ("cmd/patrol-qualify/main.go",
+                                 "internal/ai/patrol_run.go",
+                                 "tests/qualification/patrol/scenarios/example.json",
+                                 "docs/release-control/v6/internal/subsystems/ai-runtime.md"):
+                    self.assertTrue(triggered([*guides, retained], paths), retained)
 
     def test_key_pattern_reuse_is_bounded_without_caching_workflow_verdicts(self) -> None:
         expected = workflow_trust._yaml_key("uses")
@@ -113,6 +167,7 @@ jobs:
         # v7 changes its internal module format, not the Node 24 consumer ABI.
         # No consumer may rely on the removed dummy NODE_AUTH_TOKEN export.
         count = 0
+        seen_pins: set[str] = set()
         for path in (REPO_ROOT / ".github/workflows").glob("*.yml"):
             source = path.read_text()
             if "actions/setup-node@" not in source:
@@ -123,12 +178,19 @@ jobs:
                 for line in source.splitlines():
                     if "uses: actions/setup-node@" in line:
                         count += 1
-                        self.assertEqual(
-                            line.strip(),
-                            "uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+                        stripped = line.strip()
+                        self.assertRegex(
+                            stripped,
+                            r"^uses: actions/setup-node@[0-9a-f]{40} # v7\.\d+\.\d+$",
                         )
+                        seen_pins.add(stripped)
                 self.assertEqual(workflow_trust.audit_workflow(path), [])
         self.assertGreater(count, 0)
+        self.assertEqual(
+            len(seen_pins),
+            1,
+            f"all workflows must share one pinned actions/setup-node v7 revision, found: {sorted(seen_pins)}",
+        )
         native = (REPO_ROOT / ".github/workflows/unified-agent-native.yml").read_text()
         self.assertIn("agentInstallCommand.windows.test.ts", native)
         # Keep both installer/lifecycle families and the authenticated peer
@@ -576,62 +638,26 @@ steps:
         )
         self.assertTrue(any("must not opt out" in finding for finding in findings))
 
-    def test_only_allows_hardened_closed_pr_target_cancellation(self) -> None:
+    def test_closed_pr_cleanup_has_no_pull_request_target_exception(self) -> None:
         workflow = (
             REPO_ROOT
             / ".github"
             / "workflows"
             / "reclaim-closed-pr-capacity.yml"
         ).read_text()
-        findings = self.audit(
-            workflow,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertEqual(findings, [])
-
-        unsafe = workflow.replace(
-            "            await cleanup.cancelClosedPullRequestRuns({ github, context, core });",
-            "            require('child_process').exec('git fetch origin pull/1/head');\n"
-            "            await cleanup.cancelClosedPullRequestRuns({ github, context, core });",
-        )
-        findings = self.audit(
-            unsafe,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
+        self.assertIn("  pull_request:\n    types: [closed]", workflow)
+        self.assertNotIn("\n  pull_request_target:", workflow)
+        self.assertEqual(
+            self.audit(workflow, "reclaim-closed-pr-capacity.yml"), []
         )
 
-        unsafe_checkout = workflow.replace(
-            "          persist-credentials: false",
-            "          persist-credentials: false\n"
-            "          repository: ${{ github.event.pull_request.head.repo.full_name }}",
+        # The former reviewed privileged shape is no longer an exception,
+        # even under the cleanup's own file name.
+        privileged = workflow.replace(
+            "  pull_request:\n    types: [closed]",
+            "  pull_request_target:\n    types: [closed]",
         )
-        findings = self.audit(
-            unsafe_checkout,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
-        )
-
-        excess_permissions = workflow.replace(
-            "    timeout-minutes: 5",
-            "    timeout-minutes: 5\n"
-            "    permissions:\n"
-            "      actions: write\n"
-            "      contents: write\n"
-            "      pull-requests: read",
-        )
-        findings = self.audit(
-            excess_permissions,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
-        )
-
-        findings = self.audit(workflow)
+        findings = self.audit(privileged, "reclaim-closed-pr-capacity.yml")
         self.assertTrue(
             any("pull_request_target is prohibited" in finding for finding in findings)
         )

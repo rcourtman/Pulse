@@ -60,6 +60,7 @@ func globalDefaultThresholds(config *AlertConfig) map[string]**HysteresisThresho
 // reads a negative trigger as unset and restores the factory threshold, so 0
 // is the value that has to survive it in every section.
 func TestUpdateConfigKeepsZeroTriggerGlobalDefaultsOff(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	config := m.GetConfig()
 	for _, field := range globalDefaultThresholds(&config) {
@@ -91,6 +92,7 @@ func TestUpdateConfigKeepsZeroTriggerGlobalDefaultsOff(t *testing.T) {
 }
 
 func TestCheckHostRaisesNoMetricAlertForAgentDefaultsSavedOff(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	config := m.GetConfig()

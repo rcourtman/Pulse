@@ -1,3 +1,4 @@
+import CircleArrowUpIcon from 'lucide-solid/icons/circle-arrow-up';
 import Loader2Icon from 'lucide-solid/icons/loader-2';
 import MoreHorizontalIcon from 'lucide-solid/icons/more-horizontal';
 import Trash2Icon from 'lucide-solid/icons/trash-2';
@@ -21,6 +22,7 @@ import { MetricBar } from '@/components/Workloads/MetricBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { ActionIconButton } from '@/components/shared/Button';
+import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { ColumnPicker } from '@/components/shared/ColumnPicker';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
@@ -28,9 +30,11 @@ import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { TooltipPortal } from '@/components/shared/TooltipPortal';
+import { useMenuButton } from '@/components/shared/useMenuButton';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import {
+  collectOutdatedAgentHosts,
   compareAgentVersions,
   formatAgentVersionDisplay,
   hostAgentVersion,
@@ -39,7 +43,8 @@ import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
   createPlatformResourceDetailState,
-  getPlatformResourceDetailRowClass,
+  getPlatformResourceDetailRowInteractionProps,
+  useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   PlatformWindowedRows,
@@ -76,6 +81,8 @@ import { formatBytes, formatSpeed, formatObservedSpeed, normalizeDiskArray } fro
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
@@ -125,27 +132,18 @@ import {
   type AgentMachineTemperatureMetric,
 } from './agentMachineTableModel';
 import {
-  describeStaleStandaloneMachines,
+  describeCollectionErrorStandaloneMachinesParts,
+  describeStaleStandaloneMachinesParts,
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
   hasExplicitBackendAgentStaleness,
+  parseStandaloneTimestampMs,
+  type StandaloneStaleSourceEntry,
 } from './standaloneStaleness';
 
 type MetricFallbackReason = {
   label: string;
   title: string;
-};
-
-const compactUnraidArrayReason = (message: string): string => {
-  // Use the evaluator's assigned-member count, never the raw slot count.
-  const count = /^Unraid array reports ([1-9]\d*) (missing|disabled|invalid) disk\(s\)$/.exec(
-    message,
-  );
-  if (count) return `${count[1]} ${count[2]} disk${count[1] === '1' ? '' : 's'}`;
-  if (message === 'Unraid array is running without parity protection') {
-    return 'No parity protection';
-  }
-  return message || 'Unraid array alert';
 };
 
 const hasPositiveTemperature = (celsius: number | undefined): celsius is number =>
@@ -185,6 +183,8 @@ const AgentMachineMetricTooltip: Component<{
 }> = (props) => {
   const [visible, setVisible] = createSignal(false);
   const [position, setPosition] = createSignal({ x: 0, y: 0 });
+  let triggerRef: HTMLSpanElement | undefined;
+  let tooltipRef: HTMLDivElement | undefined;
   const triggerDataAttributes = () => ({ [props.triggerDataAttribute]: 'true' });
   const tooltipDataAttributes = () => ({ [props.tooltipDataAttribute]: 'true' });
   const enabled = () => props.enabled;
@@ -197,16 +197,42 @@ const AgentMachineMetricTooltip: Component<{
   };
   const close = () => setVisible(false);
 
+  createEffect(() => {
+    if (!visible() || typeof document === 'undefined') return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        close();
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        (triggerRef?.contains(target) || tooltipRef?.contains(target))
+      ) {
+        return;
+      }
+      close();
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handlePointerDown);
+    onCleanup(() => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    });
+  });
+
   return (
     <>
       <span
+        ref={triggerRef}
         {...triggerDataAttributes()}
         class={props.triggerClass}
         aria-label={label()}
         title={!enabled() ? props.title || undefined : undefined}
         tabIndex={enabled() ? 0 : undefined}
         onMouseEnter={open}
-        onMouseOver={open}
         onMouseLeave={close}
         onFocus={open}
         onBlur={close}
@@ -223,7 +249,7 @@ const AgentMachineMetricTooltip: Component<{
         y={position().y}
         maxWidth={props.maxWidth}
       >
-        <div {...tooltipDataAttributes()} class={props.tooltipClass}>
+        <div ref={tooltipRef} {...tooltipDataAttributes()} class={props.tooltipClass}>
           {props.children}
         </div>
       </TooltipPortal>
@@ -393,11 +419,11 @@ const AgentMachineNetworkInterfacesList: Component<{
                 {/* Interface counters are cumulative totals, not rates — format as bytes. */}
                 <Show when={iface.rxBytes !== undefined || iface.txBytes !== undefined}>
                   <span>
-                    <span class="font-mono text-emerald-500">RX</span>{' '}
+                    <span class="font-mono text-emerald-700 dark:text-emerald-400">RX</span>{' '}
                     {formatBytes(iface.rxBytes ?? 0)}
                   </span>
                   <span>
-                    <span class="font-mono text-orange-400">TX</span>{' '}
+                    <span class="font-mono text-orange-700 dark:text-orange-400">TX</span>{' '}
                     {formatBytes(iface.txBytes ?? 0)}
                   </span>
                 </Show>
@@ -434,9 +460,9 @@ const AgentMachineNetworkCell: Component<{
       maxWidth={380}
       trigger={
         <>
-          <span class="inline-flex shrink-0 text-emerald-500">↓</span>
+          <span class="inline-flex shrink-0 text-emerald-700 dark:text-emerald-400">↓</span>
           <span class="min-w-0 truncate">{formatSpeed(props.network?.rxBytes ?? 0)}</span>
-          <span class="inline-flex shrink-0 text-orange-400">↑</span>
+          <span class="inline-flex shrink-0 text-orange-700 dark:text-orange-400">↑</span>
           <span class="min-w-0 truncate">{formatSpeed(props.network?.txBytes ?? 0)}</span>
         </>
       }
@@ -556,9 +582,9 @@ const AgentMachineDiskIOCell: Component<{
       maxWidth={380}
       trigger={
         <>
-          <span class="inline-flex shrink-0 font-mono text-blue-500">R</span>
+          <span class="inline-flex shrink-0 font-mono text-blue-700 dark:text-blue-400">R</span>
           <span class="min-w-0 truncate">{formatObservedSpeed(props.diskIO?.readRate)}</span>
-          <span class="inline-flex shrink-0 font-mono text-amber-500">W</span>
+          <span class="inline-flex shrink-0 font-mono text-amber-700 dark:text-amber-400">W</span>
           <span class="min-w-0 truncate">{formatObservedSpeed(props.diskIO?.writeRate)}</span>
         </>
       }
@@ -566,11 +592,11 @@ const AgentMachineDiskIOCell: Component<{
       <section>
         <TooltipSectionHeading title="Disk I/O" />
         <div class="mb-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[9px]">
-          <span class="font-mono text-blue-500">Read</span>
+          <span class="font-mono text-blue-700 dark:text-blue-400">Read</span>
           <span class="min-w-0 truncate text-base-content">
             {formatObservedSpeed(props.diskIO?.readRate)}
           </span>
-          <span class="font-mono text-amber-500">Write</span>
+          <span class="font-mono text-amber-700 dark:text-amber-400">Write</span>
           <span class="min-w-0 truncate text-base-content">
             {formatObservedSpeed(props.diskIO?.writeRate)}
           </span>
@@ -588,15 +614,15 @@ const AgentMachineDiskIOCell: Component<{
                 >
                   <div class="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[9px] text-muted">
                     <Show when={disk.readBytes !== undefined || disk.writeBytes !== undefined}>
-                      <span class="font-mono text-blue-500">R</span>
+                      <span class="font-mono text-blue-700 dark:text-blue-400">R</span>
                       <span class="min-w-0 truncate">{formatBytes(disk.readBytes ?? 0)}</span>
-                      <span class="font-mono text-amber-500">W</span>
+                      <span class="font-mono text-amber-700 dark:text-amber-400">W</span>
                       <span class="min-w-0 truncate">{formatBytes(disk.writeBytes ?? 0)}</span>
                     </Show>
                     <Show when={disk.readOps !== undefined || disk.writeOps !== undefined}>
-                      <span class="font-mono text-blue-500">RO</span>
+                      <span class="font-mono text-blue-700 dark:text-blue-400">RO</span>
                       <span class="min-w-0 truncate">{Math.round(disk.readOps ?? 0)}</span>
-                      <span class="font-mono text-amber-500">WO</span>
+                      <span class="font-mono text-amber-700 dark:text-amber-400">WO</span>
                       <span class="min-w-0 truncate">{Math.round(disk.writeOps ?? 0)}</span>
                     </Show>
                     <Show when={disk.ioTimeMs !== undefined}>
@@ -808,26 +834,40 @@ const AgentMachineActionsCell: Component<{
   menuOpen: boolean;
   confirmingRemoval: boolean;
   removing: boolean;
-  onToggleMenu: () => void;
+  onOpenChange: (open: boolean) => void;
   onRemove: () => void;
 }> = (props) => {
   const removeLabel = () => `Remove ${props.name} from Pulse`;
   const confirmLabel = () => `Confirm remove ${props.name} from Pulse`;
   const [menuPosition, setMenuPosition] = createSignal({ left: 0, top: 0 });
   let triggerRef: HTMLButtonElement | undefined;
+  let menuRef: HTMLDivElement | undefined;
+  const menuButton = useMenuButton({
+    isOpen: () => props.menuOpen,
+    setOpen: (open) => props.onOpenChange(open),
+    trigger: () => triggerRef,
+    menu: () => menuRef,
+  });
   const updateMenuPosition = () => {
     if (!triggerRef || typeof window === 'undefined') return;
     const rect = triggerRef.getBoundingClientRect();
     const menuWidth = 240;
+    const estimatedHeight = props.confirmingRemoval ? 104 : 44;
+    const menuHeight = menuRef?.offsetHeight || estimatedHeight;
+    const fitsBelow = rect.bottom + 4 + menuHeight + 8 <= window.innerHeight;
     setMenuPosition({
       left: Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)),
-      top: rect.bottom + 4,
+      top: fitsBelow ? rect.bottom + 4 : Math.max(8, rect.top - menuHeight - 4),
     });
   };
 
   createEffect(() => {
     if (!props.menuOpen || typeof window === 'undefined') return;
+    // Track confirmingRemoval so the menu re-measures and flips upward if the
+    // confirmation warning pushes it past the bottom of the viewport.
+    props.confirmingRemoval;
     updateMenuPosition();
+    queueMicrotask(updateMenuPosition);
     window.addEventListener('resize', updateMenuPosition);
     window.addEventListener('scroll', updateMenuPosition, true);
     onCleanup(() => {
@@ -837,86 +877,103 @@ const AgentMachineActionsCell: Component<{
   });
 
   return (
-    <div
-      data-agent-machine-actions-root
-      class="relative flex justify-center"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === 'Escape' && props.menuOpen) props.onToggleMenu();
-      }}
+    <Show
+      when={Boolean(props.agentId)}
+      fallback={
+        <span class="text-muted" aria-hidden="true">
+          —
+        </span>
+      }
     >
-      <ActionIconButton
-        ref={triggerRef}
-        label={`Machine actions for ${props.name}`}
-        tone="muted"
-        size="sm"
-        class="-my-2 min-h-11 min-w-11 sm:-my-0.5 sm:min-h-0 sm:min-w-0"
-        aria-haspopup="menu"
-        aria-expanded={props.menuOpen ? 'true' : 'false'}
-        onClick={(event) => {
-          event.stopPropagation();
-          updateMenuPosition();
-          props.onToggleMenu();
-        }}
+      <div
+        data-agent-machine-actions-root
+        class="relative flex justify-center"
+        onClick={(event) => event.stopPropagation()}
       >
-        <MoreHorizontalIcon class="h-3.5 w-3.5" />
-      </ActionIconButton>
+        <ActionIconButton
+          ref={triggerRef}
+          id={menuButton.triggerId}
+          label={`Machine actions for ${props.name}`}
+          tone="muted"
+          size="sm"
+          class="-my-2 min-h-11 min-w-11 sm:-my-0.5 sm:min-h-0 sm:min-w-0"
+          aria-haspopup="menu"
+          aria-expanded={props.menuOpen ? 'true' : 'false'}
+          aria-controls={menuButton.menuId}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') updateMenuPosition();
+            menuButton.handleTriggerKeyDown(event);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            updateMenuPosition();
+            menuButton.toggleMenu();
+          }}
+        >
+          <MoreHorizontalIcon class="h-3.5 w-3.5" />
+        </ActionIconButton>
 
-      <Show when={props.menuOpen}>
-        <Portal mount={document.body}>
-          <div
-            data-agent-machine-actions-root
-            data-agent-machine-actions-menu
-            role="menu"
-            class="fixed z-9999 w-60 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
-            style={{
-              left: `${menuPosition().left}px`,
-              top: `${menuPosition().top}px`,
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Escape' && props.menuOpen) props.onToggleMenu();
-            }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              class="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:text-red-400 dark:hover:bg-red-950/25"
-              aria-label={props.confirmingRemoval ? confirmLabel() : removeLabel()}
-              disabled={props.removing || !props.agentId}
-              onClick={(event) => {
+        <Show when={props.menuOpen}>
+          <Portal mount={document.body}>
+            <div
+              ref={menuRef}
+              id={menuButton.menuId}
+              data-agent-machine-actions-root
+              data-agent-machine-actions-menu
+              role="menu"
+              aria-labelledby={menuButton.triggerId}
+              class="fixed z-9999 w-60 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
+              style={{
+                left: `${menuPosition().left}px`,
+                top: `${menuPosition().top}px`,
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
                 event.stopPropagation();
-                props.onRemove();
+                menuButton.handleMenuKeyDown(event);
               }}
             >
-              <Show
-                when={props.removing}
-                fallback={<Trash2Icon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+              <button
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                class="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:text-red-400 dark:hover:bg-red-950/25"
+                aria-label={props.confirmingRemoval ? confirmLabel() : removeLabel()}
+                disabled={props.removing}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onRemove();
+                }}
               >
-                <Loader2Icon class="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-              </Show>
-              <span class="min-w-0 truncate">
-                {props.removing
-                  ? 'Removing...'
-                  : props.confirmingRemoval
-                    ? 'Click again to confirm'
-                    : 'Remove from Pulse'}
-              </span>
-            </button>
+                <Show
+                  when={props.removing}
+                  fallback={<Trash2Icon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                >
+                  <Loader2Icon class="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                </Show>
+                <span class="min-w-0 truncate">
+                  {props.removing
+                    ? 'Removing...'
+                    : props.confirmingRemoval
+                      ? 'Click again to confirm'
+                      : 'Remove from Pulse'}
+                </span>
+              </button>
 
-            <Show when={props.confirmingRemoval}>
-              <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
-                Pulse will forget this machine. The agent stays installed until you run the
-                uninstall command.
-              </p>
-            </Show>
-          </div>
-        </Portal>
-      </Show>
-    </div>
+              <Show when={props.confirmingRemoval}>
+                <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
+                  Pulse will forget this machine. The agent stays installed until you run the
+                  uninstall command.
+                </p>
+              </Show>
+            </div>
+          </Portal>
+        </Show>
+      </div>
+    </Show>
   );
 };
 
@@ -1099,6 +1156,24 @@ const outdatedAgentTelemetryFallbackFor = (
   };
 };
 
+// Marks, in the Agent column, the machines the page's older-agent notice
+// counts, so the reader can see which ones to update without matching names
+// from "Which hosts?". It uses the notice's own collector, so a row is never
+// marked older unless the notice counts it, and it stays hidden wherever the
+// notice is hidden (read-only sessions, including the public demo). A row
+// whose agent is stale keeps its "(stale)" verdict instead: an update cannot
+// help until that agent reports again.
+const olderAgentTitleFor = (
+  machine: Resource,
+  targetAgentVersion: string | null | undefined,
+): string | undefined => {
+  if (isAgentlessMachine(machine) || presentationPolicyIsReadOnly()) return undefined;
+  const [outdated] = collectOutdatedAgentHosts([machine], targetAgentVersion);
+  if (!outdated) return undefined;
+  const target = formatAgentVersionDisplay(targetAgentVersion) || targetAgentVersion;
+  return `This agent (${outdated.version}) is older than ${target}. Update it for the latest fixes and machine details.`;
+};
+
 const filterAgentMachineResources = (
   resources: Resource[],
   search: string,
@@ -1270,24 +1345,57 @@ export const AgentsMachinesTable: Component<{
   const [locallyRemovedResourceIds, setLocallyRemovedResourceIds] = createSignal<
     Record<string, boolean>
   >({});
+  // Once the server snapshot drops a removed machine, clear the local tombstone
+  // so a host re-enrolled with the same ID appears immediately instead of
+  // staying hidden until a full page reload.
+  createEffect(() => {
+    const presentIds = new Set(props.resources.map((machine) => machine.id));
+    setLocallyRemovedResourceIds((current) => {
+      const removedIds = Object.keys(current);
+      if (removedIds.length === 0 || removedIds.every((id) => presentIds.has(id))) {
+        return current;
+      }
+      const next: Record<string, boolean> = {};
+      for (const id of removedIds) {
+        if (presentIds.has(id)) next[id] = true;
+      }
+      return next;
+    });
+  });
+  // DELETE /api/agents/agent/{id} requires RequireOrgAdmin + settings:write.
+  const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );
-  const staleMachinesBanner = createMemo(() => {
+  const machineFreshnessBanners = createMemo(() => {
     const nowMs = now();
-    const staleEntries: { name: string; age: string | null }[] = [];
+    const collectionErrorEntries: StandaloneStaleSourceEntry[] = [];
+    const staleEntries: StandaloneStaleSourceEntry[] = [];
     for (const machine of visibleMachineResources()) {
       if (isAgentlessMachine(machine)) continue;
-      const stale = getStandaloneMachineStaleness(machine, nowMs);
-      if (stale) {
-        staleEntries.push({
-          name: asTrimmedString(machine.name) || machine.id,
-          age: stale.age,
-        });
+      const notice = getStandaloneMachineStaleness(machine, nowMs);
+      if (!notice) continue;
+      const entry: StandaloneStaleSourceEntry = {
+        name: asTrimmedString(machine.name) || machine.id,
+        age: notice.age,
+        lastReadingMs: notice.lastReadingMs,
+      };
+      if (notice.kind === 'collection-error') {
+        collectionErrorEntries.push(entry);
+      } else {
+        staleEntries.push(entry);
       }
     }
-    return describeStaleStandaloneMachines(staleEntries);
+    return {
+      collectionError: describeCollectionErrorStandaloneMachinesParts(
+        collectionErrorEntries,
+        nowMs,
+      ),
+      stale: describeStaleStandaloneMachinesParts(staleEntries, nowMs),
+    };
   });
+  const collectionErrorMachinesBanner = () => machineFreshnessBanners().collectionError;
+  const staleMachinesBanner = () => machineFreshnessBanners().stale;
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
@@ -1331,10 +1439,23 @@ export const AgentsMachinesTable: Component<{
   const [confirmingRemovalResourceId, setConfirmingRemovalResourceId] = createSignal<string | null>(
     null,
   );
+  const [confirmingDrawerRemovalResourceId, setConfirmingDrawerRemovalResourceId] = createSignal<
+    string | null
+  >(null);
   const [removingResourceIds, setRemovingResourceIds] = createSignal<Record<string, boolean>>({});
-  const visibleColumns = createMemo(
-    () => columnVisibility.visibleColumns() as AgentMachineColumn[],
-  );
+  useEscapeToClosePlatformResourceDetail(drawer, {
+    disabled: () => Boolean(actionsMenuResourceId()),
+  });
+  createEffect(() => {
+    const expandedId = drawer.expandedResourceId();
+    if (confirmingDrawerRemovalResourceId() && confirmingDrawerRemovalResourceId() !== expandedId) {
+      setConfirmingDrawerRemovalResourceId(null);
+    }
+  });
+  const visibleColumns = createMemo(() => {
+    const columns = columnVisibility.visibleColumns() as AgentMachineColumn[];
+    return canManageMachines() ? columns : columns.filter((column) => column.id !== 'actions');
+  });
   const detailColspan = createMemo(() => visibleColumns().length);
   const agentMetadataTargetIds = createMemo(() => {
     const ids = new Set<string>();
@@ -1364,9 +1485,15 @@ export const AgentsMachinesTable: Component<{
     setActionsMenuResourceId(null);
     setConfirmingRemovalResourceId(null);
   };
-  const toggleActionsMenu = (resourceId: string) => {
-    setActionsMenuResourceId((current) => (current === resourceId ? null : resourceId));
-    setConfirmingRemovalResourceId(null);
+  const setActionsMenuOpen = (resourceId: string, open: boolean) => {
+    if (open) {
+      setActionsMenuResourceId(resourceId);
+      setConfirmingRemovalResourceId(null);
+      return;
+    }
+    if (actionsMenuResourceId() === resourceId) {
+      closeActionsMenu();
+    }
   };
   const isRemovingMachine = (resourceId: string): boolean =>
     Boolean(removingResourceIds()[resourceId]);
@@ -1395,17 +1522,13 @@ export const AgentsMachinesTable: Component<{
       return next;
     });
   };
-  const handleRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+  const executeRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+    if (!canManageMachines()) return;
     const resourceId = machine.id;
     if (!agentId) {
       notificationStore.error('Agent identifier unavailable.');
       closeActionsMenu();
-      return;
-    }
-
-    if (confirmingRemovalResourceId() !== resourceId) {
-      setActionsMenuResourceId(resourceId);
-      setConfirmingRemovalResourceId(resourceId);
+      setConfirmingDrawerRemovalResourceId(null);
       return;
     }
 
@@ -1422,7 +1545,25 @@ export const AgentsMachinesTable: Component<{
     } finally {
       setMachineRemoving(resourceId, false);
       closeActionsMenu();
+      setConfirmingDrawerRemovalResourceId(null);
     }
+  };
+  const handleRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+    if (!canManageMachines()) return;
+    const resourceId = machine.id;
+    if (!agentId) {
+      notificationStore.error('Agent identifier unavailable.');
+      closeActionsMenu();
+      return;
+    }
+
+    if (confirmingRemovalResourceId() !== resourceId) {
+      setActionsMenuResourceId(resourceId);
+      setConfirmingRemovalResourceId(resourceId);
+      return;
+    }
+
+    await executeRemoveMachine(machine, agentId, name);
   };
 
   createEffect(() => {
@@ -1479,7 +1620,7 @@ export const AgentsMachinesTable: Component<{
   createEffect(() => {
     if (typeof document === 'undefined' || !actionsMenuResourceId()) return;
 
-    const handleMouseDown = (event: MouseEvent) => {
+    const handleOutsidePointerDown = (event: Event) => {
       const target = event.target;
       if (target instanceof Element && target.closest('[data-agent-machine-actions-root]')) {
         return;
@@ -1490,10 +1631,12 @@ export const AgentsMachinesTable: Component<{
       if (event.key === 'Escape') closeActionsMenu();
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    document.addEventListener('mousedown', handleOutsidePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     onCleanup(() => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+      document.removeEventListener('mousedown', handleOutsidePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     });
   });
@@ -1510,10 +1653,27 @@ export const AgentsMachinesTable: Component<{
       }
     >
       <div class="space-y-3">
+        <Show when={collectionErrorMachinesBanner()}>
+          {(banner) => (
+            <InlineNotice
+              tone="warning"
+              role="status"
+              data-testid="agent-machines-collection-error-banner"
+            >
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="agent-machines-collection-error-banner-detail">
+                {banner().detail}
+              </span>
+            </InlineNotice>
+          )}
+        </Show>
         <Show when={staleMachinesBanner()}>
-          {(message) => (
+          {(banner) => (
             <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
-              {message()}
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="agent-machines-stale-banner-detail">
+                {banner().detail}
+              </span>
             </InlineNotice>
           )}
         </Show>
@@ -1565,6 +1725,12 @@ export const AgentsMachinesTable: Component<{
             />
           }
         >
+          <Show when={tableState.filtered().some((machine) => !isAgentlessMachine(machine))}>
+            <p class="text-xs text-muted">
+              For Pulse Agent machines, Last seen does not tell you when readings were collected.
+              After an outage, a recent time can reflect a queued report.
+            </p>
+          </Show>
           <PlatformTableShell
             title="Machines"
             tableClass="min-w-full table-fixed text-xs md:min-w-[840px]"
@@ -1599,7 +1765,12 @@ export const AgentsMachinesTable: Component<{
                         ? null
                         : getStandaloneMachineStaleness(machine, now());
                     const agentStale = () => Boolean(staleNotice());
+                    const staleMetricClass = () => (agentStale() ? 'opacity-50' : '');
                     const agentStaleTitle = () => staleNotice()?.detail ?? '';
+                    const olderAgentTitle = () =>
+                      agentStale()
+                        ? undefined
+                        : olderAgentTitleFor(machine, props.targetAgentVersion);
                     const indicator = () => getStandaloneMachineStatusIndicator(machine, now());
                     const awaitingReport = () => getAgentFirstReportStatusIndicator(machine);
                     const canRenderMetrics = () =>
@@ -1645,10 +1816,12 @@ export const AgentsMachinesTable: Component<{
                     const diskIODetails = () => getAgentMachineDiskIODetails(machine);
                     const primaryIp = () =>
                       getPreferredResourceIP(machine) ?? getAgentMachinePrimaryIp(machine);
-                    const lastSeenValue = () =>
-                      isAgentlessMachine(machine)
+                    const lastSeenValue = () => {
+                      const raw = isAgentlessMachine(machine)
                         ? availabilityFor(machine)?.lastChecked
                         : machine.lastSeen;
+                      return parseStandaloneTimestampMs(raw) ?? undefined;
+                    };
                     const lastSeenLabel = () =>
                       formatPlatformTableRelativeTimeValue(lastSeenValue(), { now: now() });
                     const machineSubtitle = () =>
@@ -1703,34 +1876,13 @@ export const AgentsMachinesTable: Component<{
                         alertsActivation.detectionEnabled(),
                       ),
                     );
-                    const machineAlerts = createMemo(() =>
-                      getAlertsForUnifiedResource(
+                    const statusDotLabel = createMemo(() => {
+                      const baseLabel = indicator().label;
+                      const topAlert = getAlertsForUnifiedResource(
                         machine,
                         activeAlerts,
                         alertsActivation.detectionEnabled(),
-                      ),
-                    );
-                    const arrayAlert = createMemo(() => {
-                      if (isExpanded()) return undefined;
-                      const agentId = asTrimmedString(machine.agent?.agentId);
-                      if (
-                        !agentId ||
-                        !machine.agent?.unraid ||
-                        (machine.sourceType !== 'agent' && machine.sourceType !== 'hybrid')
-                      )
-                        return undefined;
-                      // Only the array assessment, not another disk, pool or
-                      // similarly named machine's alert, explains this row.
-                      return machineAlerts().find(
-                        (alert) =>
-                          alert.resourceId === `agent:${agentId}/storage:unraid-array` &&
-                          alert.type === 'storage-topology' &&
-                          !alert.acknowledged,
-                      );
-                    });
-                    const statusDotLabel = createMemo(() => {
-                      const baseLabel = indicator().label;
-                      const topAlert = machineAlerts().find((alert) => !alert.acknowledged);
+                      ).find((alert) => !alert.acknowledged);
                       const alertMessage = topAlert?.message?.trim();
                       if (topAlert && alertMessage) {
                         const severityLabel = formatAlertSeverityLabel(topAlert.level, baseLabel);
@@ -1759,18 +1911,26 @@ export const AgentsMachinesTable: Component<{
                       drawer.toggle(machine);
                     };
 
+                    const vmCount = () => props.vmCountByMachineId?.().get(machine.id) ?? 0;
+                    const vmLabel = () => `${vmCount()} ${vmCount() === 1 ? 'VM' : 'VMs'}`;
+                    const drawerConfirmingRemoval = () =>
+                      confirmingDrawerRemovalResourceId() === machine.id;
+                    const hasDrawerHeaderActions = () =>
+                      (vmCount() > 0 && Boolean(props.onOpenHostVms)) ||
+                      (canManageMachines() && Boolean(agentRemovalId()));
+
                     return (
                       <>
                         <TableRow
-                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${
-                            isExpanded() ? '' : machineAlertBg()
-                          }`}
+                          {...getPlatformResourceDetailRowInteractionProps({
+                            expanded: isExpanded(),
+                            onToggle: toggleDetails,
+                            class: `text-[11px] sm:text-xs ${isExpanded() ? '' : machineAlertBg()}`,
+                          })}
                           data-agents-machine-row={machine.id}
-                          onClick={toggleDetails}
                         >
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('name')} ${machineColumnWidthClass('machine')}`}
-                            classList={{ 'py-0.5!': Boolean(arrayAlert()) }}
                             title={[name(), machineSubtitle() || systemLabel()]
                               .filter(Boolean)
                               .join(' · ')}
@@ -1808,7 +1968,7 @@ export const AgentsMachinesTable: Component<{
                                         <button
                                           type="button"
                                           data-machine-vms-link={machine.id}
-                                          class="-my-0.5 hidden shrink-0 items-center rounded border border-border bg-base-200/70 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 sm:inline-flex"
+                                          class="-my-0.5 hidden shrink-0 items-center rounded border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-muted transition-colors hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:border-blue-400 dark:hover:bg-blue-900/25 dark:hover:text-blue-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:inline-flex"
                                           title={`View ${label()} on ${name()}`}
                                           aria-label={`View ${label()} on ${name()}`}
                                           onClick={(event) => {
@@ -1832,9 +1992,10 @@ export const AgentsMachinesTable: Component<{
                                 <Show when={staleNotice()}>
                                   {(notice) => (
                                     <span
-                                      class="block truncate text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
+                                      class="block whitespace-normal text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
                                       title={notice().cueTitle}
                                       data-agent-machine-stale-cue="true"
+                                      data-agent-machine-freshness={notice().kind}
                                     >
                                       <PlatformResponsiveTableLabel
                                         compact={notice().compactBadge}
@@ -1845,21 +2006,6 @@ export const AgentsMachinesTable: Component<{
                                 </Show>
                               </div>
                             </div>
-                            <Show when={arrayAlert()}>
-                              {(alert) => (
-                                <span
-                                  data-unraid-array-alert
-                                  class={`block whitespace-normal wrap-anywhere text-[10px] leading-tight font-semibold tracking-tight ${
-                                    alert().level === 'critical'
-                                      ? 'text-red-700 dark:text-red-300'
-                                      : 'text-amber-700 dark:text-amber-300'
-                                  }`}
-                                >
-                                  {formatAlertSeverityLabel(alert().level)} ·{' '}
-                                  {compactUnraidArrayReason(alert().message?.trim() ?? '')}
-                                </span>
-                              )}
-                            </Show>
                           </TableCell>
                           <Show when={columnVisibility.isColumnVisible('system')}>
                             <TableCell
@@ -1875,21 +2021,43 @@ export const AgentsMachinesTable: Component<{
                               class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('agent')} font-mono text-[11px] text-base-content`}
                             >
                               <span
-                                class="truncate"
-                                classList={{
-                                  'text-amber-600 dark:text-amber-400': agentStale(),
-                                }}
-                                title={agentStale() ? agentStaleTitle() : agentVersion()}
+                                class="flex min-w-0 items-center gap-1"
+                                title={
+                                  agentStale()
+                                    ? agentStaleTitle()
+                                    : (olderAgentTitle() ?? agentVersion())
+                                }
                               >
-                                {agentVersion()}
-                                <Show when={agentStale()}>
-                                  <span class="ml-1">(stale)</span>
+                                <span
+                                  class="truncate"
+                                  classList={{
+                                    'text-amber-800 dark:text-amber-300': agentStale(),
+                                  }}
+                                >
+                                  {agentVersion()}
+                                  <Show when={staleNotice()}>
+                                    {(notice) => (
+                                      <span class="ml-1">
+                                        ({notice().kind === 'collection-error' ? 'error' : 'stale'})
+                                      </span>
+                                    )}
+                                  </Show>
+                                </span>
+                                {/* Never truncated: a long version gives way first. */}
+                                <Show when={olderAgentTitle()}>
+                                  <span
+                                    class="inline-flex shrink-0 text-blue-600 dark:text-blue-400"
+                                    data-testid="agent-machine-older-agent"
+                                  >
+                                    <CircleArrowUpIcon aria-hidden="true" class="h-3 w-3" />
+                                    <span class="sr-only">older agent</span>
+                                  </span>
                                 </Show>
                               </span>
                             </TableCell>
                           </Show>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('cpu')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('cpu')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && cpuPercent() !== undefined}
@@ -1906,7 +2074,7 @@ export const AgentsMachinesTable: Component<{
                           </TableCell>
                           <Show when={columnVisibility.isColumnVisible('gpu')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('gpu')}`}
+                              class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('gpu')} ${staleMetricClass()}`}
                               title={gpuTitle()}
                             >
                               <Show
@@ -1923,7 +2091,7 @@ export const AgentsMachinesTable: Component<{
                             </TableCell>
                           </Show>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('memory')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('memory')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && hasMemoryMetric()}
@@ -1944,7 +2112,7 @@ export const AgentsMachinesTable: Component<{
                             </Show>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('disk')}`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} ${machineColumnWidthClass('disk')} ${staleMetricClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && hasDiskMetric()}
@@ -1960,7 +2128,7 @@ export const AgentsMachinesTable: Component<{
                           </TableCell>
                           <Show when={columnVisibility.isColumnVisible('network')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('network')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('network')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={canRenderMetrics() && networkTotal() !== undefined}
@@ -1976,7 +2144,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('diskio')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('diskio')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('diskio')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={
@@ -1996,7 +2164,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('uptime')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('uptime')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('uptime')} text-base-content ${staleMetricClass()}`}
                             >
                               {formatPlatformTableUptimeValue(
                                 canRenderMetrics()
@@ -2007,7 +2175,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('temp')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('temp')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('numeric-value')} ${machineColumnWidthClass('temp')} text-base-content ${staleMetricClass()}`}
                             >
                               <Show
                                 when={canRenderMetrics()}
@@ -2015,7 +2183,11 @@ export const AgentsMachinesTable: Component<{
                               >
                                 <AgentMachineTemperatureCell
                                   celsius={temperature()}
-                                  lastKnown={temperatureLastKnown()}
+                                  lastKnown={
+                                    temperatureLastKnown() ||
+                                    (!isAgentlessMachine(machine) &&
+                                      hasExplicitBackendAgentStaleness(machine))
+                                  }
                                   metric={temperatureMetric()}
                                   sections={temperatureSections()}
                                   thresholds={temperatureThresholds()}
@@ -2045,7 +2217,7 @@ export const AgentsMachinesTable: Component<{
                           </Show>
                           <Show when={columnVisibility.isColumnVisible('raid')}>
                             <TableCell
-                              class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('raid')} text-base-content`}
+                              class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('raid')} text-base-content ${staleMetricClass()}`}
                             >
                               <AgentMachineRaidCell
                                 arrays={raidArrays()}
@@ -2053,7 +2225,9 @@ export const AgentsMachinesTable: Component<{
                                 lastKnownReason={
                                   !isAgentlessMachine(machine) &&
                                   hasExplicitBackendAgentStaleness(machine)
-                                    ? HOST_AGENT_STOPPED_REPORTING_REASON
+                                    ? staleNotice()?.kind === 'collection-error'
+                                      ? 'host agent collection failed'
+                                      : HOST_AGENT_STOPPED_REPORTING_REASON
                                     : undefined
                                 }
                               />
@@ -2077,21 +2251,23 @@ export const AgentsMachinesTable: Component<{
                               </span>
                             </TableCell>
                           </Show>
-                          <TableCell
-                            class={`${getPlatformTableCellClassForKind('badge')} ${machineColumnWidthClass('actions')} text-base-content`}
-                          >
-                            <AgentMachineActionsCell
-                              name={name()}
-                              agentId={agentRemovalId()}
-                              menuOpen={actionsMenuResourceId() === machine.id}
-                              confirmingRemoval={confirmingRemovalResourceId() === machine.id}
-                              removing={isRemovingMachine(machine.id)}
-                              onToggleMenu={() => toggleActionsMenu(machine.id)}
-                              onRemove={() =>
-                                void handleRemoveMachine(machine, agentRemovalId(), name())
-                              }
-                            />
-                          </TableCell>
+                          <Show when={canManageMachines()}>
+                            <TableCell
+                              class={`${getPlatformTableCellClassForKind('badge')} ${machineColumnWidthClass('actions')} text-base-content`}
+                            >
+                              <AgentMachineActionsCell
+                                name={name()}
+                                agentId={agentRemovalId()}
+                                menuOpen={actionsMenuResourceId() === machine.id}
+                                confirmingRemoval={confirmingRemovalResourceId() === machine.id}
+                                removing={isRemovingMachine(machine.id)}
+                                onOpenChange={(open) => setActionsMenuOpen(machine.id, open)}
+                                onRemove={() =>
+                                  void handleRemoveMachine(machine, agentRemovalId(), name())
+                                }
+                              />
+                            </TableCell>
+                          </Show>
                         </TableRow>
                         <PlatformResourceDetailTableRow
                           resource={machine}
@@ -2100,6 +2276,82 @@ export const AgentsMachinesTable: Component<{
                           detailRowId={detailRowId()}
                           colSpan={detailColspan()}
                           initialShowHostDetails={false}
+                          headerActions={
+                            <Show when={hasDrawerHeaderActions()}>
+                              <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                                <Show when={vmCount() > 0 && props.onOpenHostVms}>
+                                  <button
+                                    type="button"
+                                    class={getDrawerHeaderActionButtonClass()}
+                                    aria-label={`View ${vmLabel()} on ${name()}`}
+                                    onClick={() => props.onOpenHostVms?.(machine)}
+                                  >
+                                    View {vmLabel()}
+                                  </button>
+                                </Show>
+                                <Show when={canManageMachines() && agentRemovalId()}>
+                                  <Show
+                                    when={drawerConfirmingRemoval()}
+                                    fallback={
+                                      <button
+                                        type="button"
+                                        class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-300 bg-surface px-2.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/35"
+                                        aria-label={`Remove ${name()} from Pulse`}
+                                        disabled={isRemovingMachine(machine.id)}
+                                        onClick={() =>
+                                          setConfirmingDrawerRemovalResourceId(machine.id)
+                                        }
+                                      >
+                                        <Trash2Icon
+                                          class="h-3.5 w-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Remove from Pulse</span>
+                                      </button>
+                                    }
+                                  >
+                                    <button
+                                      type="button"
+                                      class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-600 bg-red-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-red-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-500 dark:bg-red-600 dark:hover:bg-red-500"
+                                      aria-label={`Confirm remove ${name()} from Pulse`}
+                                      disabled={isRemovingMachine(machine.id)}
+                                      onClick={() =>
+                                        void executeRemoveMachine(machine, agentRemovalId(), name())
+                                      }
+                                    >
+                                      <Show
+                                        when={isRemovingMachine(machine.id)}
+                                        fallback={
+                                          <Trash2Icon
+                                            class="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                        }
+                                      >
+                                        <Loader2Icon
+                                          class="h-3.5 w-3.5 shrink-0 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      </Show>
+                                      <span>
+                                        {isRemovingMachine(machine.id)
+                                          ? 'Removing...'
+                                          : 'Confirm remove'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class={getDrawerHeaderActionButtonClass()}
+                                      disabled={isRemovingMachine(machine.id)}
+                                      onClick={() => setConfirmingDrawerRemovalResourceId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </Show>
+                                </Show>
+                              </div>
+                            </Show>
+                          }
                           context={
                             <Show when={staleNotice()}>
                               {(notice) => (
@@ -2109,7 +2361,13 @@ export const AgentsMachinesTable: Component<{
                                   class="mb-3"
                                   data-testid="agent-machine-stale-notice"
                                 >
-                                  {notice().detail}
+                                  <span>{notice().detailLead}</span>
+                                  <span
+                                    aria-live="off"
+                                    data-testid="agent-machine-stale-notice-detail"
+                                  >
+                                    {notice().detailBody}
+                                  </span>
                                 </InlineNotice>
                               )}
                             </Show>

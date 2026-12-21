@@ -181,7 +181,7 @@ describe('useAlertDestinationsTabState', () => {
             expect(current.result.dismissingTerminalFailures()).toBe(false);
             await retired.result[action]();
             await retired.result.loadDeliveryHealth();
-            expect(confirm).toHaveBeenCalledOnce();
+            expect(confirm).not.toHaveBeenCalled();
             expect(NotificationsAPI[action]).toHaveBeenCalledOnce();
             expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2);
 
@@ -594,18 +594,246 @@ describe('useAlertDestinationsTabState', () => {
 
     await waitFor(() => expect(result.deliveryNeedsAttention()).toBe(true));
     await result.retryTerminalFailures();
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Retry 3 retained deliveries'));
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(NotificationsAPI.retryTerminalFailures).toHaveBeenCalledTimes(1);
     expect(notificationStore.success).toHaveBeenCalledWith(
       '3 retained deliveries queued for retry.',
     );
 
     await result.dismissTerminalFailures();
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Dismiss 3 retained failures'));
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(NotificationsAPI.dismissTerminalFailures).toHaveBeenCalledTimes(1);
     expect(notificationStore.success).toHaveBeenCalledWith('3 retained failures dismissed.');
     expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(3);
 
     confirmSpy.mockRestore();
+  });
+
+  it('rejects Apprise test sends with only dash-prefixed CLI targets or scheme-less HTTP server URLs', async () => {
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig: () => buildEmailConfig(),
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    vi.mocked(NotificationsAPI.testNotification).mockClear();
+    vi.mocked(showErrorWithDetail).mockClear();
+
+    setAppriseConfig({ ...buildAppriseConfig(), mode: 'cli', targetsText: '--attach=/etc/passwd' });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Add at least one Apprise target to test CLI delivery.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'apprise.internal:8000',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Apprise server URL must start with http:// or https://.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000?tag=ops',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Apprise server URL cannot include a query string.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise-other.internal:8000',
+      savedServerUrl: 'https://apprise.internal:8000',
+      savedSkipTlsVerify: false,
+      hasApiKey: true,
+      apiKey: '',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      undefined,
+    );
+
+    cleanup();
+  });
+
+  it('blocks invalid email drafts client-side and sends normalized email payload on testEmailConfig', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValue({
+      status: 'success',
+      message: 'Test email sent',
+      deliveryPaused: false,
+    });
+
+    const [emailConfig, setEmailConfig] = createSignal<UIEmailConfig>({
+      ...buildEmailConfig(),
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 587,
+      savedTls: true,
+      savedStartTLS: true,
+    });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig,
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    vi.mocked(NotificationsAPI.testNotification).mockClear();
+    vi.mocked(showErrorWithDetail).mockClear();
+
+    setEmailConfig({ ...emailConfig(), from: '' });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Enter a From address. Without one, no alert email can be sent.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setEmailConfig({ ...emailConfig(), from: 'pulse@example.com', server: 'smtp.other.example' });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setEmailConfig({
+      ...emailConfig(),
+      server: 'smtp.example.com',
+      from: 'pulse@example.com',
+      to: ['  alerts@example.com  ', '', '  '],
+    });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).toHaveBeenCalledOnce();
+    const sent = vi.mocked(NotificationsAPI.testNotification).mock.calls[0]?.[0]?.config as Record<
+      string,
+      unknown
+    >;
+    expect(sent.to).toEqual(['alerts@example.com']);
+    expect(sent).not.toHaveProperty('hasPassword');
+    expect(sent).not.toHaveProperty('savedServer');
+
+    cleanup();
+  });
+
+  it('records persistent inline Email and Apprise test results and invalidates them honestly on edits', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValue([]);
+
+    const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        emailConfig,
+        appriseConfig,
+        setAppriseConfig,
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.isLoading()).toBe(false));
+
+    const smtpError = Object.assign(
+      new Error('Authentication failed: check username and password'),
+      { detail: '535 5.7.8 bad credentials', failureClass: 'authentication' },
+    );
+    vi.mocked(NotificationsAPI.testNotification).mockRejectedValueOnce(smtpError);
+    await result.testEmailConfig();
+    expect(result.emailTestResult()).toEqual({
+      status: 'error',
+      message: 'Authentication failed: check username and password',
+      detail: '535 5.7.8 bad credentials',
+      failureClass: 'authentication',
+    });
+
+    result.markEmailTestResultEdited();
+    expect(result.emailTestResult()?.staleAfterEdit).toBe(true);
+    result.clearEmailTestResult();
+    expect(result.emailTestResult()).toBeNull();
+
+    // Missing or unknown failureClass never synthesizes a guessed class from text.
+    const unclassifiedError = Object.assign(
+      new Error(
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+      ),
+      { detail: 'read smtp response: EOF' },
+    );
+    vi.mocked(NotificationsAPI.testNotification).mockRejectedValueOnce(unclassifiedError);
+    await result.testEmailConfig();
+    expect(result.emailTestResult()).toEqual({
+      status: 'error',
+      message:
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+      detail: 'read smtp response: EOF',
+      failureClass: null,
+    });
+    result.clearEmailTestResult();
+
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: true,
+    });
+    await result.testApprise();
+    expect(result.appriseTestResult()?.status).toBe('paused');
+
+    // Editing Apprise clears the paused/passing banner so unverified edits never show as tested.
+    result.updateApprise({ targetsText: 'discord://token' });
+    expect(result.appriseTestResult()).toBeNull();
+
+    setEmailConfig({ ...emailConfig(), server: 'smtp2.example.com' });
+    cleanup();
   });
 });

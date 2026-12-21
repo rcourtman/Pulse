@@ -10,34 +10,100 @@ import {
   formatPlatformTableIntegerValue,
   formatPlatformTablePercentValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getServerNow } from '@/utils/relativeTimeClock';
+import {
+  getResourceStaleness,
+  parseValidStaleTimestampMs,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceCephPoolMeta, ResourceCephServiceMeta } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
 import { getMetricColorClass, getMetricSeverity } from '@/utils/metricThresholds';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
 const ERROR_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
+const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+
+type CephFreshnessKind = 'stale' | 'collection-error';
 
 export type CephStaleNotice = {
+  kind: CephFreshnessKind;
   badge: string;
   detail: string;
+  lastReadingMs?: number;
+};
+
+export const getCephReadingTime = (resource: Resource) => {
+  // The producer dates the displayed pool-health observation itself. A shared
+  // Proxmox source receipt or overall resource health can refer to other data.
+  const observedAt = parseValidStaleTimestampMs(resource.ceph?.poolHealth?.observedAt);
+  return {
+    lastReadingMs: observedAt ?? getSourceLastReadingMs(resource, 'proxmox'),
+    reportedAge: observedAt === null ? (getResourceStaleness(resource)?.age ?? null) : null,
+  };
 };
 
 // Prefer live WebSocket/REST top-level sourceStatus (with platformData
-// fallback inside getResourceSourceStatus) so stale Proxmox polling never
-// leaves a Ceph cluster showing a fresh green HEALTH_OK verdict.
-export const getCephClusterStaleNotice = (resource: Resource): CephStaleNotice | null => {
-  if (!hasImpairedResourceSource(resource, 'proxmox')) return null;
+// fallback inside getResourceSourceStatus) and backend health staleness so
+// stale or collection-errored Ceph telemetry never leaves a cluster
+// showing a fresh green HEALTH_OK verdict, while keeping initial pending
+// discovery quiet.
+export const getCephClusterStaleNotice = (
+  resource: Resource,
+  nowMs = getServerNow(),
+): CephStaleNotice | null => {
   const entry = getResourceSourceStatus(resource, 'proxmox');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  if (CONNECTED_SOURCE_STATUSES.has(status)) return null;
+
   const error = asTrimmedString(entry?.error);
-  const prefix =
-    error && ERROR_SOURCE_STATUS.test(status)
-      ? 'Proxmox collection error'
-      : 'Proxmox has not updated this cluster recently';
+  if (status === 'pending' && !error) return null;
+
+  const healthStale = getResourceStaleness(resource);
+  const impairedSource = Boolean(entry) && status !== 'pending' && status !== 'unknown';
+  if (!impairedSource && !error && !healthStale) return null;
+
+  const isCollectionFailure =
+    ERROR_SOURCE_STATUS.test(status) ||
+    (Boolean(error) && (status === '' || status === 'unknown') && !healthStale);
+  const kind: CephFreshnessKind = isCollectionFailure ? 'collection-error' : 'stale';
+
+  const { lastReadingMs, reportedAge } = getCephReadingTime(resource);
+  const age = resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
+  const ageSuffix = age ? ` (last report ${age} ago)` : '';
+  // The registry keys all Ceph sightings under "proxmox", including reports
+  // from host agents. The stored observation names the collector that supplied
+  // the displayed values; the registry key cannot tell us which route to check.
+  const source = resource.ceph?.poolHealth?.source;
+  const collector =
+    source === 'proxmox-api' ? 'Proxmox VE' : source === 'host-agent' ? 'Host agent' : '';
+  const quietDetail = age ? `No Ceph report for ${age}` : 'No recent Ceph report';
+  const statusDetail = error
+    ? isCollectionFailure
+      ? `Ceph collection error: ${error}${ageSuffix}`
+      : `${quietDetail}: ${error}`
+    : status === 'unauthorized'
+      ? `Ceph authentication failed${ageSuffix}`
+      : isCollectionFailure
+        ? `Ceph collection failed${ageSuffix}`
+        : quietDetail;
+  const badge =
+    kind === 'collection-error'
+      ? age
+        ? `Poll failed · ${age}`
+        : 'Poll failed'
+      : age
+        ? `Stale · ${age}`
+        : 'Stale data';
   return {
-    badge: 'Stale data',
-    detail: error ? `${prefix}: ${error}` : prefix,
+    kind,
+    badge,
+    detail: collector ? `${statusDetail} · Last collector: ${collector}` : statusDetail,
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };
 
@@ -66,9 +132,9 @@ const poolUsedTone = (pool: ResourceCephPoolMeta): DetailValueTone | undefined =
 const serviceLabel = (service: ResourceCephServiceMeta): string =>
   (asTrimmedString(service.type) || 'service').toUpperCase();
 
-const serviceTone = (service: ResourceCephServiceMeta): DetailValueTone => {
+const serviceTone = (service: ResourceCephServiceMeta, isStale = false): DetailValueTone => {
   if (service.total === 0) return 'muted';
-  if (service.running >= service.total) return 'success';
+  if (service.running >= service.total) return isStale ? 'default' : 'success';
   return service.running === 0 ? 'danger' : 'warning';
 };
 
@@ -99,8 +165,9 @@ const capacitySummary = (resource: Resource): string | null => {
 export const getCephClusterExceptionRows = (
   resource: Resource,
   statedMessages: readonly string[] = [],
+  nowMs?: number,
 ): DetailRow[] => {
-  const staleNotice = getCephClusterStaleNotice(resource);
+  const staleNotice = getCephClusterStaleNotice(resource, nowMs);
   const readingsRow = staleNotice
     ? makeDetailRow('Readings', `${staleNotice.detail}. Shown figures are last reported values.`, {
         tone: 'warning',
@@ -174,6 +241,7 @@ export const getCephClusterExceptionRows = (
 
 /** The pools and daemons that stay in view: the cluster's own content. */
 export const buildCephClusterContentSections = (resource: Resource): DetailSection[] => {
+  const isStale = Boolean(getCephClusterStaleNotice(resource));
   const pools = resource.ceph?.pools ?? [];
   const services = resource.ceph?.services ?? [];
   return compactDetailSections([
@@ -209,10 +277,16 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
       rows: services.map((service) => ({
         label: serviceLabel(service),
         value: serviceValue(service),
-        tone: serviceTone(service),
+        tone: serviceTone(service, isStale),
       })),
     },
   ]);
+};
+
+/** Zero is the provider's fallback when no topology count was available. */
+export const getCephMonitorCount = (resource: Resource): number | null => {
+  const count = resource.ceph?.numMons;
+  return typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : null;
 };
 
 /** One short line of what the row does not say in full. */
@@ -222,7 +296,9 @@ export const getCephClusterFacts = (resource: Resource): string[] => {
   return [
     capacitySummary(resource) ?? '',
     osds ? `OSDs ${osds}` : '',
-    ceph ? `MON ${ceph.numMons} · MGR ${ceph.numMgrs}` : '',
+    ceph
+      ? `MON ${getCephMonitorCount(resource) ?? 'topology not reported'} · MGR ${ceph.numMgrs}`
+      : '',
     ceph && ceph.numPGs > 0
       ? `${formatPlatformTableIntegerValue(ceph.numPGs)} placement groups`
       : '',
@@ -268,7 +344,10 @@ export const buildCephClusterDetailSections = (resource: Resource): DetailSectio
       label: 'Topology',
       testId: 'ceph-cluster-topology',
       rows: compactDetailRows([
-        makeDetailRow('Monitors', ceph ? String(ceph.numMons) : null),
+        makeDetailRow(
+          'Monitors',
+          ceph ? String(getCephMonitorCount(resource) ?? 'Not reported') : null,
+        ),
         makeDetailRow('Managers', ceph ? String(ceph.numMgrs) : null),
         makeDetailRow('OSDs', osdSummary(resource)),
         makeDetailRow(

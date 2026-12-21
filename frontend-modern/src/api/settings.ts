@@ -1,8 +1,9 @@
-import type { SystemConfig } from '@/types/config';
+import type { AutoUpdateCapability, ReportBrandSettings, SystemConfig } from '@/types/config';
 import { apiFetchJSON } from '@/utils/apiClient';
 
 export interface SystemSettingsResponse extends SystemConfig {
   envOverrides?: Record<string, boolean>;
+  autoUpdateCapability?: AutoUpdateCapability;
 }
 
 export interface TelemetryPingPreview {
@@ -151,6 +152,11 @@ export interface TelemetryPingPreview {
   infrastructure_map_open_sessions_30d: number;
   infrastructure_map_export_sessions_30d: number;
   infrastructure_map_export_names_hidden_sessions_30d: number;
+  infrastructure_map_topology_telemetry_available: boolean;
+  infrastructure_map_topology_read_days_30d: number;
+  infrastructure_map_topology_cli_days_30d: number;
+  infrastructure_map_topology_mcp_days_30d: number;
+  infrastructure_map_topology_anonymized_days_30d: number;
   alerts_fired_30d: number;
   alerts_acknowledged_30d: number;
   alerts_resolved_30d: number;
@@ -334,6 +340,15 @@ export class SettingsAPI {
 
   static async getRuntimeBranding(): Promise<RuntimeBrandingResponse> {
     return apiFetchJSON(`${this.baseUrl}/runtime/branding`) as Promise<RuntimeBrandingResponse>;
+  }
+
+  static async updateRuntimeBranding(
+    branding: ReportBrandSettings,
+  ): Promise<RuntimeBrandingResponse> {
+    return apiFetchJSON(`${this.baseUrl}/runtime/branding`, {
+      method: 'PUT',
+      body: JSON.stringify(branding),
+    }) as Promise<RuntimeBrandingResponse>;
   }
 
   static async getRuntimeDisplay(): Promise<RuntimeDisplayResponse> {

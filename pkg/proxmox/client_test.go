@@ -26,6 +26,7 @@ func platformIntOverflowFloat() float64 {
 }
 
 func TestDiskUnmarshalWearout(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		wearout  json.RawMessage
@@ -93,6 +94,7 @@ func TestDiskUnmarshalWearout(t *testing.T) {
 }
 
 func TestDiskUnmarshalRPM(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		rpm      json.RawMessage
@@ -160,6 +162,7 @@ func TestDiskUnmarshalRPM(t *testing.T) {
 }
 
 func TestParseTagColorMap(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		tagStyle string
@@ -208,6 +211,7 @@ func TestParseTagColorMap(t *testing.T) {
 }
 
 func TestParseTagStyle(t *testing.T) {
+	t.Parallel()
 	got := ParseTagStyle("shape=full,case-sensitive=1,color-map=Production:000000:FFFFFF")
 
 	if !got.CaseSensitive {
@@ -219,6 +223,7 @@ func TestParseTagStyle(t *testing.T) {
 }
 
 func TestDiskUnmarshalJSON_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	var disk Disk
 	err := json.Unmarshal([]byte(`{invalid json`), &disk)
 	if err == nil {
@@ -227,6 +232,7 @@ func TestDiskUnmarshalJSON_InvalidJSON(t *testing.T) {
 }
 
 func TestDiskUnmarshalJSON_UnexpectedWearoutType(t *testing.T) {
+	t.Parallel()
 	// Test with boolean wearout value (unexpected type)
 	payload := `{"devpath":"/dev/sda","model":"Example","serial":"123","type":"hdd","health":"OK","wearout":true,"size":1000,"rpm":7200}`
 	var disk Disk
@@ -240,6 +246,7 @@ func TestDiskUnmarshalJSON_UnexpectedWearoutType(t *testing.T) {
 }
 
 func TestDiskUnmarshalJSON_UnexpectedRPMType(t *testing.T) {
+	t.Parallel()
 	// Test with boolean rpm value (unexpected type)
 	payload := `{"devpath":"/dev/sda","model":"Example","serial":"123","type":"hdd","health":"OK","wearout":50,"size":1000,"rpm":true}`
 	var disk Disk
@@ -253,6 +260,7 @@ func TestDiskUnmarshalJSON_UnexpectedRPMType(t *testing.T) {
 }
 
 func TestDiskUnmarshalJSON_OutOfRangeNumericFieldsNormalize(t *testing.T) {
+	t.Parallel()
 	payload := fmt.Sprintf(`{"devpath":"/dev/sda","model":"Example","serial":"123","type":"hdd","health":"OK","wearout":%.0f,"size":1000,"rpm":%.0f}`, platformIntOverflowFloat(), platformIntOverflowFloat())
 	var disk Disk
 	if err := json.Unmarshal([]byte(payload), &disk); err != nil {
@@ -267,6 +275,7 @@ func TestDiskUnmarshalJSON_OutOfRangeNumericFieldsNormalize(t *testing.T) {
 }
 
 func TestVMFileSystemUnmarshalFlexibleNumbers(t *testing.T) {
+	t.Parallel()
 	t.Run("accepts numeric values", func(t *testing.T) {
 		payload := `{"name":"rootfs","type":"zfs","mountpoint":"/","total-bytes":8589934592,"used-bytes":3221225472,"disk":[{"dev":"/dev/vtbd0p2"}]}`
 		var fs VMFileSystem
@@ -349,6 +358,7 @@ func TestVMFileSystemUnmarshalFlexibleNumbers(t *testing.T) {
 }
 
 func TestVMFileSystemUnmarshalJSON_InvalidValues(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string
@@ -396,6 +406,7 @@ func TestVMFileSystemUnmarshalJSON_InvalidValues(t *testing.T) {
 }
 
 func TestMemoryStatusEffectiveAvailable(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver returns zero", func(t *testing.T) {
 		var status *MemoryStatus
 		if status.EffectiveAvailable() != 0 {
@@ -461,6 +472,7 @@ func TestMemoryStatusEffectiveAvailable(t *testing.T) {
 }
 
 func TestParseLinuxMemoryAvailability(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		content       string
@@ -573,6 +585,7 @@ MemAvailable:       512 bytes`,
 }
 
 func TestMemoryStatusUnmarshalFlexibleValues(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string
@@ -651,6 +664,7 @@ func TestMemoryStatusUnmarshalFlexibleValues(t *testing.T) {
 }
 
 func TestMemoryStatusUnmarshalJSON_InvalidValues(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string
@@ -703,6 +717,7 @@ func TestMemoryStatusUnmarshalJSON_InvalidValues(t *testing.T) {
 }
 
 func TestFlexIntUnmarshalJSON(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -792,6 +807,7 @@ func TestFlexIntUnmarshalJSON(t *testing.T) {
 }
 
 func TestFlexIntUnmarshalJSONRejectsNonFiniteAndOverflow(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -812,6 +828,7 @@ func TestFlexIntUnmarshalJSONRejectsNonFiniteAndOverflow(t *testing.T) {
 }
 
 func TestVMIPAddressUnmarshalJSONCapsPrefixToCIDRRange(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string
@@ -848,6 +865,7 @@ func TestVMIPAddressUnmarshalJSONCapsPrefixToCIDRRange(t *testing.T) {
 }
 
 func TestParseUint64Flexible(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		value   interface{}
@@ -921,6 +939,7 @@ func TestParseUint64Flexible(t *testing.T) {
 }
 
 func TestCoerceUint64(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		field   string
@@ -1195,6 +1214,7 @@ func TestCoerceUint64(t *testing.T) {
 }
 
 func TestParseWearoutValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -1278,6 +1298,7 @@ func TestParseWearoutValue(t *testing.T) {
 }
 
 func TestClampWearoutConsumed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		val  int
@@ -1318,6 +1339,7 @@ func TestClampWearoutConsumed(t *testing.T) {
 // TestMemoryStatusEffectiveAvailable_RegressionIssue435 tests the specific scenarios
 // reported in GitHub issue #435 where memory calculations incorrectly included cache/buffers
 func TestMemoryStatusEffectiveAvailable_RegressionIssue435(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		status        MemoryStatus
@@ -1576,6 +1598,7 @@ func findSubstring(s, substr string) bool {
 }
 
 func TestVMAgentFieldUnmarshalJSON(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -1651,6 +1674,7 @@ func TestVMAgentFieldUnmarshalJSON(t *testing.T) {
 }
 
 func TestVMAgentFieldUnmarshalJSON_InVMStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string
@@ -1697,6 +1721,7 @@ func TestVMAgentFieldUnmarshalJSON_InVMStatus(t *testing.T) {
 }
 
 func TestVMAgentFieldTracksEnabledAndAvailableSeparately(t *testing.T) {
+	t.Parallel()
 	var agent VMAgentField
 	if err := agent.UnmarshalJSON([]byte(`{"enabled":1,"available":0}`)); err != nil {
 		t.Fatalf("UnmarshalJSON returned error: %v", err)
@@ -1710,6 +1735,7 @@ func TestVMAgentFieldTracksEnabledAndAvailableSeparately(t *testing.T) {
 }
 
 func TestVMStatusUnmarshalJSON_BalloonInfo(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"status":"running",
 		"mem":8589934592,
@@ -1739,6 +1765,7 @@ func TestVMStatusUnmarshalJSON_BalloonInfo(t *testing.T) {
 }
 
 func TestGetMHzString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cpu  CPUInfo
@@ -1812,6 +1839,7 @@ func TestGetMHzString(t *testing.T) {
 }
 
 func TestGetNodes_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -1841,6 +1869,7 @@ func TestGetNodes_InvalidJSON(t *testing.T) {
 }
 
 func TestNewClient_InvalidUserFormat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		user        string

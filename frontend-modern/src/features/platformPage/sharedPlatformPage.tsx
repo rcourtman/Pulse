@@ -18,6 +18,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { type FilterOption as PlatformTableFilterOption } from '@/components/shared/FilterButtonGroup';
 import { FilterBar, filterChipStatusDot, type FilterDef } from '@/components/shared/FilterBar';
@@ -86,7 +87,16 @@ export function withPlatformStatusCounts<T extends string | number>(
   });
 }
 
-export type PlatformTabSpec<TabId extends string> = {
+// Platform pages carry no visible page header on purpose: the primary platform
+// tab and the section rail frame them. Screen-reader users still need one
+// page-level heading to land on, so each platform route names itself with a
+// visually hidden h1 that matches its navigation tab label. The platform empty
+// and error states below replace a view's table, so their titles are h2.
+export function PlatformPageHeading(props: { title: string }) {
+  return <h1 class="sr-only">{props.title}</h1>;
+}
+
+type PlatformTabSpec<TabId extends string> = {
   id: TabId;
   label: string;
   path: string;
@@ -244,6 +254,7 @@ export function PlatformTableEmptyState(props: {
           title={props.title}
           description={props.description}
           actions={props.actions}
+          headingLevel={2}
         />
       </div>
     </TableCard>
@@ -279,8 +290,8 @@ export const getPlatformTableContainerLayout = (
 export const PLATFORM_TABLE_CARD_CLASS = 'rounded-md';
 export const PLATFORM_TABLE_HEADER_ROW_CLASS = 'bg-surface-alt text-muted border-b border-border';
 export const PLATFORM_TABLE_BODY_CLASS = 'divide-y divide-border';
-export const PLATFORM_TABLE_CLASS = 'platform-table';
-export const PLATFORM_TABLE_SUMMARY_ROW_CLASS = 'h-8';
+const PLATFORM_TABLE_CLASS = 'platform-table';
+const PLATFORM_TABLE_SUMMARY_ROW_CLASS = 'h-8';
 export const PLATFORM_TABLE_PHONE_IDENTITY_WIDTH_PERCENT = 30;
 export const PLATFORM_TABLE_NARROW_IDENTITY_WIDTH_PERCENT = 40;
 // Responsive platform tables already decide which columns remain useful at
@@ -288,7 +299,7 @@ export const PLATFORM_TABLE_NARROW_IDENTITY_WIDTH_PERCENT = 40;
 // horizontal rail even when the visible columns could fit the real container.
 // Dense tables that genuinely need a larger canvas must opt into an explicit
 // base min-width; the default should use the space it actually receives.
-export const PLATFORM_TABLE_DEFAULT_RESPONSIVE_MIN_WIDTH_CLASS = 'min-w-0';
+const PLATFORM_TABLE_DEFAULT_RESPONSIVE_MIN_WIDTH_CLASS = 'min-w-0';
 
 export function getPlatformTableResponsiveMinWidthClass(tableClass?: string): string {
   const hasExplicitBaseFloor = /(?:^|\s)min-w-\[[^\]]+\]/.test(tableClass ?? '');
@@ -344,7 +355,7 @@ export function PlatformDetailTableBody(props: { children: JSX.Element; class?: 
   );
 }
 
-export type PlatformTableShellProps = {
+type PlatformTableShellProps = {
   title?: JSX.Element;
   actions?: JSX.Element;
   footer?: JSX.Element;
@@ -469,10 +480,10 @@ const getPlatformTableAlignClass = (align: PlatformTableCellAlign = 'left'): str
   return '';
 };
 
-export const getPlatformTableHeadClass = (align?: PlatformTableCellAlign): string =>
+const getPlatformTableHeadClass = (align?: PlatformTableCellAlign): string =>
   `px-1.5 sm:px-2 py-0.5 font-medium ${getPlatformTableAlignClass(align)}`.trim();
 
-export const getPlatformTableCellClass = (align?: PlatformTableCellAlign): string =>
+const getPlatformTableCellClass = (align?: PlatformTableCellAlign): string =>
   `px-1.5 sm:px-2 py-1 ${getPlatformTableAlignClass(align)}`.trim();
 
 // Canonical kind-based wrappers. Tables should consume these instead of
@@ -519,7 +530,7 @@ export function PlatformResponsiveTableLabel(props: {
 // grouped table re-buckets the sorted rows, which sorts rows within each
 // group without changing the group order.
 
-export type PlatformTableSortDirection = 'asc' | 'desc';
+type PlatformTableSortDirection = 'asc' | 'desc';
 
 // null means "no value for this column" — those rows sink to the bottom in
 // either direction so real values stay scannable.
@@ -687,9 +698,9 @@ export function PlatformSortableTableHead<SortKey extends string>(props: {
 export const formatPlatformTableTextValue = (value: unknown, emptyText = '—'): string =>
   asTrimmedString(value) || emptyText;
 
-export type PlatformTableValueSummary = { label: string; title: string; values: string[] };
+type PlatformTableValueSummary = { label: string; title: string; values: string[] };
 
-export type PlatformTableValueSummaryOptions = {
+type PlatformTableValueSummaryOptions = {
   emptyText?: string;
   maxVisible?: number;
   transform?: (value: string) => string;
@@ -727,7 +738,7 @@ export const formatPlatformTableTitleCaseValue = (
   return normalized.charAt(0).toUpperCase() + normalized.slice(1).toLowerCase();
 };
 
-export type PlatformTableUptimeValueOptions = {
+type PlatformTableUptimeValueOptions = {
   compact?: boolean;
   emptyText?: string;
 };
@@ -763,9 +774,9 @@ export const PLATFORM_TABLE_COMPACT_DATE_TIME_FORMAT: Intl.DateTimeFormatOptions
   minute: '2-digit',
 };
 
-export type PlatformTableDateTimeValueInput = string | number | Date | null | undefined;
+type PlatformTableDateTimeValueInput = string | number | Date | null | undefined;
 
-export type PlatformTableDateTimeValueOptions = {
+type PlatformTableDateTimeValueOptions = {
   emptyText?: string;
   dateTimeFormat?: Intl.DateTimeFormatOptions;
   minYear?: number;
@@ -817,9 +828,9 @@ export function PlatformTableDateTimeValue(props: {
   );
 }
 
-export type PlatformTableRelativeTimeValueInput = number | string | Date | null | undefined;
+type PlatformTableRelativeTimeValueInput = number | string | Date | null | undefined;
 
-export type PlatformTableRelativeTimeValueOptions = {
+type PlatformTableRelativeTimeValueOptions = {
   compact?: boolean;
   emptyText?: string;
   now?: number;
@@ -860,7 +871,7 @@ export function PlatformTableRelativeTimeValue(props: {
   );
 }
 
-export type PlatformTableDurationValueOptions = {
+type PlatformTableDurationValueOptions = {
   emptyText?: string;
   fallbackText?: string;
 };
@@ -1029,7 +1040,7 @@ export function PlatformTableCountRatioValue(props: {
   );
 }
 
-export type PlatformTablePercentValueOptions = {
+type PlatformTablePercentValueOptions = {
   emptyText?: string;
   normalizeRatio?: boolean;
   clamp?: boolean;
@@ -1120,19 +1131,21 @@ export function PlatformErrorState(props: {
 }) {
   return (
     <TableCard>
-      <div class="p-6">
+      <div class="p-6" role="alert">
         <EmptyState
-          icon={<TriangleAlertIcon class="h-6 w-6 text-slate-400" />}
+          icon={
+            <TriangleAlertIcon
+              class="h-6 w-6 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+          }
+          headingLevel={2}
           title={props.title}
           description={props.description}
           actions={
-            <button
-              type="button"
-              onClick={props.onRefresh}
-              class="inline-flex min-h-10 items-center rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover"
-            >
+            <Button variant="outline" size="settingsAction" onClick={() => props.onRefresh()}>
               Refresh
-            </button>
+            </Button>
           }
         />
       </div>
@@ -1190,7 +1203,11 @@ const mapResourceStatusToTriad = (
 // platform-agnostic and only knows about the generic Resource surface plus
 // the small number of provider blocks that still consume it directly
 // (Proxmox Mail Gateway, vSphere hosts table).
-const matchesPlatformSearch = (resource: Resource, split: SearchTermSplit): boolean => {
+const matchesPlatformSearch = (
+  resource: Resource,
+  split: SearchTermSplit,
+  extraTerms?: readonly (string | undefined | null)[],
+): boolean => {
   if (!split.needle && split.excludes.length === 0) return true;
   const haystack = [
     resource.name,
@@ -1217,6 +1234,7 @@ const matchesPlatformSearch = (resource: Resource, split: SearchTermSplit): bool
     resource.vmware?.networkHostNames?.join(' '),
     resource.vmware?.networkVmNames?.join(' '),
     ...(resource.tags ?? []),
+    ...(extraTerms ?? []),
   ]
     .filter((value): value is string => typeof value === 'string')
     .join(' ')
@@ -1229,11 +1247,12 @@ export const filterPlatformResources = (
   search: string,
   status: PlatformResourceStatusFilter,
   resolveStatus: (resource: Resource) => string | undefined = (resource) => resource.status,
+  resolveExtraSearchTerms?: (resource: Resource) => readonly (string | undefined | null)[],
 ): Resource[] => {
   const split = splitSearchExclusions(search);
   const result: Resource[] = [];
   for (const resource of resources) {
-    if (!matchesPlatformSearch(resource, split)) continue;
+    if (!matchesPlatformSearch(resource, split, resolveExtraSearchTerms?.(resource))) continue;
     if (status !== 'all') {
       const mapped = mapResourceStatusToTriad(resolveStatus(resource));
       if (mapped !== status) continue;
@@ -1316,16 +1335,17 @@ export const PlatformTableResetFiltersButton: Component<{
   onReset: () => void;
   label?: string;
 }> = (props) => (
-  <button
-    type="button"
+  <Button
+    variant="secondary"
+    size="sm"
     onClick={props.onReset}
-    class="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60"
+    class="gap-1.5"
     title={props.label ?? 'Reset filters'}
     aria-label={props.label ?? 'Reset filters'}
   >
-    <RotateCcwIcon class="h-3.5 w-3.5" aria-hidden="true" />
-    <span class="hidden sm:inline">{props.label ?? 'Reset filters'}</span>
-  </button>
+    <RotateCcwIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    <span>{props.label ?? 'Reset filters'}</span>
+  </Button>
 );
 
 // Compact operator-facing counter shown at the right of the toolbar so

@@ -116,6 +116,16 @@ func TestAgentLookupMatchesWholeSnapshotHostViews(t *testing.T) {
 	for _, count := range []int{0, 20, 1000} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			m := agentLookupFixture(count)
+			now := m.state.LastUpdate
+			m.state.UpdatePBSInstances([]models.PBSInstance{{
+				ID: "pbs", Name: "pbs", Status: "online", LastSeen: now,
+				Datastores: []models.PBSDatastore{{Name: "daily"}},
+			}})
+			m.state.UpdatePBSBackups("pbs", []models.PBSBackup{{
+				ID: "archive", Instance: "pbs", Datastore: "daily", BackupType: "vm", VMID: "100",
+				BackupTime: now.Add(-time.Hour), Verified: true,
+				Files: []string{"index.json.blob", "drive.fidx"}, VerificationRaw: map[string]any{"state": "ok"},
+			}})
 			before := m.state.GetSnapshot()
 			want := fullAgentLookupReference(m)
 			got := m.snapshotBackedAgentLookupReadState()
@@ -124,6 +134,11 @@ func TestAgentLookupMatchesWholeSnapshotHostViews(t *testing.T) {
 			}
 			if !reflect.DeepEqual(agentLookupViewResources(t, got), agentLookupViewResources(t, want)) {
 				t.Fatal("agent admission changed a canonical host or Docker host view")
+			}
+			wantPBS, gotPBS := want.PBSInstances(), got.PBSInstances()
+			if len(wantPBS) != 1 || wantPBS[0].ProtectedWorkloadCount() != 1 ||
+				len(gotPBS) != 1 || gotPBS[0].ProtectedWorkloadCount() != wantPBS[0].ProtectedWorkloadCount() {
+				t.Fatal("agent lookup lost PBS workload attribution")
 			}
 			if !reflect.DeepEqual(before, m.state.GetSnapshot()) {
 				t.Fatal("agent lookup mutated the full inventory")

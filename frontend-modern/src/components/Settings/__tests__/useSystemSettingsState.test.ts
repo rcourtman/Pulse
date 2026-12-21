@@ -13,7 +13,7 @@ const flushAsync = async () => {
 const buildTelemetryPreviewPayload = (
   overrides: Partial<TelemetryPingPreview> = {},
 ): TelemetryPingPreview => ({
-  schema_version: 19,
+  schema_version: 26,
   pulse_intelligence_patrol_investigation_telemetry_available: false,
   pulse_intelligence_patrol_investigation_observation_days: 0,
   pulse_intelligence_patrol_investigation_runs_30d: 0,
@@ -143,6 +143,11 @@ const buildTelemetryPreviewPayload = (
   infrastructure_map_open_sessions_30d: 0,
   infrastructure_map_export_sessions_30d: 0,
   infrastructure_map_export_names_hidden_sessions_30d: 0,
+  infrastructure_map_topology_telemetry_available: true,
+  infrastructure_map_topology_read_days_30d: 0,
+  infrastructure_map_topology_cli_days_30d: 0,
+  infrastructure_map_topology_mcp_days_30d: 0,
+  infrastructure_map_topology_anonymized_days_30d: 0,
   update_last_failure_category: undefined,
   update_channel: 'stable',
   update_check_outcome: 'up_to_date',
@@ -297,6 +302,9 @@ const buildTelemetryPreviewPayload = (
 describe('useSystemSettingsState', () => {
   let useSystemSettingsState: UseSystemSettingsStateModule['useSystemSettingsState'];
   let getSystemSettingsMock: ReturnType<typeof vi.fn>;
+  let getRuntimeDisplayMock: ReturnType<typeof vi.fn>;
+  let getRuntimeBrandingMock: ReturnType<typeof vi.fn>;
+  let updateRuntimeBrandingMock: ReturnType<typeof vi.fn>;
   let getTelemetryPreviewMock: ReturnType<typeof vi.fn>;
   let resetTelemetryInstallIDMock: ReturnType<typeof vi.fn>;
   let getVersionMock: ReturnType<typeof vi.fn>;
@@ -308,6 +316,17 @@ describe('useSystemSettingsState', () => {
     vi.resetModules();
 
     getSystemSettingsMock = vi.fn();
+    getRuntimeDisplayMock = vi.fn().mockResolvedValue({ pvePollingInterval: 30 });
+    getRuntimeBrandingMock = vi.fn().mockResolvedValue({
+      enabled: false,
+      displayName: '',
+      logoDataUrl: '',
+    });
+    updateRuntimeBrandingMock = vi.fn().mockResolvedValue({
+      enabled: true,
+      displayName: '',
+      logoDataUrl: '',
+    });
     getTelemetryPreviewMock = vi.fn();
     resetTelemetryInstallIDMock = vi.fn();
     getVersionMock = vi.fn().mockResolvedValue({
@@ -327,6 +346,9 @@ describe('useSystemSettingsState', () => {
     vi.doMock('@/api/settings', () => ({
       SettingsAPI: {
         getSystemSettings: getSystemSettingsMock,
+        getRuntimeDisplay: getRuntimeDisplayMock,
+        getRuntimeBranding: getRuntimeBrandingMock,
+        updateRuntimeBranding: updateRuntimeBrandingMock,
         getTelemetryPreview: getTelemetryPreviewMock,
         resetTelemetryInstallID: resetTelemetryInstallIDMock,
         updateSystemSettings: updateSystemSettingsMock,
@@ -608,7 +630,7 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
-  it('forces autoUpdateEnabled off when saving RC channel settings', async () => {
+  it('forces autoUpdateEnabled off when saving RC channel settings without explicit preview consent', async () => {
     const { hookState, dispose } = mountHook();
 
     hookState.setUpdateChannel('rc');
@@ -621,8 +643,101 @@ describe('useSystemSettingsState', () => {
       expect.objectContaining({
         updateChannel: 'rc',
         autoUpdateEnabled: false,
+        autoUpdatePreviewConsent: false,
       }),
     );
+    dispose();
+  });
+
+  it('persists autoUpdateEnabled and autoUpdatePreviewConsent when explicitly opted in on RC channel', async () => {
+    const { hookState, dispose } = mountHook();
+
+    hookState.setUpdateChannel('rc');
+    hookState.setAutoUpdateEnabled(true);
+    hookState.setAutoUpdatePreviewConsent(true);
+
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updateChannel: 'rc',
+        autoUpdateEnabled: true,
+        autoUpdatePreviewConsent: true,
+      }),
+    );
+    dispose();
+  });
+
+  it('restores explicit RC preview auto-update consent during initialization', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'rc',
+      autoUpdateEnabled: true,
+      autoUpdatePreviewConsent: true,
+      autoUpdateCapability: { supported: true, previewSupported: true },
+    });
+
+    const { hookState, dispose } = mountHook();
+
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.updateChannel()).toBe('rc');
+    expect(hookState.autoUpdateEnabled()).toBe(true);
+    expect(hookState.autoUpdatePreviewConsent()).toBe(true);
+    expect(hookState.autoUpdateCapability()).toEqual({ supported: true, previewSupported: true });
+    dispose();
+  });
+
+  it('keeps dormant Pulse Pro autoUpdateEnabled off until explicit Pro consent is granted', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'stable',
+      autoUpdateEnabled: true,
+      autoUpdateProConsent: false,
+      autoUpdateCapability: { supported: true, previewSupported: true, mechanism: 'in_app' },
+    });
+
+    const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.autoUpdateEnabled()).toBe(false);
+    expect(hookState.autoUpdateProConsent()).toBe(false);
+
+    hookState.setAutoUpdateEnabled(true);
+    hookState.setAutoUpdateProConsent(true);
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updateChannel: 'stable',
+        autoUpdateEnabled: true,
+        autoUpdateProConsent: true,
+      }),
+    );
+    dispose();
+  });
+
+  it('omits auto-update fields when saving unrelated settings under PULSE_DISABLE_AUTO_UPDATE', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'stable',
+      autoUpdateEnabled: false,
+      envOverrides: { autoUpdateEnabled: true },
+      autoUpdateCapability: { supported: false, previewSupported: false, reason: 'env_disabled' },
+    });
+
+    const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.autoUpdateEnvLocked()).toBe(true);
+    await hookState.saveSettings();
+    await flushAsync();
+
+    const payload = updateSystemSettingsMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('autoUpdateEnabled');
+    expect(payload).not.toHaveProperty('autoUpdateProConsent');
     dispose();
   });
 
@@ -708,6 +823,73 @@ describe('useSystemSettingsState', () => {
     expect(notificationStore.success).toHaveBeenCalledWith('Telemetry install ID reset', 3000);
 
     confirmSpy.mockRestore();
+    dispose();
+  });
+
+  it('loads and saves client branding via /api/runtime/branding for org-scoped sessions', async () => {
+    const { syncSessionSettingsCapabilities } =
+      await import('@/stores/sessionSettingsCapabilities');
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: {
+        infrastructureRead: true,
+        availabilityRead: true,
+        diagnosticsRead: false,
+        systemLogsRead: false,
+        pulseIntelligenceRead: true,
+        reportingRead: true,
+        systemSettingsRead: false,
+        patrolRun: false,
+        discoveryRead: false,
+        actionApprove: false,
+        apiAccessRead: false,
+        apiAccessWrite: false,
+        authenticationRead: false,
+        authenticationWrite: false,
+        singleSignOnRead: false,
+        singleSignOnWrite: false,
+        roles: false,
+        users: false,
+        auditLog: false,
+        auditWebhooksRead: false,
+        auditWebhooksWrite: false,
+        relayRead: false,
+        relayWrite: false,
+        billingAdmin: false,
+      },
+    });
+
+    getRuntimeBrandingMock.mockResolvedValue({
+      enabled: true,
+      displayName: 'Northstar IT',
+      logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+
+    const { hookState, dispose } = mountHookWithTab('system-general');
+    const { loadRuntimeBranding } = await import('@/stores/systemSettings');
+
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(getSystemSettingsMock).not.toHaveBeenCalled();
+    expect(getRuntimeDisplayMock).toHaveBeenCalledOnce();
+    expect(getRuntimeBrandingMock).toHaveBeenCalledOnce();
+    expect(hookState.reportBrandDisplayName()).toBe('Northstar IT');
+    expect(hookState.reportBrandLogoBase64()).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(hookState.reportBrandLogoFormat()).toBe('png');
+
+    hookState.setReportBrandDisplayName('  Northstar Managed Cloud  ');
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).not.toHaveBeenCalled();
+    expect(updateRuntimeBrandingMock).toHaveBeenCalledWith({
+      displayName: 'Northstar Managed Cloud',
+      logoBase64: 'data:image/png;base64,iVBORw0KGgo=',
+      logoFormat: 'png',
+    });
+    expect(loadRuntimeBranding).toHaveBeenCalledOnce();
+
     dispose();
   });
 });

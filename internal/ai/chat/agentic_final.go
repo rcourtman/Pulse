@@ -118,14 +118,18 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 					suppressLeakedToolContent = true
 				}
 			}
+		case "usage":
+			if data, ok := event.Data.(providers.UsageEvent); ok {
+				a.recordTurnUsage(TurnUsage{
+					InputTokens:              data.InputTokens,
+					OutputTokens:             data.OutputTokens,
+					CacheCreationInputTokens: data.CacheCreationInputTokens,
+					CacheReadInputTokens:     data.CacheReadInputTokens,
+				})
+			}
 		case "done":
 			if data, ok := event.Data.(providers.DoneEvent); ok {
-				a.totalInputTokens += data.InputTokens
-
-				a.totalCacheCreationTokens += data.CacheCreationInputTokens
-
-				a.totalCacheReadTokens += data.CacheReadInputTokens
-				a.totalOutputTokens += data.OutputTokens
+				a.recordDoneUsage(data)
 			}
 		}
 	})

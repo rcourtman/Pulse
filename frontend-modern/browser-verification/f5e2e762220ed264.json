@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "2a686839a22468db33f785354f1cf43795b16600",
+  "verified_at": "2026-12-04T13:20:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "1262baee1bc5191c537bf751a068d9c9d3ac11874655c3f08a36db0240eb302e",
+    "frontend-modern/src/stores/websocket.ts": "aae4803659461ac2ef2e35c098bf246a260da630484c78fb298a062d3ff701cc",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "df4b63b409e0a70bd8e37ec560537a97ba8fb39f2deb9866eddae1839f2fd443"
+  },
+  "routes": [
+    "/settings",
+    "/alerts",
+    "/map",
+    "/infrastructure",
+    "/kubernetes",
+    "/proxmox/workloads",
+    "/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Every route on the end-to-end suite's mock estate of 1,799 resources, in headless Chromium on pulse-dev, production bundle built from exactly these files, with live refreshes arriving over the socket (a snapshot, then a delta about every ten seconds)",
+    "/proxmox/workloads (VMs, then containers) and /docker at 1280x720 and 390x844, read four times each, after the second to the fifth refresh: the CPU every drawn row shows is the CPU the latest refresh carried for that resource id, to within a point of rounding. 140 of 140 VM rows, 140 of 140 container rows and 64 of 78 Docker container rows at 1280 (the other 14 are stopped and show no CPU); 36, 36 and 32 at 390. No row differed in any read",
+    "/settings, /alerts, /map, /infrastructure and /kubernetes at both sizes across three refreshes: the page stays drawn (1,423 map targets, 120 pod rows at 1280 and 36 at 390), no uncaught page error. The only console errors were the map's refused inline styles under the content security policy, which the build before this change logs as well",
+    "/settings, /alerts and /map at 1280x720 at rest for 45 seconds, twice before and twice after, recording long tasks: the longest task of an ordinary refresh went from 0.37-0.99s to 0.12-0.31s on Settings, 1.09-2.68s to 0.25-0.55s on Alerts and 0.83-1.90s to 0.51-1.20s on the Map, load average 5.6 to 10.8 before and 2.3 to 7.5 after",
+    "Not exercised: Firefox or Safari, a browser with a graphics card, a real estate, a tab hidden and shown again (the deferred flush is covered by unit tests only), an organization switch, a reconnect, light against dark by eye (no markup, style or copy changes), and memory, disk and status cells against the wire (CPU only). The mobile-safari project was not run"
+  ],
+  "interactions": [
+    "ran tests/integration/tests/71-infrastructure-map.spec.ts whole on the chromium project ten times in a row on pulse-dev: navigation to the map, legend reach at 1280, 1024 and 900 wide, Detailed and Compact, Hide names, hover and click through to a resource page, the unmonitored gateway to the add-check form and back, keyboard Tab, arrows, End, Home and Enter, Save image, search, filters, group drawer and zoom, all while refreshes arrive. Ten of ten passed (load average 4.4 to 11.8 on eight cores)",
+    "ran the same spec on the mobile-chrome project once: its three phone journeys passed, including the first tap that reads a tile and the second that opens it",
+    "no other interaction: the change is in how a refresh reaches the page, so the checks above let refreshes arrive on a drawn page and read what it shows"
+  ]
+}

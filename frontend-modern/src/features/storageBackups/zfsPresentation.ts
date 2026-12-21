@@ -12,16 +12,16 @@ export const getZfsDeviceBlockClass = (device: ZFSDevice): string => {
 
 export const getZfsDeviceStateTextClass = (device: ZFSDevice): string => {
   const state = device.state?.toUpperCase();
-  if (state === 'ONLINE') return 'text-green-400';
-  if (state === 'DEGRADED') return 'text-yellow-400';
-  return 'text-red-400';
+  if (state === 'ONLINE') return 'text-emerald-700 dark:text-green-400';
+  if (state === 'DEGRADED') return 'text-amber-700 dark:text-yellow-400';
+  return 'text-red-700 dark:text-red-400';
 };
 
 export const getZfsTooltipErrorTextClass = (hasErrors: boolean): string =>
-  hasErrors ? 'text-red-400' : 'text-green-400';
+  hasErrors ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-green-400';
 
 export const getZfsPoolStateTextClass = (hasErrors: boolean): string =>
-  hasErrors ? 'text-red-400 font-bold' : 'text-green-400';
+  hasErrors ? 'text-red-700 dark:text-red-400 font-bold' : 'text-emerald-700 dark:text-green-400';
 
 export const getZfsPoolErrorOverlayClass = (hasErrors: boolean): string =>
   hasErrors ? 'absolute inset-0 rounded-sm border-2 border-red-500 animate-pulse' : '';

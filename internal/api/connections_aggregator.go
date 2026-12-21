@@ -43,8 +43,11 @@ func connectionStaleThresholdFor(pollInterval time.Duration) time.Duration {
 
 // connectionAuthErrorPattern matches the error strings pollers surface when a
 // credential is wrong or the token lacks scope. Kept centrally so
-// state-derivation stays the same across types.
-var connectionAuthErrorPattern = regexp.MustCompile(`(?i)401|403|unauthori[sz]ed|forbidden|authentication|permission denied|invalid (credentials|token|api key)`)
+// state-derivation stays the same across types. Numeric 401/403 codes require
+// HTTP/status boundaries so ephemeral URL ports (e.g. :40129, :403/) and
+// SHA-256 certificate fingerprints containing 401/403 are not misclassified
+// as authentication failures.
+var connectionAuthErrorPattern = regexp.MustCompile(`(?i)(?:^|[^0-9a-zA-Z:/.-])(?:401|403)\b|\b(?:http|status(?:\s+code)?|error)[:=\s]+(?:401|403)\b|unauthori[sz]ed|forbidden|authentication|permission denied|invalid (credentials|token|api key)`)
 
 const (
 	fleetStateActive          = "active"

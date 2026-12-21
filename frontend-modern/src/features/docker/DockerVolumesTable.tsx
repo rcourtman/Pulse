@@ -1,4 +1,4 @@
-import { Show, createMemo, type Component } from 'solid-js';
+import { Show, createMemo, onCleanup, type Component } from 'solid-js';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -7,6 +7,7 @@ import {
   PlatformSortableTableHead,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -29,12 +30,14 @@ import {
   DockerResourceNameCell,
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStorageStaleSourcesBanner,
   dockerByteValue,
   dockerNumberValue,
   dockerResourceName,
   dockerTextValue,
   type DockerNativeTableProps,
 } from './DockerNativeTableShared';
+import { useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
   filterDockerStorageResources,
@@ -102,6 +105,7 @@ const getDockerVolumeSortValue = (
 export const DockerVolumesTable: Component<
   Omit<DockerNativeTableProps, 'externalStatus'> & {
     externalFilter?: () => DockerStorageFilter;
+    onResetFilters?: () => void;
   }
 > = (props) => {
   const tableState = createPlatformTableFilterState({
@@ -111,6 +115,16 @@ export const DockerVolumesTable: Component<
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });
+  const canResetFilters = () =>
+    Boolean(props.onResetFilters) ||
+    (props.externalSearch === undefined && props.externalFilter === undefined);
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    tableState.resetFilters();
+  };
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-volume-drawer' });
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
   const sort = createPlatformTableSortState({
@@ -120,6 +134,16 @@ export const DockerVolumesTable: Component<
   });
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getDockerVolumeSortValue),
+  );
+  const storageBannerScope = useDockerStorageStaleBannerScope();
+  if (storageBannerScope) {
+    onCleanup(
+      storageBannerScope.registerVolumes(tableState.filtered, () => props.resources.length > 0),
+    );
+  }
+  const showStaleBanner = () => !storageBannerScope?.hasActiveUsageTable();
+  const staleBannerResources = createMemo(() =>
+    storageBannerScope ? storageBannerScope.combinedResources() : tableState.filtered(),
   );
 
   return (
@@ -150,8 +174,12 @@ export const DockerVolumesTable: Component<
             total={tableState.total()}
             rowNoun="volumes"
             hasActiveFilters={tableState.hasActiveFilters()}
-            onResetFilters={tableState.resetFilters}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
+        </Show>
+
+        <Show when={showStaleBanner()}>
+          <DockerStorageStaleSourcesBanner resources={staleBannerResources()} />
         </Show>
 
         <Show
@@ -161,6 +189,11 @@ export const DockerVolumesTable: Component<
               icon={props.emptyIcon}
               title="No volumes match current filters"
               description="Adjust the search or status filter to see more Docker volumes."
+              actions={
+                canResetFilters() ? (
+                  <PlatformTableResetFiltersButton onReset={resetFilters} />
+                ) : undefined
+              }
             />
           }
         >
@@ -197,7 +230,7 @@ export const DockerVolumesTable: Component<
                   kind="numeric-value"
                   sort={sort}
                   sortKey="size"
-                  class="platform-table-mobile-w-15 md:w-[10%]"
+                  class="platform-table-mobile-w-25 md:w-[10%]"
                 >
                   Size
                 </PlatformSortableTableHead>
@@ -213,7 +246,7 @@ export const DockerVolumesTable: Component<
                   kind="text"
                   sort={sort}
                   sortKey="created"
-                  class="platform-table-mobile-w-15 md:w-[14%]"
+                  class="platform-table-mobile-w-30 md:w-[14%]"
                 >
                   Created
                 </PlatformSortableTableHead>
@@ -250,6 +283,7 @@ export const DockerVolumesTable: Component<
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="volume" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

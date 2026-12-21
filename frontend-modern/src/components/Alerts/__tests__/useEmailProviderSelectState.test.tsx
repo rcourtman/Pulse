@@ -99,5 +99,28 @@ describe('useEmailProviderSelectState', () => {
     expect(result.showInstructions()).toBe(false);
     result.toggleShowInstructions();
     expect(result.showInstructions()).toBe(true);
+    expect(result.providerLoadError()).toBe(false);
+  });
+
+  it('surfaces provider catalog load errors and recovers on retry', async () => {
+    vi.mocked(NotificationsAPI.getEmailProviders)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([gmailProvider] as never);
+
+    const { result } = renderHook(() =>
+      useEmailProviderSelectState({
+        config: buildConfig(),
+        onChange: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.providerLoadError()).toBe(true));
+    expect(result.providers()).toEqual([]);
+
+    result.retryLoadEmailProviders();
+
+    await waitFor(() => expect(result.providerLoadError()).toBe(false));
+    expect(result.providers()).toEqual([expect.objectContaining({ name: 'Gmail' })]);
+    expect(NotificationsAPI.getEmailProviders).toHaveBeenCalledTimes(2);
   });
 });

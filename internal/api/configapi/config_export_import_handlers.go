@@ -144,6 +144,13 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	// keeps the destination's own.
 	keepAccessCredentials := apicontext.ImportKeepsAccessCredentials(r.Context())
 
+	// Medium #13: Schedule telemetry consent reconciliation on every default-org
+	// exit after ImportConfigWithOptions releases its root-import fence (whether
+	// import failed, succeeded, or hit a partial config/monitor reload error).
+	if !isTenant && h.telemetryReconcileFunc != nil {
+		defer h.telemetryReconcileFunc()
+	}
+
 	// Import configuration. An organization administrator's archive is held
 	// to that administrator's limits before any of it is staged.
 	if err := persistence.ImportConfigWithOptions(req.Data, req.Passphrase, config.ImportOptions{
@@ -206,15 +213,64 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	} else {
 		// The default organization retains its existing instance-wide reload.
 		// Reloading must not reinitialize the process logger under live workers.
-		// Read and publish in one config.Mu section, as the config watcher does
-		// for API tokens: a copy read before the lock could replace a token
-		// inventory that was changed and saved in between.
-		config.Mu.Lock()
+		// Load outside config.Mu so a stalled settings save never blocks
+		// checkAuth across tenants. Require a present token file for hot reload
+		// (LoadAPITokenSnapshotForReload) so a transient replacement gap never
+		// wipes live tokens, and preserve concurrent .env password, AllowedOrigins,
+		// token, and telemetry-consent updates via monotonic revisions.
+		consentGenBefore := config.TelemetryConsentGeneration()
+		authEnvBefore := config.AuthEnvRevision()
+		allowedOriginsBefore := config.AllowedOriginsRevision()
 		newConfig, err := config.LoadWithoutLoggingInit()
 		if err == nil {
+			config.Mu.Lock()
+			// Load the authoritative root token file under config.Mu.Lock()
+			// (isolated from systemSettingsMu) so concurrent token mutations
+			// serialize atomically and unrelated tenant writes cannot defeat
+			// root import publication.
+			importGen, tokensImportPending := persistence.RootTokensImportPending()
+			if reloadedTokens, _, tokenReloadErr := persistence.LoadAPITokenSnapshotForReload(); tokenReloadErr == nil {
+				newConfig.APITokens = reloadedTokens
+				persistence.ClearRootTokensImportPending(importGen)
+			} else if tokensImportPending {
+				// High #8: The archive replaced api_tokens.json on disk, so do NOT
+				// copy pre-import tokens forward or report reload success; keep
+				// pending set so root token auth fails closed until reload succeeds.
+				err = tokenReloadErr
+				config.Mu.Unlock()
+				goto afterDefaultConfigReload
+			} else {
+				newConfig.APITokens = currentConfig.APITokens
+			}
+			newConfig.SortAPITokens()
+			if config.AuthEnvRevision() != authEnvBefore {
+				newConfig.AuthUser = currentConfig.AuthUser
+				newConfig.AuthPass = currentConfig.AuthPass
+				if newConfig.EnvOverrides == nil {
+					newConfig.EnvOverrides = make(map[string]bool)
+				}
+				newConfig.EnvOverrides["PULSE_AUTH_USER"] = currentConfig.EnvOverrides["PULSE_AUTH_USER"]
+				newConfig.EnvOverrides["PULSE_AUTH_PASS"] = currentConfig.EnvOverrides["PULSE_AUTH_PASS"]
+			}
+			if config.AllowedOriginsRevision() != allowedOriginsBefore &&
+				!newConfig.EnvOverrides["ALLOWED_ORIGINS"] && !newConfig.EnvOverrides["allowedOrigins"] {
+				newConfig.AllowedOrigins = currentConfig.AllowedOrigins
+			}
+			if !newConfig.EnvOverrides["PULSE_TELEMETRY"] && !newConfig.EnvOverrides["telemetryEnabled"] &&
+				config.TelemetryConsentGeneration() != consentGenBefore {
+				newConfig.TelemetryEnabled = currentConfig.TelemetryEnabled
+			}
+			prevEnabled := currentConfig.TelemetryEnabled
+			prevEnvLocked := currentConfig.EnvOverrides["PULSE_TELEMETRY"] || currentConfig.EnvOverrides["telemetryEnabled"]
+			nextEnvLocked := newConfig.EnvOverrides["PULSE_TELEMETRY"] || newConfig.EnvOverrides["telemetryEnabled"]
 			*currentConfig = *newConfig
+			config.AdvanceAPITokensGeneration()
+			if prevEnabled != newConfig.TelemetryEnabled || prevEnvLocked != nextEnvLocked {
+				config.AdvanceTelemetryConsentGeneration()
+			}
+			config.Mu.Unlock()
 		}
-		config.Mu.Unlock()
+	afterDefaultConfigReload:
 		if err != nil {
 			deps.AuditEvent(orgID, "config_imported", importUser, deps.ClientIP(r), r.URL.Path, false,
 				"Import succeeded but config reload failed")

@@ -12,7 +12,7 @@ export type EventType =
   | 'organizations_changed';
 
 // Event data types
-export interface NodeAutoRegisteredData {
+interface NodeAutoRegisteredData {
   type: string;
   source?: string;
   host: string;
@@ -25,7 +25,7 @@ export interface NodeAutoRegisteredData {
   nodeName?: string;
 }
 
-export interface DiscoveryUpdatedData {
+interface DiscoveryUpdatedData {
   scanning?: boolean;
   cached?: boolean;
   timestamp?: number;
@@ -42,7 +42,7 @@ export interface DiscoveryUpdatedData {
   discoveredNodes?: number;
 }
 
-export interface DiscoveryStatusData {
+interface DiscoveryStatusData {
   scanning: boolean;
   subnet?: string;
   timestamp?: number;

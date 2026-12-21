@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "5766cb798e54aa162df707a17d329b13080f8431",
+  "verified_at": "2026-12-10T19:38:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "4896115a58dddbedbe8180893ef44dd5a698d44bee1c627b2b8d45f73d5f3faf",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "e31352184561075467fb818f57dd0e8cdd01b754fe5755b5ba6da138ad71ea8f",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "114b139380eafb1ba337947de96d3b74423b3101611b2efadafc383ce2cb5a3f",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "116175447a8ccd7d1b855ee72686a96580a636340e519775605fa0e301dc2f1a",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx": "18792a9f3a1e7d4d5c567a99cd7697fd0bfbfa5eb07ca4578af90bcf7dd85063"
+  },
+  "routes": [
+    "/proof/index.html (proof-only fixture page mounting the production vSphere Datastores, Networks and Activity tables shown on /vmware/storage, /vmware/networks and /vmware/activity)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Datastores table with an unauthorized East vCenter (last reading 3h ago), a silently stale West vCenter (45m ago) and a live Lab vCenter, before (af77479e61) and after on desktop light (1440x900) and phone dark (390x844, touch): before, ds-east-nvme reads Stale data · 3h beneath the Some vSphere datastore collections failed. banner that names East vCenter; after, it reads Collection error · 3h, ds-west-nvme keeps Stale data · 45m, ds-lab-nvme shows no cue, and both banners, capacity bars, row health text and zero horizontal overflow are unchanged.",
+    "Networks table with the same three vCenters before and after on both viewports: east-vm-network changes from Stale data · 3h to Collection error · 3h, west-vm-network keeps Stale data · 45m, with zero horizontal overflow.",
+    "Activity table with one task per vCenter before and after on both viewports: the app-east-01 row cue changes from Stale data · 3h to Collection error · 3h, app-west-01 keeps Stale data · 45m, and the expanded East row drawer notice heading changes from Stale data. to Collection error. (vCenter authentication failed (last report 3h ago) ...), with zero horizontal overflow before and after expanding."
+  ],
+  "interactions": [
+    "Loaded Vite builds of the same proof fixture compiled from af77479e61 and from this commit's parent, served from loopback, via pulse-worker-browser (Playwright 1.56.1 / Chromium 141.0.7390.37) with zero console errors, zero page errors, zero HTTP >= 400 responses and zero off-origin requests in all four runs.",
+    "Expanded the East vCenter activity row (mouse click on desktop, touch tap on phone) and read the drawer stale-readings notice."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

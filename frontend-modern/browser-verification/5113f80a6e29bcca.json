@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "76fa7cb8b43f726dd832dc67f74da5d840ca242b",
+  "verified_at": "2026-12-11T04:40:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "a017f6d0de2ebcb325010957dbf7f94bc6ad7d0976ed31dadbde84634ff3630a",
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx": "039627d369de2e59886d642633de4a0e5d90eba31e0740d48b16860296846d86",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "69630e748f27bed8af13f3eae427b90fea6dee1a234754d904d985703b12a8b6"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/docs/KUBERNETES#stale-kubernetes-readings"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Compared the assigned main production frontend and the final runtime source using the same authenticated, synthetic Kubernetes fixture. On Overview, the unauthorized workload now says Collection error · 25m, the warning workload says Collection degraded · 16m, and the silent workload keeps Stale data · 45m. The fresh Kubernetes source has no stale cue when only its linked agent is stale.",
+    "Alert severity, summary, scope, start time and drawer controls remain visible. Narrow layout wraps the degraded reading age without clipping or horizontal overflow. The expanded critical alert drawer keeps its source error and report age while labeling the collection failure.",
+    "The rendered Help section names all three cues and explains what their ages mean; served Markdown hashes match the variant builds."
+  ],
+  "interactions": [
+    "Expanded the critical alert via keyboard Enter on desktop and row tap on the phone viewport. The row and open notice both advanced from 25m to 26m. A fresh full frame cleared freshness cues without a page reload or incident removal.",
+    "Navigated to the shipped Kubernetes Help heading on both viewports. Inspected all 12 matched before/after captures with native view_image."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

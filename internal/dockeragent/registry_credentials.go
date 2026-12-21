@@ -33,6 +33,31 @@ func (c *registryCredential) authorizationHeader() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(c.Username+":"+c.Secret))
 }
 
+// encodedRegistryAuth renders the credential in Docker's base64url-encoded
+// X-Registry-Auth JSON format accepted by ImagePull.
+func (c *registryCredential) encodedRegistryAuth() (string, error) {
+	if c == nil || c.Secret == "" {
+		return "", nil
+	}
+	payload := struct {
+		Username      string `json:"username,omitempty"`
+		Password      string `json:"password,omitempty"`
+		IdentityToken string `json:"identitytoken,omitempty"`
+	}{}
+	if c.IdentityToken {
+		payload.Username = c.Username
+		payload.IdentityToken = c.Secret
+	} else {
+		payload.Username = c.Username
+		payload.Password = c.Secret
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	return base64.URLEncoding.EncodeToString(raw), nil
+}
+
 // registryCredentialSource resolves pull credentials for a registry host.
 // Implementations must be safe for concurrent use. Resolved credentials are
 // only ever presented to the registry (or its token endpoint) itself; they

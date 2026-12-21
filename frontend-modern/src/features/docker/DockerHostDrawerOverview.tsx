@@ -27,12 +27,13 @@ import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores/systemSettings';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
 import type { Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import {
   formatBytes,
   formatRelativeTime,
-  formatSpeed,
   formatObservedSpeed,
   normalizeDiskArray,
 } from '@/utils/format';
@@ -51,6 +52,9 @@ import {
   type GuestDrawerHistoryGroupConfig,
   type GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import { DockerStaleReadingsNotice } from './DockerNativeTableShared';
+import { getDockerStaleNotice } from './dockerPageModel';
 
 // Loaded once a host drawer opens, so the Docker table chunk does not carry it.
 const GuestDrawerHistory = lazy(() =>
@@ -64,6 +68,7 @@ interface DockerHostDrawerOverviewProps {
   historyTarget?: GuestDrawerHistoryTarget | null;
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   historyGroups?: GuestDrawerHistoryGroupConfig[];
   /** Live readings the charts show before any history is stored. */
   currentMetrics?: Record<string, number | undefined>;
@@ -130,21 +135,43 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   );
   const updatesAvailable = createMemo(() => docker()?.updatesAvailableCount ?? 0);
   const hostCommand = createMemo(() => docker()?.command as DockerHostCommandMeta | undefined);
+  const hostCommandStatus = createMemo(() => cleanText(hostCommand()?.status).toLowerCase());
   const hostCommandActive = createMemo(() =>
-    ['queued', 'dispatched', 'acknowledged', 'in_progress'].includes(
-      cleanText(hostCommand()?.status).toLowerCase(),
-    ),
+    ['queued', 'dispatched', 'acknowledged', 'in_progress'].includes(hostCommandStatus()),
   );
+  const hostCommandFailed = createMemo(() =>
+    ['failed', 'error', 'timed_out', 'timeout', 'expired'].includes(hostCommandStatus()),
+  );
+  const hostCommandCompleted = createMemo(() =>
+    ['completed', 'succeeded', 'success'].includes(hostCommandStatus()),
+  );
+  const hostCommandStatusClass = createMemo(() => {
+    if (hostCommandFailed()) return 'font-medium text-red-700 dark:text-red-300';
+    if (hostCommandActive()) return 'font-medium text-sky-700 dark:text-sky-300';
+    if (hostCommandCompleted()) return 'font-medium text-emerald-700 dark:text-emerald-300';
+    return undefined;
+  });
+  const hostCommandFailureReason = createMemo(() => {
+    const reason = cleanText(hostCommand()?.failureReason);
+    if (reason) return reason;
+    return hostCommandFailed() ? cleanText(hostCommand()?.message) : '';
+  });
+  const hostCommandNote = createMemo(() => {
+    if (hostCommandFailureReason()) return '';
+    return cleanText(hostCommand()?.message);
+  });
   const updateActions = useResourceDetailDrawerDockerActionsState({
     dockerHostSourceId: hostSourceId,
     dockerUpdatesAvailable: updatesAvailable,
   });
   const updateActionsLoading = () => !areSystemSettingsLoaded();
   const updateAllHidden = () => shouldHideDockerUpdateActions();
+  // POST /api/agents/docker/runtimes/{id}/check-updates requires RequireOrgAdmin + docker:manage.
+  const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();
   const checkedAt = () => cleanText(docker()?.updatesLastCheckedAt);
   const checkedAtMillis = createMemo(() => {
     const parsed = Date.parse(checkedAt());
-    return Number.isFinite(parsed) ? parsed : null;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   });
 
   return (
@@ -167,11 +194,33 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             <InfoCardKeyValueRow
               label={titleCase(cleanText(hostCommand()?.type).replace(/_/g, ' ') || 'Command')}
               value={titleCase(cleanText(hostCommand()?.status).replace(/_/g, ' ') || 'unknown')}
-              valueClass={hostCommandActive() ? 'text-sky-700 dark:text-sky-300' : undefined}
+              valueClass={hostCommandStatusClass()}
               valueTitle={hostCommand()?.failureReason || hostCommand()?.message || undefined}
             />
           </Show>
         </div>
+        <Show when={hostCommandFailureReason()}>
+          {(reason) => (
+            <InlineNotice
+              tone="danger"
+              role="alert"
+              class="mt-2"
+              data-testid="docker-host-command-error"
+            >
+              <span class="wrap-break-word">{reason()}</span>
+            </InlineNotice>
+          )}
+        </Show>
+        <Show when={hostCommandNote()}>
+          {(note) => (
+            <p
+              class="mt-1.5 text-[11px] text-muted wrap-break-word"
+              data-testid="docker-host-command-message"
+            >
+              {note()}
+            </p>
+          )}
+        </Show>
         <Show when={updateActions.dockerActionError()}>
           {(message) => (
             <InlineNotice tone="danger" role="alert" class="mt-2">
@@ -186,36 +235,45 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             </InlineNotice>
           )}
         </Show>
-        <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={
-              updateActions.dockerActionBusy() || updateActionsLoading() || hostCommandActive()
-            }
-            onClick={() => void updateActions.queueDockerUpdateCheck()}
-            title={updateActionsLoading() ? 'Loading settings...' : undefined}
-          >
-            Check updates
-          </Button>
-          <Show when={!updateAllHidden()}>
+        <Show when={canManageDocker()}>
+          <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <Button
-              variant="primaryFlat"
+              variant="secondary"
               size="sm"
               disabled={
-                updateActions.dockerActionBusy() ||
-                updateActionsLoading() ||
-                hostCommandActive() ||
-                updatesAvailable() <= 0
+                updateActions.dockerActionBusy() || updateActionsLoading() || hostCommandActive()
               }
-              onClick={() => void updateActions.queueDockerUpdateAll()}
+              aria-busy={updateActions.dockerActionBusy()}
+              onClick={() => {
+                if (!canManageDocker()) return;
+                void updateActions.queueDockerUpdateCheck();
+              }}
+              title={updateActionsLoading() ? 'Loading settings...' : undefined}
             >
-              {updateActions.confirmUpdateAll()
-                ? 'Confirm update'
-                : `Update all${updatesAvailable() > 0 ? ` (${updatesAvailable()})` : ''}`}
+              {updateActions.dockerActionBusy() ? 'Queuing check…' : 'Check updates'}
             </Button>
-          </Show>
-        </div>
+            <Show when={!updateAllHidden()}>
+              <Button
+                variant="primaryFlat"
+                size="sm"
+                disabled={
+                  updateActions.dockerActionBusy() ||
+                  updateActionsLoading() ||
+                  hostCommandActive() ||
+                  updatesAvailable() <= 0
+                }
+                onClick={() => {
+                  if (!canManageDocker()) return;
+                  void updateActions.queueDockerUpdateAll();
+                }}
+              >
+                {updateActions.confirmUpdateAll()
+                  ? 'Confirm update'
+                  : `Update all${updatesAvailable() > 0 ? ` (${updatesAvailable()})` : ''}`}
+              </Button>
+            </Show>
+          </div>
+        </Show>
       </InfoCardFrame>
     </Show>
   );
@@ -340,7 +398,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     ) {
       rows.push({
         label: 'Network I/O',
-        value: `${formatSpeed(props.host.network?.rxBytes ?? 0)} / ${formatSpeed(props.host.network?.txBytes ?? 0)}`,
+        value: `${formatObservedSpeed(props.host.network?.rxBytes)} / ${formatObservedSpeed(props.host.network?.txBytes)}`,
       });
     }
     if (
@@ -383,19 +441,23 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
       { label: 'Telemetry', rows: toDetailRows(telemetryRows()) },
     ]);
 
+  const hostStatus = createMemo(() => getSimpleStatusIndicator(props.host.status));
+  const staleNotice = createMemo(() => getDockerStaleNotice(props.host));
+
   const overviewSections = () => {
     const swarm = cleanText(docker()?.swarm?.localState);
+    const status = hostStatus();
     return compactDetailSections([
       {
         label: 'Operator context',
         rows: compactDetailRows([
           // A host that is not reporting says so in front of the charts.
-          props.host.status === 'offline'
+          status.variant === 'danger'
             ? makeDetailRow(
                 'Observed state',
                 props.host.lastSeen
-                  ? `Offline · last seen ${formatRelativeTime(props.host.lastSeen, { now: now() })}`
-                  : 'Offline',
+                  ? `${status.label} · last seen ${formatRelativeTime(props.host.lastSeen, { now: now() })}`
+                  : status.label,
                 { tone: 'danger' },
               )
             : null,
@@ -438,12 +500,20 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   // The table withholds readings from an offline host and dims a stale one;
   // the charts do the same instead of presenting the last numbers as live.
   const liveReadingsWithheld = (): string | null => {
-    if (getSimpleStatusIndicator(props.host.status).variant === 'danger') {
-      return 'Docker host is offline. Showing its history only.';
+    const status = hostStatus();
+    if (status.variant === 'danger') {
+      return `Docker host is ${status.label.toLowerCase()}. Showing its history only.`;
+    }
+    const notice = staleNotice();
+    if (!notice) return null;
+    if (notice.kind === 'collection-error' || notice.detail.startsWith('Docker collection error')) {
+      return 'Docker collection error. Showing its history only.';
     }
     const stale = getResourceStaleness(props.host);
     if (stale) return `${stale.label}. Showing its history only.`;
-    return null;
+    return notice.age
+      ? `No report for ${notice.age}. Showing its history only.`
+      : 'No recent report. Showing its history only.';
   };
   const liveMetrics = () => (liveReadingsWithheld() ? undefined : props.currentMetrics);
   const sizeFact = (
@@ -511,9 +581,17 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   ];
 
   return (
-    <div class="space-y-3">
-      <DrawerAttentionSection items={attentionItems()} />
-      <DrawerExceptionList testId="docker-host-drawer-exceptions" rows={exceptionRows()} />
+    <div class="space-y-2.5">
+      <DockerStaleReadingsNotice notice={staleNotice()} />
+      <DrawerAttentionSection
+        items={attentionItems()}
+        drawerSubject={props.host.displayName || props.host.name}
+      />
+      <DrawerExceptionList
+        testId="docker-host-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
       <Show when={props.historyTarget}>
         <Show when={liveReadingsWithheld()}>
           {(message) => (
@@ -527,7 +605,9 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
             target={props.historyTarget ?? null}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
+            liveReadingsAvailable={!liveReadingsWithheld()}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
             alerts={chartAlerts()}

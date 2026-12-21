@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rs/zerolog/log"
 )
 
@@ -27,17 +28,36 @@ func (r *Router) withAuditReadActivity(activity string, handler http.HandlerFunc
 }
 
 func (r *Router) recordAuditReadActivity(req *http.Request, activity string) {
-	if r == nil || req == nil {
+	if r == nil || req == nil || mock.IsMockEnabled() {
 		return
 	}
-	persistence := r.persistenceForOrg(req.Context())
+	var consentGen uint64
+	if r.config != nil {
+		if !r.isTopologyConsentFastPermitted() {
+			return
+		}
+		gen, enabled, indet, timedOut := sampleTopologyConsentDetailedBounded(
+			req.Context(), defaultTopologyConsentLookupTimeout, r.topologyConsentSnapshotDetailed, r.topologyConsentSnapshot,
+		)
+		if timedOut || indet || !enabled {
+			return
+		}
+		consentGen = gen
+	} else {
+		consentGen = config.TelemetryConsentGeneration()
+	}
+	persistence := r.persistenceForOrgReadOnly(req.Context())
 	if persistence == nil {
 		return
 	}
-	if err := persistence.RecordAuditReadActivity(config.AuditReadActivityRecord{
+	rootPersistence := r.persistence
+	if rootPersistence == nil {
+		rootPersistence = persistence
+	}
+	if _, err := persistence.RecordAuditReadActivityWithRootConsent(rootPersistence, config.AuditReadActivityRecord{
 		Timestamp: time.Now().UTC(),
 		Activity:  activity,
-	}); err != nil {
+	}, consentGen); err != nil {
 		log.Debug().Err(err).Str("activity", activity).Msg("Failed to record audit read activity")
 	}
 }

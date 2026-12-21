@@ -80,6 +80,10 @@ interface WorkloadsControlsStateOptions {
   // linked, which suppresses the Availability column instead of rendering an
   // empty cell on every row. Omitted means "assume data exists".
   hasAvailabilityData?: Accessor<boolean>;
+  // False when no VM in the current set reports a QEMU guest-agent version, so
+  // the optional QEMU agent column is not offered on surfaces that cannot fill
+  // it (vSphere, Docker, Kubernetes). Omitted means "assume data exists".
+  hasQemuAgentVersionData?: Accessor<boolean>;
   columnLabelOverrides?: Partial<Record<string, string>>;
   excludedWorkloadTypes?: readonly WorkloadType[];
   setShowFilters: (value: boolean | ((current: boolean) => boolean)) => void;
@@ -197,6 +201,15 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     () => options.forcedGroupingMode ?? groupingMode(),
   );
 
+  // Presentation preference only: does not change telemetry or alert thresholds.
+  const [workloadIOColorByRate, setWorkloadIOColorByRate] = usePersistentSignal(
+    'workloadsIOColorByRate',
+    false,
+    {
+      deserialize: (raw) => raw === 'true',
+    },
+  );
+
   const [internalMetricDisplayMode, setInternalMetricDisplayMode] =
     usePersistentSignal<WorkloadsMetricDisplayMode>(
       STORAGE_KEYS.WORKLOADS_METRIC_DISPLAY_MODE,
@@ -275,6 +288,10 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     options.hasAvailabilityData ? options.hasAvailabilityData() : true,
   );
 
+  const hasQemuAgentVersionData = createMemo(() =>
+    options.hasQemuAgentVersionData ? options.hasQemuAgentVersionData() : true,
+  );
+
   const relevantColumns = createMemo(() => {
     const columnViewMode = resolveWorkloadColumnViewMode(
       options.viewMode(),
@@ -283,16 +300,23 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     const base = VIEW_MODE_COLUMNS[columnViewMode];
     const dropNode = effectiveGroupingMode() === 'grouped';
     const dropAvailability = !hasAvailabilityData();
+    const dropQemuAgentVersion = !hasQemuAgentVersionData();
     if (!base) {
-      if (!dropAvailability) return null;
+      if (!dropAvailability && !dropQemuAgentVersion) return null;
       const all = new Set(GUEST_COLUMNS.map((column) => column.id));
-      all.delete('availability');
+      if (dropAvailability) all.delete('availability');
+      if (dropQemuAgentVersion) all.delete('qemuAgentVersion');
       return all;
     }
-    if ((dropNode && base.has('node')) || (dropAvailability && base.has('availability'))) {
+    if (
+      (dropNode && base.has('node')) ||
+      (dropAvailability && base.has('availability')) ||
+      (dropQemuAgentVersion && base.has('qemuAgentVersion'))
+    ) {
       const filtered = new Set(base);
       if (dropNode) filtered.delete('node');
       if (dropAvailability) filtered.delete('availability');
+      if (dropQemuAgentVersion) filtered.delete('qemuAgentVersion');
       return filtered;
     }
     return base;
@@ -322,7 +346,9 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     // `tags` was on this list while vSphere shipped adapter provenance strings
     // in place of real tags; the adapter now reads vCenter's tagging API, so no
     // scope default-hides it and retiring the preference would be wrong.
-    ['backup'],
+    // `qemuAgentVersion` is new and opt-in, so a saved preference must not
+    // show it unasked.
+    ['backup', 'qemuAgentVersion'],
   );
 
   const visibleColumns = columnVisibility.visibleColumns;
@@ -584,6 +610,8 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     visibleColumns,
     workloadMetricHistoryRange,
     workloadMetricDisplayMode,
+    workloadIOColorByRate,
+    setWorkloadIOColorByRate,
     workloadMetricHoverMode,
     workloadTableVisibleColumnIds,
     workloadTableVisibleColumns,

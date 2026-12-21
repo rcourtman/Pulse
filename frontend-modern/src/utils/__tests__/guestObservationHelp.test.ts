@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
@@ -11,8 +11,7 @@ const section =
   api.split('#### Guest readings: availability and age')[1]?.split('\nAvailability is')[0] ?? '';
 
 function render(markdown: string, name: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
+  const article = renderSharedGuideArticle(name, markdown);
   return article;
 }
 

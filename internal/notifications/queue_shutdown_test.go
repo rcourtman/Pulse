@@ -20,6 +20,7 @@ import (
 // disabled", and sends completing during shutdown must keep durable firing
 // receipts so their recoveries are still delivered after restart.
 func TestManagerStopKeepsQueuedDeliveryForRestart(t *testing.T) {
+	t.Parallel()
 	type message struct {
 		Event  string          `json:"event"`
 		Alerts []*alerts.Alert `json:"alerts"`

@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "decision": "Selected 6 high-signal captures covering Map and Machines VMs graduating to stable, the new Pulse Business plan, compact resource detail charts (Before/Now), Workloads I/O rate colouring, and new HaloPSA and ConnectWise PSA alert webhook presets.",
+  "captures": [
+    {
+      "id": "map-docked-inspector",
+      "title": "Infrastructure Map with docked inspector",
+      "description": "Map graduates to the stable channel with a docked inspector beside the diagram, live network summaries and expiry cues.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-viewport",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-networks-summary",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "infrastructure-map-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "machines-vms",
+      "title": "Standalone virtual machines in Machines",
+      "description": "Machines VMs graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [],
+        "ready": {
+          "kind": "text",
+          "value": "kvm-app-prod-01",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "standalone-page",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "pulse-business-plan",
+      "title": "Pulse Business plan in Plans & Billing",
+      "description": "Plans & Billing adds Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/billing",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "heading",
+          "name": "Pulse Business",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "compact-resource-drawer-charts",
+      "title": "Charts open closer to the top of resource details",
+      "description": "Expanded Proxmox, Docker and Storage drawers merge tabs with time controls so history charts appear immediately without extra scrolling.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for pve1",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "guest-history-plot",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for pve1",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "guest-history-plot",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "workloads-io-rate-colours",
+      "title": "Throughput-coloured I/O rates in Workloads",
+      "description": "Workloads View adds a By rate option with an activity legend so busy Disk I/O and Net I/O rates stand out at a glance.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "View",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "By rate",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "io-rate-legend",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "proxmox-guests-section",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "alert-webhook-presets",
+      "title": "HaloPSA and ConnectWise PSA webhook presets",
+      "description": "Alert Destinations ships built-in HaloPSA and ConnectWise PSA webhook presets alongside Discord, Slack, Telegram and PagerDuty.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/notifications",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "+ Add Webhook",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "HaloPSA",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Alerts and notifications"
+    }
+  ]
+}

@@ -26,21 +26,24 @@ const issueScreenReaderText = (issue: PlatformIssue): string =>
 // The colour carries the bucket, so a pill repeating Attention would only take
 // room from the reason.
 export const PlatformIssueReason: Component<
-  { issue: PlatformIssue | null | undefined } & Omit<
+  { issue: PlatformIssue | null | undefined; phoneOnly?: boolean } & Omit<
     JSX.HTMLAttributes<HTMLDivElement>,
     'class' | 'title' | 'children'
   >
 > = (props) => {
-  const [local, rest] = splitProps(props, ['issue']);
+  const [local, rest] = splitProps(props, ['issue', 'phoneOnly']);
   return (
     <Show when={local.issue}>
       {(issue) => (
         <div
           {...rest}
-          class={`flex min-w-0 items-center gap-1 text-[11px] font-medium ${getPlatformStatusTextToneClass(issue().tone)}`}
+          class={`${local.phoneOnly ? 'platform-table-phone-only-inline max-w-full items-baseline leading-tight' : 'flex items-center'} min-w-0 gap-1 text-[11px] font-medium ${getPlatformStatusTextToneClass(issue().tone)}`}
           title={issue().reasons.join('\n')}
         >
-          <span aria-hidden="true" class="min-w-0 truncate">
+          <span
+            aria-hidden="true"
+            class={`min-w-0 ${local.phoneOnly ? 'wrap-anywhere whitespace-normal' : 'truncate'}`}
+          >
             {issue().reasons[0] ?? issue().label}
           </span>
           <Show when={issue().reasons.length > 1}>

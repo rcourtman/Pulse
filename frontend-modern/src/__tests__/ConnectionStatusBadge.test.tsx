@@ -44,6 +44,30 @@ describe('ConnectionStatusBadge', () => {
     expect(screen.queryByText('Disconnected')).not.toBeInTheDocument();
   });
 
+  it('renders a stalled-updates warning badge visibly with warning contrast tokens', () => {
+    render(() => (
+      <ConnectionStatusBadge
+        connectionStatus={() => ({
+          kind: 'state-stalled',
+          label: 'Updates stalled',
+          detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+          tone: 'warning',
+        })}
+      />
+    ));
+
+    expect(screen.getByText('Updates stalled')).toBeInTheDocument();
+    const badge = screen.getByRole('status', {
+      name: 'Backend is reachable, but live dashboard state updates are stalled.',
+    });
+    expect(badge).toHaveClass(
+      'bg-amber-200',
+      'dark:bg-amber-900',
+      'text-amber-900',
+      'dark:text-amber-100',
+    );
+  });
+
   it('renders a disconnected state when both backend and stream are unavailable', () => {
     render(() => (
       <ConnectionStatusBadge

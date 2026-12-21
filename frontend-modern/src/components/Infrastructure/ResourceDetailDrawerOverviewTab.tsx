@@ -12,7 +12,7 @@ import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
-import { GuestDrawerHistory } from '@/components/Workloads/GuestDrawerHistory';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import {
   getAgentFirstReportStatusIndicator,
@@ -74,6 +74,8 @@ import { buildPbsJobHealthEvidenceModel } from './resourceDetailDrawerServiceMod
 import { buildResourceDrawerOverviewInventory } from './resourceDetailDrawerOverviewModel';
 import { AvailabilityProbeStatusCards } from './AvailabilityProbeStatusCard';
 import { ResourceDetailDrawerSupportDisclosure as SupportDisclosure } from './ResourceDetailDrawerSupportDisclosure';
+import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from '@/features/docker/dockerCpuPresentation';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import type { UseResourceDetailDrawerStateResult } from './useResourceDetailDrawerState';
 import type { ResourceDetailDrawerPresentation } from './resourceDetailDrawerPresentation';
 
@@ -90,6 +92,7 @@ interface ResourceDetailDrawerOverviewTabProps {
   resource: Resource;
   parentHost?: Resource;
   drawer: UseResourceDetailDrawerStateResult;
+  historyWindow?: HistoryWindowControl;
   presentation?: ResourceDetailDrawerPresentation;
 }
 
@@ -151,7 +154,11 @@ const HostDetailsDisclosure: Component<{
               arrays={props.drawer.agentMeta()?.raid}
               lastKnownReason={props.drawer.agentReadingsLastKnownReason()}
             />
-            <TemperaturesCard rows={props.drawer.temperatureRows()} title="Thermals" />
+            <TemperaturesCard
+              rows={props.drawer.temperatureRows()}
+              nativeGroups={props.drawer.nativeSensorGroups()}
+              title="Thermals"
+            />
             <TemperaturesCard rows={props.drawer.customSensorRows()} title="Custom Metrics" />
           </>
         )}
@@ -433,7 +440,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     availabilityChecks().every((check) => isDrawerAvailabilityHealthy(check, now()));
 
   return (
-    <div class="space-y-3">
+    <div class="space-y-2.5">
       <Show when={getAgentFirstReportStatusIndicator(resource())}>
         {(waiting) => (
           <InlineNotice tone="info" role="status">
@@ -441,28 +448,40 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
           </InlineNotice>
         )}
       </Show>
-      <DrawerAttentionSection items={attentionItems()} />
-      <DrawerExceptionList testId="resource-drawer-exceptions" rows={exceptionRows()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={drawer.displayName()} />
+      <DrawerExceptionList
+        testId="resource-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
       {/* Stored history leads the reading path: the charts answer "is this
           normal or getting worse?" before the inventory below. */}
       <Show when={drawer.metricsHistoryTarget()}>
         {(target) => (
           <div data-testid="resource-metrics-history">
-            <GuestDrawerHistory
-              target={target()}
-              range={drawer.metricsHistoryRange()}
-              enabled={drawer.activeTab() === 'overview'}
-              currentMetrics={drawer.metricsHistoryCurrentMetrics()}
-              liveReadingsAvailable={
-                !(resource().type === 'agent' && resource().status === 'offline') &&
-                !getAgentFirstReportStatusIndicator(resource())
-              }
-              deferredMetrics={drawer.metricsHistoryDeferredMetrics()}
-              groups={drawer.metricsHistoryGroups()}
-              alerts={chartAlerts()}
-            />
+            <Suspense>
+              <LazyGuestDrawerHistory
+                target={target()}
+                range={drawer.metricsHistoryRange()}
+                windowControl={props.historyWindow}
+                enabled={drawer.activeTab() === 'overview'}
+                currentMetrics={drawer.metricsHistoryCurrentMetrics()}
+                liveReadingsAvailable={
+                  !(resource().type === 'agent' && resource().status === 'offline') &&
+                  !getAgentFirstReportStatusIndicator(resource())
+                }
+                deferredMetrics={drawer.metricsHistoryDeferredMetrics()}
+                groups={drawer.metricsHistoryGroups()}
+                alerts={chartAlerts()}
+              />
+            </Suspense>
           </div>
         )}
+      </Show>
+      <Show when={resource().type === 'app-container' && resource().platformType === 'docker'}>
+        <p class="text-xs leading-relaxed text-muted" data-testid="container-drawer-cpu-scale">
+          {CONTAINER_CPU_CAPACITY_DESCRIPTION}
+        </p>
       </Show>
       <Show when={!drawer.metricsHistoryTarget() && availabilityHistoryTargetId()}>
         {(targetId) => (

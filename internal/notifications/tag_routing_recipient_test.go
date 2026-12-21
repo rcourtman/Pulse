@@ -13,6 +13,7 @@ import (
 // Exercise the ordinary grouping timer, autonomous queue, real HTTP bodies and
 // occurrence receipts. Changed tags/floors must not steal an owed recovery.
 func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
+	t.Parallel()
 	type delivery struct {
 		path    string
 		Event   string          `json:"event"`
@@ -72,6 +73,7 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 		batch = append(batch, a)
 		manager.SendAlert(a)
 	}
+	manager.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	manager.StartQueueProcessing()
 	want := map[string][]string{
 		"/alpha":    {"alpha-warning", "alpha-critical"},

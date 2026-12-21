@@ -12,17 +12,17 @@ export const AUDIT_WEBHOOK_SECURITY_NOTE_TITLE = 'Security Note';
 export const AUDIT_WEBHOOK_SECURITY_NOTE_BODY =
   'Audit webhooks are dispatched asynchronously to avoid blocking user operations. Endpoints should still verify source trust (for example via an ingest secret) before processing events.';
 
-export interface AuditWebhookFeatureGateCopy {
+interface AuditWebhookFeatureGateCopy {
   title: string;
   body: string;
 }
 
-export interface AuditWebhookFeatureGateCopyOptions {
+interface AuditWebhookFeatureGateCopyOptions {
   showCommercialCopy?: boolean;
   paidRuntimeRequired?: boolean;
 }
 
-export interface AuditWebhookEmptyStateCopy {
+interface AuditWebhookEmptyStateCopy {
   title: string;
 }
 
@@ -32,7 +32,7 @@ export function getAuditWebhookFeatureGateCopy(
   if (options.paidRuntimeRequired) {
     return {
       title: 'Pulse Pro runtime required',
-      body: 'Your Pro license is active, but this install is running the community runtime. Install the private Pulse Pro runtime to deliver audit webhooks. Public GitHub releases and the public Docker image do not include those Pro runtime hooks.',
+      body: 'Your Pro license is active, but this install is running the community runtime. Switch this install to Pulse Pro to deliver audit webhooks. Your data and settings stay as they are.',
     };
   }
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
@@ -16,16 +17,24 @@ var errTenantMonitorUnavailable = errors.New("tenant monitor unavailable")
 // getMonitor returns the tenant-specific monitor instance for the request.
 // It uses the OrgID from the context (injected by TenantMiddleware).
 // Non-default orgs fail closed when tenant monitor resolution is unavailable.
+func (r *Router) currentMonitors() (*monitoring.Monitor, *monitoring.MultiTenantMonitor) {
+	r.monitorMu.RLock()
+	mon, mtMon := r.monitor, r.mtMonitor
+	r.monitorMu.RUnlock()
+	return mon, mtMon
+}
+
 func (r *Router) getMonitor(req *http.Request) (*monitoring.Monitor, error) {
+	mon, mtMon := r.currentMonitors()
 	orgID := GetOrgID(req.Context())
 	if orgID == "" || orgID == "default" {
-		return r.monitor, nil
+		return mon, nil
 	}
-	if r.mtMonitor == nil {
+	if mtMon == nil {
 		return nil, errTenantMonitorUnavailable
 	}
 
-	return r.mtMonitor.GetMonitor(orgID)
+	return mtMon.GetMonitor(orgID)
 }
 
 // MultiTenantStateProvider wraps a MultiTenantMonitor to provide state for specific tenants.
@@ -100,6 +109,20 @@ func (p *MultiTenantStateProvider) UnifiedResourceSnapshotWithStaleThresholdsFor
 	return monitor.UnifiedResourceSnapshotWithStaleThresholds()
 }
 
+// UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant returns a
+// tenant's unified-resource seed, stale thresholds, mock provenance, and
+// whether the tenant monitor resolved. An unresolved monitor returns
+// monitorAvailable=false so live-only telemetry never tallies a fallback empty
+// snapshot as an observed live read.
+func (p *MultiTenantStateProvider) UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant(orgID string) ([]unifiedresources.Resource, time.Time, map[unifiedresources.DataSource]time.Duration, bool, bool) {
+	monitor := p.monitorForTenant(orgID)
+	if monitor == nil {
+		return nil, time.Time{}, nil, mock.IsMockEnabled(), false
+	}
+	resources, lastUpdate, thresholds, isMock := monitor.UnifiedResourceSnapshotWithStaleThresholdsAndProvenance()
+	return resources, lastUpdate, thresholds, isMock, true
+}
+
 // ResourceHealthAlertsForTenant returns only the minimal alert facts needed by
 // the resource health projection, resolved from the same tenant monitor as the
 // resource seed.
@@ -123,7 +146,9 @@ func (p *MultiTenantStateProvider) ResourceHealthAlertsForTenant(orgID string) [
 // SetMultiTenantMonitor updates the multi-tenant monitor manager.
 // Used during reload.
 func (r *Router) SetMultiTenantMonitor(mtm *monitoring.MultiTenantMonitor) {
+	r.monitorMu.Lock()
 	r.mtMonitor = mtm
+	r.monitorMu.Unlock()
 	if mtm != nil && r.recoveryHandlers != nil {
 		mtm.SetRecoveryManager(r.recoveryHandlers.manager)
 	}
@@ -160,7 +185,9 @@ func (r *Router) SetMultiTenantMonitor(mtm *monitoring.MultiTenantMonitor) {
 	}
 	if mtm != nil {
 		if m, err := mtm.GetMonitor("default"); err == nil {
+			r.monitorMu.Lock()
 			r.monitor = m
+			r.monitorMu.Unlock()
 			if r.notificationQueueHandlers != nil {
 				r.notificationQueueHandlers.SetMonitor(m)
 			}

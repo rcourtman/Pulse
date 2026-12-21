@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "base_sha": "62cf2a21ea01ed6e2b9c4e99aa9ec4ccba41b3cb",
+  "verified_at": "2026-12-10T18:29:46Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx": "af68c823e49f3af7099e2b8ca96b98b9c273c24d23c98f459b730408e62c07d1"
+  },
+  "routes": [
+    "Infrastructure resource drawer > Overview > Machine / Host details > Hardware card, rendered by the real ResourceDetailDrawer in a Vite production build of the base and of this commit (Chromium 141, offline, no backend)"
+  ],
+  "viewports": [
+    {"width": 1440, "height": 900},
+    {"width": 390, "height": 844}
+  ],
+  "states": [
+    "agent host reporting cpuCount 28: before 'CPU 28 Cores', after 'Logical CPUs 28'; Overview facts line still reads '28 logical CPUs'",
+    "agent host without cpuCount: before 'CPU undefined Cores', after 'Logical CPUs Unknown'",
+    "Proxmox node with cpuInfo cores 32 and sockets 2: before 'Cores 32', after 'Logical CPUs 32' beside the unchanged CPU Model row",
+    "desktop light theme and narrow dark theme for each fixture; no horizontal overflow, no truncation, value column alignment unchanged"
+  ],
+  "interactions": [
+    "opened the resource drawer for each fixture and expanded the Machine/Host details disclosure",
+    "read the Hardware card rows and Overview facts line from the DOM and compared before/after captures pixel by pixel at both viewports"
+  ]
+}

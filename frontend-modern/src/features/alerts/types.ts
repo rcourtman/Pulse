@@ -1,5 +1,5 @@
 import type { IncidentEvent } from '@/types/api';
-import type { EmailConfig, AppriseConfig } from '@/api/notifications';
+import type { EmailConfig, NotificationMinimumSeverity } from '@/api/notifications';
 import type { BackupAlertConfig, SnapshotAlertConfig } from '@/types/alerts';
 export type { HysteresisThreshold } from '@/types/alerts';
 export type AlertTab = 'overview' | 'thresholds' | 'destinations' | 'schedule' | 'history';
@@ -68,7 +68,7 @@ export const INCIDENT_EVENT_TYPES = [
   'note',
 ] as const;
 
-export const INCIDENT_EVENT_LABELS: Record<(typeof INCIDENT_EVENT_TYPES)[number], string> = {
+const INCIDENT_EVENT_LABELS: Record<(typeof INCIDENT_EVENT_TYPES)[number], string> = {
   alert_fired: 'Fired',
   alert_acknowledged: 'Ack',
   alert_unacknowledged: 'Unack',
@@ -80,11 +80,6 @@ export const INCIDENT_EVENT_LABELS: Record<(typeof INCIDENT_EVENT_TYPES)[number]
   runbook: 'Runbook',
   note: 'Note',
 };
-// Store reference interfaces
-export interface DestinationsRef {
-  emailConfig?: () => EmailConfig;
-  appriseConfig?: () => AppriseConfig;
-}
 
 // Override interface for both guests and nodes
 export type OverrideType =
@@ -140,10 +135,16 @@ export interface Override {
 }
 
 // The editor offers only settings backed by the public email configuration.
-// Normalization supplies concrete password/rate-limit values for form controls.
+// Normalization supplies concrete password/rate-limit values for form controls
+// and retains the last saved SMTP destination metadata for re-entry checks.
 export interface UIEmailConfig extends EmailConfig {
   password: string;
   rateLimit: number;
+  hasPassword?: boolean;
+  savedServer?: string;
+  savedPort?: number;
+  savedTls?: boolean;
+  savedStartTLS?: boolean;
 }
 
 export interface UIAppriseConfig {
@@ -158,7 +159,9 @@ export interface UIAppriseConfig {
   apiKeyHeader: string;
   skipTlsVerify: boolean;
   hasApiKey: boolean;
-  minimumSeverity?: 'all' | 'warning' | 'critical';
+  savedServerUrl?: string;
+  savedSkipTlsVerify?: boolean;
+  minimumSeverity?: NotificationMinimumSeverity;
 }
 
 export interface QuietHoursConfig {
@@ -189,7 +192,7 @@ export interface GroupingConfig {
 
 export type NotificationDeliveryTarget = 'email' | 'webhook' | 'apprise' | 'all';
 export type EscalationNotifyTarget = NotificationDeliveryTarget;
-export type EscalationDestinationKind = Exclude<NotificationDeliveryTarget, 'all'>;
+type EscalationDestinationKind = Exclude<NotificationDeliveryTarget, 'all'>;
 
 export interface EscalationDestination {
   id: string;
@@ -211,8 +214,8 @@ export interface EscalationConfig {
   repeatEvery: number;
 }
 
-const COOLDOWN_MIN_MINUTES = 5;
-const COOLDOWN_MAX_MINUTES = 120;
+export const COOLDOWN_MIN_MINUTES = 5;
+export const COOLDOWN_MAX_MINUTES = 120;
 export const COOLDOWN_DEFAULT_MINUTES = 30;
 export const MAX_ALERTS_MIN = 1;
 export const MAX_ALERTS_MAX = 10;
@@ -255,7 +258,7 @@ export const filterIncidentEvents = (
   return events.filter((event) => filters.has(event.type));
 };
 
-export interface IncidentEventSummary {
+interface IncidentEventSummary {
   type: string;
   label: string;
   count: number;

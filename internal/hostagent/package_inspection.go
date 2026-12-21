@@ -4,9 +4,45 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
+
+var errPackageInspectionOutputLimit = errors.New("package inspection output exceeded its limit")
+
+// Match only the fixed C-locale diagnostic from APT's temporary file helper.
+// Exit 100 alone covers many failures. Never copy a filename or stderr to a report.
+func aptInspectionIssue(result packageUpdateCommandResult) agentshost.APTInspectionIssue {
+	switch {
+	case errors.Is(result.err, context.DeadlineExceeded):
+		return agentshost.APTInspectionTimeout
+	case errors.Is(result.err, errPackageInspectionOutputLimit):
+		return agentshost.APTOutputLimit
+	case result.exitCode != 100 || errors.Is(result.err, context.Canceled):
+		return ""
+	}
+	for line := range strings.SplitSeq(result.stderr, "\n") {
+		rest, ok := strings.CutPrefix(line, "E: Unable to mkstemp /tmp/")
+		if !ok {
+			continue
+		}
+		file, reason, ok := strings.Cut(rest, " - GetTempFile ")
+		if !ok || file == "" || strings.ContainsAny(file, "/ \t\r") {
+			continue
+		}
+		switch reason {
+		case "(30: Read-only file system)":
+			return agentshost.APTTempReadOnly
+		case "(13: Permission denied)":
+			return agentshost.APTTempDenied
+		case "(28: No space left on device)":
+			return agentshost.APTTempFull
+		}
+	}
+	return ""
+}
 
 // Collectors can report package state, but cannot use that inspector for an
 // action preflight or mutation. The separately enrolled runner owns those.

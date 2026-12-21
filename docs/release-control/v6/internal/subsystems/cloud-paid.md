@@ -15,6 +15,14 @@
 
 ## Purpose
 
+### Standalone Cloud Companion tier and 14-day no-card trial (Stage 2 Build, 16 December 2026)
+
+`pkg/licensing/features.go`, `activation_types.go`, `license_server_client.go`, `service.go`, `internal/license/features.go`, and `frontend-modern/src/utils/selfHostedPlans.ts` add `TierCompanion` (`companion`) granting all Community features plus `FeatureRelay` (excluding retired `mobile_app`/`push_notifications` and Pro/Business features) and `PlanKeyCompanionTrial` (`companion_trial`). Expired `companion_trial` grants bypass the local 7-day offline grace period so trial access reverts cleanly to Community at expiry. `CloudCompanionPanel.tsx` and `useCloudCompanionPanelState.ts` expose the 2-step email verification trial flow on the Community locked card while remaining gated behind `cloudCompanion` in `featureReleases.json`. Covered by `pkg/licensing/companion_trial_test.go`, `selfHostedPlans.test.ts`, `CloudCompanionPanel.test.tsx`, and Playwright desktop/mobile verification.
+
+### Self-hosted Business plan includes white_label and in-app plan comparison (1 December 2026)
+
+`pkg/licensing/features.go` includes `FeatureWhiteLabel` (`white_label`) on `TierBusiness` alongside `rbac`, `audit_logging`, `compliance_reports`, `fleet_management`, `multi_tenant`, `multi_tenant_organizations`, and `agent_profiles`. `frontend-modern/src/stores/licenseCommercial.ts`, `utils/selfHostedPlans.ts`, `utils/licensePresentation.ts`, `components/Settings/ProLicensePlanSection.tsx`, and `useProLicensePanelState.ts` recognize `business` alongside `pro` in `PRO_TIERS`, `PRO_RUNTIME_REQUIRED_TIERS`, Patrol operator status, and the in-app **Plans & Billing** comparison cards under a single **Available plans** heading (Pulse Pro and Pulse Business) without adding prompts to core monitoring views. Covered by `pkg/licensing/features_test.go`, `selfHostedPlans.test.ts`, `licensePresentation.test.ts`, `ProLicensePanel.test.tsx`, and Playwright verification across desktop and phone viewports.
+
 ### Missing hosted billing does not renew paid authority
 
 An active runtime alone does not establish a paid subscription. For a tenant
@@ -632,6 +640,9 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    truth.
 4. `internal/api/licensing_bridge.go` shared with `api-contracts`: commercial licensing bridge handlers carry both API payload contract and cloud-paid entitlement boundary ownership.
 5. `internal/api/licensing_handlers.go` shared with `api-contracts`: commercial licensing handlers carry both API payload contract and cloud-paid entitlement boundary ownership.
+   A named organization's license lookup opens existing tenant storage only.
+   A late feature check cannot recreate a deleted directory or key. The
+   default installation keeps its first-use initialization path.
    That same shared licensing boundary also owns installation-version and
    runtime-build continuity for authenticated v6 installs: `internal/api/router.go`
    and `internal/api/licensing_handlers.go` must hand the canonical process
@@ -644,7 +655,14 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    first-class product state. A paid Pro, Pro Annual, Pro+, lifetime, or
    enterprise entitlement on a non-Pro or missing runtime identity must render
    the private Pulse Pro runtime handoff in the local Plans surface rather than
-   presenting as fully healthy. License-server support/admin payloads must
+   presenting as fully healthy. Feature surfaces that the runtime blocks
+   (Patrol mode, container update risk, Audit Log, Audit Webhooks) send the
+   operator to that same Plans surface through `PRO_RUNTIME_SWITCH_HREF` and
+   `PRO_RUNTIME_SWITCH_ACTION_LABEL` in
+   `frontend-modern/src/utils/pricingHandoff.ts`, so there is one place that
+   decides between the in-place switch, the Docker commands and the downloads
+   link, and no feature surface links to the download page itself.
+   License-server support/admin payloads must
    preserve the raw runtime build and expose a normalized `pro`, `community`,
    or `unknown` status so paid-runtime support triage does not depend on
    interpreting Docker tags, public release names, or customer screenshots.
@@ -688,6 +706,11 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    zero-delta and removal-only TrueNAS or VMware previews as non-consuming or
    capacity-freeing changes rather than warning users that a disabled connection
    still grows monitored-system usage.
+   An unsettled TrueNAS or VMware inventory must withhold the impact count,
+   including when a tenant's configuration cannot be read. The preview's
+   shared message must not assume first-time collection or promise a successful
+   save. It should let operators retry and check their saved connections if
+   verification remains unavailable, without implying a commercial limit.
    VMware vSphere network inventory is product navigation and resource context,
    not a separate commercial unit. The `/vmware/networks` route may display
    API-native network rows and those rows may contribute to connection
@@ -980,6 +1003,14 @@ raw monitored-system cap for Community, Relay, Pro, Pro+, annual Pro, lifetime,
 or other self-hosted uncapped continuity plans.
 
 ## Extension Points
+
+The authenticated shell in `frontend-modern/src/App.tsx` and
+`frontend-modern/src/AppLayout.tsx` uses the `softwareUpdates` build switch
+for the route, header link and document title. A held build must treat
+`/software-updates` as an unknown address, including on direct entry. The
+page only reads resources visible to the current session. No entitlement
+or organization default can enable it. Workspace selection, sign-in and
+the default destination retain their existing owners.
 
 The authenticated app shell keeps `/actions` as the stable global Actions
 workspace and exposes it as a peer desktop and responsive utility destination.
@@ -1322,6 +1353,17 @@ responsive shell appear to ignore an operator.
     or tailored copy per backend refusal reason alongside the Pulse Pro
     downloads fallback link. Proof:
     `frontend-modern/src/components/Settings/__tests__/ProLicensePlanSectionRuntimeSwitch.test.tsx`.
+    The switch lives in that card, so runtime-mismatch copy from
+    `licensePresentation.ts` (current plan body, activation-success notice,
+    capability detail) must point the user at the card and must not send a
+    paid user to the download page first; the activation-success notice
+    carries no downloads button on a mismatch. The Docker steps are, in
+    order: sign in to the registry (a community container has never signed
+    in, so the first pull is always refused without it), save the pinned
+    image as `PULSE_IMAGE` in the compose project's `.env`, pull, recreate.
+    The broker's commands set `PULSE_IMAGE` for one command only; without
+    the `.env` line a later plain `docker compose up -d` puts the container
+    back on the community image (reproduced 2026-12-07).
     The self-hosted Pro plan and activation-success surfaces must keep Patrol
     actions tied to current operator work: set Patrol control when no work is
     active, open Patrol for current work, or review a pending governed
@@ -1872,6 +1914,8 @@ its estate is, and no estate data crosses the bootstrap.
     scope-limited session even when kiosk is off.
 ## Current State
 
+An agent upgrade does not trigger a global package warning. Local permission instructions stay in Infrastructure settings under its existing access boundary. No account, browser or subscription setting grants agent permission.
+
 ### Workspace creation uses current admission authority
 
 The account workspace precheck and the final registry insert share
@@ -2068,21 +2112,27 @@ individual cloud signup page. `internal/cloudcp/public_msp_signup_handlers.go`
 serves `/cloud/msp/signup`, `/cloud/msp/signup/complete`, and
 `/api/public/msp/signup`, all gated behind the same `PublicCloudSignupEnabled`
 flag as `/cloud/signup`, so the MSP front door stays dark until an operator
-explicitly enables public signup. This path is not the provider-hosted MSP
-artifact; it is the Pulse-operated checkout/account entry point that proves the
-provider-account/client-workspace model. MSP Starter is the only tier that may
-be served through gated checkout, and it is offered only when
-`CP_MSP_STARTER_PRICE_ID` is configured. Growth, Scale, Enterprise, manual
-pilots, and discounts belong in request-based or operator-controlled
-Stripe/customer-support workflows rather than the public front door. The signup
-page renders an explicit "Starter self-serve signup is not open yet" notice when
-the Starter price is not configured rather than offering an unbacked checkout.
-Checkout sessions started from this front door carry `account_kind=msp`,
-`signup_source=public_msp_signup`, and `checkout_billing_mode=immediate`
-metadata and do not set Stripe `trial_period_days`; any opened checkout is
-paid-first. The provisioner reads that billing-mode metadata so the initial
-Stripe account mapping is stored as active instead of trial before subscription
-webhooks catch up.
+explicitly enables public signup. Pulse Cloud runs the server for this checkout.
+The separate provider-hosted purchase path shares the MSP products, so product
+descriptions must remain accurate for both hosting options.
+
+Offer only configured Solo, Starter, Growth and Scale prices. With no prices
+configured, show the unavailable notice. Validate the selected MSP plan before
+creating a session. Set `account_kind=msp` and `signup_source=public_msp_signup`.
+A positive `CP_MSP_TRIAL_DAYS` sets the Stripe trial period and trial billing
+mode. Show the card requirement, trial length and monthly renewal terms
+before checkout. With zero days, use immediate billing mode and explain that
+billing starts on confirmation. Returning from Stripe alone proves neither
+payment nor workspace readiness.
+
+Checkout creates the first client workspace. This consumes one plan slot,
+including on a replay of the same event. Keep the optional workspace label
+in the existing tenant display name and the company in the account name.
+Use the company as the fallback for an omitted label. Do not put the client
+label in return URLs. Direct providers to open that workspace after checkout.
+Explain where to install the agent for Proxmox VE inventory and Proxmox
+Backup Server coverage. Seeing a host report does not establish either.
+Keep the portal sign-in route available when an email link needs replacing.
 
 Cloud paid readiness is materially behind architecture work. The main concern is
 contract coherence between pricing, entitlements, and runtime enforcement.
@@ -2372,6 +2422,10 @@ local claims model and exposed through `/api/license/status` `expires_at` and
 `days_remaining`. Older grants that omit `current_period_end` may fall back to
 the grant/JWT expiry for compatibility, but new recurring grants must not make
 the UI present the 72-hour relay lease as the customer's subscription end date.
+`days_remaining` counts a partial last day as a day, the same round-up
+`trial_days_remaining` uses: a license with any time left reports at least 1,
+and only an expired license reports 0. The value is display only, so no
+entitlement or enforcement decision may read it.
 The shared grant wire shape must stay aligned across the Pulse client, the
 `pulse-pro` license server issuer, and the relay-server grant validator.
 The legacy-license exchange transport is part of that same activation boundary:
@@ -3748,18 +3802,32 @@ default self-hosted benefit or a reason to put a paid prompt in front of
 ordinary users.
 The public offer, Pulse settings presentation, and Pulse Account handoff must
 also describe Community, Relay, and Pro as distinct jobs rather than an
-artificial feature ladder. Pro is the plan for small teams and larger estates
-(2026-10-21): its in-app comparison and public copy lead with team controls
-(named seats, RBAC, audit logging), reporting and agent profiles, external
-probes, and commercial support, with Patrol modes, Patrol fixes, and 90-day
-history following. Paid features for an organisation read as normal, while
-paid features an individual needs for their own setup read as a withheld free
-version (issue #1409), so Pro copy must not lead with individual-only value. The
+artificial feature ladder. Pro is the plan for larger setups and small teams
+(2026-12-06, replacing the 2026-10-21 order): its in-app comparison and the
+public Pro card lead with what Patrol does on a paid plan (investigating a
+finding, fixing it in the chosen mode, on the customer's own LLM key or a
+local model), then agent configuration in one place, scheduled reports and
+commercial support, then team controls (named seats, RBAC, the signed audit
+log). The 2026-10-21 order put team controls first because paid features an
+individual needs for their own setup can read as a withheld free version
+(issue #1409). That risk is unmeasured in either direction. What changed is
+usage: among paying installs, investigating a finding is the most-used paid
+capability, and Patrol's paid side is used at least as much as the team
+features, while buyers are still mostly larger setups. On Plans & Billing
+the Community card above the comparison lists what stays free, and the app
+and the public card must make the same pitch in the same order. The
 in-app comparison card on Plans & Billing presents that offer as one plan
 card: plan name, tagline, price and the primary purchase action in its
-header, then features grouped under "For your team", "For larger estates" and
-"Patrol and history". Groups and tagline come from
-`frontend-modern/src/utils/selfHostedPlans.ts`, not from component-local copy.
+header, then features grouped under "Patrol acts on what it finds", "For
+larger setups" and "For your team". On a community build each paid card ends
+with one line saying that the plan's features run on the Pulse Pro build and
+that the Plan tab switches the install, or gives the commands or download,
+after purchase. The line promises only what the Plan tab's switch card does,
+and is absent on the Pro build and when the server reports no build. Groups,
+tagline and that line come from
+`frontend-modern/src/utils/selfHostedPlans.ts` and
+`frontend-modern/src/utils/licensePresentation.ts`, not from component-local
+copy.
 Relay was retired on 2026-09-29 and existing Relay subscribers carry Pro
 entitlements, including Pulse Mobile pairing until the app retires. Retired Pro trial acquisition
 copy and dormant Cloud checkout catalogs must not reappear in the ordinary
@@ -3949,6 +4017,36 @@ in `pkg/licensing/service_lapsed_test.go`,
 `internal/cloudcp/account/tenant_handlers_lapsed_test.go`, and
 `TestProviderMSPLicenseRefreshRefusesALapsedLicence` in
 `internal/cloudcp/provider_msp_license_refresh_test.go`.
+
+### Opt-in first client outcomes for provider evaluations
+
+New signed self-hosted evaluations can explicitly opt in during setup.
+Unattended setup defaults off and accepts only
+`PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true` to opt in. To stop, set
+`CP_MSP_ONBOARDING_TELEMETRY=false` in the installation's `.env` and recreate
+the control plane. Existing clients can retain local milestone timestamps
+until recreated. The control plane is the sole sender. Never opt in a lab.
+
+The observation window starts at the opted-in control plane's first start
+before any client workspace exists. Preserve that start and a random
+evaluation-only receipt through restarts. If a random receipt cannot be
+created or persisted, skip enrolment and keep monitoring available.
+Stop after 30 days or at licence
+expiry, whichever comes first. The wire contract is a separate POST to
+`/v1/telemetry/msp-onboarding`. It never includes tenant, licence, account,
+installation or resource identifiers, content, destinations or timestamps.
+Do not attach this information to licence renewals or ordinary usage pings.
+
+Count a platform once per observed milestone. The first active workspace
+is distinct from the first accepted, token-owned host, Docker or Kubernetes
+report stored by monitoring. Compare server receipt time with platform start,
+including exactly 30 minutes in the target. A second accepted report at least
+168 hours later must be in the same workspace. Enabled alert destinations
+and generated reports are independent outcomes. Never infer delivery or
+continuous availability. Missing observations are unknown. Proof covers
+the sender contract, accepted ingest and successful exports in
+`TestMSPOnboarding`, `TestMSPOnboardingAcceptedReports` and
+`TestMSPOnboardingCompletedDownload`.
 
 ### Provider-hosted MSP platforms buy and renew their own licence
 
@@ -4514,3 +4612,49 @@ are not carried. Routes, request fields and account roles are unchanged.
 Registered account-handler, route and Stripe provisioner tests cover ordering,
 failure retention, ownership succession, two-way restoration, legacy records,
 the registered wiring and the boundary to other accounts.
+
+### Side-effect-free license lookup for telemetry snapshots (1 December 2026)
+
+`internal/api/licensing_handlers.go` exposes `LicenseHandlers.LoadedService(ctx)`,
+which returns an already-loaded organization license service from `h.services`
+without constructing persistence, mutating `.license-key` file permissions, or
+starting background refresh loops. `pkg/server/server.go` uses only `LoadedService`
+during both preview and outbound telemetry snapshot collection (never calling
+`Service`), so telemetry collection never initializes unloaded licensing or
+starts background refresh loops. Verified by
+`TestRound35_OptedOutPreviewDoesNotChmodLicenseKey` in
+`pkg/server/server_test.go` and
+`TestRound38_EnabledSnapshotCollectorNeverInitializesUnloadedLicenseService` in
+`pkg/server/telemetry_consent_test.go`.
+
+### Failed-payment grace is reported apart from expiry grace (5 December 2026)
+
+`pkg/licensing/service.go` sets `LicenseStatus.PaymentFailed` when the current
+grace period was declared by the licence server (grant state `grace` or
+`past_due`), which it does only for a subscription whose payment has not
+recovered. The local grace that follows an expired key or grant leaves it
+false. `pkg/licensing/entitlement_payload.go` carries the flag on the
+entitlement payload as `payment_failed`, and on the commercial posture payload
+as `payment_failed` with `payment_grace_end`, the time paid features stop.
+Posture still excludes billing identity: no amount, card, invoice or customer
+detail is added. Entitlement gating is unchanged; grace keeps paid features on
+exactly as before.
+
+`frontend-modern/src/components/PaymentFailedBanner.tsx`, mounted in
+`frontend-modern/src/App.tsx` beside the commercial migration banner, shows
+admins that the last payment failed, when Pro stops, and a link to
+`pulserelay.pro/manage`. `ProLicensePlanSection.tsx` says the same in place of
+the bare "Grace until" line, and `getPaymentFailedNotice` in
+`frontend-modern/src/utils/licensePresentation.ts` owns the wording. The copy
+says "payment method" because most subscriptions are paid through Link or
+PayPal, not a card entered directly. Proof: `pkg/licensing/payment_failure_test.go`,
+`PaymentFailedBanner.test.tsx` and `ProLicensePanel.test.tsx`.
+
+### `apiClient` structured `failureClass` error preservation (20 December 2026)
+
+`frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
+preserves bounded `failureClass` strings alongside existing `code`, `detail`,
+`details`, `feature`, `requiredScope`, and `upgrade_url` metadata on thrown API
+errors so alert destination test banners read the server's authoritative
+notification failure class. Commercial entitlement checks, upgrade links, and
+billing flows are unchanged. Verified by `apiClient.error.test.ts`.

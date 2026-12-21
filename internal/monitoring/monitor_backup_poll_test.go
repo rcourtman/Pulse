@@ -9,6 +9,7 @@ import (
 )
 
 func TestPVEBackupPermissionWarningUsesSavedIdentityWithoutACLMutation(t *testing.T) {
+	t.Parallel()
 	for _, cfg := range []*config.PVEInstance{nil, {}, {TokenName: "custom-reader@pve!manual"}} {
 		warning := pveBackupPermissionWarning(cfg)
 		for _, snippet := range []string{"saved PVE connection", "both user and token scopes", "without disabling privilege separation", "rejected endpoint", "installed PVE version", "Do not delete nodes"} {
@@ -25,6 +26,7 @@ func TestPVEBackupPermissionWarningUsesSavedIdentityWithoutACLMutation(t *testin
 }
 
 func TestShouldRunBackupPoll(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	last := now.Add(-5 * time.Minute)
 
@@ -204,6 +206,7 @@ func TestShouldRunBackupPoll(t *testing.T) {
 // 10-second ticker, so a shared cycle count reached a multiple of 10 on one of
 // its polls only once in over 30 minutes (#2681).
 func TestBackupPollCadenceFollowsElapsedCyclesOnAnAdaptiveSchedule(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{config: &config.Config{
 		EnableBackupPolling: true,
 		BackupPollingCycles: 10,

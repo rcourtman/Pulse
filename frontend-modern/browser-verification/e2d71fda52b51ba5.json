@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "ca61e07185893ae8fca5406e181fad966a3124c5",
+  "verified_at": "2026-12-12T10:30:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/availabilityHistory.ts",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/availabilityHistory.ts": "121776c981372e297b23c50ad0cbc919ace6e025a5c56dd9ba889aba7221ab34",
+    "frontend-modern/src/features/proxmox/BackupAvailabilityComparison.tsx": "ca1e0008c020ad2175f9dbb70060b7e310e615696e17c16a0b0f8549ef3bb903",
+    "frontend-modern/src/features/proxmox/backupAvailability.ts": "148326aeb05a68a489abfbb1185459681f994ca734c6fd98a3005bbd335715ed"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/backups/coverage",
+    "/availability?view=table&check=availability%3Aafter"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 664
+    },
+    {
+      "width": 393,
+      "height": 727
+    }
+  ],
+  "states": [
+    "Production switch hidden, development switch enabled, light, dark and system in Chromium, mobile Chromium, mobile WebKit and Firefox.",
+    "Zero readings between two good checks, a carried failure, one and multiple readings, failures during and after backup, missing intervals, changed settings and expired history.",
+    "No checks, unconfirmed activity, running and missing tasks, newer backup, 600 options, long addresses and duplicate names. Read-only demo with a failed task and one reachable reading."
+  ],
+  "interactions": [
+    "Open Backups from Overview after inventory loads. Expand the guest by pointer and keyboard. Hover the comparison toggle, focus and change the check. Verify the linked address, aligned tracks and patterns and the visible sample count.",
+    "Inspect the zero-reading state and open the interval disclosure. Verify three segments, the unsampled middle and the supporting note. Inspect a replay of a short scheduled task with no readings and check the result region with axe in Chromium.",
+    "Switch while loading, retry a failed read, clear the selection, click outside, close with Escape and verify focus return. Reopen and reload, follow the linked check and verify the highlighted Availability row. Confirm an unverified time sends no check history request."
+  ]
+}

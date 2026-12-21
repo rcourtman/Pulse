@@ -51,6 +51,7 @@ func (c *obstructedRuntimeCollector) HostInfo(context.Context) (*gohost.InfoStat
 }
 
 func TestEnrollmentRejectsUnknownRuntimeState(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"pre-module", "second-read", "legacy-loop", "legacy-run"} {
 		for _, failure := range []struct {
 			name string
@@ -161,6 +162,7 @@ func TestEnrollmentRejectsUnknownRuntimeState(t *testing.T) {
 }
 
 func TestEnrollmentPreservesKnownRuntimeStates(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"pre-module", "legacy-loop"} {
 		for _, state := range []string{"missing", "empty", "whitespace", "saved"} {
 			t.Run(entry+"/"+state, func(t *testing.T) {

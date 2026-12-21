@@ -112,7 +112,13 @@ func grantClaimsToClaimsWithContinuity(gc *GrantClaims, _ ActivationContinuity) 
 	// default to suspended so paid features are not granted by accident.
 	switch gc.State {
 	case "active":
-		c.SubState = SubStateActive
+		if IsNoCardTrialPlanKey(gc.PlanKey) {
+			c.SubState = SubStateTrial
+		} else {
+			c.SubState = SubStateActive
+		}
+	case "trialing":
+		c.SubState = SubStateTrial
 	case "past_due":
 		c.SubState = SubStateGrace
 	case "grace":
@@ -154,6 +160,34 @@ func grantClaimsToLicenseWithContinuity(
 // ActivateInstallationRequest is the payload sent to POST /v1/activate.
 type ActivateInstallationRequest struct {
 	ActivationKey       string           `json:"activation_key"`
+	InstanceName        string           `json:"instance_name,omitempty"`
+	InstanceFingerprint string           `json:"instance_fingerprint"`
+	ClientVersion       string           `json:"client_version,omitempty"`
+	Runtime             *RuntimeIdentity `json:"runtime,omitempty"`
+}
+
+// CompanionTrialRequest is the payload sent to POST /v1/trials/companion/request
+// to send a verification code before issuing a 14-day no-card Cloud Companion trial.
+type CompanionTrialRequest struct {
+	Email               string           `json:"email"`
+	InstanceName        string           `json:"instance_name,omitempty"`
+	InstanceFingerprint string           `json:"instance_fingerprint"`
+	ClientVersion       string           `json:"client_version,omitempty"`
+	Runtime             *RuntimeIdentity `json:"runtime,omitempty"`
+}
+
+// CompanionTrialRequestResponse is returned after a verification code is dispatched.
+type CompanionTrialRequestResponse struct {
+	Status           string `json:"status"`
+	Message          string `json:"message,omitempty"`
+	ExpiresInSeconds int    `json:"expires_in_seconds,omitempty"`
+}
+
+// CompanionTrialConfirmRequest is the payload sent to POST /v1/trials/companion/confirm
+// to verify the emailed code and activate a 14-day no-card Cloud Companion trial in place.
+type CompanionTrialConfirmRequest struct {
+	Email               string           `json:"email"`
+	Code                string           `json:"code"`
 	InstanceName        string           `json:"instance_name,omitempty"`
 	InstanceFingerprint string           `json:"instance_fingerprint"`
 	ClientVersion       string           `json:"client_version,omitempty"`

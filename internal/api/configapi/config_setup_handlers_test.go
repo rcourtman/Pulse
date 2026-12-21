@@ -7,6 +7,7 @@ import (
 )
 
 func TestShouldPreserveExistingAutoRegisterHost(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		existingHost   string
@@ -53,6 +54,7 @@ func TestShouldPreserveExistingAutoRegisterHost(t *testing.T) {
 // elsewhere tomorrow. localhost stands in for such a name: it shares resolved
 // identity with 127.0.0.1 and is absent from the incoming candidate list.
 func TestFindCanonicalAutoRegisterMatchKeepsCredentialWithRegisteringHost(t *testing.T) {
+	t.Parallel()
 	const (
 		incomingHost = "https://127.0.0.1:8006"
 		pin          = "AA:BB"
@@ -129,7 +131,7 @@ func TestFindCanonicalAutoRegisterMatchKeepsCredentialWithRegisteringHost(t *tes
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			index, preserve, continuity := findCanonicalAutoRegisterMatch("pve", canonicalAutoRegisterIdentity{
+			index, preserve, continuity := registrationDNS(nil).findCanonicalAutoRegisterMatch("pve", canonicalAutoRegisterIdentity{
 				host:           incomingHost,
 				serverName:     "pve-b",
 				fingerprint:    tt.fingerprint,
@@ -145,6 +147,7 @@ func TestFindCanonicalAutoRegisterMatchKeepsCredentialWithRegisteringHost(t *tes
 }
 
 func TestClusterMemberOverrideIdentity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		value string
@@ -167,6 +170,7 @@ func TestClusterMemberOverrideIdentity(t *testing.T) {
 }
 
 func TestFindCanonicalAutoRegisterClusterMember(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name: "clusterA", Host: "https://192.0.2.10:8006", IsCluster: true,
@@ -184,28 +188,28 @@ func TestFindCanonicalAutoRegisterClusterMember(t *testing.T) {
 	}
 
 	t.Run("endpoint IP identity match wins", func(t *testing.T) {
-		i, j, ok := findCanonicalAutoRegisterClusterMember(instances, "unrelated-name", []string{"https://192.0.2.11:8006"})
+		i, j, ok := registrationDNS(nil).findCanonicalAutoRegisterClusterMember(instances, "unrelated-name", []string{"https://192.0.2.11:8006"})
 		if !ok || i != 0 || j != 1 {
 			t.Fatalf("got (%d, %d, %v), want (0, 1, true)", i, j, ok)
 		}
 	})
 
 	t.Run("unique node-name match", func(t *testing.T) {
-		i, j, ok := findCanonicalAutoRegisterClusterMember(instances, "pve02", []string{"https://203.0.113.5:8006"})
+		i, j, ok := registrationDNS(nil).findCanonicalAutoRegisterClusterMember(instances, "pve02", []string{"https://203.0.113.5:8006"})
 		if !ok || i != 0 || j != 1 {
 			t.Fatalf("got (%d, %d, %v), want (0, 1, true)", i, j, ok)
 		}
 	})
 
 	t.Run("fqdn agent hostname matches short corosync name", func(t *testing.T) {
-		i, j, ok := findCanonicalAutoRegisterClusterMember(instances, "pve02.internal.example.com", []string{"https://203.0.113.5:8006"})
+		i, j, ok := registrationDNS(nil).findCanonicalAutoRegisterClusterMember(instances, "pve02.internal.example.com", []string{"https://203.0.113.5:8006"})
 		if !ok || i != 0 || j != 1 {
 			t.Fatalf("got (%d, %d, %v), want (0, 1, true)", i, j, ok)
 		}
 	})
 
 	t.Run("no match", func(t *testing.T) {
-		if _, _, ok := findCanonicalAutoRegisterClusterMember(instances, "unknown", []string{"https://203.0.113.5:8006"}); ok {
+		if _, _, ok := registrationDNS(nil).findCanonicalAutoRegisterClusterMember(instances, "unknown", []string{"https://203.0.113.5:8006"}); ok {
 			t.Fatal("expected no match")
 		}
 	})
@@ -215,13 +219,14 @@ func TestFindCanonicalAutoRegisterClusterMember(t *testing.T) {
 		ambiguous[1].ClusterEndpoints = []config.ClusterEndpoint{
 			{NodeName: "pve02", Host: "https://pve02.other:8006", IP: "198.51.100.12"},
 		}
-		if _, _, ok := findCanonicalAutoRegisterClusterMember(ambiguous, "pve02", []string{"https://203.0.113.5:8006"}); ok {
+		if _, _, ok := registrationDNS(nil).findCanonicalAutoRegisterClusterMember(ambiguous, "pve02", []string{"https://203.0.113.5:8006"}); ok {
 			t.Fatal("expected ambiguous name match to be rejected")
 		}
 	})
 }
 
 func TestShouldAdoptClusterMemberAutoRegisterAddress(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name             string
 		existingOverride string

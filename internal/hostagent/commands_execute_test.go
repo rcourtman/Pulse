@@ -43,6 +43,7 @@ func testApprovedCommandPayload(t *testing.T, client *CommandClient, payload exe
 }
 
 func TestWrapCommand_TargetWrapping(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload executeCommandPayload
@@ -97,6 +98,7 @@ func TestWrapCommand_TargetWrapping(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_Success(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("executeCommand uses different shell on windows")
 	}
@@ -117,6 +119,7 @@ func TestCommandClient_executeCommand_Success(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_NonZeroExitCode(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("executeCommand uses different shell on windows")
 	}
@@ -140,6 +143,7 @@ func TestCommandClient_executeCommand_NonZeroExitCode(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_TimeoutSetsError(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("executeCommand uses different shell on windows")
 	}
@@ -167,6 +171,7 @@ func TestCommandClient_executeCommand_TimeoutSetsError(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_TruncatesLargeOutput(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("executeCommand uses different shell on windows")
 	}
@@ -190,6 +195,7 @@ func TestCommandClient_executeCommand_TruncatesLargeOutput(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_TruncatesLargeStderr(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("executeCommand uses different shell on windows")
 	}
@@ -213,6 +219,7 @@ func TestCommandClient_executeCommand_TruncatesLargeStderr(t *testing.T) {
 }
 
 func TestCommandClient_executeCommand_RequiresApprovalForUnknownCommand(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{}
 	result := c.executeCommand(context.Background(), executeCommandPayload{
 		RequestID: "r1",
@@ -228,6 +235,7 @@ func TestCommandClient_executeCommand_RequiresApprovalForUnknownCommand(t *testi
 }
 
 func TestCommandClient_executeCommand_RecordsApprovalGrantRejectionMetric(t *testing.T) {
+	t.Parallel()
 	reason := agentexec.ApprovalGrantRejectionMissing
 	before := testutil.ToFloat64(commandApprovalGrantRejectionsTotal.WithLabelValues(reason))
 
@@ -256,6 +264,7 @@ func TestCommandClient_executeCommand_RecordsApprovalGrantRejectionMetric(t *tes
 }
 
 func TestCommandClient_executeCommand_BlocksPolicyDeniedCommand(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{}
 	result := c.executeCommand(context.Background(), executeCommandPayload{
 		RequestID: "r1",

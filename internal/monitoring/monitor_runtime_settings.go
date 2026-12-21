@@ -1,6 +1,10 @@
 package monitoring
 
-import "time"
+import (
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+)
 
 // Runtime-tunable polling cadence settings.
 //
@@ -32,7 +36,10 @@ func (m *Monitor) backupPollingEnabledSetting() bool {
 	if override != nil {
 		return *override
 	}
-	return m.config.EnableBackupPolling
+	config.Mu.RLock()
+	val := m.config.EnableBackupPolling
+	config.Mu.RUnlock()
+	return val
 }
 
 // backupPollingIntervalSetting returns the effective BackupPollingInterval.
@@ -47,7 +54,10 @@ func (m *Monitor) backupPollingIntervalSetting() time.Duration {
 	if override != nil {
 		return *override
 	}
-	return m.config.BackupPollingInterval
+	config.Mu.RLock()
+	val := m.config.BackupPollingInterval
+	config.Mu.RUnlock()
+	return val
 }
 
 // pbsPollingIntervalSetting returns the effective PBSPollingInterval before
@@ -62,7 +72,10 @@ func (m *Monitor) pbsPollingIntervalSetting() time.Duration {
 	if override != nil {
 		return *override
 	}
-	return m.config.PBSPollingInterval
+	config.Mu.RLock()
+	val := m.config.PBSPollingInterval
+	config.Mu.RUnlock()
+	return val
 }
 
 // pmgPollingIntervalSetting returns the effective PMGPollingInterval before
@@ -77,7 +90,10 @@ func (m *Monitor) pmgPollingIntervalSetting() time.Duration {
 	if override != nil {
 		return *override
 	}
-	return m.config.PMGPollingInterval
+	config.Mu.RLock()
+	val := m.config.PMGPollingInterval
+	config.Mu.RUnlock()
+	return val
 }
 
 // BasePollInterval returns the clamped base cadence this monitor polls PVE,
@@ -116,8 +132,14 @@ func (m *Monitor) SetBackupPollingEnabled(enabled bool) {
 	if m == nil {
 		return
 	}
+	fallbackEnabled := false
+	if m.config != nil {
+		config.Mu.RLock()
+		fallbackEnabled = m.config.EnableBackupPolling
+		config.Mu.RUnlock()
+	}
 	m.runtimePollingMu.Lock()
-	wasEnabled := m.config != nil && m.config.EnableBackupPolling
+	wasEnabled := fallbackEnabled
 	if m.runtimePollingOverride.backupEnabled != nil {
 		wasEnabled = *m.runtimePollingOverride.backupEnabled
 	}
@@ -141,11 +163,14 @@ func (m *Monitor) SetBackupPollingInterval(interval time.Duration) {
 	if interval < 0 {
 		interval = 0
 	}
-	m.runtimePollingMu.Lock()
-	previous := time.Duration(0)
+	fallbackInterval := time.Duration(0)
 	if m.config != nil {
-		previous = m.config.BackupPollingInterval
+		config.Mu.RLock()
+		fallbackInterval = m.config.BackupPollingInterval
+		config.Mu.RUnlock()
 	}
+	m.runtimePollingMu.Lock()
+	previous := fallbackInterval
 	if m.runtimePollingOverride.backupInterval != nil {
 		previous = *m.runtimePollingOverride.backupInterval
 	}

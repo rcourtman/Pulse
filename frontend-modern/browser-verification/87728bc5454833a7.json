@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "badc9ceb085e8f78796f93c34800c126dd3a26ff",
+  "verified_at": "2026-12-20T04:30:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "d9554c0cc2ccc5433783706a94ac02bb3564a4fa0093117951a5e8a5d02c9652",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "488dfd4ed012e63ffcf5384ec63f7ef75325389275ab287ce09d8d670d5d85e9",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "91f611455a4a763ad3125d40932f9d91130cdb646f5c9191ce0a70226035fb25",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx": "4625be3ad274c0c1bd6c59b7f95f85225a137ac17bd1c8b0f0c72b8a6b6cf74a",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "505cb7537eab80c9485cc77e5a378d3ea0e51ef3aefbe3e9ad0292247d4e7d74",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "774b9c0a88d0a2c2b393482069cb24f94b0d2b184e8183098fa95911fe59dd78"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (badc9ceb08) and after production bundles verified in Chromium 141.0.7390.37 via pulse-worker-browser with 0 page errors and 0px horizontal overflow across 1440x900 desktop and 390x844 mobile in light and dark themes",
+    "Degraded delivery health + Recent delivery activity across 4 destinations (enabled Ops Discord webhook, disabled Backup Slack webhook, deleted legacy webhook, disabled Email, enabled Apprise) and 1 deferred quiet-hours event: Destination filter bar renders with All destinations (6) and per-destination counts, Disabled and Removed badges render truthfully, Open settings appears on active/disabled failures (4 rows) and is omitted on Removed and Sent rows",
+    "Mobile 390x844 touch targets: AlertDeliveryHealthCard cause filter buttons upgraded from 28px to 44px; AlertDeliveryLogCard cause filter buttons upgraded from 28px to 44px; Destination filter buttons measure 44px",
+    "Healthy delivery queue with Failures & retries -> Connectivity failure filtered: inline failure-class guidance renders beneath the cause filter bar when the degraded health card is absent"
+  ],
+  "interactions": [
+    "Clicked Ops Discord (2) and verified Recent delivery activity narrowed to 2 matching rows",
+    "Clicked Removed webhook (1) and verified 1 row rendered with Removed badge and 0 Open settings buttons",
+    "Combined Ops Discord + Failures & retries + Authentication failure, verified empty intersection notice and clicked Show all activity to restore all 7 rows",
+    "Clicked Open settings for Ops Discord, Email, and Apprise and verified scroll and keyboard focus landed on [data-webhook-id=wh-discord], #email-notifications, and #apprise-notifications respectively",
+    "Filtered Connectivity failure in healthy-queue mode and verified inline guidance rendered without duplicating when degraded health card is shown"
+  ]
+}

@@ -145,8 +145,12 @@ export class AlertsAPI {
     });
   }
 
-  static async getDeadManStatus(): Promise<DeadManStatus> {
-    return apiFetchJSON(`${this.baseUrl}/deadman/status`) as Promise<DeadManStatus>;
+  static async getDeadManStatus(options?: APIContextOptions): Promise<DeadManStatus> {
+    return (
+      options
+        ? apiFetchJSON(`${this.baseUrl}/deadman/status`, options)
+        : apiFetchJSON(`${this.baseUrl}/deadman/status`)
+    ) as Promise<DeadManStatus>;
   }
 
   static async getDeadManConfig(

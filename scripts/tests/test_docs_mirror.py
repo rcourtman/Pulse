@@ -121,6 +121,25 @@ class DocsMirrorStagedTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("SECURITY.md and frontend-modern/public/docs/SECURITY.md", errors[0])
 
+    def test_renamed_source_without_mirror_move_fails(self) -> None:
+        source = "docs/Guide for Zürich.md"
+        mirror = "frontend-modern/public/" + source
+        write(self.root, source, "# Guide\n")
+        write(self.root, mirror, "# Guide\n")
+        run_git(self.root, "add", "-A")
+        run_git(self.root, "commit", "-q", "-m", "seed")
+        run_git(self.root, "config", "diff.renames", "true")
+        run_git(self.root, "mv", source, "docs/New Guide.md")
+
+        errors, warnings = docs_mirror.check_staged(self.root)
+
+        self.assertEqual(len(errors), 1)
+        self.assertIn(f"{mirror}: shipped copy has no repo source {source}", errors[0])
+        self.assertEqual(warnings, [])
+
+        run_git(self.root, "mv", mirror, "frontend-modern/public/docs/New Guide.md")
+        self.assertEqual(docs_mirror.check_staged(self.root), ([], []))
+
     def test_staged_orphan_mirror_fails(self) -> None:
         write(self.root, "frontend-modern/public/docs/NEW.md", "# New\n")
         run_git(self.root, "add", "frontend-modern/public/docs/NEW.md")

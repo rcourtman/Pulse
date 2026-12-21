@@ -65,6 +65,17 @@ const STATE_FALLBACK_LABEL: Record<BackupExceptionTone, string> = {
   unknown: 'Status unknown',
 };
 
+// The task result and the currently listed restore points can both differ
+// from the workload-wide assessment. Older assessments may supply only prose.
+export const unprotectedBackupReason = (row: WorkloadCoverageRow): string | null => {
+  if (row.posture !== 'unprotected') return null;
+  const assessment = row.protectionPosture;
+  return (
+    reasonLabel(assessment?.reason ?? '', null) ??
+    (assessment?.explanation?.trim() || 'Protection reason not reported')
+  );
+};
+
 // Each server reason belongs to exactly one state. A reason this build does
 // not know, or an assessment stored before reasons existed, falls back to a
 // group per state rather than being dropped or guessed.

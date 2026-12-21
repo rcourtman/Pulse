@@ -13,6 +13,7 @@ import (
 )
 
 func TestTrueNASNewInstanceDefaultsAndUniqueID(t *testing.T) {
+	t.Parallel()
 	first := NewTrueNASInstance()
 	second := NewTrueNASInstance()
 
@@ -31,6 +32,7 @@ func TestTrueNASNewInstanceDefaultsAndUniqueID(t *testing.T) {
 }
 
 func TestTrueNASEffectivePollIntervalAndApplyDefaults(t *testing.T) {
+	t.Parallel()
 	instance := TrueNASInstance{}
 	require.Equal(t, 60, instance.EffectivePollIntervalSecs())
 
@@ -46,6 +48,7 @@ func TestTrueNASEffectivePollIntervalAndApplyDefaults(t *testing.T) {
 }
 
 func TestTrueNASApplyDefaultsPreservesExplicitScope(t *testing.T) {
+	t.Parallel()
 	// Normalization must not clobber configured collection scope.
 	instance := TrueNASInstance{MonitorDatasets: true, MonitorPools: false, MonitorReplication: false}
 	instance.ApplyDefaults()
@@ -55,6 +58,7 @@ func TestTrueNASApplyDefaultsPreservesExplicitScope(t *testing.T) {
 }
 
 func TestTrueNASValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		instance  *TrueNASInstance
@@ -128,6 +132,7 @@ func TestTrueNASValidate(t *testing.T) {
 }
 
 func TestTrueNASRedacted(t *testing.T) {
+	t.Parallel()
 	instance := TrueNASInstance{
 		ID:       "id-1",
 		Name:     "Home NAS",
@@ -149,6 +154,7 @@ func TestTrueNASRedacted(t *testing.T) {
 }
 
 func TestTrueNASPersistenceRoundTripEncrypted(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -180,6 +186,7 @@ func TestTrueNASPersistenceRoundTripEncrypted(t *testing.T) {
 }
 
 func TestTrueNASLoadConfigMissingFileReturnsEmptySlice(t *testing.T) {
+	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	loaded, err := cp.LoadTrueNASConfig()
@@ -189,6 +196,7 @@ func TestTrueNASLoadConfigMissingFileReturnsEmptySlice(t *testing.T) {
 }
 
 func TestTrueNASLoadConfigMigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

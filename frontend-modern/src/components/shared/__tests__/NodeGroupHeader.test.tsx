@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 
@@ -61,6 +62,54 @@ describe('NodeGroupHeader', () => {
     expect(screen.queryByText('PVE 9.1.9')).not.toBeInTheDocument();
     expect(screen.queryByText(/°[CF]/)).not.toBeInTheDocument();
     expect(screen.queryByText('2h')).not.toBeInTheDocument();
+  });
+
+  it('keeps identity and stale warnings readable through lost and recovered telemetry', () => {
+    const [health, setHealth] = createSignal('stale');
+    const { container } = render(() => (
+      <NodeGroupHeader
+        node={makeNode({
+          status: health() === 'online' ? 'online' : 'degraded',
+          connectionHealth: health(),
+          linkedAgentId: 'agent-pve1',
+        })}
+      />
+    ));
+
+    for (const value of ['stale', 'error', 'failed', 'unauthorized', 'offline', 'online']) {
+      setHealth(value);
+      expect(
+        screen.getByRole('img', { name: value[0].toUpperCase() + value.slice(1) }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('pve1')).toBeInTheDocument();
+      expect(screen.getByText('homelab')).toBeInTheDocument();
+      expect(screen.getByText('Agent')).toBeInTheDocument();
+      expect(container.querySelector('.opacity-60')).toBeNull();
+      expect(screen.queryByText('Stale data') !== null).toBe(value === 'stale');
+      expect(screen.queryByText('Collection error') !== null).toBe(
+        value === 'error' || value === 'failed' || value === 'unauthorized',
+      );
+      expect(screen.getByRole('link', { name: 'Open web interface for pve1' })).toHaveAttribute(
+        'href',
+        'https://pve1:8006',
+      );
+    }
+  });
+
+  it('does not show a green Online dot when an otherwise online node has unauthorized connection health', () => {
+    render(() => (
+      <NodeGroupHeader
+        node={makeNode({
+          status: 'online',
+          connectionHealth: 'unauthorized',
+          uptime: 7200,
+        })}
+      />
+    ));
+
+    expect(screen.getByRole('img', { name: 'Unauthorized' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Online' })).not.toBeInTheDocument();
+    expect(screen.getByText('Collection error')).toBeInTheDocument();
   });
 
   it('keeps hardware inventory off the grouped workload header', () => {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -83,8 +82,7 @@ func newMockHostAlertTestManager(t *testing.T) *alerts.Manager {
 }
 
 func TestCheckMockAlertsEvaluatesHostAgentsBeforeLinkedNodes(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 
 	monitor := &Monitor{alertManager: manager}
@@ -179,6 +177,7 @@ func TestCheckMockHostAlertsUsesHostLifecycleForOfflineFixtures(t *testing.T) {
 
 func TestLeavingMockModeReleasesFixtureAgentNodeLinks(t *testing.T) {
 	setMockSamplerTestEnv(t, time.Hour, 5*time.Minute)
+	withCompactMockConfigForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{
 		state:          models.NewState(),
@@ -186,7 +185,6 @@ func TestLeavingMockModeReleasesFixtureAgentNodeLinks(t *testing.T) {
 		metricsHistory: NewMetricsHistory(10, time.Hour),
 	}
 	mustSetMonitorMockMode(t, monitor, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
 	monitor.checkMockAlerts()
 
 	linkedNodeID := ""
@@ -300,8 +298,7 @@ func TestMockDockerPassAfterLeavingMockModeRaisesNothing(t *testing.T) {
 }
 
 func TestLeavingMockModeRemovesFixtureDockerHostAlerts(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -325,8 +322,7 @@ func TestLeavingMockModeRemovesFixtureDockerHostAlerts(t *testing.T) {
 // Upstream mode epochs and the reviewed structural revisions protect different
 // boundaries. A current revision cannot make an ended epoch eligible again.
 func TestMockFixtureCurrentRevisionCannotReviveAnEndedEpoch(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 	stale := monitor.mockModeFence.begin()
@@ -354,8 +350,7 @@ func TestMockFixtureCurrentRevisionCannotReviveAnEndedEpoch(t *testing.T) {
 }
 
 func TestMockFixturePassFromBeforeAnEstateRebuildIsRejected(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -379,8 +374,7 @@ func TestMockFixturePassFromBeforeAnEstateRebuildIsRejected(t *testing.T) {
 }
 
 func TestMockFixturePassPausedAcrossDisableAndReenableIsRejected(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -401,36 +395,11 @@ func TestMockFixturePassPausedAcrossDisableAndReenableIsRejected(t *testing.T) {
 	}
 }
 
-// pinDefaultMockEstate enables mock mode on the default estate, whatever
+// pinDefaultMockEstate configures a compact deterministic mock estate, whatever
 // PULSE_MOCK_* the shell exports, and restores the previous mode and config.
 func pinDefaultMockEstate(t *testing.T) {
 	t.Helper()
-	previousEnabled, previousConfig := mock.IsMockEnabled(), mock.GetConfig()
-	t.Cleanup(func() {
-		mustSetMockEnabled(t, false)
-		mock.SetMockConfig(previousConfig)
-		mustSetMockEnabled(t, previousEnabled)
-	})
-	mustSetMockEnabled(t, false)
-	cfg := mock.DefaultConfig
-	cfg.UpdateInterval = 5 * time.Minute
-	mock.SetMockConfig(cfg)
-}
-
-// signalFirstFiring closes the returned channel when manager fires its first
-// alert. Lifecycle callbacks run inside the evaluation that fired, so the
-// pass that fired is past its fixture read when the channel closes.
-func signalFirstFiring(t *testing.T, manager *alerts.Manager) <-chan struct{} {
-	t.Helper()
-	fired := make(chan struct{})
-	var once sync.Once
-	unsubscribe := manager.SubscribeLifecycleCallback(func(event alerts.LifecycleEvent) {
-		if event.Type == eventlog.TypeFired {
-			once.Do(func() { close(fired) })
-		}
-	})
-	t.Cleanup(unsubscribe)
-	return fired
+	withCompactMockConfigForTest(t, compactMockAlertFixtureConfig())
 }
 
 func describeAlerts(active []alerts.Alert) string {

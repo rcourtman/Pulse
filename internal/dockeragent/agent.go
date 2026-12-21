@@ -190,6 +190,9 @@ type Agent struct {
 	newTimerFn          func(time.Duration) *time.Timer                    // test seam; per-Agent so async goroutines never read a shared global (nil = time.NewTimer)
 	jsonMarshalFn       func(any) ([]byte, error)                          // test seam; per-Agent so async goroutines never read a shared global (nil = json.Marshal)
 	healthSettleCap     time.Duration                                      // test seam; per-Agent update health wait (zero = dockerUpdateHealthSettleCap)
+	registryLookupCap   time.Duration                                      // test seam; per-cycle registry lookup budget (zero = dockerRegistryCheckCycleBudget)
+	registryLookupMax   time.Duration                                      // test seam; per-lookup cap (zero = dockerRegistryCheckTimeout)
+	registryDeferred    atomic.Int64                                       // registry lookups the latest cycle deferred to the next
 	backgroundMu        sync.Mutex                                         // protects updateCheckRunning, cleanupTaskRunning
 	updateCheckRunning  bool
 	cleanupTaskRunning  bool
@@ -1850,7 +1853,7 @@ func (a *Agent) executeManualUpdateCheck(asyncCtx context.Context, target Target
 	cancel()
 
 	status := agentsdocker.CommandStatusCompleted
-	message := summarizeManualUpdateCheck(report)
+	message := summarizeManualUpdateCheckWithDeferred(report, int(a.registryDeferred.Load()))
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(checkCtxErr, context.DeadlineExceeded):
 		status = agentsdocker.CommandStatusFailed
@@ -1886,6 +1889,14 @@ func (a *Agent) collectManualUpdateCheck(ctx context.Context) (agentsdocker.Repo
 }
 
 func summarizeManualUpdateCheck(report agentsdocker.Report) string {
+	return summarizeManualUpdateCheckWithDeferred(report, 0)
+}
+
+// summarizeManualUpdateCheckWithDeferred reports registry lookups the cycle's
+// budget deferred separately from skipped containers: they are still due and
+// run on the next report, while skipped ones are never checked. Deferred
+// containers have no update status, so the count is capped by those.
+func summarizeManualUpdateCheckWithDeferred(report agentsdocker.Report, deferred int) string {
 	var checked, updates, skipped, registryErrors, rateLimited int
 	for _, container := range report.Containers {
 		if container.UpdateStatus == nil {
@@ -1909,7 +1920,18 @@ func summarizeManualUpdateCheck(report agentsdocker.Report) string {
 		}
 	}
 
+	if deferred < 0 {
+		deferred = 0
+	}
+	if deferred > skipped {
+		deferred = skipped
+	}
+	skipped -= deferred
+
 	message := fmt.Sprintf("Container update check completed: %d checked, %d updates available", checked, updates)
+	if deferred > 0 {
+		message += fmt.Sprintf(", %d deferred to the next report", deferred)
+	}
 	if skipped > 0 {
 		message += fmt.Sprintf(", %d skipped", skipped)
 	}

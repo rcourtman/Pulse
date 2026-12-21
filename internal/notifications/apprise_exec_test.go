@@ -324,6 +324,7 @@ func TestAppriseCLIStartsWithUnrepresentableAlertText(t *testing.T) {
 }
 
 func TestAppriseCLITitleIsOneBoundedArgument(t *testing.T) {
+	t.Parallel()
 	if got := appriseCLITitle("Pulse alert: db-1"); got != "Pulse alert: db-1" {
 		t.Fatalf("ordinary title changed: %q", got)
 	}
@@ -355,6 +356,7 @@ func TestAppriseOutputCounterDoesNotAllocate(t *testing.T) {
 }
 
 func TestAppriseOutputCounterConcurrentWriters(t *testing.T) {
+	t.Parallel()
 	var counter appriseOutputCounter
 	var writers sync.WaitGroup
 	block := make([]byte, 1024)

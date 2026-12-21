@@ -105,18 +105,68 @@ match.
 - **Pool health disagrees:** compare the same pool's native health and device
   errors with Pulse's reading and last successful collection time. A retained
   value is not proof of a fresh read; missing health is **unknown**, not
-  `ONLINE`. When Proxmox polling goes stale or hits a collection error, clear
+  `ONLINE`. When Proxmox polling goes stale, **Storage → Pools** shows a
+  filter-aware warning banner above the table (**Some storage pool readings are
+  stale.** `Capacity, usage, and health for affected pools show the last
+  successful poll, not current conditions.`), hiding automatically when filters
+  narrow to current-only pools or live reporting recovers. When storage
+  collection fails explicitly (`error`, `failed`, or `unauthorized`), **Storage
+  → Pools** shows a separate filter-aware warning banner (**Some storage pool
+  collections failed.** `Capacity, usage, and health for affected pools show
+  the last successful poll because Pulse could not refresh storage data.`),
+  keeping collection-failure precedence across merged records and Ceph pool
+  consolidation so a stale source cannot hide a collection failure. Both
+  banners can appear together when different visible pools are affected, each
+  with its own live-ticking detail line naming up to three affected storage
+  sources longest silence first (ranking sources that have never delivered a
+  reading since startup first, naming shared cluster pools by pool name instead
+  of `Shared`), showing each source's last reading age, and counting any
+  additional stale sources, and each clears independently when filtered out or
+  when live updates recover. Clear
   ZFS storage pool rows switch to amber **Stale** (leaving **Status: Healthy**
-  and joining **Status: Needs attention** and **Status: Warning**), while
+  and joining **Status: Needs attention** and **Status: Warning**) with a
+  compact live-ticking silence age (`Stale · <age>`), while
   **Degraded**, **Faulted**, **Offline**, and open alert headlines stay visible
-  with an inline amber **Stale data** cue and retained usage bars. Expanding the
-  pool drawer lists the stale **State** reason under **Worth checking** and
+  with an inline amber **Stale data** cue (`Stale data · <age>` when an age is
+  known) and retained usage bars. For an explicit collection failure, the
+  affected row instead shows **Poll failed** with the last reading age when
+  known, without hiding the pool state or an open alert. The expanded row keeps
+  the poll error when one was reported. Pool silence ages use validated provider
+  timestamps (rejecting pre-2000 zero timestamps and honouring backend
+  `telemetry_stale` age when no timestamp is present), while healthy pool rows
+  stay unsubscribed from the clock. Storage pool and member-disk silence ages,
+  refresh notices (`Last successful refresh ...`), and stale-source banner ages
+  anchor to live Pulse server wall time (synced from same-origin non-cached HTTP
+  `Date` headers and live WebSocket `pong` timestamps, never snapshot
+  `lastUpdate` timestamps, with a 2.5 s engage / 1.5 s release deadband so
+  synced browsers stay at 0 ms offset), so workstation clock skew (such as a
+  missed daylight saving change) cannot distort storage staleness ages or hide
+  genuine stalls. Published releases through v6.10.0 do not yet include this
+  server-clock anchoring. Expanding the
+  pool drawer lists the stale **State** reason under **Worth checking** (with
+  its refresh age ticking live) and
   defers inline Capacity History as a last-known value
   (`Retained last-known storage values, not a current reading.`) until live
   reporting recovers. When a linked physical disk's host agent or Proxmox source
   goes stale, pool member details keep its retained temperature muted as a
   last-known reading without triggering live **Running Hot**, and clear the
-  stale cue automatically once live reporting resumes. Keep established native
+  stale cue automatically once live reporting resumes. While the pool itself is
+  still current, its drawer also names those disks in one **Disk data** row
+  under **Worth checking** (for example
+  `2 of 3 disks (/dev/sda, /dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins ago.`,
+  with the refresh age ticking live while the drawer is open),
+  and hovering a stale member disk adds the same **Stale data:** reason. When a
+  linked physical disk instead reports an explicit collection failure, both the
+  **Disk data** row under **Worth checking** (falling back to
+  `Poll failed. Retained last-known disk readings.` when all affected disks
+  failed with differing details) and hovering that member disk lead with
+  **Poll failed.** instead of **Stale data:**. A
+  stale pool leaves that row out, because its **State** reason already covers
+  every disk. The same stale
+  qualification applies when backend health reports stale disk telemetry, while
+  an availability-only probe stall does not mark a linked physical disk stale as
+  long as its primary agent or Proxmox telemetry source remains online. Keep
+  established native
   ZFS health checks meanwhile. Do not scrub, export/import, clear errors or
   replace a device just to investigate a display.
 

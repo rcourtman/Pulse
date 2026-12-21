@@ -171,7 +171,12 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
-    expect(screen.getByTestId('patrol-workspace').parentElement).toHaveClass('pointer-events-none');
+    expect(screen.getByTestId('patrol-workspace').parentElement).not.toHaveClass(
+      'pointer-events-none',
+    );
+    expect(screen.getByTestId('patrol-workspace').parentElement).not.toHaveClass('opacity-50');
+    fireEvent.click(screen.getByTestId('patrol-workspace'));
+    expect(patrolState.enabled).toBe(false);
   });
 
   it('keeps the selected decision resource in context and lets the operator broaden the list', async () => {

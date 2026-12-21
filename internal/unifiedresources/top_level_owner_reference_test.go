@@ -106,8 +106,9 @@ func resolveTopLevelSystemsBeforeOwnerIndex(resources []Resource) TopLevelSystem
 		hostFormOwners := buildTopLevelSystemHostFormOwners(initialGroups)
 		attached := false
 
-		for groupRoot, group := range initialGroups {
-			if !group.attachByHost || group.priority <= bestPriority {
+		for groupRoot := range nodes {
+			group, ok := initialGroups[groupRoot]
+			if !ok || !group.attachByHost || group.priority <= bestPriority {
 				continue
 			}
 			target, ok := uniqueBetterTopLevelSystemTargetBeforeOwnerIndex(groupRoot, group, hostOwners, ipOwners, hostFormOwners, initialGroups)

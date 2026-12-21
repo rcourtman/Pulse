@@ -11,6 +11,7 @@ import (
 // implementation of the comparisons in the guide. Delays/windows are disabled
 // here to isolate eligibility; the guide explicitly retains those conditions.
 func TestConfigurationHelpMetricExample(t *testing.T) {
+	t.Parallel()
 	doc, err := os.ReadFile("../../docs/CONFIGURATION.md")
 	if err != nil {
 		t.Fatal(err)

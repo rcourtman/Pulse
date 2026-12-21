@@ -19,6 +19,7 @@ func getValidConfig() *Config {
 }
 
 func TestConfig_Validate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		mutate  func(*Config)
@@ -153,6 +154,7 @@ func TestConfig_Validate(t *testing.T) {
 }
 
 func TestConfig_Validate_PBSAutoFix(t *testing.T) {
+	t.Parallel()
 	cfg := getValidConfig()
 	// PBS with missing schema
 	cfg.PBSInstances = []PBSInstance{
@@ -167,6 +169,7 @@ func TestConfig_Validate_PBSAutoFix(t *testing.T) {
 }
 
 func TestConfig_Validate_PBS_SkipInvalid(t *testing.T) {
+	t.Parallel()
 	cfg := getValidConfig()
 	cfg.PBSInstances = []PBSInstance{
 		{Host: ""}, // Should be skipped

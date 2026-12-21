@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "0f474b9761ee66004c368e3e490db440bb638875",
+  "verified_at": "2026-12-06T08:39:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts",
+    "frontend-modern/src/utils/alertFrequencyPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "4ae24eb65260e43e361df33b30597acd974fe3f69ca11bd56c7b306597c2e514",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx": "d9f7472e91cf57461d247e76ac4c3f53e56cbbd4615c3b112fe291245b688c0b",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "82c979bb55054dc0585791ed9981e53a308f3100a2f648d2522283ad4157953e",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx": "b7756a1160df8aa8395a7b5704bda9ba6b0dc77556274e87b46495e0c5462de4",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx": "274f8ee031d04a1e66cc2166fe7aa0e81a7e54005c0af0630758964bf757d7ad",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "0fa963e7dfc9fc71d0086dc8f97878c54e9e76dcd9b7c91c0bc0e89d359667bb",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "37fd980a12331ddc49c3e9a308b742a3aa18a208149dc10f8ba4e8c8208f034e",
+    "frontend-modern/src/utils/alertFrequencyPresentation.ts": "b247cdd8080b17ea9981edaa7fb65e4ca959f4642d0e60fbfcfa3c2f8611834a"
+  },
+  "routes": [
+    "/alerts/history?period=24h"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base 0f474b9761) vs after builds on /alerts/history?period=24h with active temperature alert (started 30m ago), 8-alert burst bucket (3 critical, 5 warnings), quiet 0-alert bucket, 1-alert bucket, and resolved backup incident with Go zero-time closedAt (0001-01-01T00:00:00Z), in light and dark themes at 1440x900 desktop and 390x900 touch mobile",
+    "after +15m fake-clock fast-forward, active alert duration ticks live from 30m to 45m on both desktop table and mobile cards (frozen at 30m before), and 10 semantic <time datetime> elements render (0 before)",
+    "keyboard focus on the 1-alert frequency bucket button opens the floating tooltip (1 alert: 1 warning / 1 hour period / Dec 6, 11:30 AM - 12:30 PM) on desktop light and dark without colliding native bar title, and Escape dismisses it; touch mobile suppresses hover tooltips cleanly",
+    "selecting the quiet 0-alert bucket visibly highlights the full bucket column (bg-blue-500/15 ring-1), displays \u00b7 No alerts in Filtered Range (and \u00b7 8 alerts (3 critical, 5 warnings) when selecting the burst), and exposes Show all periods and Clear filters recovery buttons in the empty state",
+    "opening the resolved backup-pbs-01 incident timeline omits the Go zero-time closedAt timestamp on both desktop inline panel and mobile dialog instead of rendering closed 1/1/1, 12:00:00 AM; 0 console/page errors and 0px horizontal overflow across all 24 paired captures, all visually inspected"
+  ],
+  "interactions": [
+    "fast-forwarded browser clock by 15 minutes and verified active alert row/card duration updated from 30m to 45m",
+    "focused the 1-alert frequency bucket button via keyboard and verified desktop tooltip opened and Escape dismissed it",
+    "clicked/tapped the quiet 0-alert frequency bucket, verified visible button highlight, Filtered Range count summary, and one-click Show all periods recovery",
+    "clicked/tapped the 8-alert burst frequency bucket and verified Filtered Range showed \u00b7 8 alerts (3 critical, 5 warnings), then clicked Clear filter",
+    "clicked/tapped Timeline on backup-pbs-01 and verified zero-time closedAt was omitted on desktop and mobile"
+  ]
+}

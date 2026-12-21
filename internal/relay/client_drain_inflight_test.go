@@ -50,6 +50,7 @@ func pollUntil(t *testing.T, deadline time.Duration, desc string, check func() b
 // the test would timeout because the client would stay on the first connection
 // and never reach the second one.
 func TestClient_DrainDuringInFlightData(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	// Track API handler lifecycle
@@ -263,6 +264,7 @@ func TestClient_DrainDuringInFlightData(t *testing.T) {
 // Like the single-channel test, the first connection handler stays alive for
 // 30 seconds, so only DRAIN can explain the fast reconnect.
 func TestClient_DrainWithMultipleInFlightChannels(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	var apiRequestsStarted atomic.Int32
@@ -463,6 +465,7 @@ func TestClient_DrainWithMultipleInFlightChannels(t *testing.T) {
 // subsequent DRAIN, and the client reconnects cleanly with zero active
 // channels on the new connection.
 func TestClient_DrainAfterCompletedData(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	dataResponseCh := make(chan ProxyResponse, 1)

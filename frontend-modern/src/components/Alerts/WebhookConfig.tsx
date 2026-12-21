@@ -1,6 +1,7 @@
 import { Show } from 'solid-js';
 
 import type { Webhook } from '@/api/notifications';
+import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
 import { ALERT_WEBHOOK_ADD_LABEL } from '@/utils/alertWebhookPresentation';
 
 import { WebhookConfigForm } from './WebhookConfigForm';
@@ -14,10 +15,17 @@ export interface WebhookConfigProps {
   onDelete: (id: string) => boolean | Promise<boolean>;
   onTest: (id: string, webhookData?: Omit<Webhook, 'id'>) => void;
   testing?: string | null;
+  testResults?: Record<string, AlertDestinationTestResult>;
+  onDismissTestResult?: (webhookId: string) => void;
+  onDraftEdited?: (webhookId: string) => void;
+  canWrite?: boolean;
 }
 
 export function WebhookConfig(props: WebhookConfigProps) {
   const state = useWebhookConfigState(props);
+  const canWrite = () => props.canWrite !== false;
+  const activeFormTestKey = () => state.editingId() || 'temp-new-webhook';
+  const activeFormTestResult = () => props.testResults?.[activeFormTestKey()] ?? null;
 
   return (
     <div class="space-y-6 min-w-0 w-full">
@@ -26,7 +34,11 @@ export function WebhookConfig(props: WebhookConfigProps) {
           webhooks={props.webhooks}
           templates={state.templates}
           testing={props.testing}
+          testResults={props.testResults}
+          editingId={state.adding() ? state.editingId() : null}
+          onDismissTestResult={props.onDismissTestResult}
           saving={state.saving() || state.adding()}
+          canWrite={canWrite()}
           allEnabled={state.allEnabled}
           someEnabled={state.someEnabled}
           toggleAllWebhooks={state.toggleAllWebhooks}
@@ -48,9 +60,10 @@ export function WebhookConfig(props: WebhookConfigProps) {
         </p>
       </Show>
 
-      <Show when={state.adding()}>
+      <Show when={canWrite() && state.adding()}>
         <WebhookConfigForm
           editingId={state.editingId}
+          originalUrl={state.originalUrl}
           formData={state.formData}
           setFormData={state.setFormData}
           templates={state.templates}
@@ -66,20 +79,31 @@ export function WebhookConfig(props: WebhookConfigProps) {
           updateCustomFieldInput={state.updateCustomFieldInput}
           removeCustomFieldInput={state.removeCustomFieldInput}
           addCustomFieldInput={state.addCustomFieldInput}
+          clearMaskedSecrets={state.clearMaskedSecrets}
           cancelForm={state.cancelForm}
           testWebhookForm={state.testWebhookForm}
           saveWebhook={state.saveWebhook}
           testing={props.testing}
+          testResult={activeFormTestResult}
+          onDismissTestResult={
+            props.onDismissTestResult
+              ? () => props.onDismissTestResult?.(activeFormTestKey())
+              : undefined
+          }
           saving={state.saving}
           saveError={state.saveError}
+          templateLoadError={state.templateLoadError}
+          retryingTemplates={state.retryingTemplates}
+          retryLoadTemplates={state.retryLoadTemplates}
         />
       </Show>
 
-      <Show when={!state.adding()}>
+      <Show when={canWrite() && !state.adding()}>
         <button
+          type="button"
           onClick={state.openAddForm}
           disabled={state.saving()}
-          class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover sm:min-h-0"
+          class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         >
           + {ALERT_WEBHOOK_ADD_LABEL}
         </button>

@@ -17,6 +17,7 @@ RUN_ID = r"[1-9][0-9]{0,18}"
 FINISHED_DISPATCH = {"success", "failure", "cancelled", "timed_out", "startup_failure"}
 MAX_READ_ATTEMPTS = 3
 RETRY_DELAYS = (1.0, 2.0)
+RESPONSE_STATUS = re.compile(rb"^HTTP/[0-9]+(?:\.[0-9]+)? ([1-5][0-9]{2})(?:[ \r\n]|$)")
 HTTP_STATUS = re.compile(r"\bHTTP\s+([1-5][0-9]{2})\b")
 TRANSIENT_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
 TRANSIENT_NETWORK_MARKERS = (
@@ -63,14 +64,41 @@ def _classify_read_error(exc: Exception) -> tuple[str, bool]:
     return "os-error", False
 
 
+def _read_failure_facts(exc: Exception) -> str:
+    """Emit only fixed metadata, never captured URLs, headers, bodies or errors.
+
+    These facts are diagnostic, not a new retry classifier. In particular an
+    unclassified nonzero exit stays non-retryable, even with a response status.
+    """
+    if not isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+        return ""
+
+    def as_bytes(value: bytes | str | None) -> bytes:
+        return value.encode("utf-8", errors="replace") if isinstance(value, str) else value or b""
+
+    stdout, stderr = as_bytes(exc.stdout), as_bytes(exc.stderr)
+    status = RESPONSE_STATUS.match(stdout)
+    response = f", response HTTP {status[1].decode('ascii')}" if status else ""
+    return f"{response}, stdout {len(stdout)} bytes, stderr {len(stderr)} bytes"
+
+
 def read_api(endpoint: str, label: str = "GitHub API") -> str:
     last_cause = "unknown"
     for attempt in range(MAX_READ_ATTEMPTS):
         try:
-            response = subprocess.run(["gh", "api", endpoint], capture_output=True, timeout=30, check=True)
+            command = ["gh", "api", endpoint]
+            if endpoint.endswith("/logs"):
+                # Raw logs are not JSON and can include ANSI escape sequences
+                # from runner steps. Pass --allow-escape-sequences so gh returns
+                # the captured bytes instead of failing with exit 1, and
+                # --include so a failed read retains its numeric status.
+                # ACK matching ignores headers; no captured headers are printed.
+                command.extend(["--include", "--allow-escape-sequences"])
+            response = subprocess.run(command, capture_output=True, timeout=30, check=True)
             break
         except (OSError, subprocess.SubprocessError) as exc:
             last_cause, retryable = _classify_read_error(exc)
+            last_cause += _read_failure_facts(exc)
             if retryable and attempt + 1 < MAX_READ_ATTEMPTS:
                 delay = RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)]
                 if delay > 0:

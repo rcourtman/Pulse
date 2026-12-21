@@ -77,13 +77,13 @@ function mount(initial: Webhook[] = [webhook]) {
 function expectListLocked() {
   const list = screen.getByRole('button', { name: 'Disable All' }).closest('.space-y-3')!;
   for (const name of [
-    'Disable All',
-    'Enable All',
-    'Edit',
-    'Delete',
-    'Enabled',
-    'Disabled',
-    'Test',
+    /^Disable All$/,
+    /^Enable All$/,
+    /^Edit\b/,
+    /^Delete\b/,
+    /^Enabled:/,
+    /^Disabled:/,
+    /^Test\b/,
   ]) {
     for (const button of within(list as HTMLElement).queryAllByRole('button', {
       name,
@@ -147,11 +147,11 @@ describe('acknowledged webhook list mutations', () => {
     const pending = deferred<Webhook>();
     vi.mocked(NotificationsAPI.updateWebhook).mockReturnValueOnce(pending.promise);
     const { owner } = mount();
-    const toggle = screen.getByRole('button', { name: 'Enabled' });
+    const toggle = screen.getByRole('button', { name: 'Enabled: First destination' });
     fireEvent.click(toggle);
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First destination' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit First destination' }));
     fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
     expect(NotificationsAPI.updateWebhook).toHaveBeenCalledTimes(1);
     expect(NotificationsAPI.deleteWebhook).not.toHaveBeenCalled();
@@ -162,16 +162,18 @@ describe('acknowledged webhook list mutations', () => {
     pending.resolve({ ...webhook, enabled: false });
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(owner.webhooks()).toEqual([{ ...webhook, enabled: false }]);
-    expect(screen.getByRole('button', { name: 'Disabled' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Disabled: First destination' })).toBeEnabled();
   });
 
   it('waits for deletion acknowledgement without removing the row or allowing another write', async () => {
     const pending = deferred<{ success: boolean }>();
     vi.mocked(NotificationsAPI.deleteWebhook).mockReturnValueOnce(pending.promise);
     const { owner } = mount();
-    const remove = screen.getByRole('button', { name: 'Delete' });
-    fireEvent.click(remove);
-    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First destination' }));
+    expect(NotificationsAPI.deleteWebhook).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('button', { name: 'Confirm delete First destination' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
     expect(owner.webhooks()).toEqual([webhook]);
     expectListLocked();
@@ -202,7 +204,7 @@ describe('acknowledged webhook list mutations', () => {
 
   it('preserves an open edit draft by refusing list changes until it is saved or cancelled', async () => {
     const { owner } = mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit First destination' }));
     expect(
       screen.getByText(
         /Changing the URL, headers, custom fields, HTTP method, service or payload template/,
@@ -212,9 +214,9 @@ describe('acknowledged webhook list mutations', () => {
     );
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Unsaved destination' } });
     expectListLocked();
-    fireEvent.click(screen.getByRole('button', { name: 'Enabled' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enabled: First destination' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disable All' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First destination' }));
     expect(NotificationsAPI.updateWebhook).not.toHaveBeenCalled();
     expect(NotificationsAPI.deleteWebhook).not.toHaveBeenCalled();
     expect(owner.webhooks()).toEqual([webhook]);
@@ -222,7 +224,7 @@ describe('acknowledged webhook list mutations', () => {
     expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('********');
     expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Enabled' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Enabled: First destination' })).toBeEnabled();
   });
 
   it('withdraws unsent bulk writes when the editor is unmounted', async () => {
@@ -243,7 +245,8 @@ describe('acknowledged webhook list mutations', () => {
       new Error('Delete unavailable'),
     );
     const { owner } = mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First destination' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete First destination' }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(owner.webhooks()).toEqual([webhook]);
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
@@ -251,7 +254,8 @@ describe('acknowledged webhook list mutations', () => {
 
     const retry = deferred<{ success: boolean }>();
     vi.mocked(NotificationsAPI.deleteWebhook).mockReturnValueOnce(retry.promise);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First destination' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete First destination' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expectListLocked();
     retry.resolve({ success: true });

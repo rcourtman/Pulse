@@ -33,7 +33,7 @@ export function Table(props: TableProps) {
   );
 }
 
-export type TableHeaderProps = JSX.HTMLAttributes<HTMLTableSectionElement>;
+type TableHeaderProps = JSX.HTMLAttributes<HTMLTableSectionElement>;
 
 export function TableHeader(props: TableHeaderProps) {
   const [local, rest] = splitProps(props, ['class', 'children']);
@@ -46,7 +46,7 @@ export function TableHeader(props: TableHeaderProps) {
   );
 }
 
-export type TableBodyProps = JSX.HTMLAttributes<HTMLTableSectionElement>;
+type TableBodyProps = JSX.HTMLAttributes<HTMLTableSectionElement>;
 
 export function TableBody(props: TableBodyProps) {
   const [local, rest] = splitProps(props, ['class', 'children']);
@@ -69,7 +69,7 @@ export type TableRowProps = JSX.HTMLAttributes<HTMLTableRowElement>;
 // Custom row shells reuse this marker without inheriting TableRow's styling.
 export const nativeRowClickTarget = () => undefined;
 
-export type RowTextSelectionGuard = {
+type RowTextSelectionGuard = {
   onMouseDown: (event: MouseEvent) => void;
   isSelectionClick: (event: MouseEvent) => boolean;
 };
@@ -193,7 +193,7 @@ const resolveTablePaddingClass = (vertical: TableAxisPadding, customClass?: stri
     .join(' ');
 };
 
-export type TableHeadProps = JSX.ThHTMLAttributes<HTMLTableCellElement> & {
+type TableHeadProps = JSX.ThHTMLAttributes<HTMLTableCellElement> & {
   colSpan?: number;
   colspan?: number;
   width?: string | number;
@@ -211,7 +211,7 @@ export function TableHead(props: TableHeadProps) {
   );
 }
 
-export type TableCellProps = JSX.HTMLAttributes<HTMLTableCellElement> & {
+type TableCellProps = JSX.HTMLAttributes<HTMLTableCellElement> & {
   colSpan?: number;
   colspan?: number;
   height?: string | number;

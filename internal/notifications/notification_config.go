@@ -155,6 +155,9 @@ func resolvedAlertMessage(alert *alerts.Alert) string {
 	if summary := resolvedAlertNotRecoveredSummary(alert); summary != "" {
 		return summary
 	}
+	if alert.Type == "package-updates" {
+		return alert.Message
+	}
 	return fmt.Sprintf("%s on %s is now healthy", alert.ResourceName, alert.Node)
 }
 
@@ -182,6 +185,9 @@ func resolvedAlertsIncludeNotRecovered(alertList []*alerts.Alert) bool {
 
 // resolvedAlertListEntry names one alert in a grouped recovery list.
 func resolvedAlertListEntry(alert *alerts.Alert) string {
+	if alert.Type == "package-updates" && alert.Resolution == nil {
+		return alert.Message
+	}
 	entry := fmt.Sprintf("%s on %s", alert.ResourceName, alert.Node)
 	if outcome := alert.Resolution.Outcome(); outcome != "" {
 		entry += ", " + outcome

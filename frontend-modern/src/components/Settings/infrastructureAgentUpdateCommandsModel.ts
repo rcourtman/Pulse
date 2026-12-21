@@ -9,13 +9,14 @@ import {
   buildUnixAgentInstallCommand,
   type AgentCommandPlatform,
 } from '@/utils/agentInstallCommand';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   connectionAgentHostProfileLabel,
   type InfrastructureSystemRow,
 } from './connectionsTableModel';
 import { shellQuoteArg } from './infrastructureOperationsModel';
 
-export type InfrastructureAgentUpdateTarget = {
+type InfrastructureAgentUpdateTarget = {
   key: string;
   connection: Connection;
   displayName: string;
@@ -912,7 +913,7 @@ export const collectInfrastructureAgentDoctorTargets = ({
   diagnosticsAvailable,
   targetVersion,
   scopedAgentIds = [],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 }: InfrastructureAgentDoctorOptions): InfrastructureAgentDoctorTarget[] => {
   const bindings = collectAgentConnectionBindings(rows, connections);
   const diagnosticsByConnectionID = new Map(
@@ -959,7 +960,7 @@ export const collectInfrastructureAgentDoctorTargets = ({
   );
 };
 
-export type InfrastructureAgentDoctorUninstallHandoff = {
+type InfrastructureAgentDoctorUninstallHandoff = {
   identity: { agentId?: string; hostname?: string };
   commands: { label: string; platform: AgentCommandPlatform }[];
 };

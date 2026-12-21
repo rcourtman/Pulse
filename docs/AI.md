@@ -1,6 +1,6 @@
 # Pulse Intelligence
 
-Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro adds hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud carries those capabilities for hosted environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
+Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
 
 ---
 
@@ -108,7 +108,9 @@ active. Coverage remains `uncovered` until a core-owned validator, sandbox
 installer, runtime, and health lease have actually accepted the artifact. This
 keeps the intelligence in the model while keeping continuity and authority in
 Pulse—and avoids calling a model repeatedly when a future cheap local observer
-can handle the steady-state signal.
+can handle the steady-state signal. Deleting a saved objective uses inline
+**Confirm delete** / **Cancel** controls inside the Patrol objectives panel
+rather than a browser dialog.
 
 ### The Patrol attention queue
 
@@ -125,12 +127,57 @@ create a second finding lifecycle.
   presenting old work as live.
 - **Stale or unknown** means Pulse lacks current enough evidence. It is never
   shown as healthy or resolved.
-- A calm message appears only when the lifecycle evaluation succeeded, coverage
-  is current, and no active item exists. An unavailable evaluation says so
-  explicitly.
+- A calm **Nothing needs you right now** message (and quiet-work reassurance)
+  appears only when Patrol is enabled, has completed a fresh healthy check with
+  current coverage (at least one resource checked), and no active item exists.
+  When Patrol still needs setup, is off, has not finished its first check, is
+  currently checking, failed its last check, has stale coverage, or recorded no
+  resource coverage, an empty Inbox shows **No items in your Inbox** with that
+  readiness state instead of treating the empty view as proof of health. For an
+  uncovered check, it explains: "The last Patrol check recorded no resource
+  coverage. Check your monitored resources." An unavailable lifecycle evaluation
+  says so explicitly.
+- When a full Patrol check covers zero resources, Patrol skips provider
+  analysis and records an `error` run with `error_code` `no_resources` and
+  summary **No resources checked** ("Patrol could not assess infrastructure
+  health because the check covered no resources.") instead of marking the run
+  healthy, and Patrol status reports unhealthy. Older persisted healthy full
+  runs with zero resources checked are corrected to `error` (`no_resources`) on
+  history load while retaining their timestamps, findings, model usage, and tool
+  evidence. Run history suppresses the provider-retry primary action for
+  `no_resources` runs because the gap is missing monitored-resource coverage
+  rather than a provider failure.
+- When a completed check files no finding but observes a host filesystem at or
+  above its configured host alert threshold, Patrol records the run with status
+  `observations` (shown as an **observation** status badge and a **High
+  filesystem usage** badge in run history) instead of marking it healthy. An
+  empty **Inbox** then heads with **Latest check** and shows **High filesystem
+  usage** with the observed mount and usage summary rather than **Nothing needs
+  you right now**. This keeps a single high reading visible even while the
+  alert engine waits for another sample or before a disk alert fires. Stale
+  agent disk readings and mounts outside the check's scope are not used.
+- The Patrol setup card stays interactive while Patrol is off so you can
+  configure a provider and check model readiness without turning scheduled
+  scans on first. Alert-backed items still appear in **Inbox** independently,
+  and completed setup points to **Inbox** and **Activity**.
+- Operational Patrol panels surface inline retryable error notices (**Retry**
+  or **Retry history**) when investigation history, action lookups, run
+  tool-call traces, Weekly Digest, or verified-outcome reads fail rather than
+  presenting read errors as empty or legacy states. Relative timestamps across
+  Patrol (**Last check**, **Last run**, completed run ages, verified receipt
+  ages, and the 60-second **Re-investigate** cooldown) tick live without a page
+  reload. Those relative timestamps, Patrol next-check countdowns, coverage
+  staleness and readiness checks, pending approval expiry ticks, and 7-day
+  reminder previews anchor to live Pulse server wall time (synced from
+  same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
+  timestamps, never snapshot `lastUpdate` timestamps), so workstation browser
+  clock skew cannot mark Patrol coverage falsely stale or due now or mark live
+  approvals as expired. Published releases through v6.10.0 do not yet include
+  this server-clock anchoring.
 
 Select an item to see the affected resource, impact, next step, typed evidence,
-protection posture, and lifecycle timeline.
+protection posture (shown only when the item carries one), and lifecycle
+timeline.
 
 Open items can be acknowledged directly. Suppression is temporary and requires
 an operator reason plus a bounded expiry; it never resolves the detector's
@@ -153,7 +200,7 @@ Every patrol run passes the LLM comprehensive context about your environment:
 | **TrueNAS** | Pools, datasets, disk health, SMART status, replication, alerts |
 | **PBS/PMG** | Datastore status, backup jobs, job failures, verification status |
 | **Ceph** | Cluster health, OSD states, PG status |
-| **Agent Hosts** | Load averages, memory, disk, RAID status, temperatures |
+| **Agent Hosts** | Load averages, memory, per-mount filesystem usage (evaluated against host disk alert thresholds), RAID status, temperatures |
 
 ### Model-Bound Context
 
@@ -194,7 +241,7 @@ Thresholds can be configured via alert settings to match user-defined values.
 | **Ceph problems** | Warning/Critical | Degraded OSDs, unhealthy PGs |
 | **Kubernetes issues** | Warning | Pods stuck in Pending/CrashLoopBackOff |
 | **SMART failures** | Critical | Disk health check failed, pending sectors, offline uncorrectable sectors, or NVMe media errors |
-| **Alert-triggered investigations** | Pro / Cloud | A fired alert prompts the model to gather surrounding context and explain likely cause |
+| **Alert-triggered investigations** | Pro / Business / Cloud / MSP / Enterprise | A fired alert prompts the model to gather surrounding context and explain likely cause |
 
 ### What Patrol Ignores (by design)
 
@@ -225,6 +272,15 @@ Findings can be managed via the UI or API:
 - **Create rule**: Permanently auto-dismiss future findings for the selected resource and category
 
 Dismissed and resolved findings persist across Pulse restarts.
+
+Callers without action-execution authority can still dismiss or resolve
+findings they can see, but adding free-text dismissal or resolution notes, or
+saving a finding note, requires action-execution authority (`HTTP 403`,
+`action_capability_denied`) because those notes enter Patrol's prompt context
+on later runs. Patrol run summaries, findings, and the model's analysis remain
+readable by authorised callers, while raw host tool outputs in Patrol run
+history (`?include=tool_calls`), live streams, and investigation transcripts
+are withheld unless the caller has action-execution authority.
 
 #### Remove a rule created by mistake
 
@@ -359,11 +415,15 @@ Patrol supports four modes that decide how far Pulse can go after it finds an is
 | Mode | Behavior | Plan |
 |-------|----------|------|
 | **Watch only** | Detect issues only. No investigation or fixes. | Community (BYOK) |
-| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / hosted Cloud |
-| **Safe auto-fix** | Runs warning-level governed fixes automatically and verifies results. Critical findings still require approval by default. | Pro / hosted Cloud |
-| **Autopilot** | Runs eligible governed fixes automatically and verifies results. Use only in environments where this is acceptable. | Pro / hosted Cloud |
+| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Safe auto-fix** | Runs warning-level governed fixes automatically and verifies results. Critical findings still require approval by default. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Autopilot** | Runs eligible governed fixes automatically and verifies results. Use only in environments where this is acceptable. | Pro / Business / hosted Cloud / MSP / Enterprise |
 
 Community and Relay installs can still run scheduled Patrol findings with BYOK. Watch only remains the free-first baseline, while investigation, proposed fixes, and fix execution are paid AI-operations capabilities rather than a core monitoring limit. Relay is no longer sold, and continuing Relay subscribers receive Pro capabilities, including investigation and governed fixes, at their current price.
+
+On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
+
+Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 ### Investigation Flow
 
@@ -491,18 +551,23 @@ grant scheduling access. See [Plans and entitlements](PULSE_PRO.md).
 
 1. Check that email notifications are **enabled and configured** under
    **Alerts → Notifications**. Listing recipients on a schedule does not
-   configure a mail provider or enable email.
+   configure a mail provider or enable email. Saving an enabled email schedule
+   without enabled, valid SMTP settings and at least one resolved recipient is
+   rejected with HTTP 400 (`email_not_ready`).
 2. Open **Settings → Support → Data & Reports** (`/settings/support/reporting`), choose **Create schedule**, then set
    **Report type** to **Patrol weekly summary**.
 3. Enter a schedule name, weekday, time and an IANA **Timezone**, such as
    `Europe/London`. The summary is weekly, covers the last seven days, and is
    sent as HTML and plain text email. It is not a PDF/CSV attachment, a
-   resource/tag-filtered report, or a saved disk copy.
+   resource/tag-filtered report, or a saved disk copy. Missed scheduled runs
+   within 24 hours run automatically, while older missed runs are skipped.
 4. Set **Email recipients** deliberately. Blank uses the existing email
    notification recipients; if none are configured, delivery can fall back
-   to the sender address. Use explicit authorised recipients to avoid that
-   ambiguity. The email can contain resource names, findings and costs.
-5. Save with **Enabled** selected for automatic runs. **Run now** sends a real
+   to the sender address. If neither recipients nor a sender address is
+   configured, saving or running the schedule fails with `email_not_ready`.
+   Use explicit authorised recipients to avoid ambiguity. The email can contain
+   resource names, findings and costs.
+5. Save with **Enabled** selected for automatic runs. **Run** sends a real
    email; it is not a preview or a test of future scheduled delivery. Use it
    only when those recipients should receive the summary.
 
@@ -518,16 +583,25 @@ create an API token just to reveal it.
   ordinary run history and errors. “Patrol has not run” can also reflect an
   unavailable Patrol service, not proof that the environment had no problems.
   Do not force a run, restart Pulse or change retention just to fill the card.
-- **Failed schedule:** read **Last run** and the saved error in Reporting. On
-  a narrow screen, use the same signed-in page at a wider viewport to see
-  that column. A missing Patrol service and missing email configuration are
-  different failures. Preserve the original error; do not repeatedly use
-  Run now or send synthetic alerts to diagnose them.
-- **Run marked OK but no email received:** that status means Pulse's sender
-  returned success, not that the message reached the recipient's inbox.
-  Check the selected recipients and the mail provider's delivery or rejection
-  record, then the mailbox's filtering. A successful alert Test does not prove
-  that this schedule ran or used the intended recipients.
+- **Retry scheduled (`retrying`) or Failed schedule (`failed`):** read
+  **Last run** and the saved error in **Settings → Support → Data & Reports**.
+  On a narrow screen, use the same signed-in page at a wider viewport to see
+  that column. Running an email schedule checks SMTP settings before sending, so
+  a missing Patrol service and missing email configuration are different
+  failures. Transient mail-server failures retry automatically up to 3 attempts
+  (after 1 minute, then 5 minutes) while the schedule is enabled. Use **Retry**
+  (`POST /api/admin/reports/schedules/{id}/run?retry=true`) only after fixing
+  the cause to replay the saved window. Preserve the original error. Do not
+  repeatedly trigger runs or send synthetic alerts to diagnose failures.
+- **Delivery unconfirmed (`unconfirmed`):** the mail connection ended before the
+  server confirmed acceptance, so the recipient may already have received the
+  summary. Check the recipient mailbox or mail-server log before using **Retry**
+  to avoid sending a duplicate email.
+- **Email accepted (`ok` / `sent`) but no email received:** that status means
+  Pulse's mail server accepted the message, not that the message reached the
+  recipient's inbox. Check the selected recipients and the mail provider's delivery or
+  rejection record, then the mailbox's filtering. A successful alert Test does
+  not prove that this schedule ran or used the intended recipients.
 - **Email links missing:** links depend on the configured Pulse public URL.
   Open Patrol in your existing authenticated browser; do not make Pulse
   publicly accessible or disable TLS to make an email link work.
@@ -575,22 +649,45 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 ### Supported Providers
 
 - **Anthropic** (API key)
-- **OpenAI**
+- **OpenAI** (with optional `openai_base_url` override)
 - **OpenRouter**
 - **DeepSeek**
 - **Google Gemini**
-- **Ollama** (self-hosted, with tool/function calling support)
+- **Z.ai** (GLM models via the OpenAI-compatible API, with optional `zai_base_url` override)
+- **Groq**
+- **Mistral**
+- **Cerebras**
+- **Together AI**
+- **Fireworks AI**
+- **Ollama** (self-hosted, with tool/function calling support and optional `ollama_base_url` override)
 - **Codex subscription (local)** — uses an installed Codex CLI signed in with
   ChatGPT; no OpenAI API key is required or forwarded
 - **Claude subscription (local)** — uses an installed Claude CLI signed in
   with a Claude plan; no Anthropic API key is required or forwarded
-- **OpenAI-compatible base URL** (llama.cpp, LocalAI, LM Studio, and other
-  compatible servers; the API key is optional when the custom endpoint is
-  intentionally keyless)
+- **OpenAI-compatible base URL** (via `openai_base_url` for llama.cpp, LocalAI,
+  LM Studio, and other compatible servers. The API key is optional when the
+  custom endpoint is intentionally keyless)
 
 Legacy Anthropic OAuth fields may still appear in stored settings so existing
 installs can disconnect and clear old tokens, but Anthropic OAuth is not a
 supported runtime authentication method and does not make Anthropic configured.
+
+Changing an OpenAI, Z.ai, or Ollama provider's base URL to a different server
+origin requires re-entering its saved API key or password so Pulse never
+replays a write-only credential to another server.
+
+Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`,
+`zai_base_url`) base URLs are validated and normalized at save time without a
+trailing slash. Non-HTTP(S) schemes, embedded `user:pass@` credentials, query
+strings, and fragments return HTTP `400` and leave the saved value untouched,
+while an empty value resets to the registry default. Valid overrides accept
+`http://` and `https://` targets on loopback and private LAN networks so local
+model servers work, while still blocking link-local, multicast, and unspecified
+addresses. Cloud metadata and instance-credential endpoints (`169.254.169.0/24`,
+`169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`,
+`192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog`
+with or without a trailing dot, including IPv4-mapped and IPv6 transition forms)
+are always blocked ahead of every allow flag.
 
 ### Local subscription-agent routes
 
@@ -692,15 +789,21 @@ quality. The standard Z.ai `/api/paas/` endpoint remains a `metered_api` route.
 
 Pulse uses model identifiers in the form: `provider:model-name`
 
-Custom OpenAI-compatible model catalogs are authoritative. Pulse lists every
-non-empty model ID returned by the endpoint, including IDs without a known
-vendor prefix, and binds them to the configured `openai` provider instead of
-guessing from the ID. Pulse omits empty Authorization headers, uses the
-portable `max_tokens` request field, and omits optional OpenAI stream extensions
-on custom endpoints. If an endpoint explicitly supports only buffered
-completions, Pulse validates the complete response before projecting it through
-the streaming runtime. Partial or malformed tool responses never become
-executable calls.
+Custom OpenAI-compatible model catalogs are authoritative. Pulse normalizes the
+configured base URL to a `/chat/completions` endpoint, derives the model-list
+URL by replacing `/chat/completions` with `/models` (or falling back to
+`/v1/models`), and expects an OpenAI-format `{"data": [{"id": "..."}]}`
+response. Pulse lists every non-empty model ID returned by the endpoint,
+including IDs without a known vendor prefix, and binds them to the configured
+`openai` provider instead of guessing from the ID. Pulse omits empty
+`Authorization` headers, uses the portable `max_tokens` request field, omits
+optional OpenAI stream extensions on custom endpoints, and does not send
+arbitrary custom HTTP headers (such as gateway-specific routing headers).
+Gateways that require extra request headers or use a non-OpenAI model-listing
+path or response format will fail model discovery and connection testing. If an
+endpoint explicitly supports only buffered completions, Pulse validates the
+complete response before projecting it through the streaming runtime. Partial or
+malformed tool responses never become executable calls.
 
 Ollama `keep_alive` is an optional provider setting. Blank is the default and
 means Pulse omits the field so the Ollama server's own policy applies; explicit
@@ -866,11 +969,29 @@ If you enable execution features, ensure agent tokens and scopes are appropriate
 
 ### Advanced Network Restrictions
 
-Pulse blocks AI tool HTTP fetches to loopback and link-local addresses by default. For local development:
+Pulse blocks AI tool HTTP fetches (`fetch_url`) to `localhost`, loopback,
+link-local, multicast, unspecified, private (`10.0.0.0/8`, `172.16.0.0/12`,
+`192.168.0.0/16`, `fc00::/7`), and special-use internal IPv4 ranges
+(`0.0.0.0/8`, CGNAT/overlay `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
+and `240.0.0.0/4`), including IPv6 transition addresses (NAT64, 6to4, Teredo,
+ISATAP) that embed those destinations, by default. Cloud metadata and platform
+credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, and `metadata.google.internal` / `metadata.goog`, including
+IPv4-mapped and IPv6 transition forms embedding them) are always blocked ahead
+of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS`. The transport
+resolves and checks every IP address before any TCP connection and dials only
+the checked IPs so refused listeners are never reached and DNS rebinding cannot
+bypass the check. Only `http://` and `https://` URLs without embedded
+credentials (`user:pass@`) or fragments are permitted, redirects are capped at
+`3` hops and re-validated on each hop, and responses are truncated at `64KB`.
 
-- `PULSE_AI_ALLOW_LOOPBACK=true`
+For trusted local development or private-network environments only:
 
-Use this only in trusted environments.
+- `PULSE_AI_ALLOW_LOOPBACK=true`: permits loopback IP targets (cloud metadata, link-local, multicast, and unspecified addresses remain blocked).
+- `PULSE_AI_ALLOW_PRIVATE_IPS=true`: permits private RFC1918/ULA and special-use internal IP targets (cloud metadata, loopback, link-local, multicast, and unspecified addresses remain blocked unless separately allowed).
+
+Use these overrides only in trusted environments.
 
 ---
 
@@ -932,6 +1053,19 @@ Pulse tracks token usage and costs:
 - Reset counters: `POST /api/ai/cost/reset` (admin)
 - Set monthly budget limits in AI settings
 
+Patrol detection and investigation record token usage at each provider-response
+boundary before the next loop budget check runs, capture billed tokens on
+interrupted Anthropic streams without falsely marking a turn complete, and
+retain spend across context-window retries without double-counting. Prompt-cache
+write and read tokens are estimated with explicit per-tier rates where known
+(including Claude 5.5 Opus, Sonnet, and tiered Haiku) and fall back to the
+model's ordinary input rate when a separate cache rate is not configured.
+
+Scoped Patrol runs probe only in-scope guests, multi-tenant AI endpoints fail
+closed instead of falling back to the default organization when multi-tenant
+managers are unavailable, and Patrol forensic session history is capped at 200
+messages on both success and error exits.
+
 ---
 
 ## Troubleshooting
@@ -939,6 +1073,7 @@ Pulse tracks token usage and costs:
 | Issue | Solution |
 |-------|----------|
 | Patrol not responding | Verify provider credentials in **Settings → Pulse Intelligence → Provider & Models** |
+| Patrol stays in Watch only after activating Pro | Confirm the server is running the private Pulse Pro runtime rather than the public Community build. Use **Switch to Pulse Pro** in the Patrol header (or **Settings → System → Plans & Billing**, **Plan** tab) to switch in place, copy Docker commands, or open **Download Pulse Pro** |
 | No execution capability | Confirm at least one agent is connected |
 | Findings not persisting | Check Pulse has write access to `ai_findings.json` in the config directory |
 | Too many findings | This shouldn't happen — please report if it does |
@@ -956,4 +1091,4 @@ Pulse tracks token usage and costs:
 
 - [Architecture: Pulse Assistant (Safety Gates)](ASSISTANT_SAFETY.md): Shared tool kinds, enforced action authority, and `ActionResultV2` evidence and verification boundaries.
 - [API Reference](API.md): Complete API endpoint documentation.
-- [Plans and entitlements](PULSE_PRO.md): Community, Pro, continuing Relay, and Cloud features and licensing.
+- [Plans and entitlements](PULSE_PRO.md): Community, Pro, Business, continuing Relay, and Cloud features and licensing.

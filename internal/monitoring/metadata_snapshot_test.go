@@ -48,17 +48,26 @@ var metadataReaders = []struct {
 }
 
 func TestMetadataMonitorProjectionParity(t *testing.T) {
-	previous := mock.IsMockEnabled()
 	// A sampler created outside the virtual-clock bubble must stop before we
 	// start ours. Restore the incoming mode only after our sampler has stopped.
-	mustSetMockEnabled(t, false)
-	defer mustSetMockEnabled(t, previous)
+	fixture := compactMockChartFixtureConfig()
+	// Keep several guests and nodes so that backup attribution and replication
+	// remain exercised. Use the ordinary tick interval for provider cohorts.
+	fixture.NodeCount = 4
+	fixture.VMsPerNode = 4
+	fixture.LXCsPerNode = 4
+	withCompactMockConfigForTest(t, fixture)
 
 	synctest.Test(t, func(t *testing.T) {
 		defer mustSetMockEnabled(t, false)
 		assertMetadataMonitorProjectionParity(t, "live")
 
 		mustSetMockEnabled(t, true)
+		graph := mock.CurrentFixtureGraph()
+		if len(graph.State.PVEBackups.BackupTasks) == 0 || len(graph.State.PBSBackups) == 0 ||
+			len(graph.State.ReplicationJobs) == 0 || len(graph.State.ConnectionHealth) == 0 {
+			t.Fatal("mock fixture must populate backup, replication and connection-health projections")
+		}
 		assertMetadataMonitorProjectionParity(t, "mock-before-tick")
 		version := mock.FixtureDataVersion()
 		const ticks = 11 // Includes two supplemental-health cohorts, not just PVE ticks.
@@ -74,7 +83,7 @@ func TestMetadataMonitorProjectionParity(t *testing.T) {
 func assertMetadataMonitorProjectionParity(t *testing.T, phase string) {
 	t.Helper()
 	// Both projections must describe the same graph epoch. CPU time spent
-	// cloning/serializing a large estate must not advance the mock sampler;
+	// cloning/serializing the estate must not advance the mock sampler;
 	// increasing its interval or accepting a later matching retry would hide
 	// the invalid cross-epoch comparison instead of making it deterministic.
 	stamp, version := time.Now(), mock.FixtureDataVersion()

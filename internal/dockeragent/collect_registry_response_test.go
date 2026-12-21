@@ -19,6 +19,7 @@ import (
 // Optional output feeds the ingest and API qualification probes without
 // substituting hand-written update statuses for collector output.
 func TestCollectRegistryResponseIsolation(t *testing.T) {
+	t.Parallel()
 	refs := []string{"redis:8-alpine", "postgres:16-alpine", "ghcr.io/searxng/searxng:latest", "ghcr.io/paperless-ngx/paperless-ngx:latest"}
 	var reports []agentsdocker.Report
 	for _, phase := range []string{"invalid", "valid"} {

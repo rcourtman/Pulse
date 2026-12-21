@@ -48,6 +48,7 @@ func validateNativeServerUpgradeTriggers(content []byte) error {
 }
 
 func TestNativeInstallerWorkflowAdmitsServerUpgradeSource(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

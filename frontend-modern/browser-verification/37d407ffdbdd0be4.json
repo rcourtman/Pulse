@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "9f16b635ac6af91a7527b8f319b4334fedd4002e",
+  "verified_at": "2026-12-16T15:07:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx",
+    "frontend-modern/src/features/patrol/patrolSessionAccess.ts",
+    "frontend-modern/src/stores/sessionCapabilities.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "bbfaba412c175e9c95de05c9b7e4d90ee125fd516a766e0978e4d284d6d686b2",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "c54fa73bbae3c563843fbf950eb5e5738492353808ba4a4c9ce9f1af1be4a519",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx": "4817aeecf5ea5f8efaa6e088e5041eb846b1384c68ada7497df211559f86e31f",
+    "frontend-modern/src/features/patrol/patrolSessionAccess.ts": "7b2d913c2351c2d21751d38b0a9fc267e86e26bc7bdd4b49aeea540b625108b2",
+    "frontend-modern/src/stores/sessionCapabilities.ts": "941bdaf7c228a491b463b8b6d279962609a42d36059b23b330434a2205b8d7fb"
+  },
+  "routes": [
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified before/after for non-admin authenticated viewer (uninvestigated finding): hides Check Patrol model link, Edit note pencil button, Create rule from this menu item, and Optional dismissal note textarea while preserving read-only note display and dismissal without note.",
+    "Verified before/after for non-admin authenticated viewer (investigated finding with commands-off handover and pending approval): hides Re-investigate, Add Note, Create rule from this, and Get install command link while preserving the commands-off diagnosis notice and replacing Review and approve with View action.",
+    "Verified before/after for read-only demo session on desktop light (1440x900) and mobile dark (390x844): hides Finding options row buttons, Check Patrol model, Investigate, Re-investigate, Edit/Add note, Create rule from this, and Get install command; replaces Resolve or dismiss menu with a direct Copy summary button and changes Review and approve to View action with 0px document overflow.",
+    "Verified before/after positive control for full admin on uninvestigated and investigated findings: byte-for-byte identical captures retaining Finding options, Check Patrol model, Investigate, Re-investigate, Edit/Add note, Create rule from this, Get install command, and Review and approve. All 16 paired captures inspected visually via native image viewer."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served clean baseline (9f16b635ac) and patched production Vite builds in offline Chromium via pulse-worker-browser with mocked REST responses.",
+    "Expanded Finding options and history on /patrol/activity, opened Review issue drawers for uninvestigated and investigated findings, opened Resolve or dismiss menu and Dismiss: Later form, clicked Copy summary directly in read-only mode, and clicked View action / Review and approve to confirm ActionReviewDialog opened cleanly with zero page errors and zero failed API calls."
+  ],
+  "browser": "Playwright Chromium via pulse-worker-browser"
+}

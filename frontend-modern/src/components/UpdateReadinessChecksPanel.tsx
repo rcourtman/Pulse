@@ -40,7 +40,7 @@ const CHECK_BADGE: Record<UpdateReadinessCheck['status'], { label: string; class
   },
 };
 
-export interface UpdateReadinessSummaryCounts {
+interface UpdateReadinessSummaryCounts {
   blocked: number;
   warnings: number;
   isBlocked: boolean;

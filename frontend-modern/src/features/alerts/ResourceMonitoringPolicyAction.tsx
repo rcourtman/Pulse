@@ -4,12 +4,17 @@ import { Portal } from 'solid-js/web';
 import {
   type ResourceLifecycleState,
   type ResourceMonitoringMode,
+  type ResourceOperatorState,
   type ResourceOperatorStateInput,
   getResourceOperatorState,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { describeResourceInventoryOwnership } from '@/utils/resourceMonitoringPolicy';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { useMenuButton } from '@/components/shared/useMenuButton';
 
 interface ResourceMonitoringPolicyActionProps {
@@ -30,17 +35,61 @@ const MENU_WIDTH = 288;
 const ESTIMATED_MENU_HEIGHT = 240;
 
 export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyActionProps) {
+  const canWriteMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const [saving, setSaving] = createSignal(false);
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [menuPosition, setMenuPosition] = createSignal({ left: 0, top: 0 });
+  const [currentState, setCurrentState] = createSignal<ResourceOperatorState | null>(null);
+  const [stateLoaded, setStateLoaded] = createSignal(false);
+  const [loadingState, setLoadingState] = createSignal(false);
+  const [loadError, setLoadError] = createSignal<string | null>(null);
   let triggerRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
+  let disposed = false;
+  let loadSequence = 0;
+  onCleanup(() => {
+    disposed = true;
+    ++loadSequence;
+  });
   const menuButton = useMenuButton({
     isOpen: menuOpen,
     setOpen: setMenuOpen,
     trigger: () => triggerRef,
     menu: () => menuRef,
   });
+
+  // Reset cached policy when the card's target resource changes.
+  createEffect(() => {
+    props.resourceId;
+    ++loadSequence;
+    setCurrentState(null);
+    setStateLoaded(false);
+    setLoadingState(false);
+    setLoadError(null);
+  });
+
+  const loadCurrentPolicyState = async (resourceId: string) => {
+    const seq = ++loadSequence;
+    setLoadingState(true);
+    setLoadError(null);
+    try {
+      const state = await getResourceOperatorState(resourceId);
+      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      setCurrentState(state);
+      setStateLoaded(true);
+    } catch (error) {
+      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      setStateLoaded(false);
+      setLoadError(
+        getAPIReadAccessErrorMessage(error) ?? 'Could not load current monitoring policy.',
+      );
+    } finally {
+      if (!disposed && seq === loadSequence && props.resourceId === resourceId) {
+        setLoadingState(false);
+      }
+    }
+  };
 
   // The menu renders through a portal with fixed positioning so it can extend
   // past the alert card's scroll container: rendered in place, the last card's
@@ -59,6 +108,7 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
 
   createEffect(() => {
     if (!menuOpen() || typeof window === 'undefined') return;
+    void loadCurrentPolicyState(props.resourceId);
     updateMenuPosition();
     const closeOnOutsidePointer = (event: PointerEvent) => {
       const target = event.target;
@@ -76,6 +126,27 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
       document.removeEventListener('pointerdown', closeOnOutsidePointer);
     });
   });
+
+  // Re-clamp vertical menu placement whenever the inline load-error notice
+  // mounts or clears so the bottom choice never clips below the viewport.
+  createEffect(() => {
+    if (!menuOpen() || typeof window === 'undefined') return;
+    loadError();
+    const rafId = window.requestAnimationFrame(updateMenuPosition);
+    onCleanup(() => window.cancelAnimationFrame(rafId));
+  });
+
+  const isCurrentChoice = (choice: PolicyChoice): boolean => {
+    if (!stateLoaded()) return false;
+    const state = currentState();
+    const activeLifecycle = state?.lifecycleState ?? 'active';
+    const activeMode =
+      state?.monitoringMode ?? (state?.intentionallyOffline ? 'expected_offline' : 'normal');
+    if (choice.lifecycleState === 'retired') {
+      return activeLifecycle === 'retired';
+    }
+    return activeLifecycle !== 'retired' && choice.monitoringMode === activeMode;
+  };
 
   const ownership = () =>
     describeResourceInventoryOwnership(props.resourceType, props.platformType);
@@ -111,10 +182,13 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
   ];
 
   const applyChoice = async (choice: PolicyChoice) => {
-    if (saving()) return;
+    if (saving() || disposed) return;
+    const targetResourceId = props.resourceId;
+    const targetResourceName = props.resourceName;
     setSaving(true);
     try {
-      const current = await getResourceOperatorState(props.resourceId);
+      const current = await getResourceOperatorState(targetResourceId);
+      if (disposed) return;
       const monitoringMode =
         choice.monitoringMode ??
         current?.monitoringMode ??
@@ -137,81 +211,130 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
         criticality: current?.criticality ?? '',
         note: current?.note,
       };
-      await setResourceOperatorState(props.resourceId, input);
+      const persisted = await setResourceOperatorState(targetResourceId, input);
+      if (disposed) return;
+      if (props.resourceId === targetResourceId) {
+        ++loadSequence;
+        setCurrentState(
+          persisted ?? {
+            canonicalId: targetResourceId,
+            ...input,
+            setAt: new Date(getServerNow()).toISOString(),
+          },
+        );
+        setStateLoaded(true);
+      }
       menuButton.closeMenu(true);
-      notificationStore.success(`${choice.label} saved for ${props.resourceName}`);
+      notificationStore.success(`${choice.label} saved for ${targetResourceName}`);
     } catch (error) {
+      if (disposed) return;
       notificationStore.error(
         error instanceof Error ? error.message : 'Failed to update resource monitoring',
       );
     } finally {
-      setSaving(false);
+      if (!disposed) setSaving(false);
     }
   };
 
   return (
-    <div
-      class="relative"
-      data-monitoring-policy-menu-root
-      onClick={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        ref={triggerRef}
-        id={menuButton.triggerId}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen()}
-        aria-controls={menuButton.menuId}
-        class="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover"
-        onKeyDown={menuButton.handleTriggerKeyDown}
-        onClick={(event) => {
-          event.stopPropagation();
-          updateMenuPosition();
-          menuButton.toggleMenu();
-        }}
+    <Show when={canWriteMonitoring()}>
+      <div
+        class="relative"
+        data-monitoring-policy-menu-root
+        onClick={(event) => event.stopPropagation()}
       >
-        {saving() ? 'Saving…' : 'Monitoring'}
-      </button>
-      <Show when={menuOpen()}>
-        <Portal mount={document.body}>
-          <div
-            ref={menuRef}
-            id={menuButton.menuId}
-            data-monitoring-policy-menu-root
-            role="menu"
-            aria-labelledby={menuButton.triggerId}
-            class="fixed z-9999 w-72 rounded-md border border-border bg-surface p-1.5 shadow-lg"
-            style={{ left: `${menuPosition().left}px`, top: `${menuPosition().top}px` }}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              menuButton.handleMenuKeyDown(event);
-            }}
-          >
-            <p class="px-2 pb-1.5 text-[11px] text-muted">
-              This changes Pulse policy only. {ownerSubject()} remains the inventory owner.
-            </p>
-            <For each={choices()}>
-              {(choice) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabindex="-1"
-                  disabled={saving()}
-                  class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover disabled:opacity-50"
-                  onClick={() => void applyChoice(choice)}
-                >
-                  <span class="block text-xs font-medium text-base-content">{choice.label}</span>
-                  <span class="mt-0.5 block text-[11px] leading-tight text-muted">
-                    {choice.description}
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
-        </Portal>
-      </Show>
-    </div>
+        <button
+          type="button"
+          ref={triggerRef}
+          id={menuButton.triggerId}
+          disabled={saving()}
+          aria-busy={saving()}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen()}
+          aria-controls={menuButton.menuId}
+          class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+          onKeyDown={menuButton.handleTriggerKeyDown}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (saving()) return;
+            updateMenuPosition();
+            menuButton.toggleMenu();
+          }}
+        >
+          {saving() ? 'Saving…' : 'Monitoring'}
+        </button>
+        <Show when={menuOpen()}>
+          <Portal mount={document.body}>
+            <div
+              ref={menuRef}
+              id={menuButton.menuId}
+              data-monitoring-policy-menu-root
+              role="menu"
+              aria-labelledby={menuButton.triggerId}
+              aria-busy={loadingState() || saving()}
+              class="fixed z-9999 w-72 rounded-md border border-border bg-surface p-1.5 shadow-lg"
+              style={{ left: `${menuPosition().left}px`, top: `${menuPosition().top}px` }}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                menuButton.handleMenuKeyDown(event);
+              }}
+            >
+              <p class="px-2 pb-1.5 text-[11px] text-muted">
+                This changes Pulse policy only. {ownerSubject()} remains the inventory owner.
+              </p>
+              <Show when={loadError()}>
+                {(errorMessage) => (
+                  <div
+                    role="alert"
+                    data-testid="monitoring-policy-load-error"
+                    class="mx-1 mb-1.5 flex items-center justify-between gap-2 rounded-sm border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                  >
+                    <span class="min-w-0 leading-tight">{errorMessage()}</span>
+                    <button
+                      type="button"
+                      disabled={loadingState() || saving()}
+                      class="shrink-0 rounded-sm border border-amber-400 bg-surface px-1.5 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                      onClick={() => void loadCurrentPolicyState(props.resourceId)}
+                    >
+                      {loadingState() ? 'Retrying…' : 'Retry'}
+                    </button>
+                  </div>
+                )}
+              </Show>
+              <For each={choices()}>
+                {(choice) => {
+                  const active = () => isCurrentChoice(choice);
+                  return (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-current={active() ? 'true' : undefined}
+                      tabindex="-1"
+                      disabled={saving()}
+                      class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover focus:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:opacity-50"
+                      onClick={() => void applyChoice(choice)}
+                    >
+                      <span class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium text-base-content">{choice.label}</span>
+                        <Show when={active()}>
+                          <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/40 dark:text-blue-200">
+                            Current
+                          </span>
+                        </Show>
+                      </span>
+                      <span class="mt-0.5 block text-[11px] leading-tight text-muted">
+                        {choice.description}
+                      </span>
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          </Portal>
+        </Show>
+      </div>
+    </Show>
   );
 }

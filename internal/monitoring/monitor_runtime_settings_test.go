@@ -11,6 +11,7 @@ import (
 // base config, so mutating the base config after a settings save must not be
 // relied on — the live setters have to reach the running monitor directly.
 func TestSetBackupPollingIntervalReachesLiveMonitor(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	base := &config.Config{
 		EnableBackupPolling:   true,
@@ -46,6 +47,7 @@ func TestSetBackupPollingIntervalReachesLiveMonitor(t *testing.T) {
 }
 
 func TestSetBackupPollingIntervalRaisingKeepsTimestamps(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	last := now.Add(-5 * time.Minute)
 	m := &Monitor{
@@ -67,6 +69,7 @@ func TestSetBackupPollingIntervalRaisingKeepsTimestamps(t *testing.T) {
 }
 
 func TestSetBackupPollingEnabledReachesLiveMonitor(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	m := &Monitor{
 		config: &config.Config{
@@ -92,6 +95,7 @@ func TestSetBackupPollingEnabledReachesLiveMonitor(t *testing.T) {
 }
 
 func TestSetPBSPollingIntervalReachesLiveMonitor(t *testing.T) {
+	t.Parallel()
 	base := &config.Config{PBSPollingInterval: 2 * time.Minute}
 	m := &Monitor{config: base.DeepCopy()}
 
@@ -112,6 +116,7 @@ func TestSetPBSPollingIntervalReachesLiveMonitor(t *testing.T) {
 }
 
 func TestSetPMGPollingIntervalReachesLiveMonitor(t *testing.T) {
+	t.Parallel()
 	base := &config.Config{PMGPollingInterval: 2 * time.Minute}
 	m := &Monitor{config: base.DeepCopy()}
 

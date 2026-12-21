@@ -1,13 +1,13 @@
 name: Pulse v6 pre-release feedback
-description: Report v6 pre-release bugs, regressions, upgrade issues, or actionable UX feedback
+description: Report bugs, regressions, upgrade issues, or actionable UX feedback in a Pulse v6 beta or release candidate
 title: "[v6 pre-release]: "
 body:
   - type: markdown
     attributes:
       value: |
-        Use this form for actionable Pulse v6 pre-release feedback.
+        Use this form for actionable feedback on a Pulse v6 pre-release: a beta (for example v6.11.0-beta.1) or a release candidate (for example v6.11.0-rc.1).
 
-        For general impressions or smaller notes, use the pinned v6 pre-release feedback hub.
+        For general impressions, questions or smaller notes, start a thread in [Discussions](https://github.com/rcourtman/Pulse/discussions) instead.
         Give the version on the affected running instance, or the version or release asset attempted if installation never completed. For a running container (Docker, Compose, or Kubernetes), include the Pulse image tag or digest; non-container installs do not need an image reference. Do not repeat an action just to fill in this form if it could cause data loss, an outage, duplicate changes, or excessive notifications; describe the original sequence instead.
 
         For connection or data failures, only collect diagnostics if Pulse is running and collection is safe. **Run Diagnostics** can make live API and guest-agent requests; do not run it during backups, freeze/thaw or an unresponsive-host incident just to file a report. Prefer existing observations; if a result is already displayed, its GitHub export downloads that result without running checks again.
@@ -35,7 +35,7 @@ body:
     attributes:
       label: Pulse version
       description: Version running when the problem occurred, or "unknown" if unavailable. For a failed install, give the exact version or release asset attempted. Keep an interrupted upgrade's target and later recovered version separate in Upgrade attempt and recovery below.
-      placeholder: v6.x.y-rc.N, release asset name, or unknown
+      placeholder: v6.x.y-beta.N, v6.x.y-rc.N, release asset name, or unknown
     validations:
       required: true
 
@@ -108,7 +108,10 @@ body:
         <details>
         <summary>Failed upgrade: which attempt, stop and recovery?</summary>
 
-        For an interrupted or failed upgrade only: give the starting version, intended version or asset, route (in-app, automatic timer, manual installer or helper), original time and timezone, and last recorded updater/installer result or exit code. Distinguish Pulse stopping from the whole LXC, VM or host stopping. Say what recovery you already performed and which version and state you observed afterwards.
+        For a stalled, interrupted or failed upgrade only: give the starting version, intended version or asset, route (in-app, automatic timer, manual installer or helper), original time and timezone, and last recorded updater/installer result or exit code. Distinguish Pulse stopping from the whole LXC, VM or host stopping. Say what recovery you already performed and which version and state you observed afterwards.
+        If the update never finished, say so. No output is useful to know and is different from an unknown result. If you already saw a CPU spike, say which process was busy (the updater, Pulse after it started, another process or unknown) and for how long. If you tried more than one route, note the last stage or output separately for each attempt.
+        For an LXC in-app upgrade stall, include the container RAM limit and whether `/tmp` is `tmpfs` (for example from an existing `df -hT / /tmp /var/lib/pulse` check) if you already have them. For an agent auto-update failing with `Access is denied` on a staged temporary file, note whether antivirus or endpoint security logged a block on that path; do not disable protection or retry just to check.
+        If **Settings → System → Updates → Update History** already shows a failure cause badge or message for that attempt, include that existing text. For a TrueNAS SCALE or restricted-host agent install or self-update failing with `permission denied` or `noexec`, note whether `/tmp`, `/data` or `/root` is mounted `noexec` if already known; do not remount system paths. For a monitored Docker container update (separate from upgrading Pulse or its agent), note whether the container showed **Manual** (for example due to a shared container network) or left a `_pulse_backup_...` container behind, and do not force-remove backup containers.
         A verified download signature is not a completed upgrade; a later boot does not explain the stop. Today's running version does not establish the version at failure. Use existing observations; blank or "unknown" is valid. If already available, include only relevant, locally reviewed and redacted updater and host stop records in the evidence field, not full journals.
         Do not rerun the update, reboot, restore, run Diagnostics or delete rollback backups just to complete this report. Keep backups private and preserve the original evidence.
 
@@ -119,11 +122,12 @@ body:
     attributes:
       label: Upgrade attempt and recovery
       description: |
-        For failed or interrupted upgrades only. Use the original attempt, stop and recovery already observed; blank or "unknown" is valid. Do not repeat the update or delete rollback backups.
+        For stalled, failed or interrupted upgrades only. Use the original observations; blank or "unknown" is valid. Do not repeat the update or delete rollback backups.
       placeholder: |
         Attempt: starting version → intended version; route; time and timezone
-        Last recorded result: error or exit code, or unknown
-        Observed stop: Pulse service / whole LXC, VM or host / unknown
+        Last stage or output: stage, error, exit code, no output, or unknown
+        Outcome: still running / Pulse service stopped / whole LXC, VM or host stopped / unknown
+        If CPU spiked: process name and duration, if already observed
         Recovery already performed: none or original steps; version/state afterwards or unknown
     validations:
       required: false
@@ -132,7 +136,7 @@ body:
     id: environment
     attributes:
       label: OS / environment
-      description: Pulse server OS and, for platform-specific failures, the affected monitored platform and its release where known (for example, Proxmox VE 9.2 or TrueNAS SCALE 26 / CORE 13). Say whether the affected readings use the platform API, a Pulse agent, or both; keep this separate from the Pulse server's installation and version. Use existing settings or observations; leave blank or write "unknown" if unavailable. Do not run diagnostics, probe, restart or change a connection just to answer.
+      description: Pulse server OS and, for platform-specific failures, the affected monitored platform and its release where known (for example, Proxmox VE 9.2 or TrueNAS SCALE 26 / CORE 13). Say whether the affected readings use the platform API, a Pulse agent, or both; keep this separate from the Pulse server's installation and version. If local Proxmox LXC filesystem readings are missing, note whether the affected agent was set up with the privileged helper and whether its install profile changed around the failure, if you already know. Do not change permissions or enable the helper just to report the problem. Use existing settings or observations; leave blank or write "unknown" if unavailable. Do not run diagnostics, probe, restart or change a connection just to answer.
       placeholder: Pulse on Debian 13; TrueNAS CORE 13.0-U6.1 via API, no Pulse agent
     validations:
       required: false
@@ -146,6 +150,7 @@ body:
         - Relay
         - Pro
         - Pro+
+        - Business
         - Cloud
         - MSP
         - Enterprise
@@ -167,9 +172,11 @@ body:
         <details>
         <summary>Dashboard stuck or readings stopped</summary>
 
-        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped, whether any agent's **Last seen** time advanced, or whether new alerts appeared.
+        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. Note whether the affected page showed an explicit **Collection error** or **Poll failed** badge/banner or a quiet **Stale** / **Stale data** notice. If metrics still changed while **Stale** or an offset `...m ago` age appeared on one browser or behind a reverse proxy, note whether another device showed current ages or whether the workstation or proxy clock differed from the Pulse server. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped.
 
-        If you already have a Pulse health check from the same time, give only its status. HTTP 200 means Pulse answered, not that it was collecting data. Use what you saw or write "unknown". Do not run Diagnostics, restart Pulse or take a process dump just to report it. Keep full responses, network exports and dumps private.
+        If you already saw agent reports timing out, `/api/auto-register` queueing, or an agent reinstall rejected for a conflicting bound API token, say so separately from whether the agent's **Last seen** or its readings changed in Pulse. If you already expected a particular alert during the gap, say what should have triggered it and whether it appeared in Pulse. No new alerts alone doesn't tell us whether alert checks stopped. Don't trigger a test alert for this report.
+
+        If you already have a Pulse health check from the same time, give only its status, and note whether `/api/health` included `websocketStateStalled: true` or server logs from that time recorded `action: "state_build_stalled"`. HTTP 200 means Pulse answered, not that it was collecting data. Use what you saw or write "unknown". Do not run Diagnostics, restart Pulse or take a process dump just to report it. Keep full responses, network exports and dumps private.
 
         </details>
 
@@ -190,7 +197,7 @@ body:
       label: Steps or original sequence / usage context
       description: For a bug, describe what happened before it. If repeating it is unsafe or impossible, say so; a second reproduction is not required. For workflow feedback, describe what you were trying to do.
       placeholder: |
-        1. I upgraded to the current v6 RC build
+        1. I upgraded to the current v6 beta or RC build
         2. I opened ...
         3. I saw ...
         4. I have not repeated it because ...
@@ -222,7 +229,7 @@ body:
         <details>
         <summary>Notification delivery: Test versus ordinary alerts</summary>
 
-        For notification reports, distinguish an already-observed **Test** result from ordinary alert delivery: single, grouped/digest or resolved. Give the destination type (such as email or Telegram), built-in or custom template, original time and redacted error or missing host/resource context where known. A successful Test does not establish ordinary delivery or correct identity.
+        For notification reports, distinguish an already-observed **Test** result from ordinary alert delivery: single, grouped/digest or resolved. Give the destination type (such as email or Telegram), built-in or custom template, original time and redacted error or missing host/resource context where known. Note whether **Alerts → Destinations** tagged the failure **Not retried**, whether the affected resource showed **Alerts muted**, **Expected offline**, or **Retired**, or whether Pulse restarted during an active maintenance window. A successful Test does not establish ordinary delivery or correct identity.
         Use existing messages and queue details only; blank or "unknown" is valid. Do not send a Test, trigger an alert, retry/replay a queued message, clear the queue or change notification settings just to complete this report. Keep destination addresses, webhook URLs, chat IDs, tokens and full notification settings or payloads private.
 
         </details>
@@ -272,9 +279,9 @@ body:
         <details>
         <summary>Single sign-on: setup check versus a new sign-in</summary>
 
-        Name the provider software (for example, Authentik with OIDC), not your private address. Say which step failed: saving the provider, its **Test** button, signing in at the provider, returning to Pulse, or getting the expected access after sign-in. A passing **Test** or a session that was already open does not show that a new sign-in works.
+        Name the provider software (for example, Authentik with OIDC), not your private address. Say whether the provider runs on the same host or a private network address (and whether `PULSE_SSO_TRUSTED_ORIGINS` or `NO_PROXY` is set) or on an external address, and which step failed: saving the provider, its **Test** button, signing in at the provider, returning to Pulse, or getting the expected access after sign-in. A passing **Test** or a session that was already open does not show that a new sign-in works.
 
-        If it broke after editing the provider, say what changed (for example, a role mapping) or whether you saved without changing anything. For OIDC, say whether you left the client secret field blank or entered a value, but never include the value. Give the original time and redacted error if known. Keep cookies, tokens, full return URLs and SAML responses private.
+        If it broke after editing the provider, say what changed (for example, a role mapping) or whether you saved without changing anything. For OIDC, say whether you left the client secret field blank or entered a value, but never include the value. Give the original time and redacted error (such as a blocked private address or IdP timeout) if known. Keep cookies, tokens, full return URLs and SAML responses private.
 
         Keep any working administrator session open. Use what you already saw or write "unknown". Do not sign out, save again, run **Test** or repeat the sign-in just to file this report.
 
@@ -294,5 +301,5 @@ body:
       options:
         - label: I gave the Pulse version at the failure or "unknown" if unavailable; for an install that never started, the attempted version or "unknown"; for a running container I also gave its Pulse image tag or digest.
           required: true
-        - label: I searched existing issues and the pinned v6 pre-release feedback hub first.
+        - label: I searched existing issues for duplicates.
           required: true

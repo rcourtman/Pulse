@@ -69,6 +69,7 @@ func planLiveCheckAction(h *ResourceHandlers, requestID string) *httptest.Respon
 // execute the action. A plan-only RBAC grant gets a plan without the agent
 // check; dispatch checks it again under execute.
 func TestPlanActionAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
+	t.Parallel()
 	plan := auth.ActionPlan + "/" + auth.ResourceActions
 	execute := auth.ActionExecute + "/" + auth.ResourceActions
 	refusal := &unified.ResourceActionReadiness{Name: "restart", Available: false, ReasonCode: "package_inventory_changed", Reason: "The host changed since planning."}
@@ -101,6 +102,7 @@ func TestPlanActionAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
 // Reviewing an action (GET /api/actions/{id} computes readiness) follows the
 // same rule: a grant without execute sees Pulse's checks, not the agent's.
 func TestActionDetailReadinessAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
+	t.Parallel()
 	plan := auth.ActionPlan + "/" + auth.ResourceActions
 	approve := auth.ActionApprove + "/" + auth.ResourceActions
 	execute := auth.ActionExecute + "/" + auth.ResourceActions
@@ -142,6 +144,7 @@ func TestActionDetailReadinessAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
 }
 
 func TestActionAuthorityLiveCheckNeedsExecute(t *testing.T) {
+	t.Parallel()
 	plan := auth.ActionPlan + "/" + auth.ResourceActions
 	execute := auth.ActionExecute + "/" + auth.ResourceActions
 	ctx := auth.WithUser(context.Background(), "operator@example.com")
@@ -167,6 +170,7 @@ func TestActionAuthorityLiveCheckNeedsExecute(t *testing.T) {
 // The Assistant plans under its own service identity; the chat caller's
 // action-execute authority decides whether the agent checks the plan.
 func TestAssistantPlanAgentCheckFollowsCallerExecuteAuthority(t *testing.T) {
+	t.Parallel()
 	refusal := &unified.ResourceActionReadiness{Name: "restart", Available: false, ReasonCode: "package_inventory_changed"}
 	for _, tc := range []struct {
 		name       string
@@ -198,6 +202,7 @@ func TestAssistantPlanAgentCheckFollowsCallerExecuteAuthority(t *testing.T) {
 // on Pulse's checks alone (dispatch still asks the agent); with execute the
 // agent's refusal blocks the approval.
 func TestDecideActionAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
+	t.Parallel()
 	plan := auth.ActionPlan + "/" + auth.ResourceActions
 	approve := auth.ActionApprove + "/" + auth.ResourceActions
 	execute := auth.ActionExecute + "/" + auth.ResourceActions
@@ -255,6 +260,7 @@ func TestDecideActionAgentCheckFollowsRBACExecuteGrant(t *testing.T) {
 // An owner-bound token needs both an execute scope and the owner's execute
 // grant before the agent checks anything for it.
 func TestActionAuthorityLiveCheckForTokens(t *testing.T) {
+	t.Parallel()
 	execute := auth.ActionExecute + "/" + auth.ResourceActions
 	allowExecute := actionAuthority{authorizer: actionCapabilityAuthorizer{execute: true}, orgChecker: NewAuthorizationChecker(nil)}
 	planScoped := ownerBoundActionToken("live-check-plan", "alice", config.ScopeActionsPlan)

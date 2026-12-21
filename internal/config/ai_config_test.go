@@ -11,6 +11,7 @@ import (
 )
 
 func TestEffectiveControlLevelForEntitlement(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name              string
 		level             string
@@ -53,6 +54,7 @@ func TestEffectiveControlLevelForEntitlement(t *testing.T) {
 }
 
 func TestAIConfigControlLevelsUseSharedAgentCapabilityVocabulary(t *testing.T) {
+	t.Parallel()
 	if ControlLevelReadOnly != string(agentcapabilities.ControlLevelReadOnly) {
 		t.Fatalf("ControlLevelReadOnly = %q, want shared %q", ControlLevelReadOnly, agentcapabilities.ControlLevelReadOnly)
 	}
@@ -71,6 +73,7 @@ func TestAIConfigControlLevelsUseSharedAgentCapabilityVocabulary(t *testing.T) {
 }
 
 func TestAIConfigPatrolActionEmergencyStopPersistsExplicitly(t *testing.T) {
+	t.Parallel()
 	cfg := NewDefaultAIConfig()
 	if cfg.PatrolActionEmergencyStop {
 		t.Fatal("emergency stop must default to false")
@@ -90,6 +93,7 @@ func TestAIConfigPatrolActionEmergencyStopPersistsExplicitly(t *testing.T) {
 }
 
 func TestAIConfigPatrolInvestigationBudgetDefaultsToTenEvidenceCalls(t *testing.T) {
+	t.Parallel()
 	cfg := NewDefaultAIConfig()
 	if got := cfg.GetPatrolInvestigationBudget(); got != 10 {
 		t.Fatalf("default Patrol investigation budget = %d, want 10 evidence calls", got)
@@ -101,6 +105,7 @@ func TestAIConfigPatrolInvestigationBudgetDefaultsToTenEvidenceCalls(t *testing.
 }
 
 func TestAIConfig_IsConfigured(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -251,6 +256,7 @@ func TestAIConfig_IsConfigured(t *testing.T) {
 }
 
 func TestAIConfig_HasProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -363,6 +369,7 @@ func TestAIConfig_HasProvider(t *testing.T) {
 }
 
 func TestDefaultModelForProvider_UsesCanonicalProviderFallbacks(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		provider string
 		expected string
@@ -393,6 +400,7 @@ func TestDefaultModelForProvider_UsesCanonicalProviderFallbacks(t *testing.T) {
 }
 
 func TestAIProviderDefinitions_CanonicalDirectProviderRegistry(t *testing.T) {
+	t.Parallel()
 	defs := AIConfigurableProviderDefinitions()
 	gotIDs := make([]string, 0, len(defs))
 	for _, def := range defs {
@@ -471,6 +479,7 @@ func TestAIProviderDefinitions_CanonicalDirectProviderRegistry(t *testing.T) {
 }
 
 func TestDeepSeekModelCatalogHelpers(t *testing.T) {
+	t.Parallel()
 	if got := DeepSeekV4ModelIDs(); len(got) != 2 || got[0] != DeepSeekModelV4Flash || got[1] != DeepSeekModelV4Pro {
 		t.Fatalf("DeepSeekV4ModelIDs() = %#v", got)
 	}
@@ -492,6 +501,7 @@ func TestDeepSeekModelCatalogHelpers(t *testing.T) {
 }
 
 func TestAIConfig_GetConfiguredProviders(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		config AIConfig
@@ -531,6 +541,7 @@ func TestAIConfig_GetConfiguredProviders(t *testing.T) {
 }
 
 func TestDefaultModelForProvider_RetiredQuickstart(t *testing.T) {
+	t.Parallel()
 	if DefaultAIModelQuickstart != "pulse-hosted" {
 		t.Fatalf("DefaultAIModelQuickstart = %q, want pulse-hosted", DefaultAIModelQuickstart)
 	}
@@ -541,6 +552,7 @@ func TestDefaultModelForProvider_RetiredQuickstart(t *testing.T) {
 }
 
 func TestAIConfig_GetAPIKeyForProvider(t *testing.T) {
+	t.Parallel()
 	config := AIConfig{
 		AnthropicAPIKey:  "anthropic-key",
 		OpenAIAPIKey:     "openai-key",
@@ -585,6 +597,7 @@ func TestAIConfig_GetAPIKeyForProvider(t *testing.T) {
 }
 
 func TestAIConfig_GetBaseURLForProvider(t *testing.T) {
+	t.Parallel()
 	config := AIConfig{
 		OllamaBaseURL: "http://custom:11434",
 		OpenAIBaseURL: "https://custom-openai.com",
@@ -635,6 +648,7 @@ func TestAIConfig_GetBaseURLForProvider(t *testing.T) {
 }
 
 func TestAIConfig_OllamaKeepAliveDefaultsAndValidation(t *testing.T) {
+	t.Parallel()
 	t.Run("default config keeps pulse keep alive", func(t *testing.T) {
 		cfg := NewDefaultAIConfig()
 		if got := cfg.GetOllamaKeepAlive(); got != DefaultOllamaKeepAlive {
@@ -673,6 +687,7 @@ func TestAIConfig_OllamaKeepAliveDefaultsAndValidation(t *testing.T) {
 }
 
 func TestAIConfig_IsUsingOAuthUnsupported(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -711,6 +726,7 @@ func TestAIConfig_IsUsingOAuthUnsupported(t *testing.T) {
 }
 
 func TestParseModelString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		model        string
 		wantProvider string
@@ -755,6 +771,7 @@ func TestParseModelString(t *testing.T) {
 }
 
 func TestFormatModelString(t *testing.T) {
+	t.Parallel()
 	result := FormatModelString(AIProviderAnthropic, "claude-3-opus")
 	if result != "anthropic:claude-3-opus" {
 		t.Errorf("FormatModelString() = %q, want %q", result, "anthropic:claude-3-opus")
@@ -762,6 +779,7 @@ func TestFormatModelString(t *testing.T) {
 }
 
 func TestAIConfig_GetModel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -845,6 +863,7 @@ func TestAIConfig_GetModel(t *testing.T) {
 }
 
 func TestAIConfig_GetChatModel(t *testing.T) {
+	t.Parallel()
 	t.Run("explicit chat model", func(t *testing.T) {
 		config := AIConfig{
 			Model:     "default-model",
@@ -876,6 +895,7 @@ func TestAIConfig_GetChatModel(t *testing.T) {
 }
 
 func TestAIConfig_NormalizeQuickstartModelAliases(t *testing.T) {
+	t.Parallel()
 	config := AIConfig{
 		Model:        "quickstart:minimax-2.5m",
 		ChatModel:    "pulse-hosted",
@@ -894,6 +914,7 @@ func TestAIConfig_NormalizeQuickstartModelAliases(t *testing.T) {
 }
 
 func TestAIConfig_GetPreferredModelForProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -951,6 +972,7 @@ func TestAIConfig_GetPreferredModelForProvider(t *testing.T) {
 }
 
 func TestAIConfig_GetPatrolModel(t *testing.T) {
+	t.Parallel()
 	t.Run("explicit patrol model", func(t *testing.T) {
 		config := AIConfig{
 			Model:       "default-model",
@@ -972,6 +994,7 @@ func TestAIConfig_GetPatrolModel(t *testing.T) {
 }
 
 func TestAIConfig_GetAutoFixModel(t *testing.T) {
+	t.Parallel()
 	t.Run("explicit autofix model", func(t *testing.T) {
 		config := AIConfig{
 			AutoFixModel: "autofix-model",
@@ -992,6 +1015,7 @@ func TestAIConfig_GetAutoFixModel(t *testing.T) {
 }
 
 func TestAIConfig_ClearOAuthTokens(t *testing.T) {
+	t.Parallel()
 	config := AIConfig{
 		OAuthAccessToken:  "access",
 		OAuthRefreshToken: "refresh",
@@ -1012,6 +1036,7 @@ func TestAIConfig_ClearOAuthTokens(t *testing.T) {
 }
 
 func TestAIConfig_ClearAPIKey(t *testing.T) {
+	t.Parallel()
 	config := AIConfig{AnthropicAPIKey: "key"}
 	config.ClearAPIKey()
 	if config.AnthropicAPIKey != "" {
@@ -1020,6 +1045,7 @@ func TestAIConfig_ClearAPIKey(t *testing.T) {
 }
 
 func TestAIConfig_GetPatrolInterval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -1053,6 +1079,7 @@ func TestAIConfig_GetPatrolInterval(t *testing.T) {
 }
 
 func TestAIConfig_IntervalSurvivesRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Custom patrol intervals must survive JSON round-trips.
 	cfg := NewDefaultAIConfig()
 	cfg.PatrolIntervalMinutes = 15
@@ -1076,6 +1103,7 @@ func TestAIConfig_IntervalSurvivesRoundTrip(t *testing.T) {
 }
 
 func TestAIConfig_IsPatrolEnabled(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   AIConfig
@@ -1109,6 +1137,7 @@ func TestAIConfig_IsPatrolEnabled(t *testing.T) {
 }
 
 func TestAIConfig_IsAlertTriggeredAnalysisEnabled(t *testing.T) {
+	t.Parallel()
 	t.Run("enabled when AI enabled", func(t *testing.T) {
 		config := AIConfig{Enabled: true, AlertTriggeredAnalysis: true}
 		if !config.IsAlertTriggeredAnalysisEnabled() {
@@ -1132,6 +1161,7 @@ func TestAIConfig_IsAlertTriggeredAnalysisEnabled(t *testing.T) {
 }
 
 func TestNewDefaultAIConfig(t *testing.T) {
+	t.Parallel()
 	config := NewDefaultAIConfig()
 
 	if config.Enabled {
@@ -1158,6 +1188,7 @@ func TestNewDefaultAIConfig(t *testing.T) {
 }
 
 func TestAIConfig_PatrolEventTriggerSettings(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy aggregate enables both scoped trigger sources", func(t *testing.T) {
 		cfg := &AIConfig{
 			Enabled:                    true,
@@ -1194,6 +1225,7 @@ func TestAIConfig_PatrolEventTriggerSettings(t *testing.T) {
 }
 
 func TestAIConfig_GetPatrolAlertTriggerMinSeverity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *AIConfig
@@ -1216,6 +1248,7 @@ func TestAIConfig_GetPatrolAlertTriggerMinSeverity(t *testing.T) {
 }
 
 func TestAIConfig_AlertTriggersInvestigation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		cfg         *AIConfig
@@ -1303,6 +1336,7 @@ func TestAIConfig_AlertTriggersInvestigation(t *testing.T) {
 }
 
 func TestAIConfig_GetRequestTimeout(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   *AIConfig
@@ -1332,6 +1366,7 @@ func TestAIConfig_GetRequestTimeout(t *testing.T) {
 }
 
 func TestAIConfigPatrolInvestigationBudgetIsAnEvidenceCallBudget(t *testing.T) {
+	t.Parallel()
 	cfg := AIConfig{PatrolInvestigationBudget: 12}
 	if got := cfg.GetPatrolInvestigationBudget(); got != 12 {
 		t.Fatalf("evidence-call budget = %d, want 12", got)
@@ -1346,6 +1381,7 @@ func TestAIConfigPatrolInvestigationBudgetIsAnEvidenceCallBudget(t *testing.T) {
 }
 
 func TestAssistantControlProjectionPreservesSavedPolicy(t *testing.T) {
+	t.Parallel()
 	for _, level := range []string{ControlLevelReadOnly, ControlLevelControlled, ControlLevelAutonomous, "", "unknown"} {
 		for _, allowed := range []bool{false, true} {
 			t.Run(level+map[bool]string{true: "/entitled", false: "/unentitled"}[allowed], func(t *testing.T) {
@@ -1385,6 +1421,7 @@ func TestAssistantControlProjectionPreservesSavedPolicy(t *testing.T) {
 }
 
 func TestResolvedPatrolAutonomyLevelDefaultsOnlyNeverChosenLicensedInstalls(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		stored   string
@@ -1412,6 +1449,7 @@ func TestResolvedPatrolAutonomyLevelDefaultsOnlyNeverChosenLicensedInstalls(t *t
 }
 
 func TestPatrolSubscriptionAgentGetsLongerTimeoutAndOneInvestigationAtATime(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name            string
 		cfg             AIConfig

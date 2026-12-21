@@ -8,12 +8,17 @@ la interfaz se conservan sin traducir de forma intencional.
 
 ## ¿Qué es Pulse?
 
-Pulse es un workspace de monitoreo autohospedado para Proxmox, Docker,
-Kubernetes, TrueNAS e infraestructura relacionada. Community incluye gratis el
-monitoreo principal, historial de 90 días, SSO y Pulse Patrol en modo solo
-observación con tu propio proveedor o modelo local. Pro añade análisis de causa
-raíz de Patrol, flujos de remediación seguros, RBAC, audit logging, informes y
-perfiles centralizados de agentes.
+Pulse es un workspace de monitoreo para Proxmox, Docker, Kubernetes, TrueNAS e
+infraestructura relacionada, autohospedado o alojado en **Pulse Cloud**.
+Community incluye gratis el monitoreo principal, historial de 90 días, SSO y
+Pulse Patrol en modo solo observación con tu propio proveedor o modelo local.
+Pro añade análisis de causa raíz de Patrol, flujos de remediación seguros,
+RBAC (hasta 3 puestos de equipo), audit logging, informes y perfiles
+centralizados de agentes. Business incluye todas las funciones de Pro sin tope
+de puestos para equipos y personalización de marca en la aplicación y los
+informes PDF. Para proveedores de servicios gestionados, **MSP** ofrece
+workspaces aislados por cliente tanto autohospedados como gestionados mediante
+**Pulse Cloud hosted MSP** ([guía MSP](../../MSP.md)).
 
 Relay ya no se vende. Los suscriptores actuales de Relay reciben funciones Pro
 al precio actual mientras continúe su suscripción. Los teléfonos ya emparejados
@@ -22,16 +27,27 @@ no la interfaz web. Para acceder a la interfaz web fuera de casa, usa tu propia
 VPN o un túnel. Para alertas en el teléfono, añade un destino de ntfy, Gotify o
 Pushover y abre Pulse en el navegador de tu teléfono.
 
-## Clientes de pago Relay, Pro y legacy
+## Clientes de pago Relay, Pro, Business, MSP y legacy
 
 Los assets de GitHub Releases y la imagen pública de Docker `rcourtman/pulse`
 son builds Community. Activa tu licencia en
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) para desbloquear funciones Pro.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**) para desbloquear funciones Pro, Business o MSP.
 
 Estos builds Community no incluyen los hooks privados de runtime de Pulse Pro
-para Audit Log, Audit Webhooks, RBAC y governed remediation. Para esa runtime,
-usa <https://pulserelay.pro/download.html> con una **v6 activation key**. Una
-v6 activation key empieza con `ppk_live_`. Una clave v5 o legacy no es una
+para Audit Log, Audit Webhooks, RBAC y governed remediation. Tras activar la
+licencia, las instalaciones compatibles en systemd y Proxmox LXC muestran
+**Switch this install to Pulse Pro** (**Switch to Pulse Pro**) en
+**Settings → System → Plans & Billing** para cambiar en el sitio con descarga
+firmada. Las instalaciones en Docker muestran **Switch this container to Pulse
+Pro** con una secuencia guiada: primero iniciar sesión en el registro privado
+de Pro, luego guardar `PULSE_IMAGE` fijado por digest en el archivo `.env`
+junto a `docker-compose.yml` (para que un `docker compose up -d` posterior no
+vuelva a Community), y después descargar la imagen y recrear el contenedor. Las instalaciones preview (`beta`/`rc`) resuelven automáticamente el canal
+preview (`rc`) correspondiente de Pulse Pro. Consulta
+[Switching from Community to the Pulse Pro Runtime](../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Para la descarga manual, usa
+<https://pulserelay.pro/download.html> con una **v6 activation key**. Una v6
+activation key empieza con `ppk_live_`. Una clave v5 o legacy no es una
 activation key `ppk_live_` y no funcionará en esa página de descarga.
 
 ## Inicio rápido: Proxmox LXC
@@ -41,7 +57,7 @@ Instala el servidor Pulse. Ejecuta este bloque en tu host Proxmox: verifica el
 instalador firmado y solo entonces lo ejecuta:
 
 ```bash
-export PULSE_VERSION=v6.9.0
+export PULSE_VERSION=v6.10.0
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -71,7 +87,7 @@ docker run -d \
   -p 7655:7655 \
   -v pulse_data:/data \
   --restart unless-stopped \
-  rcourtman/pulse:v6.9.0
+  rcourtman/pulse:v6.10.0
 ```
 
 Después abre Pulse en `http://<your-ip>:7655`.
@@ -82,7 +98,7 @@ Pro privadas si usa la variable `PULSE_IMAGE`:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.9.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.10.0}
     container_name: pulse
     restart: unless-stopped
     ports:
@@ -170,8 +186,15 @@ desactives la congelación para probar un problema de monitoreo.
 - [Installation Guide](../../INSTALL.md) para rutas completas de instalación.
 - [Configuration](../../CONFIGURATION.md) para autenticación, notificaciones y
   ajustes del sistema.
-- [Troubleshooting](../../TROUBLESHOOTING.md) para logs y problemas comunes.
+- [Troubleshooting](../../TROUBLESHOOTING.md) para logs y problemas comunes,
+  incluyendo [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
+  [Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server),
+  [Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)
+  y [Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 - [Agent Security](../../AGENT_SECURITY.md) para privilegios de agentes,
   opciones Proxmox API-only y verificación de firmas.
-- [Plans and entitlements](../../PULSE_PRO.md) para Community, Relay, Pro y
-  Cloud.
+- [Plans and entitlements](../../PULSE_PRO.md) para Community, Pro, Business,
+  Relay, Cloud y MSP ([guía MSP](../../MSP.md)).

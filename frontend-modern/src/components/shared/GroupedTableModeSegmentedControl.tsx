@@ -5,9 +5,9 @@ import { FilterSegmentedControl } from './FilterToolbar';
 
 export type GroupedTableMode = 'grouped' | 'flat';
 
-export const GROUPED_TABLE_MODE_ARIA_LABEL = 'Group by';
-export const GROUPED_TABLE_MODE_GROUPED_TITLE = 'Grouped table view';
-export const GROUPED_TABLE_MODE_FLAT_TITLE = 'Flat list view';
+const GROUPED_TABLE_MODE_ARIA_LABEL = 'Group by';
+const GROUPED_TABLE_MODE_GROUPED_TITLE = 'Grouped table view';
+const GROUPED_TABLE_MODE_FLAT_TITLE = 'Flat list view';
 
 interface GroupedTableModeSegmentedControlProps extends Omit<
   JSX.HTMLAttributes<HTMLDivElement>,

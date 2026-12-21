@@ -5,7 +5,8 @@ import { Route, Router } from '@solidjs/router';
 import type { LicenseEntitlements } from '@/api/license';
 import type { AgentOperationsLoopStatus } from '@/api/agentCapabilities';
 import { ProLicensePanel } from '../ProLicensePanel';
-import selfHostedCommercialRecoverySectionSource from '../SelfHostedCommercialRecoverySection.tsx?raw';
+import { SelfHostedCommercialRecoverySection } from '../SelfHostedCommercialRecoverySection';
+import { TERMS_DOC_URL } from '@/utils/docsLinks';
 import {
   getSelfHostedBillingHref,
   getPublicPricingUrl,
@@ -525,25 +526,29 @@ describe('ProLicensePanel', () => {
 
     expect(screen.getByText('Select a plan')).toBeInTheDocument();
     expect(screen.getByText('Available plans')).toBeInTheDocument();
-    // Relay was retired on 2026-09-29: Community sees only the Pro card.
+    // Relay was retired on 2026-09-29: Community sees Pro and Business cards.
     expect(screen.queryByText('Relay plan')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Pulse Pro plan' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Pulse Business plan' })).toBeInTheDocument();
     expect(screen.queryByText(/remote web access/i)).not.toBeInTheDocument();
-    // Team and estate value leads; Patrol follows. History is free on every plan.
+    // What Patrol does leads, then what a larger setup and a team add, in the
+    // order of the public Pro card. History is free on every plan.
     const highlightTexts = [
+      'Patrol acts on what it finds',
+      'Investigates each finding and explains the root cause',
+      'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+      'Uses your own LLM key or a local model',
+      'For larger setups',
+      'One place to configure every agent',
+      'Scheduled PDF and CSV reports',
+      'Commercial support, typically within two business days',
       'For your team',
       '3 named team seats',
       'Roles and permissions (RBAC)',
-      'Audit logging',
-      'For larger estates',
-      'Scheduled reports and exports',
-      'Agent profiles for multi-host configuration',
-      'Commercial support, typically within two business days',
-      'Patrol',
-      'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-      'Patrol fixes issues and verifies the result',
+      'Signed audit log, with SIEM forwarding',
     ];
     expect(screen.getByText('$79/year')).toBeInTheDocument();
+    expect(screen.getByText('$399/year')).toBeInTheDocument();
     const proPlan = screen.getByRole('region', { name: 'Pulse Pro plan' });
     const rendered = highlightTexts.map((text) => within(proPlan).getByText(text));
     for (let i = 1; i < rendered.length; i += 1) {
@@ -552,7 +557,7 @@ describe('ProLicensePanel', () => {
       ).toBeTruthy();
     }
 
-    expect(screen.queryByText(/unlimited/i)).not.toBeInTheDocument();
+    expect(within(proPlan).queryByText(/unlimited/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/trial/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/monitoring room/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/monitoring capacity/i)).not.toBeInTheDocument();
@@ -629,6 +634,55 @@ describe('ProLicensePanel', () => {
     expect(
       screen.getByText('Patrol Applies Safe Fixes and Verifies the Result'),
     ).toBeInTheDocument();
+  });
+
+  it('says a failed payment is why the plan is in grace and where to fix it', async () => {
+    mockEntitlements = {
+      capabilities: ['relay'],
+      limits: [],
+      subscription_state: 'grace',
+      upgrade_reasons: [],
+      tier: 'pro',
+      trial_eligible: false,
+      valid: true,
+      in_grace_period: true,
+      grace_period_end: '2099-12-12T09:00:00Z',
+      payment_failed: true,
+    };
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Last payment failed\. Pro stays on until .*2099\./),
+      ).toBeInTheDocument();
+    });
+    const link = screen.getByRole('link', { name: 'Update your payment method' });
+    expect(link).toHaveAttribute('href', 'https://pulserelay.pro/manage');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('keeps the plain grace line for a grace period that is not a failed payment', async () => {
+    mockEntitlements = {
+      capabilities: ['relay'],
+      limits: [],
+      subscription_state: 'grace',
+      upgrade_reasons: [],
+      tier: 'pro',
+      trial_eligible: false,
+      valid: true,
+      in_grace_period: true,
+      grace_period_end: '2099-12-12T09:00:00Z',
+    };
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Grace until/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/payment failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Update your payment method' })).toBeNull();
   });
 
   it('keeps the Patrol mode entry point visible for existing active Pro plans', async () => {
@@ -1822,10 +1876,24 @@ describe('ProLicensePanel', () => {
   });
 
   it('routes the terms link through the shipped docs URL', () => {
-    expect(selfHostedCommercialRecoverySectionSource).toContain('TERMS_DOC_URL');
-    expect(selfHostedCommercialRecoverySectionSource).not.toContain(
-      'https://github.com/rcourtman/Pulse/blob/main/TERMS.md',
-    );
+    render(() => (
+      <SelfHostedCommercialRecoverySection
+        open
+        licenseKey=""
+        activating={false}
+        clearing={false}
+        loading={false}
+        hasLicenseDetails={false}
+        looksLikeLegacyLicenseKey={false}
+        onLicenseKeyInput={vi.fn()}
+        onActivate={vi.fn()}
+        onClear={vi.fn()}
+      />
+    ));
+
+    const termsLink = screen.getByRole('link', { name: /terms/i });
+    expect(termsLink.getAttribute('href')).toBe(TERMS_DOC_URL);
+    expect(termsLink.getAttribute('href')).not.toContain('TERMS.md');
   });
 
   it('offers one-click in-place Pro runtime switch and shows progress when a Pro license runs on community runtime', async () => {
@@ -1897,5 +1965,68 @@ describe('ProLicensePanel', () => {
       'Insufficient disk space on /opt/pulse for update backup',
     );
     expect(screen.getByRole('button', { name: 'Retry switch to Pulse Pro' })).toBeInTheDocument();
+  });
+
+  it('points a Pro license on a community container at the switch and orders the Docker steps so the switch holds', async () => {
+    mockEntitlements = {
+      capabilities: ['update_alerts', 'sso', 'ai_patrol'],
+      limits: [],
+      subscription_state: 'active',
+      upgrade_reasons: [],
+      tier: 'pro',
+      plan_version: 'v6',
+      licensed_email: 'ops@example.com',
+      runtime: {
+        build: 'community',
+        label: 'Pulse Community runtime',
+        download_url: 'https://pulserelay.pro/download.html',
+      },
+    };
+    const digest = 'sha256:' + '5e'.repeat(32);
+    const pinnedRef = `license.pulserelay.pro/pulse-pro@${digest}`;
+    checkProRuntimeSwitchMock.mockResolvedValueOnce({
+      available: true,
+      currentVersion: '6.10.0',
+      version: 'v6.10.0',
+      installInPlace: false,
+      docker: {
+        version: 'v6.10.0',
+        image: 'license.pulserelay.pro/pulse-pro',
+        imageDigest: digest,
+        loginCommand: "docker login 'license.pulserelay.pro' --username 'pulse-pro'",
+        composePullCommand: `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+        composeUpCommand: `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+      },
+    });
+
+    renderPanel();
+
+    const card = await screen.findByTestId('pro-runtime-switch-card');
+    await waitFor(() => {
+      expect(card).toHaveTextContent('Switch this container to Pulse Pro');
+    });
+
+    // The plan text sends the user to the card below, not to the download page.
+    expect(
+      screen.getByText(
+        /this install is running the community runtime\. Switch it to Pulse Pro below/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Open Pulse Pro downloads with your activation key/)).toBeNull();
+
+    // Sign-in comes before the pull, because a community container has never
+    // signed in to the registry. The image is saved in .env before the pull,
+    // because the broker's commands set PULSE_IMAGE for one command only.
+    const text = card.textContent ?? '';
+    const positions = [
+      "docker login license.pulserelay.pro --username 'pulse-pro'",
+      `PULSE_IMAGE=${pinnedRef}`,
+      `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+      `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+    ].map((command) => text.indexOf(command));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(card).toHaveTextContent('puts this container back on the community image');
+    expect(card).not.toHaveTextContent('If the pull is denied');
   });
 });

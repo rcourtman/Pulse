@@ -3,6 +3,7 @@ package ai
 import "testing"
 
 func TestIsUnsupportedLegacyAIResourceTypeToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string

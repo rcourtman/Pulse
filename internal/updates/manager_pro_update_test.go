@@ -139,8 +139,11 @@ func defaultBrokerDockerBlock(version string) map[string]any {
 	digest := "sha256:" + strings.Repeat("ab", 32)
 	pinnedRef := "registry.pulserelay.pro/pulse/pulse-pro@" + digest
 	return map[string]any{
-		"registry":             "registry.pulserelay.pro",
-		"image":                "registry.pulserelay.pro/pulse/pulse-pro",
+		"registry": "registry.pulserelay.pro",
+		// The live broker sends the image already pinned to the digest (the
+		// download page prints it as the compose `image:` line), and the
+		// digest again on its own in image_digest.
+		"image":                pinnedRef,
 		"tag":                  "v" + strings.TrimPrefix(version, "v"),
 		"image_digest":         digest,
 		"login_command":        "printf '%s' '<activation-key>' | docker login registry.pulserelay.pro -u 'lic_test' --password-stdin",
@@ -369,6 +372,68 @@ func TestProUpdatePreparation(t *testing.T) {
 			}
 			if tc.want == UpdatePreparing && manager.LastUpdateCheck().Outcome == UpdateCheckOutcomeUpToDate {
 				t.Fatal("preparing delivery was recorded as up to date")
+			}
+		})
+	}
+}
+
+// TestProDockerUpdateCommandsImageForms pins what the broker's image field may
+// look like. The live broker sends it already digest-pinned; reading that as a
+// bare image built "image@digest@digest", matched neither compose command, and
+// dropped the commands, so Docker installs were told the download service
+// could not be reached.
+func TestProDockerUpdateCommandsImageForms(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("5e", 32)
+	otherDigest := "sha256:" + strings.Repeat("ab", 32)
+	base := "license.pulserelay.pro/pulse-pro"
+	pinnedRef := base + "@" + digest
+	manifest := func(image string) *proBrokerResponse {
+		m := &proBrokerResponse{Docker: &proBrokerDocker{
+			Registry:           "license.pulserelay.pro",
+			Image:              image,
+			Tag:                "6.10.0",
+			ImageDigest:        digest,
+			LoginCommand:       "docker login 'license.pulserelay.pro' --username 'pulse-pro'",
+			ComposePullCommand: "PULSE_IMAGE='" + pinnedRef + "' docker compose pull",
+			ComposeUpCommand:   "PULSE_IMAGE='" + pinnedRef + "' docker compose up -d",
+		}}
+		m.Release.Version = "6.10.0"
+		return m
+	}
+
+	for _, tc := range []struct {
+		name  string
+		image string
+	}{
+		{"digest-pinned image, as the live broker sends it", pinnedRef},
+		{"digest-pinned image with an upper-case digest", base + "@" + strings.ToUpper(digest[:7]) + digest[7:]},
+		{"bare image", base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmds := proDockerUpdateCommands(manifest(tc.image))
+			if cmds == nil {
+				t.Fatalf("expected Docker commands for image %q", tc.image)
+			}
+			if cmds.Image != base || cmds.ImageDigest != digest {
+				t.Fatalf("got image=%q digest=%q, want the bare image %q and digest %q", cmds.Image, cmds.ImageDigest, base, digest)
+			}
+			if got := cmds.Image + "@" + cmds.ImageDigest; !strings.Contains(cmds.ComposePullCommand, got) || !strings.Contains(cmds.ComposeUpCommand, got) {
+				t.Fatalf("compose commands must reference %q, got pull=%q up=%q", got, cmds.ComposePullCommand, cmds.ComposeUpCommand)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name  string
+		image string
+	}{
+		{"image pinned to a different digest", base + "@" + otherDigest},
+		{"image pinned twice", pinnedRef + "@" + digest},
+		{"digest with no image in front", "@" + digest},
+	} {
+		t.Run(tc.name+" is refused", func(t *testing.T) {
+			if cmds := proDockerUpdateCommands(manifest(tc.image)); cmds != nil {
+				t.Fatalf("expected no Docker commands for image %q, got %+v", tc.image, cmds)
 			}
 		})
 	}

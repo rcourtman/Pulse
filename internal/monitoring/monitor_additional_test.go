@@ -23,7 +23,6 @@ import (
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type fakeDockerChecker struct{}
@@ -33,6 +32,7 @@ func (f *fakeDockerChecker) CheckDockerInContainer(ctx context.Context, containe
 }
 
 func TestMonitorGetConfig(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: "/tmp/pulse-test"}
 	monitor := &Monitor{config: cfg}
 
@@ -42,6 +42,7 @@ func TestMonitorGetConfig(t *testing.T) {
 }
 
 func TestMonitorSetGetDockerChecker(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 	checker := &fakeDockerChecker{}
 
@@ -57,6 +58,7 @@ func TestMonitorSetGetDockerChecker(t *testing.T) {
 }
 
 func TestMonitorGetDockerHosts(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState()}
 	monitor.state.UpsertDockerHost(models.DockerHost{ID: "host-1", Hostname: "host-1"})
 
@@ -70,6 +72,7 @@ func TestMonitorGetDockerHosts(t *testing.T) {
 }
 
 func TestMonitorGetDockerHostsNilReceiver(t *testing.T) {
+	t.Parallel()
 	var monitor *Monitor
 	if got := monitor.GetDockerHosts(); got != nil {
 		t.Fatalf("GetDockerHosts = %v, want nil", got)
@@ -77,6 +80,7 @@ func TestMonitorGetDockerHostsNilReceiver(t *testing.T) {
 }
 
 func TestMonitorLinkHostAgent(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState(), hostContinuityStore: config.NewHostContinuityStore(t.TempDir(), nil)}
 
 	if err := monitor.LinkHostAgent("", "node-1"); err == nil {
@@ -103,6 +107,7 @@ func TestMonitorLinkHostAgent(t *testing.T) {
 }
 
 func TestMonitorInvalidateAgentProfileCache(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		agentProfileCache: &agentProfileCacheEntry{
 			profiles: []models.AgentProfile{{ID: "profile-1"}},
@@ -117,6 +122,7 @@ func TestMonitorInvalidateAgentProfileCache(t *testing.T) {
 }
 
 func TestMonitorMarkDockerHostPendingUninstall(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState()}
 
 	if _, err := monitor.MarkDockerHostPendingUninstall(""); err == nil {
@@ -153,6 +159,7 @@ func wireUnifiedDockerHostForMonitor(m *Monitor, host models.DockerHost) string 
 }
 
 func TestMonitorDockerRuntimeActionsAcceptUnifiedID(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state:               models.NewState(),
 		removedDockerHosts:  make(map[string]time.Time),
@@ -222,6 +229,7 @@ func TestMonitorDockerRuntimeActionsAcceptUnifiedID(t *testing.T) {
 }
 
 func TestAllowDockerHostReenrollAcceptsUnifiedID(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state:               models.NewState(),
 		removedDockerHosts:  make(map[string]time.Time),
@@ -244,6 +252,7 @@ func TestAllowDockerHostReenrollAcceptsUnifiedID(t *testing.T) {
 }
 
 func TestEnsureClusterEndpointURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -263,6 +272,7 @@ func TestEnsureClusterEndpointURL(t *testing.T) {
 }
 
 func TestClusterEndpointEffectiveURL(t *testing.T) {
+	t.Parallel()
 	endpoint := config.ClusterEndpoint{
 		Host: "node.local",
 		IP:   "10.0.0.1",
@@ -369,6 +379,7 @@ func TestBuildClusterEndpointsForInit_RespectsDiscoveryPolicy(t *testing.T) {
 // guard. Dropping a legitimate sample is worse than recording a fabricated one,
 // so a guest with no LastSeen evidence is recorded rather than skipped.
 func TestGuestObservedInCycleFailsOpenWithoutEvidence(t *testing.T) {
+	t.Parallel()
 	cycleStart := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
 
 	for _, tc := range []struct {
@@ -401,6 +412,7 @@ func TestGuestObservedInCycleFailsOpenWithoutEvidence(t *testing.T) {
 // silently losing real samples would be a worse regression than the one being
 // fixed.
 func TestRecordGuestMetricsSkipsGracePeriodGuestsButKeepsObservedOnes(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	monitor := &Monitor{metricsHistory: history}
 
@@ -438,6 +450,7 @@ func TestRecordGuestMetricsSkipsGracePeriodGuestsButKeepsObservedOnes(t *testing
 // use. Those come back enabled:0/active:0 and used to be ingested as "disabled"
 // rows, which the UI rendered as an offline storage on every node.
 func TestIssue1645StorageRestrictedToOtherNodesIsNotListed(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -525,6 +538,7 @@ func TestIssue1645StorageRestrictedToOtherNodesIsNotListed(t *testing.T) {
 // per-node rows, so honouring the datacenter restriction must also stop
 // non-member nodes from being credited with the storage.
 func TestIssue1645SharedStorageNodeListExcludesRestrictedNodes(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -601,6 +615,7 @@ func TestIssue1645SharedStorageNodeListExcludesRestrictedNodes(t *testing.T) {
 }
 
 func TestIssue1645ClusterStorageRestrictedToOtherNodes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		restriction string
@@ -629,6 +644,7 @@ func TestIssue1645ClusterStorageRestrictedToOtherNodes(t *testing.T) {
 // attached the pool to every storage in the datacenter config, so one failing
 // device raised a duplicate ZFS alert per NFS/PBS storage (#1731).
 func TestMatchZFSPoolForStorageSkipsInherentlySharedTypes(t *testing.T) {
+	t.Parallel()
 	rpool := &models.ZFSPool{Name: "rpool"}
 	singlePool := map[string]*models.ZFSPool{"rpool": rpool}
 
@@ -648,6 +664,7 @@ func TestMatchZFSPoolForStorageSkipsInherentlySharedTypes(t *testing.T) {
 }
 
 func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
+	t.Parallel()
 	rpool := &models.ZFSPool{Name: "rpool"}
 	tank := &models.ZFSPool{Name: "tank"}
 	singlePool := map[string]*models.ZFSPool{"rpool": rpool}
@@ -700,6 +717,7 @@ func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
 // override only applies when that reference resolves back to the same merged
 // resource the UI saved against (#1497).
 func TestMergedProxmoxHostAgentGraceOverrideHoldsCPUAlert(t *testing.T) {
+	t.Parallel()
 	host := models.Host{
 		ID:              "host-uuid-1",
 		Hostname:        "proxmox2",
@@ -787,6 +805,7 @@ func TestMergedProxmoxHostAgentGraceOverrideHoldsCPUAlert(t *testing.T) {
 }
 
 func TestNodeThresholdOverrideStoredUnderRegistryIDApplies(t *testing.T) {
+	t.Parallel()
 	node := models.Node{
 		ID:          "mock-cluster-pve1",
 		Name:        "pve1",
@@ -933,6 +952,7 @@ func TestApplyStorageFallbackAndRecordNodeMetrics_RecordsPrimaryCPUTemperature(t
 // Exercise the registry's real manual merge, followed by the next guest poll's
 // fallback lookup. A healthy platform row must not revive an offline agent.
 func TestCorrelatedGuestMemoryNextPoll(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, status string
 		age          time.Duration
@@ -1064,6 +1084,7 @@ func TestCorrelatedGuestMemoryNextPoll(t *testing.T) {
 // surface through the previous-guest context so the LXC builder prefers it over
 // the cache-inclusive cluster/resources fallback.
 func TestCorrelatedContainerMemoryNextPoll(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	const gib = int64(1024 * 1024 * 1024)
 	guestID := makeGuestID("pve-a", "node1", 100)
@@ -1227,6 +1248,7 @@ func TestTenantDeletionWaitsForSlowMonitoringLoop(t *testing.T) {
 // temperature; otherwise the node's CPU low/record values reset to the
 // current reading every poll and a failed collection never carries over.
 func TestPreviousNodeProjectionFeedsPollerTemperatureTracking(t *testing.T) {
+	t.Parallel()
 	instanceCfg := config.PVEInstance{Name: "pve1", Host: "https://10.0.0.1:8006"}
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	m := &Monitor{
@@ -1296,6 +1318,7 @@ func TestPreviousNodeProjectionFeedsPollerTemperatureTracking(t *testing.T) {
 // config-derived identity the registry derives a cluster member's canonical ID
 // from. Past grace the node goes offline and stops presenting a temperature.
 func TestPVEOutageWritebackKeepsNodeIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		instances      []config.PVEInstance
@@ -1389,6 +1412,7 @@ func TestPVEOutageWritebackKeepsNodeIdentity(t *testing.T) {
 // Within grace a preserved node keeps its temperature only while the reading
 // is inside the same carry window a failed collection gets.
 func TestPreserveOrExpireNodesBoundsGraceTemperature(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{config: &config.Config{}, state: models.NewState(), nodeLastOnline: make(map[string]time.Time)}
 	now := time.Now()
 	m.nodeLastOnline["pve-node1"] = now
@@ -1524,6 +1548,7 @@ func TestPVEMembershipReconcileKeepsPreviousNodeIdentity(t *testing.T) {
 // no sensors, while a reading taken after that report keeps the carry window.
 // The same rule bounds what an instance outage preserves within node grace.
 func TestNodeTemperatureCarryRespectsAgentLease(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	silentSince := now.Add(-hostAgentHealthWindow(30) - time.Minute)
 	instanceCfg := config.PVEInstance{Name: "pve1", Host: "https://10.0.0.1:8006"}
@@ -1582,6 +1607,7 @@ func TestNodeTemperatureCarryRespectsAgentLease(t *testing.T) {
 // standby, so collection returns nothing; the disk must not be re-stamped with
 // its pre-sleep reading through the carry.
 func TestCarriedNodeTemperatureLeavesDiskReadingsOut(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	instanceCfg := config.PVEInstance{Name: "pve1", Host: "https://10.0.0.1:8006"}
 	base := models.Node{ID: "pve1-node1", NodeIdentity: "pve1-node1", Name: "node1", Instance: "pve1", Status: "online", Type: "node", LastSeen: now}
@@ -1661,6 +1687,7 @@ func TestCarriedNodeTemperatureLeavesDiskReadingsOut(t *testing.T) {
 // per site). The poller's temperature lookup must never hand one site's node the
 // host agent, or the agent's cluster-sibling SSH readings, of the other.
 func TestNodeTemperatureStaysWithinSameNamedNodesSite(t *testing.T) {
+	t.Parallel()
 	instanceCfg := config.PVEInstance{Name: "siteB"}
 	poll := func(m *Monitor, instance, nodeName string) *models.Temperature {
 		m.config = &config.Config{TemperatureMonitoringEnabled: true}
@@ -1870,6 +1897,7 @@ func TestNodeTemperatureStaysWithinSameNamedNodesSite(t *testing.T) {
 // Exercise the actual scheduler result, admission and health entry points.
 // No provider request, backup operation or database is involved in this control.
 func TestMonitorPersistentFailureBackoffAndRecovery(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config:          &config.Config{},
 		circuitBreakers: make(map[string]*circuitBreaker),
@@ -1921,6 +1949,7 @@ func TestMonitorPersistentFailureBackoffAndRecovery(t *testing.T) {
 // A downstream read failure after a successful connection is a scheduler
 // success that keeps the read error outstanding in one update (#2960).
 func TestRecordTaskOutcomeReadErrorSchedulesAsSuccess(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config:          &config.Config{},
 		circuitBreakers: make(map[string]*circuitBreaker),
@@ -1976,6 +2005,7 @@ func (e monitorLockProbeError) Error() string {
 // An error's text is built from a monitored system's replies and can be large.
 // Rendering it must not hold the lock every poll and state read waits on.
 func TestRecordTaskOutcomeRendersErrorsOutsideMonitorLock(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"poll", "read"} {
 		t.Run(kind, func(t *testing.T) {
 			m := &Monitor{
@@ -2004,6 +2034,7 @@ func TestRecordTaskOutcomeRendersErrorsOutsideMonitorLock(t *testing.T) {
 }
 
 func TestGuestConfigPlacement(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "container", "lxc"} {
 		for _, reverse := range []bool{false, true} {
 			for _, tc := range []struct {
@@ -2048,6 +2079,7 @@ func TestGuestConfigPlacement(t *testing.T) {
 }
 
 func TestGuestConfigPlacementCurrentInventory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "container"} {
 		for _, empty := range []bool{false, true} {
 			t.Run(kind+"/empty="+map[bool]string{true: "yes", false: "no"}[empty], func(t *testing.T) {
@@ -2080,6 +2112,7 @@ func TestGuestConfigPlacementCurrentInventory(t *testing.T) {
 }
 
 func TestGuestConfigPlacementAdverseAndDirect(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "container"} {
 		t.Run(kind, func(t *testing.T) {
 			failure := errors.New("provider read failed")
@@ -2117,6 +2150,7 @@ func (c *concurrentGuestConfigClient) GetVMConfig(_ context.Context, node string
 }
 
 func TestGuestConfigPlacementConcurrentSnapshot(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpdateVMsForInstance("chosen", []models.VM{{ID: "vm", VMID: 105, Instance: "chosen", Node: "a"}})
 	client := &concurrentGuestConfigClient{}
@@ -2179,6 +2213,7 @@ func collectTemperatureCadenceFixture(m *Monitor, target models.Node) models.Nod
 }
 
 func TestNodeTemperatureUsesReporterCadence(t *testing.T) {
+	t.Parallel()
 	for _, cluster := range []bool{false, true} {
 		source := "direct"
 		if cluster {
@@ -2221,6 +2256,7 @@ func TestNodeTemperatureUsesReporterCadence(t *testing.T) {
 }
 
 func TestClusterTemperatureDoesNotRenewOldReadingWithFreshReporter(t *testing.T) {
+	t.Parallel()
 	m, target, _, _ := temperatureCadenceFixture(t, 30, time.Minute, true)
 	for key, entry := range m.clusterSensorsCache {
 		entry.updatedAt = time.Now().Add(-4 * time.Minute)
@@ -2232,6 +2268,7 @@ func TestClusterTemperatureDoesNotRenewOldReadingWithFreshReporter(t *testing.T)
 }
 
 func TestClusterTemperatureDoesNotBorrowMergedNodeLiveness(t *testing.T) {
+	t.Parallel()
 	m, target, _, _ := temperatureCadenceFixture(t, 30, 4*time.Minute, true)
 	// The PVE view of px2 is current, but the reporting agent is not.
 	m.applyClusterSensors("agent-reporter", clusterSensorReport("px1", 95), time.Now())
@@ -2241,6 +2278,7 @@ func TestClusterTemperatureDoesNotBorrowMergedNodeLiveness(t *testing.T) {
 }
 
 func TestClusterTemperatureCadenceKeepsConnectionAndReporterIdentity(t *testing.T) {
+	t.Parallel()
 	m, target, _, _ := temperatureCadenceFixture(t, 300, 6*time.Minute, true)
 	if got := m.getHostAgentTemperatureForNode(target); got == nil || got.CPUPackage != 62 {
 		t.Fatalf("valid slow sibling lost: %#v", got)
@@ -2269,6 +2307,7 @@ func (c *pollWorkFixturePVE) GetNodes(ctx context.Context) ([]proxmox.Node, erro
 }
 
 func TestSchedulerHealthDistinguishesOverdueQueuedPolls(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		m := &Monitor{taskQueue: NewTaskQueue(), deadLetterQueue: NewTaskQueue()}
 		start := time.Now()
@@ -2375,11 +2414,13 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 			t.Fatal("could not reserve the only worker slot")
 		}
 		defer limiter.release()
+		held := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: origin.Add(-time.Minute)}
 		start := func(m *Monitor) func() {
 			// The dispatcher takes this claim, then blocks on the only slot.
 			// Its other work will stay in the heap without any result writes.
-			m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: origin.Add(-time.Minute)})
+			m.taskQueue.Upsert(held)
 			ctx, cancel := context.WithCancel(context.Background())
+			untrack := m.trackSchedulerQueues(ctx)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
@@ -2388,6 +2429,7 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 			return func() {
 				cancel()
 				<-done
+				untrack()
 			}
 		}
 		stopLeft, stopRight := start(left), start(right)
@@ -2402,10 +2444,18 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 		time.Sleep(7500 * time.Millisecond)
 		scrape("same count, use the oldest across both queues", "7.5", "3")
 
-		stopLeft()
-		if got := left.taskQueue.Snapshot().OldestOverdueSeconds; got != 7.5 {
-			t.Fatalf("retired queue should still retain the older work, got age %v", got)
+		checkStoppedQueue := func(q *TaskQueue, depth int) {
+			t.Helper()
+			if got, ok := q.Get(held.InstanceType, held.InstanceName); !ok || got != held {
+				t.Fatalf("stopped queue lost the unstarted claim: %+v (queued=%v)", got, ok)
+			}
+			snapshot := q.Snapshot()
+			if snapshot.Depth != depth || snapshot.OldestOverdueSeconds != time.Since(held.NextRun).Seconds() {
+				t.Fatalf("stopped queue should retain older work and the returned claim: %+v", snapshot)
+			}
 		}
+		stopLeft()
+		checkStoppedQueue(left.taskQueue, 3)
 		scrape("older queue stopped", "5.5", "1")
 		claimCtx, cancelClaim := context.WithTimeout(context.Background(), time.Second)
 		claimed, ok := right.taskQueue.WaitNext(claimCtx)
@@ -2422,8 +2472,9 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 		scrape("retry overdue, still unclaimed", "0.5", "1")
 
 		stopRight()
-		if got := right.taskQueue.Snapshot().OldestOverdueSeconds; got != 0.5 {
-			t.Fatalf("last queue should still retain the retry, got age %v", got)
+		checkStoppedQueue(right.taskQueue, 2)
+		if got, ok := right.taskQueue.Get(retry.InstanceType, retry.InstanceName); !ok || got != retry {
+			t.Fatalf("last queue should still retain the retry: %+v (queued=%v)", got, ok)
 		}
 		scrape("last queue stopped", "0", "0")
 	})
@@ -2462,6 +2513,8 @@ func TestSchedulerQueueScrapeRetiresCanceledSchedulerWithBlockedWorker(t *testin
 		}
 		runtime.executor = newRealExecutor(runtime)
 		peer := &Monitor{pollMetrics: pm, taskQueue: NewTaskQueue()}
+		defer runtime.trackSchedulerQueues(ctx)()
+		defer peer.trackSchedulerQueues(peerCtx)()
 		now := time.Now()
 		runtime.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "running", NextRun: now})
 		runtime.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "behind-running", NextRun: now.Add(time.Second)})
@@ -2774,6 +2827,7 @@ func TestScheduledPollProgressClearsOnSlotCancellation(t *testing.T) {
 }
 
 func TestScheduledPollDoesNotTakeSiblingSlot(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		adaptive, shared bool
@@ -2906,6 +2960,7 @@ func TestScheduledPollDoesNotTakeSiblingSlot(t *testing.T) {
 }
 
 func TestScheduledPollClaimPreservesExplicitEdits(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"replace", "remove", "remove-then-replace", "replace-then-remove", "normal", "abandon"} {
 		t.Run(action, func(t *testing.T) {
 			q := NewTaskQueue()
@@ -3085,11 +3140,6 @@ func TestScheduledPVENodeOfflineLogDoesNotBlockPeerPoll(t *testing.T) {
 		{"expired grace", "Node offline and grace period expired", "offline", 10 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original, originalLevel := log.Logger, zerolog.GlobalLevel()
-			defer func() {
-				log.Logger = original
-				zerolog.SetGlobalLevel(originalLevel)
-			}()
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
@@ -3111,8 +3161,8 @@ func TestScheduledPVENodeOfflineLogDoesNotBlockPeerPoll(t *testing.T) {
 				entered, release := make(chan struct{}), make(chan struct{})
 				unblock := sync.OnceFunc(func() { close(release) })
 				defer unblock()
-				log.Logger = zerolog.New(stalledNodeOfflineLog{tc.message, entered, release}).Level(zerolog.DebugLevel)
-				zerolog.SetGlobalLevel(zerolog.DebugLevel)
+				restoreLogs := setPackageTestLogOutput(t, stalledNodeOfflineLog{tc.message, entered, release}, zerolog.DebugLevel)
+				defer restoreLogs()
 
 				runPoll := func(name string) <-chan struct{} {
 					t.Helper()
@@ -3192,15 +3242,14 @@ func TestScheduledPollPanicLogKeepsWorkerVisible(t *testing.T) {
 		{name: "process-limited-worker", processLimit: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original := log.Logger
-			defer func() { log.Logger = original }()
 			synctest.Test(t, func(t *testing.T) {
 				// Create the gates within the bubble so the fake clock can
 				// advance while the synchronous recovery log is blocked.
 				entered, release := make(chan struct{}), make(chan struct{})
-				log.Logger = zerolog.New(stalledPollPanicLog{entered: entered, release: release}).Level(zerolog.ErrorLevel)
+				restoreLogs := setPackageTestLogOutput(t, stalledPollPanicLog{entered: entered, release: release}, zerolog.ErrorLevel)
 				unblock := sync.OnceFunc(func() { close(release) })
 				ctx, cancel := context.WithCancel(t.Context())
+				defer restoreLogs()
 				defer cancel()
 				defer unblock()
 
@@ -3273,4 +3322,96 @@ func TestScheduledPollTaskPanicDoesNotStopWorker(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := alerts.NewManagerWithDataDir(t.TempDir())
+		defer manager.Stop()
+		const condition = "post-plan-fixture"
+		if !manager.RaiseSystemAlert(alerts.SystemAlertInput{
+			Type: condition, Level: alerts.AlertLevelWarning, Message: "held alert sync fixture",
+		}) {
+			t.Fatal("could not seed the alert")
+		}
+		if err := manager.AcknowledgeAlert(alerts.SystemAlertID(condition), "fixture"); err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		m := newScheduleFixture(ctx, false, nil)
+		m.alertManager = manager
+		reg := prometheus.NewRegistry()
+		m.pollMetrics = newPollMetrics(reg)
+		handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		assertScrape := func(postPlan string) {
+			t.Helper()
+			resp := httptest.NewRecorder()
+			handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if resp.Code != http.StatusOK {
+				t.Fatalf("scrape returned HTTP %d", resp.Code)
+			}
+			for _, line := range []string{
+				"pulse_scheduler_poll_planning_age_seconds 0",
+				"pulse_scheduler_poll_post_plan_age_seconds " + postPlan,
+			} {
+				if !strings.Contains("\n"+resp.Body.String(), "\n"+line+"\n") {
+					t.Errorf("scrape is missing %q", line)
+				}
+			}
+		}
+
+		resume := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(resume) })
+		restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
+			message: "pruned stale docker alerts during sync", resume: resume,
+		}, zerolog.DebugLevel)
+		var cycles sync.WaitGroup
+		defer func() {
+			unblock()
+			cycles.Wait()
+			restore()
+		}()
+		seedRemovedHost := func(id string) {
+			host := models.DockerHost{ID: id, DisplayName: id}
+			for i := 0; i < 3; i++ {
+				manager.HandleDockerHostOffline(host)
+			}
+		}
+
+		assertScrape("0")
+		seedRemovedHost("post-plan-orphan-1")
+		cycles.Go(func() { m.poll(ctx, nil) })
+		synctest.Wait()
+		time.Sleep(10 * time.Second)
+		assertScrape("10")
+		seedRemovedHost("post-plan-orphan-2")
+		cycles.Go(func() { m.poll(ctx, nil) })
+		synctest.Wait()
+		time.Sleep(5 * time.Second)
+
+		m.poll(ctx, nil) // No slot available: this tick must not be counted.
+		if m.activePollCount != 2 || m.state.GetSnapshot().Stats.PollingCycles != 2 {
+			t.Fatal("both admitted cycles must have recorded stats and still hold their slots")
+		}
+		assertScrape("15")
+
+		// Canceling the runtime does not release a slot held inside alert
+		// sync, nor should it hide the outstanding work from the scrape.
+		cancel()
+		time.Sleep(5 * time.Second)
+		assertScrape("20")
+		unblock()
+		cycles.Wait()
+		assertScrape("0")
+		if m.activePollCount != 0 {
+			t.Fatal("the post-plan cycles did not release their slots")
+		}
+		m.poll(t.Context(), nil)
+		if state := m.state.GetSnapshot(); state.Stats.PollingCycles != 3 || len(state.ActiveAlerts) != 1 {
+			t.Fatal("a subsequent cycle did not complete and project the acknowledged alert")
+		}
+		assertScrape("0")
+	})
 }

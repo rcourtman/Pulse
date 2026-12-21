@@ -7,6 +7,7 @@ import (
 // Contradictory counters must not become a trusted zero-usage sample. These are
 // synthetic parser inputs, not a replay or diagnosis of a native guest failure.
 func TestParseLinuxMemoryAvailabilityRejectsContradictoryEvidence(t *testing.T) {
+	t.Parallel()
 	for name, content := range map[string]string{
 		"derived-over-total":                      "MemTotal: 8192 kB\nMemFree: 6144 kB\nBuffers: 1024 kB\nCached: 4096 kB\n",
 		"free-over-total-with-shmem":              "MemTotal: 8192 kB\nMemFree: 12288 kB\nBuffers: 0 kB\nCached: 1024 kB\nShmem: 6144 kB\n",
@@ -27,6 +28,7 @@ func TestParseLinuxMemoryAvailabilityRejectsContradictoryEvidence(t *testing.T) 
 }
 
 func TestParseLinuxMemoryAvailabilityPreservesValidBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, content, source string
 		available             uint64

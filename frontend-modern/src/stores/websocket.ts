@@ -22,13 +22,20 @@ import {
 } from '@/utils/discoveryTarget';
 import {
   buildFastResourceStorePatchOps,
-  getFastResourceMergePatchKeys,
+  carryDeltaMergedResourceMark,
+  getAppliedFastResourcePatchKeys,
+  isFastPatchedResource,
   mergeCanonicalResourceDeltaSnapshot,
   mergeCanonicalResourceSnapshot,
   unionResourceChangedKeys,
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
 import { apiFetchJSON } from '@/utils/apiClient';
+import {
+  getServerClockOffsetMs,
+  getServerNow,
+  observeServerClockSample,
+} from '@/utils/relativeTimeClock';
 
 // Advertised to the server as max_message_bytes on the upgrade request; the
 // server withholds any state frame larger than this and the store recovers
@@ -227,7 +234,7 @@ const buildAutoRegisterNotificationKey = (node: AutoRegisterNotificationPayload)
 const shouldShowAutoRegisterNotification = (
   message: TimestampedWSMessage,
   node: AutoRegisterNotificationPayload,
-  now = Date.now(),
+  now = getServerNow(),
   connectionOpenedAtMs = 0,
 ): boolean => {
   const source = node.source?.trim().toLowerCase();
@@ -270,6 +277,36 @@ const shouldShowAutoRegisterNotification = (
   return true;
 };
 
+export const createEmptyWebSocketState = (version = '2.0.0'): State => ({
+  // Canonical v6 state comes from unified resources.
+  connectedInfrastructure: [],
+  metrics: [],
+  performance: {
+    apiCallDuration: {},
+    lastPollDuration: 0,
+    pollingStartTime: '',
+    totalApiCalls: 0,
+    failedApiCalls: 0,
+    cacheHits: 0,
+    cacheMisses: 0,
+  },
+  connectionHealth: {},
+  stats: {
+    startTime: new Date().toISOString(),
+    uptime: 0,
+    pollingCycles: 0,
+    webSocketClients: 0,
+    version,
+  },
+  activeAlerts: [],
+  recentlyResolved: [],
+  lastUpdate: 0,
+  pveTagColors: {},
+  pveTagStyles: {},
+  // Unified resources for cross-platform monitoring
+  resources: [],
+});
+
 // Type-safe WebSocket store
 export function createWebSocketStore(url: string) {
   let wsUrl = url;
@@ -279,35 +316,7 @@ export function createWebSocketStore(url: string) {
   // Display admission survives transport reconnects, but not an organisation
   // change. Alerts/status alone cannot establish an empty resource estate.
   const [resourceSnapshotReceived, setResourceSnapshotReceived] = createSignal(false);
-  const createInitialState = (): State => ({
-    // Canonical v6 state comes from unified resources.
-    connectedInfrastructure: [],
-    metrics: [],
-    performance: {
-      apiCallDuration: {},
-      lastPollDuration: 0,
-      pollingStartTime: '',
-      totalApiCalls: 0,
-      failedApiCalls: 0,
-      cacheHits: 0,
-      cacheMisses: 0,
-    },
-    connectionHealth: {},
-    stats: {
-      startTime: new Date().toISOString(),
-      uptime: 0,
-      pollingCycles: 0,
-      webSocketClients: 0,
-      version: '2.0.0',
-    },
-    activeAlerts: [],
-    recentlyResolved: [],
-    lastUpdate: 0,
-    pveTagColors: {},
-    pveTagStyles: {},
-    // Unified resources for cross-platform monitoring
-    resources: [],
-  });
+  const createInitialState = (): State => createEmptyWebSocketState();
   const [state, setState] = createStore<State>(createInitialState());
   const [activeAlerts, setActiveAlerts] = createStore<Record<string, Alert>>({});
   const [activeAlertsHydrationStatus, setActiveAlertsHydrationStatus] =
@@ -518,52 +527,58 @@ export function createWebSocketStore(url: string) {
   const actionReadinessExpandedFromRef = new WeakMap<object, string>();
   const policyExpandedFromRef = new WeakMap<object, string>();
 
+  const expandCatalogRef = <T extends object>(
+    ref: string | undefined,
+    current: T | undefined,
+    cache: WeakMap<object, string>,
+    catalog: Record<string, T>,
+    assign: (value: T) => void,
+  ): void => {
+    if (!ref || (current && cache.get(current) === ref)) return;
+    const entry = catalog[ref];
+    if (!entry) return;
+    // Per-row clone: reconcile mutates adopted objects in place, so rows
+    // must not share one materialized catalog entry.
+    const expanded = structuredClone(entry);
+    cache.set(expanded, ref);
+    assign(expanded);
+  };
+
   const hydrateSlimResource = (resource: Resource): void => {
     if (!resource || typeof resource !== 'object') return;
-    const ref = resource.capabilitiesRef;
-    if (ref) {
-      const current = resource.capabilities as unknown as object | undefined;
-      if (!current || capabilitiesExpandedFromRef.get(current) !== ref) {
-        const entry = capabilityCatalog[ref];
-        if (entry) {
-          // Per-row clone: reconcile mutates adopted objects in place, so rows
-          // must not share one materialized capabilities array.
-          const expanded = structuredClone(entry);
-          capabilitiesExpandedFromRef.set(expanded as unknown as object, ref);
-          resource.capabilities = expanded;
-        }
-      }
-    }
+    expandCatalogRef(
+      resource.capabilitiesRef,
+      resource.capabilities as unknown as object | undefined,
+      capabilitiesExpandedFromRef,
+      capabilityCatalog as unknown as Record<string, object>,
+      (expanded) => {
+        resource.capabilities = expanded as unknown as ResourceCapability[];
+      },
+    );
     // The server sends refusals only as refs, so a row without one refuses
     // nothing, and a patch that removed the ref must take the old list with it.
-    const actionReadinessRef = resource.actionReadinessRef;
-    if (actionReadinessRef) {
-      const current = resource.actionReadiness as unknown as object | undefined;
-      if (!current || actionReadinessExpandedFromRef.get(current) !== actionReadinessRef) {
-        const entry = actionReadinessCatalog[actionReadinessRef];
-        if (entry) {
-          // Per-row clone: reconcile mutates adopted objects in place.
-          const expanded = structuredClone(entry);
-          actionReadinessExpandedFromRef.set(expanded as unknown as object, actionReadinessRef);
-          resource.actionReadiness = expanded;
-        }
-      }
+    if (resource.actionReadinessRef) {
+      expandCatalogRef(
+        resource.actionReadinessRef,
+        resource.actionReadiness as unknown as object | undefined,
+        actionReadinessExpandedFromRef,
+        actionReadinessCatalog as unknown as Record<string, object>,
+        (expanded) => {
+          resource.actionReadiness = expanded as unknown as ResourceActionReadiness[];
+        },
+      );
     } else {
       delete resource.actionReadiness;
     }
-    const policyRef = resource.policyRef;
-    if (policyRef) {
-      const currentPolicy = resource.policy as unknown as object | undefined;
-      if (!currentPolicy || policyExpandedFromRef.get(currentPolicy) !== policyRef) {
-        const policyEntry = policyCatalog[policyRef];
-        if (policyEntry) {
-          // Per-row clone: reconcile mutates adopted objects in place.
-          const expandedPolicy = structuredClone(policyEntry);
-          policyExpandedFromRef.set(expandedPolicy as unknown as object, policyRef);
-          resource.policy = expandedPolicy;
-        }
-      }
-    }
+    expandCatalogRef(
+      resource.policyRef,
+      resource.policy as unknown as object | undefined,
+      policyExpandedFromRef,
+      policyCatalog as unknown as Record<string, object>,
+      (expanded) => {
+        resource.policy = expanded as unknown as Resource['policy'];
+      },
+    );
     if (resource.aiSafeSummaryRef) {
       const summary = aiSafeSummaryCatalog[resource.aiSafeSummaryRef];
       // Strings are immutable; no clone needed.
@@ -586,6 +601,7 @@ export function createWebSocketStore(url: string) {
   let reconnectTimeout = 0;
   let reconnectDelayTimeout = 0;
   let lastServerActivityAt = Date.now();
+  let lastPingSentAtMs: number | null = null;
   let heartbeatInterval = 0;
   let reconnectAttempt = 0;
   let isReconnecting = false;
@@ -723,10 +739,12 @@ export function createWebSocketStore(url: string) {
     }, ACTIVE_ALERTS_COLD_HYDRATION_DELAY_MS);
   };
 
-  const clearHeartbeatTimer = () => {
-    if (heartbeatInterval) {
-      window.clearInterval(heartbeatInterval);
-      heartbeatInterval = 0;
+  const clearActiveAlertsRecovery = () => {
+    activeAlertsRecoveryRequestId += 1;
+    activeAlertsRecoveryInFlight = null;
+    if (activeAlertsColdHydrationTimeout) {
+      window.clearTimeout(activeAlertsColdHydrationTimeout);
+      activeAlertsColdHydrationTimeout = 0;
     }
   };
 
@@ -762,7 +780,7 @@ export function createWebSocketStore(url: string) {
     }
   };
 
-  const resetConnectionBaseline = () => {
+  const clearDeltaBaselines = () => {
     rawServerResources = null;
     deferredResourceIds.clear();
     deferredResourceKeys.clear();
@@ -771,6 +789,10 @@ export function createWebSocketStore(url: string) {
     pendingInfrastructureIds.clear();
     pendingInfrastructureFull = false;
     rawActiveAlerts = null;
+  };
+
+  const resetConnectionBaseline = () => {
+    clearDeltaBaselines();
     deferredLastUpdate = null;
     lastFullStateRecoveryAt = 0;
     oversizedSnapshotObserved = false;
@@ -851,11 +873,7 @@ export function createWebSocketStore(url: string) {
     if (alignedPatchIndices) {
       for (const index of alignedPatchIndices) {
         const row = nextResources[index];
-        const fastKeys = getFastResourceMergePatchKeys(
-          changedResourceKeys,
-          row.id,
-          currentResources[index],
-        );
+        const fastKeys = getAppliedFastResourcePatchKeys(row, currentResources[index]);
         if (fastKeys) {
           for (const op of buildFastResourceStorePatchOps(row, fastKeys)) {
             if (op.leaf !== undefined) {
@@ -878,9 +896,17 @@ export function createWebSocketStore(url: string) {
         } else {
           setState('resources', index, reconcile(row, { key: 'id' }));
         }
+        carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
       setState('resources', reconcile(nextResources, { key: 'id' }));
+      // The store keeps its own row object for an id it already held, so each
+      // one takes over whether its new content came out of the delta merge.
+      const storedResources = state.resources;
+      for (let index = 0; index < nextResources.length; index += 1) {
+        const stored = storedResources[index];
+        if (stored) carryDeltaMergedResourceMark(nextResources[index], stored);
+      }
     }
     const committedChangedIds = changedResourceIds ? new Set(changedResourceIds) : null;
     const committedChangedKeys = changedResourceKeys ?? null;
@@ -905,6 +931,30 @@ export function createWebSocketStore(url: string) {
       resourceChangeHistory = [];
     }
     syncContainerCommands(nextResources, changedResourceIds);
+  };
+
+  // Merges the changed raw rows into display rows. A patch's keys describe a
+  // row's whole change only when the merge built it by patching the row the
+  // store holds. Any other changed row has no usable per-key shape, for this
+  // tick or for a catch-up window that spans it, so its keys become unknown
+  // before anything is committed or published.
+  const mergeResourceDelta = (
+    baseline: Resource[],
+    changedResourceIds: ReadonlySet<string>,
+    changedResourceKeys: Map<string, readonly string[] | null>,
+  ): Resource[] => {
+    const nextResources = mergeCanonicalResourceDeltaSnapshot(
+      baseline,
+      state.resources,
+      changedResourceIds,
+      changedResourceKeys,
+    );
+    for (const row of nextResources) {
+      if (changedResourceKeys.get(row.id) && !isFastPatchedResource(row)) {
+        changedResourceKeys.set(row.id, null);
+      }
+    }
+    return nextResources;
   };
 
   const isOperatorInputActive = () =>
@@ -975,12 +1025,7 @@ export function createWebSocketStore(url: string) {
       const changedResourceKeys = new Map(deferredResourceKeys);
       deferredResourceIds.clear();
       deferredResourceKeys.clear();
-      const nextResources = mergeCanonicalResourceDeltaSnapshot(
-        baseline,
-        state.resources,
-        changedResourceIds,
-        changedResourceKeys,
-      );
+      const nextResources = mergeResourceDelta(baseline, changedResourceIds, changedResourceKeys);
       commitDeferredMerge = () =>
         commitResources(nextResources, changedResourceIds, changedResourceKeys);
     }
@@ -1085,17 +1130,22 @@ export function createWebSocketStore(url: string) {
     clearReconnectDelayTimeout();
     clearHeartbeatInterval();
     resetAlertAcknowledgements();
-    activeAlertsRecoveryRequestId += 1;
-    activeAlertsRecoveryInFlight = null;
-    if (activeAlertsColdHydrationTimeout) {
-      window.clearTimeout(activeAlertsColdHydrationTimeout);
-      activeAlertsColdHydrationTimeout = 0;
-    }
+    clearActiveAlertsRecovery();
     activeConnectionId = null;
     resetConnectionBaseline();
 
     if (typeof window !== 'undefined') {
       window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
+      for (const eventName of OPERATOR_INPUT_EVENTS) {
+        window.removeEventListener(eventName, handleOperatorInput, { capture: true });
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleResourceVisibilityChange);
+    }
+    if (deferredFlushTimer) {
+      window.clearTimeout(deferredFlushTimer);
+      deferredFlushTimer = 0;
     }
 
     if (ws) {
@@ -1374,11 +1424,10 @@ export function createWebSocketStore(url: string) {
                     deferredResourceIds.clear();
                     deferredResourceKeys.clear();
                     changedResourceKeys = combinedKeys;
-                    nextResources = mergeCanonicalResourceDeltaSnapshot(
+                    nextResources = mergeResourceDelta(
                       rawServerResources,
-                      state.resources,
                       changedResourceIds,
-                      changedResourceKeys,
+                      combinedKeys,
                     );
                   }
                 }
@@ -1461,7 +1510,9 @@ export function createWebSocketStore(url: string) {
               // Updated recentlyResolved
             }
             const nextLastUpdate =
-              typeof message.data.lastUpdate === 'number' ? message.data.lastUpdate : Date.now();
+              typeof message.data.lastUpdate === 'number'
+                ? message.data.lastUpdate
+                : getServerNow();
             if (
               typeof document !== 'undefined' &&
               document.visibilityState !== 'hidden' &&
@@ -1483,14 +1534,7 @@ export function createWebSocketStore(url: string) {
         // The server deliberately did not adopt the withheld payload as this
         // client's delta baseline. Invalidate any prior baseline before REST
         // hydration and remain delta-free until a full socket snapshot lands.
-        rawServerResources = null;
-        deferredResourceIds.clear();
-        deferredResourceKeys.clear();
-        deferredResourceDeltaQueue.length = 0;
-        rawConnectedInfrastructure = null;
-        pendingInfrastructureIds.clear();
-        pendingInfrastructureFull = false;
-        rawActiveAlerts = null;
+        clearDeltaBaselines();
         oversizedSnapshotObserved = true;
         logger.warn('Server withheld an oversized state payload. Recovering over REST', {
           supersedes: message.data.supersedes,
@@ -1507,7 +1551,22 @@ export function createWebSocketStore(url: string) {
           ws.send(JSON.stringify({ type: 'pong', data: { timestamp: Date.now() } }));
         }
       } else if (message.type === 'pong') {
-        // Server acknowledged our ping
+        // Server acknowledged our ping with its live wall-clock timestamp.
+        const rawPongTimestamp = asRecord(message.data)?.timestamp;
+        const serverPongMs = parseTimestampMs(rawPongTimestamp);
+        if (serverPongMs !== null) {
+          const isSecondsPrecision =
+            (typeof rawPongTimestamp === 'number' && rawPongTimestamp < 1_000_000_000_000) ||
+            (typeof rawPongTimestamp === 'string' &&
+              Number.isFinite(Number(rawPongTimestamp)) &&
+              Number(rawPongTimestamp) < 1_000_000_000_000);
+          observeServerClockSample(serverPongMs, {
+            requestStartedAtMs: lastPingSentAtMs,
+            responseReceivedAtMs: Date.now(),
+            precisionMs: isSecondsPrecision ? 1_000 : 0,
+          });
+        }
+        lastPingSentAtMs = null;
         logger.debug('Received pong from server');
       } else if (message.type === 'welcome') {
         // Welcome message from server
@@ -1529,8 +1588,17 @@ export function createWebSocketStore(url: string) {
         const nodeName = node.name || node.host;
         const nodeType = node.type === 'pve' ? 'Proxmox VE' : 'Proxmox Backup Server';
 
+        const serverConnectionOpenedAtMs =
+          currentConnectionOpenedAtMs > 0
+            ? currentConnectionOpenedAtMs + getServerClockOffsetMs()
+            : 0;
         if (
-          shouldShowAutoRegisterNotification(message, node, Date.now(), currentConnectionOpenedAtMs)
+          shouldShowAutoRegisterNotification(
+            message,
+            node,
+            getServerNow(),
+            serverConnectionOpenedAtMs,
+          )
         ) {
           notificationStore.success(
             `${nodeType} node "${nodeName}" was successfully auto-registered and is now being monitored!`,
@@ -1690,10 +1758,11 @@ export function createWebSocketStore(url: string) {
       reconnectAttempt = 0; // Reset reconnect attempts on successful connection
       isReconnecting = false;
       lastServerActivityAt = Date.now();
+      lastPingSentAtMs = null;
       currentConnectionOpenedAtMs = lastServerActivityAt;
 
       // Start heartbeat to keep connection alive
-      clearHeartbeatTimer();
+      clearHeartbeatInterval();
       heartbeatInterval = window.setInterval(() => {
         if (isCurrentConnection(connectionId) && socket.readyState === WebSocket.OPEN) {
           const silenceDuration = Date.now() - lastServerActivityAt;
@@ -1704,7 +1773,8 @@ export function createWebSocketStore(url: string) {
             socket.close(4000, 'Heartbeat timeout');
             return;
           }
-          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: Date.now() } }));
+          lastPingSentAtMs = Date.now();
+          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: lastPingSentAtMs } }));
         }
       }, heartbeatIntervalMs);
 
@@ -1770,7 +1840,8 @@ export function createWebSocketStore(url: string) {
       setConnected(false);
 
       // Clear heartbeat interval
-      clearHeartbeatTimer();
+      clearHeartbeatInterval();
+      lastPingSentAtMs = null;
 
       if (isDisposed) {
         return;
@@ -1836,39 +1907,7 @@ export function createWebSocketStore(url: string) {
   connect();
 
   // Cleanup on unmount
-  onCleanup(() => {
-    isDisposed = true;
-    isReconnecting = false;
-    activeConnectionId = null;
-    resetConnectionBaseline();
-    window.clearTimeout(reconnectDelayTimeout);
-    window.clearTimeout(reconnectTimeout);
-    window.clearInterval(heartbeatInterval);
-    resetAlertAcknowledgements();
-    activeAlertsRecoveryRequestId += 1;
-    activeAlertsRecoveryInFlight = null;
-    if (activeAlertsColdHydrationTimeout) {
-      window.clearTimeout(activeAlertsColdHydrationTimeout);
-      activeAlertsColdHydrationTimeout = 0;
-    }
-    if (typeof window !== 'undefined') {
-      window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
-      for (const eventName of OPERATOR_INPUT_EVENTS) {
-        window.removeEventListener(eventName, handleOperatorInput, { capture: true });
-      }
-    }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handleResourceVisibilityChange);
-    }
-    if (deferredFlushTimer) {
-      window.clearTimeout(deferredFlushTimer);
-      deferredFlushTimer = 0;
-    }
-    if (ws) {
-      ws.close(1000, 'Component unmounting');
-      ws = null;
-    }
-  });
+  onCleanup(shutdown);
 
   const markTokenRevoked = (
     key: 'dockerRuntimes' | 'agents',
@@ -1967,12 +2006,7 @@ export function createWebSocketStore(url: string) {
       }
 
       wsUrl = nextUrl;
-      activeAlertsRecoveryRequestId += 1;
-      activeAlertsRecoveryInFlight = null;
-      if (activeAlertsColdHydrationTimeout) {
-        window.clearTimeout(activeAlertsColdHydrationTimeout);
-        activeAlertsColdHydrationTimeout = 0;
-      }
+      clearActiveAlertsRecovery();
       lastActiveAlertsRecoveryAt = 0;
       hasActiveAlertsSnapshot = false;
       activeAlertsRevision += 1;

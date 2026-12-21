@@ -9,6 +9,7 @@ import (
 )
 
 func TestClusterClient_GetContainerInterfaces_ErrorStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes" {
 			w.Header().Set("Content-Type", "application/json")

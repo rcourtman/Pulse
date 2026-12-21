@@ -6,7 +6,6 @@ import { expect, test as base } from '@playwright/test';
 import { createAuthenticatedStorageState } from './helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SCREENSHOT_PATH = '/tmp/vmware-resource-history-drawer.png';
 
 type WorkerFixtures = {
   authStorageStatePath: string;
@@ -190,17 +189,7 @@ test.describe('VMware resource history drawer', () => {
 
   test('filters VMware activity through the shared resource facets history surface', async ({
     page,
-  }) => {
-    // Real capability gap, not spec rot: platform-page drawers mount with
-    // presentation="table-row", and useResourceDetailDrawerState disables
-    // enableRemoteHistory for that presentation, so the change/action
-    // history sections never fetch or render for vSphere hosts anywhere in
-    // the current IA (Machines only lists Pulse-agent machines). Re-enable
-    // once a VMware surface regains remote history (tracked).
-    test.fixme(
-      true,
-      'VMware hosts have no reachable facets/action history surface (tracked)',
-    );
+  }, testInfo) => {
     const facetRequestUrls: string[] = [];
     const actionAuditRequestUrls: string[] = [];
     let unexpectedVmwareApiCall: string | null = null;
@@ -258,14 +247,19 @@ test.describe('VMware resource history drawer', () => {
     const drawer = page.getByRole('region', { name: 'esxi-01.lab.local' });
     await expect(drawer).toBeVisible();
 
-    const historySection = page.getByTestId('resource-change-history-section');
+    const hostId = await page.locator('[data-inline-platform-resource-detail-for]')
+      .getAttribute('data-inline-platform-resource-detail-for');
+    expect(hostId).toBeTruthy();
+    const historySection = drawer.getByTestId('resource-change-history-section');
     await expect(historySection).toBeVisible();
     await expect(historySection.getByText('Enter maintenance mode (success)')).toBeVisible();
     await expect(
       historySection.getByText('Pulse inferred elevated host risk from alarm churn'),
     ).toBeVisible();
 
-    const actionHistorySection = page.getByTestId('resource-action-history-section');
+    expect(actionAuditRequestUrls).toHaveLength(0);
+    await drawer.getByRole('tab', { name: 'Manage' }).click();
+    const actionHistorySection = drawer.getByTestId('resource-action-history-section');
     await expect(actionHistorySection).toBeVisible();
     await expect(actionHistorySection.getByText('Actions 2')).toBeVisible();
     await expect(
@@ -284,6 +278,8 @@ test.describe('VMware resource history drawer', () => {
     await expect(actionHistorySection.getByText('Verification not confirmed')).toBeVisible();
     await expect(actionHistorySection.getByText('resource_remediation_locked:')).toHaveCount(0);
 
+    await actionHistorySection.screenshot({ path: testInfo.outputPath('actions.png') });
+    await drawer.getByRole('tab', { name: 'Overview' }).click();
     await historySection.getByRole('button', { name: 'Filter history' }).click();
     await historySection.getByLabel('Change kind').selectOption({ label: 'Activity' });
     await historySection.getByLabel('Source adapter').selectOption({ label: 'VMware adapter' });
@@ -300,6 +296,7 @@ test.describe('VMware resource history drawer', () => {
         facetRequestUrls.some((url) => {
           const parsed = new URL(url);
           return (
+            decodeURIComponent(parsed.pathname) === `/api/resources/${hostId}/facets` &&
             parsed.searchParams.get('limit') === '25' &&
             parsed.searchParams.get('kind') === 'activity' &&
             parsed.searchParams.get('sourceAdapter') === 'vmware_adapter'
@@ -315,13 +312,23 @@ test.describe('VMware resource history drawer', () => {
           const parsed = new URL(url);
           return (
             parsed.pathname === '/api/audit/actions' &&
-            Boolean(parsed.searchParams.get('resourceId')) &&
+            parsed.searchParams.get('resourceId') === hostId &&
             parsed.searchParams.get('limit') === '5'
           );
         }),
       )
       .toBe(true);
 
-    await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
+    await historySection.getByText('Metadata', { exact: true }).click();
+    await expect(historySection.locator('pre')).toContainText('task-2049');
+    await historySection.screenshot({ path: testInfo.outputPath('filtered.png') });
+
+    await historySection.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(historySection.getByLabel('Change kind')).toBeHidden();
+    await expect(
+      historySection.getByText('Pulse inferred elevated host risk from alarm churn'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse details for esxi-01.lab.local' }).click();
+    await expect(drawer).toBeHidden();
   });
 });

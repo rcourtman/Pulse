@@ -41,7 +41,7 @@ import {
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 type ResourceStoreLike = Pick<ReturnType<typeof getGlobalWebSocketStore>, 'state'>;
 
-export interface UseResourcesReturn {
+interface UseResourcesReturn {
   /** All unified resources */
   resources: Accessor<Resource[]>;
 

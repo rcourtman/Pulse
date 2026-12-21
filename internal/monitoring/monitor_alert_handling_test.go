@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
@@ -27,6 +28,7 @@ import (
 )
 
 func TestDockerAlertTimelineUsesCanonicalHistoryIdentity(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := unifiedresources.NewSQLiteResourceStore(dir, "default")
 	require.NoError(t, err)
@@ -99,6 +101,7 @@ func TestDockerAlertTimelineUsesCanonicalHistoryIdentity(t *testing.T) {
 // reach the canonical resource history that facets, the drawer and the
 // assistant read, including events emitted after the resource left inventory.
 func TestProxmoxAlertTimelineUsesCanonicalHistoryIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -161,6 +164,7 @@ func TestProxmoxAlertTimelineUsesCanonicalHistoryIdentity(t *testing.T) {
 // joins neither its host's history nor that of the service whose ID it is
 // named like.
 func TestOwnerAlertTimelinesUseCanonicalHistoryIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -237,6 +241,7 @@ func TestOwnerAlertTimelinesUseCanonicalHistoryIdentity(t *testing.T) {
 }
 
 func TestMonitor_HandleAlertFired_Extra(t *testing.T) {
+	t.Parallel()
 	// 1. Alert is nil
 	m1 := &Monitor{}
 	m1.handleAlertFired(nil) // Should return safely
@@ -277,6 +282,7 @@ func TestMonitor_HandleAlertFired_Extra(t *testing.T) {
 }
 
 func TestMonitor_HandleAlertFired_RecoversFromPushCallbackPanic(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	m.SetAlertPushCallback(func(*alerts.Alert) {
 		panic("push transport failure")
@@ -288,6 +294,7 @@ func TestMonitor_HandleAlertFired_RecoversFromPushCallbackPanic(t *testing.T) {
 }
 
 func TestDeliveryCallbackDoesNotDuplicateCanonicalAITrigger(t *testing.T) {
+	t.Parallel()
 	called := make(chan struct{}, 1)
 	monitor := &Monitor{
 		alertTriggeredAICallback: func(*alerts.Alert) { called <- struct{}{} },
@@ -302,6 +309,7 @@ func TestDeliveryCallbackDoesNotDuplicateCanonicalAITrigger(t *testing.T) {
 }
 
 func TestMonitor_HandleAlertLifecycle_WritesCanonicalChanges(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	m := &Monitor{
 		resourceStore: unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(store)),
@@ -389,6 +397,7 @@ func TestMonitor_HandleAlertLifecycle_WritesCanonicalChanges(t *testing.T) {
 // resource history and the alert's incident timeline (the Alerts history row
 // expansion) must say where it went, not "Alert resolved: Memory usage at 95%".
 func TestMonitor_HandleAlertLifecycle_HandoverCloseIsNotARecovery(t *testing.T) {
+	t.Parallel()
 	resourceStore := unifiedresources.NewMemoryStore()
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	m := &Monitor{
@@ -448,6 +457,7 @@ func TestMonitor_HandleAlertLifecycle_HandoverCloseIsNotARecovery(t *testing.T) 
 }
 
 func TestPausedDeliveryStillBuildsTimelineThroughRealAlertLifecycle(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	config := manager.GetConfig()
@@ -489,6 +499,7 @@ func TestPausedDeliveryStillBuildsTimelineThroughRealAlertLifecycle(t *testing.T
 }
 
 func TestActiveTimelineReconciliationIsIdempotent(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	config := manager.GetConfig()
@@ -530,6 +541,7 @@ func TestActiveTimelineReconciliationIsIdempotent(t *testing.T) {
 }
 
 func TestLifecycleReplayRepairsResolvedIncidentTimeline(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	manager.EnableEventLog()
@@ -583,6 +595,7 @@ func TestLifecycleReplayRepairsResolvedIncidentTimeline(t *testing.T) {
 }
 
 func TestLifecycleReplayMaterializesImportedHistoryTimeline(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	store, err := eventlog.Open(t.TempDir())
@@ -665,6 +678,7 @@ func TestLifecycleReplayMaterializesImportedHistoryTimeline(t *testing.T) {
 }
 
 func TestLifecycleReplayWatermarkBoundsSubsequentPasses(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	manager.EnableEventLog()
@@ -731,6 +745,7 @@ func TestLifecycleReplayWatermarkBoundsSubsequentPasses(t *testing.T) {
 }
 
 func TestSystemAlertTimelineUsesCanonicalPulseResource(t *testing.T) {
+	t.Parallel()
 	resourceStore := unifiedresources.NewMemoryStore()
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	monitor := &Monitor{
@@ -932,6 +947,7 @@ func TestMonitor_HandleAlertResolved_NoQuietHoursSendsNotification(t *testing.T)
 }
 
 func TestMonitor_HandleAlertResolved_SendsRecoveryForGuestPoweredOffState(t *testing.T) {
+	t.Parallel()
 	received := make(chan []byte, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()
@@ -1280,6 +1296,7 @@ func TestMonitor_HandleAlertEscalated_BypassesDeliveryCooldown(t *testing.T) {
 // Exercise the dispatcher used by lifecycle replay with both projections
 // attached. Store-only tests cannot detect cross-occurrence canonical history.
 func TestMonitorLifecycleReplayPreservesOccurrenceTimelines(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []time.Duration{2 * time.Minute, 500 * time.Millisecond} {
 		t.Run(gap.String(), func(t *testing.T) {
 			store := unifiedresources.NewMemoryStore()
@@ -1351,6 +1368,7 @@ func TestMonitorLifecycleReplayPreservesOccurrenceTimelines(t *testing.T) {
 }
 
 func TestMonitorLifecycleRefireReopensRetainedOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, canonical := range []bool{false, true} {
 		name := "local"
 		if canonical {
@@ -1521,6 +1539,7 @@ func assertOccurrenceHTTP(t *testing.T, n *notifications.NotificationManager, re
 // It models a delayed ID callback after the next occurrence has entered the
 // real persistent queue. It does not assert native timing or cause a refire.
 func TestMonitorDelayedIDResolutionPreservesNewQueuedOccurrence(t *testing.T) {
+	t.Parallel()
 	endpoint, receipts := occurrenceEndpoint(t)
 	dir := t.TempDir()
 	n := occurrenceNotifier(t, dir, endpoint)
@@ -1557,6 +1576,7 @@ func TestMonitorDelayedIDResolutionPreservesNewQueuedOccurrence(t *testing.T) {
 // restart, that pending work (and the lost RAM cooldown marker) is not evidence
 // that no recipient saw it. Recovery must use exact persisted receipts.
 func TestMonitorDelayedPartialResolutionKeepsDestinationRecovery(t *testing.T) {
+	t.Parallel()
 	endpoint, receipts := occurrenceEndpoint(t)
 	var failedFirings, unwantedRecoveries atomic.Int32
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1683,6 +1703,7 @@ func TestMonitorDelayedPartialResolutionKeepsDestinationRecovery(t *testing.T) {
 // reading is re-observed every poll, an open temperature alert's LastSeen keeps
 // moving, and stale-alert cleanup never reaches it.
 func TestSilentLinkedAgentStopsRefreshingNodeTemperatureAlert(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	alertConfig := manager.GetConfig()
@@ -1779,6 +1800,7 @@ func TestSilentLinkedAgentStopsRefreshingNodeTemperatureAlert(t *testing.T) {
 // Drive the actual node/agent evaluators into the monitor's lifecycle handler,
 // rather than fabricating a pre-stamped handover event.
 func TestMonitorReportedAgentHandoverUsesActualMetricOwner(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	// Match the monitoring bootstrap: ephemeral managers otherwise have no
@@ -1863,6 +1885,7 @@ func TestMonitorReportedAgentHandoverUsesActualMetricOwner(t *testing.T) {
 // Alerts history Resource action, which reads incidents by the alert's own
 // reference, still lists that reference's occurrences.
 func TestProxmoxDiskAlertTimelineFollowsRecordedHardware(t *testing.T) {
+	t.Parallel()
 	store, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -1929,6 +1952,7 @@ func TestProxmoxDiskAlertTimelineFollowsRecordedHardware(t *testing.T) {
 // The state snapshot the frontend reads carries the alert's subject-free
 // summary beside its full message.
 func TestActiveAlertsSnapshotCarriesSubjectFreeSummary(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	config := manager.GetConfig()
@@ -1980,6 +2004,7 @@ func (o *observedAlertChanges) take() []unifiedresources.ResourceChange {
 // Replay, reconciliation and imported history record the same rows without
 // announcing them again.
 func TestAlertTimelineAnnouncesOnlyLiveLifecycleChanges(t *testing.T) {
+	t.Parallel()
 	store, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -2055,6 +2080,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	origin := time.Now()
+	reg := prometheus.NewPedanticRegistry()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	alertConfig := manager.GetConfig()
@@ -2076,6 +2102,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 		state:            models.NewState(),
 		alertManager:     manager,
 		notificationMgr:  &notifications.NotificationManager{}, // No delivery queue or destinations.
+		pollMetrics:      newPollMetrics(reg),
 		startTime:        origin,
 		metricsHistory:   NewMetricsHistory(16, time.Hour),
 		taskQueue:        NewTaskQueue(),
@@ -2144,12 +2171,16 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 		c.Errorf("new node %q missing from the live snapshot", newNode)
 	}, cadence+2*time.Second, 10*time.Millisecond, "new connection must publish while delivery health is blocked")
 
+	ageWhilePolling := scrapeDeliveryHealthCheckAge(t, reg)
+	require.Positive(t, ageWhilePolling, "the unfinished health check is visible while the new node publishes")
 	cancel()
 	select {
 	case <-done:
 		t.Fatal("monitor returned before its admitted health check finished")
 	case <-time.After(100 * time.Millisecond):
 	}
+	require.Greater(t, scrapeDeliveryHealthCheckAge(t, reg), ageWhilePolling,
+		"the check keeps aging on shutdown until it returns")
 	m.deliveryHealthProjectionMu.Unlock()
 	held = false
 	select {
@@ -2157,6 +2188,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("monitor did not return after the projection completed")
 	}
+	require.Zero(t, scrapeDeliveryHealthCheckAge(t, reg))
 	for _, alert := range manager.GetActiveAlerts() {
 		if alert.Type == alerts.NotificationDeliveryAlertType {
 			return

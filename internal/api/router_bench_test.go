@@ -714,3 +714,8 @@ type benchStateProvider struct {
 func (p *benchStateProvider) ReadSnapshot() models.StateSnapshot {
 	return p.state.GetSnapshot()
 }
+
+func (p *benchStateProvider) ActiveAlertsSnapshot() []models.Alert {
+	alerts, _ := p.state.GetActiveAlertsAndLastUpdate()
+	return alerts
+}

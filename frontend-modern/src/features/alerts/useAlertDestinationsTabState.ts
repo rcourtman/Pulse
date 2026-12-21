@@ -7,14 +7,30 @@ import { logger } from '@/utils/logger';
 import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
+  clampAppriseTimeoutSeconds,
+  createAlertDestinationTestErrorResult,
+  getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseTestFailure,
   getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   getAlertDestinationsEmailTestFailure,
   getAlertDestinationsEmailTestSuccess,
   getAlertDestinationsTestPausedWarning,
+  markAlertDestinationTestResultEdited,
+  type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
+import {
+  ALERT_EMAIL_TEST_DISABLED_HINT,
+  getAlertEmailFromIssue,
+  getAlertEmailPasswordIssue,
+  getAlertEmailPortIssue,
+  getAlertEmailRecipientsIssue,
+  getAlertEmailServerIssue,
+} from '@/utils/alertEmailPresentation';
+
+import { buildEmailConfigPayload } from './alertDestinationsModel';
 import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig, UIEmailConfig } from './types';
 import { useNotificationDeliveryHealth } from './useNotificationDeliveryHealth';
@@ -43,6 +59,18 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   const isCurrentReader = () => !disposed && (getOrgID() || 'default') === org;
   const [testingEmail, setTestingEmail] = createSignal(false);
   const [testingApprise, setTestingApprise] = createSignal(false);
+  const [emailTestResult, setEmailTestResult] = createSignal<AlertDestinationTestResult | null>(
+    null,
+  );
+  const [appriseTestResult, setAppriseTestResult] = createSignal<AlertDestinationTestResult | null>(
+    null,
+  );
+  const clearEmailTestResult = () => setEmailTestResult(null);
+  const markEmailTestResultEdited = () =>
+    setEmailTestResult((current) => markAlertDestinationTestResultEdited(current));
+  const clearAppriseTestResult = () => setAppriseTestResult(null);
+  const markAppriseTestResultEdited = () =>
+    setAppriseTestResult((current) => markAlertDestinationTestResultEdited(current));
   const {
     queueActionFeedback,
     clearQueueActionFeedback,
@@ -82,6 +110,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   const appriseState = createMemo(() => props.appriseConfig());
 
   const updateApprise = (partial: Partial<UIAppriseConfig>) => {
+    markAppriseTestResultEdited();
     props.setAppriseConfig({ ...props.appriseConfig(), ...partial });
   };
 
@@ -94,7 +123,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       mode: config.mode,
       targets: parseAppriseTargets(config.targetsText),
       cliPath: config.cliPath?.trim() || 'apprise',
-      timeoutSeconds: config.timeoutSeconds,
+      timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
       serverUrl,
       configKey: config.configKey.trim(),
       apiKey: config.apiKey,
@@ -105,20 +134,50 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const testEmailConfig = async () => {
     if (!isCurrentReader() || hasLoadError() || isLoading() || testingEmail()) return;
+    setEmailTestResult(null);
     setTestingEmail(true);
     try {
+      const draft = props.emailConfig();
+      if (!draft.enabled) {
+        throw new Error(ALERT_EMAIL_TEST_DISABLED_HINT);
+      }
+      const serverIssue = getAlertEmailServerIssue(draft.server, { required: true });
+      if (serverIssue) {
+        throw new Error(serverIssue.message);
+      }
+      const portIssue = getAlertEmailPortIssue(draft.port);
+      if (portIssue) {
+        throw new Error(portIssue);
+      }
+      const fromIssue = getAlertEmailFromIssue(draft.from, { required: true });
+      if (fromIssue) {
+        throw new Error(fromIssue);
+      }
+      const passwordIssue = getAlertEmailPasswordIssue(draft);
+      if (passwordIssue) {
+        throw new Error(passwordIssue);
+      }
+      const recipientsIssue = getAlertEmailRecipientsIssue(draft.to);
+      if (recipientsIssue) {
+        throw new Error(recipientsIssue.message);
+      }
+
       const result = await NotificationsAPI.testNotification(
         {
           type: 'email',
-          config: { ...props.emailConfig() } as Record<string, unknown>,
+          config: buildEmailConfigPayload(draft) as unknown as Record<string, unknown>,
         },
         requestOptions,
       );
       if (!isCurrentReader()) return;
       if (result.deliveryPaused) {
-        notificationStore.warning(getAlertDestinationsTestPausedWarning());
+        const pausedMessage = getAlertDestinationsTestPausedWarning();
+        setEmailTestResult({ status: 'paused', message: pausedMessage });
+        notificationStore.warning(pausedMessage);
       } else {
-        notificationStore.success(getAlertDestinationsEmailTestSuccess());
+        const successMessage = getAlertDestinationsEmailTestSuccess();
+        setEmailTestResult({ status: 'success', message: successMessage });
+        notificationStore.success(successMessage);
       }
     } catch (error) {
       if (!isCurrentReader()) return;
@@ -126,6 +185,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       const message =
         error instanceof Error ? error.message : getAlertDestinationsEmailTestFailure();
       const detail = (error as Error & { detail?: string })?.detail;
+      const failureClass = (error as Error & { failureClass?: string })?.failureClass;
+      setEmailTestResult(createAlertDestinationTestErrorResult(message, detail, failureClass));
       showErrorWithDetail(message, detail);
     } finally {
       if (isCurrentReader()) setTestingEmail(false);
@@ -134,6 +195,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const testApprise = async () => {
     if (!isCurrentReader() || hasLoadError() || isLoading() || testingApprise()) return;
+    setAppriseTestResult(null);
     setTestingApprise(true);
     try {
       const config = buildAppriseRequestConfig();
@@ -142,12 +204,24 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
         throw new Error(getAlertDestinationsAppriseValidationError('disabled'));
       }
 
-      const targets = config.targets || [];
+      const targets = (config.targets || []).filter((target) => !target.startsWith('-'));
       if (config.mode === 'cli' && targets.length === 0) {
         throw new Error(getAlertDestinationsAppriseValidationError('missingTargets'));
       }
       if (config.mode === 'http' && !config.serverUrl) {
         throw new Error(getAlertDestinationsAppriseValidationError('missingServerUrl'));
+      }
+      if (config.mode === 'http') {
+        const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(config.serverUrl || '', {
+          required: true,
+        });
+        if (serverUrlIssue) {
+          throw new Error(serverUrlIssue.message);
+        }
+        const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseState());
+        if (apiKeyIssue) {
+          throw new Error(apiKeyIssue);
+        }
       }
 
       const result = await NotificationsAPI.testNotification(
@@ -159,9 +233,13 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       );
       if (!isCurrentReader()) return;
       if (result.deliveryPaused) {
-        notificationStore.warning(getAlertDestinationsTestPausedWarning());
+        const pausedMessage = getAlertDestinationsTestPausedWarning();
+        setAppriseTestResult({ status: 'paused', message: pausedMessage });
+        notificationStore.warning(pausedMessage);
       } else {
-        notificationStore.success(getAlertDestinationsAppriseTestSuccess());
+        const successMessage = getAlertDestinationsAppriseTestSuccess();
+        setAppriseTestResult({ status: 'success', message: successMessage });
+        notificationStore.success(successMessage);
       }
     } catch (error) {
       if (!isCurrentReader()) return;
@@ -169,6 +247,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       const message =
         error instanceof Error ? error.message : getAlertDestinationsAppriseTestFailure();
       const detail = (error as Error & { detail?: string })?.detail;
+      const failureClass = (error as Error & { failureClass?: string })?.failureClass;
+      setAppriseTestResult(createAlertDestinationTestErrorResult(message, detail, failureClass));
       showErrorWithDetail(message, detail);
     } finally {
       if (isCurrentReader()) setTestingApprise(false);
@@ -177,6 +257,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const handleRetry = () => {
     if (!isCurrentReader()) return;
+    setEmailTestResult(null);
+    setAppriseTestResult(null);
     props.onRetryLoad();
     if (props.webhooks === undefined) {
       void webhookState.loadWebhooks();
@@ -192,6 +274,9 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   return {
     appriseState,
+    appriseTestResult,
+    clearAppriseTestResult,
+    clearEmailTestResult,
     queueActionFeedback,
     clearQueueActionFeedback,
     deliveryHealth,
@@ -199,6 +284,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     deliveryLog,
     deliveryLogUnavailable,
     deliveryNeedsAttention,
+    emailTestResult,
     heldEvents,
     heldEventsUnavailable,
     refreshingHeldEvents,
@@ -209,6 +295,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     isLoading,
     loadDeliveryHealth,
     loadDeliveryLog,
+    markAppriseTestResultEdited,
+    markEmailTestResultEdited,
     refreshingDeliveryHealth,
     refreshingDeliveryLog,
     retryTerminalFailures,

@@ -55,12 +55,14 @@ def inventory(stream, totals=None):
     return records
 
 
-def layers(stream):
+def layers(stream, measured_blobs=None):
     """Docker-save uncompressed bytes and explicit *reencoded* gzip sizes.
 
     Reencoding each layer is comparable, not the registry's original compression
     or a multi-platform index size. Neither number includes writable volumes.
     """
+    if measured_blobs is None:
+        measured_blobs = {}
     result = []
     # Classic Docker archives use <id>/layer.tar; containerd-backed Docker
     # uses blobs/sha256/<digest>. Both name the retained layers in manifest.json.
@@ -74,13 +76,17 @@ def layers(stream):
                 if entry.name in blobs:
                     raise ValueError("duplicate Docker-save blob")
                 target = Path(directory)/str(index)
+                blob_hash = hashlib.sha256()
                 with target.open("wb") as destination:
                     source = outer.extractfile(entry)
                     for chunk in iter(lambda: source.read(1024 * 1024), b""):
                         destination.write(chunk)
-                blobs[entry.name] = target
-        manifest_file = blobs.get("manifest.json")
-        if manifest_file is None or manifest_file.stat().st_size > 1024 * 1024:
+                        blob_hash.update(chunk)
+                blobs[entry.name] = (target, (entry.size, blob_hash.digest()))
+        if "manifest.json" not in blobs:
+            raise ValueError("missing or oversized Docker-save manifest")
+        manifest_file, (manifest_size, _) = blobs["manifest.json"]
+        if manifest_size > 1024 * 1024:
             raise ValueError("missing or oversized Docker-save manifest")
         manifest = json.loads(manifest_file.read_bytes())
         if (not isinstance(manifest, list) or len(manifest) != 1 or
@@ -93,7 +99,12 @@ def layers(stream):
         for name in names:
             if name not in blobs:
                 raise ValueError("manifest layer blob is missing")
-            path = blobs[name]
+            path, identity = blobs[name]
+            # Each archive still supplies its own bytes, hashed above.
+            # Reuse only the measurement, never the manifest or layer order.
+            if identity in measured_blobs:
+                result.append(measured_blobs[identity])
+                continue
             compressor = zlib.compressobj(level=6, wbits=31)
             compressed = uncompressed = 0
             with path.open("rb") as raw:
@@ -106,9 +117,11 @@ def layers(stream):
                 compressed += len(compressor.flush())
             with path.open("rb") as raw:
                 files = inventory(raw)
-            result.append(dict(archive_blob_bytes=path.stat().st_size,
+            measurement = dict(archive_blob_bytes=identity[0],
                                uncompressed_tar_bytes=uncompressed,
-                               reencoded_gzip_bytes=compressed, files=files))
+                               reencoded_gzip_bytes=compressed, files=files)
+            measured_blobs[identity] = measurement
+            result.append(measurement)
     return result
 
 
@@ -236,6 +249,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="pulse-packaging-") as directory:
             base_file = Path(directory)/"Dockerfile.base"
             base_file.write_bytes(baseline)
+            measured_blobs = {}
             for label, dockerfile in (("base", base_file), ("candidate", Path("Dockerfile"))):
                 tag = f"pulse-packaging-{label}:{args.arch}"
                 tags.append(tag)
@@ -244,7 +258,8 @@ def main():
                                 "--build-context", f"release_payload={args.payload.resolve()}",
                                 "--load", "--tag", tag, "."], check=True)
                 info = json.loads(command("docker", "image", "inspect", tag))[0]
-                image_layers = stream_command(["docker", "image", "save", tag], layers)
+                image_layers = stream_command(["docker", "image", "save", tag],
+                                              lambda stream: layers(stream, measured_blobs))
                 container = command("docker", "create", "--network", "none", tag)
                 rootfs_totals = {}
                 try:

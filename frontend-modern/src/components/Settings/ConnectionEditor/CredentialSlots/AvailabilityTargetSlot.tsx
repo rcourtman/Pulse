@@ -113,7 +113,7 @@ interface AvailabilityHTTPHeaderForm {
   valueConfigured: boolean;
 }
 
-export interface AvailabilityTargetSlotProps {
+interface AvailabilityTargetSlotProps {
   editingTargetId?: string | null;
   onCancel: () => void;
   onSaved: () => void;

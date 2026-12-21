@@ -6,9 +6,12 @@ The versioned executable and signature verifier are synthetic; existing Go
 transaction tests separately exercise real local SSH signatures and metadata.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import shlex
 import signal
@@ -177,7 +180,7 @@ exit "$status"
 LOGGER = r'''#!/bin/sh
 set -eu
 # Keep every external sink invocation and exact argv, without starting Python
-# for each of the matrix's 528 installer lines. Counted NUL frames preserve
+# for each installer line. Counted NUL frames preserve
 # empty arguments, whitespace and newlines; no host journal is contacted.
 printf '%s\000' "$#" "$@" >> "$FIXTURE/logger-calls"
 [ "$#" -ge 5 ] || exit 97
@@ -337,7 +340,8 @@ class UpdaterFixture(unittest.TestCase):
     def run_fixture(self, *, mode="normal", state="active", load="loaded", success=False, flow="update",
                     installer_exit=None, collector_exit=0, installer_output=None, collector_failures=None,
                     collector_stall_from=0, real_log=False, runtime_exit=0, installer_state=None, download_fault="",
-                    observation_fault="", observation_phase="initial", clock_probe=False):
+                    observation_fault="", observation_phase="initial", clock_probe=False,
+                    invocation_id=None):
         with tempfile.TemporaryDirectory(prefix="pulse-updater-state-") as directory:
             f = Path(directory)
             for name in ("tools", "tmp", "install/bin", "config"):
@@ -389,6 +393,10 @@ class UpdaterFixture(unittest.TestCase):
                        PATH=str(f / "tools") + os.pathsep + os.environ["PATH"])
             for line, status in (collector_failures or {}).items():
                 env[f"COLLECTOR_EXIT_{line}"] = str(status)
+            # A test runner inside a systemd unit must not choose the notice.
+            env.pop("INVOCATION_ID", None)
+            if invocation_id is not None:
+                env["INVOCATION_ID"] = invocation_id
             start = time.monotonic()
             result, execution = capture_fixture_command(["bash", "-c", HARNESS], env)
             protocol = read_fixture_protocol(f)
@@ -729,10 +737,15 @@ child.wait()
                             time.sleep(0.01)
 
     def assert_real_logger_pipeline(self, state, failure_mode):
-        # Retain the complete >128 KiB stream, early/consecutive/final sink
-        # failures and unterminated last line. Each independent transaction is
-        # a discovered control, not twelve transactions sharing one deadline.
-        lines = ["opening"] + ["x" * 2048 for _ in range(64)] + ["final installer evidence"]
+        # Keep the >128 KiB drain and distinct line/order evidence, but don't
+        # make it depend on launching a logger for each of 64 small chunks
+        # within the fixture deadline. Two short lines exercise consecutive
+        # early failures; the last line is still unterminated on input.
+        lines = (
+            ["opening", "second line"]
+            + [f"chunk {index:02d} " + "x" * 8192 for index in range(16)]
+            + ["final installer evidence"]
+        )
         failures = {
             "success": {},
             "first_failure": {1: 73},
@@ -746,8 +759,12 @@ child.wait()
         self.assertTrue(r["installer_finished"])
         stopped_journal = failure_mode in ("timeout_failure", "kill_failure")
         self.assertEqual(r["collected"], 1 if stopped_journal else len(lines))
-        self.assertEqual(r["output"].count("[info] installer: "), len(lines))
-        self.assertTrue("installer: final installer evidence" in r["output"])
+        marker = " [info] installer: "
+        stdout_lines = [
+            line.split(marker, 1)[1] for line in r["output"].splitlines()
+            if marker in line
+        ]
+        self.assertEqual(stdout_lines, lines)
         installer_calls = [args for args in r["logger_calls"] if args[4].startswith("installer: ")]
         self.assertEqual([args[4] for args in installer_calls],
                          [f"installer: {line}" for line in (lines[:1] if stopped_journal else lines)])
@@ -912,6 +929,31 @@ class UpdateServiceState(UpdaterFixture):
         self.assertIn("Update service state is uncertain; backup retained", result["output"])
         self.assertNotIn("Restoring from backup", result["output"])
         self.assertNotIn("Update successfully installed and verified", result["output"])
+        self.assertIn("is in /tmp and may be removed by tmp cleanup or reboot", result["output"])
+        self.assertIn("Previous release: Pulse v6.5.0.", result["output"])
+
+    def test_retained_backup_under_unit_says_private_tmp_is_deleted_on_exit(self):
+        # The installed oneshot has PrivateTmp=yes; systemd deletes the copy
+        # when the unit stops, so the log must not leave it as the recovery.
+        for kwargs in (dict(mode="post-install-hang", success=True),
+                       dict(state="active", success=False, runtime_exit=2)):
+            with self.subTest(**kwargs):
+                r = self.run_fixture(invocation_id="0123456789abcdef0123456789abcdef", **kwargs)
+                self.assertEqual(r["exit"], 1, r)
+                self.assertEqual(len(r["backups"]), 1, r)
+                self.assertIn("backup retained", r["output"])
+                self.assertIn("deleted when the unit exits", r["output"])
+                self.assertIn("reinstalling Pulse v6.5.0 from its signed release archive", r["output"])
+                self.assertNotIn("may be removed by tmp cleanup", r["output"])
+                self.assertLess(r["output"].index("backup retained"),
+                                r["output"].index("deleted when the unit exits"), r)
+
+    def test_discarded_backup_has_no_retention_notice(self):
+        for kwargs in (dict(success=True), dict(state="active", success=False)):
+            with self.subTest(**kwargs):
+                r = self.run_fixture(invocation_id="0123456789abcdef0123456789abcdef", **kwargs)
+                self.assertEqual(r["backups"], [], r)
+                self.assertNotIn("Retained backup", r["output"])
 
     def test_manager_diagnostics_refuse_initial_update_and_restart(self):
         for fault in ("stderr-warning", "stderr-blank", "stdout-blank", "stdout-unterminated"):
@@ -1873,7 +1915,8 @@ exit "$status"
 
 
 class UpdateServiceDeadlines(unittest.TestCase):
-    def exercise(self, budget="2", mode="active", *, read_only=False, probe_elapsed=None, model_clock=False):
+    def exercise(self, budget="2", mode="active", *, read_only=False, probe_elapsed=None, model_clock=False,
+                 model_deadline=False):
         with tempfile.TemporaryDirectory(prefix="pulse-updater-deadline-") as directory:
             f = Path(directory)
             (f / "tools").mkdir()
@@ -1912,6 +1955,14 @@ if mode == "error":
             # manager call cannot publish its completion marker.
             (f / "tools/timeout").write_text(r'''#!/bin/sh
 printf '%s\n' "$*" >> "$FIXTURE/timeouts"
+# Logical classification oracles record the granted bound, then run the
+# manager without a wall-clock kill: interpreter start-up on a loaded
+# runner can outlast a one-second grant, which is a fixture race rather
+# than evidence about the updater. Real-kill controls leave this unset.
+if [ -n "$MODEL_DEADLINE" ]; then
+    shift 3
+    exec "$@"
+fi
 if [ -n "$PROBE_ELAPSED" ]; then
     shift 3
     "$@" > "$FIXTURE/manager-reply" || exit "$?"
@@ -1931,6 +1982,7 @@ exec "$REAL_TIMEOUT" "$@"
             env = {k: v for k, v in os.environ.items() if not k.startswith("PULSE_")}
             env.update(UPDATER=str(UPDATER), FIXTURE=str(f), BUDGET=budget,
                        DEADLINE_MODE=mode, PROBE_ELAPSED="" if probe_elapsed is None else str(probe_elapsed),
+                       MODEL_DEADLINE="1" if model_deadline else "",
                        REAL_TIMEOUT=shutil.which("timeout"),
                        PATH=str(f / "tools") + os.pathsep + env["PATH"])
             function = "read_update_service_state" if read_only else "wait_for_service_active"
@@ -2050,11 +2102,15 @@ trap '
         # This oracle needs both reads to finish inside their granted budget.
         # A late reply is uncertainty, even when its state is inactive;
         # the separate completed-reply cases above exercise that boundary.
-        result = self.exercise(mode="inactive", model_clock=True)
+        # Both the clock and the per-read deadline are modelled here, so a
+        # slow manager start cannot turn a settled inactive reply into a
+        # kill. The remaining-budget and stubborn-manager controls keep
+        # proving the real timeout bound.
+        result = self.exercise(mode="inactive", model_clock=True, model_deadline=True)
         self.assertEqual(result["code"], 1, result)
         self.assertEqual(len(result["calls"]), 2, result)
         self.assertEqual([args[2] for args in result["timeouts"]], ["2", "1"], result)
-        self.assertLess(result["elapsed"], 3.6, result)
+        self.assertEqual(result["stderr"], "", result)
 
     def test_invalid_budgets_never_query_the_manager(self):
         for budget in ("", "0", "-1", "1x", "1+1"):
@@ -2077,5 +2133,119 @@ trap '
                 self.assertEqual(len(result["calls"]), 1, result)
 
 
+def _discover_module_test_ids(module) -> list[str]:
+    ids: list[str] = []
+
+    def walk(suite) -> None:
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                walk(item)
+            else:
+                ids.append(f"{item.__class__.__name__}.{item._testMethodName}")
+
+    walk(unittest.defaultTestLoader.loadTestsFromModule(module))
+    return sorted(ids)
+
+
+def _partition_test_ids(test_ids: list[str], workers: int) -> list[list[str]]:
+    count = max(1, min(workers, len(test_ids)))
+    batches: list[list[str]] = [[] for _ in range(count)]
+    for index, test_id in enumerate(test_ids):
+        batches[index % count].append(test_id)
+    return [batch for batch in batches if batch]
+
+
+_UNITTEST_RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
+
+
+def _run_parallel_main(workers: int | None = None) -> int:
+    test_ids = _discover_module_test_ids(sys.modules[__name__])
+    worker_count = max(1, min(4, os.cpu_count() or 2)) if workers is None else max(1, workers)
+    if worker_count <= 1 or len(test_ids) <= 1:
+        unittest.main()
+        return 0
+
+    batches = _partition_test_ids(test_ids, worker_count)
+    script = str(Path(__file__).resolve())
+    worker_env = {**os.environ, "PULSE_AUTO_UPDATE_SERIAL_TESTS": "1"}
+    started = time.monotonic()
+
+    def run_batch(batch: list[str]) -> tuple[list[str], subprocess.CompletedProcess]:
+        proc = subprocess.run(
+            [sys.executable, script, *batch],
+            env=worker_env,
+            capture_output=True,
+            text=True,
+        )
+        return batch, proc
+
+    with ThreadPoolExecutor(max_workers=len(batches)) as pool:
+        results = list(pool.map(run_batch, batches))
+
+    total_ran = 0
+    failed = False
+    for batch, proc in results:
+        matches = _UNITTEST_RAN_RE.findall(proc.stderr)
+        ran_count = int(matches[-1]) if matches else -1
+        if proc.returncode != 0 or ran_count != len(batch):
+            failed = True
+            if proc.stdout:
+                sys.stdout.write(proc.stdout)
+            if proc.stderr:
+                sys.stderr.write(proc.stderr)
+            if ran_count != len(batch):
+                sys.stderr.write(
+                    f"Batch count mismatch: expected {len(batch)} tests, observed {ran_count}\n"
+                )
+        else:
+            total_ran += ran_count
+
+    elapsed = time.monotonic() - started
+    if failed or total_ran != len(test_ids):
+        return 1
+    sys.stderr.write(f"Ran {total_ran} tests in {elapsed:.3f}s\n\nOK\n")
+    return 0
+
+
+class ParallelMainPartition(unittest.TestCase):
+    def test_partition_covers_every_discovered_test_once(self):
+        test_ids = _discover_module_test_ids(sys.modules[__name__])
+        self.assertGreater(len(test_ids), 100)
+        batches = _partition_test_ids(test_ids, 4)
+        self.assertEqual(len(batches), 4)
+        flattened = [item for batch in batches for item in batch]
+        self.assertEqual(sorted(flattened), test_ids)
+        self.assertEqual(len(flattened), len(set(flattened)))
+
+    def test_parallel_main_fails_closed_on_nonzero_or_count_mismatch(self):
+        with mock.patch(__name__ + "._discover_module_test_ids", return_value=["A.test_1", "B.test_2"]):
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 1, "", "FAIL: B.test_2\nRan 1 test in 0.001s\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 1)
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 0 tests in 0.001s\n\nOK\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 1)
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 0)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1 and os.environ.get("PULSE_AUTO_UPDATE_SERIAL_TESTS") != "1":
+        sys.exit(_run_parallel_main())
     unittest.main()

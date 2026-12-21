@@ -11,9 +11,10 @@ import { eventBus } from '@/stores/events';
 import { showSuccess } from '@/utils/toast';
 import { hasFeature, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getRuntimeCapabilityBlock, loadRuntimeCapabilities } from '@/stores/license';
 import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
+import { PRO_RUNTIME_SWITCH_ACTION_LABEL, PRO_RUNTIME_SWITCH_HREF } from '@/utils/pricingHandoff';
 import { getAuditLogFetchErrorMessage } from '@/utils/auditLogPresentation';
 
 export interface AuditEvent {
@@ -42,7 +43,7 @@ interface VerifyResponse {
 
 type VerificationStatus = 'verified' | 'failed' | 'unavailable' | 'error';
 
-export type VerificationState = {
+type VerificationState = {
   status: VerificationStatus;
   message: string;
 };
@@ -186,17 +187,18 @@ export const useAuditLogPanelState = (props: AuditLogPanelProps = {}) => {
     () => auditLoggingRuntimeBlock()?.reason === 'paid_runtime_required',
   );
   const showUpgradePrompts = () =>
-    !paidRuntimeRequired() && !presentationPolicyHidesUpgradePrompts();
+    !paidRuntimeRequired() && !presentationPolicyHidesCommercialSurfaces();
   const showFeatureGateAction = () => paidRuntimeRequired() || showUpgradePrompts();
   const showUpgradePaywall = createMemo(
     () => runtimeCapabilitiesLoaded() && !auditLoggingEnabled() && !loading(),
   );
   const upgradeDestination = createMemo(() =>
     paidRuntimeRequired()
-      ? resolveUpgradeDestination(auditLoggingRuntimeBlock()?.action_url)
+      ? resolveUpgradeDestination(PRO_RUNTIME_SWITCH_HREF)
       : getUpgradeActionDestination('audit_logging'),
   );
-  const upgradeActionLabel = () => (paidRuntimeRequired() ? 'Download Pulse Pro' : 'View plans');
+  const upgradeActionLabel = () =>
+    paidRuntimeRequired() ? PRO_RUNTIME_SWITCH_ACTION_LABEL : 'View plans';
 
   const accessAllowed = () => auditLoggingEnabled() && props.canRead !== false;
   const currentReader = () => ({

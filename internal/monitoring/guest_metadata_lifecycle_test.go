@@ -28,6 +28,7 @@ type metadataLifecycleClient struct {
 }
 
 func TestGuestMetadataLifecycleCancellationKeepsHTTPFence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		for _, disposition := range []string{"invalidate", "retire"} {
 			for _, phase := range []string{"network-get-interfaces", "get-osinfo", "info"} {
@@ -140,6 +141,7 @@ func TestGuestMetadataLifecycleCancellationKeepsHTTPFence(t *testing.T) {
 }
 
 func TestGuestMetadataLifecycleCancelsSlotWait(t *testing.T) {
+	t.Parallel()
 	key := guestMetadataCacheKey("slot-lifecycle", "node", 105)
 	m := &Monitor{guestMetadataSlots: make(chan struct{}, 1)}
 	m.guestMetadataSlots <- struct{}{} // A different fetch owns this slot.
@@ -228,6 +230,7 @@ func (c *metadataLifecycleClient) GetVMAgentVersion(ctx context.Context, _ strin
 }
 
 func TestGuestMetadataLifecycleRejectsLateReplies(t *testing.T) {
+	t.Parallel()
 	for _, disposition := range []string{"invalidate", "retire"} {
 		for _, seeded := range []bool{false, true} {
 			for _, stage := range []string{"network", "os", "version", "version-deferred"} {

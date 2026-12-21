@@ -27,6 +27,7 @@ type CommandDeps struct {
 	Mock      *MockDeps
 	Actions   *ActionsDeps
 	Fleet     *FleetDeps
+	Topology  *TopologyDeps
 }
 
 func NewRootCommand(command CommandSpec, runtime RuntimeSpec, deps CommandDeps) *cobra.Command {
@@ -54,6 +55,7 @@ func NewRootCommand(command CommandSpec, runtime RuntimeSpec, deps CommandDeps) 
 	cmd.AddCommand(newMockCmd(deps.Mock))
 	cmd.AddCommand(newActionsCmd(deps.Actions))
 	cmd.AddCommand(newFleetCmd(deps.Fleet))
+	cmd.AddCommand(newTopologyCmd(deps.Topology))
 
 	return cmd
 }

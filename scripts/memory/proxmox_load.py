@@ -13,6 +13,8 @@ and authentication configured:
 - serves 2 synthetic Proxmox Backup Server instances (2 datastores each,
   50 snapshots per backup group by default -> 5,200 PBS snapshots total);
 - registers the PVE cluster and PBS instances via /api/config/nodes;
+- holds one LXC's memory above the default guest memory trigger, so Pulse
+  keeps a threshold alert open and re-evaluates it on every PVE poll;
 - keeps one WebSocket dashboard subscriber connected to /ws.
 
 It runs until --duration elapses or SIGTERM arrives, then writes a JSON stats
@@ -23,6 +25,13 @@ at the end of sampling. It also reports gaps between observed guest poll
 sightings and between completed PBS datastore status responses during the
 same final third used for the RSS comparison. PVE archive evidence counts
 completed full responses per member, not rows Pulse accepted or retained.
+For PBS status, distinct fixture values echoed by Pulse's dashboard state
+distinguish applied readings from completed HTTP responses alone.
+It also exits 1 when, inside that final third, the dashboard's open memory
+alert for the canary LXC did not report repeated live evaluations with
+changing values, or went longer than the guest freshness limit between
+evaluations. An alert that opened once and kept its first reading is not
+proof that thresholds were still evaluated.
 """
 
 from __future__ import annotations
@@ -46,6 +55,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 
 STOP = threading.Event()
 DASHBOARD_SOCKETS: set[socket.socket] = set()
@@ -57,6 +67,11 @@ GUEST_FRESHNESS_SECONDS = 60
 ARCHIVE_STORE = "nfs-backups"
 ARCHIVE_CONTENT = "backup,iso,vztmpl"
 ARCHIVE_POINTS_PER_GUEST = 24
+PBS_DATASTORES = ("store-fast", "store-archive")
+GIB = 1024**3
+# The first LXC holds memory between 91% and 94%, past Pulse's default 85%
+# guest memory trigger, so threshold evaluation runs in this estate too.
+ALERT_CANARY_MEMORY_BASE = 0.90
 
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -104,6 +119,91 @@ class GuestPollWindow:
         }
 
 
+def alert_canary(guest_refs: list[tuple[str, str, int, str]]) -> tuple[str, str, int, str] | None:
+    """The guest whose memory stays above the trigger: the first LXC."""
+    return next((ref for ref in guest_refs if ref[1] == "ct"), None)
+
+
+def iso_millis(value: object) -> int | None:
+    # Go writes RFC 3339 with up to nine fractional digits; Python parses six.
+    if not isinstance(value, str) or not value:
+        return None
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    head, dot, rest = text.partition(".")
+    if dot:
+        digits = len(rest) - len(rest.lstrip("0123456789"))
+        text = f"{head}.{rest[:min(digits, 6)]}{rest[digits:]}" if digits else head + rest
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    millis = int(stamp.timestamp() * 1000)
+    return millis if millis > 0 else None
+
+
+def merge_patch(target: object, patch: object) -> object:
+    """RFC 7386 JSON merge patch, as Pulse sends keyed state deltas."""
+    if not isinstance(patch, dict):
+        return patch
+    result = dict(target) if isinstance(target, dict) else {}
+    for key, value in patch.items():
+        if value is None:
+            result.pop(key, None)
+        else:
+            result[key] = merge_patch(result.get(key), value)
+    return result
+
+
+@dataclass
+class AlertEvaluationWindow:
+    """Live evaluations of the canary's open memory alert in the RSS window.
+
+    Each evaluation of an open threshold alert refreshes metricStatus. Count
+    an evaluation only when its observedAt advances inside the window and no
+    later than the frame that carried it, so a retained status or a late
+    frame cannot stand in for evaluation during sampling.
+    """
+
+    start_s: int
+    end_s: int
+    latest_ms: int | None = None
+    longest_gap_ms: int = 0
+    evaluations: int = 0
+    alert_ids: set[str] = field(default_factory=set)
+    values: set[float] = field(default_factory=set)
+
+    def observe(self, alert_id: str, observed_at_ms: int, value: float, frame_ms: int) -> None:
+        start_ms, end_ms = self.start_s * 1000, self.end_s * 1000
+        if not start_ms <= observed_at_ms <= frame_ms <= end_ms:
+            return
+        if self.latest_ms is not None and observed_at_ms <= self.latest_ms:
+            return
+        gap = observed_at_ms - (start_ms if self.latest_ms is None else self.latest_ms)
+        self.longest_gap_ms = max(self.longest_gap_ms, gap)
+        self.latest_ms = observed_at_ms
+        self.evaluations += 1
+        self.alert_ids.add(alert_id)
+        self.values.add(value)
+
+    def report(self, finished: float) -> dict | None:
+        if finished < self.end_s:
+            return None
+        start_ms, end_ms = self.start_s * 1000, self.end_s * 1000
+        longest_gap_ms = max(self.longest_gap_ms, end_ms - (start_ms if self.latest_ms is None else self.latest_ms))
+        return {
+            "window_s": self.end_s - self.start_s,
+            "limit_s": GUEST_FRESHNESS_SECONDS,
+            "evaluations": self.evaluations,
+            "distinct_values": len(self.values),
+            "alerts": len(self.alert_ids),
+            "longest_gap_ms": longest_gap_ms,
+            "complete": (self.evaluations >= 2 and len(self.values) >= 2
+                         and longest_gap_ms <= GUEST_FRESHNESS_SECONDS * 1000),
+        }
+
+
 @dataclass
 class DashboardStats:
     expected_guests: set[tuple[str, str]] = field(default_factory=set)
@@ -117,8 +217,60 @@ class DashboardStats:
     ws_state_bytes: int = 0
     ws_errors: list[str] = field(default_factory=list)
     resources: dict[str, tuple[str | None, str | None, int | None]] = field(default_factory=dict)
+    expected_pbs: dict[str, str] = field(default_factory=dict)
+    pbs_used: dict[tuple[str, str], dict[int, int]] = field(default_factory=dict)
+    alert_canary: str | None = None
+    alert_window: AlertEvaluationWindow | None = None
+    alerts: dict[str, dict] = field(default_factory=dict)
 
-    def update_guests(self, data: dict) -> None:
+    def update_alerts(self, data: dict) -> None:
+        # activeAlerts arrives whole in a baseline; afterwards Pulse sends
+        # activeAlertsDelta upserts as merge patches anchored by id.
+        if "activeAlerts" in data:
+            self.alerts.clear()
+            rows = data["activeAlerts"]
+            if not isinstance(rows, list):
+                return
+            touched = []
+            for row in rows:
+                if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]:
+                    self.alerts[row["id"]] = row
+                    touched.append(row["id"])
+        else:
+            delta = data.get("activeAlertsDelta")
+            if not isinstance(delta, dict):
+                return
+            removed = delta.get("removed", [])
+            upserts = delta.get("upserts", [])
+            if (not isinstance(removed, list) or not all(isinstance(key, str) for key in removed)
+                    or not isinstance(upserts, list)):
+                self.alerts.clear()
+                return
+            for alert_id in removed:
+                self.alerts.pop(alert_id, None)
+            touched = []
+            for patch in upserts:
+                if isinstance(patch, dict) and isinstance(patch.get("id"), str) and patch["id"]:
+                    alert_id = patch["id"]
+                    self.alerts[alert_id] = merge_patch(self.alerts.get(alert_id), patch)
+                    touched.append(alert_id)
+        window = self.alert_window
+        if window is None or self.alert_canary is None:
+            return
+        frame_ms = time.time_ns() // 1_000_000
+        for alert_id in touched:
+            alert = self.alerts[alert_id]
+            status = alert.get("metricStatus")
+            if (alert.get("type") != "memory" or alert.get("resourceName") != self.alert_canary
+                    or not isinstance(status, dict)):
+                continue
+            observed_ms = iso_millis(status.get("observedAt"))
+            value = status.get("value")
+            if observed_ms is None or type(value) not in (int, float):
+                continue
+            window.observe(alert_id, observed_ms, float(value), frame_ms)
+
+    def update_resources(self, data: dict) -> None:
         # Existing resource upserts are merge patches. A metrics-only update
         # neither erases identity nor proves a new guest poll. In this
         # PVE-only guest estate lastSeen is the collector's sighting, not
@@ -157,6 +309,15 @@ class DashboardStats:
             technology = technology if isinstance(technology, str) else None
             name = name if isinstance(name, str) else None
             self.resources[resource_id] = (technology, name, last_seen_ms)
+            if (name in self.expected_pbs and poll_window is not None
+                    and poll_window.start_s * 1000 <= observed_ms <= poll_window.end_s * 1000):
+                pbs = row.get("pbs")
+                stores = pbs.get("datastores") if isinstance(pbs, dict) else None
+                for store in stores if isinstance(stores, list) else ():
+                    if (isinstance(store, dict) and store.get("name") in PBS_DATASTORES
+                            and type(store.get("used")) is int):
+                        key = (self.expected_pbs[name], store["name"])
+                        self.pbs_used.setdefault(key, {}).setdefault(store["used"], observed_ms)
             if (poll_window is not None and "lastSeen" in row
                     and last_seen_ms is not None and technology is not None and name is not None
                     and (technology, name) in self.expected_guests):
@@ -202,29 +363,51 @@ def missing_snapshot_coverage(coverage: dict[str, dict[str, dict[str, int]]]) ->
 class PBSObservationWindow:
     start_s: int
     end_s: int
-    # (count, last completion, longest gap so far), keyed by instance and
-    # datastore. Accessed under the same lock as snapshot coverage.
-    responses: dict[tuple[str, str], tuple[int, int, int]] = field(default_factory=dict)
+    # Bounded to successful in-window writes. Keep completion time and
+    # value together even if request threads take the accounting lock out
+    # of order. Accessed under the same lock as snapshot coverage.
+    responses: dict[tuple[str, str], list[tuple[int, int]]] = field(default_factory=dict)
 
     def includes(self, completed_ms: int) -> bool:
         return self.start_s * 1000 <= completed_ms <= self.end_s * 1000
 
-    def observe_status(self, instance: str, store: str, completed_ms: int) -> None:
+    def observe_status(self, instance: str, store: str, completed_ms: int, used: int) -> None:
         if not self.includes(completed_ms):
             return
-        key = (instance, store)
-        count, latest, longest = self.responses.get(key, (0, self.start_s * 1000, 0))
-        if completed_ms >= latest:
-            self.responses[key] = (count + 1, completed_ms, max(longest, completed_ms - latest))
+        self.responses.setdefault((instance, store), []).append((completed_ms, used))
 
-    def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float) -> dict | None:
+    def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float,
+                      dashboard_used: dict[tuple[str, str], dict[int, int]] | None = None) -> dict | None:
         if finished < self.end_s or not expected:
             return None
         start_ms, end_ms = self.start_s * 1000, self.end_s * 1000
 
         def store_result(instance: str, store: str) -> dict[str, int]:
-            count, latest, longest = self.responses.get((instance, store), (0, start_ms, 0))
-            return {"responses": count, "longest_gap_ms": max(longest, end_ms - latest)}
+            key = (instance, store)
+            writes = sorted(self.responses.get(key, ()))
+            edges = [start_ms, *(ms for ms, _ in writes), end_ms]
+            result = {
+                "responses": len(writes),
+                "longest_gap_ms": max(y - x for x, y in zip(edges, edges[1:])),
+            }
+            if dashboard_used is not None:
+                served = {used for _, used in writes}
+                # Match the unique value to a successful in-window write, not
+                # to its accounting time: the dashboard can see the bytes
+                # before the fixture takes the lock to record the write.
+                # A replay or older sequence value cannot advance coverage.
+                last_used = -1
+                last_seen_ms = start_ms
+                advances = longest_applied_gap_ms = 0
+                for used, observed_ms in sorted(dashboard_used.get(key, {}).items(), key=lambda item: item[1]):
+                    if used <= last_used or used not in served or not start_ms <= observed_ms <= end_ms:
+                        continue
+                    advances += 1
+                    longest_applied_gap_ms = max(longest_applied_gap_ms, observed_ms - last_seen_ms)
+                    last_used, last_seen_ms = used, observed_ms
+                result["applied_used_values"] = advances
+                result["longest_applied_gap_ms"] = max(longest_applied_gap_ms, end_ms - last_seen_ms)
+            return result
 
         return {
             "window_s": self.end_s - self.start_s,
@@ -359,6 +542,16 @@ def make_pve_handler(
 
     stored_rows = archive_rows(all_guest_refs, archive_as_of)
     archive = PVEArchiveInventory(stored_rows, steady_since, sample_until)
+    canary = alert_canary(all_guest_refs)
+    canary_vmid = canary[2] if canary else None
+    canary_guest = next(
+        (guest for _, lxcs in guests_by_node.values() for guest in lxcs if guest["vmid"] == canary_vmid), None,
+    )
+
+    def memory_ratio(guest: dict, is_vm: bool, wave: float) -> float:
+        if guest["vmid"] == canary_vmid:
+            return ALERT_CANARY_MEMORY_BASE + 0.1 * wave
+        return (0.4 if is_vm else 0.3) + 0.1 * wave
 
     def guest_payload(guest: dict, kind: str, wave: float, now: int) -> dict:
         is_vm = kind == "qemu"
@@ -366,7 +559,7 @@ def make_pve_handler(
         return {
             **guest,
             "cpu": wave * (0.5 if is_vm else 0.3),
-            "mem": int(guest["maxmem"] * ((0.4 if is_vm else 0.3) + 0.1 * wave)),
+            "mem": int(guest["maxmem"] * memory_ratio(guest, is_vm, wave)),
             "disk": int(guest["maxdisk"] * (0.35 if is_vm else 0.25)),
             "diskread": now * 1024 * io_scale,
             "diskwrite": now * 512 * io_scale,
@@ -550,6 +743,12 @@ def make_pve_handler(
                 if sub in ("qemu", "lxc") and len(parts) == 5 and parts[4] == "config":
                     return self.send_json({"cores": 2, "memory": 4096, "net0": "virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0"})
                 if sub in ("qemu", "lxc") and len(parts) == 6 and parts[4] == "status" and parts[5] == "current":
+                    if sub == "lxc" and canary_guest is not None and parts[3] == str(canary_vmid):
+                        # Keep the per-guest reading consistent with the cluster list.
+                        return self.send_json({
+                            "status": "running", "cpu": wave * 0.4, "maxmem": canary_guest["maxmem"],
+                            "mem": int(canary_guest["maxmem"] * memory_ratio(canary_guest, False, wave)),
+                        })
                     return self.send_json({"status": "running", "cpu": wave * 0.4, "mem": 1024**3, "maxmem": 4 * 1024**3})
                 if sub == "tasks" and len(parts) == 3:
                     return self.send_json([
@@ -595,13 +794,16 @@ def make_pbs_handler(
     counters: Counter,
     lock: threading.Lock,
     observation_window: PBSObservationWindow | None = None,
+    *,
+    archive_as_of: int,
 ):
-    datastores = ["store-fast", "store-archive"]
-    base_time = int(time.time()) - snapshots_per_group * 86400
+    datastores = PBS_DATASTORES
+    base_time = archive_as_of - snapshots_per_group * 86400
 
     groups_by_store: dict[str, list[dict]] = {}
     snaps_by_key: dict[tuple[str, str, str], list[dict]] = {}
     coverage: dict[str, SnapshotCoverage] = {}
+    status_sequence: Counter = Counter()
     total_snapshots = 0
     for ds_idx, ds in enumerate(datastores):
         groups = []
@@ -696,17 +898,26 @@ def make_pbs_handler(
                     ds = parts[3]
                     ep = parts[4]
                     if ep == "status":
+                        # Give successive polls distinguishable values without changing
+                        # snapshot inventory or materially changing utilization. The
+                        # configured stores and instances have separate counters
+                        # in disjoint ranges, so one cannot vouch for another.
+                        base = 3200 + 2 * int(name.removeprefix("pbs")) + (ds == "store-archive")
+                        with lock:
+                            status_sequence[ds] += 1
+                            used = base * GIB + status_sequence[ds]
                         self.send_json({
-                            "total": 8000 * 1024**3,
-                            "used": 3200 * 1024**3,
-                            "avail": 4800 * 1024**3,
+                            "total": 8000 * GIB,
+                            "used": used,
+                            "avail": 8000 * GIB - used,
                             "gc-status": {"upid": ""},
                         })
                         # Discovery, an attempted write, and a sibling store
                         # must not stand in for this status response.
                         if observation_window is not None and len(parts) == 5 and ds in coverage:
+                            completed_ms = time.time_ns() // 1_000_000
                             with lock:
-                                observation_window.observe_status(name, ds, time.time_ns() // 1_000_000)
+                                observation_window.observe_status(name, ds, completed_ms, used)
                         return
                     if ep == "gc":
                         return self.send_json({"upid": "", "last-run-state": "OK", "last-run-endtime": now - 86400})
@@ -779,6 +990,7 @@ def record_ws_message(opcode: int, payload: bytes, stats: DashboardStats, has_in
         # Pulse invalidates the delta baseline when it withholds a state.
         with stats.lock:
             stats.resources.clear()
+            stats.alerts.clear()
         return False
     data = message.get("data")
     if not isinstance(data, dict) or not data:
@@ -788,11 +1000,13 @@ def record_ws_message(opcode: int, payload: bytes, stats: DashboardStats, has_in
             stats.ws_initial_states += 1
             has_initial_state = True
             stats.resources.clear()
+            stats.alerts.clear()
         elif message.get("type") == "rawData" and has_initial_state:
             stats.ws_state_updates += 1
         else:
             return has_initial_state
-        stats.update_guests(data)
+        stats.update_resources(data)
+        stats.update_alerts(data)
         stats.ws_state_bytes += len(payload)
     return has_initial_state
 
@@ -895,7 +1109,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--lxcs-per-node", type=int, default=5)
     parser.add_argument("--pbs-instances", type=int, default=2)
     parser.add_argument("--snapshots-per-group", type=int, default=50)
-    parser.add_argument("--archive-as-of", type=int, help="shared Unix time for both builds' synthetic archive")
+    parser.add_argument("--archive-as-of", type=int, help="shared Unix time for both builds' PVE archive and PBS snapshots")
     parser.add_argument("--duration", type=float, required=True, help="seconds to drive load")
     parser.add_argument("--steady-since", type=int, required=True, help="start of steady RSS sampling (Unix seconds)")
     parser.add_argument("--sample-until", type=int, required=True, help="planned end of RSS sampling (Unix seconds)")
@@ -910,9 +1124,12 @@ def main(argv: list[str]) -> int:
     counters: Counter = Counter()
     lock = threading.Lock()
     node_names = [f"pve{i + 1}" for i in range(args.nodes)]
+    # Both comparison arms receive this timestamp from the parent. In a
+    # standalone run, take one reading for PVE and every PBS instance.
+    archive_as_of = args.archive_as_of if args.archive_as_of is not None else int(time.time())
     pve_handler, guest_refs, archive = make_pve_handler(
         node_names, args.vms_per_node, args.lxcs_per_node, counters, lock,
-        archive_as_of=args.archive_as_of if args.archive_as_of is not None else int(time.time()),
+        archive_as_of=archive_as_of,
         steady_since=args.steady_since, sample_until=args.sample_until,
     )
     pve_srv = ThreadedHTTPServer(("127.0.0.1", 0), pve_handler)
@@ -925,6 +1142,7 @@ def main(argv: list[str]) -> int:
         name = f"pbs{idx + 1}"
         handler, snap_count, coverage = make_pbs_handler(
             name, guest_refs, args.snapshots_per_group, counters, lock, pbs_window,
+            archive_as_of=archive_as_of,
         )
         pbs_servers.append((name, ThreadedHTTPServer(("127.0.0.1", 0), handler)))
         total_pbs_snapshots += snap_count
@@ -980,7 +1198,12 @@ def main(argv: list[str]) -> int:
     dash_stats = DashboardStats(
         expected_guests={("qemu" if kind == "vm" else "lxc", guest_name) for _, kind, _, guest_name in guest_refs},
         poll_window=poll_window,
+        expected_pbs={f"footprint-{name}": name for name, _ in pbs_servers},
     )
+    canary = alert_canary(guest_refs)
+    if canary is not None:
+        dash_stats.alert_canary = canary[3]
+        dash_stats.alert_window = AlertEvaluationWindow(args.steady_since, args.sample_until)
     started = time.time()
     deadline = started + args.duration
     dash_thread = threading.Thread(
@@ -1011,15 +1234,17 @@ def main(argv: list[str]) -> int:
             name: {store: row.counts() for store, row in stores.items()}
             for name, stores in snapshot_coverage.items()
         }
-        status_coverage = pbs_window.status_report(snapshot_coverage, finished)
         steady_snapshot_counts = pbs_window.snapshot_report(snapshot_coverage, finished)
         archive_coverage = archive.report(node_names, finished)
+        with dash_stats.lock:
+            status_coverage = pbs_window.status_report(snapshot_coverage, finished, dash_stats.pbs_used)
     pbs_requests = sum(v for k, v in req_counts.items() if k != "pve_requests")
     pve_requests = req_counts.get("pve_requests", 0)
     with dash_stats.lock:
         missing_pve_guests = dash_stats.missing_guests()
         missing_recent_guests = dash_stats.missing_recent_guests(started, finished)
         poll_coverage = poll_window.report(dash_stats.expected_guests, finished)
+        alert_coverage = dash_stats.alert_window.report(finished) if dash_stats.alert_window else None
 
     result = {
         "pve_nodes": args.nodes,
@@ -1041,6 +1266,8 @@ def main(argv: list[str]) -> int:
         "pbs_snapshot_group_coverage": snapshot_counts,
         "pbs_steady_snapshot_group_coverage": steady_snapshot_counts,
         "pbs_steady_datastore_status": status_coverage,
+        "alert_canary": f"lxc/{canary[3]}" if canary else None,
+        "alert_steady_evaluations": alert_coverage,
         "dashboard": {
             "connects": dash_stats.ws_connects,
             "messages": dash_stats.ws_messages,
@@ -1089,6 +1316,13 @@ def main(argv: list[str]) -> int:
             f"{result['pve_guests_recent']}/{len(guest_refs)} PVE guests within the last "
             f"{GUEST_FRESHNESS_SECONDS}s: missing recent sightings for "
             f"{', '.join(f'{kind}/{name}' for kind, name in sorted(missing_recent_guests))}",
+            file=sys.stderr,
+        )
+        return 1
+    if canary is not None and not (alert_coverage and alert_coverage["complete"]):
+        print(
+            f"proxmox load did not observe continued memory alert evaluation for lxc/{canary[3]} during steady "
+            f"sampling: {alert_coverage}",
             file=sys.stderr,
         )
         return 1

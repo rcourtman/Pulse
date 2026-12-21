@@ -28,6 +28,7 @@ func (c *postureClockClient) GetStorageContent(_ context.Context, node, _ string
 }
 
 func TestPVEBackupPostureFutureInventory(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	future, recent := now.Add(48*time.Hour), now.Add(-time.Hour)

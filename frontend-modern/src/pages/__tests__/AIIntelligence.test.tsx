@@ -13,7 +13,6 @@ import {
   getPublicPricingUrl,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
 } from '@/utils/pricingHandoff';
-import patrolIntelligenceSurfaceSource from '@/features/patrol/PatrolIntelligenceSurface.tsx?raw';
 import { AGENT_PATROL_CONTROL_STATUS_PATH } from '@/api/agentCapabilities';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { PATROL_MANUAL_SYNC_TIMEOUT_MS } from '@/features/patrol/usePatrolIntelligenceState';
@@ -558,26 +557,6 @@ async function openPatrolActivityMode() {
 }
 
 describe('AIIntelligence entitlement gating', () => {
-  it('keeps Patrol page data sync bounded without making it a primary action', () => {
-    expect(patrolIntelligenceSurfaceSource).toContain('Review and history');
-    expect(patrolIntelligenceSurfaceSource).toContain('Actions and approvals');
-  });
-
-  it('keeps active decisions ahead of objective configuration and historical review', () => {
-    const attentionIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolAttentionWorkbench');
-    const objectivesIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolObjectivesPanel');
-    const verifiedOutcomesIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolRecentWorkPanel');
-    const weeklyDigestIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolWeeklyDigestCard');
-    const historyIndex = patrolIntelligenceSurfaceSource.indexOf('Review and history');
-
-    expect(attentionIndex).toBeGreaterThan(-1);
-    expect(objectivesIndex).toBeGreaterThan(attentionIndex);
-    expect(verifiedOutcomesIndex).toBeGreaterThan(attentionIndex);
-    expect(historyIndex).toBeGreaterThan(verifiedOutcomesIndex);
-    expect(weeklyDigestIndex).toBeGreaterThan(attentionIndex);
-    expect(weeklyDigestIndex).toBeLessThan(verifiedOutcomesIndex);
-  });
-
   beforeEach(() => {
     routerLocation.setPath('/patrol');
     resetCreateNonSuspendingQueryCacheForTest();
@@ -744,6 +723,23 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('External agents')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Pulse MCP' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Check now' }).length).toBeGreaterThan(0);
+  });
+
+  it('keeps active decisions ahead of objective configuration and historical review', async () => {
+    render(() => <AIIntelligence />);
+    const inboxTab = await screen.findByRole('tab', { name: 'Inbox' });
+    const protectionTab = screen.getByRole('tab', { name: 'Protection' });
+    const activityTab = screen.getByRole('tab', { name: 'Activity' });
+    expect(
+      inboxTab.compareDocumentPosition(protectionTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      protectionTab.compareDocumentPosition(activityTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await openPatrolActivityMode();
+    expect(await screen.findByRole('heading', { name: 'Review and history' })).toBeInTheDocument();
+    expect(screen.getByText('Actions and approvals')).toBeInTheDocument();
   });
 
   it('consumes Patrol control route handoffs without loading legacy loop status', async () => {
@@ -1188,19 +1184,25 @@ describe('AIIntelligence entitlement gating', () => {
       getPatrolStatusMock.mockResolvedValue(defaultPatrolStatus({ license_required: true }));
     };
 
-    it('points a licensed community runtime at the Pro runtime download', async () => {
+    it('tells a licensed community runtime why Patrol is Watch only, without opening anything', async () => {
       useLicensedCommunityRuntime();
 
       render(() => <AIIntelligence />);
 
-      await waitFor(() => {
-        expect(screen.getAllByText(/Pulse Pro runtime required/).length).toBeGreaterThan(0);
-      });
-      const downloads = screen.getAllByRole('link', { name: 'Open Pro downloads' });
-      expect(downloads.length).toBeGreaterThan(0);
-      for (const link of downloads) {
-        expect(link).toHaveAttribute('href', 'https://pulserelay.pro/download.html');
-      }
+      // Someone who has just paid sees the reason and the way out on the page
+      // itself. Before, both sat inside the collapsed mode section and the
+      // link went to the download page instead of the switch on the Plan tab.
+      const notice = await screen.findByTestId('patrol-runtime-required-notice');
+      expect(notice.closest('details')).toBeNull();
+      expect(notice).toHaveTextContent('Pulse Pro runtime required');
+      expect(notice).toHaveTextContent('Switch it to Pulse Pro to use Patrol modes.');
+      // Said once: the header notice is the only place the page carries it.
+      expect(screen.getAllByText(/Pulse Pro runtime required/)).toHaveLength(1);
+      const switchLinks = screen.getAllByRole('link', { name: 'Switch to Pulse Pro' });
+      expect(switchLinks).toHaveLength(1);
+      expect(notice).toContainElement(switchLinks[0]);
+      expect(switchLinks[0]).toHaveAttribute('href', '/settings/pulse-intelligence/billing/plan');
+      expect(screen.queryByRole('link', { name: 'Open Pro downloads' })).not.toBeInTheDocument();
     });
 
     it('keeps Pro runtime wording off the page when commercial surfaces are hidden', async () => {
@@ -1219,8 +1221,9 @@ describe('AIIntelligence entitlement gating', () => {
       expect(patrolControl.getAllByText('Watch only').length).toBeGreaterThan(0);
       expect(patrolControl.queryByRole('group', { name: 'Patrol mode' })).not.toBeInTheDocument();
       expect(screen.queryByText(/Pulse Pro runtime/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Install the Pulse Pro runtime/)).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Open Pro downloads' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Switch it to Pulse Pro/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('patrol-runtime-required-notice')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Switch to Pulse Pro' })).not.toBeInTheDocument();
     });
 
     it('saves only Watch only, without an unlock field, while governed fixes are locked', async () => {
@@ -1299,8 +1302,9 @@ describe('AIIntelligence entitlement gating', () => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/ai/models');
+      expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/settings/ai');
     });
+    expect(apiFetchJSONMock).not.toHaveBeenCalledWith('/api/ai/models');
 
     expect(screen.getByRole('link', { name: 'Open Patrol settings' })).toHaveAttribute(
       'href',

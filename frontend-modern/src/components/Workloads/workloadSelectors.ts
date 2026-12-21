@@ -1,6 +1,7 @@
 import type { WorkloadGuest, ViewMode, WorkloadType } from '@/types/workloads';
 import {
   getWorkloadInfoValue,
+  getWorkloadQemuAgentVersion,
   type IODistributionStats,
   type WorkloadIOEmphasis,
 } from './guestRowModel';
@@ -45,7 +46,7 @@ export interface FilterWorkloadsParams {
   containerRuntime?: string | null;
 }
 
-export interface WorkloadStats {
+interface WorkloadStats {
   total: number;
   running: number;
   degraded: number;
@@ -130,11 +131,13 @@ export const getWorkloadSearchCandidates = (
   guest.platformScopes?.join(' '),
   guest.workloadType,
   guest.containerRuntime,
+  getWorkloadQemuAgentVersion(guest),
   guest.containerId,
   guest.dockerHostId,
   guest.dockerHostName,
   guest.kubernetesAgentId,
   guest.telemetryStale?.label,
+  guest.telemetryStale?.kind === 'collection-error' ? 'stale data' : undefined,
   guest.telemetryStale?.detail,
   guest.telemetryStale?.error,
 ];
@@ -149,7 +152,7 @@ const matchesWorkloadTextSearch = (guest: WorkloadGuest, term: string): boolean 
     .some((value) => String(value).toLowerCase().includes(needle));
 };
 
-export interface SelectVisibleWorkloadInventoryParams {
+interface SelectVisibleWorkloadInventoryParams {
   guests: WorkloadGuest[];
   excludedTypes: ReadonlySet<WorkloadType>;
   platformScope?: string | null;
@@ -336,12 +339,15 @@ export const createWorkloadSortComparator = (
   };
 
   return (a: WorkloadGuest, b: WorkloadGuest): number => {
-    let aVal: SortValue = null;
-    let bVal: SortValue = null;
+    let aVal: SortValue;
+    let bVal: SortValue;
 
     if (sortKey === 'info') {
       aVal = getWorkloadInfoValue(a);
       bVal = getWorkloadInfoValue(b);
+    } else if (sortKey === 'qemuAgentVersion') {
+      aVal = getWorkloadQemuAgentVersion(a);
+      bVal = getWorkloadQemuAgentVersion(b);
     } else if (sortKey === 'cpu') {
       aVal = getWorkloadCPUPercent(a.cpu) ?? 0;
       bVal = getWorkloadCPUPercent(b.cpu) ?? 0;
@@ -380,7 +386,11 @@ export const createWorkloadSortComparator = (
 
     if (aStr === bStr) return tiebreak(a, b);
     const comparison =
-      sortKey === 'info' ? naturalTextCollator.compare(aStr, bStr) : aStr < bStr ? -1 : 1;
+      sortKey === 'info' || sortKey === 'qemuAgentVersion'
+        ? naturalTextCollator.compare(aStr, bStr)
+        : aStr < bStr
+          ? -1
+          : 1;
     if (comparison === 0) return tiebreak(a, b);
     return sortDirection === 'asc' ? comparison : -comparison;
   };

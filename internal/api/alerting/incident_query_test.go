@@ -14,6 +14,7 @@ import (
 )
 
 func TestIncidentQueryHTTPPreservesOccurrenceAndEvidence(t *testing.T) {
+	t.Parallel()
 	canonical, err := unifiedresources.NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	defer canonical.Close()

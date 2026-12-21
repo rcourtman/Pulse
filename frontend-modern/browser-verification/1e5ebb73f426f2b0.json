@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "a23aab9015c29426e307497de0b01e68e71304f5",
+  "verified_at": "2026-12-01T20:23:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "fa81c0c4f39e7a8988f0157bfa9dc6fc6cc3fb1ff76659b9ac2d7ada00bb6966"
+  },
+  "routes": [
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mixed fixture: stale TrueNAS, online linked agent, current peer, and retained critical pool alert",
+    "Control: current TrueNAS with stale linked agent; no provider warning"
+  ],
+  "interactions": [
+    "Expand and collapse the NAS system with Enter on desktop and by tapping its visible row on phone",
+    "Assert scoped REST inventory, two systems, retained critical alert, no writes, and no viewport overflow; inspect comparable before and after pixels"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}

@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APP_BOOTSTRAP_SLOW_DELAY_MS, AppBootstrapStatus } from '@/components/AppBootstrapStatus';
+import {
+  APP_BOOTSTRAP_HEALTH_RECHECK_MS,
+  APP_BOOTSTRAP_HEALTH_TIMEOUT_MS,
+  APP_BOOTSTRAP_SLOW_DELAY_MS,
+  AppBootstrapStatus,
+} from '@/components/AppBootstrapStatus';
 import { readSSOReturnError } from '@/components/SSOReturnError';
 
 const orgsApi = vi.hoisted(() => ({
@@ -147,20 +152,144 @@ describe('AppBootstrapStatus', () => {
 
   it('keeps waiting while making a slow bootstrap understandable and retryable', async () => {
     vi.useFakeTimers();
+    client.apiFetch.mockImplementation(async () =>
+      jsonResponse(200, { status: 'healthy', dependencies: { websocket: true } }),
+    );
     const onRetry = vi.fn();
     render(() => <AppBootstrapStatus onRetry={onRetry} />);
 
     await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
 
+    expect(client.apiFetch).toHaveBeenCalledWith(
+      '/api/health',
+      expect.objectContaining({ cache: 'no-store' }),
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Pulse is taking longer than expected to respond.',
     );
     expect(screen.getByText('You can keep waiting, or retry the connection.')).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Open troubleshooting guide' })).toBeNull();
+    const help = screen.getByRole('link', { name: 'Open troubleshooting guide' });
+    expect(help).toHaveAttribute('href', '/docs/TROUBLESHOOTING.md');
+    expect(help).toHaveAttribute('target', '_self');
 
     const retry = screen.getByRole('button', { name: 'Retry connection' });
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('does not check server health before the bootstrap is slow', async () => {
+    vi.useFakeTimers();
+    render(() => <AppBootstrapStatus />);
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS - 1);
+    expect(client.apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('says when the server answers but its dashboard state build has stalled', async () => {
+    vi.useFakeTimers();
+    client.apiFetch.mockImplementation(async () =>
+      jsonResponse(200, { status: 'healthy', websocketStateStalled: true }),
+    );
+    render(() => <AppBootstrapStatus />);
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+
+    expect(screen.getByRole('main')).toHaveAccessibleName('Connecting to Pulse');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.',
+    );
+    expect(screen.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open troubleshooting guide' })).toHaveAttribute(
+      'href',
+      '/docs/TROUBLESHOOTING.md',
+    );
+  });
+
+  it('says when the server does not answer its health check', async () => {
+    vi.useFakeTimers();
+    client.apiFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(() => <AppBootstrapStatus />);
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.',
+    );
+    expect(screen.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+  });
+
+  it('treats an unhealthy or proxy error response as no answer', async () => {
+    vi.useFakeTimers();
+    client.apiFetch.mockImplementation(
+      async () => new Response('<html>Bad gateway</html>', { status: 502 }),
+    );
+    render(() => <AppBootstrapStatus />);
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Pulse did not answer its health check.');
+  });
+
+  it('gives up on a hung health check and reports no answer', async () => {
+    vi.useFakeTimers();
+    client.apiFetch.mockImplementation(
+      (_url: string, options?: { signal?: AbortSignal }) =>
+        new Promise<Response>((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
+        }),
+    );
+    render(() => <AppBootstrapStatus />);
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Pulse is taking longer than expected to respond.',
+    );
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_HEALTH_TIMEOUT_MS);
+    expect(screen.getByRole('status')).toHaveTextContent('Pulse did not answer its health check.');
+  });
+
+  it('rechecks health while still waiting and clears a stall that has ended', async () => {
+    vi.useFakeTimers();
+    let stalled = true;
+    client.apiFetch.mockImplementation(async () =>
+      jsonResponse(
+        200,
+        stalled ? { status: 'healthy', websocketStateStalled: true } : { status: 'healthy' },
+      ),
+    );
+    render(() => <AppBootstrapStatus />);
+
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'preparing dashboard data has been stalled',
+    );
+
+    stalled = false;
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_HEALTH_RECHECK_MS - 1);
+    expect(client.apiFetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.apiFetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Pulse is taking longer than expected to respond.',
+    );
+  });
+
+  it('stops checking health and aborts an in-flight check when the bootstrap ends', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    client.apiFetch.mockImplementation((_url: string, options?: { signal?: AbortSignal }) => {
+      signal = options?.signal;
+      return new Promise<Response>(() => {});
+    });
+    const view = render(() => <AppBootstrapStatus />);
+    await vi.advanceTimersByTimeAsync(APP_BOOTSTRAP_SLOW_DELAY_MS);
+    expect(signal?.aborted).toBe(false);
+
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('announces a failed session check immediately without suggesting it is still running', () => {

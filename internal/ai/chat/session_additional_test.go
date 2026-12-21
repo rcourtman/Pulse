@@ -9,6 +9,7 @@ import (
 )
 
 func TestSessionStore_KnowledgeAndToolSets(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -43,6 +44,7 @@ func TestSessionStore_KnowledgeAndToolSets(t *testing.T) {
 }
 
 func TestSessionStore_ModelHandoffContextLifecycle(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -336,6 +338,7 @@ func TestSessionStore_ModelHandoffContextLifecycle(t *testing.T) {
 }
 
 func TestSessionStore_ListIncludesSafeHandoffSummary(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -436,6 +439,7 @@ func TestSessionStore_ListIncludesSafeHandoffSummary(t *testing.T) {
 }
 
 func TestSessionStore_ListIncludesSafePatrolRunHandoffSummary(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -531,6 +535,7 @@ func TestSessionStore_ListIncludesSafePatrolRunHandoffSummary(t *testing.T) {
 }
 
 func TestSessionStore_ListKeepsResourceContextHandoffIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -588,6 +593,7 @@ func TestSessionStore_ListKeepsResourceContextHandoffIdentity(t *testing.T) {
 }
 
 func TestSessionStore_ListKeepsPatrolAssessmentHandoffIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -655,6 +661,7 @@ func TestSessionStore_ListKeepsPatrolAssessmentHandoffIdentity(t *testing.T) {
 }
 
 func TestSessionStore_ListIgnoresLegacyPatrolRecommendationText(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -703,6 +710,7 @@ func TestSessionStore_ListIgnoresLegacyPatrolRecommendationText(t *testing.T) {
 }
 
 func TestSessionStore_ListKeepsPatrolConfigurationFailureHandoffIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -738,6 +746,7 @@ func TestSessionStore_ListKeepsPatrolConfigurationFailureHandoffIdentity(t *test
 }
 
 func TestModelContextHandoffSummaryInfersPatrolRunMetadataForExistingSessions(t *testing.T) {
+	t.Parallel()
 	summary := modelContextHandoffSummary(&sessionModelContext{
 		HandoffContext: strings.Join([]string{
 			"[Patrol Run Context]",
@@ -760,6 +769,7 @@ func TestModelContextHandoffSummaryInfersPatrolRunMetadataForExistingSessions(t 
 }
 
 func TestModelContextHandoffSummaryRequiresApprovalOnlyForCurrentPendingApproval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name             string
 		action           HandoffAction
@@ -830,6 +840,7 @@ func TestModelContextHandoffSummaryRequiresApprovalOnlyForCurrentPendingApproval
 }
 
 func TestSessionStore_ClearModelHandoffContext(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -898,6 +909,7 @@ func TestSessionStore_ClearModelHandoffContext(t *testing.T) {
 }
 
 func TestSessionStore_ResolvedContextLifecycle(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -931,6 +943,7 @@ func TestSessionStore_ResolvedContextLifecycle(t *testing.T) {
 }
 
 func TestSessionStore_ClearSessionState(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -966,6 +979,7 @@ func TestSessionStore_ClearSessionState(t *testing.T) {
 }
 
 func TestSessionStore_CleanupResolvedContext(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -984,6 +998,7 @@ func TestSessionStore_CleanupResolvedContext(t *testing.T) {
 }
 
 func TestSessionStore_RejectsInvalidSessionIDs(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	store, err := NewSessionStore(root)
 	if err != nil {

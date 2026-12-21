@@ -1,3 +1,7 @@
+import {
+  toNotificationMinimumSeverity,
+  type NotificationMinimumSeverity,
+} from '@/utils/notificationMinimumSeverity';
 import { apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
 import {
   arrayOrEmpty,
@@ -42,7 +46,7 @@ export interface WebhookTemplate {
   };
 }
 
-export type NotificationMinimumSeverity = 'all' | 'warning' | 'critical';
+export type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 
 export interface EmailConfig {
   enabled: boolean;
@@ -51,6 +55,8 @@ export interface EmailConfig {
   port: number;
   username: string;
   password?: string;
+  // Responses never include the stored SMTP password; this reports whether one is saved.
+  hasPassword?: boolean;
   from: string;
   to: string[];
   tls: boolean;
@@ -102,8 +108,8 @@ export interface NotificationTestRequest {
   webhookId?: string;
 }
 
-export type NotificationQueueHealthStatus = 'healthy' | 'degraded' | 'unavailable';
-export type NotificationFailureClass =
+type NotificationQueueHealthStatus = 'healthy' | 'degraded' | 'unavailable';
+type NotificationFailureClass =
   | 'authentication'
   | 'rate_limited'
   | 'connectivity'
@@ -113,7 +119,7 @@ export type NotificationFailureClass =
   | 'server_error'
   | 'unknown';
 
-export type NotificationFailureClassCounts = Record<NotificationFailureClass, number>;
+type NotificationFailureClassCounts = Record<NotificationFailureClass, number>;
 
 export interface NotificationQueueHealth {
   pending: number;
@@ -135,7 +141,7 @@ export interface NotificationQueueHealth {
   failureClassWindowDays: number;
 }
 
-export interface NotificationDestinationsHealth {
+interface NotificationDestinationsHealth {
   available: boolean;
   enabledCount: number;
 }
@@ -146,12 +152,12 @@ export interface NotificationHealth {
   destinations?: NotificationDestinationsHealth;
 }
 
-export interface NotificationTerminalFailureActionResult {
+interface NotificationTerminalFailureActionResult {
   success: boolean;
   affected: number;
 }
 
-export type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
+type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
 
 export interface NotificationDeliveryLogEntry {
   notificationId: string;
@@ -617,6 +623,7 @@ export class NotificationsAPI {
       port: port ?? 587,
       username: strictString(backendConfig.username),
       password: strictString(backendConfig.password),
+      hasPassword: strictBoolean(backendConfig.hasPassword),
       from: strictString(backendConfig.from),
       to: stringArray(backendConfig.to),
       tls: strictBoolean(backendConfig.tls),
@@ -629,10 +636,7 @@ export class NotificationsAPI {
     if (typeof backendConfig.tagFilterMode === 'string') {
       config.tagFilterMode = backendConfig.tagFilterMode === 'any' ? 'any' : 'all';
     }
-    config.minimumSeverity =
-      backendConfig.minimumSeverity === 'critical' || backendConfig.minimumSeverity === 'warning'
-        ? backendConfig.minimumSeverity
-        : 'all';
+    config.minimumSeverity = toNotificationMinimumSeverity(backendConfig.minimumSeverity);
     if (typeof backendConfig.subjectPrefix === 'string') {
       config.subjectPrefix = backendConfig.subjectPrefix;
     }
@@ -674,10 +678,7 @@ export class NotificationsAPI {
       backendConfig.tagFilterMode = config.tagFilterMode === 'any' ? 'any' : 'all';
     }
     if (config.minimumSeverity !== undefined) {
-      backendConfig.minimumSeverity =
-        config.minimumSeverity === 'critical' || config.minimumSeverity === 'warning'
-          ? config.minimumSeverity
-          : 'all';
+      backendConfig.minimumSeverity = toNotificationMinimumSeverity(config.minimumSeverity);
     }
     if (config.subjectPrefix !== undefined) {
       backendConfig.subjectPrefix = config.subjectPrefix;

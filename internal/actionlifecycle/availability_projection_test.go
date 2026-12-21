@@ -48,6 +48,7 @@ func capabilityNames(resource unified.Resource) []string {
 }
 
 func TestProjectActionAvailabilityStripsWhatItRefuses(t *testing.T) {
+	t.Parallel()
 	checker := &availabilityProjectionChecker{refused: map[string]string{"stop": "command_agent_disconnected"}}
 	resources := []unified.Resource{projectionTestResource()}
 
@@ -72,6 +73,7 @@ func TestProjectActionAvailabilityStripsWhatItRefuses(t *testing.T) {
 // operator policy form needs what a disconnected host offers, and a stable set
 // keeps a refusal frame to one ref per row.
 func TestAttachActionRefusalsKeepsCapabilitiesWhole(t *testing.T) {
+	t.Parallel()
 	checker := &availabilityProjectionChecker{refused: map[string]string{"stop": "command_agent_disconnected", "restart": "command_agent_disconnected"}}
 	shared := projectionTestResource()
 	resources := []unified.Resource{shared, {ID: "container-2", Capabilities: []unified.ResourceCapability{{Name: "start"}}}, {ID: "no-capabilities"}}
@@ -93,6 +95,7 @@ func TestAttachActionRefusalsKeepsCapabilitiesWhole(t *testing.T) {
 }
 
 func TestAvailabilityProjectionsRunAsOneBatch(t *testing.T) {
+	t.Parallel()
 	for name, project := range map[string]func(context.Context, AvailabilityChecker, []unified.Resource){
 		"rest":      ProjectActionAvailability,
 		"broadcast": AttachActionRefusals,
@@ -111,6 +114,7 @@ func TestAvailabilityProjectionsRunAsOneBatch(t *testing.T) {
 }
 
 func TestAvailabilityProjectionsToleratesNoChecker(t *testing.T) {
+	t.Parallel()
 	resources := []unified.Resource{projectionTestResource()}
 	ProjectActionAvailability(context.Background(), nil, resources)
 	AttachActionRefusals(context.Background(), nil, resources)

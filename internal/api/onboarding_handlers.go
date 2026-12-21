@@ -399,6 +399,9 @@ func (r *Router) validateOnboardingAuthToken(token string) bool {
 	}
 	config.Mu.RLock()
 	defer config.Mu.RUnlock()
+	if config.HasPendingRootTokensImportForConfig(r.config) {
+		return false
+	}
 	return r.config.IsValidAPIToken(token)
 }
 

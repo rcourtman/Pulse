@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, Suspense } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import InvestigationMessages from '../InvestigationMessages';
 
 const getMessages = vi.hoisted(() => vi.fn());
@@ -332,4 +333,63 @@ describe('InvestigationMessages', () => {
     expect(screen.queryByText('completed')).not.toBeInTheDocument();
     expect(screen.queryByText('failed')).not.toBeInTheDocument();
   });
+
+  it('exposes role=status while loading and makes the transcript container keyboard-scrollable', async () => {
+    let finishRead: (value: unknown) => void = () => {};
+    getMessages.mockReturnValue(
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+
+    render(() => <InvestigationMessages findingId="finding-a11y" />);
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading messages...');
+
+    finishRead({
+      messages: [
+        {
+          id: 'a11y-1',
+          role: 'assistant',
+          content: 'Verified journald errors.',
+          timestamp: '1',
+        },
+      ],
+    });
+    expect(await screen.findByText('Verified journald errors.')).toBeVisible();
+    const transcript = screen.getByLabelText('Investigation messages');
+    expect(transcript).toHaveAttribute('tabindex', '0');
+  });
+
+  it.each([
+    { label: '+1h fast browser clock', localIso: '2026-12-15T19:49:00.000Z' },
+    { label: '-1h slow browser clock', localIso: '2026-12-15T17:49:00.000Z' },
+  ])(
+    'anchors investigation message ages to live server wall time under $label',
+    async ({ localIso }) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      const serverNowMs = Date.parse('2026-12-15T18:49:00.000Z');
+      const localNowMs = Date.parse(localIso);
+      vi.setSystemTime(localNowMs);
+      observeServerClockSample(serverNowMs, { responseReceivedAtMs: localNowMs });
+      try {
+        getMessages.mockResolvedValue({
+          messages: [
+            {
+              id: 'skew-1',
+              role: 'assistant',
+              content: 'Inspected cluster journal.',
+              timestamp: '2026-12-15T18:45:00.000Z',
+            },
+          ],
+        });
+
+        render(() => <InvestigationMessages findingId="finding-skew" sessionId="session-skew" />);
+        expect(await screen.findByText('Inspected cluster journal.')).toBeVisible();
+        expect(screen.getByText('4m ago')).toBeVisible();
+      } finally {
+        resetServerClockOffset();
+        vi.useRealTimers();
+      }
+    },
+  );
 });

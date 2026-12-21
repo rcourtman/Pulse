@@ -10,8 +10,8 @@ import {
   runWithOwner,
 } from 'solid-js';
 import { getGlobalWebSocketStore, shutdownGlobalWebSocketStore } from '@/stores/websocket-global';
+import { createEmptyWebSocketState } from '@/stores/websocket';
 import { logger } from '@/utils/logger';
-import { apiFetchJSON } from '@/utils/apiClient';
 import {
   PRIMARY_PLATFORM_NAV_IDS,
   type PlatformNavigationVisibility,
@@ -25,6 +25,8 @@ import type { State } from '@/types/api';
 import { SettingsAPI } from '@/api/settings';
 import {
   apiFetch,
+  apiFetchJSON,
+  clearAuth,
   getOrgID as getSelectedOrgID,
   hasAuth as hasStoredAuthSession,
   setOrgID as setSelectedOrgID,
@@ -55,11 +57,18 @@ import {
 } from '@/stores/license';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { loadCommercialPosture } from '@/stores/licenseCommercial';
+import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import {
   presentationPolicyHidesOrganizationSurfaces,
   presentationPolicyHidesUpgradePrompts,
+  presentationPolicyIsReadOnly,
   syncSessionPresentationPolicy,
 } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanApproveActions,
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { layoutStore } from '@/utils/layout';
 import {
   loadRuntimeBranding,
@@ -72,6 +81,7 @@ type EnhancedStore = ReturnType<typeof getGlobalWebSocketStore>;
 export type AppConnectionStatus = {
   kind:
     | 'connected'
+    | 'state-stalled'
     | 'waiting-for-data'
     | 'sync-reconnecting'
     | 'backend-healthy'
@@ -80,6 +90,51 @@ export type AppConnectionStatus = {
   label: string;
   detail: string;
   tone: 'healthy' | 'warning' | 'offline';
+};
+
+const CONNECTION_STATUSES: Record<AppConnectionStatus['kind'], AppConnectionStatus> = {
+  connected: {
+    kind: 'connected',
+    label: 'Connected',
+    detail: 'Live updates are connected. Source readings may be older.',
+    tone: 'healthy',
+  },
+  'state-stalled': {
+    kind: 'state-stalled',
+    label: 'Updates stalled',
+    detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+    tone: 'warning',
+  },
+  'waiting-for-data': {
+    kind: 'waiting-for-data',
+    label: 'Waiting for data',
+    detail: 'Live updates are connected. Waiting for the first dashboard snapshot.',
+    tone: 'warning',
+  },
+  'sync-reconnecting': {
+    kind: 'sync-reconnecting',
+    label: 'Sync reconnecting',
+    detail: 'Backend is healthy. Live updates are reconnecting.',
+    tone: 'warning',
+  },
+  'backend-healthy': {
+    kind: 'backend-healthy',
+    label: 'Backend healthy',
+    detail: 'Backend is healthy, but the live data stream is not connected.',
+    tone: 'warning',
+  },
+  reconnecting: {
+    kind: 'reconnecting',
+    label: 'Reconnecting...',
+    detail: 'Attempting to reconnect to the backend and live data stream.',
+    tone: 'offline',
+  },
+  disconnected: {
+    kind: 'disconnected',
+    label: 'Disconnected',
+    detail: 'Backend and live data stream are unavailable.',
+    tone: 'offline',
+  },
 };
 
 export type OrganizationListIssue = 'unavailable' | 'empty';
@@ -170,32 +225,7 @@ export const useAppRuntimeState = () => {
     }
   };
 
-  const fallbackState: State = {
-    connectedInfrastructure: [],
-    metrics: [],
-    performance: {
-      apiCallDuration: {},
-      lastPollDuration: 0,
-      pollingStartTime: '',
-      totalApiCalls: 0,
-      failedApiCalls: 0,
-      cacheHits: 0,
-      cacheMisses: 0,
-    },
-    connectionHealth: {},
-    stats: {
-      startTime: new Date().toISOString(),
-      uptime: 0,
-      pollingCycles: 0,
-      webSocketClients: 0,
-      version: '0.0.0',
-    },
-    activeAlerts: [],
-    recentlyResolved: [],
-    pveTagColors: {},
-    lastUpdate: 0,
-    resources: [],
-  };
+  const fallbackState: State = createEmptyWebSocketState('0.0.0');
   const [isLoading, setIsLoading] = createSignal(true);
   const [bootstrapFailed, setBootstrapFailed] = createSignal(false);
   const [needsAuth, setNeedsAuth] = createSignal(false);
@@ -223,6 +253,18 @@ export const useAppRuntimeState = () => {
   const [platformAdmission, setPlatformAdmission] =
     createSignal<PlatformNavigationVisibility | null>(null);
   const [backendHealthy, setBackendHealthy] = createSignal(false);
+  const [websocketStateStalled, setWebsocketStateStalled] = createSignal(false);
+  let healthCheckRead = 0;
+  let healthCheckController: AbortController | undefined;
+  const cancelHealthCheck = () => {
+    // Retire the result before aborting: a late rejection from this reader
+    // must not clear the replacement reader's health or stalled warning.
+    healthCheckRead += 1;
+    const controller = healthCheckController;
+    healthCheckController = undefined;
+    controller?.abort();
+  };
+  onCleanup(cancelHealthCheck);
   const runtimeStateResolved = (): boolean => {
     const store = wsStore();
     // Alert REST recovery can populate state before the first resource frame.
@@ -247,59 +289,23 @@ export const useAppRuntimeState = () => {
   });
   const [versionInfo, setVersionInfo] = createSignal<VersionInfo | null>(null);
   const connectionStatus = createMemo<AppConnectionStatus>(() => {
+    if (websocketStateStalled() && (connected() || backendHealthy())) {
+      return CONNECTION_STATUSES['state-stalled'];
+    }
     if (connected()) {
-      if (!runtimeStateResolved()) {
-        return {
-          kind: 'waiting-for-data',
-          label: 'Waiting for data',
-          detail: 'Live updates are connected. Waiting for the first dashboard snapshot.',
-          tone: 'warning',
-        };
-      }
-      return {
-        kind: 'connected',
-        label: 'Connected',
-        detail: 'Live updates are connected. Source readings may be older.',
-        tone: 'healthy',
-      };
+      return CONNECTION_STATUSES[runtimeStateResolved() ? 'connected' : 'waiting-for-data'];
     }
-
-    if (backendHealthy() && reconnecting()) {
-      return {
-        kind: 'sync-reconnecting',
-        label: 'Sync reconnecting',
-        detail: 'Backend is healthy. Live updates are reconnecting.',
-        tone: 'warning',
-      };
-    }
-
     if (backendHealthy()) {
-      return {
-        kind: 'backend-healthy',
-        label: 'Backend healthy',
-        detail: 'Backend is healthy, but the live data stream is not connected.',
-        tone: 'warning',
-      };
+      return CONNECTION_STATUSES[reconnecting() ? 'sync-reconnecting' : 'backend-healthy'];
     }
-
-    if (reconnecting()) {
-      return {
-        kind: 'reconnecting',
-        label: 'Reconnecting...',
-        detail: 'Attempting to reconnect to the backend and live data stream.',
-        tone: 'offline',
-      };
-    }
-
-    return {
-      kind: 'disconnected',
-      label: 'Disconnected',
-      detail: 'Backend and live data stream are unavailable.',
-      tone: 'offline',
-    };
+    return CONNECTION_STATUSES[reconnecting() ? 'reconnecting' : 'disconnected'];
   });
   const showOrgSwitcher = createMemo(() => {
     if (!isMultiTenantEnabled()) {
+      return false;
+    }
+    // GET /api/orgs enforces settings:read; API tokens without it cannot list or switch orgs.
+    if (!sessionCanReadSettings()) {
       return false;
     }
     return !presentationPolicyHidesOrganizationSurfaces();
@@ -433,13 +439,51 @@ export const useAppRuntimeState = () => {
   };
 
   const checkBackendHealth = async () => {
+    // A slow response (including its JSON body) must not accumulate behind
+    // subsequent polls. Keep the existing cadence and latest-result policy.
+    cancelHealthCheck();
+    const read = healthCheckRead;
+    const controller = new AbortController();
+    healthCheckController = controller;
     try {
-      const response = await apiFetch('/api/health', { cache: 'no-store' });
-      setBackendHealthy(response.ok);
+      const response = await apiFetch('/api/health', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      let stalled: boolean | undefined;
+      try {
+        const payload: unknown = await response.json();
+        if (isRecord(payload)) {
+          const flag = payload.websocketStateStalled;
+          if (flag === true) {
+            stalled = true;
+          } else if (
+            response.ok &&
+            (flag === false ||
+              // The server omits a false flag from its normal health payload.
+              (flag === undefined &&
+                payload.status === 'healthy' &&
+                isRecord(payload.dependencies) &&
+                payload.dependencies.websocket === true))
+          ) {
+            stalled = false;
+          }
+        }
+      } catch {
+        // A gateway response or unreadable body cannot confirm recovery.
+      }
+      if (read !== healthCheckRead) return response.ok;
+      batch(() => {
+        setBackendHealthy(response.ok);
+        if (stalled !== undefined) setWebsocketStateStalled(stalled);
+      });
       return response.ok;
     } catch {
+      if (read !== healthCheckRead) return false;
       setBackendHealthy(false);
       return false;
+    } finally {
+      if (healthCheckController === controller) healthCheckController = undefined;
     }
   };
 
@@ -500,6 +544,33 @@ export const useAppRuntimeState = () => {
       if (!runtimeCapabilitiesLoaded()) await loadRuntimeCapabilities();
       if (!isCurrent()) return;
 
+      if (!sessionCanReadSettings()) {
+        // Without settings:read (e.g., scoped monitoring API tokens), /api/orgs
+        // returns 403. Preserve an explicit stored org binding, or leave the
+        // selection unbound when nothing is stored so the server resolves an
+        // org-bound token to its own organization instead of rejecting
+        // X-Pulse-Org-ID: default.
+        const storedOrgID = getSelectedOrgID();
+        if (storedOrgID) {
+          applyChoices(
+            [
+              {
+                id: storedOrgID,
+                displayName: storedOrgID === 'default' ? 'Default Organization' : storedOrgID,
+              },
+            ],
+            storedOrgID,
+          );
+        } else {
+          batch(() => {
+            if (!wsStore()) setActiveOrgID('');
+            setOrganizations([]);
+            setOrganizationListIssue(null);
+          });
+        }
+        return;
+      }
+
       if (presentationPolicyHidesOrganizationSurfaces()) {
         const storedOrgID = getSelectedOrgID();
         const hiddenOrgID = isHostedModeEnabled() && storedOrgID ? storedOrgID : 'default';
@@ -521,7 +592,13 @@ export const useAppRuntimeState = () => {
       }
 
       const fetched: unknown = await OrgsAPI.list();
-      if (!isCurrent() || presentationPolicyHidesOrganizationSurfaces()) return;
+      if (
+        !isCurrent() ||
+        presentationPolicyHidesOrganizationSurfaces() ||
+        !sessionCanReadSettings()
+      ) {
+        return;
+      }
       if (!isOrganizationList(fetched)) throw new Error('Invalid organization list');
       if (!fetched.length) {
         showListIssue('empty');
@@ -543,7 +620,9 @@ export const useAppRuntimeState = () => {
   };
 
   const retryOrganizationList = () => {
-    if (!orgsLoading() && !needsAuth() && !isLoggingOut()) void loadOrganizations();
+    if (!orgsLoading() && !needsAuth() && !isLoggingOut() && sessionCanReadSettings()) {
+      void loadOrganizations();
+    }
   };
 
   const handleOrgSwitch = (nextOrgID: string) => {
@@ -596,16 +675,22 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     activeOrgID();
+    const canApprove = sessionCanApproveActions();
     const ready = !isLoading() && !needsAuth();
     if (!ready) return;
 
     const refreshOpenWorkBadges = () => {
-      void Promise.allSettled([
+      const tasks: Promise<unknown>[] = [
         aiIntelligenceStore.loadPatrolFindings(),
-        aiIntelligenceStore.loadPendingApprovals(),
         patrolAttentionStore.loadSummary(),
-        actionInboxStore.loadPendingActionCount(),
-      ]);
+      ];
+      if (canApprove) {
+        tasks.push(
+          aiIntelligenceStore.loadPendingApprovals(),
+          actionInboxStore.loadPendingActionCount(),
+        );
+      }
+      void Promise.allSettled(tasks);
     };
 
     refreshOpenWorkBadges();
@@ -617,13 +702,18 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     if (isLoading() || needsAuth() || bootstrapFailed() || !hasAuth()) {
-      setBackendHealthy(false);
+      cancelHealthCheck();
+      batch(() => {
+        setBackendHealthy(false);
+        setWebsocketStateStalled(false);
+      });
       return;
     }
 
-    if (connected()) {
+    const isConnected = connected();
+    const resolved = runtimeStateResolved();
+    if (isConnected) {
       setBackendHealthy(true);
-      return;
     }
 
     void checkBackendHealth();
@@ -631,11 +721,12 @@ export const useAppRuntimeState = () => {
       () => {
         void checkBackendHealth();
       },
-      reconnecting() ? 5000 : 15000,
+      isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000,
     );
 
     onCleanup(() => {
       window.clearInterval(interval);
+      cancelHealthCheck();
     });
   });
 
@@ -646,7 +737,14 @@ export const useAppRuntimeState = () => {
       active: computeIsDark(newPreference) ? 'dark' : 'light',
     });
 
-    if (!needsAuth()) {
+    // /api/system/settings/update requires RequireAdmin + settings:write. Keep
+    // local theme toggles working for every role without firing guaranteed 403s.
+    if (
+      !needsAuth() &&
+      !presentationPolicyIsReadOnly() &&
+      sessionCanWriteSettings() &&
+      (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings())
+    ) {
       try {
         await SettingsAPI.updateSystemSettings({ theme: newPreference });
         logger.info('Theme preference saved to server');
@@ -681,7 +779,7 @@ export const useAppRuntimeState = () => {
     };
 
     const handleOrganizationsChanged = () => {
-      if (!wsStore() || needsAuth()) return;
+      if (!wsStore() || needsAuth() || !sessionCanReadSettings()) return;
       logger.info('Organization membership changed, refreshing organization list');
       void loadOrganizations();
     };
@@ -710,7 +808,6 @@ export const useAppRuntimeState = () => {
           '[App] Security status request returned 401. Clearing stored credentials and showing login.',
         );
         try {
-          const { clearAuth } = await import('@/utils/apiClient');
           clearAuth();
         } catch (clearError) {
           logger.warn('[App] Failed to clear stored auth after 401', clearError);
@@ -753,18 +850,22 @@ export const useAppRuntimeState = () => {
       const authConfigured = securityData.hasAuthentication;
       setHasAuth(authConfigured);
 
-      if (securityData.hasProxyAuth && securityData.proxyAuthUsername) {
-        logger.info('[App] Proxy auth detected', { user: securityData.proxyAuthUsername });
-        setProxyAuthInfo({
-          username: securityData.proxyAuthUsername,
-          logoutURL: securityData.proxyAuthLogoutURL,
-        });
+      const completeDelegatedSession = async (username: string, logoutURL?: string) => {
+        setProxyAuthInfo({ username, logoutURL });
         if (!(await beginAuthenticatedRuntime())) {
           setIsLoading(false);
           return;
         }
         void syncVersionInfoFromUpdateStore();
         setIsLoading(false);
+      };
+
+      if (securityData.hasProxyAuth && securityData.proxyAuthUsername) {
+        logger.info('[App] Proxy auth detected', { user: securityData.proxyAuthUsername });
+        await completeDelegatedSession(
+          securityData.proxyAuthUsername,
+          securityData.proxyAuthLogoutURL,
+        );
         return;
       }
 
@@ -773,16 +874,7 @@ export const useAppRuntimeState = () => {
           securityData.ssoSessionDisplayName || securityData.ssoSessionUsername;
         logger.info('[App] SSO session detected', { user: ssoDisplayName });
         setHasAuth(true);
-        setProxyAuthInfo({
-          username: ssoDisplayName,
-          logoutURL: securityData.ssoLogoutURL,
-        });
-        if (!(await beginAuthenticatedRuntime())) {
-          setIsLoading(false);
-          return;
-        }
-        void syncVersionInfoFromUpdateStore();
-        setIsLoading(false);
+        await completeDelegatedSession(ssoDisplayName, securityData.ssoLogoutURL);
         return;
       }
 
@@ -848,13 +940,10 @@ export const useAppRuntimeState = () => {
     });
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
 
+    const raceAbort = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, aborted]);
     try {
-      const { apiFetch: runtimeApiFetch, clearAuth } = await Promise.race([
-        import('@/utils/apiClient'),
-        aborted,
-      ]);
-      const response = await Promise.race([
-        runtimeApiFetch('/api/logout', {
+      const response = await raceAbort(
+        apiFetch('/api/logout', {
           method: 'POST',
           // Keep normal credentials and CSRF, including token-only browsers.
           // The endpoint ends only the cookie session; it does not revoke tokens.
@@ -864,9 +953,8 @@ export const useAppRuntimeState = () => {
           redirect: 'error',
           signal: controller.signal,
         }),
-        aborted,
-      ]);
-      const acknowledgement = response.ok ? await Promise.race([response.json(), aborted]) : null;
+      );
+      const acknowledgement = response.ok ? await raceAbort(response.json()) : null;
       if (acknowledgement?.success !== true) {
         throw new Error('Pulse did not acknowledge sign-out');
       }

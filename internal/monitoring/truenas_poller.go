@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	truenasmapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -100,6 +102,7 @@ type trueNASConnectionRuntimeStatus struct {
 type TrueNASPoller struct {
 	multiTenant     *config.MultiTenantPersistence
 	recoveryManager *recoverymanager.Manager
+	pollMetrics     *PollMetrics // nil uses the process registry
 	mu              sync.Mutex
 	// providersByOrg is keyed by orgID, then connection ID.
 	providersByOrg map[string]map[string]*truenas.Provider
@@ -107,7 +110,9 @@ type TrueNASPoller struct {
 	configsByOrg map[string]map[string]config.TrueNASInstance
 	// statusByOrg is keyed by orgID, then connection ID.
 	statusByOrg map[string]map[string]*trueNASConnectionRuntimeStatus
-	// cachedRecordsByOrg is keyed by orgID, then connection ID.
+	// cachedRecordsByOrg is keyed by orgID, then connection ID. Published
+	// batches are replaced or removed under mu; their backing arrays are
+	// never edited in place.
 	cachedRecordsByOrg map[string]map[string][]unifiedresources.IngestRecord
 	cancel             context.CancelFunc
 	stopped            chan struct{}
@@ -191,11 +196,15 @@ func (p *TrueNASPoller) Stop() {
 }
 
 func (p *TrueNASPoller) syncConnections() {
+	p.syncConnectionsWithLogger(&log.Logger)
+}
+
+func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 	if p == nil {
 		return
 	}
 	if p.multiTenant == nil {
-		log.Warn().
+		logger.Warn().
 			Str("component", "truenas_poller").
 			Str("action", "sync_connections").
 			Msg("TrueNAS poller cannot sync connections because multi-tenant persistence is nil")
@@ -204,7 +213,7 @@ func (p *TrueNASPoller) syncConnections() {
 
 	orgIDs, err := p.multiTenant.ListOrganizationIDs()
 	if err != nil {
-		log.Warn().
+		logger.Warn().
 			Str("component", "truenas_poller").
 			Str("action", "list_organizations").
 			Err(err).
@@ -219,7 +228,7 @@ func (p *TrueNASPoller) syncConnections() {
 	for _, orgID := range orgIDs {
 		persistence, err := p.multiTenant.GetPersistence(orgID)
 		if err != nil || persistence == nil {
-			log.Warn().
+			logger.Warn().
 				Str("component", "truenas_poller").
 				Str("action", "get_persistence").
 				Str("org_id", orgID).
@@ -230,7 +239,7 @@ func (p *TrueNASPoller) syncConnections() {
 
 		instances, err := persistence.LoadTrueNASConfig()
 		if err != nil {
-			log.Warn().
+			logger.Warn().
 				Str("component", "truenas_poller").
 				Str("action", "load_truenas_config").
 				Str("org_id", orgID).
@@ -260,15 +269,29 @@ func (p *TrueNASPoller) syncConnections() {
 		}
 	}
 
+	type initFailure struct {
+		orgID, connID string
+		err           error
+	}
+	var failures []initFailure
 	var retired []*truenas.Provider
 	p.mu.Lock()
 	defer func() {
-		// Publish the ownership change before closing old transports. Even
-		// if teardown is still unwinding, reads can proceed and the identity
-		// fence already rejects results from the retired provider.
+		// Publish ownership and failure state before closing old transports
+		// or writing warnings. Neither teardown nor logging should block
+		// inventory and health readers.
 		p.mu.Unlock()
 		for _, provider := range retired {
 			provider.Close()
+		}
+		for _, failure := range failures {
+			logger.Warn().
+				Str("component", "truenas_poller").
+				Str("action", "initialize_client").
+				Str("org_id", failure.orgID).
+				Str("connection_id", failure.connID).
+				Err(failure.err).
+				Msg("TrueNAS poller failed to initialize client")
 		}
 	}()
 
@@ -327,13 +350,7 @@ func (p *TrueNASPoller) syncConnections() {
 						status.observed = nil
 					}
 				}
-				log.Warn().
-					Str("component", "truenas_poller").
-					Str("action", "initialize_client").
-					Str("org_id", orgID).
-					Str("connection_id", connID).
-					Err(err).
-					Msg("TrueNAS poller failed to initialize client")
+				failures = append(failures, initFailure{orgID: orgID, connID: connID, err: err})
 				continue
 			}
 
@@ -498,6 +515,9 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	now := time.Now().UTC()
 	for orgID, providers := range p.providersByOrg {
 		for id, provider := range providers {
+			if provider == nil {
+				continue
+			}
 			instance, ok := p.configsByOrg[orgID][id]
 			if !ok {
 				continue
@@ -515,13 +535,24 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	}
 	p.mu.Unlock()
 
-	pm := getPollMetrics()
-	refreshedOrgs := make(map[string]struct{})
+	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	pm := p.pollMetrics
+	if pm == nil {
+		pm = getPollMetrics()
+	}
+	// Keep the pass visible through recovery ingestion and org-level
+	// publication, not just the provider's network request.
+	pm.IncInFlight("truenas")
+	defer pm.DecInFlight("truenas")
+	type successfulRead struct {
+		provider *truenas.Provider
+		result   PollResult
+	}
+	refreshedOrgs := make(map[string][]successfulRead)
 
 	for _, entry := range entries {
-		if entry.provider == nil {
-			continue
-		}
 		if errors.Is(ctx.Err(), context.Canceled) {
 			break
 		}
@@ -571,25 +602,37 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 		if !current {
 			continue
 		}
-		pm.RecordResult(PollResult{
-			InstanceName: entry.id,
-			InstanceType: "truenas",
-			Success:      true,
-			StartTime:    start,
-			EndTime:      end,
+		refreshedOrgs[entry.orgID] = append(refreshedOrgs[entry.orgID], successfulRead{
+			provider: entry.provider,
+			result: PollResult{
+				InstanceName: entry.id,
+				InstanceType: "truenas",
+				Success:      true,
+				StartTime:    start,
+				EndTime:      end,
+			},
 		})
-		refreshedOrgs[entry.orgID] = struct{}{}
 		p.ingestRecoveryPoints(ctx, entry.orgID, entry.id, entry.provider)
 	}
 
-	for orgID := range refreshedOrgs {
-		p.rebuildCachedRecordsForOrg(orgID)
+	for orgID, reads := range refreshedOrgs {
+		published := p.rebuildCachedRecordsForOrg(orgID)
+		for _, read := range reads {
+			// Report only reads whose provider made it through publication.
+			// Keep the original read times: publishing later does not make
+			// the collected sample younger or change the request duration.
+			if published[read.result.InstanceName] == read.provider {
+				pm.RecordResult(read.result)
+			}
+		}
 	}
 }
 
-func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
+// rebuildCachedRecordsForOrg returns the provider identities whose batches
+// reached the inventory cache in this rebuild.
+func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*truenas.Provider {
 	if p == nil {
-		return
+		return nil
 	}
 
 	p.mu.Lock()
@@ -628,6 +671,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 	recordsByConnection := make(map[string][]unifiedresources.IngestRecord, len(connections))
 	for _, connection := range connections {
 		if connection.snapshot == nil {
+			delete(providersByConnection, connection.connectionID)
 			continue
 		}
 		provider := providersByConnection[connection.connectionID]
@@ -646,11 +690,15 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 		// A concurrent settings update may have replaced or removed a
 		// provider while snapshots were classified outside the lock.
 		if p.providersByOrg[orgID][connectionID] != providersByConnection[connectionID] {
+			delete(providersByConnection, connectionID)
 			continue
 		}
-		p.cachedRecordsByOrg[orgID][connectionID] = cloneIngestRecords(records)
+		// The projection allocated this batch for the cache. Transfer it
+		// without copying its rows while holding the publication lock.
+		p.cachedRecordsByOrg[orgID][connectionID] = records
 	}
 	p.mu.Unlock()
+	return providersByConnection
 }
 
 func expectedTrueNASReplicationReadOnlyTargets(connections []trueNASReplicationConnection) map[string][]string {
@@ -1011,7 +1059,7 @@ func cloneTrueNASTelemetryAvailability(value *truenas.SystemTelemetryAvailabilit
 	if value == nil {
 		return nil
 	}
-	cloned := *value
+	cloned := value.Clone()
 	return &cloned
 }
 
@@ -1306,7 +1354,10 @@ func (p *TrueNASPoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (
 	}
 
 	orgID = normalizeTrueNASOrgID(orgID)
-	configs := p.activeConnectionConfigsForOrg(orgID)
+	configs, known := p.activeConnectionConfigsForOrg(orgID)
+	if !known {
+		return time.Time{}, false
+	}
 	if len(configs) == 0 {
 		return time.Time{}, true
 	}
@@ -1340,39 +1391,50 @@ func (p *TrueNASPoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources
 		orgID = "default"
 	}
 
+	batches, total := p.captureCachedRecordBatches(orgID)
+	if total == 0 {
+		return nil
+	}
+	slices.SortFunc(batches, func(a, b trueNASCachedRecordBatch) int {
+		return strings.Compare(a.connectionID, b.connectionID)
+	})
+	records := make([]unifiedresources.IngestRecord, 0, total)
+	for _, batch := range batches {
+		records = append(records, batch.records...)
+	}
+	return records
+}
+
+type trueNASCachedRecordBatch struct {
+	connectionID string
+	records      []unifiedresources.IngestRecord
+}
+
+// Capture membership and slice headers together, then let the caller sort and
+// copy the rows without blocking a poll or connection edit.
+func (p *TrueNASPoller) captureCachedRecordBatches(orgID string) ([]trueNASCachedRecordBatch, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	recordsByConn := p.cachedRecordsByOrg[orgID]
 	if len(recordsByConn) == 0 {
-		return nil
+		return nil, 0
 	}
-
-	connectionIDs := make([]string, 0, len(recordsByConn))
-	for id := range recordsByConn {
-		connectionIDs = append(connectionIDs, id)
-	}
-	sort.Strings(connectionIDs)
-
+	batches := make([]trueNASCachedRecordBatch, 0, len(recordsByConn))
 	total := 0
-	for _, id := range connectionIDs {
-		total += len(recordsByConn[id])
+	for id, records := range recordsByConn {
+		if len(records) != 0 {
+			batches = append(batches, trueNASCachedRecordBatch{id, records})
+			total += len(records)
+		}
 	}
-	if total == 0 {
-		return nil
-	}
-
-	records := make([]unifiedresources.IngestRecord, 0, total)
-	for _, id := range connectionIDs {
-		records = append(records, cloneIngestRecords(recordsByConn[id])...)
-	}
-	return records
+	return batches, total
 }
 
-func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) map[string]config.TrueNASInstance {
+func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) (map[string]config.TrueNASInstance, bool) {
 	orgID = normalizeTrueNASOrgID(orgID)
 	if p == nil {
-		return nil
+		return nil, true
 	}
 
 	p.mu.Lock()

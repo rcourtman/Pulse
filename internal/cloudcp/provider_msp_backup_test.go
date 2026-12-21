@@ -19,6 +19,8 @@ import (
 )
 
 func TestProviderMSPBackupCreateVerifyIncludesRecoveryContract(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	reg := seedProviderMSPBackupRegistry(t, cfg)
 	if err := reg.Close(); err != nil {
@@ -94,6 +96,8 @@ func TestProviderMSPBackupCreateVerifyIncludesRecoveryContract(t *testing.T) {
 }
 
 func TestProviderMSPBackupRejectsArchiveInsideSourceTrees(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	reg := seedProviderMSPBackupRegistry(t, cfg)
 	if err := reg.Close(); err != nil {
@@ -113,6 +117,8 @@ func TestProviderMSPBackupRejectsArchiveInsideSourceTrees(t *testing.T) {
 }
 
 func TestProviderMSPBackupRequiresRuntimeTenantDirs(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	reg := seedProviderMSPBackupRegistry(t, cfg)
 	if err := reg.Close(); err != nil {
@@ -132,6 +138,8 @@ func TestProviderMSPBackupRequiresRuntimeTenantDirs(t *testing.T) {
 }
 
 func TestProviderMSPBackupRestoreRecoversStateAndLicense(t *testing.T) {
+	t.Parallel()
+
 	_, archivePath := createProviderMSPBackupArchiveForRestoreTest(t)
 	targetDataDir := filepath.Join(t.TempDir(), "restored-data")
 
@@ -168,6 +176,8 @@ func TestProviderMSPBackupRestoreRecoversStateAndLicense(t *testing.T) {
 }
 
 func TestProviderMSPBackupRestoreDryRunDoesNotWriteTarget(t *testing.T) {
+	t.Parallel()
+
 	_, archivePath := createProviderMSPBackupArchiveForRestoreTest(t)
 	targetDataDir := filepath.Join(t.TempDir(), "restore-dry-run")
 
@@ -188,6 +198,8 @@ func TestProviderMSPBackupRestoreDryRunDoesNotWriteTarget(t *testing.T) {
 }
 
 func TestProviderMSPBackupRestoreRequiresReplaceForExistingState(t *testing.T) {
+	t.Parallel()
+
 	_, archivePath := createProviderMSPBackupArchiveForRestoreTest(t)
 	targetDataDir := filepath.Join(t.TempDir(), "restore-replace")
 	stalePath := filepath.Join(targetDataDir, "control-plane", "stale.txt")
@@ -233,6 +245,8 @@ func TestProviderMSPBackupRestoreRequiresReplaceForExistingState(t *testing.T) {
 // size, or a corrupt stream can all deliver far more than it claims. These
 // tests pin the bound to the bytes actually copied.
 func TestRestoreProviderMSPArchiveFileRejectsDeclaredOversize(t *testing.T) {
+	t.Parallel()
+
 	destPath := filepath.Join(t.TempDir(), "oversized.db")
 	budget := &providerMSPRestoreBudget{entryCap: 64, totalCap: 1 << 20, remaining: 1 << 20}
 	header := &tar.Header{Name: "control-plane/oversized.db", Typeflag: tar.TypeReg, Size: 65, Mode: 0o600}
@@ -250,6 +264,8 @@ func TestRestoreProviderMSPArchiveFileRejectsDeclaredOversize(t *testing.T) {
 }
 
 func TestRestoreProviderMSPArchiveFileBoundsUnderdeclaredEntry(t *testing.T) {
+	t.Parallel()
+
 	destPath := filepath.Join(t.TempDir(), "bomb.db")
 	budget := &providerMSPRestoreBudget{entryCap: 64, totalCap: 1 << 20, remaining: 1 << 20}
 	// The header understates the payload the way a bomb does: 8 bytes declared,
@@ -272,6 +288,8 @@ func TestRestoreProviderMSPArchiveFileBoundsUnderdeclaredEntry(t *testing.T) {
 }
 
 func TestRestoreProviderMSPArchiveFileBoundsTotalRestore(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	budget := &providerMSPRestoreBudget{entryCap: 1 << 20, totalCap: 24, remaining: 24}
 	header := func(name string) *tar.Header {
@@ -307,6 +325,8 @@ func TestRestoreProviderMSPArchiveFileBoundsTotalRestore(t *testing.T) {
 // leaving the half-written tree behind hands the operator a control plane that
 // looks bootable and forces the retry to use replace.
 func TestProviderMSPBackupRestoreRollsBackPartialRestore(t *testing.T) {
+	t.Parallel()
+
 	archivePath := writeProviderMSPBackupArchiveFailingMidExtract(t)
 	targetDataDir := filepath.Join(t.TempDir(), "restore-rollback")
 
@@ -391,6 +411,8 @@ func writeProviderMSPBackupArchiveFailingMidExtract(t *testing.T) string {
 }
 
 func TestProviderMSPBackupManifestAcceptsMSPControlPlaneModes(t *testing.T) {
+	t.Parallel()
+
 	base := ProviderMSPBackupManifest{
 		Version:         ProviderMSPBackupManifestVersion,
 		PlanVersion:     "msp_growth",

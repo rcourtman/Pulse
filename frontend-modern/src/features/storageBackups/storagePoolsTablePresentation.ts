@@ -9,7 +9,7 @@ export type StoragePoolsTableGroupModel = StorageGroupedRecords & {
   showHeader: boolean;
 };
 
-export type StoragePoolsTableRowModel = {
+type StoragePoolsTableRowModel = {
   expanded: boolean;
   parentNodeOnline: boolean;
   rowClass: string;

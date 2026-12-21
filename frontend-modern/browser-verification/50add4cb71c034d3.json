@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "79fe33d211e9e7ded684b66d6a7182a7258d3d15",
+  "verified_at": "2026-12-03T07:53:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx": "fd51241170e44149c877d591ecb0fde17f021b11b8363dbb51a755a4d8fdbbf9",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "8b1f4aa39ce1b12cf08cbc7a8684e0687115e433dfc378967f4c6a1715b88612"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired before/after production build of /docker/overview captured via pulse-worker-browser Chromium at 1440x900 light and 390x900 dark with identical deterministic Docker host fixtures and clock (2026-12-03T12:00:00Z).",
+    "Stale Docker host (prod-docker-01, health.verdict=stale, 14m) replaces the false-green Online drawer header dot with amber Stale data across Overview and Manage tabs and displays a warning DockerStaleReadingsNotice above Overview while keeping lifted Updates, history-only charts, capacity facts, and Details intact.",
+    "Source-errored Docker host (edge-docker-02, sourceStatus.docker.status=error) replaces the false-green Online drawer header dot with amber Stale data, displays the warning DockerStaleReadingsNotice including the exact last error (dial unix /var/run/docker.sock: permission denied), withholds stale live readings from charts and facts (8.00 GB RAM / 100 GB disk instead of stale used-of-total), and renders unreported Network I/O TX as '-' instead of '0 B/s'.",
+    "Fresh healthy Docker host control (core-docker-03) retains its green Online header dot, no stale banner, and live RAM/disk usage facts.",
+    "Zero horizontal overflow (overflowX=0), zero page errors, and zero console errors across all captures."
+  ],
+  "interactions": [
+    "Expanded stale host drawer (prod-docker-01), switched between Overview and Manage tabs to confirm amber Stale data header dot persists across tabs, and collapsed.",
+    "Expanded source-errored host drawer (edge-docker-02), opened Details disclosure to confirm Network I/O renders '122 KB/s / -' instead of '122 KB/s / 0 B/s', and collapsed.",
+    "Expanded fresh healthy host drawer (core-docker-03) to confirm unchanged green Online state and live usage facts.",
+    "Visually inspected all 8 paired before/after PNG screenshots (4 before, 4 after) via image read."
+  ]
+}

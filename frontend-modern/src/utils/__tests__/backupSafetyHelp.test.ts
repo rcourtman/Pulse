@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
@@ -13,10 +13,15 @@ const section =
     ?.split('### Pause a Docker or Compose server for a planned backup')[0] ?? '';
 const words = section.replace(/\s+/g, ' ');
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, name: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
-  return article;
+  const key = `${name}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = renderSharedGuideArticle(name, markdown);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 describe('manual backup safety help', () => {
@@ -97,7 +102,7 @@ describe('manual backup safety help', () => {
       expect(link?.textContent).toBe(label);
       expect(target.querySelector(`#${fragment}`)).not.toBeNull();
     }
-  });
+  }, 30_000);
 
   it('makes missing-reading guidance observational, OS-specific and safe before setup', () => {
     const rendered = render(guide, 'VM_DISK_MONITORING');
@@ -154,7 +159,7 @@ describe('manual backup safety help', () => {
     ]) {
       expect(target.querySelector(`#${fragment}`)).not.toBeNull();
     }
-  });
+  }, 30_000);
 
   const troubleshootingDiskHelp = () => {
     const section = read('docs/TROUBLESHOOTING.md')

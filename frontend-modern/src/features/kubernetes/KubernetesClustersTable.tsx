@@ -6,6 +6,7 @@ import {
   PlatformWindowedRows,
   PlatformSortableTableHead,
   PlatformTableCountRatioValue,
+  PlatformTableNumberValue,
   PlatformTableMetricFallback,
   PlatformResponsiveTableLabel,
   createPlatformTableFilterState,
@@ -25,8 +26,9 @@ import {
   buildKubernetesClusterChildCounts,
   emptyKubernetesClusterChildCounts,
   filterKubernetesResources,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessNotice,
   mapKubernetesClusterStatus,
+  type KubernetesClusterChildCount,
   type KubernetesResourceStatusFilter,
 } from './kubernetesPageModel';
 import {
@@ -61,6 +63,36 @@ const KUBERNETES_CLUSTER_SORT_KEYS = [
 ] as const;
 
 type KubernetesClusterSortKey = (typeof KUBERNETES_CLUSTER_SORT_KEYS)[number];
+
+const KubernetesChildHealth: Component<{
+  count: KubernetesClusterChildCount;
+  unconfirmedLabel?: string;
+}> = (props) => {
+  const unconfirmed = () => props.count.total - props.count.healthy - props.count.attention;
+
+  return (
+    <div class="flex flex-col items-end text-right leading-tight whitespace-normal wrap-anywhere">
+      <div class="flex flex-wrap justify-end gap-x-1">
+        <PlatformTableCountRatioValue
+          current={props.count.healthy}
+          total={props.count.total}
+          currentTone={props.count.attention > 0 ? 'warning' : undefined}
+        />
+        <span class="text-muted">healthy</span>
+      </div>
+      <Show when={props.count.attention > 0}>
+        <span class="text-amber-700 dark:text-amber-300">
+          <PlatformTableNumberValue value={props.count.attention} /> to check
+        </span>
+      </Show>
+      <Show when={unconfirmed() > 0}>
+        <span class="text-muted">
+          <PlatformTableNumberValue value={unconfirmed()} /> {props.unconfirmedLabel ?? 'unknown'}
+        </span>
+      </Show>
+    </div>
+  );
+};
 
 export const KubernetesClustersTable: Component<{
   clusters: Resource[];
@@ -225,13 +257,19 @@ export const KubernetesClustersTable: Component<{
                 const counts = () =>
                   countsByCluster().get(cluster.id) ?? emptyKubernetesClusterChildCounts();
                 const indicator = () => mapKubernetesClusterStatus(cluster);
-                const readingsStale = () => hasStaleKubernetesReadings(cluster);
+                const freshness = () => getKubernetesSourceFreshnessNotice(cluster);
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(cluster);
+                const isSelected = () =>
+                  Boolean(props.onSelectCluster) &&
+                  Boolean(clusterScopeId()) &&
+                  props.selectedClusterId === clusterScopeId();
                 return (
                   <>
                     <TableRow
-                      class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
+                      class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${
+                        !isExpanded() && isSelected() ? 'bg-blue-50/70 dark:bg-blue-950/30' : ''
+                      }`}
                       data-kubernetes-cluster-row={cluster.id}
                       onClick={() => drawer.toggle(cluster)}
                     >
@@ -253,17 +291,13 @@ export const KubernetesClustersTable: Component<{
                                 <Show when={props.onSelectCluster} fallback={name()}>
                                   <button
                                     type="button"
-                                    class={`-my-3 inline-flex min-h-11 items-center truncate rounded-xs py-3 text-left font-semibold underline-offset-2 hover:text-blue-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:my-0 sm:min-h-0 sm:py-0 dark:hover:text-blue-400 ${
-                                      props.selectedClusterId === clusterScopeId()
-                                        ? 'text-blue-600 dark:text-blue-400'
+                                    class={`-my-3 inline-flex min-h-11 items-center truncate rounded-xs py-3 text-left font-semibold underline-offset-2 hover:text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:my-0 sm:min-h-0 sm:py-0 dark:hover:text-blue-300 ${
+                                      isSelected()
+                                        ? 'text-blue-700 dark:text-blue-300'
                                         : 'text-base-content'
                                     }`}
                                     aria-label={`Show workloads for ${name()}`}
-                                    aria-pressed={
-                                      props.selectedClusterId === clusterScopeId()
-                                        ? 'true'
-                                        : 'false'
-                                    }
+                                    aria-pressed={isSelected() ? 'true' : 'false'}
                                     onClick={(event) => {
                                       event.stopPropagation();
                                       props.onSelectCluster?.(cluster);
@@ -274,13 +308,36 @@ export const KubernetesClustersTable: Component<{
                                   </button>
                                 </Show>
                               </ResourceNameWithWebInterfaceLink>
+                              <Show when={isSelected()}>
+                                <span
+                                  class="hidden shrink-0 items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-800 sm:inline-flex dark:bg-blue-900/50 dark:text-blue-200"
+                                  data-kubernetes-cluster-filtered
+                                >
+                                  Filtered
+                                </span>
+                              </Show>
                               <Show when={cluster.kubernetes?.pendingUninstall === true}>
                                 <span class="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
                                   Pending uninstall
                                 </span>
                               </Show>
                             </div>
-                            <KubernetesStaleDataCue when={readingsStale()} scope="cluster" />
+                            <Show when={isSelected()}>
+                              <span
+                                class="mt-0.5 inline-flex items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-800 sm:hidden dark:bg-blue-900/50 dark:text-blue-200"
+                                data-kubernetes-cluster-filtered-phone
+                              >
+                                Filtered
+                              </span>
+                            </Show>
+                            <KubernetesStaleDataCue
+                              when={Boolean(freshness())}
+                              scope="cluster"
+                              resource={cluster}
+                              label={freshness()?.label}
+                              age={freshness()?.age}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>
@@ -304,28 +361,19 @@ export const KubernetesClustersTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().nodes.total - counts().nodes.attention}
-                          total={counts().nodes.total}
-                          currentTone={counts().nodes.attention > 0 ? 'warning' : undefined}
-                        />
+                        <KubernetesChildHealth count={counts().nodes} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().pods.total - counts().pods.attention}
-                          total={counts().pods.total}
-                          currentTone={counts().pods.attention > 0 ? 'warning' : undefined}
-                        />
+                        <KubernetesChildHealth count={counts().pods} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().deployments.total - counts().deployments.attention}
-                          total={counts().deployments.total}
-                          currentTone={counts().deployments.attention > 0 ? 'warning' : undefined}
+                        <KubernetesChildHealth
+                          count={counts().deployments}
+                          unconfirmedLabel="unknown or scaled down"
                         />
                       </TableCell>
                     </TableRow>

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "f27b780c9c301cb58a7c53f0899f7d25482442e4",
+  "verified_at": "2026-12-09T14:48:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerManage.tsx",
+    "frontend-modern/src/components/shared/DetailSectionTable.tsx",
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx",
+    "frontend-modern/src/components/shared/PhoneChartsToggle.tsx",
+    "frontend-modern/src/components/shared/WebInterfaceUrlField.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "0e0948dc713ac95ab2a59be02bd873fda41fd310ffe4821cc8af4fc1a53fb7d0",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "59769d4aec4c82bb478d8c5cb70da596f4d6d7aa355c1fdd6c2503e522e97127",
+    "frontend-modern/src/components/Workloads/GuestDrawerManage.tsx": "e71a414fc7d6a8d271ce8b587aa81bb67123191fce28c8999bd6c74a4801f7a6",
+    "frontend-modern/src/components/shared/DetailSectionTable.tsx": "d14f52c9cc2bd70e8cb214711ce497db74bc1c20873f1e38c262783a295b74cd",
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx": "cc802ebd9b882df97a404de0fb398e70daad761bc147ac011d5d7c34008fe5bd",
+    "frontend-modern/src/components/shared/PhoneChartsToggle.tsx": "5b357756fadde8c774686a122487ecd2808db7aba7c2d083f73451b4c5c50f35",
+    "frontend-modern/src/components/shared/WebInterfaceUrlField.tsx": "5677a2fd961ea601f0e53a96fb6bcbf7129195c59c4eba3052566d1e8e6779f0"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/networks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox 4-column node drawer with tighter legend spacing and readable 11px labels",
+    "Proxmox node Manage tab with tightened Operator overrides spacing (480px total height)",
+    "Docker Networks record drawer using tighter InlineDetailPanel and ObjectDrawerHeader (286px total height)",
+    "Mobile Proxmox guest drawer with lighter 36px Show Network I/O, Disk I/O toggle and chevron"
+  ],
+  "interactions": [
+    "Switch from Overview to Manage tab on Proxmox node drawer",
+    "Expand Docker Networks record drawer via InlineDetailPanel",
+    "Expand and collapse mobile charts toggle verifying label changes between Show Network I/O, Disk I/O and Show fewer charts",
+    "Verify zero console errors and zero page errors across desktop and mobile"
+  ]
+}

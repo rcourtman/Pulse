@@ -175,9 +175,15 @@ describe('VsphereHostsTable', () => {
       name: 'esxi-offline.lab.local',
       status: 'offline',
       sourceStatus: stale,
+      vmware: { ...staleHost.vmware!, powerState: 'poweredOff' },
     });
     const healthyHost = makeHost({ id: 'host-fresh', name: 'esxi-fresh.lab.local' });
-    const [hosts, setHosts] = createSignal([staleHost, offlineStale, healthyHost]);
+    const unknownStale = makeHost({
+      id: 'host-unknown',
+      sourceStatus: stale,
+      vmware: { ...staleHost.vmware!, powerState: undefined },
+    });
+    const [hosts, setHosts] = createSignal([staleHost, offlineStale, healthyHost, unknownStale]);
 
     const { container } = render(() => (
       <VsphereHostsTable
@@ -196,12 +202,21 @@ describe('VsphereHostsTable', () => {
       'vCenter has not updated this recently: vCenter poll timed out',
     );
     expect(row('host-stale').getByTitle('degraded')).toHaveClass('bg-amber-500');
+    expect(row('host-stale').getByText('Last reported').closest('td')).toHaveTextContent('On');
+    expect(row('host-stale').getByText('Last power: On')).toHaveClass('md:hidden');
+    expect(row('host-stale').getByTitle('poweredOn')).not.toHaveClass('bg-emerald-500');
     expect(row('host-stale').getByTestId('responsive-metric-cell')).toBeInTheDocument();
     expect(row('host-stale').getByTestId('stacked-memory-bar')).toBeInTheDocument();
 
     expect(row('host-offline').getByText('Stale data')).toBeInTheDocument();
     expect(row('host-offline').getByTitle('offline')).toHaveClass('bg-red-500');
+    expect(row('host-offline').getByText('Last reported').closest('td')).toHaveTextContent('Off');
+    expect(row('host-offline').getByTitle('poweredOff')).toHaveClass('bg-red-500');
+    expect(row('host-offline').getByText('Last power: Off')).toHaveClass('text-red-800');
+    expect(row('host-unknown').queryByText(/Last reported|Last power:/)).not.toBeInTheDocument();
+    expect(row('host-unknown').getByTitle('Power state: Unknown')).toHaveTextContent('Unknown');
     expect(row('host-fresh').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('host-fresh').getByTitle('poweredOn')).toHaveClass('bg-emerald-500');
 
     setHosts([
       {
@@ -211,9 +226,12 @@ describe('VsphereHostsTable', () => {
       },
       offlineStale,
       healthyHost,
+      unknownStale,
     ]);
 
     expect(row('host-stale').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('host-stale').queryByText(/Last reported|Last power:/)).not.toBeInTheDocument();
+    expect(row('host-stale').getByTitle('poweredOn')).toHaveClass('bg-emerald-500');
     expect(row('host-stale').getByTitle('online')).toHaveClass('bg-emerald-500');
   });
   it('shows the vCenter column by connection name only when several vCenters are connected', () => {
@@ -310,5 +328,149 @@ describe('VsphereHostsTable', () => {
     const row = container.querySelector('[data-vsphere-host-row="esxi-02"]')!;
     fireEvent.click(row);
     expect(row.querySelector('[data-row-action="true"]')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('qualifies backend health-stale and collection-errored hosts, keeps pending and agent-only hosts healthy, and indexes error text in search', async () => {
+    const healthStale = makeHost({
+      id: 'host-health-stale',
+      name: 'esxi-health-stale.lab.local',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const errored = makeHost({
+      id: 'host-errored',
+      name: 'esxi-errored.lab.local',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'dial tcp 10.0.0.5:443: i/o timeout' },
+      },
+    });
+    const pending = makeHost({
+      id: 'host-pending',
+      name: 'esxi-pending.lab.local',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const hybrid = makeHost({
+      id: 'host-hybrid',
+      name: 'esxi-hybrid.lab.local',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const hosts = [healthStale, errored, pending, hybrid];
+
+    const { container } = render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={hosts}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+      />
+    ));
+
+    const row = (id: string) => within(container.querySelector(`[data-vsphere-host-row="${id}"]`)!);
+    expect(row('host-health-stale').getByText('Stale data · 14m')).toHaveAttribute(
+      'title',
+      'No vCenter report for 14m — showing the last values received',
+    );
+    expect(row('host-health-stale').getByTitle('degraded')).toHaveClass('bg-amber-500');
+    expect(row('host-health-stale').getByText('Last reported')).toBeInTheDocument();
+
+    expect(row('host-errored').getByText('Collection error')).toHaveAttribute(
+      'title',
+      'vCenter collection error: dial tcp 10.0.0.5:443: i/o timeout',
+    );
+    expect(row('host-errored').getByTitle('degraded')).toHaveClass('bg-amber-500');
+
+    expect(row('host-pending').queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
+    expect(row('host-pending').getByTitle('online')).toHaveClass('bg-emerald-500');
+
+    expect(row('host-hybrid').queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
+    expect(row('host-hybrid').getByTitle('online')).toHaveClass('bg-emerald-500');
+
+    const search = screen.getByPlaceholderText('Search ESXi hosts');
+    await fireEvent.input(search, { target: { value: 'i/o timeout' } });
+    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-health-stale"]')).toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-pending"]')).toBeNull();
+
+    await fireEvent.input(search, { target: { value: 'collection error' } });
+    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-hybrid"]')).toBeNull();
+  });
+
+  it('ticks vSphere host stale cues live from sourceStatus.vmware.lastSeen and ignores Go zero-time', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleHost = makeHost({
+        id: 'host-live-stale',
+        name: 'esxi-live-stale.lab.local',
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          vmware: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+      });
+      const zeroTimeHost = makeHost({
+        id: 'host-zero-stale',
+        name: 'esxi-zero-stale.lab.local',
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      });
+
+      const { container } = render(() => (
+        <VsphereHostsTable
+          hosts={[staleHost, zeroTimeHost]}
+          scope={[staleHost, zeroTimeHost]}
+          emptyIcon={<span />}
+          emptyTitle="No hosts"
+          emptyDescription="No hosts"
+          showToolbar={false}
+        />
+      ));
+
+      const staleRow = within(
+        container.querySelector('[data-vsphere-host-row="host-live-stale"]')!,
+      );
+      const zeroRow = within(container.querySelector('[data-vsphere-host-row="host-zero-stale"]')!);
+      expect(staleRow.getByText('Stale data · 25m')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently (last report 25m ago)',
+      );
+      expect(zeroRow.getByText('Stale data')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently',
+      );
+
+      vi.advanceTimersByTime(60_000);
+      expect(staleRow.getByText('Stale data · 26m')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently (last report 26m ago)',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers from zero-match search and status filters via Reset filters and toolbar Clear filters', async () => {
+    const hosts = [makeHost({ id: 'esxi-01', name: 'esxi-01.lab.local' })];
+    render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={hosts}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search ESXi hosts');
+    await fireEvent.input(search, { target: { value: 'no-such-host-xyz' } });
+    expect(screen.getByText('No hosts match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('esxi-01.lab.local')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
   });
 });

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "5760c8c2b1de7e824efb97b8f3ea710e8b699dd0",
+  "verified_at": "2026-12-21T16:09:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/resourceSourceHealth.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "7fe3e40e96fea85952108c2e5ddfb990f6460d3d352b7dbd3fb41bfd3726eff4",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "3e124d6e92cd6e7e9fc558c253351a466076aac8d1f1680a3800a33ee64e15b5",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "255c71b061afd7c43b1c786aa3b61522c40ec432c67d75be85776343982dfcd2",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "fa8880ed0e2b90e58bae90624c776a9839e5dcf1bf12cd585a626b4afaaa8e2d",
+    "frontend-modern/src/utils/resourceSourceHealth.ts": "4515a257c05c5f947b8b96b88299f61e6ed2c7d2a7e0898e5988ca0537598436",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "94c20dbe9ba88a39e0cdb498e414b45b49566998719a80510345eb4e57202577"
+  },
+  "routes": [
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired Chromium captures (pulse-worker-browser) on production builds of base 5760c8c2b1de7e824efb97b8f3ea710e8b699dd0 (before) and this candidate (after) with identical deterministic fixtures (2026-12-21T15:55:00Z), themes, and viewports",
+    "TrueNAS Overview at 1280x800 light and 1280x800 dark: hybrid online TrueNAS appliance with stale linked agent (nas-agent-stale-01) is removed from the top stale banner and switches from false-stale amber Stale data \u00b7 19m back to green Online with full-opacity readings; initial pending discovery (nas-pending-02) drops its false Stale data badge and stays quiet; unauthorized TrueNAS with zero lastSeen and stale agent (nas-auth-err-03) drops borrowed 43m from both banner and row badge and dims all 8 retained cells; API-only stale TrueNAS (nas-stale-api-04) dims all 8 retained cells; hybrid errored TrueNAS with connected live agent (nas-hybrid-err-05) keeps host CPU/Memory/Temp crisp while dimming the 5 TrueNAS-owned columns",
+    "Expanded TrueNAS system drawer for nas-agent-stale-01 at 1280x800 light: false amber Readings warning and last-known chart deferral are eliminated, showing green Online header dot and live current CPU/Memory/Disk/Thermal readings",
+    "Expanded TrueNAS system drawer for nas-auth-err-03 at 1280x800 light: plain Collection error row badge, dimmed retained metrics, and drawer Readings row omit borrowed 43m silence age while keeping retained last-known metrics deferred",
+    "TrueNAS Overview at 390x844 phone light: green live rows for nas-agent-stale-01 and nas-pending-02, amber dimmed rows for impaired TrueNAS appliances, and accurate top banners render with 0px horizontal overflow",
+    "Zero console errors, zero page errors, zero unexpected failed requests, and 0px horizontal overflow across all five scenarios; direct pixel review completed via read_file on all five before/after pairs"
+  ],
+  "interactions": [
+    "Loaded /truenas/overview at 1280x800 (light and dark) and 390x844 (light) and verified top TrueNAS stale and collection-failed banners against all five system rows",
+    "Expanded nas-agent-stale-01 and nas-auth-err-03 inline system drawers via row expand buttons at 1280x800 light to verify row-to-drawer status dot alignment, Readings notice, and live versus deferred metrics"
+  ]
+}

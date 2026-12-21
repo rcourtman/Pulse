@@ -1,9 +1,17 @@
 import type { Resource } from '@/types/resource';
+import { pickLongerReportedAge } from '@/features/platformPage/staleSourceSummary';
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
+import { getSimpleStatusIndicator } from '@/utils/status';
 import {
+  DOCKER_COLLECTION_ERROR_LABEL,
+  DOCKER_STALE_READINGS_LABEL,
+  buildDockerStaleDetail,
   dockerComposeMembership,
   getDockerStaleNotice,
+  isDockerCollectionErrorNotice,
   mapDockerContainerStatus,
+  resolveDockerStaleAge,
+  type DockerFreshnessKind,
   type DockerStaleNotice,
 } from './dockerPageModel';
 
@@ -37,26 +45,76 @@ export function buildDockerComposeApplications(hosts: Resource[], containers: Re
 
 export function getDockerComposeApplicationStaleness(
   app: DockerComposeApplication,
+  nowMs?: number,
 ): DockerStaleNotice | null {
+  const notices: DockerStaleNotice[] = [];
   const hostNotice = getDockerStaleNotice(app.host);
-  if (hostNotice) return hostNotice;
+  if (hostNotice) notices.push(hostNotice);
   for (const container of app.containers) {
     const notice = getDockerStaleNotice(container);
-    if (notice) return notice;
+    if (notice) notices.push(notice);
   }
-  return null;
+  if (notices.length === 0) return null;
+
+  let lastReadingMs: number | null = null;
+  let reportedAge: string | null = null;
+  let sourceError: string | undefined;
+  let hasCollectionError = false;
+  let isErrorOnly = true;
+
+  for (const notice of notices) {
+    if (isDockerCollectionErrorNotice(notice)) hasCollectionError = true;
+    if (!notice.isErrorOnly) isErrorOnly = false;
+    reportedAge = pickLongerReportedAge(reportedAge, notice.age);
+    if (typeof notice.lastReadingMs === 'number') {
+      if (lastReadingMs === null || notice.lastReadingMs < lastReadingMs) {
+        lastReadingMs = notice.lastReadingMs;
+        if (notice.sourceError) sourceError = notice.sourceError;
+      }
+    }
+    if (!sourceError && notice.sourceError) {
+      sourceError = notice.sourceError;
+    }
+  }
+
+  const effectiveReportedAge = hasCollectionError ? null : reportedAge;
+  const age =
+    nowMs !== undefined
+      ? resolveDockerStaleAge(lastReadingMs, effectiveReportedAge, nowMs)
+      : effectiveReportedAge;
+  const kind: DockerFreshnessKind = hasCollectionError ? 'collection-error' : 'stale';
+  return {
+    kind,
+    label: hasCollectionError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL,
+    age,
+    detail: buildDockerStaleDetail(hasCollectionError, age, sourceError),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+    ...(isErrorOnly ? { isErrorOnly: true } : {}),
+    ...(sourceError ? { sourceError } : {}),
+  };
 }
 
-export function composeAttentionCount(app: DockerComposeApplication) {
-  return app.containers.filter((container) => {
-    const { variant } = mapDockerContainerStatus(container);
-    return (
+export function summarizeComposeContainers(app: DockerComposeApplication) {
+  let attentionCount = 0;
+  let hasCritical = false;
+  let allRunning = app.containers.length > 0;
+  let allHealthy = allRunning;
+  for (const container of app.containers) {
+    const { variant, label } = mapDockerContainerStatus(container);
+    if (
       variant === 'danger' ||
       variant === 'warning' ||
       (container.incidentCount ?? 0) > 0 ||
       hasFailedAttachedAvailabilityCheck(container)
-    );
-  }).length;
+    ) {
+      attentionCount++;
+    }
+    hasCritical ||=
+      variant === 'danger' || getSimpleStatusIndicator(container.status).variant === 'danger';
+    allRunning &&= variant === 'success';
+    allHealthy &&= variant === 'success' && label === 'Healthy';
+  }
+  return { attentionCount, hasCritical, allRunning, allHealthy };
 }
 
 export function composeGuestLocation(host?: Resource) {
@@ -71,7 +129,7 @@ export function composeGuestLocation(host?: Resource) {
   return node ? `${guest} on ${node}` : guest;
 }
 
-export interface ComposeActivity {
+interface ComposeActivity {
   id: string;
   time: number;
   container: string;

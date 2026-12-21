@@ -51,6 +51,7 @@ func expectedOfflineTestFindings() (availability *Finding, others []*Finding) {
 }
 
 func TestFindingsStore_Add_ExpectedOfflineSuppressesOnlyAvailabilityFindings(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		projection ResourceOperatorStateProjection
@@ -93,6 +94,7 @@ func TestFindingsStore_Add_ExpectedOfflineSuppressesOnlyAvailabilityFindings(t *
 // resource is muted, so the visibility above comes from expected-offline's
 // scope and not from a provider the store ignored.
 func TestFindingsStore_Add_MutedSuppressesEveryFindingCategory(t *testing.T) {
+	t.Parallel()
 	store := expectedOfflineTestStore(ResourceOperatorStateProjection{MonitoringMode: "muted"})
 	availability, others := expectedOfflineTestFindings()
 	for _, f := range append([]*Finding{availability}, others...) {
@@ -110,6 +112,7 @@ func TestFindingsStore_Add_MutedSuppressesEveryFindingCategory(t *testing.T) {
 // Moving a resource from muted to expected-offline wakes the non-availability
 // findings muted silenced, while the availability finding stays quiet.
 func TestFindingsStore_Add_MutedToExpectedOfflineWakesOnlyNonAvailabilityFindings(t *testing.T) {
+	t.Parallel()
 	projection := ResourceOperatorStateProjection{MonitoringMode: "muted"}
 	store := NewFindingsStore()
 	store.SetResourceOperatorStateProvider(

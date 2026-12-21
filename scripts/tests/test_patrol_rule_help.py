@@ -196,6 +196,133 @@ class PatrolRuleHelpTests(unittest.TestCase):
         self.assertIn("Any resource", result["confirmations"][0])
         self.assertIn("Any category", result["confirmations"][0])
 
+    def test_weekly_summary_email_schedule_aligns_with_report_schedules_runtime(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "## Weekly summary and email\n", 1
+        )[1].split("\n## ", 1)[0]
+        prose = " ".join(section.split())
+
+        for phrase in (
+            "HTTP 400 (`email_not_ready`)",
+            "Missed scheduled runs within 24 hours run automatically, while older missed runs are skipped.",
+            "fails with `email_not_ready`",
+            "**Run** sends a real email",
+            "**Retry scheduled (`retrying`) or Failed schedule (`failed`):**",
+            "up to 3 attempts (after 1 minute, then 5 minutes)",
+            "`POST /api/admin/reports/schedules/{id}/run?retry=true`",
+            "**Delivery unconfirmed (`unconfirmed`):**",
+            "Check the recipient mailbox or mail-server log before using **Retry** to avoid sending a duplicate email.",
+            "**Email accepted (`ok` / `sent`) but no email received:**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+        self.assertNotIn("**Run now**", prose)
+        self.assertNotIn("**Run marked OK", prose)
+
+        schedules_go = (ROOT / "internal/api/report_schedules.go").read_text(encoding="utf-8")
+        for token in (
+            'code: "email_not_ready"',
+            "5 * time.Minute",
+            "Delivery failed after 3 attempts.",
+            "Check the recipient before retrying to avoid a duplicate.",
+        ):
+            with self.subTest(go_token=token):
+                self.assertIn(token, schedules_go)
+
+        schedules_ts = (
+            ROOT / "frontend-modern/src/components/Settings/reportingSchedulesModel.ts"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "return 'Retry scheduled';",
+            "return 'Delivery unconfirmed';",
+            "return 'Email accepted';",
+            "? 'Retry' : 'Run'",
+        ):
+            with self.subTest(ts_label=label):
+                self.assertIn(label, schedules_ts)
+
+    def test_patrol_inbox_readiness_and_setup_while_off_docs_match_ui(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "### The Patrol attention queue\n", 1
+        )[1].split("\n### ", 1)[0]
+        prose = " ".join(section.split())
+
+        for phrase in (
+            "**Nothing needs you right now**",
+            "completed a fresh healthy check with current coverage (at least one resource checked)",
+            "needs setup, is off, has not finished its first check, is currently checking, failed its last check, has stale coverage, or recorded no resource coverage",
+            "**No items in your Inbox**",
+            "instead of treating the empty view as proof of health",
+            "The last Patrol check recorded no resource coverage. Check your monitored resources.",
+            "Patrol setup card stays interactive while Patrol is off",
+            "without turning scheduled scans on first",
+            "Alert-backed items still appear in **Inbox** independently",
+            "points to **Inbox** and **Activity**",
+            "protection posture (shown only when the item carries one)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/features/patrol/patrolControlPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "resolvePatrolCheckReadinessState",
+            "getPatrolInboxEmptyStatePresentation",
+            "return normalizeCount(checked) > 0 ? 'ready' : 'uncovered';",
+            "case 'uncovered':",
+            "The last Patrol check recorded no resource coverage. Check your monitored resources.",
+            "heading: 'No items in your Inbox'",
+            "heading: 'Nothing needs you right now'",
+            "Pulse is not treating an empty Inbox as proof of health.",
+        ):
+            with self.subTest(presentation_token=token):
+                self.assertIn(token, presentation_ts)
+
+        workbench_ts = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<Show when={loaded().item.protectionPosture}>", workbench_ts)
+
+        surface_ts = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("pointer-events-none opacity-50", surface_ts)
+
+    def test_patrol_empty_coverage_verdict_docs_match_runtime(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "### The Patrol attention queue\n", 1
+        )[1].split("\n### ", 1)[0]
+        prose = " ".join(section.replace("**", "").replace("`", "").split())
+
+        patrol_run_go = (ROOT / "internal/ai/patrol_run.go").read_text(encoding="utf-8")
+        history_go = (ROOT / "internal/ai/patrol_history_persistence.go").read_text(encoding="utf-8")
+        run_pres_ts = (ROOT / "frontend-modern/src/utils/patrolRunPresentation.ts").read_text(encoding="utf-8")
+
+        self.assertIn('const patrolRunErrorNoResources = "no_resources"', patrol_run_go)
+        self.assertIn('const patrolNoResourcesSummary = "No resources checked"', patrol_run_go)
+        self.assertIn(
+            'const patrolNoResourcesDetail = "Patrol could not assess infrastructure health because the check covered no resources."',
+            patrol_run_go,
+        )
+        self.assertIn("p.resourcesChecked > 0", patrol_run_go)
+        self.assertIn("func correctEmptyPatrolVerdict(run *PatrolRunRecord)", history_go)
+        self.assertIn("correctEmptyPatrolVerdict(&runs[i])", history_go)
+        self.assertIn("run.error_code === 'no_resources'", run_pres_ts)
+
+        for phrase in (
+            "covers zero resources",
+            "skips provider analysis",
+            "error_code no_resources",
+            "No resources checked",
+            "Patrol could not assess infrastructure health because the check covered no resources.",
+            "Patrol status reports unhealthy",
+            "Older persisted healthy full runs with zero resources checked are corrected to error (no_resources) on history load",
+            "suppresses the provider-retry primary action for no_resources runs",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
 
 if __name__ == "__main__":
     unittest.main()

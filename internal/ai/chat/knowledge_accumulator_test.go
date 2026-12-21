@@ -9,6 +9,7 @@ import (
 )
 
 func TestKnowledgeAccumulator_Basic(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	assert.Equal(t, 0, ka.Len())
 	assert.Equal(t, "", ka.Render())
@@ -23,6 +24,7 @@ func TestKnowledgeAccumulator_Basic(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_Upsert(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryResource, "lxc:delly:106:status", "running, CPU=5%")
@@ -38,6 +40,7 @@ func TestKnowledgeAccumulator_Upsert(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_EmptyKeyOrValue(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryResource, "", "some value")
@@ -48,6 +51,7 @@ func TestKnowledgeAccumulator_EmptyKeyOrValue(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_ValueTruncation(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	longValue := strings.Repeat("x", 300)
@@ -59,6 +63,7 @@ func TestKnowledgeAccumulator_ValueTruncation(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_MaxEntries(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	ka.maxEntries = 5
 	ka.maxChars = 100000 // High limit so entries are the constraint
@@ -81,6 +86,7 @@ func TestKnowledgeAccumulator_MaxEntries(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_MaxChars(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	ka.maxEntries = 1000
 	ka.maxChars = 50 // Very low char budget
@@ -98,6 +104,7 @@ func TestKnowledgeAccumulator_MaxChars(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_SoftPinCurrentTurn(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	ka.maxEntries = 2
 	ka.maxChars = 100000
@@ -113,6 +120,7 @@ func TestKnowledgeAccumulator_SoftPinCurrentTurn(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_CategoryGrouping(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryResource, "res1", "LXC 106 running")
@@ -139,6 +147,7 @@ func TestKnowledgeAccumulator_CategoryGrouping(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_AlertCategoryOrder(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryAlert, "a1", "alert data")
@@ -152,6 +161,7 @@ func TestKnowledgeAccumulator_AlertCategoryOrder(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_RenderOrder(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Add in non-category order
@@ -166,6 +176,7 @@ func TestKnowledgeAccumulator_RenderOrder(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_Lookup(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryResource, "discovery:delly:106", "service=Postfix, hostname=patrol-signal-test")
@@ -180,6 +191,7 @@ func TestKnowledgeAccumulator_Lookup(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_SetTurn(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.SetTurn(3)
@@ -191,6 +203,7 @@ func TestKnowledgeAccumulator_SetTurn(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_FactSummaryForTool(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Add facts associated with a tool call
@@ -218,6 +231,7 @@ func TestKnowledgeAccumulator_FactSummaryForTool(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_AddFactForTool_EmptyToolID(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	// Empty tool ID should still add the fact (just not track the association)
@@ -227,6 +241,7 @@ func TestKnowledgeAccumulator_AddFactForTool_EmptyToolID(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_MarkerFactsHiddenFromRender(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "storage:pools:queried", "11 pools extracted")
@@ -239,6 +254,7 @@ func TestKnowledgeAccumulator_MarkerFactsHiddenFromRender(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_MarkerFactsDontCountChars(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "storage:pools:queried", "11 pools extracted")
@@ -249,6 +265,7 @@ func TestKnowledgeAccumulator_MarkerFactsDontCountChars(t *testing.T) {
 }
 
 func TestKnowledgeAccumulator_MarkerFactsStillLookupable(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "storage:pools:queried", "11 pools extracted")
@@ -259,6 +276,7 @@ func TestKnowledgeAccumulator_MarkerFactsStillLookupable(t *testing.T) {
 }
 
 func TestRelatedFacts_StoragePools(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "storage:pools:queried", "3 pools extracted")
@@ -274,6 +292,7 @@ func TestRelatedFacts_StoragePools(t *testing.T) {
 }
 
 func TestRelatedFacts_ExcludesMarkers(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "disk_health:queried", "2 hosts extracted")
@@ -285,6 +304,7 @@ func TestRelatedFacts_ExcludesMarkers(t *testing.T) {
 }
 
 func TestRelatedFacts_EmptyPrefix(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 
 	ka.AddFact(FactCategoryStorage, "storage:delly:local", "dir, 80% used")

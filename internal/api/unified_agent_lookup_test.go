@@ -12,6 +12,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
 func TestHandleLookupMethodNotAllowed(t *testing.T) {
@@ -365,12 +366,16 @@ func TestHandleConfigAllowsBoundAgentReportScope(t *testing.T) {
 		ID:      "host-1",
 		TokenID: "token-expected",
 	})
+	tok := config.APITokenRecord{
+		ID:     "token-expected",
+		Hash:   internalauth.HashAPIToken("token-expected-report-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentReport},
+	}
+	handler.SetRootConfig(&config.Config{APITokens: []config.APITokenRecord{tok}})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/other-host/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "token-expected",
-		Scopes: []string{config.ScopeAgentReport},
-	})
+	attachAPITokenRecord(req, &tok)
 
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
@@ -397,12 +402,16 @@ func TestHandleConfigUsesTokenBinding(t *testing.T) {
 		ID:      "host-1",
 		TokenID: "token-expected",
 	})
+	tok := config.APITokenRecord{
+		ID:     "token-expected",
+		Hash:   internalauth.HashAPIToken("token-expected-config-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead},
+	}
+	handler.SetRootConfig(&config.Config{APITokens: []config.APITokenRecord{tok}})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/other-host/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "token-expected",
-		Scopes: []string{config.ScopeAgentConfigRead},
-	})
+	attachAPITokenRecord(req, &tok)
 
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
@@ -427,16 +436,19 @@ func TestHandleConfigAllowsHostManageScope(t *testing.T) {
 
 	hostID := "host-910"
 
+	manageTok := config.APITokenRecord{
+		ID:     "token-other",
+		Hash:   "hash-token-other-0000000000000000000000000000000000000000000000",
+		Scopes: []string{config.ScopeAgentManage},
+	}
 	handler := newUnifiedAgentHandlerForTests(t, models.Host{
 		ID:      hostID,
 		TokenID: "token-expected",
 	})
+	handler.rootConfig = &config.Config{APITokens: []config.APITokenRecord{manageTok}}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "token-other",
-		Scopes: []string{config.ScopeAgentManage},
-	})
+	attachAPITokenRecord(req, &manageTok)
 
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)

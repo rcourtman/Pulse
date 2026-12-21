@@ -12,6 +12,7 @@ import (
 )
 
 func TestClientRegister_SessionResumeRejectionClearsCachedSession(t *testing.T) {
+	t.Parallel()
 	registerPayloads := make(chan RegisterPayload, 1)
 
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
@@ -102,6 +103,7 @@ func TestClientRegister_SessionResumeRejectionClearsCachedSession(t *testing.T) 
 }
 
 func TestRunLoop_SessionResumeRejectionFallsBackToFreshRegister(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	type registerAttempt struct {

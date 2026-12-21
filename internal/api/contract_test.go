@@ -257,7 +257,8 @@ func TestAgentConfigFetchAuditCapacityContract(t *testing.T) {
 		audit.SetLogger(previousLogger)
 		SetTenantAuditManager(previousManager)
 	})
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	cfg := &config.Config{DataPath: t.TempDir()}
+	handler, monitor := newUnifiedAgentHandlers(t, cfg)
 	hostID := seedUnifiedAgentHost(t, monitor)
 	monitorState(t, monitor).UpsertHost(models.Host{ID: hostID, Hostname: "node-1", TokenID: "runtime-token"})
 	for i := 0; i < maxAgentConfigFetchAudits; i++ {
@@ -268,8 +269,12 @@ func TestAgentConfigFetchAuditCapacityContract(t *testing.T) {
 		{config.ScopeAgentConfigRead, config.ScopeAgentReport},
 		{config.ScopeMonitoringRead},
 	} {
+		tok := config.APITokenRecord{ID: "runtime-token", Hash: authpkg.HashAPIToken("runtime-token-secret"), OrgIDs: []string{"default"}, Scopes: scopes}
+		config.Mu.Lock()
+		cfg.APITokens = []config.APITokenRecord{tok}
+		config.Mu.Unlock()
 		req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-		attachAPITokenRecord(req, &config.APITokenRecord{ID: "runtime-token", Scopes: scopes})
+		attachAPITokenRecord(req, &tok)
 		rec := httptest.NewRecorder()
 		handler.HandleConfig(rec, req)
 		if (rec.Code == http.StatusOK) != (scopes[0] == config.ScopeAgentConfigRead) {
@@ -1864,9 +1869,6 @@ func TestContract_APITokenOwnerBindingCoversSharedMintingPaths(t *testing.T) {
 			"setAPITokenOwnerUserID(runtimeRecord, apiTokenOwnerUserID(*bootstrapToken))",
 			"apiTokenOwnerUserIDForRequest(h.config, r)",
 		},
-		"router.go": {
-			"setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))",
-		},
 		"security_setup_fix.go": {
 			"setAPITokenOwnerUserID(tokenRecord, setupRequest.Username)",
 			"setAPITokenOwnerUserID(tokenRecord, apiTokenOwnerUserIDForRequest(r.config, rq))",
@@ -1884,6 +1886,31 @@ func TestContract_APITokenOwnerBindingCoversSharedMintingPaths(t *testing.T) {
 				t.Fatalf("%s must contain %q", file, needle)
 			}
 		}
+	}
+
+	// Verify router container-runtime token minting binds OwnerUserID at runtime.
+	monitor, state, _ := newTestMonitor(t)
+	state.DockerHosts = []models.DockerHost{{ID: "host-owner-1", DisplayName: "Docker Host 1"}}
+	cfg := &config.Config{
+		DataPath:   t.TempDir(),
+		ConfigPath: t.TempDir(),
+		PublicURL:  "https://pulse.example.com",
+	}
+	router := newTestRouter(t, cfg, monitor, nil, nil, nil, "1.0.0")
+	req := httptest.NewRequest(http.MethodPost, "/api/diagnostics/docker/prepare-token", strings.NewReader(`{"agentId":"host-owner-1"}`))
+	req = req.WithContext(authpkg.WithUser(req.Context(), "alice"))
+	rec := httptest.NewRecorder()
+	router.handleDiagnosticsDockerPrepareToken(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("prepare-token status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	if len(router.config.APITokens) != 1 {
+		t.Fatalf("stored token count = %d, want 1", len(router.config.APITokens))
+	}
+	if got := router.config.APITokens[0].Metadata[apiTokenMetadataOwnerUserID]; got != "alice" {
+		t.Fatalf("minted token owner_user_id = %q, want %q", got, "alice")
 	}
 }
 
@@ -16190,7 +16217,13 @@ func TestContract_ProxmoxInstallTokenCreatesOneDeclaredSource(t *testing.T) {
 }
 
 func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "runtime-token",
+		Hash:   authpkg.HashAPIToken("runtime-token-unbound-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -16205,10 +16238,7 @@ func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "runtime-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 
@@ -16228,7 +16258,17 @@ func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T)
 }
 
 func TestContract_AgentConfigAllowsFirstUseProxmoxInstallCommandToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "proxmox-runtime-token",
+		Hash:   authpkg.HashAPIToken("proxmox-runtime-token-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+		Metadata: map[string]string{
+			"install_type": proxmoxInstallTypePVE,
+			"issued_via":   agentInstallIssuedViaConfig,
+		},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -16243,14 +16283,7 @@ func TestContract_AgentConfigAllowsFirstUseProxmoxInstallCommandToken(t *testing
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "proxmox-runtime-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-		Metadata: map[string]string{
-			"install_type": proxmoxInstallTypePVE,
-			"issued_via":   agentInstallIssuedViaConfig,
-		},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 
@@ -18945,73 +18978,209 @@ func stripJSONTopLevelKeys(data []byte, keys []string) ([]byte, error) {
 	return json.Marshal(obj)
 }
 
-// TestContract_InvestigationProjectionCarriesNeverAutoRemediate pins
-// the cross-path agreement: the projection-builder closure in
-// router.go must populate NeverAutoRemediate on the projection so
-// the investigation read path sees the same lock-against-remediation
-// flag the action broker enforces. Without this, Patrol could
-// propose fixes on locked resources that the broker would refuse —
-// the fix proposal shouldn't have happened in the first place.
+// TestContract_InvestigationProjectionCarriesNeverAutoRemediate verifies the
+// Patrol investigation operator-state projection populates NeverAutoRemediate
+// from persisted operator state and retired lifecycle status.
 func TestContract_InvestigationProjectionCarriesNeverAutoRemediate(t *testing.T) {
-	source, err := os.ReadFile("router.go")
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+	store, err := router.resourceHandlers.getStore("default")
 	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+		t.Fatalf("getStore: %v", err)
 	}
-	src := string(source)
-	if !strings.Contains(src, "NeverAutoRemediate:   state.NeverAutoRemediate,") {
-		t.Error("router.go must populate NeverAutoRemediate on the projection so the investigation read path sees the operator's lock — drift here means Patrol can propose fixes the broker refuses")
+	now := time.Now().UTC()
+	if err := store.SetResourceOperatorState(unifiedresources.ResourceOperatorState{
+		CanonicalID:        "vm:pve1:101",
+		NeverAutoRemediate: true,
+		SetAt:              now,
+		SetBy:              "operator:test",
+	}); err != nil {
+		t.Fatalf("SetResourceOperatorState(locked): %v", err)
+	}
+	if err := store.SetResourceOperatorState(unifiedresources.ResourceOperatorState{
+		CanonicalID:    "vm:pve1:102",
+		LifecycleState: unifiedresources.LifecycleStateRetired,
+		SetAt:          now,
+		SetBy:          "operator:test",
+	}); err != nil {
+		t.Fatalf("SetResourceOperatorState(retired): %v", err)
+	}
+
+	provider := router.patrolResourceOperatorStateProvider("default")
+	projLocked, ok := provider.OperatorStateProjection("vm:pve1:101", now)
+	if !ok || !projLocked.NeverAutoRemediate {
+		t.Fatalf("locked projection = (%+v, ok=%v), want NeverAutoRemediate=true", projLocked, ok)
+	}
+	projRetired, ok := provider.OperatorStateProjection("vm:pve1:102", now)
+	if !ok || !projRetired.NeverAutoRemediate {
+		t.Fatalf("retired projection = (%+v, ok=%v), want NeverAutoRemediate=true", projRetired, ok)
 	}
 }
 
-// TestContract_AgentEventsStreamPublishesOnFindingCreated pins the
-// agent SSE stream's most consequential producer hook: the
-// findings-runtime callback in router.go must publish a
-// finding.created event when a finding is new AND not auto-dismissed
-// by operator-state suppression. Without this guard, every
-// patrol-cycle re-detection would fire an event (noise) and findings
-// the operator already silenced would still notify (contradicting
-// slice 31/32 suppression semantics).
+// TestContract_AgentEventsStreamPublishesOnFindingCreated verifies Patrol's
+// unified finding callback publishes finding.created only for new,
+// non-dismissed findings scoped to the Patrol organization.
 func TestContract_AgentEventsStreamPublishesOnFindingCreated(t *testing.T) {
-	source, err := os.ReadFile("router.go")
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	mtp := config.NewMultiTenantPersistence(dataDir)
+	cp, err := mtp.GetPersistence("default")
 	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+		t.Fatalf("GetPersistence: %v", err)
 	}
-	src := string(source)
-	if !strings.Contains(src, "PublishFindingCreated(orgID, AgentEventFindingCreatedPayload{") {
-		t.Error("router.go must publish finding.created events, scoped to the Patrol's organization, to the agent stream when a new finding is added")
+	aiCfg := config.NewDefaultAIConfig()
+	aiCfg.Enabled = true
+	aiCfg.Model = "ollama:llama3"
+	aiCfg.PatrolModel = "ollama:llama3"
+	aiCfg.OllamaBaseURL = "http://127.0.0.1:9"
+	if err := cp.SaveAIConfig(*aiCfg); err != nil {
+		t.Fatalf("SaveAIConfig: %v", err)
 	}
-	if !strings.Contains(src, "isNew && r.agentEventBroadcaster != nil && f.DismissedReason == \"\"") {
-		t.Error("publish gate must fire only when isNew, broadcaster wired, and finding not auto-dismissed by operator-state — otherwise the stream contradicts the suppression contract")
+
+	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: 10 * time.Second}
+	monitor, err := monitoring.New(cfg)
+	if err != nil {
+		t.Fatalf("monitoring.New: %v", err)
+	}
+	t.Cleanup(monitor.Stop)
+	router := newTestRouter(t, cfg, monitor, nil, nil, nil, "1.0.0")
+	t.Cleanup(router.ShutdownAIIntelligence)
+
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	if !router.startPatrolForContext(ctx, "default") {
+		t.Fatal("startPatrolForContext returned false")
+	}
+	patrol := router.aiSettingsHandler.GetAIService(ctx).GetPatrolService()
+	if patrol == nil {
+		t.Fatal("expected initialized Patrol service")
+	}
+
+	events, unsubscribe := router.agentEventBroadcaster.Subscribe()
+	defer unsubscribe()
+
+	now := time.Now().UTC()
+	finding := &ai.Finding{
+		ID:                     "finding-stream-1",
+		Key:                    "high-cpu",
+		Severity:               ai.FindingSeverityWarning,
+		Category:               ai.FindingCategoryPerformance,
+		ResourceID:             "vm:pve1:101",
+		ResourceName:           "app-vm",
+		Title:                  "Sustained high CPU",
+		DetectedAt:             now,
+		LastSeenAt:             now,
+		InvestigationSessionID: "sess-1",
+	}
+	patrol.GetFindings().Add(finding)
+	session := &aicontracts.InvestigationSession{
+		ID:        "inv-1",
+		FindingID: finding.ID,
+		SessionID: "sess-1",
+		Status:    aicontracts.InvestigationStatusCompleted,
+		StartedAt: now,
+	}
+	patrol.FinalizeInvestigationRun(finding.ID, session)
+
+	select {
+	case ev := <-events:
+		if ev.Kind != AgentEventFindingCreated {
+			t.Fatalf("event kind = %q, want %q", ev.Kind, AgentEventFindingCreated)
+		}
+		if ev.orgID != "default" {
+			t.Fatalf("event orgID = %q, want default", ev.orgID)
+		}
+		payload, ok := ev.Payload.(AgentEventFindingCreatedPayload)
+		if !ok || payload.FindingID != finding.ID || payload.ResourceID != finding.ResourceID {
+			t.Fatalf("unexpected finding.created payload: %#v", ev.Payload)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for finding.created event")
+	}
+
+	// Re-syncing the same finding (update, not new) must not re-publish.
+	patrol.FinalizeInvestigationRun(finding.ID, session)
+	select {
+	case extra := <-events:
+		t.Fatalf("re-syncing existing finding must not publish finding.created, got %#v", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Dismissed finding must not publish finding.created even when newly added to unified store.
+	dismissed := &ai.Finding{
+		ID:                     "finding-stream-dismissed",
+		Key:                    "suppressed-cpu",
+		Severity:               ai.FindingSeverityWarning,
+		Category:               ai.FindingCategoryPerformance,
+		ResourceID:             "vm:pve1:102",
+		ResourceName:           "quiet-vm",
+		Title:                  "Suppressed CPU",
+		DetectedAt:             now,
+		LastSeenAt:             now,
+		DismissedReason:        "expected_behavior",
+		InvestigationSessionID: "sess-2",
+	}
+	patrol.GetFindings().Add(dismissed)
+	patrol.FinalizeInvestigationRun(dismissed.ID, &aicontracts.InvestigationSession{
+		ID:        "inv-2",
+		FindingID: dismissed.ID,
+		SessionID: "sess-2",
+		Status:    aicontracts.InvestigationStatusCompleted,
+		StartedAt: now,
+	})
+	select {
+	case extra := <-events:
+		t.Fatalf("dismissed finding must not publish finding.created, got %#v", extra)
+	case <-time.After(50 * time.Millisecond):
 	}
 }
 
-// TestContract_AgentEventsStreamPublishesOnApprovalPending pins the
-// agent SSE stream's governance-aware producer hook: the approval
-// store's post-create callback must publish an approval.pending
-// event so an agent holding /api/agent/events open hears about new
-// pending approvals in real time without polling. The callback is
-// installed via AIHandler.SetApprovalCreatedCallback so it survives
-// the AIHandler's lazy approval-store rebuilds. Drift here means
-// the only signal an agent has that an operator decision is needed
-// is poll-based — losing the substrate's push-notification
-// guarantee for governance state.
+// TestContract_AgentEventsStreamPublishesOnApprovalPending verifies router
+// startup wires AIHandler's approval-created callback into AgentEventBroadcaster.
 func TestContract_AgentEventsStreamPublishesOnApprovalPending(t *testing.T) {
-	source, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+	prevStore := approval.GetStore()
+	t.Cleanup(func() { approval.SetStore(prevStore) })
+
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+	t.Cleanup(func() { router.aiHandler.clearApprovalStore() })
+	router.aiHandler.ensureApprovalStore(t.TempDir())
+	store := approval.GetStore()
+	if store == nil {
+		t.Fatal("expected initialized approval store")
 	}
-	src := string(source)
-	if !strings.Contains(src, "r.aiHandler.SetApprovalCreatedCallback(") {
-		t.Error("router.go must install the approval-created callback on AIHandler so the agent SSE stream is wired before the first approval lands")
+
+	events, unsubscribe := router.agentEventBroadcaster.Subscribe()
+	defer unsubscribe()
+
+	req := &approval.ApprovalRequest{
+		Command:     "qm status 101",
+		TargetType:  "vm",
+		TargetID:    "101",
+		TargetName:  "app-vm",
+		RiskLevel:   approval.RiskMedium,
+		RequestedBy: "assistant",
 	}
-	if !strings.Contains(src, "broadcaster.PublishApprovalPending(req.OrgID, AgentEventApprovalPendingPayload{") {
-		t.Error("router.go must bridge approval creation into PublishApprovalPending — drift means agents lose the push-notification path for governance state")
+	if err := store.CreateApproval(req); err != nil {
+		t.Fatalf("CreateApproval: %v", err)
 	}
-	if !strings.Contains(src, "ApprovalID:  req.ID") {
-		t.Error("approval.pending payload must carry the approval id so agents can correlate the event with /api/approvals/{id}")
-	}
-	if !strings.Contains(src, "ResourceID:  req.CanonicalResourceID()") {
-		t.Error("approval.pending payload must derive the canonical resourceId via CanonicalResourceID so agents can match it against the rest of Pulse")
+
+	select {
+	case ev := <-events:
+		if ev.Kind != AgentEventApprovalPending {
+			t.Fatalf("event kind = %q, want %q", ev.Kind, AgentEventApprovalPending)
+		}
+		payload, ok := ev.Payload.(AgentEventApprovalPendingPayload)
+		if !ok {
+			t.Fatalf("payload type = %T, want AgentEventApprovalPendingPayload", ev.Payload)
+		}
+		if payload.ApprovalID != req.ID {
+			t.Fatalf("ApprovalID = %q, want %q", payload.ApprovalID, req.ID)
+		}
+		if payload.ResourceID != req.CanonicalResourceID() {
+			t.Fatalf("ResourceID = %q, want %q", payload.ResourceID, req.CanonicalResourceID())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for approval.pending event")
 	}
 }
 
@@ -19065,53 +19234,66 @@ func TestContract_AgentEventsHeartbeatIsStreamLocal(t *testing.T) {
 	}
 }
 
-// TestContract_AgentEventsStreamPublishesOnActionCompleted pins the
-// agent SSE stream's third producer hook: the executor's
-// post-completion callback must publish action.completed events for
-// every terminal-state audit so an agent holding /api/agent/events
-// open closes the dispatch loop without polling. The bridge lives in
-// wireAIChatDependenciesForService so the callback is re-installed
-// on every per-org chat-service init. Drift here means agents lose
-// the push-notification path for dispatch outcomes — including the
-// refused-before-dispatch failures that carry stable error tokens.
+// TestContract_AgentEventsStreamPublishesOnActionCompleted verifies both the
+// API-owned resource action path and the per-org chat executor bridge publish
+// terminal action outcomes onto AgentEventBroadcaster.
 func TestContract_AgentEventsStreamPublishesOnActionCompleted(t *testing.T) {
-	source, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+
+	events, unsubscribe := router.agentEventBroadcaster.Subscribe()
+	defer unsubscribe()
+
+	apiRecord := agentDisclosureRecord(t, false)
+	router.resourceHandlers.actionCompleted("default", apiRecord)
+	select {
+	case ev := <-events:
+		if ev.Kind != AgentEventActionCompleted {
+			t.Fatalf("API event kind = %q, want %q", ev.Kind, AgentEventActionCompleted)
+		}
+		payload, ok := ev.Payload.(AgentEventActionCompletedPayload)
+		if !ok || payload.ActionID != apiRecord.ID || payload.ResourceID != apiRecord.Request.ResourceID {
+			t.Fatalf("unexpected API action.completed payload: %#v", ev.Payload)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for API action.completed event")
 	}
-	src := string(source)
-	if !strings.Contains(src, "executor.SetOnActionCompleted(func(record unifiedresources.ActionAuditRecord)") {
-		t.Error("router.go must install the post-completion callback on the executor returned from chatService.GetExecutor() so the agent SSE stream is wired per-org")
+
+	chatService := chat.NewService(chat.Config{
+		DataDir: t.TempDir(),
+		AIConfig: &config.AIConfig{
+			Enabled:     true,
+			ChatModel:   "stub:model",
+			PatrolModel: "stub:model",
+		},
+	})
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	router.wireAIChatDependenciesForService(ctx, chatService)
+	executor := chatService.GetExecutor()
+	if executor == nil {
+		t.Fatal("expected chat service executor")
 	}
-	if !strings.Contains(src, "broadcaster.PublishActionCompletedRecord(orgID, record)") {
-		t.Error("router.go must bridge executor action completion into PublishActionCompletedRecord — drift means agents lose the push-notification path for dispatch outcomes")
+	onCompleted := reflect.ValueOf(executor).Elem().FieldByName("onActionCompleted")
+	if !onCompleted.IsValid() || onCompleted.IsNil() {
+		t.Fatal("wireAIChatDependenciesForService must install SetOnActionCompleted on the chat executor")
 	}
-	if !strings.Contains(src, "r.resourceHandlers.SetActionCompletedPublisher(r.agentEventBroadcaster.PublishActionCompletedRecord)") {
-		t.Error("router.go must also bridge API-owned action execution completions into the agent SSE stream")
-	}
-	eventsSource, err := os.ReadFile("agent_events.go")
-	if err != nil {
-		t.Fatalf("read agent_events.go: %v", err)
-	}
-	eventsSrc := string(eventsSource)
-	if !strings.Contains(eventsSrc, "func (b *AgentEventBroadcaster) PublishActionCompletedRecord(orgID string, record unifiedresources.ActionAuditRecord)") {
-		t.Error("agent_events.go must keep a shared action-audit-record projector for every action.completed producer")
-	}
-	if !strings.Contains(eventsSrc, "ActionID:       record.ID") {
-		t.Error("action.completed payload must carry the canonical action id so agents can correlate the event with /api/actions/{id}")
-	}
-	if !strings.Contains(eventsSrc, "ResourceID:     record.Request.ResourceID") {
-		t.Error("action.completed payload must carry the canonical resource id so agents can match it against the rest of Pulse")
+
+	execRecord := agentDisclosureRecord(t, false)
+	router.publishActionCompletedAgentEvent(router.agentEventBroadcaster, "default", execRecord)
+	select {
+	case ev := <-events:
+		if ev.Kind != AgentEventActionCompleted {
+			t.Fatalf("executor event kind = %q, want %q", ev.Kind, AgentEventActionCompleted)
+		}
+		payload, ok := ev.Payload.(AgentEventActionCompletedPayload)
+		if !ok || payload.ActionID != execRecord.ID || payload.ResourceID != execRecord.Request.ResourceID {
+			t.Fatalf("unexpected executor action.completed payload: %#v", ev.Payload)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for executor action.completed event")
 	}
 }
 
-// TestContract_ExternalAgentActivityUsesRouteSpecificMarkers pins the
-// pseudonymous usage signal behind Pulse Intelligence external-agent telemetry:
-// configured/readiness may come from token capability posture, but recent-use
-// must come from authenticated calls into a manifest-backed agent/MCP
-// capability route. Generic API-token LastUsedAt is too broad because the same
-// token can hit unrelated routes; requiring every manifest scope is too narrow
-// because read-only MCP clients are supported.
 func TestContract_ExternalAgentActivityUsesRouteSpecificMarkers(t *testing.T) {
 	activitySource, err := os.ReadFile("agent_activity_telemetry.go")
 	if err != nil {
@@ -19144,14 +19326,15 @@ func TestContract_ExternalAgentActivityUsesRouteSpecificMarkers(t *testing.T) {
 		}
 	}
 
-	routeFiles := []string{
-		"router_routes_monitoring.go",
-		"router_routes_registration.go",
-		"router_routes_ai_relay.go",
-		"router.go",
+	routeFiles, err := filepath.Glob("router*.go")
+	if err != nil {
+		t.Fatalf("glob router files: %v", err)
 	}
 	var routesBuilder strings.Builder
 	for _, file := range routeFiles {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
 		routesSource, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
@@ -20353,59 +20536,49 @@ func TestContract_AgentResourceContextEndpointSurfacesStableShape(t *testing.T) 
 	}
 }
 
-// TestContract_AgentResourceContextWiresApprovalsProvider pins the
-// startup-time wire-up that lets the bundle endpoint surface pending
-// approvals scoped to a resource. Drift here means the field always
-// shows up as an empty array even when there ARE pending approvals,
-// silently breaking the substrate's "everything an agent needs in
-// one read" contract for the governance dimension.
-//
-// The wire-up has two halves: router.go installs the provider with
-// a provider that delegates to named functions in
-// agent_resource_context.go, and those functions apply the org and
-// resource filters while supporting the fleet endpoint's bulk count
-// projection. Both halves are pinned here so a refactor that moves
-// the filter logic still passes the test only if the resulting code
-// preserves the safety and scale properties.
+// TestContract_AgentResourceContextWiresApprovalsProvider verifies the router
+// wires agentApprovalStoreProvider onto agentContextHandler and that swaps via
+// approval.SetStore are honored with strict org and resource isolation.
 func TestContract_AgentResourceContextWiresApprovalsProvider(t *testing.T) {
-	router, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read router.go: %v", err)
-	}
-	if !strings.Contains(string(router), "r.agentContextHandler.SetApprovalsProvider(agentApprovalStoreProvider{})") {
-		t.Error("router.go must wire the approvals provider on the agent context handler so the bundle's pendingApprovals section is populated")
-	}
-	if !strings.Contains(string(router), "approval.SetStore") {
-		t.Error("router.go must keep documenting that the agent approval provider resolves the process-global approval store at request time")
+	prevStore := approval.GetStore()
+	t.Cleanup(func() { approval.SetStore(prevStore) })
+
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+	if router.agentContextHandler == nil || router.agentContextHandler.approvalsProvider == nil {
+		t.Fatal("router must wire approvalsProvider onto agentContextHandler")
 	}
 
-	bundle, err := os.ReadFile("agent_resource_context.go")
+	swapped, err := approval.NewStore(approval.StoreConfig{DataDir: t.TempDir(), DisablePersistence: true})
 	if err != nil {
-		t.Fatalf("read agent_resource_context.go: %v", err)
+		t.Fatalf("NewStore: %v", err)
 	}
-	if !strings.Contains(string(bundle), "type agentApprovalStoreProvider struct{}") {
-		t.Error("agent_resource_context.go must define the request-time approval store provider that router.go wires")
+	approval.SetStore(swapped)
+
+	for _, req := range []*approval.ApprovalRequest{
+		{OrgID: "org-a", Command: "cmd-a1", TargetType: "vm", TargetID: "101", TargetName: "vm101", RiskLevel: approval.RiskMedium, RequestedBy: "assistant"},
+		{OrgID: "org-a", Command: "cmd-a2", TargetType: "vm", TargetID: "101", TargetName: "vm101", RiskLevel: approval.RiskMedium, RequestedBy: "assistant"},
+		{OrgID: "org-a", Command: "cmd-a3", TargetType: "vm", TargetID: "102", TargetName: "vm102", RiskLevel: approval.RiskMedium, RequestedBy: "assistant"},
+		{OrgID: "org-b", Command: "cmd-b1", TargetType: "vm", TargetID: "101", TargetName: "vm101", RiskLevel: approval.RiskMedium, RequestedBy: "assistant"},
+	} {
+		if err := swapped.CreateApproval(req); err != nil {
+			t.Fatalf("CreateApproval: %v", err)
+		}
 	}
-	if !strings.Contains(string(bundle), "return pendingApprovalsForResourceFromStore(approval.GetStore(), resourceID, orgID)") {
-		t.Error("agentApprovalStoreProvider must resolve the approval store at request time for per-resource context reads")
+
+	got101 := router.agentContextHandler.approvalsProvider.PendingApprovalsForResource("vm:101", "org-a")
+	if len(got101) != 2 {
+		t.Fatalf("PendingApprovalsForResource(vm:101, org-a) = %d items, want 2", len(got101))
 	}
-	if !strings.Contains(string(bundle), "return pendingApprovalCountsByResourceFromStore(approval.GetStore(), orgID)") {
-		t.Error("agentApprovalStoreProvider must use the bulk count helper for fleet context reads")
+	for _, entry := range got101 {
+		if entry.Command != "cmd-a1" && entry.Command != "cmd-a2" {
+			t.Fatalf("unexpected approval leaked into org-a/vm:101: %+v", entry)
+		}
 	}
-	if !strings.Contains(string(bundle), "func pendingApprovalsForResourceFromStore(") {
-		t.Error("agent_resource_context.go must define pendingApprovalsForResourceFromStore as the named, testable filter — drift here breaks the cross-org / cross-resource isolation pins")
-	}
-	if !strings.Contains(string(bundle), "func pendingApprovalCountsByResourceFromStore(") {
-		t.Error("agent_resource_context.go must define pendingApprovalCountsByResourceFromStore so fleet context counts are grouped by one bounded pending-approval scan")
-	}
-	if !strings.Contains(string(bundle), "if !approval.BelongsToOrg(req, orgID)") {
-		t.Error("the named filters must scope pending approvals via BelongsToOrg so cross-tenant requests don't leak into an agent context bundle")
-	}
-	if !strings.Contains(string(bundle), "if req.CanonicalResourceID() != resourceID") {
-		t.Error("the named filter must filter pending approvals by CanonicalResourceID so the bundle only carries approvals targeting the requested resource")
-	}
-	if !strings.Contains(string(bundle), "counts[resourceID]++") {
-		t.Error("the bulk count helper must group pending approvals by canonical resource id instead of forcing fleet context into per-resource scans")
+
+	counts := router.agentContextHandler.approvalsProvider.PendingApprovalCountsByResource("org-a")
+	if counts["vm:101"] != 2 || counts["vm:102"] != 1 || len(counts) != 2 {
+		t.Fatalf("PendingApprovalCountsByResource(org-a) = %#v, want vm:101=2 and vm:102=1", counts)
 	}
 }
 
@@ -20724,24 +20897,32 @@ func TestContract_ActionCompletedPayloadCarriesVerification(t *testing.T) {
 	}
 }
 
-// TestContract_RouterBridgesVerificationOntoActionCompleted pins
-// that the router-side bridge actually carries the verification
-// projection from the canonical top-level verification helper onto
-// the SSE payload.
-// The payload field exists is one half of the contract; this is the
-// other half — that the bridge populates it when the underlying
-// audit has a verification result.
+// TestContract_RouterBridgesVerificationOntoActionCompleted verifies action.completed
+// SSE events carry canonical verification projected by projectAgentResourceVerification.
 func TestContract_RouterBridgesVerificationOntoActionCompleted(t *testing.T) {
-	source, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+	events, unsubscribe := router.agentEventBroadcaster.Subscribe()
+	defer unsubscribe()
+
+	record := agentDisclosureRecord(t, false)
+	wantVerification := projectAgentResourceVerification(unifiedresources.CanonicalActionVerification(record))
+	if wantVerification == nil {
+		t.Fatal("fixture record must produce non-nil verification projection")
 	}
-	src := string(source)
-	if !strings.Contains(src, "if v := projectAgentResourceVerification(unifiedresources.CanonicalActionVerification(record)); v != nil {") {
-		t.Error("router.go must project canonical action verification onto the action.completed payload via projectAgentResourceVerification — drift here means verification reaches the audit store but never the SSE stream")
-	}
-	if !strings.Contains(src, "payload.Verification = v") {
-		t.Error("router.go must assign the projected verification onto payload.Verification")
+
+	router.publishActionCompletedAgentEvent(router.agentEventBroadcaster, "default", record)
+	select {
+	case ev := <-events:
+		payload, ok := ev.Payload.(AgentEventActionCompletedPayload)
+		if !ok {
+			t.Fatalf("payload type = %T, want AgentEventActionCompletedPayload", ev.Payload)
+		}
+		if !reflect.DeepEqual(payload.Verification, wantVerification) {
+			t.Fatalf("payload.Verification = %#v, want %#v", payload.Verification, wantVerification)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for verified action.completed event")
 	}
 }
 
@@ -20807,7 +20988,7 @@ func TestContract_PulseIntelligenceApprovedDecisionTelemetryUsesActionDecisionEv
 	}
 	src := string(source)
 	for _, fragment := range []string{
-		`approvedDecisionIDs := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)`,
+		`approvedDecisionIDs, err := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)`,
 		`pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateApproved, "approved", pulseIntelligenceActionWasApproved)`,
 		`pulseIntelligenceActionWasApprovedSince(record, since)`,
 		`if approval.Outcome != unifiedresources.OutcomeApproved`,
@@ -20865,7 +21046,7 @@ func TestContract_PulseIntelligenceRejectedDecisionTelemetryUsesActionLifecycle(
 	}
 	src := string(source)
 	for _, fragment := range []string{
-		`rejectedDecisionIDs := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)`,
+		`rejectedDecisionIDs, err := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)`,
 		`pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateRejected, "rejected", pulseIntelligenceActionWasRejected)`,
 		`store.GetActionAudit(actionID)`,
 		`pulseIntelligenceActionWasRejected(record)`,
@@ -21292,20 +21473,22 @@ func TestContract_ProxmoxLifecycleActionsResolveTypedRunnerAndVerifyState(t *tes
 		}
 	}
 
-	router, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+	routed, ok := router.resourceHandlers.actionExecutor.(routedActionExecutor)
+	if !ok {
+		t.Fatalf("router.resourceHandlers.actionExecutor type = %T, want routedActionExecutor", router.resourceHandlers.actionExecutor)
 	}
-	routerSrc := string(router)
-	for _, snippet := range []string{
-		"newRoutedActionExecutor(",
-		"newDockerContainerActionExecutor(r.resourceHandlers, r.agentExecServer)",
-		"newProxmoxGuestActionExecutor(r.resourceHandlers, r.agentExecServer, newProxmoxGuestMonitoringObserver(r.resolveMonitorForOrg))",
-		"newHostStorageCleanupActionExecutor(r.resourceHandlers, r.agentExecServer)",
-		"newHostUpdateActionExecutor(r.resourceHandlers, r.agentExecServer)",
+	for _, expected := range []actionHandlerProvider{
+		dockerContainerActionExecutor{},
+		proxmoxGuestActionExecutor{},
+		hostStorageCleanupActionExecutor{},
+		hostUpdateActionExecutor{},
 	} {
-		if !strings.Contains(routerSrc, snippet) {
-			t.Fatalf("router must register Docker and Proxmox action executors through routed action executor; missing %q", snippet)
+		for _, handler := range expected.ActionHandlerNames() {
+			if routed.byHandler[handler] == nil {
+				t.Fatalf("routedActionExecutor missing handler %q", handler)
+			}
 		}
 	}
 }
@@ -21494,22 +21677,42 @@ func TestContract_OperationReceiptProtocolStaysOutOfCustomerDTOs(t *testing.T) {
 	}
 }
 
-// TestContract_AgentCapabilitiesManifestIsPublic pins the auth
-// contract for the discovery surface: the manifest must be in the
-// router's publicPaths list so it serves without a token. The
-// manifest's purpose is "let an agent introspect Pulse before it
-// has credentials" — gating the manifest behind the same
-// monitoring:read scope that gates everything else makes
-// discovery a chicken-and-egg problem. Slice 40 had this wrong;
-// slice 47 fixed it. Pin so it cannot regress silently.
+// TestContract_AgentCapabilitiesManifestIsPublic verifies GET /api/agent/capabilities
+// is served without authentication even when instance auth is enabled, while
+// non-public agent routes continue to reject unauthenticated callers.
 func TestContract_AgentCapabilitiesManifestIsPublic(t *testing.T) {
-	source, err := os.ReadFile("router.go")
+	hashedPass, err := authpkg.HashPassword("StrongPass!1")
 	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+		t.Fatalf("HashPassword: %v", err)
 	}
-	src := string(source)
-	if !strings.Contains(src, "\"/api/agent/capabilities\",         // Agent-paradigm discovery manifest") {
-		t.Error("router.go publicPaths must include /api/agent/capabilities so the discovery manifest serves without a token — agents need to introspect Pulse before they have credentials")
+	dataDir := t.TempDir()
+	cfg := &config.Config{
+		DataPath:   dataDir,
+		ConfigPath: dataDir,
+		AuthUser:   "admin",
+		AuthPass:   hashedPass,
+	}
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/agent/capabilities", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/agent/capabilities status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var manifest agentcapabilities.Manifest
+	if err := json.Unmarshal(rec.Body.Bytes(), &manifest); err != nil {
+		t.Fatalf("decode manifest JSON: %v", err)
+	}
+	if len(manifest.Capabilities) == 0 {
+		t.Fatal("public manifest returned no capabilities")
+	}
+
+	privReq := httptest.NewRequest(http.MethodGet, "/api/agent/fleet-context", nil)
+	privRec := httptest.NewRecorder()
+	router.ServeHTTP(privRec, privReq)
+	if privRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /api/agent/fleet-context status = %d, want 401", privRec.Code)
 	}
 }
 
@@ -21589,47 +21792,76 @@ func TestContract_GetFleetContextDeclaresAdditiveFilters(t *testing.T) {
 	}
 }
 
-// TestContract_FindingsResourceOperatorStateProviderIsWired pins the
-// startup wiring that gives the findings runtime access to
-// per-resource operator-set state via the API layer's adapter. The
-// router must call SetResourceOperatorStateProvider with a closure
-// that reads the unified store's GetResourceOperatorState and
-// projects IsInMaintenanceAt into the ActiveMaintenanceWindow shape;
-// regressions here would silently disable maintenance-window
-// auto-acknowledgement without breaking any unit tests because the
-// behavior is opt-in.
+// TestContract_FindingsResourceOperatorStateProviderIsWired verifies Patrol's
+// findings store receives the router's operator-state provider at startup and
+// resolves canonical IDs, active recurring maintenance windows (without one-shot
+// timestamps), IntentionallyOffline, and Criticality.
 func TestContract_FindingsResourceOperatorStateProviderIsWired(t *testing.T) {
-	source, err := os.ReadFile("router.go")
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	mtp := config.NewMultiTenantPersistence(dataDir)
+	cp, err := mtp.GetPersistence("default")
 	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+		t.Fatalf("GetPersistence: %v", err)
 	}
-	src := string(source)
-	if !strings.Contains(src, "SetResourceOperatorStateProvider(") {
-		t.Error("router.go must call SetResourceOperatorStateProvider on the findings store at startup")
+	aiCfg := config.NewDefaultAIConfig()
+	aiCfg.Enabled = true
+	aiCfg.Model = "ollama:llama3"
+	aiCfg.PatrolModel = "ollama:llama3"
+	aiCfg.OllamaBaseURL = "http://127.0.0.1:9"
+	if err := cp.SaveAIConfig(*aiCfg); err != nil {
+		t.Fatalf("SaveAIConfig: %v", err)
 	}
-	if !strings.Contains(src, "SetResourceStoreProvider(r.resourceHandlers.getStore)") {
-		t.Error("router.go must expose the resource store to the Patrol findings handler so read-time priority changes surface immediately")
+
+	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir, PVEPollingInterval: 10 * time.Second}
+	monitor, err := monitoring.New(cfg)
+	if err != nil {
+		t.Fatalf("monitoring.New: %v", err)
 	}
-	if !strings.Contains(src, "ResourceOperatorStateProviderFunc(") {
-		t.Error("router.go must use the ai.ResourceOperatorStateProviderFunc adapter so the closure satisfies the provider interface")
+	t.Cleanup(monitor.Stop)
+	router := newTestRouter(t, cfg, monitor, nil, nil, nil, "1.0.0")
+	t.Cleanup(router.ShutdownAIIntelligence)
+
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	if !router.startPatrolForContext(ctx, "default") {
+		t.Fatal("startPatrolForContext returned false")
 	}
-	if !strings.Contains(src, "unifiedresources.ActiveMaintenanceCoverageAt(now, canonicalID, own, ancestorIDs,") {
-		t.Error("router.go must project maintenance through unifiedresources.ActiveMaintenanceCoverageAt, the active-occurrence and descendant-scope rule alert intent shares, so a stale window does not return as active")
+	patrol := router.aiSettingsHandler.GetAIService(ctx).GetPatrolService()
+	if patrol == nil {
+		t.Fatal("expected Patrol service")
 	}
-	if strings.Contains(src, "*state.MaintenanceStartAt") || strings.Contains(src, "*state.MaintenanceEndAt") {
-		t.Error("router.go must not dereference the one-shot maintenance fields; a recurring window leaves them nil")
+
+	store, err := router.resourceHandlers.getStore("default")
+	if err != nil {
+		t.Fatalf("getStore: %v", err)
 	}
-	if !strings.Contains(src, "GetResourceOperatorState(canonicalID)") {
-		t.Error("router.go must read state from the unified store's canonical accessor")
+	now := time.Date(2026, time.July, 15, 12, 30, 0, 0, time.UTC) // Wednesday
+	if err := store.SetResourceOperatorState(unifiedresources.ResourceOperatorState{
+		CanonicalID:          "vm:pve1:201",
+		IntentionallyOffline: true,
+		Criticality:          unifiedresources.CriticalityHigh,
+		MaintenanceReason:    "recurring patch window",
+		MaintenanceRecurrence: &unifiedresources.RecurringMaintenanceWindow{
+			Timezone:    "UTC",
+			Weekdays:    []string{"wednesday"},
+			StartMinute: 12 * 60,
+			EndMinute:   13 * 60,
+		},
+		SetAt: now,
+		SetBy: "operator:test",
+	}); err != nil {
+		t.Fatalf("SetResourceOperatorState: %v", err)
 	}
-	if !strings.Contains(src, "resolver.ResolveCanonicalResourceID(resourceRef)") {
-		t.Error("router.go must resolve finding resource references (Patrol guest rows carry node-scoped source IDs; retained findings keep link-folded IDs) through the monitor's published resolver before reading operator state")
+
+	proj, ok := patrol.GetFindings().OperatorStateProjectionFor("vm:pve1:201", now)
+	if !ok {
+		t.Fatal("expected wired OperatorStateProjectionFor on Patrol findings store")
 	}
-	if !strings.Contains(src, "IntentionallyOffline: state.IntentionallyOffline") {
-		t.Error("router.go must propagate state.IntentionallyOffline through the projection so the findings runtime sees it")
+	if !proj.IntentionallyOffline || proj.Criticality != string(unifiedresources.CriticalityHigh) {
+		t.Fatalf("unexpected projection flags: %+v", proj)
 	}
-	if !strings.Contains(src, "Criticality:          string(state.Criticality)") {
-		t.Error("router.go must propagate state.Criticality through the projection so Patrol attention ordering sees it")
+	if proj.MaintenanceWindow == nil || proj.MaintenanceWindow.Reason != "recurring patch window" {
+		t.Fatalf("expected active recurring maintenance window even when one-shot timestamps are nil: %+v", proj.MaintenanceWindow)
 	}
 }
 
@@ -21938,47 +22170,73 @@ func TestContract_ProxyAuthConfiguredRoleHeaderMissingIsNonAdmin(t *testing.T) {
 	}
 }
 
-// TestContract_LocalAuthConfigReadsUseSharedLock pins the shared mutable-config
-// boundary for local username/password checks. checkAuth holds the shared read
-// lock across its decision, so its credential snapshot must not recursively
-// acquire that RWMutex while an API-token validation may be waiting to write.
+// TestContract_LocalAuthConfigReadsUseSharedLock exercises concurrent CheckAuth
+// and handleLogin reads against concurrent config.Mu.Lock updates under -race.
 func TestContract_LocalAuthConfigReadsUseSharedLock(t *testing.T) {
-	expectations := map[string][]string{
-		"auth.go": {
-			"config.Mu.RLock()\n\tdefer config.Mu.RUnlock()",
-			"func snapshotLocalAuthCredentialsLocked(cfg *config.Config) (string, string) {\n\treturn cfg.AuthUser, cfg.AuthPass\n}",
-			"cfgAuthUser, cfgAuthPass := snapshotLocalAuthCredentialsLocked(cfg)",
-			"constantTimeStringEqual(parts[0], cfgAuthUser)",
-			"internalauth.CheckPasswordHash(parts[1], cfgAuthPass)",
-		},
-		"router.go": {
-			"config.Mu.RLock()\n\t\tauthConfigured := (r.config.AuthUser != \"\" && r.config.AuthPass != \"\")",
-			"r.config.ProxyAuthSecret != \"\"\n\t\tconfig.Mu.RUnlock()",
-			"cfgAuthUser := r.config.AuthUser\n\tcfgAuthPass := r.config.AuthPass",
-			"constantTimeStringEqual(loginReq.Username, cfgAuthUser) && auth.CheckPasswordHash(loginReq.Password, cfgAuthPass)",
-		},
-	}
-
-	for file, snippets := range expectations {
-		sourceBytes, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		source := string(sourceBytes)
-		for _, snippet := range snippets {
-			if !strings.Contains(source, snippet) {
-				t.Fatalf("%s must contain %q", file, snippet)
-			}
-		}
-	}
-
-	authSourceBytes, err := os.ReadFile("auth.go")
+	hashA, err := authpkg.HashPassword("PasswordA!1")
 	if err != nil {
-		t.Fatalf("read auth.go: %v", err)
+		t.Fatalf("HashPassword A: %v", err)
 	}
-	if strings.Contains(string(authSourceBytes), "config.Mu.RLock()\n\t\t\t\t\t\tcfgAuthUser") {
-		t.Fatal("auth.go must not recursively acquire config.Mu while snapshotting local credentials")
+	hashB, err := authpkg.HashPassword("PasswordB!2")
+	if err != nil {
+		t.Fatalf("HashPassword B: %v", err)
 	}
+
+	const lockTestUser = "local-auth-lock-contract-user"
+	t.Cleanup(func() { ResetLockout(lockTestUser) })
+
+	dataDir := t.TempDir()
+	cfg := &config.Config{
+		DataPath:   dataDir,
+		ConfigPath: dataDir,
+		AuthUser:   lockTestUser,
+		AuthPass:   hashA,
+	}
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			config.Mu.Lock()
+			if i%2 == 0 {
+				cfg.AuthPass = hashB
+				cfg.ProxyAuthSecret = "proxy-secret-b"
+			} else {
+				cfg.AuthPass = hashA
+				cfg.ProxyAuthSecret = ""
+			}
+			config.Mu.Unlock()
+			time.Sleep(time.Millisecond)
+		}
+		close(done)
+	}()
+
+	for r := 0; r < 2; r++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				basicReq := httptest.NewRequest(http.MethodGet, "/api/state", nil)
+				basicReq.SetBasicAuth(lockTestUser, "PasswordA!1")
+				CheckAuth(cfg, httptest.NewRecorder(), basicReq)
+
+				loginBody := strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"PasswordA!1"}`, lockTestUser))
+				loginReq := httptest.NewRequest(http.MethodPost, "/api/login", loginBody)
+				loginReq.Header.Set("Content-Type", "application/json")
+				loginReq.RemoteAddr = fmt.Sprintf("10.%d.%d.%d:1234", id+1, (i/250)%250+1, (i%250)+1)
+				router.handleLogin(httptest.NewRecorder(), loginReq)
+			}
+		}(r)
+	}
+	wg.Wait()
 }
 
 func TestContract_StateBroadcastsUseLazyCurrentStateInvalidation(t *testing.T) {
@@ -22029,28 +22287,64 @@ func TestContract_StateBroadcastsUseLazyCurrentStateInvalidation(t *testing.T) {
 	}
 }
 
-// TestProUpdateBrokerWiringContract pins the Pro self-update boundary: the
-// router hands the activation credentials (installation token, instance
-// fingerprint, license server URL) to the update manager, and the updater's
-// Pro path checks and applies exclusively through the license server download
-// broker. Without this wiring the compiled Pro binary has no in-app update
-// path, and with community wiring it would silently downgrade a paying
-// customer to the community build (Guard 2 of the Pro download/update spec).
 func TestProUpdateBrokerWiringContract(t *testing.T) {
-	routerSource, err := os.ReadFile("router.go")
-	if err != nil {
-		t.Fatalf("read internal/api/router.go: %v", err)
+	dataDir := t.TempDir()
+	cfg := &config.Config{DataPath: dataDir, ConfigPath: dataDir}
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+	t.Cleanup(router.licenseHandlers.StopAllBackgroundLoops)
+	if router.updateManager == nil {
+		t.Fatal("expected initialized updateManager on router")
 	}
-	router := string(routerSource)
-	for _, fragment := range []string{
-		`r.updateManager.SetProUpdateCredentialSource(func() (updates.ProUpdateCredentials, bool) {`,
-		`state := svc.GetActivationState()`,
-		`InstallationToken:   state.InstallationToken,`,
-		`InstanceFingerprint: state.InstanceFingerprint,`,
-	} {
-		if !strings.Contains(router, fragment) {
-			t.Errorf("router must wire the Pro update credential source from the activation state; missing %q", fragment)
-		}
+	if router.updateManager.HasProUpdateCredentials() {
+		t.Fatal("HasProUpdateCredentials = true before activation, want false")
+	}
+
+	grantJWT, grantPublicKey, err := licensetestsupport.GenerateGrantJWTForTesting(pkglicensing.GrantClaims{
+		LicenseID:      "lic_contract_pro_update",
+		LicenseVersion: 1,
+		Tier:           "pro",
+		PlanKey:        "pro",
+		State:          "active",
+		IssuedAt:       time.Now().Unix(),
+		ExpiresAt:      time.Now().Add(24 * time.Hour).Unix(),
+		Email:          "pro-update@example.com",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGrantJWTForTesting: %v", err)
+	}
+	pkglicensing.SetPublicKey(grantPublicKey)
+	t.Cleanup(func() { pkglicensing.SetPublicKey(nil) })
+
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	cp, err := router.multiTenant.GetPersistence("default")
+	if err != nil {
+		t.Fatalf("GetPersistence: %v", err)
+	}
+	lp, err := pkglicensing.NewPersistence(cp.GetConfigDir())
+	if err != nil {
+		t.Fatalf("pkglicensing.NewPersistence: %v", err)
+	}
+	if err := lp.SaveActivationState(&pkglicensing.ActivationState{
+		InstallationID:      "inst_contract_pro_update",
+		InstallationToken:   "pit_live_contract_pro_update",
+		LicenseID:           "lic_contract_pro_update",
+		GrantJWT:            grantJWT,
+		GrantJTI:            "grant_contract_pro_update",
+		GrantExpiresAt:      time.Now().Add(24 * time.Hour).Unix(),
+		InstanceFingerprint: "fp-contract-pro-update",
+		LicenseServerURL:    "http://127.0.0.1:9",
+		ActivatedAt:         time.Now().Unix(),
+		LastRefreshedAt:     time.Now().Unix(),
+	}); err != nil {
+		t.Fatalf("SaveActivationState: %v", err)
+	}
+	router.licenseHandlers.RemoveTenantService("default")
+	svc := router.licenseHandlers.Service(ctx)
+	if svc == nil || svc.GetActivationState() == nil {
+		t.Fatal("expected reloaded license service with activation state")
+	}
+	if !router.updateManager.HasProUpdateCredentials() {
+		t.Fatal("router updateManager did not read saved activation state credentials lazily")
 	}
 
 	proUpdateSource, err := os.ReadFile("../updates/pro_update.go")
@@ -22105,7 +22399,6 @@ func TestContract_PatrolActionBrokerKeepsPolicyExecutionCoreOwned(t *testing.T) 
 		}
 	}
 	for _, required := range []string{
-		"autoAuthorizationDecision",
 		"evaluatePatrolActionPolicy",
 		"loadPatrolActionPolicyInputs",
 		"policyAuthorizationLease",
@@ -22118,8 +22411,8 @@ func TestContract_PatrolActionBrokerKeepsPolicyExecutionCoreOwned(t *testing.T) 
 			t.Fatalf("patrol_action_broker.go must keep core policy authorization guard %q", required)
 		}
 	}
-	if strings.Count(src, "evaluatePatrolActionPolicy(") < 4 {
-		t.Fatal("planning, direct evaluation, and dispatch lease must share one Patrol policy evaluator")
+	if strings.Count(src, "evaluatePatrolActionPolicy(") < 3 {
+		t.Fatal("planning and dispatch lease must share one Patrol policy evaluator")
 	}
 	// Enterprise/model code still cannot dispatch directly. Core may call
 	// only the canonical lifecycle decision/execute methods after policy.
@@ -24029,32 +24322,44 @@ func TestIssue1649StrandedDockerUpdateReconcilesWithoutRedispatch(t *testing.T) 
 	}
 }
 
-// Tenant offboarding must release every per-tenant resource the router holds.
-// The resource store was the one that was missed: getStore caches a SQLite
-// handle per org for the process lifetime, so a deleted tenant kept its handle
-// and its directory could not be removed.
+// TestCleanupTenantReleasesPerTenantResourceStore verifies CleanupTenant closes
+// and evicts the deleted tenant's resource store without disrupting peer tenants,
+// and ShutdownResourceStores closes all remaining stores cleanly.
 func TestCleanupTenantReleasesPerTenantResourceStore(t *testing.T) {
-	routerSource, err := os.ReadFile("router.go")
+	dataDir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dataDir, ConfigPath: dataDir}, nil, nil, nil, nil, "1.0.0")
+
+	storeA1, err := router.resourceHandlers.getStore("org-a")
 	if err != nil {
-		t.Fatalf("read router.go: %v", err)
+		t.Fatalf("getStore(org-a): %v", err)
 	}
-	src := string(routerSource)
+	storeB1, err := router.resourceHandlers.getStore("org-b")
+	if err != nil {
+		t.Fatalf("getStore(org-b): %v", err)
+	}
+	if err := router.CleanupTenant(context.Background(), "org-a"); err != nil {
+		t.Fatalf("CleanupTenant(org-a): %v", err)
+	}
+	if _, _, err := storeA1.GetResourceOperatorState("vm:pve1:101"); err == nil {
+		t.Fatal("expected org-a store to be closed after CleanupTenant")
+	}
+	if _, _, err := storeB1.GetResourceOperatorState("vm:pve1:101"); err != nil {
+		t.Fatalf("expected org-b store to stay open after CleanupTenant(org-a): %v", err)
+	}
+	storeA2, err := router.resourceHandlers.getStore("org-a")
+	if err != nil {
+		t.Fatalf("getStore(org-a) after cleanup: %v", err)
+	}
+	if storeA2 == storeA1 {
+		t.Fatal("expected evicted org-a store to re-open a fresh instance")
+	}
 
-	cleanupStart := strings.Index(src, "func (r *Router) CleanupTenant(")
-	if cleanupStart < 0 {
-		t.Fatal("CleanupTenant not found")
+	router.ShutdownResourceStores()
+	if _, _, err := storeA2.GetResourceOperatorState("vm:pve1:101"); err == nil {
+		t.Fatal("expected ShutdownResourceStores to close org-a store")
 	}
-	cleanupEnd := strings.Index(src[cleanupStart:], "\n}\n")
-	if cleanupEnd < 0 {
-		t.Fatal("could not bound CleanupTenant")
-	}
-	cleanup := src[cleanupStart : cleanupStart+cleanupEnd]
-
-	if !strings.Contains(cleanup, "CloseTenantStore(orgID)") {
-		t.Error("CleanupTenant must close the offboarded tenant's unified resource store")
-	}
-	if !strings.Contains(src, "func (r *Router) ShutdownResourceStores()") {
-		t.Error("Router must expose ShutdownResourceStores for shutdown-time release")
+	if _, _, err := storeB1.GetResourceOperatorState("vm:pve1:101"); err == nil {
+		t.Fatal("expected ShutdownResourceStores to close org-b store")
 	}
 }
 

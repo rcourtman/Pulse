@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: candidate/go.mod
           cache: false
@@ -125,7 +125,7 @@ jobs:
 
       - name: Measure both builds
         env:
-          # Each tree builds with the toolchain its own go.mod names.
+          # Go may select a newer compiler than a tree suggests; read back each binary.
           GOTOOLCHAIN: auto
           PULSE_MEMORY_DURATION: '900'
           BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
@@ -142,6 +142,11 @@ jobs:
           else
             echo "The measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload memory evidence
         if: ${{ !cancelled() }}
@@ -154,6 +159,10 @@ jobs:
             ${{ runner.temp }}/memory/heap-growth.txt
             ${{ runner.temp }}/memory/summary.md
             ${{ runner.temp }}/memory/result.json
+            ${{ runner.temp }}/memory/build-toolchains.md
+            ${{ runner.temp }}/memory/worker-waits.json
+            ${{ runner.temp }}/memory/run-baseline-wait.json
+            ${{ runner.temp }}/memory/run-candidate-wait.json
             ${{ runner.temp }}/memory/run-*.log
           if-no-files-found: ignore
           retention-days: 30
@@ -178,7 +187,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: candidate/go.mod
           cache: false
@@ -232,6 +241,11 @@ jobs:
           else
             echo "The agent estate measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory-agents"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload agent estate evidence
         if: ${{ !cancelled() }}
@@ -244,9 +258,117 @@ jobs:
             ${{ runner.temp }}/memory-agents/heap-growth.txt
             ${{ runner.temp }}/memory-agents/summary.md
             ${{ runner.temp }}/memory-agents/result.json
+            ${{ runner.temp }}/memory-agents/build-toolchains.md
             ${{ runner.temp }}/memory-agents/agents-*.json
             ${{ runner.temp }}/memory-agents/agents-*.log
+            ${{ runner.temp }}/memory-agents/worker-waits.json
+            ${{ runner.temp }}/memory-agents/run-baseline-wait.json
+            ${{ runner.temp }}/memory-agents/run-candidate-wait.json
             ${{ runner.temp }}/memory-agents/run-*.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # The agent estate again, but the candidate is the stable release's source
+  # built with main's go.mod and go.sum. Beside compare-agents this separates
+  # memory change from a dependency or toolchain bump (for example the modernc
+  # SQLite/libc update) from change in Pulse's own code (#1803). When main
+  # declares the release's module files unchanged, the pair is two builds of
+  # the same source and measures this estate's run-to-run variation. It does
+  # not gate, and the scheduled reporter does not read it.
+  compare-agent-modules:
+    name: Compare an agent estate with only main's Go modules
+    needs: resolve-stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: candidate/go.mod
+          cache: false
+
+      - name: Checkout verified stable baseline
+        env:
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+          BASELINE_SHA: ${{ needs.resolve-stable.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "${BASELINE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Invalid stable release tag: ${BASELINE_TAG}" >&2
+            exit 1
+          }
+          [[ "${BASELINE_SHA}" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "Invalid stable release commit: ${BASELINE_SHA}" >&2
+            exit 1
+          }
+          [[ ! -e baseline ]] || {
+            echo "Baseline checkout directory already exists." >&2
+            exit 1
+          }
+          git -c init.defaultBranch=main init baseline
+          git -C baseline fetch --no-tags --no-recurse-submodules --depth=1 \
+            https://github.com/rcourtman/Pulse.git \
+            "refs/tags/${BASELINE_TAG}:refs/remotes/baseline/${BASELINE_TAG}"
+          resolved="$(git -C baseline rev-parse --verify "refs/remotes/baseline/${BASELINE_TAG}^{commit}")"
+          if [[ "${resolved}" != "${BASELINE_SHA}" ]]; then
+            echo "Stable tag ${BASELINE_TAG} resolved to ${resolved}, expected ${BASELINE_SHA}." >&2
+            exit 1
+          fi
+          git -C baseline checkout --detach "${resolved}"
+
+      - name: Measure both builds under agent load with main's modules
+        env:
+          GOTOOLCHAIN: auto
+          PULSE_MEMORY_DURATION: '900'
+          PULSE_FOOTPRINT_ESTATE: agents
+          PULSE_MEMORY_GATE: '0'
+          PULSE_MEMORY_CANDIDATE_BUILD: modules
+          BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
+          BASELINE_SHA: ${{ needs.resolve-stable.outputs.sha }}
+        run: |
+          bash candidate/scripts/memory/compare_release_memory.sh baseline candidate "$RUNNER_TEMP/memory-agent-modules" \
+            "${BASELINE_TAG:?}" "${BASELINE_SHA:?}" "${GITHUB_SHA:?}"
+
+      - name: Publish the comparison
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/memory-agent-modules/summary.md" ]]; then
+            cat "$RUNNER_TEMP/memory-agent-modules/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The agent estate module measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          evidence_dir="$RUNNER_TEMP/memory-agent-modules"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload agent module evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-regression-agent-modules
+          path: |
+            ${{ runner.temp }}/memory-agent-modules/*.tsv
+            ${{ runner.temp }}/memory-agent-modules/*.pb.gz
+            ${{ runner.temp }}/memory-agent-modules/heap-growth.txt
+            ${{ runner.temp }}/memory-agent-modules/summary.md
+            ${{ runner.temp }}/memory-agent-modules/result.json
+            ${{ runner.temp }}/memory-agent-modules/build-toolchains.md
+            ${{ runner.temp }}/memory-agent-modules/candidate-build
+            ${{ runner.temp }}/memory-agent-modules/agents-*.json
+            ${{ runner.temp }}/memory-agent-modules/agents-*.log
+            ${{ runner.temp }}/memory-agent-modules/worker-waits.json
+            ${{ runner.temp }}/memory-agent-modules/run-baseline-wait.json
+            ${{ runner.temp }}/memory-agent-modules/run-candidate-wait.json
+            ${{ runner.temp }}/memory-agent-modules/run-*.log
           if-no-files-found: ignore
           retention-days: 30
 
@@ -270,7 +392,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: candidate/go.mod
           cache: false
@@ -324,6 +446,11 @@ jobs:
           else
             echo "The Proxmox estate measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory-proxmox"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Proxmox estate evidence
         if: ${{ !cancelled() }}
@@ -336,8 +463,12 @@ jobs:
             ${{ runner.temp }}/memory-proxmox/heap-growth.txt
             ${{ runner.temp }}/memory-proxmox/summary.md
             ${{ runner.temp }}/memory-proxmox/result.json
+            ${{ runner.temp }}/memory-proxmox/build-toolchains.md
             ${{ runner.temp }}/memory-proxmox/proxmox-*.json
             ${{ runner.temp }}/memory-proxmox/proxmox-*.log
+            ${{ runner.temp }}/memory-proxmox/worker-waits.json
+            ${{ runner.temp }}/memory-proxmox/run-baseline-wait.json
+            ${{ runner.temp }}/memory-proxmox/run-candidate-wait.json
             ${{ runner.temp }}/memory-proxmox/run-*.log
           if-no-files-found: ignore
           retention-days: 30

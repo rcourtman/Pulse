@@ -7,7 +7,7 @@ export type ConnectionType =
 export type ConnectionState =
   'active' | 'paused' | 'unauthorized' | 'unreachable' | 'stale' | 'pending' | 'degraded';
 
-export type ConnectionSource = 'manual' | 'agent' | 'script';
+type ConnectionSource = 'manual' | 'agent' | 'script';
 
 export type ConnectionFleetEnrollmentState = 'configured' | 'enrolled' | 'paused' | 'pending';
 export type ConnectionFleetLivenessState = ConnectionState;
@@ -33,14 +33,13 @@ export type ConnectionFleetRolloutStatus =
   'blocked' | 'current' | 'not-applicable' | 'paused' | 'pending' | 'unknown';
 export type ConnectionFleetCredentialHealthStatus =
   'expired' | 'expiring' | 'invalid' | 'not-applicable' | 'paused' | 'unknown' | 'verified';
-export type ConnectionFleetCommandPolicyStatus =
+type ConnectionFleetCommandPolicyStatus =
   'blocked' | 'disabled' | 'enabled' | 'not-applicable' | 'unknown';
-export type ConnectionFleetCommandPolicyState =
-  'disabled' | 'enabled' | 'not-applicable' | 'unknown';
-export type ConnectionFleetCommandPolicyEnforcement =
+type ConnectionFleetCommandPolicyState = 'disabled' | 'enabled' | 'not-applicable' | 'unknown';
+type ConnectionFleetCommandPolicyEnforcement =
   'blocked' | 'drifted' | 'in-sync' | 'not-applicable' | 'pending' | 'unknown';
 
-export interface ConnectionFleetConfigFingerprint {
+interface ConnectionFleetConfigFingerprint {
   version: string;
   hash: string;
 }
@@ -77,13 +76,13 @@ export interface ConnectionFleetCommandPolicy {
   reason?: string;
 }
 
-export interface ConnectionCapabilities {
+interface ConnectionCapabilities {
   supportsPause: boolean;
   supportsScope: boolean;
   supportsTest: boolean;
 }
 
-export interface ConnectionError {
+interface ConnectionError {
   message: string;
   at: string;
   // "partial" marks a downstream read that failed after the connection
@@ -167,9 +166,9 @@ export interface Connection {
   capabilities: ConnectionCapabilities;
 }
 
-export type ConnectionSystemComponentRole = 'primary' | 'attachment';
+type ConnectionSystemComponentRole = 'primary' | 'attachment';
 
-export interface ConnectionSystemComponent {
+interface ConnectionSystemComponent {
   connectionId: string;
   type: ConnectionType;
   role: ConnectionSystemComponentRole;
@@ -196,7 +195,7 @@ export interface ConnectionSystem {
   members?: ConnectionSystemMember[];
 }
 
-export interface ConnectionsListResponse {
+interface ConnectionsListResponse {
   connections: Connection[];
   systems: ConnectionSystem[];
 }
@@ -206,7 +205,7 @@ interface ConnectionsListWireResponse {
   systems?: ConnectionSystem[];
 }
 
-export interface ProbeRequest {
+interface ProbeRequest {
   address: string;
 }
 

@@ -13,6 +13,7 @@ import (
 )
 
 func TestDockerHubReferenceRouting(t *testing.T) {
+	t.Parallel()
 	for _, host := range []string{"docker.io", "index.docker.io", "registry-1.docker.io", "registry.docker.io"} {
 		for _, repo := range []string{"nginx", "library/nginx", "team/app"} {
 			ref := host + "/" + repo + ":stable"
@@ -53,6 +54,7 @@ func TestDockerHubReferenceRouting(t *testing.T) {
 // Only the HTTP transport and host credential files are synthetic; no Docker
 // daemon, live registry, credential helper or container mutation is involved.
 func TestDockerHubAliasLookupContract(t *testing.T) {
+	t.Parallel()
 	index := `{"schemaVersion":2,"manifests":[{"digest":"sha256:amd64","platform":{"architecture":"amd64","os":"linux"}},{"digest":"sha256:armv7","platform":{"architecture":"arm","os":"linux","variant":"v7"}}]}`
 	indexDigest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(index)))
 	for _, host := range []string{"", "docker.io/", "index.docker.io/", "registry-1.docker.io/", "registry.docker.io/"} {
@@ -132,6 +134,7 @@ func TestDockerHubAliasLookupContract(t *testing.T) {
 }
 
 func TestDockerHubAliasLookupFailures(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name        string
 		tokenStatus int
@@ -186,6 +189,7 @@ func TestDockerHubAliasLookupFailures(t *testing.T) {
 }
 
 func TestDockerHubAliasesPreserveManagedAndPinnedExclusions(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	checker.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("excluded image attempted a registry request")

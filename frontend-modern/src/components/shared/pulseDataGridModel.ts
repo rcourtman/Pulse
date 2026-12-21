@@ -1,6 +1,6 @@
 import type { JSX } from 'solid-js';
 
-export interface TableColumn<T> {
+interface TableColumn<T> {
   key: keyof T | string;
   label: string;
   /** Custom render function for the cell content. Useful for badges, links, or complex nested data */
@@ -57,7 +57,7 @@ export interface PulseDataGridProps<T> {
   frame?: PulseDataGridFrame;
 }
 
-export type PulseDataGridFrame = 'default' | 'flush';
+type PulseDataGridFrame = 'default' | 'flush';
 
 const PULSE_DATA_GRID_FRAME_CLASS: Record<PulseDataGridFrame, string> = {
   default: 'overflow-hidden rounded-md border border-border bg-surface',

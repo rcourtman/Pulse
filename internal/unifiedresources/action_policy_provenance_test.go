@@ -43,6 +43,7 @@ func resignPolicyDecision(record *ActionAuditRecord) {
 }
 
 func TestActionPolicyDecisionSemanticMatrixRejectsWithoutStoreMutation(t *testing.T) {
+	t.Parallel()
 	mutations := []struct {
 		name   string
 		mutate func(*ActionAuditRecord)
@@ -181,6 +182,7 @@ func TestActionPolicyDecisionSemanticMatrixRejectsWithoutStoreMutation(t *testin
 }
 
 func TestActionPolicyDecisionRoundTripsMemorySQLiteAndLegacyReopen(t *testing.T) {
+	t.Parallel()
 	record := policyProvenanceTestRecord(t, "act_policy_roundtrip")
 	memory := NewMemoryStore()
 	if _, created, err := memory.CreateActionAudit(record, policyProvenanceInitialEvents(record)); err != nil || !created {
@@ -250,6 +252,7 @@ func TestActionPolicyDecisionRoundTripsMemorySQLiteAndLegacyReopen(t *testing.T)
 }
 
 func TestActionPolicyDecisionCannotAuthorizeDispatch(t *testing.T) {
+	t.Parallel()
 	record := policyProvenanceTestRecord(t, "act_policy_not_authority")
 	record.State = ActionStatePlanned
 	record.Plan.RequiresApproval = false

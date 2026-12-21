@@ -21,6 +21,7 @@ import (
 	systemtypes "github.com/moby/moby/api/types/system"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
@@ -152,6 +153,12 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 	networks, err := a.collectNetworks(ctx)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker networks")
+	}
+	if err := ctx.Err(); err != nil {
+		// A section that ran into the expired cycle deadline came back empty
+		// and is omitted below, which Pulse would read as "none left". Fail
+		// the cycle so the last complete inventory stays in place.
+		return agentsdocker.Report{}, fmt.Errorf("%w: cycle ended before images, volumes and networks were collected: %w", errCollectCycleIncomplete, err)
 	}
 
 	// Use Docker's MemTotal, but fall back to gopsutil's reading if Docker returns 0.
@@ -304,6 +311,7 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 	containers := make([]agentsdocker.Container, 0, len(list))
 	active := make(map[string]struct{}, len(list))
 	activeImages := make(map[string]struct{}, len(list))
+	registryBudget := a.newCycleRegistryCheckBudget()
 	for _, summary := range list {
 		if len(a.allowedStates) > 0 {
 			if _, ok := a.allowedStates[strings.ToLower(string(summary.State))]; !ok {
@@ -320,18 +328,37 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 		activeImages[summary.ImageID] = struct{}{}
 
 		_, sourceRegistered := sources[summary.Labels["com.docker.compose.project"]]
-		container, err := a.collectContainerWithSource(ctx, summary, sourceRegistered)
+		container, err := a.collectContainerWithSource(ctx, summary, sourceRegistered, registryBudget)
 		if err != nil {
 			a.logger.Warn().Str("container", strings.Join(summary.Names, ",")).Err(err).Msg("failed to collect container stats")
 			continue
 		}
 		containers = append(containers, container)
 	}
+	deferred := registryBudget.deferredCount()
+	a.registryDeferred.Store(int64(deferred))
+	if deferred > 0 {
+		a.logger.Info().
+			Int("deferred", deferred).
+			Dur("budget", a.effectiveRegistryCheckBudget()).
+			Msg("Registry update lookups exceeded this cycle's budget; remaining lookups deferred to the next report")
+	}
+	if err := ctx.Err(); err != nil {
+		// Containers after the deadline failed on the expired context and
+		// were skipped above. Sending the partial list as a full report would
+		// remove them from Pulse, so fail the cycle and keep the last
+		// complete inventory there.
+		return nil, fmt.Errorf("%w: collected %d of %d listed containers before the cycle ended: %w",
+			errCollectCycleIncomplete, len(containers), len(list), err)
+	}
 	a.pruneStaleCPUSamples(active)
 	a.failureLogs.prune(active)
 	a.pruneInactiveContainerInspectCache(active)
 	a.registryChecker.pruneLocalImages(activeImages)
 	a.projectComposeUpdates(ctx, containers, sources, sourceErr)
+	if featurerelease.DockerNetworkUpdate() && sourceErr == nil {
+		a.projectNetworkGroups(ctx, containers)
+	}
 	return containers, nil
 }
 
@@ -569,9 +596,12 @@ func (a *Agent) pruneStaleCPUSamples(active map[string]struct{}) {
 }
 
 func (a *Agent) collectContainer(ctx context.Context, summary containertypes.Summary) (agentsdocker.Container, error) {
-	return a.collectContainerWithSource(ctx, summary, false)
+	return a.collectContainerWithSource(ctx, summary, false, nil)
 }
-func (a *Agent) collectContainerWithSource(ctx context.Context, summary containertypes.Summary, sourceRegistered bool) (agentsdocker.Container, error) {
+
+// collectContainerWithSource collects one container. registryBudget meters the
+// cycle's registry update lookups; nil leaves the lookup on ctx alone.
+func (a *Agent) collectContainerWithSource(ctx context.Context, summary containertypes.Summary, sourceRegistered bool, registryBudget *registryCheckBudget) (agentsdocker.Container, error) {
 	const perContainerTimeout = 15 * time.Second
 
 	containerCtx, cancel := context.WithTimeout(ctx, perContainerTimeout)
@@ -780,6 +810,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		Env:                 maskSensitiveEnvVars(inspect.Config.Env),
 		Networks:            networks,
 		NetworkMode:         containerNetworkMode(inspect.HostConfig),
+		VPNStart:            a.vpnStart(containerCtx, inspect),
 		NetworkRXBytes:      networkRX,
 		NetworkTXBytes:      networkTX,
 		WritableLayerBytes:  writableLayerBytes,
@@ -798,8 +829,8 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 
 	// Once a registry tag moves, the daemon's list row can display only a
 	// local image ID. The container's inspect configuration still identifies
-	// the exact reference that its registered source deployed.
-	if sourceRegistered && inspect.Config != nil && inspect.Config.Image != "" {
+	// the reference to display and check, including on unmanaged hosts.
+	if (sourceRegistered || strings.HasPrefix(summary.Image, "sha256:")) && inspect.Config != nil && inspect.Config.Image != "" {
 		container.Image = inspect.Config.Image
 	}
 
@@ -819,7 +850,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		// Get the actual manifest digest (RepoDigest) from the image for accurate comparison.
 		// The ImageID is a local content-addressable ID that differs from the registry manifest digest.
 		// We also get the architecture details to correctly resolve manifest lists from the registry.
-		local, localKnown := a.localImageDigestsForUpdateCheck(containerCtx, summary.ImageID, summary.Image)
+		local, localKnown := a.localImageDigestsForUpdateCheck(containerCtx, summary.ImageID, imageToCheck)
 		currentDigests, arch, os, variant := local.digests, local.arch, local.os, local.variant
 		digestForComparison := ""
 		if len(currentDigests) > 0 {
@@ -875,7 +906,16 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 			// the image is known by, and a tag's manifest digest is often not
 			// the first entry, so comparing only one digest reports a current
 			// image as outdated (#2110).
-			result := a.registryChecker.CheckImageUpdate(ctx, imageToCheck, strings.Join(currentDigests, ","), arch, os, variant)
+			var result *ImageUpdateResult
+			if checkCtx, checkCancel, ok := registryBudget.begin(ctx); ok {
+				result = a.registryChecker.CheckImageUpdate(checkCtx, imageToCheck, strings.Join(currentDigests, ","), arch, os, variant)
+				checkCancel()
+			} else {
+				a.logger.Debug().
+					Str("container", container.Name).
+					Str("image", imageToCheck).
+					Msg("Deferring update check: registry lookup budget for this cycle is spent")
+			}
 			if result != nil {
 				container.UpdateStatus = &agentsdocker.UpdateStatus{
 					UpdateAvailable: result.UpdateAvailable,
@@ -924,7 +964,10 @@ func (a *Agent) inspectContainer(ctx context.Context, summary containertypes.Sum
 
 	a.inactiveInspectMu.Lock()
 	defer a.inactiveInspectMu.Unlock()
-	if !cacheable || inspect.State == nil || inspect.State.Running || inspect.State.Paused || inspect.State.Restarting {
+	// A refused start can change without changing the list row's exit
+	// status. Never reuse the error from an earlier start for a retry.
+	if !cacheable || inspect.State == nil || inspect.State.Running || inspect.State.Paused || inspect.State.Restarting ||
+		(inspect.HostConfig != nil && inspect.HostConfig.Runtime == agentsdocker.GluetunRuntime) {
 		delete(a.inactiveInspects, summary.ID)
 		return inspect, nil
 	}

@@ -18,6 +18,7 @@ import (
 // that names nothing now gets the in-scope resources the report mentions, with
 // their IDs, and a retry with one of them is filed.
 func TestPatrolFindingUnknownIDNamesTheResourcesItMeant(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		Nodes: []models.Node{{ID: "pve1-pmxlab", Name: "pmxlab", Status: "online"}},
 		Containers: []models.Container{
@@ -74,6 +75,7 @@ func TestPatrolFindingUnknownIDNamesTheResourcesItMeant(t *testing.T) {
 // be a second finding. A resource's exact name as resource_id is filed under
 // that resource's ID; an ambiguous name is left as it was.
 func TestPatrolFindingNameAsIDIsFiledUnderTheResourcesID(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		Containers: []models.Container{
 			{ID: "pve1-pmxlab-112", VMID: 112, Name: "gitea", Node: "pmxlab", Instance: "pve1", Status: "running", Type: "lxc"},
@@ -128,6 +130,7 @@ func TestPatrolFindingNameAsIDIsFiledUnderTheResourcesID(t *testing.T) {
 // was stored under "node/pmxlab" apart from findings filed under the node's
 // ID. An unknown ID with a unique exact name is filed under that name's ID.
 func TestPatrolFindingGuessedNodeIDIsFiledUnderTheNodesID(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		Nodes: []models.Node{{ID: "pve1-pmxlab", Name: "pmxlab", Instance: "pve1", Status: "online"}},
 	})

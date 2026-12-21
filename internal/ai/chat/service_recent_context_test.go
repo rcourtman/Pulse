@@ -9,6 +9,7 @@ import (
 )
 
 func TestInjectRecentSessionContext_InjectsNeutralResourceFacts(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -65,6 +66,7 @@ func TestInjectRecentSessionContext_InjectsNeutralResourceFacts(t *testing.T) {
 }
 
 func TestInjectRecentSessionContext_RedactsGovernedResourceFacts(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -121,6 +123,7 @@ func TestInjectRecentSessionContext_RedactsGovernedResourceFacts(t *testing.T) {
 }
 
 func TestInjectRecentSessionContext_NoRecentDoesNotModify(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -143,6 +146,7 @@ func TestInjectRecentSessionContext_NoRecentDoesNotModify(t *testing.T) {
 }
 
 func TestInjectRecentSessionContext_PrimaryNameFallback(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -170,6 +174,7 @@ func TestInjectRecentSessionContext_PrimaryNameFallback(t *testing.T) {
 }
 
 func TestInjectRecentSessionContext_UsesResourceIDFactForTrueNASApp(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -201,6 +206,7 @@ func TestInjectRecentSessionContext_UsesResourceIDFactForTrueNASApp(t *testing.T
 }
 
 func TestInjectRecentSessionContext_UsesQueryResourceIDFactForVMware(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -234,6 +240,7 @@ func TestInjectRecentSessionContext_UsesQueryResourceIDFactForVMware(t *testing.
 }
 
 func TestInjectRecentSessionContextUnknownIDCannotBorrowAnotherOwner(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

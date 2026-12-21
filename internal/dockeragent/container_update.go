@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	dockerspec "github.com/moby/docker-image-spec/specs-go/v1"
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/jsonstream"
+	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -107,6 +111,14 @@ type containerRecreatePlan struct {
 // mixes desired configuration with daemon-generated runtime observations, so
 // it must not be passed back to ContainerCreate unchanged.
 func buildContainerRecreatePlan(inspect containertypes.InspectResponse) (containerRecreatePlan, error) {
+	return buildContainerRecreatePlanWithOldImage(inspect, nil)
+}
+
+// buildContainerRecreatePlanWithOldImage builds create input while subtracting
+// defaults inherited verbatim from the previous image so updates adopt the new
+// image's ENV, Labels, Entrypoint, Cmd, WorkingDir, User, StopSignal,
+// Healthcheck, ExposedPorts, and Volumes instead of pinning stale values.
+func buildContainerRecreatePlanWithOldImage(inspect containertypes.InspectResponse, oldImage *image.InspectResponse) (containerRecreatePlan, error) {
 	if inspect.Config == nil {
 		return containerRecreatePlan{}, errors.New("inspect response is missing container configuration")
 	}
@@ -116,6 +128,9 @@ func buildContainerRecreatePlan(inspect containertypes.InspectResponse) (contain
 
 	config := *inspect.Config
 	hostConfig := *inspect.HostConfig
+	if oldImage != nil && oldImage.Config != nil {
+		stripOldImageDefaults(&config, &hostConfig, oldImage.Config)
+	}
 	if daemonGeneratedHostname(config.Hostname, inspect.ID) {
 		config.Hostname = ""
 	}
@@ -191,6 +206,109 @@ func daemonGeneratedHostname(hostname, containerID string) bool {
 		return false
 	}
 	return hostname == containerID || (len(hostname) == 12 && strings.HasPrefix(containerID, hostname))
+}
+
+func stripOldImageDefaults(config *containertypes.Config, hostConfig *containertypes.HostConfig, oldImg *dockerspec.DockerOCIImageConfig) {
+	if config == nil || oldImg == nil {
+		return
+	}
+
+	if len(config.Env) > 0 && len(oldImg.Env) > 0 {
+		oldEnv := make(map[string]struct{}, len(oldImg.Env))
+		for _, entry := range oldImg.Env {
+			oldEnv[entry] = struct{}{}
+		}
+		filtered := make([]string, 0, len(config.Env))
+		for _, entry := range config.Env {
+			if _, inherited := oldEnv[entry]; inherited {
+				continue
+			}
+			filtered = append(filtered, entry)
+		}
+		if len(filtered) == 0 {
+			config.Env = nil
+		} else {
+			config.Env = filtered
+		}
+	}
+
+	if len(config.Labels) > 0 && len(oldImg.Labels) > 0 {
+		cloned := make(map[string]string, len(config.Labels))
+		for k, v := range config.Labels {
+			if oldVal, inherited := oldImg.Labels[k]; inherited && oldVal == v {
+				continue
+			}
+			cloned[k] = v
+		}
+		if len(cloned) == 0 {
+			config.Labels = nil
+		} else {
+			config.Labels = cloned
+		}
+	}
+
+	if len(oldImg.Entrypoint) > 0 && slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
+		config.Entrypoint = nil
+	}
+	if len(oldImg.Cmd) > 0 && slices.Equal(config.Cmd, oldImg.Cmd) {
+		config.Cmd = nil
+	}
+	if oldImg.WorkingDir != "" && config.WorkingDir == oldImg.WorkingDir {
+		config.WorkingDir = ""
+	}
+	if oldImg.User != "" && config.User == oldImg.User {
+		config.User = ""
+	}
+	if oldImg.StopSignal != "" && config.StopSignal == oldImg.StopSignal {
+		config.StopSignal = ""
+	}
+	if oldImg.Healthcheck != nil && healthchecksEqual(config.Healthcheck, oldImg.Healthcheck) {
+		config.Healthcheck = nil
+	}
+
+	if len(config.ExposedPorts) > 0 && len(oldImg.ExposedPorts) > 0 {
+		cloned := make(network.PortSet, len(config.ExposedPorts))
+		for port, marker := range config.ExposedPorts {
+			if _, inherited := oldImg.ExposedPorts[port.String()]; inherited {
+				if hostConfig == nil || len(hostConfig.PortBindings[port]) == 0 {
+					continue
+				}
+			}
+			cloned[port] = marker
+		}
+		if len(cloned) == 0 {
+			config.ExposedPorts = nil
+		} else {
+			config.ExposedPorts = cloned
+		}
+	}
+
+	if len(config.Volumes) > 0 && len(oldImg.Volumes) > 0 {
+		cloned := make(map[string]struct{}, len(config.Volumes))
+		for path, marker := range config.Volumes {
+			if _, inherited := oldImg.Volumes[path]; inherited {
+				continue
+			}
+			cloned[path] = marker
+		}
+		if len(cloned) == 0 {
+			config.Volumes = nil
+		} else {
+			config.Volumes = cloned
+		}
+	}
+}
+
+func healthchecksEqual(a, b *containertypes.HealthConfig) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return slices.Equal(a.Test, b.Test) &&
+		a.Interval == b.Interval &&
+		a.Timeout == b.Timeout &&
+		a.StartPeriod == b.StartPeriod &&
+		a.StartInterval == b.StartInterval &&
+		a.Retries == b.Retries
 }
 
 // handleUpdateContainerCommand handles the update_container command from Pulse.
@@ -333,22 +451,34 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		return result
 	}
 
-	recreatePlan, err := buildContainerRecreatePlan(inspect)
-	if err != nil {
-		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
-		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
-		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Invalid inspect response for container update")
+	if inspect.Config == nil || inspect.HostConfig == nil || inspect.State == nil ||
+		inspect.ID == "" || inspect.Image == "" || inspect.Config.Image == "" || result.ContainerName == "" {
+		result.Error = "Failed to prepare container recreation: incomplete container inspection"
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		return result
+	}
+	// A caller can supply a name or short ID. Only the daemon's full ID
+	// identifies the same original across rename, rollback and cleanup.
+	containerID = inspect.ID
+	result.OldContainerID = containerID
+	result.ContainerID = containerID
+	imageName := inspect.Config.Image
+	oldImage := a.inspectOldContainerImage(ctx, inspect.Image)
+
+	if err := a.checkDirectUpdateSafety(ctx, inspect); err != nil {
+		result.Error = err.Error()
+		result.ReasonCode = agentexec.ActionPreflightReasonCode(err, agentexec.ActionRefusalTargetPreconditionFailed)
+		a.logger.Warn().Err(err).Str("container", result.ContainerName).Msg("Rejecting unsafe direct container update")
 		return result
 	}
 
 	a.logger.Info().
 		Str("container", result.ContainerName).
-		Str("image", recreatePlan.config.Image).
+		Str("image", imageName).
 		Bool("wasRunning", wasRunning).
 		Msg("Starting container update")
 
 	// 2. Pull the latest image
-	imageName := recreatePlan.config.Image
 	reportProgress(fmt.Sprintf("Pulling image %s...", imageName))
 	a.logger.Info().Str("image", imageName).Msg("Pulling latest image")
 
@@ -364,10 +494,46 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	// A pull that leaves the tag on the image the container already runs has
 	// nothing to replace. Recreating anyway restarts the service and reports
 	// an update that never happened, so stop here before touching it.
-	if pulledImageID := a.pulledImageID(ctx, imageName); pulledImageID != "" && strings.EqualFold(pulledImageID, strings.TrimSpace(inspect.Image)) {
+	pulledImageID, err := a.pulledImageID(ctx, imageName)
+	if err != nil {
+		result.Error = fmt.Sprintf("Could not verify the pulled image %s: %v", imageName, err)
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		return result
+	}
+	if strings.EqualFold(pulledImageID, strings.TrimSpace(inspect.Image)) {
 		result.Error = fmt.Sprintf("The registry has no newer image for %s; the container already runs it", imageName)
 		result.ReasonCode = agentexec.ActionRefusalImageUnchanged
 		a.logger.Warn().Str("container", result.ContainerName).Str("image", imageName).Msg("Update skipped: pulled image matches the running image")
+		return result
+	}
+
+	// Pulls can take minutes. The original may have restarted or acquired
+	// network clients since review. Use the live configuration for recreation
+	// and refuse a change of identity or lifecycle before the first write.
+	current, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, containerID)
+	})
+	if err != nil || current.State == nil || current.Config == nil || current.HostConfig == nil {
+		result.Error = "Could not verify the original container after the image pull"
+		result.ReasonCode = agentexec.ActionRefusalTargetInspectionUnavailable
+		return result
+	}
+	if current.ID != inspect.ID || current.Name != inspect.Name || current.Image != inspect.Image ||
+		current.Config.Image != imageName || current.State.Running != wasRunning || current.State.StartedAt != inspect.State.StartedAt ||
+		current.State.FinishedAt != inspect.State.FinishedAt || current.State.Restarting || current.State.Paused || current.State.Dead {
+		result.Error = "Container changed during the image pull. Review its current state before retrying."
+		result.ReasonCode = agentexec.ActionRefusalTargetStateChanged
+		return result
+	}
+	if err := a.checkDirectUpdateSafety(ctx, current); err != nil {
+		result.Error = err.Error()
+		result.ReasonCode = agentexec.ActionPreflightReasonCode(err, agentexec.ActionRefusalTargetPreconditionFailed)
+		return result
+	}
+	recreatePlan, err := buildContainerRecreatePlanWithOldImage(current, oldImage)
+	if err != nil {
+		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
 		return result
 	}
 
@@ -449,6 +615,22 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 	}
 
+	// Create with the configured tag so future updates retain it. Check the
+	// immutable image ID before starting anything in case another pull moved
+	// that tag while we were stopping and backing up the original.
+	created, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, newContainerID)
+	})
+	if err != nil || !strings.EqualFold(created.Image, pulledImageID) {
+		result.Error = "Replacement image differs from the image pulled for this update"
+		if err != nil {
+			result.Error = fmt.Sprintf("Could not verify the replacement image: %v", err)
+		}
+		result.RollbackAttempted = true
+		result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, newContainerID, backupName, result.ContainerName, containerID, wasRunning)
+		return result
+	}
+
 	// 7. Start and verify the new container only if the original was running.
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Starting container %s...", result.ContainerName))
@@ -483,6 +665,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		reportProgress("Waiting for container health check...")
 		verifyInspect, err = a.waitForReplacementHealth(ctx, newContainerID, verifyInspect)
 	}
+	if err == nil && verifyInspect.State == nil {
+		err = errors.New("missing replacement state")
+	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
 		a.logger.Error().Err(err).Str("container", result.ContainerName).Msg("Failed to inspect new container")
@@ -494,15 +679,16 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if wasRunning {
 		// Check if running. Docker keeps Running set while a crashed
 		// container waits to be restarted, so restarting counts as a crash.
-		if verifyInspect.State != nil && (!verifyInspect.State.Running || verifyInspect.State.Restarting) {
-			exitCode := 0
-			stateErr := ""
-			if verifyInspect.State != nil {
-				exitCode = verifyInspect.State.ExitCode
-				stateErr = verifyInspect.State.Error
-			}
-			result.Error = fmt.Sprintf("New container crashed immediately (exit code %d): %s", exitCode, stateErr)
-			a.logger.Error().Str("container", result.ContainerName).Int("exitCode", exitCode).Msg("New container crashed, rolling back")
+		if !verifyInspect.State.Running || verifyInspect.State.Restarting {
+			exitCode := verifyInspect.State.ExitCode
+			stateErr := strings.TrimSpace(verifyInspect.State.Error)
+			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
+			result.Error = formatReplacementCrashError(exitCode, stateErr, failureDetail)
+			a.logger.Error().
+				Str("container", result.ContainerName).
+				Int("exitCode", exitCode).
+				Str("detail", failureDetail).
+				Msg("New container crashed, rolling back")
 			// Rollback
 			result.RollbackAttempted = true
 			result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, newContainerID, backupName, result.ContainerName, containerID, wasRunning)
@@ -510,9 +696,17 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 
 		// Check health if available
-		if verifyInspect.State != nil && verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
-			result.Error = "New container reported unhealthy status"
-			a.logger.Error().Str("container", result.ContainerName).Msg("New container unhealthy, rolling back")
+		if verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
+			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
+			if failureDetail != "" {
+				result.Error = fmt.Sprintf("New container reported unhealthy status (%s)", failureDetail)
+			} else {
+				result.Error = "New container reported unhealthy status"
+			}
+			a.logger.Error().
+				Str("container", result.ContainerName).
+				Str("detail", failureDetail).
+				Msg("New container unhealthy, rolling back")
 			// Rollback
 			result.RollbackAttempted = true
 			result.RolledBack = a.rollbackRemoveRenameAndRestart(ctx, newContainerID, backupName, result.ContainerName, containerID, wasRunning)
@@ -523,12 +717,24 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	result.NewImageDigest = verifyInspect.Image
 
 	// 9. Schedule cleanup of backup container after a delay.
-	// This gives time to verify the new container is working.
+	// Re-verify the replacement is still present and healthy before removing
+	// the backup so a delayed crash cannot leave the host without a restore point.
 	a.runAsync(func(asyncCtx context.Context) {
 		if !a.waitForAsyncDelay(5 * time.Minute) {
 			return
 		}
-		if err := a.docker.ContainerRemove(asyncCtx, backupName, dockerContainerRemoveOptions{Force: true}); err != nil {
+		if !a.replacementReadyForBackupCleanup(asyncCtx, newContainerID, wasRunning) {
+			a.logger.Warn().
+				Str("backup", backupName).
+				Str("replacement", newContainerID).
+				Msg("Retaining backup container because replacement is not verified healthy")
+			return
+		}
+		if !a.backupReadyForRemoval(asyncCtx, containerID, backupName, inspect.State.StartedAt) {
+			a.logger.Warn().Str("backup", backupName).Msg("Retaining backup because its identity or state changed")
+			return
+		}
+		if err := a.docker.ContainerRemove(asyncCtx, containerID, dockerContainerRemoveOptions{}); err != nil {
 			a.logger.Warn().Err(err).Str("backup", backupName).Msg("Failed to cleanup backup container")
 		} else {
 			a.logger.Info().Str("backup", backupName).Msg("Backup container cleaned up")
@@ -551,7 +757,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 // is seen still running. Otherwise the service may be down, and starting it
 // again is a rollback whose outcome the result reports.
 func (a *Agent) settleFailedStop(ctx context.Context, containerID string, result *ContainerUpdateResult) {
-	inspect, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
+	inspect, err := dockerCallWithRetry(rbCtx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, containerID)
 	})
 	if err == nil && inspect.State != nil && inspect.State.Running {
@@ -559,7 +767,7 @@ func (a *Agent) settleFailedStop(ctx context.Context, containerID string, result
 		return
 	}
 	result.RollbackAttempted = true
-	if startErr := a.startOriginalContainer(ctx, containerID); startErr != nil {
+	if startErr := a.startOriginalContainer(rbCtx, containerID); startErr != nil {
 		a.logger.Warn().Err(startErr).Str("container", result.ContainerName).Msg("Rollback step failed: restart original container after stop failure")
 		return
 	}
@@ -572,7 +780,9 @@ func (a *Agent) settleFailedStop(ctx context.Context, containerID string, result
 // original name back, a stopped one is started again, and only a container
 // that was neither renamed nor stopped counts as unchanged.
 func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalName string, wasRunning bool, result *ContainerUpdateResult) {
-	inspect, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
+	inspect, err := dockerCallWithRetry(rbCtx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, containerID)
 	})
 	renamed := err != nil || strings.TrimPrefix(inspect.Name, "/") != originalName
@@ -583,7 +793,7 @@ func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalNam
 	result.RollbackAttempted = true
 	restored := true
 	if renamed {
-		_, renameErr := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (struct{}, error) {
+		_, renameErr := dockerCallWithRetry(rbCtx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (struct{}, error) {
 			return struct{}{}, a.docker.ContainerRename(callCtx, containerID, originalName)
 		})
 		if renameErr != nil {
@@ -592,7 +802,7 @@ func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalNam
 		}
 	}
 	if wasRunning {
-		if startErr := a.startOriginalContainer(ctx, containerID); startErr != nil {
+		if startErr := a.startOriginalContainer(rbCtx, containerID); startErr != nil {
 			restored = false
 			a.logger.Warn().Err(startErr).Str("container", originalName).Msg("Rollback step failed: restart original container after backup rename failure")
 		}
@@ -601,7 +811,7 @@ func (a *Agent) settleFailedRename(ctx context.Context, containerID, originalNam
 }
 
 func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) error {
-	_, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (struct{}, error) {
+	_, err := dockerCallWithRetry(ctx, dockerUpdateRollbackTimeout, func(callCtx context.Context) (struct{}, error) {
 		return struct{}{}, a.docker.ContainerStart(callCtx, containerID, dockerContainerStartOptions{})
 	})
 	return err
@@ -615,7 +825,11 @@ func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) 
 func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 	pullCtx, cancel := context.WithTimeout(ctx, dockerImagePullTimeout)
 	defer cancel()
-	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{})
+	registryAuth := ""
+	if a.registryChecker != nil {
+		registryAuth = a.registryChecker.PullRegistryAuth(pullCtx, imageName)
+	}
+	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth})
 	if err != nil {
 		return err
 	}
@@ -652,18 +866,32 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 	}
 }
 
-// pulledImageID resolves the image the tag points at after a pull. It returns
-// "" when the inspect fails, which leaves the update to proceed as before.
-func (a *Agent) pulledImageID(ctx context.Context, imageName string) string {
-	pulled, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (string, error) {
-		inspect, _, err := a.docker.ImageInspectWithRaw(callCtx, imageName)
-		return inspect.ID, err
+func (a *Agent) inspectOldContainerImage(ctx context.Context, imageID string) *image.InspectResponse {
+	imageID = strings.TrimSpace(imageID)
+	if a == nil || a.docker == nil || imageID == "" {
+		return nil
+	}
+	inspected, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (image.InspectResponse, error) {
+		resp, _, err := a.docker.ImageInspectWithRaw(callCtx, imageID)
+		return resp, err
 	})
 	if err != nil {
-		a.logger.Warn().Err(err).Str("image", imageName).Msg("Could not inspect the pulled image; continuing the update")
-		return ""
+		a.logger.Debug().Err(err).Str("imageId", imageID).Msg("Could not inspect previous image defaults before container recreate")
+		return nil
 	}
-	return strings.TrimSpace(pulled)
+	return &inspected
+}
+
+// A successful pull stream alone does not identify the image to run.
+func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, error) {
+	return dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (string, error) {
+		inspect, _, err := a.docker.ImageInspectWithRaw(callCtx, imageName)
+		id := strings.TrimSpace(inspect.ID)
+		if err == nil && id == "" {
+			err = errors.New("missing image ID")
+		}
+		return id, err
+	})
 }
 
 const (
@@ -715,9 +943,18 @@ func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string
 	return inspect, nil
 }
 
+func rollbackContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), dockerUpdateRollbackTimeout)
+}
+
 func (a *Agent) rollbackRenameAndRestart(ctx context.Context, backupName, originalName, originalID string, restart bool) bool {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
 	restored := true
-	if err := a.docker.ContainerRename(ctx, backupName, originalName); err != nil {
+	if err := a.docker.ContainerRename(rbCtx, originalID, originalName); err != nil {
 		restored = false
 		a.logger.Warn().
 			Err(err).
@@ -726,7 +963,7 @@ func (a *Agent) rollbackRenameAndRestart(ctx context.Context, backupName, origin
 			Msg("Rollback step failed: restore original container name")
 	}
 	if restart {
-		if err := a.docker.ContainerStart(ctx, originalID, dockerContainerStartOptions{}); err != nil {
+		if err := a.docker.ContainerStart(rbCtx, originalID, dockerContainerStartOptions{}); err != nil {
 			restored = false
 			a.logger.Warn().
 				Err(err).
@@ -738,15 +975,218 @@ func (a *Agent) rollbackRenameAndRestart(ctx context.Context, backupName, origin
 }
 
 func (a *Agent) rollbackRemoveRenameAndRestart(ctx context.Context, newContainerID, backupName, originalName, originalID string, restart bool) bool {
+	rbCtx, cancel := rollbackContext(ctx)
+	defer cancel()
 	restored := true
-	if err := a.docker.ContainerRemove(ctx, newContainerID, dockerContainerRemoveOptions{Force: true}); err != nil {
+	if err := a.docker.ContainerRemove(rbCtx, newContainerID, dockerContainerRemoveOptions{Force: true}); err != nil {
 		restored = false
 		a.logger.Warn().
 			Err(err).
 			Str("containerId", newContainerID).
 			Msg("Rollback step failed: remove replacement container")
 	}
-	return a.rollbackRenameAndRestart(ctx, backupName, originalName, originalID, restart) && restored
+	return a.rollbackRenameAndRestart(rbCtx, backupName, originalName, originalID, restart) && restored
+}
+
+const (
+	replacementFailureLogLines    = 15
+	replacementFailureDetailBytes = 512
+)
+
+func formatReplacementCrashError(exitCode int, stateErr, failureDetail string) string {
+	base := fmt.Sprintf("New container crashed immediately (exit code %d)", exitCode)
+	switch {
+	case stateErr != "" && failureDetail != "":
+		return fmt.Sprintf("%s: %s (logs: %s)", base, stateErr, failureDetail)
+	case stateErr != "":
+		return fmt.Sprintf("%s: %s", base, stateErr)
+	case failureDetail != "":
+		return fmt.Sprintf("%s: %s", base, failureDetail)
+	default:
+		return base
+	}
+}
+
+// captureReplacementFailureDetail grabs bounded, secret-redacted health probe
+// output or container logs from a failed replacement before rollback deletes it.
+func (a *Agent) captureReplacementFailureDetail(ctx context.Context, containerID string, inspect containertypes.InspectResponse) string {
+	if a == nil || a.docker == nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if inspect.State != nil && inspect.State.Health != nil && len(inspect.State.Health.Log) > 0 {
+		last := inspect.State.Health.Log[len(inspect.State.Health.Log)-1]
+		if last != nil && strings.TrimSpace(last.Output) != "" {
+			if lines, _, _ := prepareFailureLogLines(last.Output); len(lines) > 0 {
+				parts = append(parts, "healthcheck: "+strings.Join(lastNonEmptyLines(lines, 3), " | "))
+			}
+		}
+	}
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failureLogReadTimeout)
+	defer cancel()
+	if stream, err := a.docker.ContainerLogTail(readCtx, containerID, replacementFailureLogLines); err == nil && stream != nil {
+		tty := inspect.Config != nil && inspect.Config.Tty
+		raw, _, _ := readFailureLogStream(stream, tty)
+		_ = stream.Close()
+		if lines, _, _ := prepareFailureLogLines(raw); len(lines) > 0 {
+			if tail := lastNonEmptyLines(lines, 4); len(tail) > 0 {
+				parts = append(parts, strings.Join(tail, " | "))
+			}
+		}
+	}
+	detail := strings.TrimSpace(strings.Join(parts, " / "))
+	if len(detail) > replacementFailureDetailBytes {
+		detail = "..." + strings.TrimSpace(detail[len(detail)-replacementFailureDetailBytes+3:])
+	}
+	return detail
+}
+
+func lastNonEmptyLines(lines []string, max int) []string {
+	nonEmpty := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			nonEmpty = append(nonEmpty, trimmed)
+		}
+	}
+	if len(nonEmpty) > max {
+		nonEmpty = nonEmpty[len(nonEmpty)-max:]
+	}
+	return nonEmpty
+}
+
+// Resolve the backup name again, then remove only the original ID without
+// force. A later start, even followed by a stop, belongs to the operator.
+func (a *Agent) backupReadyForRemoval(ctx context.Context, id, name, startedAt string) bool {
+	backup, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, name)
+	})
+	return err == nil && backup.ID == id && strings.TrimPrefix(backup.Name, "/") == name &&
+		backup.State != nil && !backup.State.Running && !backup.State.Restarting && backup.State.StartedAt == startedAt
+}
+
+func (a *Agent) replacementReadyForBackupCleanup(ctx context.Context, newContainerID string, wasRunning bool) bool {
+	if a == nil || a.docker == nil || strings.TrimSpace(newContainerID) == "" {
+		return false
+	}
+	inspect, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+		return a.docker.ContainerInspect(callCtx, newContainerID)
+	})
+	if err != nil || inspect.State == nil {
+		return false
+	}
+	if !wasRunning {
+		return true
+	}
+	if !inspect.State.Running || inspect.State.Restarting {
+		return false
+	}
+	if inspect.State.Health != nil && (inspect.State.Health.Status == containertypes.Unhealthy || inspect.State.Health.Status == containertypes.Starting) {
+		return false
+	}
+	return true
+}
+
+// checkDirectUpdateSafety refuses direct container recreation up front when
+// stopping or recreating the container in place cannot be done safely:
+// AutoRemove containers vanish on stop before backup, anonymous volumes would
+// be replaced by empty volumes, and containers sharing this container's network
+// namespace (network_mode: container:<id|name>) would be orphaned.
+func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containertypes.InspectResponse) error {
+	name := strings.TrimPrefix(strings.TrimSpace(inspect.Name), "/")
+	if name == "" {
+		name = shortDigest(inspect.ID)
+	}
+	if inspect.HostConfig != nil && inspect.HostConfig.AutoRemove {
+		return agentexec.NewActionPreflightError(
+			agentexec.ActionRefusalTargetPreconditionFailed,
+			fmt.Errorf("cannot update %s in place because AutoRemove is enabled. Stopping it would remove the container before backup", name),
+		)
+	}
+	if anonTargets := anonymousVolumeDestinations(inspect); len(anonTargets) > 0 {
+		return agentexec.NewActionPreflightError(
+			agentexec.ActionRefusalTargetPreconditionFailed,
+			fmt.Errorf("cannot update %s in place because it uses anonymous volume data (%s). Recreating it would orphan that data in a new volume", name, strings.Join(anonTargets, ", ")),
+		)
+	}
+	dependents, err := a.sharedNetworkDependents(ctx, inspect.ID, name)
+	if err != nil {
+		return agentexec.NewActionPreflightError(
+			agentexec.ActionRefusalTargetInspectionUnavailable,
+			fmt.Errorf("cannot inspect sibling containers for network dependencies before updating %s: %v", name, annotateDockerConnectionError(err)),
+		)
+	}
+	if len(dependents) > 0 {
+		return agentexec.NewActionPreflightError(
+			agentexec.ActionRefusalDockerNetworkShared,
+			fmt.Errorf("cannot update %s in place because other containers share its network (%s). Recreating it would disconnect them", name, strings.Join(dependents, ", ")),
+		)
+	}
+	return nil
+}
+
+func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []string {
+	if len(inspect.Mounts) == 0 {
+		return nil
+	}
+	explicitTargets := make(map[string]struct{})
+	if inspect.HostConfig != nil {
+		for _, bind := range inspect.HostConfig.Binds {
+			parts := strings.Split(bind, ":")
+			if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "" {
+				explicitTargets[strings.TrimSpace(parts[1])] = struct{}{}
+			}
+		}
+		for _, m := range inspect.HostConfig.Mounts {
+			if strings.TrimSpace(m.Source) != "" && strings.TrimSpace(m.Target) != "" {
+				explicitTargets[strings.TrimSpace(m.Target)] = struct{}{}
+			}
+		}
+	}
+	seen := make(map[string]struct{})
+	targets := make([]string, 0)
+	for _, m := range inspect.Mounts {
+		if m.Type != mount.TypeVolume {
+			continue
+		}
+		dest := strings.TrimSpace(m.Destination)
+		if dest == "" {
+			continue
+		}
+		if _, explicit := explicitTargets[dest]; explicit {
+			continue
+		}
+		if _, dup := seen[dest]; dup {
+			continue
+		}
+		seen[dest] = struct{}{}
+		targets = append(targets, dest)
+	}
+	sort.Strings(targets)
+	return targets
+}
+
+func (a *Agent) sharedNetworkDependents(ctx context.Context, targetID, targetName string) ([]string, error) {
+	if a == nil || a.docker == nil {
+		return nil, nil
+	}
+	list, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) ([]containertypes.Summary, error) {
+		return a.docker.ContainerList(callCtx, dockerContainerListOptions{All: true})
+	})
+	if err != nil {
+		return nil, err
+	}
+	dependents := make(agentsdocker.NetworkDependents)
+	for _, sibling := range list {
+		if isBackupContainer(sibling.Names) {
+			continue
+		}
+		var name string
+		if len(sibling.Names) > 0 {
+			name = sibling.Names[0]
+		}
+		dependents.Add(sibling.ID, name, sibling.HostConfig.NetworkMode)
+	}
+	return dependents.For(targetID, targetName), nil
 }
 
 func shortDigest(digest string) string {

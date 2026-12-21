@@ -39,6 +39,7 @@ func awaitCallbackClosure(t *testing.T, m *Manager) {
 // Shutdown must wait at both the asynchronous and synchronous callback seams,
 // without holding the manager lock the callbacks can legitimately re-enter.
 func TestAlertStopDrainsProducerCallbacks(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"firing-async", "firing-sync", "resolved-async", "resolved-sync", "acknowledged", "unacknowledged", "escalated", "AI", "restored"} {
 		t.Run(path, func(t *testing.T) {
 			m := NewManagerWithDataDir(t.TempDir())
@@ -109,6 +110,7 @@ func TestAlertStopDrainsProducerCallbacks(t *testing.T) {
 }
 
 func TestAlertStoppedProducerDoesNotClaimDispatch(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	m.UpdateConfig(AlertConfig{Enabled: true, ActivationState: ActivationActive})
 	var calls atomic.Int32
@@ -132,6 +134,7 @@ func TestAlertStoppedProducerDoesNotClaimDispatch(t *testing.T) {
 }
 
 func TestAlertCallbackPanicReleasesProducerAdmission(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	m.SetResolvedAlertCallback(func(*ResolvedAlert) { panic("synthetic callback panic") })
 	m.safeCallResolvedAlertCallback(&ResolvedAlert{Alert: &Alert{ID: "panic"}}, "panic", true)

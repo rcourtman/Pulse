@@ -349,6 +349,10 @@ func (m *Manager) markActiveStateDegraded(cause error) {
 }
 
 func (m *Manager) writeActiveStateDegradedRecovery(alerts []*Alert, cause error, boundaries ...eventlog.JournalBoundary) error {
+	return m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, nil, boundaries...)
+}
+
+func (m *Manager) writeActiveStateDegradedRecoveryWithDiagnostics(alerts []*Alert, cause error, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
 	envelope := activeStateRecoveryEnvelope{
 		SchemaVersion: activeStateRecoverySchemaVersion,
 		RecordedAt:    time.Now().UTC(),
@@ -387,7 +391,7 @@ func (m *Manager) writeActiveStateDegradedRecovery(alerts []*Alert, cause error,
 		// merge kept observations additively so omissions cannot delete rows.
 		envelope.Incomplete = true
 		envelope.SchemaVersion = activeStatePartialRecoverySchemaVersion
-		kept := activeAlertsWithinRecoveryFileLimit(envelope.Alerts, len(data))
+		kept := activeAlertsWithinRecoveryFileLimit(envelope.Alerts, len(data), diagnostics)
 		if len(kept) == len(envelope.Alerts) {
 			kept = []*Alert{}
 		}
@@ -425,7 +429,7 @@ func (m *Manager) writeActiveRecoveryMetadata(name string, data []byte) error {
 	finalPath := filepath.Join(alertsDir, name)
 	if info, err := os.Lstat(finalPath); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == alertsFilePerm {
 		if existing, err := readLimitedRegularFile(finalPath, int64(len(data))+1); err == nil && bytes.Equal(existing, data) {
-			return syncActiveAlertsDirectory(alertsDir)
+			return m.syncActiveRecoveryDir(alertsDir, false)
 		}
 	}
 	tmp, err := os.CreateTemp(alertsDir, ".active-recovery-*.tmp")
@@ -454,11 +458,12 @@ func (m *Manager) writeActiveRecoveryMetadata(name string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close active recovery metadata temp file: %w", err)
 	}
+	m.markActiveRecoveryDirDirty()
 	if err := replaceActiveAlertsFile(tmpName, finalPath); err != nil {
 		return fmt.Errorf("replace active recovery metadata: %w", err)
 	}
 	cleanup = false
-	if err := syncActiveAlertsDirectory(alertsDir); err != nil {
+	if err := m.syncActiveRecoveryDir(alertsDir, true); err != nil {
 		return fmt.Errorf("sync alerts directory after active recovery metadata: %w", err)
 	}
 	return nil
@@ -493,6 +498,7 @@ func (m *Manager) clearActiveStateDegraded() error {
 	if m == nil {
 		return nil
 	}
+	m.markActiveRecoveryDirDirty()
 	err := os.Remove(m.activeStateDegradedPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -500,7 +506,7 @@ func (m *Manager) clearActiveStateDegraded() error {
 	if err != nil {
 		return fmt.Errorf("remove SQLite active alert degradation marker: %w", err)
 	}
-	if err := syncActiveAlertsDirectory(m.getAlertsDir()); err != nil {
+	if err := m.syncActiveRecoveryDir(m.getAlertsDir(), true); err != nil {
 		return fmt.Errorf("sync alerts directory after clearing SQLite degradation marker: %w", err)
 	}
 	return nil

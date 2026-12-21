@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "66df1b4b3a4fa5b54930e6f138828211d259c294",
+  "verified_at": "2026-12-06T23:19:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx": "44acf7e1fea6f4836c16cc802c35df1100e08af261275e81df3a605a30c6bc81",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "32adbb246a0791785622522ca3ce5374135ce7a6a66711e34d6700dffa8d14f0",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "0eb83966755e7dd73d70e068c9abcf4a59e9d9b11ee8e9ffcefa926af30a4bdd",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "e0001480cd2bd7073f9bca0574c155884aace5c237e95753d56d6bd940297da4",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "5e4ef356ea03cba8872e360617f709f3118b4223ca5ebf02b8aef36517c13c91",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "9cd02a83d67040b4f9ff72d0075552964983db03ef8705526ecac698cc513001",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "b7023fa495a57592ff13b67797db514e23e142697b925df5dd19714f6bb92d0b"
+  },
+  "routes": [
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/health",
+    "/vmware/activity",
+    "/truenas/storage",
+    "/truenas/shares"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (66df1b4b3a) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (28 matched before/after pairs = 56 captures, 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/truenas/storage (Physical disks filter): disk endurance tiers upgraded from failing light-mode 600 shades to WCAG AA 700 shades (85% left rgb(5,150,105) -> rgb(4,120,87), 35% left rgb(217,119,6) -> rgb(180,83,9), 12% left rgb(220,38,38) -> rgb(185,28,28)) and brighter 300 shades in dark mode; zero-match filtered empty state displays inline Reset filters button on desktop and mobile",
+    "/truenas/shares: TrueNASTableFrame default filter-reset wiring displays inline Reset filters button in zero-match empty state on desktop and mobile",
+    "/vmware/storage, /vmware/networks, /vmware/health (PlatformAlertsTable), and /vmware/activity: zero-match filtered empty states display canonical inline Reset filters buttons on desktop and mobile and wire toolbar Clear filters recovery"
+  ],
+  "interactions": [
+    "Switched /truenas/storage to Physical disks across 1440x900 and 390x900 in light and dark themes and inspected computed colors and pixels for 85% left, 35% left, and 12% left endurance cells",
+    "Typed non-matching search queries into /vmware/storage, /vmware/networks, /vmware/health, /vmware/activity, /truenas/storage, and /truenas/shares across all 4 viewport/theme combinations and clicked the inline Reset filters button to verify every table clears search and restores its rows"
+  ]
+}

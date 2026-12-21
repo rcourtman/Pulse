@@ -622,20 +622,7 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 		}
 	}
 
-	m.mu.Lock()
-	for storageKey, alert := range m.activeAlerts {
-		if alert == nil || alert.Type != "snapshot-age" {
-			continue
-		}
-		if instanceName != "" && alert.Instance != instanceName {
-			continue
-		}
-		if _, ok := validAlerts[storageKey]; ok {
-			continue
-		}
-		m.clearAlertNoLock(storageKey)
-	}
-	m.mu.Unlock()
+	m.clearUnretainedRecoveryAlerts("snapshot-age", instanceName, validAlerts)
 }
 
 // CheckBackups evaluates storage, PBS, and PMG backups for age-based alerts.
@@ -1069,17 +1056,7 @@ func (m *Manager) CheckBackupsWithInventory(
 		}
 	}
 
-	m.mu.Lock()
-	for storageKey, alert := range m.activeAlerts {
-		if alert == nil || alert.Type != "backup-age" {
-			continue
-		}
-		if _, ok := validAlerts[storageKey]; ok {
-			continue
-		}
-		m.clearAlertNoLock(storageKey)
-	}
-	m.mu.Unlock()
+	m.clearUnretainedRecoveryAlerts("backup-age", "", validAlerts)
 }
 
 func slicesContainsProvider(providers []recovery.Provider, target recovery.Provider) bool {
@@ -1111,36 +1088,41 @@ func parseGuestID(raw string) (instance string, node string, vmid int, ok bool) 
 }
 
 func (m *Manager) clearSnapshotAlertsForInstance(instance string) {
-	m.mu.Lock()
-	m.clearSnapshotAlertsForInstanceLocked(instance)
-	m.mu.Unlock()
-}
-
-func (m *Manager) clearSnapshotAlertsForInstanceLocked(instance string) {
-	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if alert == nil || alert.Type != "snapshot-age" {
-			continue
-		}
-		if instance != "" && alert.Instance != instance {
-			continue
-		}
-		m.clearAlertNoLock(alertID)
-	}
+	m.clearUnretainedRecoveryAlerts("snapshot-age", instance, nil)
 }
 
 func (m *Manager) clearBackupAlerts() {
-	m.mu.Lock()
-	m.clearBackupAlertsLocked()
-	m.mu.Unlock()
+	m.clearUnretainedRecoveryAlerts("backup-age", "", nil)
 }
 
-func (m *Manager) clearBackupAlertsLocked() {
+func (m *Manager) clearUnretainedRecoveryAlerts(alertType, instance string, retained map[string]struct{}) {
+	m.mu.Lock()
+	cleared := m.clearUnretainedRecoveryAlertsLocked(alertType, instance, retained)
+	m.mu.Unlock()
+	logClearedRecoveryAlerts(cleared)
+}
+
+// A nil retained set clears all alerts of the selected type and instance.
+// Capture only public IDs after resolution so the log writer never runs under
+// the alert manager's lock. Policy updates emit the same diagnostic on unlock.
+func (m *Manager) clearUnretainedRecoveryAlertsLocked(alertType, instance string, retained map[string]struct{}) []string {
+	var cleared []string
 	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if alert == nil || alert.Type != "backup-age" {
+		if alert == nil || alert.Type != alertType || (instance != "" && alert.Instance != instance) {
 			continue
 		}
-		m.clearAlertNoLock(alertID)
+		if _, keep := retained[storageKey]; keep {
+			continue
+		}
+		if publicID, ok := m.resolveActiveAlertNoLock(storageKey); ok {
+			cleared = append(cleared, publicID)
+		}
+	}
+	return cleared
+}
+
+func logClearedRecoveryAlerts(cleared []string) {
+	for _, id := range cleared {
+		logClearedAlert(id)
 	}
 }

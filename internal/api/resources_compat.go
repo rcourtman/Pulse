@@ -145,6 +145,14 @@ func (h *ResourceHandlers) buildRegistry(orgID string) (*unified.ResourceRegistr
 	return h.ensureQueryService().BuildRegistry(orgID)
 }
 
+func (h *ResourceHandlers) buildRegistryWithProvenance(orgID string) (*unified.ResourceRegistry, resourceapi.RegistryProvenance, error) {
+	return h.ensureQueryService().BuildRegistryWithProvenance(orgID)
+}
+
+func (h *ResourceHandlers) resourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
+	return h.ensureQueryService().ResourceHealthAlerts(orgID)
+}
+
 func (h *ResourceHandlers) getStore(orgID string) (unified.ResourceStore, error) {
 	return h.ensureQueryService().Store(orgID)
 }

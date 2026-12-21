@@ -67,12 +67,67 @@ func (g *GraceEnforcer) enforce(ctx context.Context) {
 	tenants = append(tenants, activeTenants...)
 
 	cutoff := time.Now().UTC().Add(-time.Duration(maxGraceDays) * 24 * time.Hour)
+	handledAccounts := make(map[string]struct{})
+
+	// Enforce account-level grace expiry for MSP accounts first. Additional MSP
+	// client workspaces created via /portal do not carry tenant.StripeCustomerID,
+	// so evaluating MSP accounts via stripe_accounts ensures every client
+	// workspace on an expired MSP account is revoked together.
+	if g.provisioner != nil {
+		stripeAccounts, saListErr := g.registry.ListStripeAccounts()
+		if saListErr != nil {
+			log.Error().Err(saListErr).Msg("Grace enforcer: failed to list stripe accounts")
+		} else {
+			for _, sa := range stripeAccounts {
+				if ctx.Err() != nil {
+					return
+				}
+				if sa == nil || sa.StripeCustomerID == "" {
+					continue
+				}
+				if sa.SubscriptionState != "past_due" && sa.SubscriptionState != string(pkglicensing.SubStateGrace) {
+					continue
+				}
+				if sa.GraceStartedAt == nil || *sa.GraceStartedAt <= 0 {
+					continue
+				}
+				if time.Unix(*sa.GraceStartedAt, 0).UTC().After(cutoff) {
+					continue
+				}
+				acct, acctErr := g.registry.GetAccount(sa.AccountID)
+				if acctErr != nil || acct == nil || acct.Kind != registry.AccountKindMSP {
+					continue
+				}
+				handledAccounts[sa.AccountID] = struct{}{}
+				log.Warn().
+					Str("account_id", sa.AccountID).
+					Str("stripe_customer_id", sa.StripeCustomerID).
+					Str("subscription_state", string(pkglicensing.SubStateGrace)).
+					Time("grace_started_at", time.Unix(*sa.GraceStartedAt, 0).UTC()).
+					Int("grace_days_exceeded", maxGraceDays).
+					Msg("Grace period expired for MSP account, revoking all client workspaces")
+				if err := g.provisioner.HandleMSPSubscriptionDeleted(ctx, Subscription{
+					ID:       sa.StripeSubscriptionID,
+					Customer: sa.StripeCustomerID,
+				}); err != nil {
+					log.Error().
+						Err(err).
+						Str("account_id", sa.AccountID).
+						Str("stripe_customer_id", sa.StripeCustomerID).
+						Msg("Grace enforcer: failed to revoke MSP subscription entitlements")
+				}
+			}
+		}
+	}
 
 	for _, tenant := range tenants {
 		if ctx.Err() != nil {
 			return
 		}
 		if tenant == nil {
+			continue
+		}
+		if _, handled := handledAccounts[tenant.AccountID]; handled {
 			continue
 		}
 

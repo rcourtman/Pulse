@@ -7,6 +7,10 @@ import {
   anonymizeInfrastructureMapModel,
   buildInfrastructureMapModel,
   computeMapLinkUtilizationPercent,
+  getMapCollectionError,
+  hasCollectionErrorMapResourceTelemetry,
+  hasStaleMapResourceTelemetry,
+  hasStaleMapSourceStatus,
   resolveMapHealth,
   resolveMapTrafficTier,
   type MapBlock,
@@ -235,6 +239,40 @@ describe('buildInfrastructureMapModel', () => {
     ]);
     expect(node.pools.map((pool) => pool.name)).toEqual(['local-zfs']);
     expect(node.pools[0]).toMatchObject({ usedPercent: 40, sizeLabel: '100 GB' });
+  });
+
+  it('retires healthy dots across the entire snapshot without losing failures or off states', () => {
+    const lastSeen = Date.parse('2026-12-15T12:00:00Z');
+    const snapshot = [
+      ...estate(),
+      resource({ id: 'site', type: 'network-endpoint', name: 'website' }),
+    ].map((entry) => ({ ...entry, lastSeen }));
+    const deadline = lastSeen + MAP_LIVE_SAMPLE_MAX_AGE_MS;
+    const fresh = buildInfrastructureMapModel(snapshot, { nowMs: deadline - 1 });
+    const expired = buildInfrastructureMapModel(snapshot, { nowMs: deadline });
+    expect(hostNamed(fresh.blocks, 'pve-a').health).toBe('ok');
+    expect(expired.attentionCount).toBe(fresh.attentionCount);
+    const node = hostNamed(expired.blocks, 'pve-a');
+    expect(node.health).toBe('stale');
+    expect(node.pools[0].health).toBe('stale');
+    expect(hostNamed(expired.blocks, 'Shared storage').pools[0].health).toBe('stale');
+    const items = hostsOf(expired.blocks).flatMap((host) =>
+      host.sections.flatMap((section) => section.items),
+    );
+    expect(Object.fromEntries(items.map((item) => [item.id, item.health]))).toMatchObject({
+      'vm-10': 'attention',
+      'vm-2': 'stale',
+      'ct-1': 'off',
+      'check-1': 'critical',
+      site: 'stale',
+    });
+    expect(
+      hostsOf(anonymizeInfrastructureMapModel(expired).blocks).some((host) => host.health === 'ok'),
+    ).toBe(false);
+    expect(
+      hostNamed(buildInfrastructureMapModel(snapshot, { nowMs: deadline - 1 }).blocks, 'pve-a')
+        .health,
+    ).toBe('ok');
   });
 
   it('describes a host by what kind of thing it is and how it is doing', () => {
@@ -1916,5 +1954,941 @@ describe('live network telemetry extraction', () => {
     expect(splitHost.netTxBytes).toBe(2_048);
     expect(splitHost.diskReadBytes).toBeUndefined();
     expect(splitHost.diskWriteBytes).toBe(4_096);
+  });
+
+  it('prevents false green health when sourceStatus is stale while preserving stronger failure verdicts', () => {
+    const nowMs = Date.parse('2026-12-02T17:50:00Z');
+    const freshTs = nowMs - 10_000;
+
+    const freshIso = new Date(freshTs).toISOString();
+
+    const topLevelStale = resource({
+      id: 'pve-stale',
+      type: 'agent',
+      name: 'pve-stale',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      lastSeen: freshTs,
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: freshIso },
+        agent: { status: 'online', lastSeen: freshIso },
+      },
+      network: { rxBytes: 20_000_000, txBytes: 1_000_000 },
+    });
+    const nestedStaleWithOkVerdict = resource({
+      id: 'vm-nested-stale',
+      type: 'vm',
+      name: 'vm-nested-stale',
+      platformType: 'proxmox-pve',
+      parentId: 'pve-stale',
+      status: 'running',
+      health: { verdict: 'ok', reasons: [] },
+      lastSeen: freshTs,
+      platformData: {
+        sourceStatus: { proxmox: { status: 'STALE' } },
+      },
+    });
+    const criticalWithStaleReason = resource({
+      id: 'vm-critical-stale',
+      type: 'vm',
+      name: 'vm-critical-stale',
+      platformType: 'proxmox-pve',
+      parentId: 'pve-stale',
+      status: 'running',
+      health: {
+        verdict: 'critical',
+        reasons: [
+          { code: 'critical_alert', detail: 'cpu' },
+          { code: 'telemetry_stale', detail: '15m' },
+        ],
+      },
+      sourceStatus: { proxmox: { status: 'stale' } },
+    });
+    const offlineWithStaleSource = resource({
+      id: 'host-offline-stale',
+      type: 'agent',
+      name: 'host-offline-stale',
+      platformType: 'proxmox-pve',
+      status: 'offline',
+      sourceStatus: { proxmox: { status: 'stale' } },
+    });
+    const healthyCurrent = resource({
+      id: 'host-current',
+      type: 'agent',
+      name: 'host-current',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: { proxmox: { status: 'online' } },
+    });
+
+    expect(hasStaleMapSourceStatus(topLevelStale)).toBe(true);
+    expect(hasStaleMapSourceStatus(nestedStaleWithOkVerdict)).toBe(true);
+    expect(hasStaleMapSourceStatus(healthyCurrent)).toBe(false);
+
+    expect(resolveMapHealth(topLevelStale)).toBe('stale');
+    expect(resolveMapHealth(nestedStaleWithOkVerdict)).toBe('stale');
+    expect(resolveMapHealth(criticalWithStaleReason)).toBe('critical');
+    expect(resolveMapHealth(offlineWithStaleSource)).toBe('critical');
+    expect(resolveMapHealth(healthyCurrent)).toBe('ok');
+
+    expect(hasStaleMapResourceTelemetry(topLevelStale)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(nestedStaleWithOkVerdict)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(criticalWithStaleReason)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(offlineWithStaleSource)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(healthyCurrent)).toBe(false);
+
+    const model = buildInfrastructureMapModel([topLevelStale, nestedStaleWithOkVerdict], { nowMs });
+    const host = hostNamed(model.blocks, 'pve-stale');
+    expect(host.health).toBe('stale');
+    expect(host.netRxBytes).toBeUndefined();
+    expect(host.sections[0].items[0].health).toBe('stale');
+  });
+
+  it('says which Proxmox guest a Docker host is only on the id Pulse probed it by', () => {
+    const pve = resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' });
+    const lxc = (id: string, name: string, sourceId: string): Resource =>
+      resource({
+        id,
+        type: 'system-container',
+        name,
+        platformType: 'proxmox-pve',
+        parentId: 'pve',
+        status: 'running',
+        proxmox: { sourceId },
+      });
+    const docker = (id: string, name: string, hostSourceId: string): Resource =>
+      resource({ id, type: 'docker-host', name, platformType: 'docker', docker: { hostSourceId } });
+    const insideOf = (resources: Resource[], name: string) =>
+      hostsOf(buildInfrastructureMapModel(resources).blocks).find(
+        (host) => host.platform === 'docker' && host.name === name,
+      )?.insideGuestId;
+
+    const frigate = lxc('ct-105', 'frigate', 'homelab:delly:105');
+    // Found by probing container 105: the id names the guest.
+    expect(
+      insideOf(
+        [pve, frigate, docker('dock-a', 'frigate', 'proxmox-lxc-docker:homelab:delly:105')],
+        'frigate',
+      ),
+    ).toBe('ct-105');
+    // The same name on a machine with its own agent is another machine.
+    expect(insideOf([pve, frigate, docker('dock-b', 'frigate', 'machine-4f2a')], 'frigate')).toBe(
+      undefined,
+    );
+    // A probed id that no monitored guest carries places nothing.
+    expect(
+      insideOf(
+        [pve, frigate, docker('dock-c', 'frigate', 'proxmox-lxc-docker:homelab:delly:999')],
+        'frigate',
+      ),
+    ).toBe(undefined);
+    // Nor does one that two guests claim.
+    expect(
+      insideOf(
+        [
+          pve,
+          frigate,
+          lxc('ct-105-twin', 'frigate-copy', 'homelab:delly:105'),
+          docker('dock-d', 'frigate', 'proxmox-lxc-docker:homelab:delly:105'),
+        ],
+        'frigate',
+      ),
+    ).toBe(undefined);
+  });
+
+  it('recognizes Unraid host identity, preserves OS version over Docker, resolves standalone VMs, and explains host warnings', () => {
+    const tower = resource({
+      id: 'agent:tower',
+      type: 'agent',
+      name: 'Tower',
+      platformType: 'docker',
+      sources: ['agent', 'docker'],
+      status: 'warning',
+      health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      canonicalIdentity: {
+        primaryId: 'agent:tower',
+        supersededIds: ['agent:tower-legacy'],
+      },
+      agent: {
+        hostProfile: 'unraid',
+        hostname: 'Tower',
+        osName: 'Unraid',
+        osVersion: '7.0.1',
+        storageRiskSummary: 'Tower Array usage above warning threshold',
+      },
+      docker: {
+        dockerVersion: '27.3.1',
+      },
+    });
+    const macMini = resource({
+      id: 'agent:mac',
+      type: 'agent',
+      name: 'RICHARD-MAC-MINI.local',
+      platformType: 'agent',
+      agent: {
+        platform: 'darwin',
+        osName: 'darwin',
+        osVersion: '15.2',
+      },
+    });
+    const towerArray = resource({
+      id: 'storage:tower-array',
+      type: 'storage',
+      name: 'Tower Array',
+      parentId: 'agent:tower',
+      status: 'warning',
+      disk: {
+        current: 82,
+        total: 30_000_000_000_000,
+        used: 24_600_000_000_000,
+        free: 5_400_000_000_000,
+      },
+    });
+    const container = resource({
+      id: 'docker:tower/plex',
+      type: 'app-container',
+      name: 'plex',
+      platformType: 'docker',
+      parentId: 'agent:tower',
+      status: 'running',
+      docker: { image: 'lscr.io/linuxserver/plex:latest' },
+    });
+    // Standalone VM linked via retired canonical ID and another via parentName fallback.
+    const vmBySuperseded = resource({
+      id: 'vm:tower-haos',
+      type: 'vm',
+      name: 'HomeAssistant-VM',
+      platformType: 'agent',
+      parentId: 'agent:tower-legacy',
+      status: 'online',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'running', vcpus: 4 },
+    });
+    const vmByParentName = resource({
+      id: 'vm:tower-ubuntu',
+      type: 'vm',
+      name: 'ubuntu-dev',
+      platformType: 'agent',
+      parentName: 'Tower',
+      status: 'online',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'running', vcpus: 2 },
+    });
+
+    const model = buildInfrastructureMapModel([
+      tower,
+      macMini,
+      towerArray,
+      container,
+      vmBySuperseded,
+      vmByParentName,
+    ]);
+
+    const towerHost = hostNamed(model.blocks, 'Tower');
+    expect(towerHost.platform).toBe('unraid');
+    expect(towerHost.typeLabel).toBe('Unraid server');
+    expect(towerHost.platformBadge).toBe('Unraid');
+    expect(towerHost.versionLabel).toBe('Unraid 7.0');
+    expect(towerHost.attentionPill).toBe('DISK 82%');
+    expect(towerHost.attentionReasons).toContain('Tower Array usage above warning threshold');
+
+    const macHost = hostNamed(model.blocks, 'RICHARD-MAC-MINI.local');
+    expect(macHost.platform).toBe('machine');
+    expect(macHost.platformBadge).toBe('macOS');
+    expect(macHost.versionLabel).toBe('macOS');
+
+    // Both standalone VMs and the Docker container must sit under Tower with explicit runtimes.
+    const vmSection = towerHost.sections.find((s) => s.key === 'vms');
+    const containerSection = towerHost.sections.find((s) => s.key === 'containers');
+    expect(vmSection?.items.map((item) => item.name)).toEqual(['HomeAssistant-VM', 'ubuntu-dev']);
+    expect(vmSection?.items.every((item) => item.runtimeKind === 'vm')).toBe(true);
+    expect(containerSection?.items.map((item) => item.name)).toEqual(['plex']);
+    expect(containerSection?.items[0].runtimeKind).toBe('docker');
+
+    // Hide names must redact pool/host names from attentionReasons while keeping safe storage status.
+    const hidden = anonymizeInfrastructureMapModel(model);
+    const anonTower = hostsOf(hidden.blocks).find((h) => h.id === 'agent:tower')!;
+    expect(anonTower.name).toBe('Unraid 1');
+    expect(anonTower.platformBadge).toBe('Unraid');
+    expect(anonTower.attentionReasons).toEqual(['Storage warning']);
+    expect(JSON.stringify(anonTower.attentionReasons)).not.toContain('Tower Array');
+  });
+
+  it('resolves shutoff VMs as off, keeps online critical host telemetry, and surfaces availability probe failures', () => {
+    const host = resource({
+      id: 'agent:critical-host',
+      type: 'agent',
+      name: 'prod-box',
+      platformType: 'agent',
+      status: 'online',
+      health: { verdict: 'critical', reasons: [{ code: 'alert_critical', detail: 'cpu' }] },
+      agent: {
+        osName: 'Ubuntu',
+        uptimeSeconds: 86_400,
+        networkInterfaces: [
+          { name: 'eth0', addresses: ['192.168.10.20/24'], speedMbps: 1000, linkUp: true },
+          { name: 'eth1', addresses: [], speedMbps: 1000, linkUp: false },
+        ],
+      },
+    });
+    const shutoffVm = resource({
+      id: 'vm:shutoff',
+      type: 'vm',
+      name: 'windows-lab',
+      platformType: 'agent',
+      parentId: 'agent:critical-host',
+      status: 'offline',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'shutoff', vcpus: 4 },
+    });
+    const failedCheck = resource({
+      id: 'check:nas',
+      type: 'network-endpoint',
+      name: 'nas:443',
+      platformType: 'availability',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+      availability: {
+        address: '192.168.10.99',
+        protocol: 'https',
+        available: false,
+        applicationFailureCode: 'tls_handshake_failed',
+      },
+    });
+
+    const model = buildInfrastructureMapModel([host, shutoffVm, failedCheck]);
+    const prodHost = hostNamed(model.blocks, 'prod-box');
+    expect(prodHost.health).toBe('critical');
+    expect(prodHost.uptimeSeconds).toBe(86_400);
+    expect(prodHost.linkDownCount).toBe(1);
+
+    const vmItem = prodHost.sections.flatMap((s) => s.items).find((i) => i.id === 'vm:shutoff')!;
+    expect(vmItem.health).toBe('off');
+
+    const checksHost = hostNamed(model.blocks, 'Availability checks');
+    const checkItem = checksHost.sections
+      .flatMap((s) => s.items)
+      .find((c) => c.id === 'check:nas')!;
+    expect(checkItem.attentionReasons).toContain('Probe failed (HTTPS, tls handshake failed)');
+  });
+
+  it('places Swarm services, Podman hosts, XCP-ng pools, coalesced Docker-in-VM containers, and clusterId Proxmox shared storage', () => {
+    const podmanHost = resource({
+      id: 'podman:1',
+      type: 'docker-host',
+      name: 'podman-box',
+      platformType: 'docker',
+      status: 'online',
+      docker: { runtime: 'podman', dockerVersion: '5.1.0' },
+    });
+    const podmanContainer = resource({
+      id: 'podman:1/caddy',
+      type: 'app-container',
+      name: 'caddy',
+      platformType: 'docker',
+      parentId: 'podman:1',
+      status: 'running',
+      docker: {
+        image: 'caddy:2',
+        networks: [{ name: 'podman' }, { name: 'edge_net' }],
+      },
+    });
+    const swarmService = resource({
+      id: 'swarm:1/api',
+      type: 'docker-service',
+      name: 'api-svc',
+      platformType: 'docker',
+      parentId: 'podman:1',
+      status: 'running',
+      docker: {
+        image: 'ghcr.io/example/api:latest',
+        ports: [{ publicPort: 8080, privatePort: 8080 }],
+      },
+    });
+    const xcp1 = resource({
+      id: 'xcp:1',
+      type: 'agent',
+      name: 'xcp-01',
+      platformType: 'agent',
+      agent: { platform: 'xcp-ng' },
+      clusterId: 'homelab-pool',
+      status: 'online',
+    });
+    const xcp2 = resource({
+      id: 'xcp:2',
+      type: 'agent',
+      name: 'xcp-02',
+      platformType: 'agent',
+      agent: { platform: 'xcp-ng' },
+      clusterId: 'homelab-pool',
+      status: 'online',
+    });
+    const pve1 = resource({
+      id: 'pve:1',
+      type: 'agent',
+      name: 'pve-1',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      proxmox: { isClusterMember: true, nodeName: 'pve-1' },
+      status: 'online',
+    });
+    const pve2 = resource({
+      id: 'pve:2',
+      type: 'agent',
+      name: 'pve-2',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      proxmox: { isClusterMember: true, nodeName: 'pve-2' },
+      status: 'online',
+    });
+    const cephPool = resource({
+      id: 'storage:ceph',
+      type: 'storage',
+      name: 'ceph-vmdata',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      storage: { type: 'rbd', shared: true },
+      disk: { current: 54, total: 4_000_000_000_000, used: 2_160_000_000_000 },
+    });
+    const guestVm = resource({
+      id: 'vm:pve1/105',
+      type: 'vm',
+      name: 'docker-vm',
+      platformType: 'proxmox-pve',
+      parentId: 'pve:1',
+      status: 'running',
+      proxmox: { sourceId: 'homelab:pve-1:105' },
+    });
+    const nestedContainer = resource({
+      id: 'docker:vm105/redis',
+      type: 'app-container',
+      name: 'redis',
+      platformType: 'docker',
+      parentId: 'vm:pve1/105',
+      status: 'running',
+      docker: { image: 'redis:7' },
+    });
+    const hiddenDockerHost = resource({
+      id: 'dock:hidden',
+      type: 'docker-host',
+      name: 'docker-vm',
+      platformType: 'docker',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:pve-1:105' },
+    });
+
+    const model = buildInfrastructureMapModel([
+      podmanHost,
+      podmanContainer,
+      swarmService,
+      xcp1,
+      xcp2,
+      pve1,
+      pve2,
+      cephPool,
+      guestVm,
+      nestedContainer,
+      hiddenDockerHost,
+    ]);
+
+    const podman = hostNamed(model.blocks, 'podman-box');
+    expect(podman.platformBadge).toBe('Podman');
+    const podmanItems = podman.sections.flatMap((s) => s.items);
+    expect(podmanItems.find((i) => i.id === 'podman:1/caddy')?.dockerNetworks).toEqual([
+      'edge_net',
+    ]);
+    const swarmItem = podmanItems.find((i) => i.id === 'swarm:1/api');
+    expect(swarmItem?.typeLabel).toBe('Swarm service');
+    expect(swarmItem?.detail).toContain('8080');
+
+    const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
+    const xcpGroup = groups.find((g) => g.id === 'map:group:xcpng:homelab-pool');
+    expect(xcpGroup?.typeLabel).toBe('XCP-ng pool');
+    expect(xcpGroup?.hosts.map((h) => h.name)).toEqual(['xcp-01', 'xcp-02']);
+
+    const pveGroup = groups.find((g) => g.id === 'map:group:proxmox:homelab');
+    expect(pveGroup?.pools.map((p) => p.id)).toEqual(['storage:ceph']);
+
+    const pve1Host = hostNamed(model.blocks, 'pve-1');
+    const redisItem = pve1Host.sections
+      .flatMap((s) => s.items)
+      .find((i) => i.id === 'docker:vm105/redis');
+    expect(redisItem?.parentGuestId).toBe('vm:pve1/105');
+
+    // Hidden insideGuestId Docker host must not inflate summary attentionCount.
+    expect(model.attentionCount).toBe(0);
+  });
+
+  it('covers second-audit wire, workload state, template, K8s multi-service ingress, and gateway ownership invariants', () => {
+    const pve = resource({
+      id: 'pve-node-1',
+      type: 'agent',
+      name: 'pve-agentless',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { cpuInfo: { cores: 16 } },
+    });
+    const lxcWithTypeMount = resource({
+      id: 'lxc-media',
+      type: 'system-container',
+      name: 'media-lxc',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      proxmox: {
+        vmid: 101,
+        disks: [
+          {
+            device: '/mnt/media',
+            mountpoint: '/media',
+            type: 'mp0',
+            total: 2_000_000_000,
+            used: 800_000_000,
+            free: 1_200_000_000,
+            usage: 40,
+          },
+        ],
+      },
+    });
+    const templateVm = resource({
+      id: 'vm-template',
+      type: 'vm',
+      name: 'ubuntu-24-template',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'stopped',
+      proxmox: { vmid: 9000, template: true },
+    });
+    const stoppedDocker = resource({
+      id: 'c-exited',
+      type: 'app-container',
+      name: 'backup-runner',
+      parentId: 'pve-node-1',
+      platformType: 'docker',
+      status: 'offline',
+      docker: { containerState: 'exited' },
+    });
+    const poweredOffVmware = resource({
+      id: 'vmware-off',
+      type: 'vm',
+      name: 'win-test',
+      parentId: 'pve-node-1',
+      platformType: 'vmware-vsphere',
+      status: 'offline',
+      vmware: { powerState: 'poweredOff' },
+    });
+
+    // K8s cluster with node-parented pod + multi-service ingress + succeeded job pod
+    const k8sCluster = resource({
+      id: 'k8s-cluster-1',
+      type: 'k8s-cluster',
+      name: 'k3s-prod',
+      platformType: 'kubernetes',
+      status: 'online',
+    });
+    const k8sNode = resource({
+      id: 'k8s-node-1',
+      type: 'k8s-node',
+      name: 'k3s-worker-1',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+    });
+    const k8sService = resource({
+      id: 'k8s-svc-api',
+      type: 'k8s-service',
+      name: 'api-svc',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+      kubernetes: {
+        namespace: 'prod',
+        serviceName: 'api-svc',
+        serviceType: 'ClusterIP',
+        selector: { app: 'api' },
+      },
+    });
+    const k8sIngress = resource({
+      id: 'k8s-ing-shared',
+      type: 'k8s-ingress',
+      name: 'shared-ingress',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+      kubernetes: {
+        namespace: 'prod',
+        serviceName: 'web-svc',
+        serviceNames: ['web-svc', 'api-svc'],
+        hosts: ['api.lab.example'],
+      },
+    });
+    const k8sPod = resource({
+      id: 'k8s-pod-api',
+      type: 'pod',
+      name: 'api-0',
+      parentId: 'k8s-node-1',
+      platformType: 'kubernetes',
+      status: 'running',
+      kubernetes: {
+        namespace: 'prod',
+        podPhase: 'Running',
+        labels: { app: 'api' },
+      },
+    });
+    const k8sJobPod = resource({
+      id: 'k8s-pod-job',
+      type: 'pod',
+      name: 'db-migrate-1',
+      parentId: 'k8s-node-1',
+      platformType: 'kubernetes',
+      status: 'offline',
+      kubernetes: {
+        namespace: 'prod',
+        podPhase: 'Succeeded',
+      },
+    });
+
+    // Gateway IP answered by both a monitored router VM and an availability check on that IP
+    const routerVm = resource({
+      id: 'vm-opnsense',
+      type: 'vm',
+      name: 'opnsense',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      identity: { ips: ['192.168.10.1'] },
+    });
+    const routerCheck = resource({
+      id: 'check-router',
+      type: 'network-endpoint',
+      name: 'Gateway ICMP',
+      platformType: 'availability',
+      status: 'online',
+      availability: { targetKind: 'router', address: '192.168.10.1', available: true },
+    });
+    const clientHost = resource({
+      id: 'agent-client',
+      type: 'agent',
+      name: 'workstation',
+      platformType: 'agent',
+      status: 'online',
+      agent: {
+        networkInterfaces: [{ name: 'eth0', addresses: ['192.168.10.50/24'] }],
+        defaultGateways: [{ address: '192.168.10.1', interface: 'eth0' }],
+      },
+    });
+
+    const model = buildInfrastructureMapModel([
+      pve,
+      lxcWithTypeMount,
+      templateVm,
+      stoppedDocker,
+      poweredOffVmware,
+      k8sCluster,
+      k8sNode,
+      k8sService,
+      k8sIngress,
+      k8sPod,
+      k8sJobPod,
+      routerVm,
+      routerCheck,
+      clientHost,
+    ]);
+
+    const pveHost = hostNamed(model.blocks, 'pve-agentless');
+    expect(pveHost.cpuCores).toBe(16);
+    const pveItems = pveHost.sections.flatMap((s) => s.items);
+    expect(pveItems.find((i) => i.id === 'lxc-media')?.mounts).toEqual([
+      { total: 2_000_000_000, used: 800_000_000 },
+    ]);
+    expect(pveItems.find((i) => i.id === 'vm-template')).toBeUndefined();
+    expect(pveItems.find((i) => i.id === 'c-exited')?.health).toBe('off');
+    expect(pveItems.find((i) => i.id === 'vmware-off')?.health).toBe('off');
+
+    const k8sHost = hostNamed(model.blocks, 'k3s-prod');
+    const k8sItems = k8sHost.sections.flatMap((s) => s.items);
+    expect(k8sItems.find((i) => i.id === 'k8s-pod-api')?.ingressHosts).toEqual(['api.lab.example']);
+    expect(k8sItems.find((i) => i.id === 'k8s-pod-job')).toBeUndefined();
+
+    expect(model.connections.gateways).toEqual([
+      expect.objectContaining({ address: '192.168.10.1', resourceId: 'vm-opnsense' }),
+    ]);
+  });
+
+  it('redacts item accelerators, classifies backup-only storage, groups agent Swarm nodes, and guards non-finite pool bytes', () => {
+    const swarm1 = resource({
+      id: 'agent:swarm-1',
+      type: 'agent',
+      name: 'swarm-node-1',
+      platformType: 'agent',
+      clusterId: 'prod-swarm',
+      status: 'online',
+      docker: { swarm: { nodeId: 'node-1', clusterId: 'prod-swarm' }, dockerVersion: '27.3.1' },
+    });
+    const swarm2 = resource({
+      id: 'agent:swarm-2',
+      type: 'agent',
+      name: 'swarm-node-2',
+      platformType: 'agent',
+      clusterId: 'prod-swarm',
+      status: 'online',
+      docker: { swarm: { nodeId: 'node-2', clusterId: 'prod-swarm' }, dockerVersion: '27.3.1' },
+    });
+    const aiContainer = resource({
+      id: 'docker:swarm-1/frigate',
+      type: 'app-container',
+      name: 'frigate',
+      parentId: 'agent:swarm-1',
+      platformType: 'docker',
+      status: 'running',
+      docker: { accelerators: ['NVIDIA RTX 4090 (secret-lab)', 'Coral USB TPU'] },
+    });
+    const backupDir = resource({
+      id: 'storage:swarm-1:backups',
+      type: 'storage',
+      name: 'nfs-backups',
+      parentId: 'agent:swarm-1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      storage: { type: 'nfs', content: 'backup' },
+      disk: { current: 50, total: Number.POSITIVE_INFINITY, used: Number.NaN },
+    });
+
+    const model = buildInfrastructureMapModel([swarm1, swarm2, aiContainer, backupDir]);
+    const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
+    const swarmGroup = groups.find((g) => g.id === 'map:group:docker:prod-swarm');
+    expect(swarmGroup?.hosts.map((h) => h.name)).toEqual(['swarm-node-1', 'swarm-node-2']);
+
+    const pool = swarmGroup?.hosts[0].pools.find((p) => p.id === 'storage:swarm-1:backups');
+    expect(pool?.backup).toBe(true);
+    expect(pool?.sizeLabel).toBeUndefined();
+    expect(pool?.totalBytes).toBeUndefined();
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonText = JSON.stringify(anon);
+    expect(anonText).not.toContain('RTX 4090');
+    expect(anonText).not.toContain('secret-lab');
+    const anonGroup = anon.blocks.find((b) => b.kind === 'group');
+    const anonItems =
+      anonGroup?.kind === 'group'
+        ? anonGroup.group.hosts.flatMap((h) => h.sections.flatMap((s) => s.items))
+        : [];
+    expect(anonItems.find((i) => i.id === 'docker:swarm-1/frigate')?.accelerators).toEqual([
+      'TPU',
+      'GPU',
+    ]);
+  });
+
+  it('derives DISK pill for non-keyword pool names, WARN fallback for bare attention, and pool attentionReasons', () => {
+    const host = resource({
+      id: 'agent:cache-node',
+      type: 'agent',
+      name: 'nas-box',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+    });
+    const hotPool = resource({
+      id: 'storage:cachepool',
+      type: 'storage',
+      name: 'cachepool',
+      parentId: 'agent:cache-node',
+      platformType: 'agent',
+      status: 'online',
+      disk: { current: 83, total: 1000, used: 830 },
+    });
+    const alertPool = resource({
+      id: 'storage:nvme0',
+      type: 'storage',
+      name: 'nvme0',
+      parentId: 'agent:cache-node',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+      disk: { current: 45, total: 1000, used: 450 },
+    });
+    const bareWarnHost = resource({
+      id: 'agent:bare-warn',
+      type: 'agent',
+      name: 'bare-warn',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+    });
+    const alerts = {
+      'alert:nvme0': {
+        id: 'alert:nvme0',
+        type: 'smart',
+        level: 'warning' as const,
+        resourceId: 'storage:nvme0',
+        resourceName: 'nvme0',
+        node: 'nas-box',
+        instance: 'nas-box',
+        message: 'SMART wear warning on nvme0',
+        value: 80,
+        threshold: 75,
+        startTime: new Date().toISOString(),
+        acknowledged: false,
+      },
+    };
+    const model = buildInfrastructureMapModel([host, hotPool, alertPool, bareWarnHost], {
+      activeAlerts: alerts,
+    });
+    const nas = hostNamed(model.blocks, 'nas-box');
+    expect(nas.attentionPill).toBe('DISK 83%');
+    const nvme = nas.pools.find((p) => p.id === 'storage:nvme0')!;
+    expect(nvme.attentionReasons).toContain('SMART wear warning on nvme0');
+    const bare = hostNamed(model.blocks, 'bare-warn');
+    expect(bare.attentionPill).toBe('WARN');
+    expect(bare.hasActiveAlert).toBeUndefined();
+    const withAlert = buildInfrastructureMapModel([bareWarnHost], {
+      activeAlerts: {
+        incident: {
+          ...alerts['alert:nvme0'],
+          resourceId: bareWarnHost.id,
+          resourceName: bareWarnHost.name,
+        },
+      },
+    });
+    expect(hostNamed(withAlert.blocks, 'bare-warn').hasActiveAlert).toBe(true);
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonNas = anon.blocks
+      .flatMap((b) => (b.kind === 'host' ? [b.host] : b.group.hosts))
+      .find((h) => h.id === 'agent:cache-node')!;
+    const anonNvme = anonNas.pools.find((p) => p.id === 'storage:nvme0')!;
+    expect(JSON.stringify(anonNvme.attentionReasons ?? [])).not.toContain('nvme0');
+  });
+
+  it('prevents false green on explicit collection errors, keeps stronger verdicts ahead, and redacts raw errors under Hide names', () => {
+    const pveErrHost = resource({
+      id: 'pve:err-host',
+      type: 'agent',
+      name: 'pve-err',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        proxmox: {
+          status: 'error',
+          error: 'dial tcp 192.168.42.10:8006: 401 Unauthorized',
+        },
+        agent: { status: 'online' },
+      },
+    });
+    const pbsConnErr = resource({
+      id: 'pbs:err',
+      type: 'pbs',
+      name: 'pbs-offsite',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+      pbs: { connectionHealth: 'unhealthy' },
+    });
+    const staleWithOldError = resource({
+      id: 'pve:stale-only',
+      type: 'agent',
+      name: 'pve-stale-only',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { connectionHealth: 'error' },
+      sourceStatus: {
+        proxmox: { status: 'stale', error: 'older timeout before silence' },
+      },
+    });
+    const criticalWithErr = resource({
+      id: 'k8s:crit',
+      type: 'k8s-cluster',
+      name: 'prod-k8s',
+      platformType: 'kubernetes',
+      status: 'online',
+      health: { verdict: 'critical', reasons: [{ code: 'critical_alert', detail: 'cpu' }] },
+      sourceStatus: {
+        kubernetes: { status: 'unauthorized', error: 'token expired' },
+      },
+    });
+    const poweredOffWithErr = resource({
+      id: 'vm:off',
+      type: 'vm',
+      name: 'vm-off',
+      parentId: 'pve:err-host',
+      platformType: 'proxmox-pve',
+      status: 'stopped',
+      health: { verdict: 'off', reasons: [] },
+      sourceStatus: {
+        proxmox: { status: 'error', error: 'API poll failed' },
+      },
+    });
+    const poolWithErr = resource({
+      id: 'storage:tank',
+      type: 'storage',
+      name: 'tank',
+      parentId: 'pve:err-host',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      disk: { current: 42, total: 1000, used: 420 },
+      sourceStatus: {
+        proxmox: { status: 'failed', error: 'storage pool query timed out on 192.168.42.10' },
+      },
+    });
+
+    expect(hasCollectionErrorMapResourceTelemetry(pveErrHost)).toBe(true);
+    expect(getMapCollectionError(pveErrHost)).toEqual({
+      sourceLabel: 'Proxmox VE',
+      error: 'dial tcp 192.168.42.10:8006: 401 Unauthorized',
+    });
+    expect(resolveMapHealth(pveErrHost)).toBe('attention');
+
+    expect(hasCollectionErrorMapResourceTelemetry(pbsConnErr)).toBe(true);
+    expect(resolveMapHealth(pbsConnErr)).toBe('attention');
+
+    // Explicit source staleness stays quiet stale even with an old retained error or connectionHealth.
+    expect(hasCollectionErrorMapResourceTelemetry(staleWithOldError)).toBe(false);
+    expect(hasStaleMapSourceStatus(staleWithOldError)).toBe(true);
+    expect(resolveMapHealth(staleWithOldError)).toBe('stale');
+
+    // Stronger critical and intentional off verdicts stay ahead of collection errors.
+    expect(resolveMapHealth(criticalWithErr)).toBe('critical');
+    expect(resolveMapHealth(poweredOffWithErr)).toBe('off');
+
+    const model = buildInfrastructureMapModel([
+      pveErrHost,
+      pbsConnErr,
+      staleWithOldError,
+      criticalWithErr,
+      poweredOffWithErr,
+      poolWithErr,
+    ]);
+    const pveHost = hostNamed(model.blocks, 'pve-err');
+    expect(pveHost.health).toBe('attention');
+    expect(pveHost.hasCollectionError).toBe(true);
+    expect(pveHost.attentionPill).toBe('POLL ERR');
+    expect(pveHost.attentionReasons?.[0]).toContain('Proxmox VE collection error');
+    expect(pveHost.attentionReasons?.[0]).toContain('401 Unauthorized');
+
+    const tankPool = pveHost.pools.find((pool) => pool.id === 'storage:tank')!;
+    expect(tankPool.health).toBe('attention');
+    expect(tankPool.hasCollectionError).toBe(true);
+    expect(tankPool.attentionReasons?.[0]).toContain('Proxmox VE collection error');
+
+    const pbsHost = hostNamed(model.blocks, 'pbs-offsite');
+    expect(pbsHost.health).toBe('attention');
+    expect(pbsHost.hasCollectionError).toBe(true);
+    expect(pbsHost.attentionPill).toBe('POLL ERR');
+    expect(pbsHost.attentionReasons).toEqual(['PBS collection error']);
+
+    const k8sHost = hostNamed(model.blocks, 'prod-k8s');
+    expect(k8sHost.health).toBe('critical');
+    expect(k8sHost.hasCollectionError).toBe(true);
+    expect(k8sHost.attentionReasons).toContain('Kubernetes collection error: token expired');
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonPve = anon.blocks
+      .flatMap((b) => (b.kind === 'host' ? [b.host] : b.group.hosts))
+      .find((h) => h.id === 'pve:err-host')!;
+    expect(anonPve.attentionPill).toBe('POLL ERR');
+    expect(anonPve.attentionReasons).toEqual(['Collection error']);
+    expect(JSON.stringify(anonPve.attentionReasons)).not.toContain('192.168.42.10');
+    const anonTank = anonPve.pools.find((pool) => pool.id === 'storage:tank')!;
+    expect(anonTank.attentionReasons).toEqual(['Collection error']);
+    expect(JSON.stringify(anonTank.attentionReasons)).not.toContain('192.168.42.10');
   });
 });

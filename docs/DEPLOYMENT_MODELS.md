@@ -11,6 +11,7 @@ Pulse supports multiple deployment models. This page clarifies what differs betw
 | Docker | Quick evaluation and container stacks | `/data` (bind mount / volume) | [Pull + recreate](#docker) |
 | Kubernetes (Helm) | Cluster operators | `/data` (PVC) | Helm upgrade |
 | Provider-hosted MSP | Managed service providers (self-serve 60-day evaluation and paid plans) | Provider control plane data plus one tenant data directory per client runtime | Provider control plane rollout plus per-client runtime rollout |
+| Pulse Cloud hosted MSP | Managed service providers wanting Pulse-managed hosting (14-day free trial) | Managed at `cloud.pulserelay.pro` (isolated container per client workspace) | Managed by Pulse Cloud |
 
 ## Common Ports
 
@@ -49,7 +50,7 @@ Pulse uses a split config model:
 - **AI remediation data**: `ai_remediations.json`
 - **AI incident tracking**: `ai_incidents.json`
 - **Audit log database**: `audit/audit.db` (default store; persistent capture on all plans, licensed query/export)
-- **Relay/Pro/legacy Pro+/Cloud license**: `license.enc` (encrypted)
+- **Relay/Pro/Business/legacy Pro+/Cloud license**: `license.enc` (encrypted)
 - **Host metadata**: `host_metadata.json`
 - **Docker metadata**: `docker_metadata.json`
 - **Guest metadata**: `guest_metadata.json`
@@ -61,10 +62,11 @@ Pulse uses a split config model:
 - **Sessions**: `sessions.json` (persistent sessions, sensitive)
 - **Recovery tokens**: `recovery_tokens.json`
 - **Update history**: `update-history.jsonl`
+- **Pulse Pro unattended auto-update state**: `pro-auto-update-state.json` (overnight `in_app` updater slot, last attempt, and failed-version suppression under `PULSE_DATA_DIR`)
 - **Metrics history**: `metrics.db` (SQLite)
 - **Organization metadata**: `org.json` (Enterprise/internal multi-org)
 - **Relay config**: `relay.enc` (encrypted, existing paired Pulse Mobile devices until retirement on 31 March 2027)
-- **RBAC roles**: `rbac_roles.json` (Pro/legacy Pro+/Cloud)
+- **RBAC roles**: `rbac_roles.json` (Pro/Business/legacy Pro+/Cloud)
 
 Default path mapping:
 
@@ -135,6 +137,36 @@ Update History. Pulse attempts snapshot and rollback operations; a recorded
 backup path alone does not establish that all active data was copied or that
 recovery succeeded.
 
+On a memory-constrained Proxmox LXC (for example, 1 GiB RAM), check
+`df -hT / /tmp /var/lib/pulse` before starting an in-app update. If
+`GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+check incomplete** and **Could not load update instructions or upgrade checks**
+with an inline **Retry** button so you can re-fetch readiness checks without
+reloading the page. Before an in-app update starts, the confirmation window
+notes that hosts with about 1 GiB of memory can stall because Pulse keeps
+running while it is extracted, and if no progress is reported for two minutes
+the progress window shows **No progress reported for a while** with the last
+reported step, percentage, and local time alongside a live elapsed age,
+**Reload to check** (reloading the page does not stop the update), and a link
+to the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+when extraction stalls. Closing the progress modal while an update is still
+running hides the window without stopping the server-side update, and when an
+update fails, **Reload Page** and **Close** stay available, with **View History** for
+administrators who can open update settings
+([details](AUTO_UPDATE.md#progress-tracking)). The in-app updater stages and
+unpacks the archive on disk rather than in a `/tmp` that is a `tmpfs` backed by
+host RAM, unless no disk location has room. An update started from an earlier
+Pulse version can still pick that `/tmp` and unpack the archive into container
+RAM alongside the running Pulse process. If an update stalls after checksum verification or shows an `In progress` row in
+Update History while stalled, that row does not prove an updater is still
+running, and once Pulse starts again the interrupted attempt is listed as
+`Failed` because Pulse stopped before it finished. Do not retry from the UI:
+check `systemctl is-active pulse` and follow
+[low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+to stop Pulse first (`sudo systemctl stop pulse`) and run a signed manual update
+on disk.
+
 For LXC, Pulse's service and data are inside the container, not on the Proxmox
 host. Keep the failed state and check the running version and service health
 before retrying a failed update.
@@ -142,10 +174,17 @@ before retrying a failed update.
 ### Docker
 
 Follow [Docker server updates](DOCKER.md#-updates) from the original Compose
-project or saved container deployment. Persist the exact target in its `image:`
-line, or in `PULSE_IMAGE` when that line uses the variable; pulling a different
-tag alone does not change the configured image. Paid Pro installs must keep
-their private image, not replace it with the Community image.
+project or saved container deployment. Before recreating the container, check
+**Settings → System → Updates** for a `container-data-persistence` warning and
+confirm `PULSE_DATA_DIR` (default `/data`) is on a mounted volume or bind mount.
+Persist the exact target in its `image:` line, or in `PULSE_IMAGE` when that
+line uses the variable, because pulling a different tag alone does not change
+the configured image. Paid Pro and Business installs must keep their private image,
+not replace it with the Community image. When an update is available for a
+Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
+**Settings → System → Updates** provide copyable digest-pinned pull and restart
+commands for the Docker host (preserved across page reloads), alongside
+**Open Private Release Access →**.
 
 Pull and recreate only the Pulse service, stopping if the pull fails. Preserve
 its data volume, ports and settings, and check the running image and server
@@ -157,7 +196,7 @@ containers it monitors; there is no need to restart unrelated Compose services.
 Use the existing Helm release and namespace, the chosen chart version and your
 saved deployment values. Review changes to persistence, Secret references and
 image edition before rollout; keep the current PVC, keys and settings. Do not
-let a default Community image replace paid Pro.
+let a default Community image replace a paid Pro or Business runtime.
 
 See [Kubernetes deployment settings](KUBERNETES.md) and use your cluster's
 rollout and recovery procedure. A Helm rollback changes release resources; it
@@ -167,4 +206,6 @@ does not guarantee restoration of Pulse data changed by a newer binary.
 
 Provider-hosted MSP is not the same as enabling shared-process organizations in a normal Pulse install. The provider-hosted path runs a control plane that creates an isolated Pulse runtime for each client workspace. Alerts, webhook destinations, branded report settings, users, audit history, and metrics stay inside the client runtime. Duplicate hostnames across clients do not collide because they never share the same runtime namespace.
 
-The deployable model is backed by a signed MSP licence (Solo, Starter, Growth or Scale by client workspace cap). The 60-day, two-workspace evaluation and paid provider-hosted plans are self-serve through the provider bundle and **Plan** in the provider portal, with Enterprise or custom terms available for larger deployments. See [MSP.md](MSP.md) for installation, portal sign-in and licensing.
+The deployable model is backed by a signed MSP licence (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). The 60-day, two-workspace evaluation and paid provider-hosted plans are self-serve through the provider bundle and **Plan** in the provider portal. MSPs who prefer not to self-host the control plane can also run **Pulse Cloud hosted MSP** with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) using the same isolated container-per-client architecture and Solo/Starter/Growth/Scale workspace limits. Scale, at 40 client workspaces, is the largest MSP plan today, with no larger MSP plan today. See [MSP.md](MSP.md) for hosted and provider-hosted setup, portal sign-in, and licensing.
+
+In **Pulse Cloud hosted MSP**, tenant workspaces enforce a strict outbound network boundary: outbound requests to private, loopback, link-local, shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`), and cloud metadata/credential endpoints are refused so client runtimes cannot reach hosting-provider internals, and `PULSE_SSO_TRUSTED_ORIGINS` is ignored. Self-hosted Pulse deployments may still reach local infrastructure where configured and can opt in exact `https://` same-host SSO origins over loopback or link-local gateways with `PULSE_SSO_TRUSTED_ORIGINS`, while continuing to refuse every cloud metadata and credential endpoint ahead of all outbound allow options. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce that same shared cloud metadata floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time, and Cloud Companion off-site webhooks also refuse private, loopback, link-local, and shared/special-use internal ranges. External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`) apply tenant outbound policy for non-instance organization administrators (returning HTTP `403` without saving for private or special-use targets on Pulse Cloud, while self-hosted LAN watchdogs and instance administrators keep working) and refuse cloud metadata, credential, and same-host targets (including IPv6 transition forms) at both save and dial time on every deployment. Organization backup imports (`POST /api/config/import`) hold `deadMan.pingUrl` to that same tenant outbound policy and refuse the entire archive with HTTP `403` (`Backup not imported.`) before staging anything when it targets a blocked address, while AI `fetch_url` enforces the unconditional cloud metadata floor ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` with pre-connect pinned-IP dialing. In `/portal`, active client workspaces whose `last_health_check` is older than 5 minutes are flagged `Stale · <age>` and moved into **Review** / **clients to review** rather than showing false-green `Healthy`, alongside reporting-agent recency (`last_agent_seen_at`).

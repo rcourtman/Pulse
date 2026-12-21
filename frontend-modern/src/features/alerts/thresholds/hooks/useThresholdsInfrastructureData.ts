@@ -30,6 +30,8 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
     const overridesMap = createOverridesMap(props.overrides());
     const pbsServers = (props.pbsInstances || []).map((pbs) => {
       const override = overridesMap.get(pbs.id);
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(override, {
         cpu: props.pbsDefaults?.cpu ?? 80,
         memory: props.pbsDefaults?.memory ?? 85,
@@ -48,7 +50,7 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         memoryUsed: pbs.memoryUsed,
         memoryTotal: pbs.memoryTotal,
         uptime: pbs.uptime,
-        hasOverride: hasCustomThresholds || disableConnectivity,
+        hasOverride: hasCustomThresholds || hasNote || disableConnectivity,
         disabled: false,
         disableConnectivity,
         thresholds: override?.thresholds || {},
@@ -56,6 +58,7 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
           cpu: props.pbsDefaults?.cpu ?? 80,
           memory: props.pbsDefaults?.memory ?? 85,
         },
+        note,
       };
     });
 
@@ -100,7 +103,10 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         thresholdOverrides[normalizedKey] = rawValue;
       });
 
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasOverride =
+        hasNote ||
         Boolean(override?.disableConnectivity) ||
         Boolean(override?.disabled) ||
         Object.keys(thresholdOverrides).length > 0;
@@ -117,6 +123,7 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: thresholdOverrides,
         defaults: { ...defaultThresholds },
+        note,
       };
     });
 
@@ -143,6 +150,8 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         getStorageOverrideIdCandidates(storage),
       );
       const coords = storageCoords(storage);
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(override, { usage: props.storageDefault() });
 
       return {
@@ -155,10 +164,11 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         node: coords.node,
         instance: coords.instance,
         status: normalizeStorageStatus(storage.status),
-        hasOverride: hasCustomThresholds || Boolean(override?.disabled),
+        hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disabled),
         disabled: override?.disabled || false,
         thresholds: override?.thresholds || {},
         defaults: { usage: props.storageDefault() },
+        note,
       };
     });
 

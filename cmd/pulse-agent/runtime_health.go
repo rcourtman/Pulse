@@ -65,6 +65,9 @@ func (r *runtimeHealth) setState(name, state string, err error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, exists := r.modules[name]; !exists {
+		return
+	}
 	module := r.modules[name]
 	module.Name = name
 	module.Enabled = state != moduleStateDisabled

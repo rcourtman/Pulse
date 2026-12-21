@@ -14,6 +14,7 @@ import (
 )
 
 func TestAgentInstalledProfileRestoreReadback(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"unchanged", "bytes", "permissions", "owner", "group", "special-mode", "required-absent", "lifecycle-added", "type", "root-mode", "multiple"} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "state")
@@ -95,6 +96,7 @@ func TestAgentInstalledProfileRestoreReadback(t *testing.T) {
 }
 
 func TestAgentInstalledProfileProtectedReadbackBounds(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	secretTarget := filepath.Join(t.TempDir(), "target-must-not-appear")
 	if err := os.WriteFile(secretTarget, []byte("unread-target"), 0o600); err != nil {

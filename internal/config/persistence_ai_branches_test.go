@@ -14,6 +14,7 @@ import (
 )
 
 func TestLoadAIConfig_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	aiFile := filepath.Join(tempDir, "ai.enc")
@@ -70,6 +71,7 @@ func TestLoadAIConfig_Branches(t *testing.T) {
 }
 
 func TestLoadAIConfig_RetiresLegacyQuickstartAlias(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	aiFile := filepath.Join(tempDir, "ai.enc")
@@ -104,6 +106,7 @@ func TestLoadAIConfig_RetiresLegacyQuickstartAlias(t *testing.T) {
 }
 
 func TestLoadAIFindings_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	findingsFile := filepath.Join(tempDir, "ai_findings.json")
@@ -130,6 +133,7 @@ func TestLoadAIFindings_Branches(t *testing.T) {
 }
 
 func TestLoadAIFindings_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	findingsFile := filepath.Join(tempDir, "ai_findings.json")
@@ -163,6 +167,7 @@ func TestLoadAIFindings_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadAIUsageHistory_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	usageFile := filepath.Join(tempDir, "ai_usage_history.json")
@@ -189,6 +194,7 @@ func TestLoadAIUsageHistory_Branches(t *testing.T) {
 }
 
 func TestLoadAIUsageHistory_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	usageFile := filepath.Join(tempDir, "ai_usage_history.json")
@@ -222,6 +228,7 @@ func TestLoadAIUsageHistory_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadExternalAgentActivityHistory_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	activityFile := filepath.Join(tempDir, "external_agent_activity.json")
@@ -248,6 +255,7 @@ func TestLoadExternalAgentActivityHistory_Branches(t *testing.T) {
 }
 
 func TestLoadExternalAgentActivityHistory_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	activityFile := filepath.Join(tempDir, "external_agent_activity.json")
@@ -285,6 +293,7 @@ func TestLoadExternalAgentActivityHistory_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadWorkflowPromptActivityHistory_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	activityFile := filepath.Join(tempDir, "workflow_prompt_activity.json")
@@ -311,6 +320,7 @@ func TestLoadWorkflowPromptActivityHistory_Branches(t *testing.T) {
 }
 
 func TestLoadWorkflowPromptActivityHistory_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	activityFile := filepath.Join(tempDir, "workflow_prompt_activity.json")
@@ -348,6 +358,7 @@ func TestLoadWorkflowPromptActivityHistory_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadPatrolRunHistory_Branches(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	patrolFile := filepath.Join(tempDir, "ai_patrol_runs.json")
@@ -374,6 +385,7 @@ func TestLoadPatrolRunHistory_Branches(t *testing.T) {
 }
 
 func TestLoadPatrolRunHistory_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	patrolFile := filepath.Join(tempDir, "ai_patrol_runs.json")

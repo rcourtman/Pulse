@@ -98,6 +98,7 @@ func toolNameSet(list []providers.Tool) map[string]bool {
 }
 
 func TestToolsForExecutionMode_InteractiveExposesGovernedTools(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{
 		StateProvider: fakeStateProvider{},
 		AgentServer:   fakeAgentServer{},
@@ -127,6 +128,7 @@ func TestToolsForExecutionMode_InteractiveExposesGovernedTools(t *testing.T) {
 }
 
 func TestService_ExecuteStream_ToolManifestIsModelOwned(t *testing.T) {
+	t.Parallel()
 	// Tool selection is model-owned: every interactive turn that reaches the
 	// selected model carries the same full governed manifest, regardless of
 	// prompt wording. These prompts were previously keyword-scoped to
@@ -192,6 +194,7 @@ func TestService_ExecuteStream_ToolManifestIsModelOwned(t *testing.T) {
 }
 
 func TestAssistantPromptQualifiesForLocalInventoryCount(t *testing.T) {
+	t.Parallel()
 	// The deterministic count-only inventory shortcut is the single surviving
 	// prompt-classified path, and it only answers locally — it never decides
 	// what tools the model sees. The gate must stay conservative: any hint of
@@ -224,6 +227,7 @@ func TestAssistantPromptQualifiesForLocalInventoryCount(t *testing.T) {
 }
 
 func TestToolsForExecutionMode_AutonomousNonPatrolExposesGovernedTools(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{
 		StateProvider:      fakeStateProvider{},
 		TypedActionPlanner: &gateTestPlanner{},
@@ -249,6 +253,7 @@ func TestToolsForExecutionMode_AutonomousNonPatrolExposesGovernedTools(t *testin
 }
 
 func TestBuildSystemPrompt_DoesNotClaimGenericVMControl(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildSystemPrompt()
@@ -300,6 +305,7 @@ func TestBuildSystemPrompt_DoesNotClaimGenericVMControl(t *testing.T) {
 }
 
 func TestBuildSystemPrompt_IncludesProvenanceGuidance(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildSystemPrompt()
@@ -317,6 +323,7 @@ func TestBuildSystemPrompt_IncludesProvenanceGuidance(t *testing.T) {
 }
 
 func TestBuildSystemPrompt_CurrentResourceRequiresResourceHandoff(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildSystemPrompt()
@@ -347,6 +354,7 @@ func TestBuildSystemPrompt_CurrentResourceRequiresResourceHandoff(t *testing.T) 
 }
 
 func TestBuildSystemPrompt_IncludesSharedPulseIntelligenceOperatingInstructions(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildSystemPrompt()
@@ -361,6 +369,7 @@ func TestBuildSystemPrompt_IncludesSharedPulseIntelligenceOperatingInstructions(
 }
 
 func TestBuildToolGovernancePromptSection_FallbackUsesCanonicalRegistry(t *testing.T) {
+	t.Parallel()
 	fallback := fallbackAssistantToolGovernance()
 	canonical := tools.CanonicalToolGovernanceForManifestSurface(
 		tools.ControlLevelControlled,
@@ -391,6 +400,7 @@ func TestBuildToolGovernancePromptSection_FallbackUsesCanonicalRegistry(t *testi
 }
 
 func TestBuildToolGovernancePromptSection_FallbackOfferedNamesUseAssistantAffordances(t *testing.T) {
+	t.Parallel()
 	fallback := fallbackAssistantToolGovernance()
 	names := fallbackAssistantToolGovernanceOfferedNames(fallback)
 
@@ -412,6 +422,7 @@ func TestBuildToolGovernancePromptSection_FallbackOfferedNamesUseAssistantAfford
 }
 
 func TestBuildToolGovernancePromptSection_OfferedToolsUseCanonicalFallback(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildToolGovernancePromptSectionForOfferedTools([]providers.Tool{{Name: "pulse_query"}})
@@ -425,6 +436,7 @@ func TestBuildToolGovernancePromptSection_OfferedToolsUseCanonicalFallback(t *te
 }
 
 func TestBuildToolGovernancePromptSection_OfferedToolsUseProviderMetadata(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildToolGovernancePromptSectionForOfferedTools([]providers.Tool{
@@ -450,6 +462,7 @@ func TestBuildToolGovernancePromptSection_OfferedToolsUseProviderMetadata(t *tes
 }
 
 func TestBuildToolGovernancePromptSection_OfferedQuestionToolStaysInteractive(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildToolGovernancePromptSectionForOfferedTools([]providers.Tool{{Name: pulseQuestionToolName}})
@@ -466,6 +479,7 @@ func TestBuildToolGovernancePromptSection_OfferedQuestionToolStaysInteractive(t 
 }
 
 func TestBuildToolGovernancePromptSection_NoOfferedToolsUsesSharedNoToolsGuidance(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	prompt := svc.buildToolGovernancePromptSectionForOfferedTools([]providers.Tool{})
@@ -479,6 +493,7 @@ func TestBuildToolGovernancePromptSection_NoOfferedToolsUsesSharedNoToolsGuidanc
 }
 
 func TestToolsForExecutionMode_RecoveryOnlyKeepsStorage(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{
 		RecoveryPointsProvider: &fakeRecoveryPointsProvider{points: []recovery.RecoveryPoint{{
 			ID:       "pve-snapshot:before-upgrade",
@@ -499,6 +514,7 @@ func TestToolsForExecutionMode_RecoveryOnlyKeepsStorage(t *testing.T) {
 }
 
 func TestToolsForExecutionMode_PatrolScopeUsesConfigNotPrompt(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{
 		StateProvider: fakeStateProvider{},
 		AgentServer:   fakeAgentServer{},
@@ -540,6 +556,7 @@ func testRunCommandToolDefinition() tools.Tool {
 }
 
 func TestExecuteCommand_SuccessAndExitCode(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	svc := &Service{executor: exec}
 
@@ -553,6 +570,7 @@ func TestExecuteCommand_SuccessAndExitCode(t *testing.T) {
 }
 
 func TestExecuteCommand_ErrorAndApprovalPaths(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	svc := &Service{executor: exec}
 
@@ -564,6 +582,7 @@ func TestExecuteCommand_ErrorAndApprovalPaths(t *testing.T) {
 }
 
 func TestExecuteCommandUsesSharedResultTextProjection(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	svc := &Service{executor: exec}
 	output, code, err := svc.ExecuteCommand(context.Background(), "uptime", "")
@@ -576,6 +595,7 @@ func TestExecuteCommandUsesSharedResultTextProjection(t *testing.T) {
 }
 
 func TestExecuteAssistantTool_ErrorsAndSuccess(t *testing.T) {
+	t.Parallel()
 	// Registry entries are append-only, so each handler scenario runs on
 	// a fresh executor instead of swapping the handler in place.
 	newService := func(handler func(ctx context.Context, exec *tools.PulseToolExecutor, args map[string]interface{}) (tools.CallToolResult, error)) *Service {
@@ -612,6 +632,7 @@ func TestExecuteAssistantTool_ErrorsAndSuccess(t *testing.T) {
 }
 
 func TestExecuteAssistantToolUsesSharedResultTextProjection(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	exec.RegisterTool(tools.RegisteredTool{
 		Invocation: tools.StaticInvocation(agentcapabilities.ToolCallKindRead, agentcapabilities.MutationNone),
@@ -639,6 +660,7 @@ func TestExecuteAssistantToolUsesSharedResultTextProjection(t *testing.T) {
 }
 
 func TestAgenticLoopUsesSharedProviderToolResultConstruction(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("agentic.go")
 	if err != nil {
 		t.Fatalf("read agentic.go: %v", err)
@@ -688,6 +710,7 @@ func TestAgenticLoopUsesSharedProviderToolResultConstruction(t *testing.T) {
 }
 
 func TestExecuteAssistantTool_PulseStorageSnapshotsToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	completedAt := time.Date(2026, 2, 24, 10, 30, 0, 0, time.UTC)
 	svc := &Service{
 		executor: tools.NewPulseToolExecutor(tools.ExecutorConfig{
@@ -746,6 +769,7 @@ func TestExecuteAssistantTool_PulseStorageSnapshotsToleratesMalformedRecoveryMet
 }
 
 func TestExecuteAssistantTool_PulseStorageBackupTasksToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	startedAt := time.Date(2026, 2, 24, 11, 0, 0, 0, time.UTC)
 	completedAt := time.Date(2026, 2, 24, 11, 15, 0, 0, time.UTC)
 	svc := &Service{
@@ -840,6 +864,7 @@ func TestService_StartInitializesActionAuditStore(t *testing.T) {
 }
 
 func TestExecutionProfilePromptModes(t *testing.T) {
+	t.Parallel()
 	loop := &AgenticLoop{baseSystemPrompt: "base"}
 
 	prompt := loop.getSystemPrompt()
@@ -875,6 +900,7 @@ func TestExecutionProfilePromptModes(t *testing.T) {
 }
 
 func TestToolsForExecutorNeverOffersQuestionTool(t *testing.T) {
+	t.Parallel()
 	exec := tools.NewPulseToolExecutor(tools.ExecutorConfig{
 		ControlLevel:  tools.ControlLevelControlled,
 		StateProvider: &mockStateProvider{},
@@ -910,6 +936,7 @@ func TestToolsForExecutorNeverOffersQuestionTool(t *testing.T) {
 }
 
 func TestNonInteractiveProfileBlocksQuestionPersistsPairAndContinues(t *testing.T) {
+	t.Parallel()
 	turn := 0
 	provider := &stubStreamingProvider{}
 	provider.chatStream = func(ctx context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
@@ -999,6 +1026,7 @@ func TestNonInteractiveProfileBlocksQuestionPersistsPairAndContinues(t *testing.
 }
 
 func TestInvestigationLoopRedactsProposalParamsEverywhereDurable(t *testing.T) {
+	t.Parallel()
 	const conclusion = "### Investigation Summary\nRestart proposed.\n\n### Root Cause\nThe cause is unknown. The earlier dependency rationale is unconfirmed.\n\n### Affected Resources\n`vm:42`.\n\n### Recommendation\nRestart pending.\n\n### Conclusion\nNEEDS_ATTENTION: pending."
 	turn := 0
 	provider := &stubStreamingProvider{}
@@ -1131,6 +1159,7 @@ func TestInvestigationLoopRedactsProposalParamsEverywhereDurable(t *testing.T) {
 }
 
 func TestInvestigationServicePreservesUncertainDiagnosisAfterProposal(t *testing.T) {
+	t.Parallel()
 	const conclusion = "### Root Cause\nUnknown. A restart may restore service, but the earlier dependency explanation is unconfirmed.\n\n### Recommendation\nProposal pending approval. No action has executed."
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
@@ -1211,6 +1240,7 @@ func TestInvestigationServicePreservesUncertainDiagnosisAfterProposal(t *testing
 }
 
 func TestProposalRawInputOverrideNeverLeaksThroughProgressEvents(t *testing.T) {
+	t.Parallel()
 	var events []string
 	callback := func(event StreamEvent) { events = append(events, string(event.Data)) }
 
@@ -1251,6 +1281,7 @@ func TestProposalRawInputOverrideNeverLeaksThroughProgressEvents(t *testing.T) {
 }
 
 func TestInvestigationRunRequiresIdentityBeforeStarting(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 	_, err := svc.ExecuteInvestigationStream(context.Background(), InvestigationRunRequest{
 		Prompt:   "investigate",
@@ -1262,6 +1293,7 @@ func TestInvestigationRunRequiresIdentityBeforeStarting(t *testing.T) {
 }
 
 func TestAssistantRuntimeProjectsLegacyLevelAfterResolver(t *testing.T) {
+	t.Parallel()
 	for _, saved := range []string{config.ControlLevelReadOnly, config.ControlLevelControlled, config.ControlLevelAutonomous, "unknown"} {
 		for _, resolved := range []string{"", config.ControlLevelReadOnly, config.ControlLevelControlled, config.ControlLevelAutonomous} {
 			t.Run(saved+"/resolver-"+resolved, func(t *testing.T) {

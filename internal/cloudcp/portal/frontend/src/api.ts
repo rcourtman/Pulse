@@ -1,5 +1,20 @@
 import type { PortalBootstrapData, PortalAccessMember } from './types';
 import type { ProviderPlanAPI, ProviderPlanRefreshResult, ProviderPlanState } from './provider_plan';
+import { observePortalServerDateHeader } from './server_clock';
+
+function isSameOriginRequestURL(url: string): boolean {
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    return true;
+  }
+  if (typeof window === 'undefined' || !window.location || !window.location.origin) {
+    return false;
+  }
+  try {
+    return new URL(url, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 interface PortalAPIContext {
   getBootstrap(): PortalBootstrapData;
@@ -131,6 +146,7 @@ export function createPortalAPI(context: PortalAPIContext): PortalAPI {
 
   async function request<T>(input: string, init: RequestInit, fallbackMessage: string): Promise<T> {
     var response: Response;
+    var requestStartedAtMs = Date.now();
     try {
       if (Object.keys(init).length > 0) {
         response = await fetch(input, init);
@@ -139,6 +155,20 @@ export function createPortalAPI(context: PortalAPIContext): PortalAPI {
       }
     } catch {
       throw new PortalAPIError(fallbackMessage, 0, null);
+    }
+    if (
+      isSameOriginRequestURL(input) &&
+      response &&
+      response.type !== 'opaque' &&
+      response.status !== 304 &&
+      response.headers &&
+      typeof response.headers.get === 'function'
+    ) {
+      observePortalServerDateHeader(response.headers.get('date'), {
+        requestStartedAtMs: requestStartedAtMs,
+        responseReceivedAtMs: Date.now(),
+        ageHeader: response.headers.get('age'),
+      });
     }
     var payload = await readPayload(response);
     if (!response.ok) {

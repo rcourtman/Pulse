@@ -21,6 +21,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog/log"
@@ -219,9 +220,11 @@ type ConfigHandlers struct {
 	defaultMonitor     *monitoring.Monitor
 
 	reloadFunc               func() error
+	telemetryReconcileFunc   func()
 	reloadSystemSettingsFunc func() // Function to reload cached system settings
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
+	proxyTransportFactory    func(orgID, agentID, target string) http.RoundTripper
 	wsHub                    *websocket.Hub
 	guestMetadataHandler     GuestMetadataReloader
 	runtime                  RuntimeDependencies
@@ -234,7 +237,8 @@ type ConfigHandlers struct {
 	nodeEdits                map[string]*nodeEditGate
 	recentAutoRegistered     map[string]time.Time
 	recentAutoRegMutex       sync.Mutex
-	autoRegisterMutex        sync.Mutex
+	autoRegisterMutex        registrationGate
+	registrationLookup       func(context.Context, string) ([]string, error)
 	tenantReloadMutex        sync.Mutex
 	autoRegReloadMutex       sync.Mutex
 	lastAutoRegReload        map[string]time.Time
@@ -243,6 +247,12 @@ type ConfigHandlers struct {
 	stopCleanup              chan struct{}
 	stopCleanupOnce          sync.Once
 	cleanupDone              chan struct{}
+
+	// Optional per-handler overrides for auto-register network probes (nil falls back to package defaults).
+	detectPVEClusterContextFn      func(context.Context, proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint)
+	fetchTLSFingerprintFn          func(string) (string, error)
+	verifyAutoRegisterCredentialFn func(context.Context, string, proxmox.ClientConfig) error
+	readAutoRegisterClusterViewFn  func(context.Context, proxmox.ClientConfig, string) (bool, []config.ClusterEndpoint)
 }
 
 // NewConfigHandlers creates a new ConfigHandlers instance
@@ -322,6 +332,19 @@ func (h *ConfigHandlers) MultiTenantMonitor() *monitoring.MultiTenantMonitor {
 	return h.mtMonitor
 }
 
+// TryMultiTenantMonitor returns the current multi-tenant monitor without
+// blocking if stateMu is write-locked during a reload.
+func (h *ConfigHandlers) TryMultiTenantMonitor() (*monitoring.MultiTenantMonitor, bool) {
+	if h == nil {
+		return nil, false
+	}
+	if !h.stateMu.TryRLock() {
+		return nil, true
+	}
+	defer h.stateMu.RUnlock()
+	return h.mtMonitor, false
+}
+
 // reloadMonitor applies a saved node change to the runtime that owns it. A
 // non-default organization recreates only its own monitor, as configuration
 // import does: the instance-wide hook stops every organization's monitoring
@@ -374,10 +397,84 @@ func (h *ConfigHandlers) SetMockModeChangeHook(hook func(bool)) {
 // SetSSOConfigReloadHook registers the callback that publishes the saved SSO
 // configuration to the running server after a default-organization import
 // replaced it.
+// SetTelemetryReconcileFunc attaches a callback invoked after a default-org
+// config import fails and releases its root-import consent fence so any
+// telemetry startup or opt-in delayed by the fence reconciles promptly.
+func (h *ConfigHandlers) SetTelemetryReconcileFunc(fn func()) {
+	if h == nil {
+		return
+	}
+	h.telemetryReconcileFunc = fn
+}
+
 func (h *ConfigHandlers) SetSSOConfigReloadHook(hook func() error) {
 	h.stateMu.Lock()
 	defer h.stateMu.Unlock()
 	h.ssoConfigReload = hook
+}
+
+// SetAgentProxyTransportFactory configures the organization-scoped outbound
+// WebSocket proxy transport used to verify credentials for NATted Proxmox VE
+// and PBS hosts registered with a ProxyAgentID.
+func (h *ConfigHandlers) SetAgentProxyTransportFactory(factory func(orgID, agentID, target string) http.RoundTripper) {
+	if h == nil {
+		return
+	}
+	h.stateMu.Lock()
+	h.proxyTransportFactory = factory
+	h.stateMu.Unlock()
+}
+
+func (h *ConfigHandlers) agentProxyTransport(ctx context.Context, agentID, target string) http.RoundTripper {
+	if h == nil {
+		return nil
+	}
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return nil
+	}
+	h.stateMu.RLock()
+	factory := h.proxyTransportFactory
+	h.stateMu.RUnlock()
+	if factory == nil {
+		return nil
+	}
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	if orgID == "" {
+		orgID = "default"
+	}
+	return factory(orgID, agentID, target)
+}
+
+func (h *ConfigHandlers) verifyAutoRegisterCredentialForInstance(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig, proxyAgentID string) error {
+	if transport := h.agentProxyTransport(ctx, proxyAgentID, nodeType); transport != nil {
+		verifyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		switch nodeType {
+		case "pve":
+			if strings.TrimSpace(clientCfg.Host) == "" {
+				clientCfg.Host = "https://127.0.0.1:8006"
+			}
+			client, err := proxmox.NewClientWithTransport(verifyCtx, clientCfg, transport)
+			if err != nil {
+				return err
+			}
+			_, err = client.GetNodes(verifyCtx)
+			return err
+		case "pbs":
+			pbsCfg := pbs.ClientConfig(clientCfg)
+			if strings.TrimSpace(pbsCfg.Host) == "" {
+				pbsCfg.Host = "https://127.0.0.1:8007"
+			}
+			client, err := pbs.NewClientWithTransport(verifyCtx, pbsCfg, transport)
+			if err != nil {
+				return err
+			}
+			_, err = client.GetVersion(verifyCtx)
+			return err
+		}
+	}
+	return h.verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 // getContextState helper to retrieve tenant-specific state
@@ -760,15 +857,21 @@ func (h *ConfigHandlers) isRecentlyAutoRegistered(nodeType, nodeName string) boo
 }
 
 func (h *ConfigHandlers) findInstanceNameByHost(ctx context.Context, nodeType, host string) string {
+	cfg := h.getConfig(ctx)
+	if cfg == nil {
+		return ""
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	switch nodeType {
 	case "pve":
-		for _, node := range h.getConfig(ctx).PVEInstances {
+		for _, node := range cfg.PVEInstances {
 			if node.Host == host {
 				return node.Name
 			}
 		}
 	case "pbs":
-		for _, node := range h.getConfig(ctx).PBSInstances {
+		for _, node := range cfg.PBSInstances {
 			if node.Host == host {
 				return node.Name
 			}
@@ -947,7 +1050,7 @@ func (h *ConfigHandlers) maybeRefreshClusterInfo(ctx context.Context, instance c
 		return
 	}
 	clientConfig.Fingerprint = fingerprint
-	isCluster, clusterName, clusterEndpoints := detectPVEClusterContext(ctx, clientConfig, instance.Name, clusterEndpointsWithSavedTrust(instance, discoveryCfg))
+	isCluster, clusterName, clusterEndpoints := h.detectPVEClusterContext(ctx, clientConfig, instance.Name, clusterEndpointsWithSavedTrust(instance, discoveryCfg))
 	if !isCluster || len(clusterEndpoints) == 0 {
 		log.Debug().
 			Str("instance", instance.Name).
@@ -1006,6 +1109,7 @@ type NodeConfigRequest struct {
 	TokenSecret                  string   `json:"tokenSecret,omitempty"`
 	Fingerprint                  string   `json:"fingerprint,omitempty"`
 	VerifySSL                    *bool    `json:"verifySSL,omitempty"`
+	ProxyAgentID                 *string  `json:"proxyAgentId,omitempty"`                 // Optional connected agent ID for outbound read-only API proxying
 	MonitorVMs                   *bool    `json:"monitorVMs,omitempty"`                   // PVE only
 	MonitorContainers            *bool    `json:"monitorContainers,omitempty"`            // PVE only
 	MonitorStorage               *bool    `json:"monitorStorage,omitempty"`               // PVE only
@@ -1139,11 +1243,11 @@ type NodeResponse struct {
 	MonitorPhysicalDisks         *bool                     `json:"monitorPhysicalDisks,omitempty"`
 	PhysicalDiskPollingMinutes   int                       `json:"physicalDiskPollingMinutes,omitempty"`
 	TemperatureMonitoringEnabled *bool                     `json:"temperatureMonitoringEnabled,omitempty"`
-	MonitorDatastores            bool                      `json:"monitorDatastores,omitempty"`
-	MonitorSyncJobs              bool                      `json:"monitorSyncJobs,omitempty"`
-	MonitorVerifyJobs            bool                      `json:"monitorVerifyJobs,omitempty"`
-	MonitorPruneJobs             bool                      `json:"monitorPruneJobs,omitempty"`
-	MonitorGarbageJobs           bool                      `json:"monitorGarbageJobs,omitempty"`
+	MonitorDatastores            bool                      `json:"monitorDatastores"`
+	MonitorSyncJobs              bool                      `json:"monitorSyncJobs"`
+	MonitorVerifyJobs            bool                      `json:"monitorVerifyJobs"`
+	MonitorPruneJobs             bool                      `json:"monitorPruneJobs"`
+	MonitorGarbageJobs           bool                      `json:"monitorGarbageJobs"`
 	ExcludeDatastores            []string                  `json:"excludeDatastores"` // PBS only
 	MonitorMailStats             bool                      `json:"monitorMailStats"`
 	MonitorQueues                bool                      `json:"monitorQueues"`
@@ -1154,7 +1258,8 @@ type NodeResponse struct {
 	IsCluster                    bool                      `json:"isCluster,omitempty"`
 	ClusterName                  string                    `json:"clusterName,omitempty"`
 	ClusterEndpoints             []ClusterEndpointResponse `json:"clusterEndpoints"`
-	Source                       string                    `json:"source,omitempty"` // "agent" or "script" - how this node was registered
+	Source                       string                    `json:"source,omitempty"`       // "agent" or "script" - how this node was registered
+	ProxyAgentID                 string                    `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying
 }
 
 func EmptyNodeResponse() NodeResponse {
@@ -1715,6 +1820,34 @@ var (
 	verifyAutoRegisterCredential = defaultVerifyAutoRegisterCredential
 )
 
+func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string, existingEndpoints []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
+	if h != nil && h.detectPVEClusterContextFn != nil {
+		return h.detectPVEClusterContextFn(ctx, clientConfig, nodeName, existingEndpoints)
+	}
+	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
+}
+
+func (h *ConfigHandlers) fetchTLSFingerprint(host string) (string, error) {
+	if h != nil && h.fetchTLSFingerprintFn != nil {
+		return h.fetchTLSFingerprintFn(host)
+	}
+	return fetchTLSFingerprint(host)
+}
+
+func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
+	if h != nil && h.verifyAutoRegisterCredentialFn != nil {
+		return h.verifyAutoRegisterCredentialFn(ctx, nodeType, clientCfg)
+	}
+	return verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
+}
+
+func (h *ConfigHandlers) readAutoRegisterClusterView(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string) (bool, []config.ClusterEndpoint) {
+	if h != nil && h.readAutoRegisterClusterViewFn != nil {
+		return h.readAutoRegisterClusterViewFn(ctx, clientConfig, nodeName)
+	}
+	return readAutoRegisterClusterView(ctx, clientConfig, nodeName)
+}
+
 func ConfigureAutoRegisterNetworkDependencies(
 	detect func(proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint),
 	fingerprint func(string) (string, error),
@@ -2029,6 +2162,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			ClusterName:                  pve.ClusterName,
 			ClusterEndpoints:             pveClusterEndpointTLSResponses(pve, discoveryCfg),
 			Source:                       pve.Source,
+			ProxyAgentID:                 pve.ProxyAgentID,
 		}.NormalizeCollections()
 		nodes = append(nodes, node)
 	}
@@ -2048,6 +2182,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			Fingerprint:                  pbs.Fingerprint,
 			VerifySSL:                    pbs.VerifySSL,
 			TemperatureMonitoringEnabled: pbs.TemperatureMonitoringEnabled,
+			MonitorBackups:               pbs.MonitorBackups,
 			MonitorDatastores:            pbs.MonitorDatastores,
 			MonitorSyncJobs:              pbs.MonitorSyncJobs,
 			MonitorVerifyJobs:            pbs.MonitorVerifyJobs,
@@ -2057,6 +2192,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			Enabled:                      !pbs.Disabled,
 			Status:                       h.getNodeStatus(ctx, "pbs", pbs.Name),
 			Source:                       pbs.Source,
+			ProxyAgentID:                 pbs.ProxyAgentID,
 		}.NormalizeCollections()
 		nodes = append(nodes, node)
 	}
@@ -2275,6 +2411,10 @@ func hostsShareResolvedIdentity(existingHost, candidateHost string) bool {
 		candidateIP = resolveHostnameToIP(candidateHost)
 	}
 
+	return sameResolvedIP(existingIP, candidateIP)
+}
+
+func sameResolvedIP(existingIP, candidateIP string) bool {
 	if existingIP == "" || candidateIP == "" {
 		return false
 	}
@@ -2298,6 +2438,11 @@ func HostsShareResolvedIdentity(existingHost, candidateHost string) bool {
 // This handles cases where multiple Proxmox hosts have the same hostname (e.g., "px1" on different networks).
 // Returns the original name if unique, or "name (ip)" if duplicates exist.
 func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, nodeType string) string {
+	cfg := h.getConfig(ctx)
+	return disambiguateNodeNameInSlices(cfg.PVEInstances, cfg.PBSInstances, name, host, nodeType)
+}
+
+func disambiguateNodeNameInSlices(pveInstances []config.PVEInstance, pbsInstances []config.PBSInstance, name, host, nodeType string) string {
 	if name == "" {
 		return name
 	}
@@ -2305,14 +2450,14 @@ func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, n
 	// Check if any existing node has the same name
 	hasDuplicate := false
 	if nodeType == "pve" {
-		for _, node := range h.getConfig(ctx).PVEInstances {
+		for _, node := range pveInstances {
 			if strings.EqualFold(node.Name, name) && node.Host != host {
 				hasDuplicate = true
 				break
 			}
 		}
 	} else if nodeType == "pbs" {
-		for _, node := range h.getConfig(ctx).PBSInstances {
+		for _, node := range pbsInstances {
 			if strings.EqualFold(node.Name, name) && node.Host != host {
 				hasDuplicate = true
 				break

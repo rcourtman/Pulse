@@ -10,10 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/filesystem"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 )
 
@@ -64,7 +66,17 @@ type State struct {
 
 	// nodeAgentSplits holds back node<->agent links the operator split
 	// (SetNodeAgentSplitDecider); nil holds none back.
-	nodeAgentSplits NodeAgentSplitDecider
+	nodeAgentSplits  NodeAgentSplitDecider
+	frontendRevision atomic.Uint64
+}
+
+// FrontendRevision returns a monotonic counter bumped for state mutations that
+// do not advance LastUpdate (such as alerts, connection health, and split intent).
+func (s *State) FrontendRevision() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.frontendRevision.Load()
 }
 
 // NodeAgentSplitDecider reports whether the operator split a Proxmox node
@@ -93,6 +105,7 @@ func (s *State) SetNodeAgentSplitDecider(d NodeAgentSplitDecider) {
 	defer s.mu.Unlock()
 	s.nodeAgentSplits = d
 	holdBackSplitNodeLinks(d, s.Hosts, s.Nodes)
+	s.frontendRevision.Add(1)
 }
 
 // NodeAgentLinkSplit reports whether the operator split the node with
@@ -504,6 +517,7 @@ type Host struct {
 	OperationReceiptVersion int                     `json:"-"`
 	ReportIP                string                  `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
 	TokenID                 string                  `json:"tokenId,omitempty"`
+	TokenHash               string                  `json:"-"`
 	TokenName               string                  `json:"tokenName,omitempty"`
 	TokenHint               string                  `json:"tokenHint,omitempty"`
 	TokenLastUsedAt         *time.Time              `json:"tokenLastUsedAt,omitempty"`
@@ -518,6 +532,7 @@ type Host struct {
 	// Empty means Pulse-Agent-backed. Only unified-fabric snapshots populate it;
 	// hosts built from agent reports leave it empty by construction.
 	IntegrationSource string                    `json:"integrationSource,omitempty"`
+	APTCheckState     string                    `json:"aptCheckState,omitempty"`
 	PackageUpdates    *HostPackageUpdateStatus  `json:"packageUpdates,omitempty"`
 	StorageCleanup    *HostStorageCleanupStatus `json:"storageCleanup,omitempty"`
 	IsLegacy          bool                      `json:"isLegacy,omitempty"`
@@ -537,20 +552,29 @@ type Host struct {
 	LinkedNodeID      string `json:"linkedNodeId,omitempty"`      // ID of the PVE node this agent is running on
 	LinkedVMID        string `json:"linkedVmId,omitempty"`        // ID of the VM this agent is running inside
 	LinkedContainerID string `json:"linkedContainerId,omitempty"` // ID of the container this agent is running inside
+
+	// RAIDInventoryComplete records that this report's RAID list is the
+	// agent's complete md inventory, so alerting may treat a missing array as
+	// retired. It describes one report, so it is not persisted or served.
+	RAIDInventoryComplete bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
 // reported by a Unified Agent.
 type HostPackageUpdateStatus struct {
-	Supported      bool                `json:"supported"`
-	Manager        string              `json:"manager,omitempty"`
-	InventoryHash  string              `json:"inventoryHash,omitempty"`
-	PendingCount   int                 `json:"pendingCount"`
-	Packages       []HostPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time           `json:"checkedAt,omitempty"`
-	ObservedAt     time.Time           `json:"observedAt,omitempty"`
-	RebootRequired bool                `json:"rebootRequired,omitempty"`
-	Error          string              `json:"error,omitempty"`
+	Supported          bool                          `json:"supported"`
+	Manager            string                        `json:"manager,omitempty"`
+	InventoryHash      string                        `json:"inventoryHash,omitempty"`
+	PendingCount       int                           `json:"pendingCount"`
+	Packages           []HostPackageUpdate           `json:"packages,omitempty"`
+	APTRefreshMarkerAt time.Time                     `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string                        `json:"aptMetadataIssue,omitempty"`
+	APTInspectionIssue agentshost.APTInspectionIssue `json:"aptInspectionIssue,omitzero"`
+	KernelInventory    *agentshost.KernelInventory   `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time                     `json:"checkedAt,omitempty"`
+	ObservedAt         time.Time                     `json:"observedAt,omitempty"`
+	RebootRequired     bool                          `json:"rebootRequired,omitempty"`
+	Error              string                        `json:"error,omitempty"`
 }
 
 type HostPackageUpdate struct {
@@ -1380,6 +1404,7 @@ type RemovedHostAgent struct {
 	Platform          string    `json:"platform,omitempty"` // last-known reported platform, retained for host-side cleanup guidance
 	MachineID         string    `json:"machineId,omitempty"`
 	TokenID           string    `json:"tokenId,omitempty"`
+	RemovedTokenHash  string    `json:"-"`
 	LinkedVMID        string    `json:"linkedVmId,omitempty"`
 	LinkedContainerID string    `json:"linkedContainerId,omitempty"`
 	RemovedAt         time.Time `json:"removedAt"`
@@ -1426,6 +1451,8 @@ type DockerContainer struct {
 	Filesystems             []filesystem.Observation         `json:"filesystems,omitempty"`
 	Podman                  *DockerPodmanContainer           `json:"podman,omitempty"`
 	ComposeSourceRegistered bool                             `json:"composeSourceRegistered,omitempty"`
+	NetworkUpdate           *agentsdocker.NetworkGroup       `json:"networkUpdate,omitempty"`
+	VPNStart                agentsdocker.VPNStart            `json:"vpnStart,omitempty"`
 	ComposeUpdate           *agentsdocker.ComposeImageChange `json:"composeUpdate,omitempty"`
 	UpdateStatus            *DockerContainerUpdateStatus     `json:"updateStatus,omitempty"` // Image update detection status
 }
@@ -2171,19 +2198,23 @@ func (j KubernetesCronJob) NormalizeCollections() KubernetesCronJob {
 }
 
 type KubernetesIngress struct {
-	UID       string            `json:"uid"`
-	Name      string            `json:"name"`
-	Namespace string            `json:"namespace"`
-	ClassName string            `json:"className,omitempty"`
-	Hosts     []string          `json:"hosts,omitempty"`
-	Addresses []string          `json:"addresses,omitempty"`
-	CreatedAt time.Time         `json:"createdAt,omitempty"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	UID          string            `json:"uid"`
+	Name         string            `json:"name"`
+	Namespace    string            `json:"namespace"`
+	ClassName    string            `json:"className,omitempty"`
+	Hosts        []string          `json:"hosts,omitempty"`
+	ServiceNames []string          `json:"serviceNames,omitempty"`
+	Addresses    []string          `json:"addresses,omitempty"`
+	CreatedAt    time.Time         `json:"createdAt,omitempty"`
+	Labels       map[string]string `json:"labels,omitempty"`
 }
 
 func (i KubernetesIngress) NormalizeCollections() KubernetesIngress {
 	if i.Hosts == nil {
 		i.Hosts = []string{}
+	}
+	if i.ServiceNames == nil {
+		i.ServiceNames = []string{}
 	}
 	if i.Addresses == nil {
 		i.Addresses = []string{}
@@ -3667,6 +3698,8 @@ type BackupTask struct {
 	ObservedAt time.Time `json:"observedAt,omitempty"`
 	Size       int64     `json:"size,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	// GuestTimingRecorded distinguishes provider timestamps from guest windows reconstructed from job logs.
+	GuestTimingRecorded bool `json:"guestTimingRecorded,omitempty"`
 	// Synthetic guest tasks may use the whole job's end for report
 	// attribution. It is not a measured end for the guest.
 	EndTimeFromParent bool `json:"-"`
@@ -3912,6 +3945,7 @@ func (s *State) UpdateActiveAlerts(alerts []Alert) {
 		cloned = []Alert{}
 	}
 	s.ActiveAlerts = cloned
+	s.frontendRevision.Add(1)
 }
 
 // UpdateRecentlyResolved updates the recently resolved alerts in the state
@@ -3923,6 +3957,7 @@ func (s *State) UpdateRecentlyResolved(resolved []ResolvedAlert) {
 		cloned = []ResolvedAlert{}
 	}
 	s.RecentlyResolved = cloned
+	s.frontendRevision.Add(1)
 }
 
 // UpdateNodes updates the nodes in the state
@@ -6531,6 +6566,7 @@ func (s *State) SetConnectionHealth(instanceID string, healthy bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ConnectionHealth[instanceID] = healthy
+	s.frontendRevision.Add(1)
 }
 
 // RemoveConnectionHealth removes a connection health entry if it exists.
@@ -6538,6 +6574,7 @@ func (s *State) RemoveConnectionHealth(instanceID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.ConnectionHealth, instanceID)
+	s.frontendRevision.Add(1)
 }
 
 // UpdatePBSBackups updates PBS backups for a specific instance
@@ -6627,6 +6664,7 @@ func (s *State) UpdateContainerDockerStatus(containerID string, hasDocker bool, 
 		if s.Containers[i].ID == containerID {
 			s.Containers[i].HasDocker = hasDocker
 			s.Containers[i].DockerCheckedAt = checkedAt
+			s.frontendRevision.Add(1)
 			return true
 		}
 	}
@@ -6644,6 +6682,7 @@ func (s *State) UpdatePollStats(pollDuration float64, uptime int64, wsClients in
 	s.Stats.PollingCycles++
 	s.Stats.Uptime = uptime
 	s.Stats.WebSocketClients = wsClients
+	s.frontendRevision.Add(1)
 }
 
 // SetHostNodeLinkIntent commits operator intent only after durable storage

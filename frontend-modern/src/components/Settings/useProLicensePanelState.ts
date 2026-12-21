@@ -131,7 +131,10 @@ export function useProLicensePanelState() {
     }
   };
 
-  const shouldLoadPatrolOperatorStatus = () => selfHostedPlanDefinition()?.tier === 'pro';
+  const shouldLoadPatrolOperatorStatus = () => {
+    const tier = selfHostedPlanDefinition()?.tier;
+    return tier === 'pro' || tier === 'business';
+  };
 
   const loadPatrolOperatorStatusIfNeeded = async () => {
     if (!shouldLoadPatrolOperatorStatus()) {

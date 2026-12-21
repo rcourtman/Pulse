@@ -9,6 +9,7 @@ import (
 // TestRouteToAgent_TargetHostExplicit tests that explicit target_host in context
 // takes priority for routing decisions
 func TestRouteToAgent_TargetHostExplicit(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -91,6 +92,7 @@ func TestRouteToAgent_TargetHostExplicit(t *testing.T) {
 // TestRouteToAgent_SingleAgentFallback tests that with only one agent,
 // we fall back to it with a warning
 func TestRouteToAgent_SingleAgentFallback(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -125,6 +127,7 @@ func TestRouteToAgent_SingleAgentFallback(t *testing.T) {
 // TestRouteToAgent_MultiAgentNoContext tests that with multiple agents
 // and no context, we get a clear error
 func TestRouteToAgent_MultiAgentNoContext(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{
@@ -162,6 +165,7 @@ func TestRouteToAgent_MultiAgentNoContext(t *testing.T) {
 // TestRouteToAgent_VMIDRoutingWithContext tests that VMID-based routing
 // from context works correctly for pct/qm commands
 func TestRouteToAgent_VMIDInCommandWithContext(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 
 	agents := []agentexec.ConnectedAgent{

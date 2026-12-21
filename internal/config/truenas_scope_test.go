@@ -11,6 +11,7 @@ import (
 )
 
 func TestTrueNASStoredScopeRoundTrip(t *testing.T) {
+	t.Parallel()
 	for bits := 0; bits < 8; bits++ {
 		t.Run(fmt.Sprintf("%03b", bits), func(t *testing.T) {
 			dir := t.TempDir()
@@ -37,6 +38,7 @@ func TestTrueNASStoredScopeRoundTrip(t *testing.T) {
 }
 
 func TestTrueNASStoredScopeDefaultsOnlyUnmarkedHistoricalZeros(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		fields string
@@ -79,6 +81,7 @@ func TestTrueNASStoredScopeDefaultsOnlyUnmarkedHistoricalZeros(t *testing.T) {
 }
 
 func TestTrueNASStoredScopeSurvivesHistoricalReadSave(t *testing.T) {
+	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	require.NoError(t, os.WriteFile(p.trueNASFile, []byte(`[{"id":"legacy","enabled":true}]`), 0o600))
 	// Historical generic read/save did not normalize surviving connections.

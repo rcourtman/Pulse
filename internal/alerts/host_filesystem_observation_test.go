@@ -78,6 +78,7 @@ func hostFilesystemJSON(t *testing.T, value any) []byte {
 }
 
 func TestHostFilesystemUnknownPreservesOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"empty", "unknown-zero", "unknown-positive", "negative-capacity", "negative-used", "over-capacity", "negative", "over-100", "NaN", "+Inf"} {
 		t.Run(gap, func(t *testing.T) {
 			m, elapsed := hostFilesystemManager(t, false)
@@ -110,6 +111,7 @@ func TestHostFilesystemUnknownPreservesOccurrence(t *testing.T) {
 }
 
 func TestHostFilesystemGapRestartsTiming(t *testing.T) {
+	t.Parallel()
 	for _, grace := range []bool{false, true} {
 		for _, gap := range []string{"empty", "unknown-zero", "unknown-positive", "negative-used", "over-capacity"} {
 			t.Run(fmt.Sprintf("intent=%v/%s", grace, gap), func(t *testing.T) {
@@ -157,6 +159,7 @@ func TestHostFilesystemGapRestartsTiming(t *testing.T) {
 }
 
 func TestHostFilesystemGapHonoursPolicyAndRemoval(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"empty", "unknown-zero"} {
 		for _, policy := range []string{"host-off", "disk-off", "disk-disabled", "inherited-off", "agent-removed", "filesystem-removed"} {
 			t.Run(gap+"/"+policy, func(t *testing.T) {
@@ -201,6 +204,7 @@ func TestHostFilesystemGapHonoursPolicyAndRemoval(t *testing.T) {
 }
 
 func TestHostFilesystemGapKeepsNodeOwnershipOnlyForHeldAlert(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"empty", "unknown-zero"} {
 		for _, firing := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/firing=%v", gap, firing), func(t *testing.T) {
@@ -232,6 +236,7 @@ func TestHostFilesystemGapKeepsNodeOwnershipOnlyForHeldAlert(t *testing.T) {
 
 // Real manager payloads are optionally exported for the production UI consumer.
 func TestHostFilesystemBrowserProducer(t *testing.T) {
+	t.Parallel()
 	m, elapsed := hostFilesystemManager(t, false)
 	host := hostFilesystemSample("host-browser", 95)
 	frames := map[string]json.RawMessage{}
@@ -263,6 +268,7 @@ func TestHostFilesystemBrowserProducer(t *testing.T) {
 }
 
 func TestHostFilesystemUnobservedNeverFires(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"empty", "unknown-zero", "unknown-positive", "negative-capacity", "negative-used", "over-capacity", "negative", "over-100", "NaN", "+Inf"} {
 		t.Run(gap, func(t *testing.T) {
 			m, elapsed := hostFilesystemManager(t, false)
@@ -278,6 +284,7 @@ func TestHostFilesystemUnobservedNeverFires(t *testing.T) {
 }
 
 func TestHostFilesystemReplacementRetiresPendingRun(t *testing.T) {
+	t.Parallel()
 	m, elapsed := hostFilesystemManager(t, true)
 	host := hostFilesystemSample("host-1", 85)
 	id := hostFilesystemID(host)

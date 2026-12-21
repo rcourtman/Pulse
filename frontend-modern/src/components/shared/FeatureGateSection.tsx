@@ -3,7 +3,7 @@ import { UpgradeButtonLink, type UpgradeButtonTone } from '@/components/shared/U
 import { UPGRADE_ACTION_LABEL } from '@/utils/upgradePresentation';
 import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 
-export interface FeatureGateSectionProps {
+interface FeatureGateSectionProps {
   /** Headline naming the locked capability, e.g. "Custom Roles". */
   title: string;
   /** One-line explanation of what the capability does or why it is gated. */

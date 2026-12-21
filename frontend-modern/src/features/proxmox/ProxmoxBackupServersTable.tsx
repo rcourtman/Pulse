@@ -1,6 +1,25 @@
-import { For, Show, createMemo, createUniqueId, type Accessor, type JSX } from 'solid-js';
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  type Accessor,
+  type JSX,
+} from 'solid-js';
 import { unwrap } from 'solid-js/store';
 
+import {
+  buildNormalMonitoringOperatorStateInput,
+  getResourceOperatorMonitoringSummary,
+  getResourceOperatorState,
+  setResourceOperatorState,
+  type ResourceOperatorMonitoringSummary,
+  type ResourceOperatorState,
+} from '@/api/resourceOperatorState';
+import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
 import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
@@ -39,6 +58,10 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { notificationStore } from '@/stores/notifications';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import {
   getBackupServerColumns,
@@ -58,7 +81,16 @@ import {
   isBackupServerDatastoreAlert,
   type DatastoreFillForecast,
 } from './proxmoxBackupServerForecast';
-import { isPBSServerPollStale } from './proxmoxBackupStaleness';
+import {
+  getPBSBackupCollectionOffPresentation,
+  type DisabledBackupCollectionState,
+  type PBSBackupCollectionOffPresentation,
+} from './proxmoxBackupCollection';
+import {
+  getPBSServerPollStaleness,
+  resolvePBSServerPollStalenessAt,
+  type BackupSourceFreshnessKind,
+} from './proxmoxBackupStaleness';
 
 // "Backup servers" answers the two questions the coverage table can't: is my
 // PBS reachable, and is its datastore about to fill? Datastore fill is the
@@ -81,7 +113,14 @@ interface BackupServerRow {
   resource: Resource;
   serverName: string;
   online: boolean;
+  connectionStale: boolean;
   pollStale: boolean;
+  pollStaleKind?: BackupSourceFreshnessKind;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
+  pollStaleLastReadingMs?: number;
+  pollStaleReportedAge?: string | null;
+  pollStaleError?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
   datastore?: ResourcePBSDatastore;
@@ -97,33 +136,51 @@ interface BackupServerGroup {
   customUrl?: string;
   serverName: string;
   online: boolean;
+  connectionStale: boolean;
   pollStale: boolean;
+  pollStaleKind?: BackupSourceFreshnessKind;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
+  pollStaleLastReadingMs?: number;
+  pollStaleReportedAge?: string | null;
+  pollStaleError?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
+  baseStatusLabel: string;
+  baseStatusVariant: StatusIndicatorVariant;
   statusLabel: string;
   statusVariant: StatusIndicatorVariant;
   datastoreCount: number;
+  unavailableCapacityCount: number;
 }
 
 type BackupServerTableItem =
   { kind: 'server'; group: BackupServerGroup } | { kind: 'datastore'; row: BackupServerRow };
 
 const PBS_DATA_STALE = 'PBS data stale';
+const PBS_DATA_STALE_DETAIL = 'Stale. Capacity, forecasts and jobs are last reported values.';
 const STALE_NOTE_CLASS = 'block text-[10px] font-medium text-amber-800 dark:text-amber-300';
+const STALE_JOB_NOTE = 'Last report';
 const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.';
 const unreadCapacityLabel = (state: string) =>
   state === 'unavailable' ? 'Unavailable' : 'Unknown';
 const datastoreByteUsage = (datastore: ResourcePBSDatastore) =>
   `${formatPlatformTableBytesValue(datastore.used, '0 B')} / ${formatPlatformTableBytesValue(datastore.total)}`;
 
+const unavailableCapacityLabel = (count: number) =>
+  `Capacity unavailable for ${count} ${count === 1 ? 'datastore' : 'datastores'}`;
+
 function withPBSPollFreshness(
   status: { variant: StatusIndicatorVariant; label: string },
   pollStale: boolean,
+  pollStaleBadge?: string,
 ): { variant: StatusIndicatorVariant; label: string } {
   if (!pollStale) return status;
+  const badge = pollStaleBadge || PBS_DATA_STALE;
+  const redundantStaleLabel = status.label.trim().toLowerCase() === 'stale';
   return {
     variant: status.variant === 'danger' ? 'danger' : 'warning',
-    label: `${PBS_DATA_STALE} · Last status: ${status.label}`,
+    label: redundantStaleLabel ? badge : `${badge} · Last status: ${status.label}`,
   };
 }
 
@@ -159,10 +216,22 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
   let currentJobs: DatastoreJobSummary[] = [];
   const finalizeCurrent = () => {
     if (!current) return;
-    const status = withPBSPollFreshness(
-      effectiveBackupServerStatus(current.connectionVariant, current.connectionLabel, currentJobs),
-      current.pollStale,
+    let baseStatus = effectiveBackupServerStatus(
+      current.connectionVariant,
+      current.connectionLabel,
+      currentJobs,
     );
+    // Reachability is not evidence that every named datastore could be read.
+    // Preserve stronger connection/job results and show the capacity issue separately.
+    if (baseStatus.variant === 'success' && current.unavailableCapacityCount > 0) {
+      baseStatus = {
+        variant: 'warning',
+        label: `PBS reachable · ${unavailableCapacityLabel(current.unavailableCapacityCount)}`,
+      };
+    }
+    current.baseStatusVariant = baseStatus.variant;
+    current.baseStatusLabel = baseStatus.label;
+    const status = withPBSPollFreshness(baseStatus, current.pollStale, current.pollStaleBadge);
     current.statusVariant = status.variant;
     current.statusLabel = status.label;
   };
@@ -175,17 +244,30 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
         customUrl: row.resource.customUrl,
         serverName: row.serverName,
         online: row.online,
+        connectionStale: row.connectionStale,
         pollStale: row.pollStale,
+        pollStaleKind: row.pollStaleKind,
+        pollStaleBadge: row.pollStaleBadge,
+        pollStaleDetail: row.pollStaleDetail,
+        pollStaleLastReadingMs: row.pollStaleLastReadingMs,
+        pollStaleReportedAge: row.pollStaleReportedAge,
+        pollStaleError: row.pollStaleError,
         connectionLabel: row.connectionLabel,
         connectionVariant: row.connectionVariant,
+        baseStatusLabel: row.connectionLabel,
+        baseStatusVariant: row.connectionVariant,
         statusLabel: row.connectionLabel,
         statusVariant: row.connectionVariant,
         datastoreCount: 0,
+        unavailableCapacityCount: 0,
       };
       items.push({ kind: 'server', group: current });
     }
     currentJobs.push(row.jobs);
-    if (row.datastore) current.datastoreCount += 1;
+    if (row.datastore) {
+      current.datastoreCount += 1;
+      if (reportsUnavailableCapacity(row.datastore)) current.unavailableCapacityCount += 1;
+    }
     items.push({ kind: 'datastore', row });
   }
   finalizeCurrent();
@@ -214,19 +296,21 @@ function buildBackupCounts(backups: readonly PBSBackup[]): Map<string, Map<strin
 // through to a retained online status, nor turn into a failed connection.
 function serverConnection(
   resource: Resource,
-): Pick<BackupServerRow, 'online' | 'connectionLabel' | 'connectionVariant'> {
+): Pick<BackupServerRow, 'online' | 'connectionStale' | 'connectionLabel' | 'connectionVariant'> {
   const value = resource.pbs?.connectionHealth?.trim() || (resource.status ?? '').trim();
   const state = value.toLowerCase();
   const online = state === 'ok' || state === 'connected' || isConnectedHealthStatus(state);
+  const connectionStale = state === 'stale';
   const connectionVariant = online
     ? 'success'
-    : state === 'warning' || state === 'degraded'
+    : connectionStale || state === 'warning' || state === 'degraded'
       ? 'warning'
       : state === 'unhealthy' || (state !== 'inactive' && OFFLINE_HEALTH_STATUSES.has(state))
         ? 'danger'
         : 'muted';
   return {
     online,
+    connectionStale,
     connectionLabel: formatStatusLabel(value),
     connectionVariant,
   };
@@ -234,8 +318,21 @@ function serverConnection(
 
 function connectionToneClass(variant: StatusIndicatorVariant): string {
   if (variant === 'danger') return 'text-red-600 dark:text-red-400';
-  if (variant === 'warning') return 'text-amber-600 dark:text-amber-300';
+  if (variant === 'warning') return 'text-amber-700 dark:text-amber-300';
   return 'text-muted';
+}
+
+const normalizedDatastoreStatus = (datastore: ResourcePBSDatastore) =>
+  typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
+
+function reportsUnavailableCapacity(
+  datastore: ResourcePBSDatastore,
+  status = normalizedDatastoreStatus(datastore),
+): boolean {
+  return (
+    (typeof datastore.error === 'string' && Boolean(datastore.error.trim())) ||
+    ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
+  );
 }
 
 // PBS retains a named datastore when its status read fails, with zero-valued
@@ -244,21 +341,18 @@ function connectionToneClass(variant: StatusIndicatorVariant): string {
 function datastoreCapacity(
   datastore: ResourcePBSDatastore | undefined,
   connection: StatusIndicatorVariant,
+  connectionStale = false,
 ) {
   if (!datastore) return { state: 'absent' as const, percent: undefined };
-  const status =
-    typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
-  if (
-    connection === 'danger' ||
-    (typeof datastore.error === 'string' && Boolean(datastore.error.trim())) ||
-    ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
-  ) {
+  const status = normalizedDatastoreStatus(datastore);
+  if (connection === 'danger' || reportsUnavailableCapacity(datastore, status)) {
     return { state: 'unavailable' as const, percent: undefined };
   }
   // Empty status is supported by older payloads; an unrecognised explicit
-  // status must not be interpreted as current healthy capacity.
+  // status must not be interpreted as current healthy capacity. A stale poll
+  // keeps its last-reported capacity visible and qualifies it separately.
   if (
-    connection !== 'success' ||
+    (connection !== 'success' && !connectionStale) ||
     (status && !['available', 'online', 'healthy', 'ok'].includes(status)) ||
     !Number.isFinite(datastore.total) ||
     datastore.total <= 0 ||
@@ -285,7 +379,7 @@ function usagePressure(pct?: number): 'danger' | 'warning' | undefined {
 const PRESSURE_TEXT = {
   normal: 'text-base-content',
   danger: 'text-red-600 dark:text-red-300',
-  warning: 'text-amber-600 dark:text-amber-300',
+  warning: 'text-amber-700 dark:text-amber-300',
 };
 
 function jobToneClass(state: DatastoreJobState): string {
@@ -322,13 +416,35 @@ function BackupServerDatastoreContext(props: {
   row: BackupServerRow;
   inventoryState?: BackupInventoryState;
   historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
   forecast?: DatastoreFillForecast | null;
   onClose?: () => void;
 }) {
   const id = createUniqueId();
   const headingId = () => `backup-datastore-drawer-${id}`;
+  const now = useRelativeTimeNow();
+  const livePollStaleness = createMemo(() => {
+    if (!props.row.pollStale) return null;
+    if (props.row.pollStaleLastReadingMs === undefined) {
+      return {
+        badge: props.row.pollStaleBadge ?? PBS_DATA_STALE,
+        detail: props.row.pollStaleDetail ?? PBS_DATA_STALE_DETAIL,
+      };
+    }
+    return resolvePBSServerPollStalenessAt(
+      {
+        kind: props.row.pollStaleKind ?? 'stale',
+        lastReadingMs: props.row.pollStaleLastReadingMs,
+        reportedAge: props.row.pollStaleReportedAge,
+        error: props.row.pollStaleError,
+        badge: props.row.pollStaleBadge,
+        detail: props.row.pollStaleDetail,
+      },
+      now(),
+    );
+  });
   const capacity = createMemo(() =>
-    datastoreCapacity(props.row.datastore, props.row.connectionVariant),
+    datastoreCapacity(props.row.datastore, props.row.connectionVariant, props.row.connectionStale),
   );
   const headingStatus = createMemo<{ variant: StatusIndicatorVariant; label: string }>(() => {
     const status = effectiveBackupServerStatus(
@@ -343,7 +459,11 @@ function BackupServerDatastoreContext(props: {
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
         : status;
-    return withPBSPollFreshness(displayStatus, props.row.pollStale);
+    return withPBSPollFreshness(
+      displayStatus,
+      props.row.pollStale,
+      livePollStaleness()?.badge ?? props.row.pollStaleBadge,
+    );
   });
   const capacityText = () => {
     const datastore = props.row.datastore;
@@ -364,7 +484,10 @@ function BackupServerDatastoreContext(props: {
     const pending = inventoryPendingLabel(props.inventoryState);
     if (pending) return pending;
     const listed = formatListedBackupEntries(props.row.backupCount);
-    return props.historyIncomplete ? `${listed} · ${PBS_HISTORY_GAP}` : listed;
+    const parts = [listed];
+    if (props.collectionOff) parts.push(props.collectionOff.headerBadge);
+    if (props.historyIncomplete) parts.push(PBS_HISTORY_GAP);
+    return parts.join(' · ');
   };
   const capacityTone = (): DetailValueTone | undefined => {
     const reading = capacity();
@@ -403,7 +526,19 @@ function BackupServerDatastoreContext(props: {
                 ? [
                     {
                       label: 'PBS data',
-                      value: 'Stale. Capacity, forecasts and jobs are last reported values.',
+                      value:
+                        livePollStaleness()?.detail ??
+                        props.row.pollStaleDetail ??
+                        PBS_DATA_STALE_DETAIL,
+                      tone: 'warning' as const,
+                    },
+                  ]
+                : []),
+              ...(props.collectionOff
+                ? [
+                    {
+                      label: 'Backup collection',
+                      value: props.collectionOff.detail,
                       tone: 'warning' as const,
                     },
                   ]
@@ -542,7 +677,7 @@ interface RetainedPbsCorrelation {
   evidenceKey?: string;
 }
 
-export type PbsCorrelationRetention = Map<string, RetainedPbsCorrelation>;
+type PbsCorrelationRetention = Map<string, RetainedPbsCorrelation>;
 
 export const createPbsCorrelationRetention = (): PbsCorrelationRetention => new Map();
 
@@ -642,11 +777,18 @@ export function buildBackupServerRows(
     const datastores = (server.pbs?.datastores ?? [])
       .slice()
       .sort((left, right) => left.name.localeCompare(right.name));
+    const pollStaleness = getPBSServerPollStaleness(server);
     const host = {
       serverName: server.name,
       // Use the registry's PBS cadence, not aggregate status or lastSeen
       // (which can still advance from a linked host agent).
-      pollStale: isPBSServerPollStale(server),
+      pollStale: Boolean(pollStaleness),
+      pollStaleKind: pollStaleness?.kind,
+      pollStaleBadge: pollStaleness?.badge,
+      pollStaleDetail: pollStaleness?.detail,
+      pollStaleLastReadingMs: pollStaleness?.lastReadingMs,
+      pollStaleReportedAge: pollStaleness?.age,
+      pollStaleError: pollStaleness?.error,
       ...serverConnection(server),
     };
     // Each keyed row has a reconciled Solid store. Give it its own JSON DTO
@@ -683,16 +825,38 @@ export function buildBackupServerRows(
 
 // The server's header row: reachability, web link and how many datastores it
 // reports, so one server with two datastores never reads as two servers.
-function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+function BackupServerGroupRowView(props: {
+  group: BackupServerGroup;
+  colSpan: number;
+  historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
+  statusVariant: StatusIndicatorVariant;
+  statusLabel: string;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
+  canResumeMonitoring?: boolean;
+  resumingMonitoring?: boolean;
+  onResumeMonitoring?: () => void;
+}) {
   const count = () => props.group.datastoreCount;
+  const effectiveStatusVariant = (): StatusIndicatorVariant =>
+    props.collectionOff && props.statusVariant === 'success' ? 'warning' : props.statusVariant;
+  const effectiveStatusLabel = () =>
+    props.collectionOff && props.statusVariant === 'success'
+      ? `${props.statusLabel} · ${props.collectionOff.statusSuffix}`
+      : props.statusLabel;
   return (
     <tr class={getGroupedTableRowClass()} data-backup-server-group={props.group.serverName}>
       <td colspan={props.colSpan} class={getGroupedTableRowCellClass()}>
-        <div class="flex min-w-0 items-center gap-2" title={props.group.statusLabel}>
+        <div
+          class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+          title={effectiveStatusLabel()}
+        >
           <StatusDot
-            variant={props.group.statusVariant}
-            title={props.group.statusLabel}
-            ariaLabel={props.group.statusLabel}
+            variant={effectiveStatusVariant()}
+            title={effectiveStatusLabel()}
+            ariaLabel={effectiveStatusLabel()}
             size="xs"
           />
           <ResourceNameWithWebInterfaceLink
@@ -709,7 +873,9 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
             </span>
           </Show>
           {/* Connection health is the server's, so only its header says it. */}
-          <Show when={!props.group.online}>
+          <Show
+            when={!props.group.online && !(props.group.connectionStale && props.group.pollStale)}
+          >
             <span
               class={`shrink-0 text-[10px] font-medium ${connectionToneClass(props.group.connectionVariant)}`}
               data-backup-server-connection
@@ -717,12 +883,166 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
               {props.group.connectionLabel}
             </span>
           </Show>
+          <Show when={props.operatorSummary}>
+            {(summary) => (
+              <span class="inline-flex shrink-0 items-center gap-1.5">
+                <span
+                  class={
+                    summary().kind === 'retired'
+                      ? 'inline-flex items-center rounded-sm bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-700/70 dark:text-slate-200'
+                      : 'inline-flex items-center rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                  }
+                  title={summary().title}
+                  data-backup-server-monitoring={summary().kind}
+                >
+                  {summary().badgeLabel}
+                </span>
+                <Show
+                  when={
+                    props.canResumeMonitoring &&
+                    summary().canQuickResume &&
+                    props.onResumeMonitoring
+                  }
+                >
+                  <button
+                    type="button"
+                    disabled={props.resumingMonitoring}
+                    aria-busy={props.resumingMonitoring}
+                    aria-label={`Resume normal monitoring for ${props.group.serverName}`}
+                    onClick={() => props.onResumeMonitoring?.()}
+                    class="inline-flex min-h-11 cursor-pointer items-center rounded-sm border border-amber-300 bg-surface px-2 py-1 text-[10px] font-medium text-amber-800 transition-colors hover:bg-amber-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:px-1.5 sm:py-0.5 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
+                  >
+                    {props.resumingMonitoring ? 'Resuming…' : 'Resume monitoring'}
+                  </button>
+                </Show>
+              </span>
+            )}
+          </Show>
         </div>
+        <Show when={props.group.unavailableCapacityCount > 0}>
+          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>
+            <Show when={props.group.online && !props.group.pollStale}>
+              <span class="text-muted">Reachable</span>
+              {' · '}
+            </Show>
+            <span>{unavailableCapacityLabel(props.group.unavailableCapacityCount)}</span>
+          </span>
+        </Show>
         <Show when={props.group.pollStale}>
-          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>{PBS_DATA_STALE}</span>
+          <span
+            class={`pl-3.5 ${STALE_NOTE_CLASS}`}
+            title={props.pollStaleDetail}
+            data-backup-server-stale
+          >
+            {props.pollStaleBadge ?? PBS_DATA_STALE}
+          </span>
+        </Show>
+        {/* History is a separate reading from connection, capacity and jobs.
+            Keep it visible even when the layout has no Backups column. */}
+        <Show when={props.collectionOff}>
+          {(off) => (
+            <span
+              class={`pl-3.5 ${STALE_NOTE_CLASS}`}
+              title={off().detail}
+              data-backup-server-collection-off={off().reason}
+            >
+              {off().headerBadge}
+            </span>
+          )}
+        </Show>
+        <Show when={props.historyIncomplete}>
+          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>Backup history incomplete</span>
         </Show>
       </td>
     </tr>
+  );
+}
+
+type BackupServerGroupRowProps = {
+  group: BackupServerGroup;
+  colSpan: number;
+  historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
+  canResumeMonitoring?: boolean;
+  resumingMonitoring?: boolean;
+  onResumeMonitoring?: () => void;
+};
+
+// Mounted only for stale PBS servers with a valid provider lastSeen timestamp
+// so healthy servers never subscribe to the shared relative-time clock.
+function LiveStaleBackupServerGroupRow(props: BackupServerGroupRowProps) {
+  const now = useRelativeTimeNow();
+  const liveStaleness = createMemo(() =>
+    resolvePBSServerPollStalenessAt(
+      {
+        kind: props.group.pollStaleKind ?? 'stale',
+        lastReadingMs: props.group.pollStaleLastReadingMs,
+        reportedAge: props.group.pollStaleReportedAge,
+        error: props.group.pollStaleError,
+        badge: props.group.pollStaleBadge,
+        detail: props.group.pollStaleDetail,
+      },
+      now(),
+    ),
+  );
+  const liveStatus = createMemo(() =>
+    withPBSPollFreshness(
+      { variant: props.group.baseStatusVariant, label: props.group.baseStatusLabel },
+      true,
+      liveStaleness().badge,
+    ),
+  );
+  return (
+    <BackupServerGroupRowView
+      group={props.group}
+      colSpan={props.colSpan}
+      historyIncomplete={props.historyIncomplete}
+      collectionOff={props.collectionOff}
+      statusVariant={liveStatus().variant}
+      statusLabel={liveStatus().label}
+      pollStaleBadge={liveStaleness().badge}
+      pollStaleDetail={liveStaleness().detail}
+      operatorSummary={props.operatorSummary}
+      canResumeMonitoring={props.canResumeMonitoring}
+      resumingMonitoring={props.resumingMonitoring}
+      onResumeMonitoring={props.onResumeMonitoring}
+    />
+  );
+}
+
+function BackupServerGroupRow(props: BackupServerGroupRowProps) {
+  return (
+    <Show
+      when={props.group.pollStale && props.group.pollStaleLastReadingMs !== undefined}
+      fallback={
+        <BackupServerGroupRowView
+          group={props.group}
+          colSpan={props.colSpan}
+          historyIncomplete={props.historyIncomplete}
+          collectionOff={props.collectionOff}
+          statusVariant={props.group.statusVariant}
+          statusLabel={props.group.statusLabel}
+          pollStaleBadge={props.group.pollStaleBadge}
+          pollStaleDetail={props.group.pollStaleDetail}
+          operatorSummary={props.operatorSummary}
+          canResumeMonitoring={props.canResumeMonitoring}
+          resumingMonitoring={props.resumingMonitoring}
+          onResumeMonitoring={props.onResumeMonitoring}
+        />
+      }
+    >
+      <LiveStaleBackupServerGroupRow
+        group={props.group}
+        colSpan={props.colSpan}
+        historyIncomplete={props.historyIncomplete}
+        collectionOff={props.collectionOff}
+        operatorSummary={props.operatorSummary}
+        canResumeMonitoring={props.canResumeMonitoring}
+        resumingMonitoring={props.resumingMonitoring}
+        onResumeMonitoring={props.onResumeMonitoring}
+      />
+    </Show>
   );
 }
 
@@ -731,6 +1051,7 @@ export function ProxmoxBackupServersTable(props: {
   backups?: readonly PBSBackup[];
   backupInventoryState?: BackupInventoryState;
   incompleteHistoryReaders?: ReadonlySet<string>;
+  disabledCollection?: DisabledBackupCollectionState | null;
   emptyIcon?: JSX.Element;
   layoutWidth?: Accessor<number | null | undefined>;
   // Open alerts for a datastore's alert keys. The page owns the live alert
@@ -742,6 +1063,98 @@ export function ProxmoxBackupServersTable(props: {
     buildBackupServerRows(props.servers, props.backups ?? [], retention),
   );
   const tableItems = createMemo(() => groupBackupServerRows(rows()));
+  const canEditMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  const [operatorStates, setOperatorStates] = createSignal<
+    Record<string, ResourceOperatorState | null>
+  >({});
+  const [resumingServerId, setResumingServerId] = createSignal<string | null>(null);
+  const pbsServerIds = createMemo(() =>
+    Array.from(
+      new Set(
+        props.servers
+          .filter((resource) => resource.type === 'pbs' && resource.id?.trim())
+          .map((resource) => resource.id),
+      ),
+    ).sort(),
+  );
+  const pbsServerIdsKey = createMemo(() => pbsServerIds().join('\u0000'));
+  const loadedOperatorStateIds = new Set<string>();
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  createEffect(() => {
+    const key = pbsServerIdsKey();
+    const ids = key ? key.split('\u0000') : [];
+    const present = new Set(ids);
+    for (const id of Array.from(loadedOperatorStateIds)) {
+      if (!present.has(id)) loadedOperatorStateIds.delete(id);
+    }
+    setOperatorStates((prev) => {
+      let changed = false;
+      const next: Record<string, ResourceOperatorState | null> = {};
+      for (const [id, state] of Object.entries(prev)) {
+        if (present.has(id)) {
+          next[id] = state;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    for (const id of ids) {
+      if (loadedOperatorStateIds.has(id)) continue;
+      loadedOperatorStateIds.add(id);
+      void getResourceOperatorState(id)
+        .then((state) => {
+          if (disposed || !loadedOperatorStateIds.has(id)) return;
+          setOperatorStates((prev) => ({ ...prev, [id]: state }));
+        })
+        .catch(() => {
+          // A lookup failure (or unmocked test fetch) keeps default rendering
+          // without clobbering the Backup servers table.
+        });
+    }
+  });
+
+  onCleanup(
+    onResourceOperatorStateChanged((resourceId, nextState) => {
+      if (disposed || !pbsServerIds().includes(resourceId)) return;
+      loadedOperatorStateIds.add(resourceId);
+      setOperatorStates((prev) => ({ ...prev, [resourceId]: nextState }));
+    }),
+  );
+
+  const operatorSummaryFor = (serverId: string) =>
+    getResourceOperatorMonitoringSummary(operatorStates()[serverId]);
+
+  const resumeServerMonitoring = async (serverId: string, serverName: string) => {
+    if (!canEditMonitoring() || resumingServerId() === serverId || disposed) return;
+    setResumingServerId(serverId);
+    try {
+      const latest =
+        (await getResourceOperatorState(serverId).catch(() => null)) ?? operatorStates()[serverId];
+      if (disposed) return;
+      const persisted = await setResourceOperatorState(
+        serverId,
+        buildNormalMonitoringOperatorStateInput(latest),
+      );
+      if (disposed) return;
+      setOperatorStates((prev) => ({ ...prev, [serverId]: persisted }));
+      notificationStore.success(`Normal monitoring saved for ${serverName}`);
+    } catch (error) {
+      if (disposed) return;
+      notificationStore.error(
+        error instanceof Error ? error.message : 'Failed to update resource monitoring',
+      );
+    } finally {
+      if (!disposed) {
+        setResumingServerId((current) => (current === serverId ? null : current));
+      }
+    }
+  };
   const observedWidth = useObservedElementWidth();
   const layoutMode = createMemo(() => {
     const width = props.layoutWidth?.() ?? observedWidth.width();
@@ -755,6 +1168,10 @@ export function ProxmoxBackupServersTable(props: {
     visibleColumns().some((candidate) => candidate.id === column);
   const serverCount = () => tableItems().filter((item) => item.kind === 'server').length;
   const pendingInventory = () => inventoryPendingLabel(props.backupInventoryState);
+  const historyIncomplete = (serverName: string) =>
+    props.incompleteHistoryReaders?.has(serverName) === true;
+  const collectionOffFor = (serverName: string) =>
+    getPBSBackupCollectionOffPresentation(serverName, props.disabledCollection);
   // Only the phone layout has State, because it has no Jobs column and no
   // room beside the percentage. State answers for the datastore: a fill
   // forecast or a job problem, else its job result. Connection health is the
@@ -826,13 +1243,24 @@ export function ProxmoxBackupServersTable(props: {
                   // The kind is part of the key, so an item never changes kind.
                   if (item.kind === 'server') {
                     return (
-                      <BackupServerGroupRow group={item.group} colSpan={visibleColumns().length} />
+                      <BackupServerGroupRow
+                        group={item.group}
+                        colSpan={visibleColumns().length}
+                        historyIncomplete={historyIncomplete(item.group.serverName)}
+                        collectionOff={collectionOffFor(item.group.serverName)}
+                        operatorSummary={operatorSummaryFor(item.group.key)}
+                        canResumeMonitoring={canEditMonitoring()}
+                        resumingMonitoring={resumingServerId() === item.group.key}
+                        onResumeMonitoring={() =>
+                          void resumeServerMonitoring(item.group.key, item.group.serverName)
+                        }
+                      />
                     );
                   }
                   const row = item.row;
                   // Read admission is not a generic storage-adapter capacity snapshot.
                   const capacityEvidence = () =>
-                    datastoreCapacity(row.datastore, row.connectionVariant);
+                    datastoreCapacity(row.datastore, row.connectionVariant, row.connectionStale);
                   const pct = () => capacityEvidence().percent;
                   const pressure = () => usagePressure(pct());
                   const availableDatastore = () =>
@@ -875,7 +1303,7 @@ export function ProxmoxBackupServersTable(props: {
                         forecast: fill.level,
                       };
                     }
-                    if (row.online) {
+                    if (row.online || row.connectionStale) {
                       return {
                         label: row.jobs.label,
                         title: describeDatastoreJobs(row.jobs),
@@ -895,8 +1323,8 @@ export function ProxmoxBackupServersTable(props: {
                     };
                   });
                   const rowIdentity = { id: row.key };
-                  const historyIncomplete = () =>
-                    props.incompleteHistoryReaders?.has(row.serverName) === true;
+                  const rowHistoryIncomplete = () => historyIncomplete(row.serverName);
+                  const rowCollectionOff = () => collectionOffFor(row.serverName);
                   const deduplication = () => {
                     const factor = availableDatastore()?.deduplicationFactor ?? 0;
                     return Number.isFinite(factor) && factor > 0 ? `${factor.toFixed(1)}×` : '—';
@@ -946,6 +1374,13 @@ export function ProxmoxBackupServersTable(props: {
                               <Show when={compactState().forecast && row.pollStale}>
                                 <span class={STALE_NOTE_CLASS}>Last forecast</span>
                               </Show>
+                              <Show
+                                when={
+                                  row.pollStale && compactState().jobs && row.jobs.state !== 'none'
+                                }
+                              >
+                                <span class={STALE_NOTE_CLASS}>{STALE_JOB_NOTE}</span>
+                              </Show>
                             </span>
                           </TableCell>
                         </Show>
@@ -956,7 +1391,7 @@ export function ProxmoxBackupServersTable(props: {
                               <span
                                 class={
                                   row.datastore
-                                    ? 'text-[11px] text-amber-600 dark:text-amber-300'
+                                    ? 'text-[11px] text-amber-700 dark:text-amber-300'
                                     : 'text-muted'
                                 }
                                 title={row.datastore ? capacityNotice() : undefined}
@@ -1025,6 +1460,9 @@ export function ProxmoxBackupServersTable(props: {
                             data-backup-server-jobs={row.jobs.state}
                           >
                             {row.jobs.label}
+                            <Show when={row.pollStale && row.jobs.state !== 'none'}>
+                              <span class={STALE_NOTE_CLASS}>{STALE_JOB_NOTE}</span>
+                            </Show>
                           </TableCell>
                         </Show>
                         <Show when={columnVisible('backups')}>
@@ -1036,14 +1474,53 @@ export function ProxmoxBackupServersTable(props: {
                               title={
                                 row.datastore && pendingInventory()
                                   ? `PBS backup inventory is ${props.backupInventoryState}`
-                                  : undefined
+                                  : row.datastore && rowCollectionOff()
+                                    ? rowCollectionOff()!.detail
+                                    : undefined
                               }
                             >
-                              {row.datastore
-                                ? (pendingInventory() ?? formatListedBackupEntries(row.backupCount))
-                                : '—'}
                               <Show
-                                when={row.datastore && !pendingInventory() && historyIncomplete()}
+                                when={
+                                  row.datastore &&
+                                  !pendingInventory() &&
+                                  rowCollectionOff() &&
+                                  row.backupCount === 0
+                                }
+                                fallback={
+                                  <>
+                                    {row.datastore
+                                      ? (pendingInventory() ??
+                                        formatListedBackupEntries(row.backupCount))
+                                      : '—'}
+                                    <Show
+                                      when={
+                                        row.datastore && !pendingInventory() && rowCollectionOff()
+                                      }
+                                    >
+                                      {(off) => (
+                                        <span
+                                          class="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                                          title={off().detail}
+                                          data-backup-server-backups-off={off().reason}
+                                        >
+                                          {off().cellLabel}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </>
+                                }
+                              >
+                                <span
+                                  class="font-medium text-amber-700 dark:text-amber-300"
+                                  data-backup-server-backups-off={rowCollectionOff()!.reason}
+                                >
+                                  {rowCollectionOff()!.cellLabel}
+                                </span>
+                              </Show>
+                              <Show
+                                when={
+                                  row.datastore && !pendingInventory() && rowHistoryIncomplete()
+                                }
                               >
                                 {' '}
                                 <span
@@ -1069,6 +1546,7 @@ export function ProxmoxBackupServersTable(props: {
                         statusIndicator={withPBSPollFreshness(
                           { variant: row.connectionVariant, label: row.connectionLabel },
                           row.pollStale,
+                          row.pollStaleBadge,
                         )}
                         open={isExpanded()}
                         detailRowId={detailRowId()}
@@ -1077,7 +1555,8 @@ export function ProxmoxBackupServersTable(props: {
                           <BackupServerDatastoreContext
                             row={row}
                             inventoryState={props.backupInventoryState}
-                            historyIncomplete={historyIncomplete()}
+                            historyIncomplete={rowHistoryIncomplete()}
+                            collectionOff={rowCollectionOff()}
                             forecast={forecast()}
                             onClose={() => detail.close(rowIdentity)}
                           />
@@ -1087,7 +1566,9 @@ export function ProxmoxBackupServersTable(props: {
                           row.datastore
                             ? {
                                 title: 'Server',
-                                summary: `${row.serverName} · CPU, memory, network, disk`,
+                                summary: operatorSummaryFor(row.resource.id)
+                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, network, disk, monitoring`
+                                  : `${row.serverName} · CPU, memory, network, disk, monitoring`,
                                 showLabel: 'Show server',
                                 hideLabel: 'Hide server',
                               }

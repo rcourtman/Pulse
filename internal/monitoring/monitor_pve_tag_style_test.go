@@ -21,6 +21,7 @@ func (c clusterOptionsPVEClient) GetClusterOptions(context.Context) (*proxmox.Cl
 // refresh that clears one instance's colour map must not leave that instance's
 // colours behind in the aggregate map shown to the UI.
 func TestRefreshPVETagColorsKeepsStylePerInstance(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 	ctx := context.Background()
 

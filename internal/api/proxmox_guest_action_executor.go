@@ -682,17 +682,3 @@ func validProxmoxGuestObservation(resource unified.Resource, kind proxmoxGuestKi
 		strings.EqualFold(strings.TrimSpace(observation.Snapshot.Node), strings.TrimSpace(resource.Proxmox.NodeName)) &&
 		strings.TrimSpace(observation.Snapshot.Status) != "" && !observation.Snapshot.ObservedAt.IsZero() && !observation.ReceivedAt.IsZero()
 }
-
-func parseProxmoxGuestStatus(output string) string {
-	fields := strings.Fields(strings.ToLower(strings.TrimSpace(output)))
-	for i, field := range fields {
-		field = strings.TrimSuffix(field, ":")
-		if field == "status" && i+1 < len(fields) {
-			return strings.Trim(strings.TrimSuffix(fields[i+1], ":"), " \t\r\n")
-		}
-		if field == "running" || field == "stopped" {
-			return field
-		}
-	}
-	return ""
-}

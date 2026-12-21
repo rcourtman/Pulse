@@ -5,7 +5,7 @@ import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresent
 
 export type AuditVerificationStatus = 'verified' | 'failed' | 'unavailable' | 'error';
 
-export interface AuditBadgePresentation {
+interface AuditBadgePresentation {
   label: string;
   className: string;
 }
@@ -15,12 +15,12 @@ export interface AuditEventStatusPresentation {
   className: string;
 }
 
-export interface AuditLogEmptyStatePresentation {
+interface AuditLogEmptyStatePresentation {
   title: string;
   description: string;
 }
 
-export interface AuditLogFeatureGateCopyOptions {
+interface AuditLogFeatureGateCopyOptions {
   paidRuntimeRequired?: boolean;
 }
 
@@ -129,7 +129,7 @@ export function getAuditLogFeatureGateCopy(options: AuditLogFeatureGateCopyOptio
   if (options.paidRuntimeRequired) {
     return {
       title: 'Pulse Pro runtime required',
-      body: 'Your Pro license is active, but this install is running the community runtime. Install the private Pulse Pro runtime to use Audit Log and Audit Webhooks. Public GitHub releases and the public Docker image do not include those Pro runtime hooks.',
+      body: 'Your Pro license is active, but this install is running the community runtime. Switch this install to Pulse Pro to use Audit Log and Audit Webhooks. Your data and settings stay as they are.',
     } as const;
   }
 

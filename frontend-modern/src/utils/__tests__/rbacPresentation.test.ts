@@ -194,6 +194,22 @@ describe('rbacPresentation', () => {
     expect(getRolesSaveErrorMessage()).toBe('Failed to save role');
     expect(getUserAssignmentsLoadErrorMessage()).toBe('Failed to load user assignments');
     expect(getUserAssignmentsUpdateErrorMessage()).toBe('Failed to update user roles');
+    expect(
+      getUserAssignmentsUpdateErrorMessage({
+        status: 402,
+        feature: 'max_users',
+        message: 'User limit reached (3/3). Remove a member or upgrade your license.',
+      }),
+    ).toBe(
+      'User seat limit reached for this license. Remove a seated user or upgrade your license to assign more team members.',
+    );
+    expect(
+      getUserAssignmentsUpdateErrorMessage({
+        status: 402,
+        feature: 'other',
+        message: 'synthetic-private-response',
+      }),
+    ).toBe('Failed to update user roles');
     expect(getUserAssignmentsDeleteErrorMessage()).toBe('Failed to remove user access');
     expect(
       getUserAssignmentsDeleteErrorMessage({

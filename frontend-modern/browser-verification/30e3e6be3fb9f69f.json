@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "8cc0cf94cd1798a2499eb2e0fc0bf8c80c5402c0",
+  "verified_at": "2026-12-01T11:40:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "f3ae0803549b3b259e6dd31cd1920339a5cfdbbde240db29fd7ea7339fc4df97"
+  },
+  "routes": [
+    "Proxmox / Replication \u2014 fixture mounts the production table and replication HTTP reader"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Exact main runtime module versus candidate, same replication response and clock progression. The successfully synced job stays Healthy after its next scheduled sync becomes overdue; the collapsed phone cell changes from -6m to 6m late without clipping. Desktop still says 6m overdue.",
+    "Future, unreadable and disabled next-sync values remain distinct. Both layouts retain the detail schedule and explicit overdue text. Inspected all eight before/after captures."
+  ],
+  "interactions": [
+    "Chromium 141.0.7390.37 with Playwright 1.56.1. Across the schedule deadline, the shared clock updates the same row without another GET. Opened details by Enter on desktop and by tapping the guest cell on the phone."
+  ]
+}

@@ -34,6 +34,7 @@ func (c *linkedDiskPollClient) GetVMFSInfo(context.Context, string, int) ([]prox
 }
 
 func TestLinkedGuestDisksNormalPollLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, merged := range []bool{false, true} {
 		name := "automatic-hint"
 		if merged {
@@ -140,6 +141,7 @@ func TestLinkedGuestDisksNormalPollLifecycle(t *testing.T) {
 }
 
 func TestLinkedGuestDiskInventoryReplacement(t *testing.T) {
+	t.Parallel()
 	id := makeGuestID("pve-a", "node1", 111)
 	registry := unifiedresources.NewRegistry(nil)
 	adapter := unifiedresources.NewMonitorAdapter(registry)
@@ -210,6 +212,7 @@ func linkedFSInfoAgent(used int64) map[string]models.Host {
 }
 
 func TestLinkedGuestSendsNoFSInfoWhileAgentSuppliesDisks(t *testing.T) {
+	t.Parallel()
 	t.Run("guest agent to linked agent and back", func(t *testing.T) {
 		client := &linkedFSInfoClient{}
 		client.used = 400

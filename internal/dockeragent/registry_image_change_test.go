@@ -13,6 +13,7 @@ import (
 )
 
 func TestRegistryImageChangeRefreshIsBounded(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	const ref = "example.test/service:1"
 	const key = ref + "|amd64/linux/"
@@ -78,6 +79,7 @@ func TestRegistryImageChangeRefreshIsBounded(t *testing.T) {
 }
 
 func TestRegistryImageChangePreservesErrorBackoff(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusBadGateway} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			checker := NewRegistryChecker(zerolog.Nop())
@@ -132,6 +134,7 @@ func TestRegistryImageChangePreservesErrorBackoff(t *testing.T) {
 }
 
 func TestRegistryImageChangeRefreshReservation(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	var calls atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
@@ -166,6 +169,7 @@ func TestRegistryImageChangeRefreshReservation(t *testing.T) {
 }
 
 func TestRegistryImageChangeHistoryBound(t *testing.T) {
+	t.Parallel()
 	var history string
 	for i := 0; i < 1000; i++ {
 		history = mergeObservedLocalDigests(fmt.Sprintf("sha256:%d", i), history)

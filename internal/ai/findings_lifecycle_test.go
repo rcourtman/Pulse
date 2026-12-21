@@ -3,6 +3,7 @@ package ai
 import "testing"
 
 func TestFindingsStore_AddRecordsDetectedLifecycleEvent(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:           "lf-1",
@@ -35,6 +36,7 @@ func TestFindingsStore_AddRecordsDetectedLifecycleEvent(t *testing.T) {
 }
 
 func TestFindingsStore_RedetectionDoesNotAppendHeartbeatLifecycleEvent(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:           "lf-heartbeat",
@@ -85,6 +87,7 @@ func TestFindingsStore_RedetectionDoesNotAppendHeartbeatLifecycleEvent(t *testin
 }
 
 func TestFindingsStore_TransitionDoesNotAlsoEmitGenericLoopStateEvent(t *testing.T) {
+	t.Parallel()
 	// Every semantic transition (resolved, auto_resolved, regressed, dismissed,
 	// acknowledged, snoozed, etc.) is emitted by its own caller before
 	// syncLoopStateLocked runs. The loop-state sync used to ALSO emit a
@@ -133,6 +136,7 @@ func TestFindingsStore_TransitionDoesNotAlsoEmitGenericLoopStateEvent(t *testing
 }
 
 func TestFindingsStore_RegressionIncrementsAndRecordsLifecycleEvent(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:           "lf-2",
@@ -190,6 +194,7 @@ func TestFindingsStore_RegressionIncrementsAndRecordsLifecycleEvent(t *testing.T
 }
 
 func TestFindingsStore_RegressionClearsPriorAcknowledgement(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:           "lf-ack-regress",
@@ -244,6 +249,7 @@ func TestFindingsStore_RegressionClearsPriorAcknowledgement(t *testing.T) {
 }
 
 func TestFindingsStore_BlocksInvalidLoopStateTransition(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:                   "lf-3",
@@ -307,6 +313,7 @@ func findLifecycleEvents(f *Finding, typ string) []FindingLifecycleEvent {
 }
 
 func TestFindingsStore_KeyCollisionRecordsContentReplacedEvent(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(newCollisionFinding(
 		"frigate service stuck in restart loop",
@@ -340,6 +347,7 @@ func TestFindingsStore_KeyCollisionRecordsContentReplacedEvent(t *testing.T) {
 }
 
 func TestFindingsStore_RephrasedRedetectionDoesNotRecordContentReplaced(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(newCollisionFinding(
 		"frigate service stuck in restart loop",
@@ -359,6 +367,7 @@ func TestFindingsStore_RephrasedRedetectionDoesNotRecordContentReplaced(t *testi
 }
 
 func TestFindingsStore_IdenticalRedetectionDoesNotRecordContentReplaced(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(newCollisionFinding("frigate service stuck in restart loop", "d"))
 	store.Add(newCollisionFinding("frigate service stuck in restart loop", "d"))
@@ -370,6 +379,7 @@ func TestFindingsStore_IdenticalRedetectionDoesNotRecordContentReplaced(t *testi
 }
 
 func TestFindingsStore_KeyCollisionOnResolvedFindingRecordsBothEvents(t *testing.T) {
+	t.Parallel()
 	// The worst collision damage: a distinct new issue reusing a RESOLVED
 	// finding's identity counts as a regression of the old issue. The
 	// regression accounting stands (merge semantics), but the lifecycle must
@@ -401,6 +411,7 @@ func TestFindingsStore_KeyCollisionOnResolvedFindingRecordsBothEvents(t *testing
 }
 
 func TestFindingsStore_MergesEquivalentActiveSiblingWithHigherSeverity(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	first := &Finding{
 		ID:           "provider-warning",
@@ -457,6 +468,7 @@ func TestFindingsStore_MergesEquivalentActiveSiblingWithHigherSeverity(t *testin
 }
 
 func TestFindingsStore_DoesNotMergeDistinctSameResourceCategoryIssues(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	if !store.Add(&Finding{
 		ID:           "cpu-high",
@@ -490,6 +502,7 @@ func TestFindingsStore_DoesNotMergeDistinctSameResourceCategoryIssues(t *testing
 }
 
 func TestFindingsStore_MergesRelatedStorageCapacitySibling(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	if !store.Add(&Finding{
 		ID:           "tower-array-critical",
@@ -544,6 +557,7 @@ func TestFindingsStore_MergesRelatedStorageCapacitySibling(t *testing.T) {
 }
 
 func TestFindingsStore_MergesRelatedStorageCapacitySiblingEscalation(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	if !store.Add(&Finding{
 		ID:           "tower-array-warning",
@@ -592,6 +606,7 @@ func TestFindingsStore_MergesRelatedStorageCapacitySiblingEscalation(t *testing.
 }
 
 func TestFindingsStore_DoesNotMergeStorageCapacityWithDistinctBackupIssue(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	if !store.Add(&Finding{
 		ID:           "tower-array-usage",
@@ -627,6 +642,7 @@ func TestFindingsStore_DoesNotMergeStorageCapacityWithDistinctBackupIssue(t *tes
 }
 
 func TestFindingsStore_DoesNotMergeStoragePoolWithPhysicalDiskChild(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	if !store.Add(&Finding{
 		ID:           "pool-usage",

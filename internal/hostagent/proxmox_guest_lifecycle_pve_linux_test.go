@@ -251,6 +251,7 @@ func TestNativePVEProxmoxGuestLifecycleQualification(t *testing.T) {
 }
 
 func TestNativePVEQualificationSupervisorCleanup(t *testing.T) {
+	t.Parallel()
 	rawManifestPath := strings.TrimSpace(os.Getenv("PULSE_TEST_PVE_CLEANUP_MANIFEST"))
 	rawReceiptPath := strings.TrimSpace(os.Getenv("PULSE_TEST_PVE_CLEANUP_RECEIPT"))
 	if rawManifestPath == "" && rawReceiptPath == "" {
@@ -322,6 +323,7 @@ func TestNativePVEQualificationSupervisorCleanup(t *testing.T) {
 }
 
 func TestNativePVEQualificationIdentityValidationFailsClosed(t *testing.T) {
+	t.Parallel()
 	identity := nativePVEGuestIdentity{Kind: "vm", VMID: 101, Node: "pve-a", ConfigDigest: strings.Repeat("a", 40), Bridges: []string{"vmbr0"}}
 	for name, mutate := range map[string]func(*nativePVEGuestIdentity){
 		"kind":   func(v *nativePVEGuestIdentity) { v.Kind = "ct" },
@@ -354,6 +356,7 @@ func TestNativePVEQualificationIdentityValidationFailsClosed(t *testing.T) {
 }
 
 func TestNativePVEQualificationNetworkAndCgroupEvidenceFailsClosed(t *testing.T) {
+	t.Parallel()
 	identity := nativePVEGuestIdentity{Kind: "vm", VMID: 101, Networks: map[string]string{"net0": "vmbr0", "net1": "vmbr1"}}
 	links := []nativePVELink{
 		{IfIndex: 1, IfName: "vmbr0", Flags: []string{"UP"}},
@@ -383,6 +386,7 @@ func TestNativePVEQualificationNetworkAndCgroupEvidenceFailsClosed(t *testing.T)
 }
 
 func TestNativePVEQualificationPreAnchorCleanupFailsClosed(t *testing.T) {
+	t.Parallel()
 	if err := nativePVEValidateAnchorCleanupIdentity("", ""); err != nil {
 		t.Fatalf("absent pre-anchor runtime should be safe: %v", err)
 	}

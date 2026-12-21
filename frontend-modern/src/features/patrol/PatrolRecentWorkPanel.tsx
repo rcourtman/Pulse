@@ -9,6 +9,7 @@ import {
   verificationTruthLabel,
 } from '@/features/actions/actionPresentation';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 const RECEIPT_LIMIT = 6;
 
@@ -16,6 +17,7 @@ const formatRecentWorkError = (error: unknown): string =>
   error instanceof Error ? error.message : 'Verified work could not be loaded.';
 
 export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}) {
+  const now = useRelativeTimeNow();
   const [items, setItems] = createSignal<PatrolWorkReceipt[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal('');
@@ -72,7 +74,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
         <Button
           variant="secondary"
           size="sm"
-          class="gap-1.5"
+          class="min-h-11 gap-1.5 sm:min-h-0"
           onClick={() => void load()}
           disabled={loading()}
           aria-label="Refresh recently handled work"
@@ -88,16 +90,34 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
       <div aria-live="polite">
         <Show when={error()}>
           {(message) => (
-            <div class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200">
-              <p class="font-semibold">Verified work is unavailable</p>
-              <p class="mt-1 text-xs leading-5">{message()}</p>
+            <div
+              role="alert"
+              class="m-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-200"
+            >
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold">Verified work is unavailable</p>
+                <p class="mt-1 text-xs leading-5">{message()}</p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                class="min-h-11 shrink-0 sm:min-h-0"
+                disabled={loading()}
+                onClick={() => void load()}
+              >
+                {loading() ? 'Retrying…' : 'Retry'}
+              </Button>
             </div>
           )}
         </Show>
 
         <Show
           when={!loading() || receipts().length > 0}
-          fallback={<p class="px-4 py-8 text-center text-sm text-muted">Loading verified work…</p>}
+          fallback={
+            <p role="status" class="px-4 py-8 text-center text-sm text-muted">
+              Loading verified work…
+            </p>
+          }
         >
           <Show
             when={receipts().length > 0}
@@ -140,7 +160,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
                             Verified
                           </span>
                           <span class="text-xs text-muted">
-                            {formatRelativeTime(item.verifiedAt, { compact: true })}
+                            {formatRelativeTime(item.verifiedAt, { compact: true, now: now() })}
                           </span>
                         </div>
                         <p class="mt-1 text-sm font-semibold text-base-content">

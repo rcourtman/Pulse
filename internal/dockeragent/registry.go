@@ -103,6 +103,7 @@ type digestCache struct {
 type cacheEntry struct {
 	latestDigest      string
 	comparisonDigests string
+	checkedAt         time.Time
 	expiresAt         time.Time
 	err               string // cached error message
 	// Successes remember local images already compared with this tag. Mixed
@@ -299,12 +300,16 @@ func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDi
 	cached, refresh, generation := r.cachedForLocalImage(cacheKey, currentDigest)
 	if cached != nil && !refresh {
 		r.logger.Debug().Str("image", image).Msg("cache hit for update check")
+		checkedAt := cached.checkedAt
+		if checkedAt.IsZero() {
+			checkedAt = time.Now()
+		}
 		if cached.err != "" {
 			return &ImageUpdateResult{
 				Image:           image,
 				CurrentDigest:   primaryCurrentDigest,
 				UpdateAvailable: false,
-				CheckedAt:       time.Now(),
+				CheckedAt:       checkedAt,
 				Error:           cached.err,
 			}
 		}
@@ -313,7 +318,7 @@ func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDi
 			CurrentDigest:   primaryCurrentDigest,
 			LatestDigest:    cached.latestDigest,
 			UpdateAvailable: r.digestsDiffer(currentDigest, cached.comparisonDigests),
-			CheckedAt:       time.Now(),
+			CheckedAt:       checkedAt,
 		}
 	}
 
@@ -377,6 +382,29 @@ func (r *RegistryChecker) CheckImageUpdate(ctx context.Context, image, currentDi
 		UpdateAvailable: updateAvailable,
 		CheckedAt:       time.Now(),
 	}
+}
+
+// PullRegistryAuth resolves host registry credentials for imageRef in Docker's
+// X-Registry-Auth header format. It returns an empty string when credentials
+// are disabled, unavailable, or unnecessary.
+func (r *RegistryChecker) PullRegistryAuth(ctx context.Context, imageRef string) string {
+	if r == nil || r.credentials == nil {
+		return ""
+	}
+	registry, _, _ := parseImageReference(imageRef)
+	if registry == "" || registry == proBrokerRegistry {
+		return ""
+	}
+	cred := r.credentials.Lookup(ctx, registry)
+	if cred == nil {
+		return ""
+	}
+	encoded, err := cred.encodedRegistryAuth()
+	if err != nil {
+		r.logger.Debug().Err(err).Str("registry", registry).Msg("Failed to encode registry pull credentials")
+		return ""
+	}
+	return encoded
 }
 
 // digestsDiffer compares two digests, handling format differences.
@@ -974,15 +1002,17 @@ func mergeObservedLocalDigests(current, previous string) string {
 // cacheImageDigestResult stores a lookup's answer unless ForceCheck has cleared
 // the cache since generation, and reports whether it did.
 func (r *RegistryChecker) cacheImageDigestResult(generation uint64, key, latestDigest, comparisonDigests, current string, previous *cacheEntry) bool {
+	now := time.Now()
 	entry := cacheEntry{
 		latestDigest:         latestDigest,
 		comparisonDigests:    comparisonDigests,
-		expiresAt:            time.Now().Add(defaultCacheTTL),
+		checkedAt:            now,
+		expiresAt:            now.Add(defaultCacheTTL),
 		observedLocalDigests: mergeObservedLocalDigests(current, ""),
 	}
 	if previous != nil {
 		entry.observedLocalDigests = mergeObservedLocalDigests(current, previous.observedLocalDigests)
-		entry.refreshAfter = time.Now().Add(localImageRefreshInterval)
+		entry.refreshAfter = now.Add(localImageRefreshInterval)
 	}
 	r.cache.mu.Lock()
 	defer r.cache.mu.Unlock()
@@ -998,13 +1028,15 @@ func (r *RegistryChecker) cacheDigest(key, digest string) {
 }
 
 func (r *RegistryChecker) cacheDigestResult(key, latestDigest, comparisonDigests string) {
+	now := time.Now()
 	r.cache.mu.Lock()
 	defer r.cache.mu.Unlock()
 
 	r.cache.entries[key] = cacheEntry{
 		latestDigest:      latestDigest,
 		comparisonDigests: comparisonDigests,
-		expiresAt:         time.Now().Add(defaultCacheTTL),
+		checkedAt:         now,
+		expiresAt:         now.Add(defaultCacheTTL),
 	}
 }
 
@@ -1028,6 +1060,7 @@ func (r *RegistryChecker) cacheErrorInGeneration(generation uint64, key, errMsg 
 }
 
 func cacheErrorEntry(errMsg string) cacheEntry {
+	now := time.Now()
 	ttl := errorCacheTTL
 	if strings.Contains(strings.ToLower(errMsg), "rate limit") {
 		ttl = rateLimitCacheTTL
@@ -1035,7 +1068,8 @@ func cacheErrorEntry(errMsg string) cacheEntry {
 
 	return cacheEntry{
 		err:       errMsg,
-		expiresAt: time.Now().Add(ttl),
+		checkedAt: now,
+		expiresAt: now.Add(ttl),
 	}
 }
 

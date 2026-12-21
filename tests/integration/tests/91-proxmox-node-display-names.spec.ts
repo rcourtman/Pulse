@@ -211,11 +211,12 @@ test.describe('Proxmox cluster node display names', () => {
     await page.getByRole('button', { name: 'Manage', exact: true }).click();
 
     const dialog = page.getByRole('dialog');
-    const nodeName = dialog.getByLabel('Node Name');
+    const clusterName = dialog.getByRole('textbox', { name: 'Cluster Name (Optional)' });
     const verifyCertificate = dialog.getByRole('checkbox', {
       name: 'Verify SSL certificate',
     });
-    await nodeName.fill('Unsaved cluster label');
+    await clusterName.fill('Unsaved cluster label');
+    await dialog.getByRole('button', { name: /^Setup scripts & host telemetry agent/ }).click();
     await dialog.getByRole('button', { name: 'Host Telemetry Agent', exact: true }).click();
     await verifyCertificate.check();
     await expect(dialog.getByText('Host telemetry agent', { exact: true })).toBeVisible();
@@ -227,7 +228,7 @@ test.describe('Proxmox cluster node display names', () => {
     await expect(dialog).toHaveAccessibleDescription(
       'Proxmox VE cluster · Production Cluster (https://pve-refresh.example.test:8006)',
     );
-    await expect(nodeName).toHaveValue('Unsaved cluster label');
+    await expect(clusterName).toHaveValue('Unsaved cluster label');
     await expect(dialog.getByText('Host telemetry agent', { exact: true })).toBeVisible();
     await expect(verifyCertificate).toBeChecked();
     await page.screenshot({ path: test.info().outputPath('manage-dialog-poll-retained.png') });
@@ -249,12 +250,12 @@ test.describe('Proxmox cluster node display names', () => {
 
     const manageButton = page.getByRole('button', { name: 'Manage', exact: true });
     await manageButton.click();
-    await expect(
-      page.getByText(
-        'Give each node an optional display name for Pulse. This never changes its Proxmox name, identity, credentials, or connection address.',
-        { exact: true },
-      ),
-    ).toBeVisible();
+    const members = page.getByRole('dialog').getByRole('button', { name: /^Cluster members \(2\)/ });
+    await expect(members).toHaveAttribute('aria-expanded', 'false');
+    await expect(members).toContainText('Render East, pve2');
+    await members.click();
+    await expect(members).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(/Leave a display name blank to use the native Proxmox name/)).toBeVisible();
     await expect(page.getByText('Proxmox node: pve1', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Display name for pve1')).toHaveValue('Render East');
 
@@ -308,7 +309,8 @@ test.describe('Proxmox cluster node display names', () => {
     await page.screenshot({ path: testInfo.outputPath('manage-dialog-closed.png') });
 
     await manageButton.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(members).toHaveAttribute('aria-expanded', 'false');
+    await members.click();
 
     // Equal display labels are intentionally valid presentation. The write
     // target remains the second member's immutable identity.

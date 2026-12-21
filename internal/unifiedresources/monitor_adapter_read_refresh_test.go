@@ -23,6 +23,7 @@ func readRefreshSnapshot(name string) models.StateSnapshot {
 }
 
 func TestTryReplaceRegistryForReadColdStartBlocksAndBuilds(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
 
 	supplied := false
@@ -45,6 +46,7 @@ func TestTryReplaceRegistryForReadColdStartBlocksAndBuilds(t *testing.T) {
 }
 
 func TestTryReplaceRegistryForReadSkipsFreshGeneration(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
 	adapter.PopulateFromSnapshot(readRefreshSnapshot("database"))
 
@@ -61,6 +63,7 @@ func TestTryReplaceRegistryForReadSkipsFreshGeneration(t *testing.T) {
 }
 
 func TestTryReplaceRegistryForReadRebuildsStaleGeneration(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
 	adapter.PopulateFromSnapshot(readRefreshSnapshot("database"))
 
@@ -75,6 +78,7 @@ func TestTryReplaceRegistryForReadRebuildsStaleGeneration(t *testing.T) {
 }
 
 func TestTryReplaceRegistryForReadDoesNotQueueBehindInflightRebuild(t *testing.T) {
+	t.Parallel()
 	store := &blockingChangeStore{
 		MemoryStore: NewMemoryStore(),
 		entered:     make(chan struct{}),

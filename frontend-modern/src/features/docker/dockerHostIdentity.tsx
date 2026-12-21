@@ -1,4 +1,12 @@
-import { Show, createContext, useContext, type Accessor, type Component } from 'solid-js';
+import {
+  Show,
+  createContext,
+  createSignal,
+  useContext,
+  type Accessor,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import type { Resource } from '@/types/resource';
 import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -109,7 +117,150 @@ const DockerHostIdentitiesContext = createContext<Accessor<DockerHostIdentities>
   () => NO_SHARED_HOSTNAMES,
 );
 
-export const DockerHostIdentitiesProvider = DockerHostIdentitiesContext.Provider;
+type DockerStorageBannerSourceEntry = {
+  getResources: Accessor<readonly Resource[]>;
+  isActive: Accessor<boolean>;
+};
+
+interface DockerStorageStaleBannerScope {
+  registerUsage: (
+    getResources: Accessor<readonly Resource[]>,
+    isActive: Accessor<boolean>,
+  ) => () => void;
+  registerVolumes: (
+    getResources: Accessor<readonly Resource[]>,
+    isActive: Accessor<boolean>,
+  ) => () => void;
+  hasActiveUsageTable: () => boolean;
+  combinedResources: () => Resource[];
+}
+
+const createDockerStorageStaleBannerScope = (): DockerStorageStaleBannerScope => {
+  const [usageEntries, setUsageEntries] = createSignal<readonly DockerStorageBannerSourceEntry[]>(
+    [],
+  );
+  const [volumeEntries, setVolumeEntries] = createSignal<readonly DockerStorageBannerSourceEntry[]>(
+    [],
+  );
+
+  const register = (
+    setter: typeof setUsageEntries,
+    getResources: Accessor<readonly Resource[]>,
+    isActive: Accessor<boolean>,
+  ): (() => void) => {
+    const entry: DockerStorageBannerSourceEntry = { getResources, isActive };
+    setter((prev) => [...prev, entry]);
+    return () => {
+      setter((prev) => prev.filter((item) => item !== entry));
+    };
+  };
+
+  return {
+    registerUsage: (getResources, isActive) => register(setUsageEntries, getResources, isActive),
+    registerVolumes: (getResources, isActive) => register(setVolumeEntries, getResources, isActive),
+    hasActiveUsageTable: () => usageEntries().some((entry) => entry.isActive()),
+    combinedResources: () => {
+      const combined: Resource[] = [];
+      for (const entry of usageEntries()) {
+        if (entry.isActive()) combined.push(...entry.getResources());
+      }
+      for (const entry of volumeEntries()) {
+        if (entry.isActive()) combined.push(...entry.getResources());
+      }
+      return combined;
+    },
+  };
+};
+
+const DockerStorageStaleBannerContext = createContext<DockerStorageStaleBannerScope | null>(null);
+
+export const useDockerStorageStaleBannerScope = (): DockerStorageStaleBannerScope | null =>
+  useContext(DockerStorageStaleBannerContext);
+
+export type DockerSwarmBannerSection = 'services' | 'tasks' | 'nodes' | 'secrets' | 'configs';
+
+const DOCKER_SWARM_BANNER_SECTION_ORDER: readonly DockerSwarmBannerSection[] = [
+  'services',
+  'tasks',
+  'nodes',
+  'secrets',
+  'configs',
+];
+
+type DockerSwarmBannerSourceEntry = {
+  getSection: Accessor<DockerSwarmBannerSection>;
+  getResources: Accessor<readonly Resource[]>;
+  isActive: Accessor<boolean>;
+};
+
+interface DockerSwarmStaleBannerRegistration {
+  unregister: () => void;
+  isOwner: () => boolean;
+}
+
+interface DockerSwarmStaleBannerScope {
+  registerSection: (
+    getSection: Accessor<DockerSwarmBannerSection>,
+    getResources: Accessor<readonly Resource[]>,
+    isActive: Accessor<boolean>,
+  ) => DockerSwarmStaleBannerRegistration;
+  combinedResources: () => Resource[];
+}
+
+const createDockerSwarmStaleBannerScope = (): DockerSwarmStaleBannerScope => {
+  const [entries, setEntries] = createSignal<readonly DockerSwarmBannerSourceEntry[]>([]);
+
+  const firstActiveEntry = (): DockerSwarmBannerSourceEntry | undefined => {
+    const current = entries();
+    for (const section of DOCKER_SWARM_BANNER_SECTION_ORDER) {
+      const match = current.find((entry) => entry.getSection() === section && entry.isActive());
+      if (match) return match;
+    }
+    return undefined;
+  };
+
+  return {
+    registerSection: (getSection, getResources, isActive) => {
+      const entry: DockerSwarmBannerSourceEntry = { getSection, getResources, isActive };
+      setEntries((prev) => [...prev, entry]);
+      return {
+        unregister: () => {
+          setEntries((prev) => prev.filter((item) => item !== entry));
+        },
+        isOwner: () => firstActiveEntry() === entry,
+      };
+    },
+    combinedResources: () => {
+      const combined: Resource[] = [];
+      for (const entry of entries()) {
+        if (entry.isActive()) combined.push(...entry.getResources());
+      }
+      return combined;
+    },
+  };
+};
+
+const DockerSwarmStaleBannerContext = createContext<DockerSwarmStaleBannerScope | null>(null);
+
+export const useDockerSwarmStaleBannerScope = (): DockerSwarmStaleBannerScope | null =>
+  useContext(DockerSwarmStaleBannerContext);
+
+export const DockerHostIdentitiesProvider: Component<{
+  value: Accessor<DockerHostIdentities>;
+  children: JSX.Element;
+}> = (props) => {
+  const storageStaleBannerScope = createDockerStorageStaleBannerScope();
+  const swarmStaleBannerScope = createDockerSwarmStaleBannerScope();
+  return (
+    <DockerHostIdentitiesContext.Provider value={props.value}>
+      <DockerStorageStaleBannerContext.Provider value={storageStaleBannerScope}>
+        <DockerSwarmStaleBannerContext.Provider value={swarmStaleBannerScope}>
+          {props.children}
+        </DockerSwarmStaleBannerContext.Provider>
+      </DockerStorageStaleBannerContext.Provider>
+    </DockerHostIdentitiesContext.Provider>
+  );
+};
 
 export const useDockerHostIdentities = (): Accessor<DockerHostIdentities> =>
   useContext(DockerHostIdentitiesContext);

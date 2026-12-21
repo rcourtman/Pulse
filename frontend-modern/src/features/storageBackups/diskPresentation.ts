@@ -5,6 +5,8 @@ import type {
   Resource,
   ResourceStorageRiskReason,
 } from '@/types/resource';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getPlatformTableWeightedColumnWidthStyle } from '@/features/platformPage/sharedPlatformPage';
 import {
   getSourcePlatformLabel,
@@ -20,7 +22,6 @@ import {
 } from '@/utils/metricThresholds';
 import { normalizeStorageSourceKey, storageSourceMatchesFilter } from '@/utils/storageSources';
 import type { StatusIndicator } from '@/utils/status';
-import { formatRelativeTime } from '@/utils/format';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskHeatSummary,
@@ -29,6 +30,7 @@ import {
 } from './diskTemperaturePresentation';
 import type { NormalizedHealth, StorageHealthFilter } from './models';
 import { matchesStorageNodeTerms, parseStorageSearchQuery } from './storageSearchQuery';
+import { formatStorageStaleRefreshSentence, resolveStorageStaleAge } from './storageStaleAge';
 
 export interface DiskHealthStatusPresentation {
   label: string;
@@ -36,7 +38,7 @@ export interface DiskHealthStatusPresentation {
   tone: string;
 }
 
-export interface PhysicalDiskEmptyStatePresentation {
+interface PhysicalDiskEmptyStatePresentation {
   title: string;
   nodeMessage: string | null;
   searchMessage: string | null;
@@ -89,8 +91,10 @@ export interface PhysicalDiskPresentationData {
   rpm: number;
   used: string;
   freshness?: PhysicalDiskFreshness;
+  freshnessWarning?: 'stale' | 'collection';
   freshnessReason?: string;
   freshnessError?: string;
+  freshnessReportedAge?: string;
   observedAt?: number;
   collection?: PhysicalDiskCollectionStatus;
   smartAttributes?: {
@@ -133,7 +137,7 @@ export const PHYSICAL_DISK_TABLE_ROW_CLASS = 'cursor-pointer transition-colors';
 export const PHYSICAL_DISK_TABLE_ROW_SELECTED_CLASS = 'bg-blue-50 dark:bg-blue-900/25';
 export const PHYSICAL_DISK_TABLE_ROW_HOVER_CLASS = 'hover:bg-surface-hover';
 export const PHYSICAL_DISK_TABLE_ROW_STYLE = { height: '32px' } as const;
-export type PhysicalDiskTableLayoutMode =
+type PhysicalDiskTableLayoutMode =
   'narrow' | 'compact' | 'basic' | 'operational' | 'expanded' | 'full';
 
 export const getPhysicalDiskTableLayoutModeForContainer = (
@@ -211,7 +215,7 @@ export const getPhysicalDiskColumnWidthStyle = (
 // The shared table cell primitives pad every cell for desktop density. On the
 // phone layouts that padding alone is a fifth of the row, so rendered cells
 // and headers shed it the same way the Proxmox replication table does.
-export const PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS = 'px-1!';
+const PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS = 'px-1!';
 
 export const getPhysicalDiskCellPaddingClass = (layout: PhysicalDiskTableLayoutMode): string =>
   layout === 'narrow' || layout === 'compact' ? PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS : '';
@@ -422,7 +426,7 @@ export function getPhysicalDiskHostLabel(
  * with the user's alert configuration pass `getDiskTemperatureThresholds` from
  * the alerts activation store; the default is the factory configuration.
  */
-export type PhysicalDiskTemperatureThresholdResolver = (
+type PhysicalDiskTemperatureThresholdResolver = (
   diskType: string,
   alertResourceIds?: string[],
 ) => MetricDisplayThresholds | null;
@@ -446,6 +450,11 @@ export const getPhysicalDiskTemperatureThresholds = (
     ? disk.temperatureThresholds
     : resolveFactoryDiskTemperatureThresholds(disk.type);
 
+const COLLECTION_FAILURE_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
+  'error',
+  'failed',
+  'unauthorized',
+]);
 const STALE_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
   'stale',
   'offline',
@@ -461,19 +470,25 @@ const CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
   'ok',
 ]);
 
+const MIN_VALID_OBSERVED_AT_MS = Date.UTC(2000, 0, 1);
+
 const parseObservedAt = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_VALID_OBSERVED_AT_MS) {
+    return value;
+  }
   if (typeof value === 'string' && value.trim()) {
     const parsed = Date.parse(value);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    if (Number.isFinite(parsed) && parsed >= MIN_VALID_OBSERVED_AT_MS) return parsed;
   }
   return undefined;
 };
 
 export function extractPhysicalDiskFreshness(resource: Resource): {
   freshness: PhysicalDiskFreshness;
+  freshnessWarning?: 'stale' | 'collection';
   freshnessError?: string;
   observedAt?: number;
+  reportedAge?: string;
 } {
   const sourceStatus =
     resource.sourceStatus ??
@@ -482,40 +497,137 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   const entries = Object.entries(sourceStatus ?? {}).filter(
     ([source]) => source.trim().toLowerCase() !== 'availability',
   );
-  const degraded = entries.find(([, entry]) =>
-    STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
-  )?.[1];
-  if (degraded) {
-    return {
-      freshness: 'stale',
-      freshnessError: degraded.error?.trim() || undefined,
-      observedAt: parseObservedAt(degraded.lastSeen) ?? parseObservedAt(resource.lastSeen),
-    };
-  }
+  const healthStale = getResourceStaleness(resource);
   const connected = entries.some(([, entry]) =>
     CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
   );
+  const failed = entries.find(([, entry]) =>
+    COLLECTION_FAILURE_PHYSICAL_DISK_SOURCE_STATUSES.has(
+      (entry?.status || '').trim().toLowerCase(),
+    ),
+  )?.[1];
+  const degraded =
+    failed ??
+    entries.find(([, entry]) =>
+      STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
+    )?.[1];
+  if (degraded) {
+    return {
+      freshness: 'stale',
+      freshnessWarning: failed ? 'collection' : 'stale',
+      freshnessError: degraded.error?.trim() || healthStale?.label || undefined,
+      observedAt:
+        parseObservedAt(degraded.lastSeen) ??
+        (connected ? undefined : parseObservedAt(resource.lastSeen)),
+      reportedAge: healthStale?.age ?? undefined,
+    };
+  }
+  const availabilityStatus = (
+    (sourceStatus?.availability as { status?: string } | undefined)?.status ?? ''
+  )
+    .trim()
+    .toLowerCase();
+  const staleAvailabilityOnly =
+    connected &&
+    Boolean(availabilityStatus) &&
+    !CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has(availabilityStatus);
+  if (healthStale && !staleAvailabilityOnly) {
+    return {
+      freshness: 'stale',
+      freshnessWarning: 'stale',
+      freshnessError: healthStale.label,
+      observedAt: parseObservedAt(resource.lastSeen),
+      reportedAge: healthStale.age ?? undefined,
+    };
+  }
   return {
     freshness: connected ? 'fresh' : 'unknown',
     observedAt: parseObservedAt(resource.lastSeen),
   };
 }
 
-export function getPhysicalDiskStaleDetail(
+export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';
+
+export function hasPhysicalDiskCollectionFailure(
+  disk: Pick<PhysicalDiskPresentationData, 'freshness' | 'freshnessWarning'>,
+): boolean {
+  return disk.freshness === 'stale' && disk.freshnessWarning === 'collection';
+}
+
+export function isPhysicalDiskFreshnessVerdictLabel(label: string): boolean {
+  return label === 'Stale' || label === PHYSICAL_DISK_POLL_FAILED;
+}
+
+export function getPhysicalDiskInlineStaleLabel(
+  disk: Pick<PhysicalDiskPresentationData, 'freshness' | 'freshnessWarning'>,
+): string {
+  return hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale data';
+}
+
+type PhysicalDiskStaleDetailInput = Pick<
+  PhysicalDiskPresentationData,
+  | 'freshness'
+  | 'freshnessWarning'
+  | 'freshnessReason'
+  | 'freshnessError'
+  | 'freshnessReportedAge'
+  | 'observedAt'
+> & {
+  reportedAge?: string;
+};
+
+export function getPhysicalDiskStaleAge(
   disk: Pick<
-    PhysicalDiskPresentationData,
-    'freshness' | 'freshnessReason' | 'freshnessError' | 'observedAt'
+    PhysicalDiskStaleDetailInput,
+    'freshness' | 'freshnessReportedAge' | 'observedAt' | 'reportedAge'
   >,
+  nowMs = getServerNow(),
+): string | null {
+  if (disk.freshness !== 'stale') return null;
+  return resolveStorageStaleAge(
+    disk.observedAt,
+    disk.freshnessReportedAge ?? disk.reportedAge,
+    nowMs,
+  );
+}
+
+export function getPhysicalDiskStaleDetail(
+  disk: PhysicalDiskStaleDetailInput,
+  nowMs?: number,
 ): string {
   if (disk.freshness !== 'stale') return '';
-  if (disk.freshnessReason?.trim()) return disk.freshnessReason.trim();
-  const observed =
-    typeof disk.observedAt === 'number' && Number.isFinite(disk.observedAt) && disk.observedAt > 0
-      ? formatRelativeTime(disk.observedAt)
-      : '';
-  const age = observed ? ` Last successful refresh ${observed}.` : '';
+  const reportedAge = disk.freshnessReportedAge ?? disk.reportedAge;
+  const hasTimingOrError =
+    (typeof disk.observedAt === 'number' &&
+      Number.isFinite(disk.observedAt) &&
+      disk.observedAt > 0) ||
+    Boolean(reportedAge?.trim()) ||
+    Boolean(disk.freshnessError?.trim());
+  if (disk.freshnessReason?.trim() && (nowMs === undefined || !hasTimingOrError)) {
+    return disk.freshnessReason.trim();
+  }
+  const age = formatStorageStaleRefreshSentence(disk.observedAt, reportedAge, nowMs);
   const error = disk.freshnessError?.trim() ? ` ${disk.freshnessError.trim()}` : '';
-  return `Retained last-known disk readings.${age}${error}`.trim();
+  const failed = hasPhysicalDiskCollectionFailure(disk) ? `${PHYSICAL_DISK_POLL_FAILED}. ` : '';
+  return `${failed}Retained last-known disk readings.${age}${error}`.trim();
+}
+
+// The collection reasons an agent gives for a field it left unread because the
+// disk was asleep: smartctl's `-n standby` probe (internal/hostagent/smartctl.go)
+// and Unraid's spun-down inventory. Only the Unraid path sets `spunDown` on the
+// disk itself, so a sleeping disk behind any other agent (Synology, TrueNAS,
+// plain Linux) is known to be asleep only through these reasons.
+const PHYSICAL_DISK_STANDBY_REASONS = new Set(['disk is in standby', 'disk is reported spun down']);
+
+export function isPhysicalDiskCollectionInStandby(
+  collection: PhysicalDiskCollectionStatus | null | undefined,
+): boolean {
+  if (!collection) return false;
+  return Object.values(collection).some(
+    (field) =>
+      field?.state === 'unavailable' &&
+      PHYSICAL_DISK_STANDBY_REASONS.has((field.reason || '').trim().toLowerCase()),
+  );
 }
 
 export function extractPhysicalDiskPresentationData(
@@ -563,13 +675,15 @@ export function extractPhysicalDiskPresentationData(
     rpm: pd.rpm ?? 0,
     used: pd.used || '',
     freshness: freshnessInfo.freshness,
+    freshnessWarning: freshnessInfo.freshnessWarning,
     freshnessReason,
     freshnessError: freshnessInfo.freshnessError,
+    freshnessReportedAge: freshnessInfo.reportedAge,
     observedAt: freshnessInfo.observedAt,
     storageRole: pd.storageRole,
     storageGroup: pd.storageGroup,
     storageState: pd.storageState,
-    spunDown: pd.spunDown,
+    spunDown: pd.spunDown === true || isPhysicalDiskCollectionInStandby(pd.collection),
     readCount: pd.readCount,
     writeCount: pd.writeCount,
     errorCount: pd.errorCount,
@@ -706,7 +820,11 @@ export function matchesPhysicalDiskSearch(
       resource,
       getSourcePlatformLabel(getPhysicalDiskSourceKey(resource)),
     ),
-    disk.freshness === 'stale' ? 'stale stale data' : '',
+    disk.freshness === 'stale'
+      ? hasPhysicalDiskCollectionFailure(disk)
+        ? 'stale stale data poll failed collection failed'
+        : 'stale stale data'
+      : '',
     disk.freshnessError,
     disk.freshness === 'stale' ? getPhysicalDiskStaleDetail(disk) : '',
   ]
@@ -906,6 +1024,7 @@ const PHYSICAL_DISK_WARNING_TONE = 'text-amber-700 dark:text-amber-300';
 
 export function getPhysicalDiskHealthStatus(
   disk: PhysicalDiskPresentationData,
+  nowMs?: number,
 ): DiskHealthStatusPresentation {
   const verdict = getPhysicalDiskHealthVerdict(disk);
 
@@ -923,8 +1042,8 @@ export function getPhysicalDiskHealthStatus(
 
   if (disk.freshness === 'stale') {
     return {
-      label: 'Stale',
-      summary: getPhysicalDiskStaleDetail(disk),
+      label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',
+      summary: getPhysicalDiskStaleDetail(disk, nowMs),
       tone: PHYSICAL_DISK_WARNING_TONE,
     };
   }
@@ -938,6 +1057,16 @@ export function getPhysicalDiskHealthStatus(
   }
 
   const isHealthy = PHYSICAL_DISK_HEALTHY_STATES.has(normalizePhysicalDiskHealth(disk.health));
+  // A sleeping disk has no fresh SMART verdict because the agent declines to
+  // wake it, not because health reporting is missing.
+  if (!isHealthy && disk.spunDown) {
+    return {
+      label: 'Standby',
+      summary:
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
+      tone: 'text-base-content',
+    };
+  }
   return {
     label: isHealthy ? 'Healthy' : 'Unknown',
     summary: isHealthy ? 'No active disk-health issues.' : 'Health state is not reported.',
@@ -1042,16 +1171,16 @@ export function getPhysicalDiskLifeTextClass(disk: PhysicalDiskPresentationData)
   if (disk.freshness === 'stale') {
     return PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS;
   }
-  if (disk.wearout < 20) return 'text-red-600 dark:text-red-400';
-  if (disk.wearout < 50) return 'text-amber-600 dark:text-amber-400';
-  return 'text-green-600 dark:text-green-400';
+  if (disk.wearout < 20) return 'text-red-700 dark:text-red-300';
+  if (disk.wearout < 50) return 'text-amber-700 dark:text-amber-300';
+  return 'text-green-700 dark:text-green-300';
 }
 
 export function getPhysicalDiskRoleFilterValue(disk: PhysicalDiskPresentationData): string {
   return normalizePhysicalDiskFacetFilter(getPhysicalDiskRoleLabel(disk));
 }
 
-export function getPhysicalDiskGroupFilterValue(disk: PhysicalDiskPresentationData): string {
+function getPhysicalDiskGroupFilterValue(disk: PhysicalDiskPresentationData): string {
   return normalizePhysicalDiskFacetFilter(getPhysicalDiskParentLabel(disk));
 }
 

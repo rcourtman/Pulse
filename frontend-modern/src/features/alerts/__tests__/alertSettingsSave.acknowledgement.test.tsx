@@ -1,11 +1,12 @@
 import { cleanup, renderHook, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { NotificationsAPI } from '@/api/notifications';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { useAlertsConfigurationState } from '../useAlertsConfigurationState';
 import type { AlertTab } from '../types';
 
@@ -77,6 +78,7 @@ function editEmail(state: Awaited<ReturnType<typeof editor>>['result'], server: 
 describe('alert settings save acknowledgement', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    syncSessionPresentationPolicy(null);
     vi.mocked(AlertsAPI.getConfig).mockResolvedValue({ overrides: {} } as never);
     vi.mocked(AlertsAPI.updateConfig).mockResolvedValue({ success: true });
     vi.mocked(AlertsAPI.getDeadManConfig).mockResolvedValue({ pingUrl: '', configured: false });
@@ -84,6 +86,7 @@ describe('alert settings save acknowledgement', () => {
     vi.mocked(NotificationsAPI.getEmailConfig).mockResolvedValue({
       enabled: true,
       server: 'smtp.saved.example.test',
+      from: 'alerts@example.test',
       to: ['ops@example.test'],
     } as never);
     vi.mocked(NotificationsAPI.updateEmailConfig).mockResolvedValue({ success: true });
@@ -110,6 +113,7 @@ describe('alert settings save acknowledgement', () => {
     result.setAppriseConfig({
       ...result.appriseConfig(),
       serverUrl: 'https://apprise.first.example.test',
+      apiKey: 'synthetic-first-key',
     });
     result.setDeadManPingUrl('https://watchdog.example.test/first');
     const save = result.saveAlertConfiguration();
@@ -360,6 +364,55 @@ describe('alert settings save acknowledgement', () => {
     expect(result.emailConfig().server).toBe('smtp.saved.example.test');
   });
 
+  it('blocks partial alert saves when the external watchdog URL is invalid', async () => {
+    const { result } = await editor();
+    editEmail(result, 'smtp.should-not-save.example.test');
+    result.setDeadManPingUrl('https://hc-ping.com/check-1/fail');
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Use the base success ping URL without /fail.'),
+    );
+    expect(result.dirty()).toBe(true);
+  });
+
+  it('masks a newly saved external watchdog URL and bumps status refresh once acknowledged', async () => {
+    const { result } = await editor();
+    expect(result.deadManSavedConfigured()).toBe(false);
+    expect(result.deadManStatusRefreshVersion()).toBe(0);
+
+    result.setDeadManPingUrl('  https://watchdog.example.test/ping/secret-token  ');
+    result.guardedSetHasUnsavedChanges(true);
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateDeadManConfig).toHaveBeenCalledWith(
+      'https://watchdog.example.test/ping/secret-token',
+      { expectedOrgID: 'default', retry: false },
+    );
+    expect(result.deadManPingUrl()).toBe('***REDACTED***');
+    expect(result.deadManSavedConfigured()).toBe(true);
+    expect(result.deadManStatusRefreshVersion()).toBe(1);
+    expect(result.dirty()).toBe(false);
+
+    vi.mocked(AlertsAPI.updateDeadManConfig).mockResolvedValueOnce({
+      success: true,
+      configured: false,
+    });
+    result.setDeadManPingUrl('');
+    result.guardedSetHasUnsavedChanges(true);
+    await result.saveAlertConfiguration();
+
+    expect(result.deadManPingUrl()).toBe('');
+    expect(result.deadManSavedConfigured()).toBe(false);
+    expect(result.deadManStatusRefreshVersion()).toBe(2);
+  });
+
   it('does not advance an unfinished save after the editor unmounts', async () => {
     const { result } = await editor();
     const pending = deferred<{ success: boolean }>();
@@ -372,5 +425,240 @@ describe('alert settings save acknowledgement', () => {
 
     expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
     expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
+  it('blocks saving malformed enabled Email settings before writing alert config and clears once fixed', async () => {
+    const { result } = await editor();
+    result.setActiveTab('schedule');
+    editEmail(result, 'smtp://smtp.gmail.com:587');
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: expect.stringContaining('Enter only the SMTP'),
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → Email to fix it.'),
+    );
+
+    editEmail(result, 'smtp.gmail.com');
+    await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not block saving when malformed Email or Apprise settings are disabled', async () => {
+    const { result } = await editor();
+    result.setEmailConfig({
+      ...result.emailConfig(),
+      enabled: false,
+      server: 'smtp://invalid:587',
+    });
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      enabled: false,
+      mode: 'http',
+      serverUrl: 'ftp://invalid.local',
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+    expect(result.blockedThresholdValidationIssue()).toBeNull();
+  });
+
+  it('blocks saving malformed enabled Apprise settings and surfaces Notifications → Apprise location', async () => {
+    const { result } = await editor();
+    result.setActiveTab('thresholds');
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      enabled: true,
+      mode: 'http',
+      serverUrl: 'ftp://apprise.internal:8000',
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Apprise server URL must start with http:// or https://.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → Apprise to fix it.'),
+    );
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.other.example.test',
+      apiKey: '',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      mode: 'cli',
+      targetsText: '--verbose',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()?.locationLabel).toBe('Notifications → Apprise');
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      targetsText: 'discord://token',
+    });
+    await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+  });
+
+  it('surfaces Schedule → Quiet hours and Notifications → External watchdog jump targets on cross-tab save blocks', async () => {
+    const { result } = await editor();
+    result.setActiveTab('thresholds');
+    result.setScheduleQuietHours({
+      ...result.scheduleQuietHours(),
+      enabled: true,
+      days: {
+        sunday: false,
+        monday: false,
+        tuesday: false,
+        wednesday: false,
+        thursday: false,
+        friday: false,
+        saturday: false,
+      },
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Select at least one quiet day, or disable quiet hours.',
+      locationLabel: 'Schedule → Quiet hours',
+      path: '/alerts/schedule#quiet-hours',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Schedule → Quiet hours to fix it.'),
+    );
+
+    result.setScheduleQuietHours({
+      ...result.scheduleQuietHours(),
+      enabled: false,
+    });
+    result.setDeadManPingUrl('ftp://watchdog.example.test/ping');
+    await result.saveAlertConfiguration();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: expect.stringContaining('http:// or https://'),
+      locationLabel: 'Notifications → External watchdog',
+      path: '/alerts/notifications#external-watchdog',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → External watchdog to fix it.'),
+    );
+  });
+
+  it('records a distinct partial-save error when alert config saves but destination writes fail', async () => {
+    const { result } = await editor();
+    editEmail(result, 'smtp.partial-failure.example.test');
+    vi.mocked(NotificationsAPI.updateEmailConfig).mockRejectedValueOnce(
+      new Error('SMTP settings could not be written to disk'),
+    );
+
+    await expect(result.saveAlertConfiguration()).rejects.toThrow(
+      'SMTP settings could not be written to disk',
+    );
+    expect(result.saveError()).toBe(
+      'Thresholds and schedule were saved, but notification destinations failed to save: SMTP settings could not be written to disk',
+    );
+
+    result.clearSaveError();
+    expect(result.saveError()).toBeNull();
+
+    vi.mocked(AlertsAPI.updateConfig).mockRejectedValueOnce(new Error('Alert store read-only'));
+    await expect(result.saveAlertConfiguration()).rejects.toThrow('Alert store read-only');
+    expect(result.saveError()).toBe('Alert store read-only');
+
+    await result.saveAlertConfiguration();
+    expect(result.saveError()).toBeNull();
+  });
+
+  afterEach(() => {
+    syncSessionPresentationPolicy(null);
+    cleanup();
+  });
+
+  it('saves only alert policy and watchdog when a token has monitoring:write + settings:read without settings:write', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'monitoring:write', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: true } as never,
+    });
+    const { result } = await editor();
+    result.setDeadManPingUrl('https://watchdog.example.test/scoped');
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(AlertsAPI.updateDeadManConfig).toHaveBeenCalledWith(
+      'https://watchdog.example.test/scoped',
+      expect.any(Object),
+    );
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
+    expect(result.dirty()).toBe(false);
+  });
+
+  it('saves only notification destinations when a token has monitoring:read + settings:read + settings:write without monitoring:write', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read', 'settings:write'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: false } as never,
+    });
+    const { result } = await editor();
+    editEmail(result, 'smtp.scoped-writer.example.test');
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateAppriseConfig).toHaveBeenCalledTimes(1);
+    expect(result.dirty()).toBe(false);
+  });
+
+  it('ignores dirty marks and skips every write request when a token has only monitoring:read + settings:read', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: false } as never,
+    });
+    const { result } = await editor();
+    result.guardedSetHasUnsavedChanges(true);
+    expect(result.dirty()).toBe(false);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
   });
 });

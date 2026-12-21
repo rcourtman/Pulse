@@ -4,34 +4,34 @@ import {
   getMonitoredSystemStatusFallbackSummary,
 } from '@/utils/monitoredSystemPresentation';
 
-export type MonitoredSystemLedgerStatus = 'online' | 'warning' | 'offline' | 'unknown';
+type MonitoredSystemLedgerStatus = 'online' | 'warning' | 'offline' | 'unknown';
 
-export interface MonitoredSystemLedgerExplanationReason {
+interface MonitoredSystemLedgerExplanationReason {
   kind: string;
   signal: string;
   summary: string;
 }
 
-export interface MonitoredSystemLedgerExplanationSurface {
+interface MonitoredSystemLedgerExplanationSurface {
   name: string;
   type: string;
   source: string;
 }
 
-export interface MonitoredSystemLedgerExplanation {
+interface MonitoredSystemLedgerExplanation {
   summary: string;
   reasons: MonitoredSystemLedgerExplanationReason[];
   surfaces: MonitoredSystemLedgerExplanationSurface[];
 }
 
-export interface MonitoredSystemLedgerStatusExplanation {
+interface MonitoredSystemLedgerStatusExplanation {
   summary: string;
   reasons: MonitoredSystemLedgerStatusReason[];
 }
 
-export type MonitoredSystemLedgerStatusReasonStatus = 'online' | 'stale' | 'offline' | 'unknown';
+type MonitoredSystemLedgerStatusReasonStatus = 'online' | 'stale' | 'offline' | 'unknown';
 
-export interface MonitoredSystemLedgerStatusReason {
+interface MonitoredSystemLedgerStatusReason {
   kind: string;
   name: string;
   type: string;
@@ -41,7 +41,7 @@ export interface MonitoredSystemLedgerStatusReason {
   summary: string;
 }
 
-export interface MonitoredSystemLedgerEntry {
+interface MonitoredSystemLedgerEntry {
   name: string;
   type: string;
   status: MonitoredSystemLedgerStatus;
@@ -51,24 +51,24 @@ export interface MonitoredSystemLedgerEntry {
   explanation: MonitoredSystemLedgerExplanation;
 }
 
-export interface MonitoredSystemLedgerLatestSignal {
+interface MonitoredSystemLedgerLatestSignal {
   name: string;
   type: string;
   source?: string;
   at: string;
 }
 
-export interface MonitoredSystemLedgerResponse {
+interface MonitoredSystemLedgerResponse {
   systems: MonitoredSystemLedgerEntry[];
   total: number;
 }
 
-export interface MonitoredSystemLedgerExplainRequest {
+interface MonitoredSystemLedgerExplainRequest {
   candidate?: MonitoredSystemLedgerPreviewCandidate | null;
   replacement?: MonitoredSystemLedgerPreviewReplacement | null;
 }
 
-export interface MonitoredSystemLedgerPreviewCandidate {
+interface MonitoredSystemLedgerPreviewCandidate {
   source: string;
   type?: string;
   name?: string;
@@ -80,7 +80,7 @@ export interface MonitoredSystemLedgerPreviewCandidate {
   active?: boolean;
 }
 
-export interface MonitoredSystemLedgerPreviewReplacement {
+interface MonitoredSystemLedgerPreviewReplacement {
   source?: string;
   name?: string;
   hostname?: string;
@@ -95,7 +95,7 @@ export interface MonitoredSystemLedgerPreviewRequest {
   replacement?: MonitoredSystemLedgerPreviewReplacement | null;
 }
 
-export type MonitoredSystemLedgerPreviewEffect =
+type MonitoredSystemLedgerPreviewEffect =
   | 'no_change'
   | 'creates_new'
   | 'attaches_existing'
@@ -118,7 +118,7 @@ export interface MonitoredSystemLedgerPreviewResponse {
   projected_system: MonitoredSystemLedgerEntry | null;
 }
 
-export interface MonitoredSystemLedgerExplainResponse {
+interface MonitoredSystemLedgerExplainResponse {
   ledger: MonitoredSystemLedgerResponse;
   preview: MonitoredSystemLedgerPreviewResponse | null;
 }

@@ -30,35 +30,35 @@ export const CONTAINER_RUNTIMES_FILTER_EMPTY_STATE =
 export const CONTAINERS_FILTER_EMPTY_STATE = 'No containers match the current filters.';
 export const ALERT_THRESHOLDS_SEARCH_PLACEHOLDER = 'Search resources...';
 export const ALERT_THRESHOLDS_HELP_DISMISS_LABEL = 'Dismiss tips';
-export const ALERT_THRESHOLDS_OVERRIDES_TITLE = 'Custom overrides';
-export const ALERT_THRESHOLDS_OVERRIDES_DESCRIPTION =
+const ALERT_THRESHOLDS_OVERRIDES_TITLE = 'Custom overrides';
+const ALERT_THRESHOLDS_OVERRIDES_DESCRIPTION =
   'These resources differ from the inherited defaults. Choose a group to review only its custom settings.';
-export const ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_TITLE = 'Ignored prefixes';
-export const ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_DESCRIPTION =
+const ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_TITLE = 'Ignored prefixes';
+const ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_DESCRIPTION =
   'Skip metrics for VMs and containers starting with:';
 export const ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_PLACEHOLDER = 'dev-';
-export const ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_TITLE = 'Required tags';
-export const ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_DESCRIPTION =
+const ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_TITLE = 'Required tags';
+const ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_DESCRIPTION =
   'Only monitor VMs and containers with at least one of these tags (leave empty to disable this filter):';
 export const ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_PLACEHOLDER = 'production';
-export const ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_TITLE = 'Ignored tags';
-export const ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_DESCRIPTION =
+const ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_TITLE = 'Ignored tags';
+const ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_DESCRIPTION =
   'Ignore VMs and containers with any of these tags:';
 export const ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_PLACEHOLDER = 'maintenance';
-export const ALERT_THRESHOLDS_BACKUP_ORPHANED_TITLE = 'Orphaned backups';
-export const ALERT_THRESHOLDS_BACKUP_ORPHANED_DESCRIPTION =
+const ALERT_THRESHOLDS_BACKUP_ORPHANED_TITLE = 'Orphaned backups';
+const ALERT_THRESHOLDS_BACKUP_ORPHANED_DESCRIPTION =
   'Alert when backups exist for VMIDs that are no longer in inventory.';
-export const ALERT_THRESHOLDS_BACKUP_ORPHANED_TOGGLE_LABEL = 'Alerts';
-export const ALERT_THRESHOLDS_BACKUP_ORPHANED_TOGGLE_DESCRIPTION =
+const ALERT_THRESHOLDS_BACKUP_ORPHANED_TOGGLE_LABEL = 'Alerts';
+const ALERT_THRESHOLDS_BACKUP_ORPHANED_TOGGLE_DESCRIPTION =
   'Toggle orphaned VM/Container backup alerts';
-export const ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_LABEL = 'Ignore VMIDs';
-export const ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_DESCRIPTION =
+const ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_LABEL = 'Ignore VMIDs';
+const ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_DESCRIPTION =
   'One per line. Use a trailing * to match a prefix (example: 10*).';
 export const ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_PLACEHOLDER = '100, 200, 10*';
-export const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_TITLE = 'Ignored container patterns';
-export const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_DESCRIPTION =
+const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_TITLE = 'Ignored container patterns';
+const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_DESCRIPTION =
   'Containers whose name or ID matches any pattern below are skipped for container alerts. A bare entry matches as a prefix. Use * as a wildcard (runner-*, *-dev, *staging*). Enter one pattern per line. Matching is case-insensitive.';
-export const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_RESET_LABEL = 'Reset';
+const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_RESET_LABEL = 'Reset';
 export const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PLACEHOLDER = 'runner-';
 export const ALERT_THRESHOLDS_DOCKER_SERVICES_TITLE = 'Swarm service alerts';
 export const ALERT_THRESHOLDS_DOCKER_SERVICES_DESCRIPTION =
@@ -86,7 +86,7 @@ export const ALERT_THRESHOLDS_DOCKER_UPDATES_DELAY_DESCRIPTION =
 export const ALERT_THRESHOLDS_SECTION_TITLE_NODES = 'Virtualization Hosts';
 export const ALERT_THRESHOLDS_SECTION_TITLE_PBS = 'PBS Servers';
 export const ALERT_THRESHOLDS_SECTION_TITLE_GUESTS = 'VMs & Containers';
-export const ALERT_THRESHOLDS_SECTION_TITLE_GUEST_DISKS = 'Guest Filesystems';
+const ALERT_THRESHOLDS_SECTION_TITLE_GUEST_DISKS = 'Guest Filesystems';
 export const ALERT_THRESHOLDS_SECTION_TITLE_GUEST_FILTERING = 'VM and Container Filtering';
 export const ALERT_THRESHOLDS_SECTION_TITLE_BACKUPS = 'Recovery';
 export const ALERT_THRESHOLDS_SECTION_TITLE_SNAPSHOTS = 'Snapshot Age';
@@ -94,7 +94,7 @@ export const ALERT_THRESHOLDS_SECTION_TITLE_STORAGE = 'Storage Devices';
 export const ALERT_THRESHOLDS_SECTION_TITLE_PMG = 'Mail Gateway Thresholds';
 export const ALERT_THRESHOLDS_SECTION_TITLE_AGENTS = 'Machines';
 export const ALERT_THRESHOLDS_SECTION_TITLE_AGENT_DISKS = 'Machine Disks';
-export const ALERT_THRESHOLDS_SECTION_TITLE_AGENT_SENSORS = 'Machine Sensors';
+const ALERT_THRESHOLDS_SECTION_TITLE_AGENT_SENSORS = 'Machine Sensors';
 export const ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_HOSTS = 'Container Runtimes';
 export const ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_CONTAINERS = 'Containers';
 

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
 )
 
@@ -155,5 +156,21 @@ func TestSafeMobileProofTenantDataDir(t *testing.T) {
 				t.Fatalf("expected unsafe tenant id %q to fail", tenantID)
 			}
 		})
+	}
+}
+
+func TestMobileProofDockerManagerConfigPropagatesIsolation(t *testing.T) {
+	cfg := &cloudcp.CPConfig{
+		PulseImage:            "ghcr.io/rcourtman/pulse:test",
+		DockerNetwork:         "pulse-cloud",
+		IsolateTenantNetworks: true,
+		BaseURL:               "https://cloud.pulserelay.pro",
+	}
+	got := mobileProofDockerManagerConfig(cfg)
+	if !got.IsolateTenantNetworks {
+		t.Fatal("IsolateTenantNetworks = false, want true")
+	}
+	if got.Network != "pulse-cloud" || got.BaseDomain != "cloud.pulserelay.pro" {
+		t.Fatalf("unexpected docker config: network=%q baseDomain=%q", got.Network, got.BaseDomain)
 	}
 }

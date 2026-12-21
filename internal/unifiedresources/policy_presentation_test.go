@@ -6,6 +6,7 @@ import (
 )
 
 func TestResourcePolicyRedactedTextPreservesWhitespace(t *testing.T) {
+	t.Parallel()
 	resource := Resource{Name: "private-host", Policy: &ResourcePolicy{Routing: ResourceRoutingPolicy{Redact: []ResourceRedactionHint{ResourceRedactionHostname}}}}
 	for _, value := range []string{" ", "\n\n", " Summary ", "\n private-host \n"} {
 		want := value
@@ -22,6 +23,7 @@ func TestResourcePolicyRedactedTextPreservesWhitespace(t *testing.T) {
 }
 
 func TestResourcePolicyRedactedTextReplacesWholeIdentifiersOnly(t *testing.T) {
+	t.Parallel()
 	localOnly := &ResourcePolicy{Routing: ResourceRoutingPolicy{Scope: ResourceRoutingScopeLocalOnly}}
 	label := ResourcePolicyRedactedLabel
 	for _, tc := range []struct {
@@ -110,6 +112,7 @@ func TestResourcePolicyRedactedTextReplacesWholeIdentifiersOnly(t *testing.T) {
 }
 
 func TestResourcePolicyTextRedactor(t *testing.T) {
+	t.Parallel()
 	localOnly := &ResourcePolicy{Routing: ResourceRoutingPolicy{Scope: ResourceRoutingScopeLocalOnly}}
 	label := ResourcePolicyRedactedLabel
 	secret := Resource{

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "9f3c17b71b9fa816f7d59cfd9b2976c6e147ca93",
+  "verified_at": "2026-12-09T11:26:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "d1b171e33a1c3d278b6110a68f030eeeef89255ff1333e8679b1bd6301232063"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Rebuilt production bundle on /alerts/notifications External watchdog panel in Chromium via pulse-worker-browser paired against d1c3c1af8b baseline with zero page errors and zero horizontal overflow",
+    "Desktop 1280x900 light and mobile 390x844 dark with configured Heartbeat healthy watchdog and /fail suffix URL entered: red-bordered input, aria-invalid=true, inline alert with Use base URL action, amber pending-replacement notice with Keep saved URL action, 44px mobile touch targets",
+    "Desktop 1280x900 dark and mobile 390x844 light with Configuration unavailable watchdog after clicking Remove: amber pending-removal notice with Keep saved URL action, 44px mobile button, responsive header wrapping, existing status metrics and lastError preserved"
+  ],
+  "interactions": [
+    "Clicked Save changes while /fail URL was invalid and confirmed PUT /api/alerts/config and PUT /api/alerts/deadman/config were blocked (0 requests)",
+    "Clicked Use base URL and confirmed input normalized to base success URL with aria-invalid and inline alert cleared",
+    "Clicked Show (type=text) then Save changes and confirmed PUT /api/alerts/deadman/config sent base URL, input immediately cleared and reset to type=password with placeholder Configured. Enter a new URL to replace and Remove visible, pending notice cleared, and /api/alerts/deadman/status immediately refreshed to Starting",
+    "Clicked Keep saved URL after Remove and confirmed Remove restored and pending notice cleared; clicked Remove and Save changes again and confirmed immediate refresh to Not configured"
+  ]
+}

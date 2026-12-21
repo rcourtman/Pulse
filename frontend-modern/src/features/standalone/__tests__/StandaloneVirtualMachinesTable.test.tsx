@@ -1,5 +1,5 @@
-import { Show } from 'solid-js';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { Show, createSignal } from 'solid-js';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { StandaloneVirtualMachinesTable } from '../StandaloneVirtualMachinesTable';
@@ -145,6 +145,52 @@ describe('StandaloneVirtualMachinesTable', () => {
     expect(pausedRow?.textContent).toContain('Paused');
   });
 
+  it('keeps the last shutdown visible without counting it as stopped until fresh evidence', () => {
+    const retained = {
+      ...win11,
+      id: 'agent:box:libvirt:retained',
+      name: 'archive-vm',
+      displayName: 'archive-vm',
+      cpu: { current: 0 },
+      diskIO: { readRate: 1024, writeRate: 0 },
+    };
+    const [vms, setVms] = createSignal<Resource[]>([
+      pulseDev,
+      win11,
+      { ...retained, sourceStatus: { agent: { status: 'stale' } } },
+    ]);
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={vms()}
+        machines={[tower, workstation]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    const archiveRow = () => screen.getByText('archive-vm').closest('tr')!;
+    expect(within(archiveRow()).getByLabelText('Shutoff · Stale')).toBeInTheDocument();
+    expect(
+      within(archiveRow()).getByText('Host agent has not reported recently'),
+    ).toBeInTheDocument();
+    expect(archiveRow()).not.toHaveTextContent('0%');
+    expect(archiveRow()).toHaveTextContent('16 GB');
+    expect(screen.getByRole('button', { name: 'Stopped, 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Attention, 1' }));
+    expect(screen.getByText('archive-vm')).toBeInTheDocument();
+    expect(screen.queryByText('win11')).not.toBeInTheDocument();
+    expect(screen.queryByText('pulse-dev')).not.toBeInTheDocument();
+
+    setVms([pulseDev, win11, retained]);
+    expect(screen.queryByText('archive-vm')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stopped, 2' }));
+    expect(screen.getByText('win11')).toBeInTheDocument();
+    expect(within(archiveRow()).getByLabelText('Shutoff')).toBeInTheDocument();
+    expect(within(archiveRow()).queryByText('Host agent has not reported recently')).toBeNull();
+  });
+
   it('closes an open VM detail drawer on Escape while ignoring Escape from dialogs and toolbar search', () => {
     render(() => (
       <StandaloneVirtualMachinesTable
@@ -246,5 +292,51 @@ describe('StandaloneVirtualMachinesTable', () => {
     expect(
       heading.closest('div')?.parentElement?.querySelector('[data-testid="preview-meta"]'),
     ).toBeTruthy();
+  });
+
+  it('shows a toolbar Reset control when search, status, or host filters are active and clears them', async () => {
+    const vm1 = makeResource({
+      id: 'agent:tower:libvirt:vm-alpha',
+      name: 'vm-alpha',
+      parentId: 'agent:tower',
+      parentName: 'Tower',
+      status: 'running',
+      virtualMachine: { runtimeState: 'running', hypervisor: 'libvirt', vcpus: 2 },
+    });
+    const vm2 = makeResource({
+      id: 'agent:workstation:libvirt:vm-beta',
+      name: 'vm-beta',
+      parentId: 'agent:workstation',
+      parentName: 'Workstation',
+      status: 'stopped',
+      virtualMachine: { runtimeState: 'stopped', hypervisor: 'libvirt', vcpus: 4 },
+    });
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={[vm1, vm2]}
+        machines={[tower, workstation]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(
+      'Search VMs by name, host, hypervisor, or state',
+    );
+    await fireEvent.input(searchInput, { target: { value: 'alpha' } });
+    expect(screen.getByText('vm-alpha')).toBeInTheDocument();
+    expect(screen.queryByText('vm-beta')).not.toBeInTheDocument();
+
+    const resetButton = screen.getByRole('button', { name: 'Clear filters' });
+    await fireEvent.click(resetButton);
+
+    expect(searchInput).toHaveValue('');
+    expect(screen.getByText('vm-alpha')).toBeInTheDocument();
+    expect(screen.getByText('vm-beta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
 });
