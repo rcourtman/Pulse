@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Docker Help documents shared-network Manual update protection (#7169)."""
+"""Verify Docker Help documents shared-network, replacement verification, and rollback safety (#7169, #7177)."""
 
 from pathlib import Path
 import unittest
@@ -30,6 +30,13 @@ class DockerSharedNetworkUpdateDocsTest(unittest.TestCase):
             "In **Docker → Overview** and the container drawer's **Image update** row, Pulse shows a **Manual** badge",
             "(`docker_network_shared`)",
             "recreate the dependent containers against its new network",
+            "suppresses the duplicate update warning beside the container name",
+            "active alert filters and the container drawer still keep every matched alert",
+            "shows the refusal explanation immediately in its tooltip without needing a second hover",
+            "`target_state_changed`",
+            "verify the replacement's image ID matches the pulled image before startup",
+            "removes only that exact original container ID without force",
+            "before pulling and again after the pull before stopping the container",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
@@ -38,6 +45,12 @@ class DockerSharedNetworkUpdateDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
         ).read_text(encoding="utf-8")
         self.assertIn("state.isSharedNetwork() ? 'Manual' : 'Update'", badge_src)
+        self.assertIn("showPressedTooltip(state.buttonTooltip(), target)", badge_src)
+
+        table_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerContainersTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("alert.type !== 'docker-container-update'", table_src)
 
         summary_src = (
             ROOT / "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx"
@@ -48,6 +61,17 @@ class DockerSharedNetworkUpdateDocsTest(unittest.TestCase):
             ROOT / "internal/api/docker_container_action_executor.go"
         ).read_text(encoding="utf-8")
         self.assertIn("ActionRefusalDockerNetworkShared", executor_src)
+
+        updater_src = (
+            ROOT / "internal/dockeragent/container_update.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("agentexec.ActionRefusalTargetStateChanged", updater_src)
+
+        agentexec_types = (
+            ROOT / "internal/agentexec/types.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('ActionRefusalTargetStateChanged', agentexec_types)
+        self.assertIn('"target_state_changed"', agentexec_types)
 
 
 if __name__ == "__main__":
