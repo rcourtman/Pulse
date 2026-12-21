@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "405ac5364fa93c4244127a6ebad6dacaa4df5999",
+  "verified_at": "2026-12-21T14:11:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "c61c4e7774e702ffd20f6425cee66f97a4738dd881707fd07f1dfeb481af9d10",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "43b235345a250d0d7da3c954b290574970883335bb844a675c0558674657bf2b",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "ffbcac473ed360c9468a2070cce711dac097f331f842aa88834ef0aefc7c892f",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "ffa9a487516be539683fcb8557efba5719ed2fb9665f26e25f08c5d1a4722b25"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired Chromium captures (pulse-worker-browser) on production builds of base 405ac5364fa93c4244127a6ebad6dacaa4df5999 (before) and this candidate (after) with identical deterministic fixtures (2026-12-21T12:15:00Z), themes, and viewports",
+    "Docker Overview hosts table at 1280x800 light and 1280x800 dark: separate top banners name docker-err-01 (collection failure, 12 mins ago) and docker-stale-02 (stale readings, 25 mins ago); both rows switch from false-green Online dots to amber Collection error / Stale data dots with inline cues (Collection error · 12m, Stale data · 25m), dimmed CPU/Memory/Disk/Temp, and amber 12m/25m uptime silence cues; unified host docker-pve-stale-03 (healthy Docker + agent with stale Proxmox source) switches from false-stale dimmed back to green Online with live metrics and 5d uptime",
+    "Expanded Docker host drawer for docker-err-01 at 1280x800 light: row amber dot and Collection error · 12m cue align with the drawer amber header dot, inline Collection error notice naming the exact daemon socket error, and withheld live chart metrics",
+    "Expanded Docker host drawer for docker-pve-stale-03 at 1280x800 light: false Stale data banner and withheld-readings message are eliminated; row and drawer both show green Online and live 44°C current thermal reading",
+    "Docker Overview hosts table at 390x844 phone light: amber banners, amber dots, stacked Collection error · 12m and Stale · 25m cues below host names, dimmed bars, and 12m/25m uptime silence cues render cleanly with 0px horizontal overflow",
+    "Zero console errors, zero page errors, zero unexpected failed requests, and 0px horizontal overflow across all five scenarios; direct pixel review completed via read_file on all five before/after pairs"
+  ],
+  "interactions": [
+    "Loaded /docker/overview at 1280x800 (light and dark) and 390x844 (light) and verified top Docker host collection-error/stale banners against all four host rows",
+    "Expanded docker-err-01 and docker-pve-stale-03 inline host drawers via row expand buttons at 1280x800 light to verify row-to-drawer status dot alignment, inline warning notice, and live metric availability"
+  ]
+}

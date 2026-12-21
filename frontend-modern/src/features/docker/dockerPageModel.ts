@@ -1,6 +1,7 @@
 import {
   getPlatformResourceStaleNotice,
   getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
 import {
   compareStaleSourceItems,
@@ -268,7 +269,15 @@ export const isDockerCollectionErrorNotice = (
 ): boolean => Boolean(notice && (notice.kind === 'collection-error' || notice.isErrorOnly));
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const DOCKER_HEALTHY_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const MIN_VALID_DOCKER_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+
+const isHealthyDockerSource = (entry: { status?: unknown; error?: unknown } | undefined): boolean =>
+  Boolean(
+    entry &&
+    !asTrimmedString(entry.error) &&
+    DOCKER_HEALTHY_SOURCE_STATUSES.has(normalizeDockerToken(entry.status)),
+  );
 
 const formatDockerCompactAge = (lastReadingMs: number, nowMs: number): string | null => {
   const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
@@ -360,9 +369,21 @@ const resolveDockerStaleNotice = (
   // Engine storage figures come from Docker, not the linked machine agent.
   // Older inventory without a Docker verdict keeps its existing fallback.
   const dockerOnly = scope === 'storage-usage' && Boolean(dockerStatus);
-  const healthStale = dockerOnly ? null : getResourceStaleness(resource);
   const agentSource = dockerOnly ? undefined : getResourceSourceStatus(resource, 'agent');
   const agentStatus = normalizeDockerToken(agentSource?.status);
+  // On multi-source unified hosts (for example a Proxmox node running Docker),
+  // ignore resource-wide backend telemetry_stale when Docker (and any linked
+  // agent) are explicitly healthy and an unrelated source is impaired.
+  const dockerHealthy = isHealthyDockerSource(dockerSource);
+  const agentHealthy = isHealthyDockerSource(agentSource);
+  const hasOwnHealthyCoverage =
+    (dockerHealthy && (!agentSource || agentHealthy)) || (!dockerSource && agentHealthy);
+  const unrelatedImpaired =
+    hasOwnHealthyCoverage &&
+    hasUnrelatedImpairedSourceFor(resource, dockerHealthy ? 'docker' : 'agent', {
+      countSourceErrors: true,
+    });
+  const healthStale = dockerOnly || unrelatedImpaired ? null : getResourceStaleness(resource);
   const isStale = Boolean(healthStale) || dockerStatus === 'stale' || agentStatus === 'stale';
   const isError =
     DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus) || DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus);

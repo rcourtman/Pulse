@@ -505,17 +505,15 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
       return `Docker host is ${status.label.toLowerCase()}. Showing its history only.`;
     }
     const notice = staleNotice();
-    if (notice?.kind === 'collection-error') {
+    if (!notice) return null;
+    if (notice.kind === 'collection-error' || notice.detail.startsWith('Docker collection error')) {
       return 'Docker collection error. Showing its history only.';
     }
     const stale = getResourceStaleness(props.host);
     if (stale) return `${stale.label}. Showing its history only.`;
-    if (notice) {
-      return notice.detail.startsWith('Docker collection error')
-        ? 'Docker collection error. Showing its history only.'
-        : 'No recent report. Showing its history only.';
-    }
-    return null;
+    return notice.age
+      ? `No report for ${notice.age}. Showing its history only.`
+      : 'No recent report. Showing its history only.';
   };
   const liveMetrics = () => (liveReadingsWithheld() ? undefined : props.currentMetrics);
   const sizeFact = (

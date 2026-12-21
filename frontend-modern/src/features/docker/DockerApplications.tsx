@@ -307,6 +307,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
           emptyTitle="Runtime host unavailable"
           emptyDescription=""
           showToolbar={false}
+          showStaleBanner={false}
         />
       </Show>
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
