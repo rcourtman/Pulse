@@ -188,4 +188,39 @@ describe('drawer History default readout belongs to one stored time', () => {
     expect(screen.queryByTestId('guest-history-hover-time')).toBeNull();
     expect(document.body).not.toHaveTextContent(/private transient detail|private access detail/);
   });
+
+  it('constrains multi-group history cards and wraps deferred notes below md', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+      response({
+        cpu: [point(1, 30.0), point(2, 31.4)],
+        memory: [point(1, 43.2), point(2, 44.6)],
+        netin: [point(1, 150), point(2, 200)],
+        diskread: [point(1, 80), point(2, 100)],
+      }),
+    );
+    const { container } = render(() => (
+      <GuestDrawerHistory
+        target={target}
+        range="1h"
+        deferredMetrics={{
+          cpu: {
+            lastKnownValue: 31.4,
+            message: 'No Docker report for 25m — showing the last values received.',
+          },
+          memory: {
+            lastKnownValue: 44.6,
+            message: 'No Docker report for 25m — showing the last values received.',
+          },
+        }}
+      />
+    ));
+    await ready();
+    const utilizationCard = group('utilization');
+    expect(utilizationCard).toHaveClass('min-w-0');
+    const grid = utilizationCard.parentElement as HTMLElement;
+    expect(grid).toHaveClass('grid-cols-1');
+    const deferred = container.querySelector('[data-history-deferred="memory"]') as HTMLElement;
+    expect(deferred).toHaveClass('break-words');
+    expect(deferred).not.toHaveClass('truncate');
+  });
 });

@@ -361,14 +361,16 @@ export const resolveDockerStaleNoticeAt = (
 const resolveDockerStaleNotice = (
   resource: Resource | undefined | null,
   nowMs: number | undefined,
-  scope: 'inventory' | 'storage-usage',
+  scope: 'inventory' | 'storage-usage' | 'docker-only',
 ): DockerStaleNotice | null => {
   if (!resource) return null;
   const dockerSource = getResourceSourceStatus(resource, 'docker');
   const dockerStatus = normalizeDockerToken(dockerSource?.status);
-  // Engine storage figures come from Docker, not the linked machine agent.
-  // Older inventory without a Docker verdict keeps its existing fallback.
-  const dockerOnly = scope === 'storage-usage' && Boolean(dockerStatus);
+  // Engine storage and container inventory figures come from Docker, not the
+  // linked machine agent. Older inventory without a Docker verdict keeps its
+  // existing fallback.
+  const dockerOnly =
+    (scope === 'storage-usage' || scope === 'docker-only') && Boolean(dockerStatus);
   const agentSource = dockerOnly ? undefined : getResourceSourceStatus(resource, 'agent');
   const agentStatus = normalizeDockerToken(agentSource?.status);
   // On multi-source unified hosts (for example a Proxmox node running Docker),
@@ -426,6 +428,29 @@ export const getDockerStorageStaleNotice = (resource: Resource): DockerStaleNoti
     undefined,
     resource.type === 'docker-volume' ? 'inventory' : 'storage-usage',
   );
+
+// Container rows and host group headers reflect Docker engine inventory, not
+// linked host-agent metrics. When the host carries a Docker source verdict,
+// read Docker freshness directly; otherwise keep legacy fallback behavior
+// without letting an unrelated impaired source fabricate staleness.
+export const getDockerHostContainersStaleNotice = (
+  host: Resource | undefined | null,
+  nowMs?: number,
+): DockerStaleNotice | null => resolveDockerStaleNotice(host, nowMs, 'docker-only');
+
+export const getDockerContainerStaleNotice = (
+  resource: Resource | undefined | null,
+  parentHost?: Resource | null,
+  nowMs?: number,
+): DockerStaleNotice | null => {
+  if (!resource) return null;
+  const ownNotice = resolveDockerStaleNotice(resource, nowMs, 'docker-only');
+  if (ownNotice) return ownNotice;
+  if (isHealthyDockerSource(getResourceSourceStatus(resource, 'docker'))) {
+    return null;
+  }
+  return parentHost ? getDockerHostContainersStaleNotice(parentHost, nowMs) : null;
+};
 
 type DockerStaleNoticeReader = (resource: Resource) => DockerStaleNotice | null;
 
@@ -617,7 +642,14 @@ const compareByDockerStatus = (
   };
 };
 
-export const compareDockerContainers = compareByDockerStatus(mapDockerContainerStatus);
+export const createDockerContainerComparator = (
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
+): ((left: Resource, right: Resource) => number) =>
+  compareByDockerStatus((resource) =>
+    applyDockerSourceFreshness(resource, mapDockerContainerStatus(resource), getNotice),
+  );
+
+export const compareDockerContainers = createDockerContainerComparator();
 export const compareDockerServices = compareByDockerStatus(mapDockerServiceStatus);
 export const compareDockerTasks = compareByDockerStatus(mapDockerTaskStatus);
 export const compareDockerSwarmNodes = compareByDockerStatus(mapDockerSwarmNodeStatus);
@@ -644,9 +676,10 @@ const mapResourceStatusToTriad = (
 // degraded, so the chip agrees with the row's amber dot.
 const dockerResourceStatusTriad = (
   resource: Resource,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): Exclude<DockerResourceStatusFilter, 'all'> | 'unknown' => {
   const triad = mapResourceStatusToTriad(resource.status);
-  if ((triad === 'online' || triad === 'unknown') && getDockerStaleNotice(resource)) {
+  if ((triad === 'online' || triad === 'unknown') && getNotice(resource)) {
     return 'degraded';
   }
   if (triad === 'online' && resource.type === 'app-container') {
@@ -990,7 +1023,7 @@ export function filterDockerResources(
   const result: Resource[] = [];
   for (const resource of resources) {
     if (status !== 'all') {
-      if (dockerResourceStatusTriad(resource) !== status) continue;
+      if (dockerResourceStatusTriad(resource, getNotice) !== status) continue;
     }
     if (!hasSearch) {
       result.push(resource);

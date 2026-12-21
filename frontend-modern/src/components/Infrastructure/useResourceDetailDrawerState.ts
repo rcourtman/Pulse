@@ -13,6 +13,7 @@ type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
 interface UseResourceDetailDrawerStateOptions {
   resource: Resource;
+  parentHost?: Resource;
   resolveResourceLabel?: (resourceId: string) => string | null | undefined;
   presentation?: ResourceDetailDrawerPresentation;
   initialShowAccessContext?: boolean;
@@ -67,6 +68,9 @@ export const useResourceDetailDrawerState = (options: UseResourceDetailDrawerSta
   const derived = useResourceDetailDrawerDerivedState({
     get resource() {
       return resource();
+    },
+    get parentHost() {
+      return options.parentHost;
     },
     resolveResourceLabel: resolveResourceLabelInput,
     debugEnabled,

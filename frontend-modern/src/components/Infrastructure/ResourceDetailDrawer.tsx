@@ -73,9 +73,18 @@ export const getSpecializedTabAvailabilityMessage = (tab: SpecializedDrawerTab):
 
 const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
   const presentation = () => props.presentation ?? DEFAULT_RESOURCE_DETAIL_DRAWER_PRESENTATION;
+  const resolvedParentHost = useResolvedResource(() =>
+    props.parentHost || props.resource.type !== 'app-container'
+      ? undefined
+      : props.resource.parentId,
+  );
+  const parentHost = () => props.parentHost ?? resolvedParentHost() ?? undefined;
   const drawer = useResourceDetailDrawerState({
     get resource() {
       return props.resource;
+    },
+    get parentHost() {
+      return parentHost();
     },
     presentation: presentation(),
     resolveResourceLabel: props.resolveResourceLabel,
@@ -83,12 +92,6 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
     initialShowHostDetails: props.initialShowHostDetails,
   });
   const headingId = () => `resource-detail-drawer-heading-${props.resource.id}`;
-  const resolvedParentHost = useResolvedResource(() =>
-    props.parentHost || props.resource.type !== 'app-container'
-      ? undefined
-      : props.resource.parentId,
-  );
-  const parentHost = () => props.parentHost ?? resolvedParentHost() ?? undefined;
   const statusIndicator = () => props.statusIndicator ?? drawer.statusIndicator();
   const customUrl = () => props.resource.customUrl?.trim() ?? '';
   // The Kubernetes page scopes its rows by cluster id, or by name when no id

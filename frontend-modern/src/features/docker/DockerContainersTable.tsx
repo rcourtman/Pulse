@@ -1,4 +1,3 @@
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { hideTooltip, showPressedTooltip, showTooltip } from '@/components/shared/Tooltip';
 import CheckIcon from 'lucide-solid/icons/check';
@@ -87,6 +86,7 @@ import {
 } from './dockerHostIdentity';
 import {
   DockerResourceNameCell,
+  DockerStaleDataCue,
   dockerHostName,
   dockerJoinValues,
   dockerResourceName,
@@ -95,14 +95,18 @@ import {
   type DockerNativeTableProps,
 } from './DockerNativeTableShared';
 import {
-  compareDockerContainers,
+  applyDockerSourceFreshness,
+  createDockerContainerComparator,
   dockerContainerPortsCompactSummary,
   dockerContainerPortsSummary,
   dockerContainerRestartAttentionLabel,
   dockerContainerRestartCountTitle,
   filterDockerResources,
+  getDockerContainerStaleNotice,
+  getDockerHostContainersStaleNotice,
   mapDockerContainerStatus,
   type DockerResourceStatusFilter,
+  type DockerStaleNotice,
 } from './dockerPageModel';
 import {
   DOCKER_CONTAINER_SORTABLE_COLUMN_IDS,
@@ -377,10 +381,43 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       { [DOCKER_QUERY_PARAMS.status]: value === 'all' ? null : value },
       { replace: true },
     );
+  const hostIdentities = useDockerHostIdentities();
+  const hostResourceById = createMemo(() => {
+    const map = new Map<string, Resource>();
+    for (const hostResource of props.hosts ?? []) map.set(hostResource.id, hostResource);
+    return map;
+  });
+  const hostResourceByScope = createMemo(() => {
+    const map = new Map<string, Resource>();
+    const hosts = props.hosts ?? [];
+    // A host's own scope wins, so another host renamed to it cannot answer for it.
+    for (const hostResource of hosts) {
+      const scope = hostIdentities().scopeFor(hostResource);
+      if (scope !== '—' && !map.has(scope)) map.set(scope, hostResource);
+    }
+    for (const hostResource of hosts) {
+      for (const alias of [hostResource.name, hostResource.displayName]) {
+        const key = asTrimmedString(alias);
+        if (key && !map.has(key)) map.set(key, hostResource);
+      }
+    }
+    return map;
+  });
+  const resolveParentHost = (resource: Resource): Resource | undefined =>
+    hostResourceById().get(resource.parentId ?? '') ??
+    hostResourceByScope().get(hostIdentities().scopeFor(resource));
+  const containerStaleNoticeFor = (resource: Resource): DockerStaleNotice | null =>
+    getDockerContainerStaleNotice(resource, resolveParentHost(resource));
+  const compareContainers = createDockerContainerComparator(containerStaleNoticeFor);
+  const filterContainers = (
+    resources: Resource[],
+    search: string,
+    status: DockerResourceStatusFilter,
+  ) => filterDockerResources(resources, search, status, containerStaleNoticeFor);
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as DockerResourceStatusFilter,
-    filter: filterDockerResources,
+    filter: filterContainers,
     externalSearch: searchFilter,
     onExternalSearchChange: setSearchFilter,
     externalStatus: statusFilter,
@@ -397,7 +434,6 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   };
   const setHostFilter = (value: string) =>
     setSearchParams({ [DOCKER_QUERY_PARAMS.host]: value || null });
-  const hostIdentities = useDockerHostIdentities();
   const hostOptions = createMemo(() => {
     const labels = new Map<string, string>();
     for (const resource of props.resources) {
@@ -435,7 +471,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   const scopedRows = createMemo(() => applyScope(tableState.filtered()));
   // Status counts and visible rows share the same host and alert scope.
   const countForStatus = (value: DockerResourceStatusFilter): number =>
-    applyScope(filterDockerResources(props.resources, tableState.search(), value)).length;
+    applyScope(filterContainers(props.resources, tableState.search(), value)).length;
   const hasActiveFilters = () =>
     tableState.hasActiveFilters() || hostFilter() !== '' || activeAlertsOnly();
   // Reset must clear every URL param in ONE navigation. Consecutive
@@ -471,7 +507,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     descendingFirst: ['cpu', 'memory', 'restarts', 'uptime'],
   });
   const sortedRows = createMemo(() =>
-    sort.sortRows([...scopedRows()].sort(compareDockerContainers), (resource, key) =>
+    sort.sortRows([...scopedRows()].sort(compareContainers), (resource, key) =>
       // State sorts by the words the row shows, restart warning included.
       key === 'state'
         ? stateFor(resource).label
@@ -545,29 +581,8 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   const displayRows = createMemo(() => {
     const sortKey = sort.sortKey();
     return sortKey && !visibleColumnIds().includes(sortKey)
-      ? [...scopedRows()].sort(compareDockerContainers)
+      ? [...scopedRows()].sort(compareContainers)
       : sortedRows();
-  });
-  const hostResourceById = createMemo(() => {
-    const map = new Map<string, Resource>();
-    for (const hostResource of props.hosts ?? []) map.set(hostResource.id, hostResource);
-    return map;
-  });
-  const hostResourceByScope = createMemo(() => {
-    const map = new Map<string, Resource>();
-    const hosts = props.hosts ?? [];
-    // A host's own scope wins, so another host renamed to it cannot answer for it.
-    for (const hostResource of hosts) {
-      const scope = hostIdentities().scopeFor(hostResource);
-      if (scope !== '—' && !map.has(scope)) map.set(scope, hostResource);
-    }
-    for (const hostResource of hosts) {
-      for (const alias of [hostResource.name, hostResource.displayName]) {
-        const key = asTrimmedString(alias);
-        if (key && !map.has(key)) map.set(key, hostResource);
-      }
-    }
-    return map;
   });
   const groupedRows = createMemo<DockerContainerHostGroup[]>(() => {
     const groups = new Map<string, Resource[]>();
@@ -603,9 +618,14 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
 
   const renderContainerRow = (resource: Resource): JSX.Element => {
+    const parentHost = () => resolveParentHost(resource);
+    const staleNotice = createMemo(() => getDockerContainerStaleNotice(resource, parentHost()));
     // REST reconciliation keeps this resource object and row alive. Read
-    // its current health verdict rather than retaining the first green dot.
-    const indicator = () => mapDockerContainerStatus(resource);
+    // its current health verdict and Docker source freshness rather than
+    // retaining the first green dot.
+    const indicator = () =>
+      applyDockerSourceFreshness(resource, mapDockerContainerStatus(resource), () => staleNotice());
+    const staleMetricClass = () => (staleNotice() ? 'opacity-50' : '');
     // Keep the full alert index for filtering and the drawer. Only a
     // confirmed update in a visible cell can replace its warning here.
     const rowAlerts = createMemo(() => {
@@ -676,7 +696,6 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     const mounts = () => mountsSummary(resource);
     const updates = () => updateStatusLabel(resource);
     const updateTitle = () => updateStatusTitle(resource);
-    const parentHost = () => hostResourceById().get(resource.parentId ?? '');
     // An accessor, not a value: action readiness can arrive after the row
     // mounts (the REST revalidation follows a websocket paint), and a value
     // captured at mount kept offering an update the server had refused.
@@ -696,8 +715,10 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                     {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
                   </Show>
                   <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                  <DockerStaleDataCue notice={staleNotice()} scope="container" />
                 </>
               }
+              stackDetail={Boolean(staleNotice())}
               detailToggle={
                 <PlatformResourceDetailToggleButton
                   expanded={isExpanded()}
@@ -739,7 +760,9 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
           );
         case 'cpu':
           return (
-            <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
+            <TableCell
+              class={`${getPlatformTableCellClassForKind(column.kind)} ${staleMetricClass()}`.trim()}
+            >
               <ResponsiveMetricCell
                 class="w-full"
                 value={cpuPercent() ?? 0}
@@ -753,7 +776,9 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
           );
         case 'memory':
           return (
-            <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
+            <TableCell
+              class={`${getPlatformTableCellClassForKind(column.kind)} ${staleMetricClass()}`.trim()}
+            >
               <Show
                 when={running() && hasMemoryMetric()}
                 fallback={<PlatformTableMetricFallback />}
@@ -769,7 +794,9 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
           );
         case 'restarts':
           return (
-            <TableCell class={`${getPlatformTableCellClassForKind(column.kind)} text-base-content`}>
+            <TableCell
+              class={`${getPlatformTableCellClassForKind(column.kind)} text-base-content ${staleMetricClass()}`.trim()}
+            >
               <Show
                 when={typeof resource.docker?.restartCount === 'number'}
                 fallback={<span>—</span>}
@@ -790,7 +817,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         case 'uptime':
           return (
             <TableCell
-              class={`${getPlatformTableCellClassForKind(column.kind)} text-base-content tabular-nums`}
+              class={`${getPlatformTableCellClassForKind(column.kind)} text-base-content tabular-nums ${staleMetricClass()}`.trim()}
             >
               {formatPlatformTableUptimeValue(getDockerContainerUptimeSeconds(resource))}
             </TableCell>
@@ -880,6 +907,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         <PlatformResourceDetailTableRow
           resource={resource}
           parentHost={parentHost()}
+          statusIndicator={indicator()}
           open={isExpanded()}
           detailRowId={detailRowId()}
           colSpan={drawerColSpan()}
@@ -892,9 +920,16 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   };
 
   const renderHostGroupHeader = (group: DockerContainerHostGroup): JSX.Element => {
+    const staleNotice = createMemo(() => getDockerHostContainersStaleNotice(group.hostResource));
     // Read live: the group row outlives the host's status changing.
     const indicator = () =>
-      group.hostResource ? getSimpleStatusIndicator(group.hostResource.status) : undefined;
+      group.hostResource
+        ? applyDockerSourceFreshness(
+            group.hostResource,
+            getSimpleStatusIndicator(group.hostResource.status),
+            () => staleNotice(),
+          )
+        : undefined;
     // The host's own engine metadata is authoritative; without it, name every
     // distinct engine its containers report rather than just the first row's.
     const engine = () => {
@@ -908,7 +943,6 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         .sort((a, b) => a.localeCompare(b));
       return summaries.length > 0 ? summaries.join(', ') : null;
     };
-    const staleness = () => getResourceStaleness(group.hostResource);
     return (
       <TableRow class={getGroupedTableRowClass()} data-docker-host-group={group.scope}>
         <TableCell class={getGroupedTableRowCellClass()} colspan={visibleColumns().length}>
@@ -938,14 +972,10 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <Show when={engine()}>
               {(label) => <span class="shrink-0 text-[10px] text-muted">{label()}</span>}
             </Show>
-            <Show when={staleness()}>
+            <Show when={staleNotice()}>
               {(stale) => (
-                <span
-                  class="shrink-0 text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                  title={`${stale().label}. Container states and metrics are the last values received.`}
-                  data-docker-host-group-stale
-                >
-                  {stale().label}
+                <span class="shrink-0" data-docker-host-group-stale>
+                  <DockerStaleDataCue notice={stale()} scope="host-group" />
                 </span>
               )}
             </Show>

@@ -434,7 +434,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`No Docker report for ${age} — showing the last values received.`",
             "'Showing the last Docker report — no fresh update received recently.'",
             "Last error: ${sourceError}",
-            "if ((triad === 'online' || triad === 'unknown') && getDockerStaleNotice(resource)) {",
+            "getNotice: DockerStaleNoticeReader = getDockerStaleNotice,",
+            "if ((triad === 'online' || triad === 'unknown') && getNotice(resource)) {",
             "return 'degraded';",
         ):
             self.assertIn(marker, docker_model)
