@@ -981,6 +981,17 @@ clear rule together:
   previous breach, not current usage. Older versions or a restored incident
   may lack live detail; missing detail does not establish a current breach.
 
+Starting in `v6.12.0` (not in `v6.10.0` or `v6.11.0`), when a host or Docker
+agent's reporting lease expires, Pulse restarts pending metric alert runs and
+active recovery windows so silence during a disconnect cannot satisfy a delay,
+even when offline alerts are disabled. On Proxmox nodes, turning off node
+offline alerts suppresses only offline tracking and alerts. Pulse still
+evaluates online node CPU, memory, disk, and CPU temperature alerts, and clears
+active node metric alerts and drops pending sustained-for runs when the node
+goes offline or becomes unreachable. See
+[wait before a CPU or memory alert fires](ALERTING.md#wait-before-a-cpu-or-memory-alert-fires)
+for the exact rules.
+
 Acknowledgement and snooze affect attention or notification delivery; they are
 not required for a threshold alert to recover. A retained failed notification
 can outlive its incident, so use [delivery recovery](#recover-retained-delivery-failures)
