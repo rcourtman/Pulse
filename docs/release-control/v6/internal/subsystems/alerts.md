@@ -3598,6 +3598,19 @@ confirmed connectivity transition.
 `TestHostMetricRecoveryWindowRestartsAfterReportingLeaseExpires` and
 `TestHostMetricSustainedForRunRestartsAfterReportingLeaseExpires` in
 `internal/alerts/host_telemetry_gap_test.go` pin this.
+The same rule holds for Docker containers when their Docker agent's reporting
+lease expires. On every `HandleDockerHostOffline` pass, before any connectivity
+policy check, `interruptDockerHostContainerUsageMetricRuns` drops pending
+container CPU, memory and writable-layer disk runs under the host's
+`docker:<host>/` prefix and restarts their firing recovery runs, walking the
+same reducer-pending, active and intent-pending identities. It neither opens
+nor resolves an alert, and it runs when Docker host offline alerts are
+disabled globally or by the host's `DisableConnectivity` override, which
+otherwise return before the connectivity lifecycle. Open container alerts keep
+their existing lifecycle until the confirmed connectivity transition clears
+them. `TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires` and
+`TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires` in
+`internal/alerts/docker_telemetry_gap_test.go` pin this.
 Snapshot and backup-age alert evaluation now lives in
 `internal/alerts/backup_snapshot.go`. That file owns snapshot age/size
 evaluation, backup rollup age evaluation, backup inventory readiness, PVE

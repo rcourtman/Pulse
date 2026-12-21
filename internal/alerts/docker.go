@@ -729,11 +729,54 @@ func (m *Manager) HandleDockerHostRemoved(host models.DockerHost) {
 	m.clearDockerHostContainerAlerts(host)
 }
 
+// interruptDockerHostContainerUsageMetricRuns drops pending container CPU,
+// memory and writable-layer usage runs and restarts firing recovery runs for
+// every container on one Docker host, without opening or resolving anything.
+// The first report after the gap starts a fresh run.
+func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" {
+		return
+	}
+	prefix := DockerHostResourceID(hostID) + "/"
+	metrics := []string{"cpu", "memory", "disk"}
+	m.mu.Lock()
+	containers := make(map[string]struct{})
+	for _, state := range m.mirrorStatesNoLock() {
+		state.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
+	}
+	for _, alert := range m.activeAlerts {
+		if alert != nil && strings.HasPrefix(alert.ResourceID, prefix) {
+			containers[alert.ResourceID] = struct{}{}
+		}
+	}
+	for _, pending := range m.intentPending {
+		if strings.HasPrefix(pending.ResourceID, prefix) {
+			containers[pending.ResourceID] = struct{}{}
+		}
+	}
+	changed := false
+	for container := range containers {
+		for _, metric := range metrics {
+			changed = m.interruptMetricRunNoLock(container, canonicalMetricSpecID(container, metric), canonicalMetricStateID(container, metric)) || changed
+		}
+	}
+	m.mu.Unlock()
+	if changed {
+		m.saveActiveAlertsAsync("docker host telemetry expired")
+	}
+}
+
 // HandleDockerHostOffline raises an alert when a Docker host stops reporting.
+// Every pass is also a gap in container usage evidence: container metric runs
+// restart whatever the connectivity policy, so no sustained-for or recovery
+// delay counts the silence.
 func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 	if host.ID == "" {
 		return
 	}
+
+	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
 
 	m.mu.RLock()
 	if !m.config.Enabled {
