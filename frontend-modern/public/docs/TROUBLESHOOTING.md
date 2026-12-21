@@ -1166,6 +1166,14 @@ prove thaw; a frozen or unresponsive guest needs the separate
   warning naming the peer and the reason (`authentication refused`, `timed out`
   or `connection failed`), then use
   [cluster peer sensor collection](TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
+- If CPU temperatures appear but other motherboard, DIMM, NIC or fan sensors
+  reported by the Linux agent (`sensors.native`) seem missing, starting in
+  `v6.12.0` (not in `v6.10.0` or `v6.11.0`) check **Details → Hardware sensors**
+  in a Proxmox node drawer or **Details → Machine/Host → Thermals** on a
+  standalone machine or linked PBS host for chip-grouped sensor cards. For
+  standalone machine temperature alert thresholds, check **Alerts → Thresholds →
+  Machines** (**Machine Sensors**), where unconfigured sensors start **Off**.
+  See [other Linux sensors and fan readings](TEMPERATURE_MONITORING.md#other-linux-sensors-and-fan-readings).
 - Do not run automatic hardware detection, load drivers, reboot or loosen SSH
   restrictions merely to fill a temperature row. Retain output privately and
   follow the [platform-specific guide](TEMPERATURE_MONITORING.md) for any needed
