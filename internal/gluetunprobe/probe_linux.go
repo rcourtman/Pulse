@@ -95,14 +95,30 @@ func Check(ctx context.Context, provider int, clients ...int) bool {
 	}
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	ok = onProbeThread(func() bool {
+		return unix.Setns(int(f.Fd()), unix.CLONE_NEWNET) == nil && handshake(probe, ns, addr, name)
+	})
+	return ok && probe.Err() == nil && matches()
+}
+
+// Linux exposes the thread group leader's namespace through /proc/self/ns/net.
+// Go parks that thread instead of destroying it when a locked goroutine exits.
+// Keep the leader in the host namespace for this and all subsequent checks.
+func onProbeThread(run func() bool) bool {
 	done := make(chan bool, 1)
 	go func() {
-		// Exit while locked so the runtime retires this thread. No agent
-		// work can inherit the container's namespace.
 		runtime.LockOSThread()
-		done <- unix.Setns(int(f.Fd()), unix.CLONE_NEWNET) == nil && handshake(probe, ns, addr, name)
+		if unix.Gettid() == os.Getpid() {
+			// Holding the leader guarantees the next worker is a different
+			// thread. Only the leader can take this branch, at most once.
+			defer runtime.UnlockOSThread()
+			done <- onProbeThread(run)
+			return
+		}
+		// Exit locked so this worker can never run other agent code.
+		done <- run()
 	}()
-	return <-done && probe.Err() == nil && matches()
+	return <-done
 }
 
 func handshake(ctx context.Context, ns os.FileInfo, addr, name string) bool {

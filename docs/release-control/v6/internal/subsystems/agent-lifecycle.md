@@ -2943,6 +2943,11 @@ the original names and verify the old VPN before starting original clients.
 The receipt covers every member. A provider observation cannot independently
 verify the group. A probe is not a traffic isolation test.
 
+Keep the process leader in the host network namespace across repeated
+inventory, preflight and execution checks. Linux exposes the leader's
+namespace through `/proc/self/ns/net`. Go can park that thread after a
+locked goroutine exits. Exercise repeated checks in one agent process.
+
 Recheck the tunnel before starting each client, every 15 seconds during
 long client readiness waits and during final verification. Include the
 running clients' namespaces in readback. Apply these checks to recovery

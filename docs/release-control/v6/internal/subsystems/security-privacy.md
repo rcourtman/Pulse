@@ -3131,7 +3131,9 @@ and TLS server name. The probe sends no HTTP request or credentials.
 
 Pin the provider's network namespace, reject the host namespace and check
 each supplied client PID against it before and after probing. Enter on a
-dedicated OS thread that exits locked. Bind a fresh IPv4 socket to the
+dedicated OS thread that exits locked. Never switch the process leader,
+which must keep the original host namespace for subsequent comparisons.
+Bind a fresh IPv4 socket to the
 active point-to-point `tun0` interface, with no proxy or DNS lookup. Require
 a verified TLS handshake within three seconds. This proves a working path
 to that peer at that instant. It does not verify a public exit address,
