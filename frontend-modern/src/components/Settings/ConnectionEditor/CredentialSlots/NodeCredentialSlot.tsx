@@ -202,7 +202,7 @@ export const NodeCredentialSlot: Component<NodeCredentialSlotProps> = (props) =>
                 </span>
                 <div>
                   <div class="font-medium text-base-content">Coverage</div>
-                  <div class="text-xs text-muted">Monitoring scope and save</div>
+                  <div class="text-xs text-muted">Monitoring scope</div>
                 </div>
               </div>
             </div>

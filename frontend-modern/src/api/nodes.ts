@@ -366,6 +366,8 @@ export class NodesAPI {
     // Optional connection name typed in the add dialog; rides the setup token
     // so the auto-registration triggered by the script keeps this name.
     name?: string;
+    // The other add-dialog choices, carried the same way.
+    settings?: Partial<NodeConfig>;
   }): Promise<ProxmoxSetupCommandResponse> {
     const response = await apiFetchJSON<RawProxmoxSetupCommandResponse>('/api/setup-script-url', {
       method: 'POST',

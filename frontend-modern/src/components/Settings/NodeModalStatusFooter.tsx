@@ -19,11 +19,7 @@ interface NodeModalStatusFooterProps {
 
 export const NodeModalStatusFooter: Component<NodeModalStatusFooterProps> = (props) => {
   const { modalProps, state } = props;
-  const guidedSetupOnlyMode = () =>
-    !state.isEditingExistingNode() &&
-    modalProps.nodeType !== 'pmg' &&
-    state.formData().authType === 'token' &&
-    state.formData().setupMode !== 'manual';
+  const guidedSetupOnlyMode = () => state.guidedSetupMode() !== null;
   const guidedSetupFooterHint = () =>
     state.formData().setupMode === 'agent'
       ? 'Run the generated command on the host. Pulse adds the node automatically after the agent starts.'

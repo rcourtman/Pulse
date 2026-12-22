@@ -10476,6 +10476,13 @@ Storage, backup, and recovery paths are unchanged.
 projects `hasPassword` in memory from the loaded `EmailConfig` without changing
 persisted configuration files, backup archives, or recovery restore paths.
 
+### New PBS connections keep their collection choices (22 December 2026)
+
+A PBS connection added by the setup command starts with the datastore, job,
+verification and exclusion choices from the add form. One added by hand now keeps
+its excluded datastores from the first save. Defaults for registrations without
+choices, stored recovery data and saved connections do not change.
+
 ### Notification test `failureClass` response projection (20 December 2026)
 
 `POST /api/notifications/test` and `POST /api/notifications/webhooks/test`

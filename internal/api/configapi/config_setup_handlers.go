@@ -1214,6 +1214,8 @@ type setupScriptURLRequest struct {
 	// triggers can name the connection what the user asked for, rather than
 	// deriving it from the node's hostname.
 	Name string `json:"name,omitempty"`
+	// Settings are the remaining add-dialog choices, carried the same way.
+	Settings *setupNodeSettings `json:"settings,omitempty"`
 }
 
 // setupDesiredNameContextKey carries the user's typed connection name from
@@ -1281,6 +1283,10 @@ func (h *ConfigHandlers) handleSetupScriptURL(w http.ResponseWriter, r *http.Req
 		http.Error(w, "backupPerms is only supported for type 'pve'", http.StatusBadRequest)
 		return
 	}
+	if err := req.Settings.validate(req.Type); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	normalizedHost, err := normalizeNodeHost(req.Host, req.Type)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1301,12 +1307,13 @@ func (h *ConfigHandlers) handleSetupScriptURL(w http.ResponseWriter, r *http.Req
 	expiry := time.Now().Add(5 * time.Minute)
 	h.codeMutex.Lock()
 	h.setupTokens[tokenHash] = &SetupTokenRecord{
-		ExpiresAt:   expiry,
-		Used:        false,
-		NodeType:    req.Type,
-		Host:        req.Host,
-		OrgID:       apicontext.OrgID(r.Context()),
-		DesiredName: req.Name,
+		ExpiresAt:       expiry,
+		Used:            false,
+		NodeType:        req.Type,
+		Host:            req.Host,
+		OrgID:           apicontext.OrgID(r.Context()),
+		DesiredName:     req.Name,
+		DesiredSettings: req.Settings,
 	}
 	h.codeMutex.Unlock()
 
@@ -2723,6 +2730,9 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 				if trimmed := strings.TrimSpace(setupTokenRecord.DesiredName); trimmed != "" {
 					r = r.WithContext(context.WithValue(r.Context(), setupDesiredNameContextKey{}, trimmed))
 				}
+				if setupTokenRecord.DesiredSettings != nil {
+					r = r.WithContext(context.WithValue(r.Context(), setupNodeSettingsContextKey{}, setupTokenRecord.DesiredSettings))
+				}
 				log.Info().
 					Str("type", req.Type).
 					Str("host", req.Host).
@@ -3138,6 +3148,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			Source:            registrationSource,
 			ProxyAgentID:      effectiveProxyAgentID,
 		}
+		setupNodeSettingsFromContext(r.Context()).applyToPVE(&pveNode)
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
 		existingIndex, preserveHost, continuityMatch := dns.findCanonicalAutoRegisterMatch("pve", incomingIdentity,
 			autoRegisterCandidates(stagedPVE, pveAutoRegisterCandidate))
@@ -3495,6 +3506,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			Source:            registrationSource,
 			ProxyAgentID:      effectiveProxyAgentID,
 		}
+		setupNodeSettingsFromContext(r.Context()).applyToPBS(&pbsNode)
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
 		existingIndex, preserveHost, _ := dns.findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
 			autoRegisterCandidates(stagedPBS, pbsAutoRegisterCandidate))

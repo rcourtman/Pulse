@@ -705,6 +705,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			MonitorPruneJobs:             monitorPruneJobs,
 			MonitorGarbageJobs:           monitorGarbageJobs,
 			VerificationExpected:         verificationExpected,
+			ExcludeDatastores:            req.ExcludeDatastores,
 			TemperatureMonitoringEnabled: req.TemperatureMonitoringEnabled,
 		}
 		h.getConfig(r.Context()).PBSInstances = append(h.getConfig(r.Context()).PBSInstances, pbs)

@@ -15538,6 +15538,23 @@ it on `PUT /api/notifications/email`. Verified by
 `internal/api/alerting/notifications_test.go` and
 `frontend-modern/src/api/__tests__/notifications.test.ts`.
 
+### Setup tokens carry add-form choices (22 December 2026)
+
+`POST /api/setup-script-url` accepts an optional `settings` object: `guestURL`,
+`monitorBackups` and the collection fields for the requested `type`, named as in
+`POST /api/config/nodes`. Unknown fields, credentials, certificate settings and
+fields for the other product are refused with `400`, and no token is issued.
+Requests without `settings` behave as before.
+
+The choices stay in memory on the one-time setup token, beside the desired name.
+`/api/auto-register` applies them only when it creates a connection. A match with
+a saved connection updates its token and leaves its settings alone. The setup
+script, its command and the auto-register request do not change.
+
+`POST /api/config/nodes` also now stores `excludeDatastores` for a new PBS
+connection. It accepted the field but dropped it until the first edit.
+`setup_node_settings_test.go` covers these cases.
+
 ### Authoritative `failureClass` on notification test error responses (20 December 2026)
 
 Additive string field `failureClass` on `400` JSON error responses from

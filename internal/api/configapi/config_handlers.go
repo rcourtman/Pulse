@@ -197,6 +197,8 @@ type SetupTokenRecord struct {
 	// dialog, so auto-registration can honor it instead of falling back to
 	// the node's own hostname.
 	DesiredName string
+	// DesiredSettings carries the other choices from the same dialog.
+	DesiredSettings *setupNodeSettings
 }
 
 // RecentSetupTokenRecord preserves minimal identity metadata for the short
