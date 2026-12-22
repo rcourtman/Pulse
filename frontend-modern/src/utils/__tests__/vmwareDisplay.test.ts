@@ -199,5 +199,52 @@ describe('vmwareDisplay', () => {
       });
       expect(getVmwareStaleNotice(recovered)).toBeNull();
     });
+
+    it('classifies unestablished pending/unknown vCenter errors as collection errors without borrowing unrelated stale ages', () => {
+      const now = Date.UTC(2026, 11, 22, 8, 30, 0);
+      const pendingWithErrorAndStaleAgent = makeVmwareResource({
+        sourceStatus: {
+          vmware: { status: 'pending', error: 'dial tcp 10.0.0.5:443: connection refused' },
+          agent: { status: 'stale', lastSeen: new Date(now - 47 * 60_000).toISOString() },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '47m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(pendingWithErrorAndStaleAgent, now)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter collection error: dial tcp 10.0.0.5:443: connection refused',
+        error: 'dial tcp 10.0.0.5:443: connection refused',
+        kind: 'error',
+      });
+
+      const staleZeroTimeWithErroredPendingAgent = makeVmwareResource({
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'pending', error: 'agent handshake timeout' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '33m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(staleZeroTimeWithErroredPendingAgent, now)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter has not updated this recently',
+        kind: 'stale',
+      });
+
+      const unrelatedPendingAgentErrorOnly = makeVmwareResource({
+        sourceStatus: {
+          agent: { status: 'pending', error: 'agent handshake timeout' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '33m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(unrelatedPendingAgentErrorOnly, now)).toBeNull();
+    });
   });
 });

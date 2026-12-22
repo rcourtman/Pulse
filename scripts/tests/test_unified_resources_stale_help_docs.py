@@ -307,7 +307,8 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         for marker in (
             "const QUIET_VMWARE_SOURCE_STATUSES = new Set(['pending', 'unknown']);",
             "if (QUIET_VMWARE_SOURCE_STATUSES.has(status) && !error) return null;",
-            "if (!healthStale || hasUnrelatedImpairedSource(resource)) return null;",
+            "hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere'",
+            "if (!healthStale || hasUnrelatedImpaired) return null;",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, vmware_display)

@@ -758,4 +758,28 @@ describe('vmwarePageModel', () => {
       vi.useRealTimers();
     }
   });
+
+  it('does not borrow an unrelated impaired source telemetry_stale age into vCenter stale summaries', () => {
+    const summary = summarizeStaleVmwareSources([
+      makeResource({
+        id: 'ds-edge-hybrid',
+        type: 'storage',
+        vmware: { connectionId: 'vc-edge', connectionName: 'Edge vCenter' },
+        sourceStatus: {
+          vmware: { status: 'pending', error: 'vCenter session expired' },
+          agent: { status: 'stale' },
+        },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '47m' }] },
+      }),
+    ]);
+
+    expect(summary.items).toEqual([
+      {
+        id: 'vcenter:vc-edge',
+        name: 'Edge vCenter',
+        lastReadingMs: null,
+        reportedAge: null,
+      },
+    ]);
+  });
 });

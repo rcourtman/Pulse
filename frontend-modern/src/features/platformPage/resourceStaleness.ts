@@ -318,9 +318,17 @@ export const getPlatformResourceStaleNotice = (
     return null;
   }
   const targetSource = platform === 'truenas' ? 'truenas' : 'vmware-vsphere';
-  const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
+  const isUnestablishedVmwareError =
+    platform === 'vmware' &&
+    Boolean(entryError) &&
+    (!entryStatus || QUIET_PROVIDER_STATUSES.has(entryStatus));
+  const providerNotice = buildProviderStaleNotice(
+    isUnestablishedVmwareError && sourceEntry ? { ...sourceEntry, status: 'error' } : sourceEntry,
+    providerLabel,
+  );
   if (providerNotice) {
-    const isCollectionError = PROVIDER_COLLECTION_ERROR_STATUSES.has(entryStatus);
+    const isCollectionError =
+      PROVIDER_COLLECTION_ERROR_STATUSES.has(entryStatus) || isUnestablishedVmwareError;
     // Never borrow an unrelated impaired source's aggregate telemetry_stale age
     // onto a provider notice that has no valid lastSeen of its own.
     const safeReportedAge = hasUnrelatedImpairedSourceFor(resource, targetSource, {
@@ -346,7 +354,8 @@ export const getPlatformResourceStaleNotice = (
   }
   if (
     !healthStale ||
-    (platform === 'vmware' && hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere')) ||
+    (platform === 'vmware' &&
+      hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere', { countSourceErrors: true })) ||
     (platform === 'truenas' &&
       hasUnrelatedImpairedSourceFor(resource, 'truenas', { countSourceErrors: true }))
   ) {

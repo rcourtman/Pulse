@@ -12,7 +12,9 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
+import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
   formatVmwarePowerState,
   getVmwareResourceDisplayStatus,
@@ -465,6 +467,13 @@ export const VsphereHostsTable: Component<{
                     const hasMemoryMetric = () =>
                       memoryTotal() > 0 || memoryPercentOnly() !== undefined;
                     const canRenderMetrics = () => indicator().variant !== 'muted';
+                    const hasLiveAgentHostMetrics = () =>
+                      getResourceSourceHealth(host, 'agent') === 'connected' &&
+                      host.agent?.stale !== true &&
+                      !getResourceStaleness(host);
+                    const vcenterMetricStaleClass = () => (staleNotice() ? 'opacity-50' : '');
+                    const hostMetricStaleClass = () =>
+                      staleNotice() && !hasLiveAgentHostMetrics() ? 'opacity-50' : '';
                     const detailRowId = () => drawer.detailRowId(host);
                     const isExpanded = () => drawer.isExpanded(host);
                     const isVmScopeSelected = () => props.vmScope?.selectedHostId() === host.id;
@@ -495,6 +504,13 @@ export const VsphereHostsTable: Component<{
                         <TableRow
                           class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${hostAlertBg()}`}
                           data-vsphere-host-row={host.id}
+                          data-vsphere-host-metrics-stale={
+                            staleNotice()
+                              ? hasLiveAgentHostMetrics()
+                                ? 'vcenter-only'
+                                : 'all'
+                              : undefined
+                          }
                           data-summary-row-active={isVmScopeSelected() ? 'true' : undefined}
                           onClick={rowInteraction.onClick}
                         >
@@ -616,7 +632,7 @@ export const VsphereHostsTable: Component<{
                             </div>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto ${hostMetricStaleClass()}`}
                           >
                             <ResponsiveMetricCell
                               class="w-full"
@@ -629,7 +645,7 @@ export const VsphereHostsTable: Component<{
                             />
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto`}
+                            class={`${getPlatformTableCellClassForKind('metric-bar')} w-[20%] md:w-auto ${hostMetricStaleClass()}`}
                           >
                             <Show
                               when={canRenderMetrics() && hasMemoryMetric()}
@@ -644,18 +660,18 @@ export const VsphereHostsTable: Component<{
                             </Show>
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content whitespace-nowrap tabular-nums`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content whitespace-nowrap tabular-nums ${hostMetricStaleClass()}`}
                             title={uptimeFull()}
                           >
                             {uptimeLabel()}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums md:table-cell`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums md:table-cell ${vcenterMetricStaleClass()}`}
                           >
                             {datastoreCount()}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content tabular-nums ${vcenterMetricStaleClass()}`}
                           >
                             {vmCount()}
                           </TableCell>

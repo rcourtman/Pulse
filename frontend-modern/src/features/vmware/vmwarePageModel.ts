@@ -1,4 +1,5 @@
 import { getServerNow } from '@/utils/relativeTimeClock';
+import { hasUnrelatedImpairedSourceFor } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import {
   formatVmwareClusterServices,
@@ -253,7 +254,13 @@ export const summarizeStaleVmwareSources = (
     const connectionKey =
       id || aliases.map((alias) => keyByAlias.get(alias)).find(Boolean) || aliases[0] || '';
     const lastReadingMs = getSourceLastReadingMs(resource, 'vmware-vsphere');
-    const reportedAge = getResourceStaleness(resource)?.age ?? null;
+    // Never borrow an unrelated impaired source's aggregate telemetry_stale age
+    // onto a vCenter connection summary when vCenter has no valid lastSeen.
+    const reportedAge = hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere', {
+      countSourceErrors: true,
+    })
+      ? null
+      : (getResourceStaleness(resource)?.age ?? null);
 
     let groupKey: string;
     let displayName: string;

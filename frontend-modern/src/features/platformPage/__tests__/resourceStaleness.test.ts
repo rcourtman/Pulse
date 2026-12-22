@@ -430,4 +430,29 @@ describe('getPlatformResourceStaleNotice', () => {
       detail: 'Showing the last Kubernetes report — no fresh update received recently.',
     });
   });
+
+  it('classifies unestablished VMware pending/unknown errors as Collection error and ignores unrelated pending-error sources', () => {
+    const now = Date.UTC(2026, 11, 22, 8, 30, 0);
+    const pendingVmwareError = makeResource({
+      platformType: 'vmware-vsphere',
+      sourceStatus: {
+        vmware: { status: 'pending', error: 'dial tcp 10.0.0.5:443: connection refused' },
+        agent: { status: 'stale', lastSeen: new Date(now - 47 * 60_000).toISOString() },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '47m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('vmware', pendingVmwareError, now)).toEqual({
+      label: 'Collection error',
+      detail: 'vCenter collection error: dial tcp 10.0.0.5:443: connection refused',
+    });
+
+    const unrelatedPendingAgentError = makeResource({
+      platformType: 'vmware-vsphere',
+      sourceStatus: {
+        agent: { status: 'pending', error: 'agent handshake timeout' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '33m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('vmware', unrelatedPendingAgentError, now)).toBeNull();
+  });
 });

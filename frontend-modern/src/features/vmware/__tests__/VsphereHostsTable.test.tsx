@@ -473,4 +473,76 @@ describe('VsphereHostsTable', () => {
     expect(screen.getByText('esxi-01.lab.local')).toBeInTheDocument();
     expect((search as HTMLInputElement).value).toBe('');
   });
+
+  it('dims retained metrics on stale and pending-error ESXi hosts while keeping live hybrid Pulse Agent host metrics undimmed', () => {
+    const healthy = makeHost({ id: 'host-fresh', name: 'esxi-fresh.lab.local' });
+    const stale = makeHost({
+      id: 'host-stale',
+      name: 'esxi-stale.lab.local',
+      sourceStatus: { vmware: { status: 'stale', lastSeen: '2026-12-22T08:00:00Z' } },
+    });
+    const pendingError = makeHost({
+      id: 'host-pending-err',
+      name: 'esxi-pending-err.lab.local',
+      sourceStatus: {
+        vmware: { status: 'pending', error: 'dial tcp 10.0.0.5:443: connection refused' },
+        agent: { status: 'stale' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '47m' }] },
+    });
+    const hybrid = makeHost({
+      id: 'host-hybrid',
+      name: 'esxi-hybrid.lab.local',
+      sourceStatus: {
+        vmware: { status: 'stale', lastSeen: '2026-12-22T08:00:00Z' },
+        agent: { status: 'connected', lastSeen: '2026-12-22T08:25:00Z' },
+      },
+      agent: { osVersion: 'VMware ESXi 8.0.3', stale: false },
+    });
+    const hosts = [healthy, stale, pendingError, hybrid];
+
+    const { container } = render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={hosts}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+        showToolbar={false}
+      />
+    ));
+
+    const dimmedCount = (id: string) =>
+      [...container.querySelectorAll(`[data-vsphere-host-row="${id}"] td`)].filter((td) =>
+        td.className.includes('opacity-50'),
+      ).length;
+
+    expect(container.querySelector('[data-vsphere-host-row="host-fresh"]')).not.toHaveAttribute(
+      'data-vsphere-host-metrics-stale',
+    );
+    expect(dimmedCount('host-fresh')).toBe(0);
+
+    expect(container.querySelector('[data-vsphere-host-row="host-stale"]')).toHaveAttribute(
+      'data-vsphere-host-metrics-stale',
+      'all',
+    );
+    expect(dimmedCount('host-stale')).toBe(5);
+
+    const pendingRow = container.querySelector<HTMLElement>(
+      '[data-vsphere-host-row="host-pending-err"]',
+    )!;
+    expect(pendingRow).toHaveAttribute('data-vsphere-host-metrics-stale', 'all');
+    expect(dimmedCount('host-pending-err')).toBe(5);
+    expect(within(pendingRow).getByText('Collection error')).toHaveAttribute(
+      'title',
+      'vCenter collection error: dial tcp 10.0.0.5:443: connection refused',
+    );
+    expect(within(pendingRow).queryByText(/47m/)).not.toBeInTheDocument();
+
+    expect(container.querySelector('[data-vsphere-host-row="host-hybrid"]')).toHaveAttribute(
+      'data-vsphere-host-metrics-stale',
+      'vcenter-only',
+    );
+    expect(dimmedCount('host-hybrid')).toBe(2);
+  });
 });

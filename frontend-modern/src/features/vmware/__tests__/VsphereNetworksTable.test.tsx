@@ -516,4 +516,67 @@ describe('VsphereNetworksTable', () => {
     expect(screen.getByText('VM Network')).toBeInTheDocument();
     expect((search as HTMLInputElement).value).toBe('');
   });
+
+  it('dims retained host and VM attachment cells on stale/errored networks and routes pending errors to the collection-failed banner without borrowing unrelated ages', () => {
+    const fresh = makeNetwork({ id: 'VM Network', name: 'VM Network' });
+    const stale = makeNetwork({
+      id: 'Edge Trunk',
+      name: 'Edge Trunk',
+      sourceStatus: { vmware: { status: 'stale', lastSeen: '2026-12-22T08:00:00Z' } },
+    });
+    const pendingErr = makeNetwork({
+      id: 'Storage VLAN',
+      name: 'Storage VLAN',
+      vmware: {
+        ...makeNetwork({ id: 'Storage VLAN' }).vmware!,
+        connectionId: 'vc-edge',
+        connectionName: 'Edge vCenter',
+      },
+      sourceStatus: {
+        vmware: { status: 'pending', error: 'vCenter auth token expired' },
+        agent: { status: 'stale' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '47m' }] },
+    });
+    const rows = [fresh, stale, pendingErr];
+
+    const { container } = render(() => (
+      <VsphereNetworksTable
+        networks={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+        showToolbar={false}
+      />
+    ));
+
+    const dimmedCount = (id: string) =>
+      [...container.querySelectorAll(`[data-vsphere-network-row="${id}"] td`)].filter((td) =>
+        td.className.includes('opacity-50'),
+      ).length;
+
+    expect(dimmedCount('VM Network')).toBe(0);
+    expect(dimmedCount('Edge Trunk')).toBe(3);
+    expect(dimmedCount('Storage VLAN')).toBe(3);
+    expect(container.querySelector('[data-vsphere-network-row="Edge Trunk"]')).toHaveAttribute(
+      'data-vsphere-network-metrics-stale',
+      'true',
+    );
+
+    const pendingRow = container.querySelector<HTMLElement>(
+      '[data-vsphere-network-row="Storage VLAN"]',
+    )!;
+    expect(within(pendingRow).getByText('Collection error')).toHaveAttribute(
+      'title',
+      'vCenter collection error: vCenter auth token expired',
+    );
+    expect(within(pendingRow).queryByText(/47m/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('vsphere-networks-collection-banner-detail')).toHaveTextContent(
+      'Last vCenter reading: Edge vCenter (no reading time reported).',
+    );
+    expect(screen.getByTestId('vsphere-networks-collection-banner-detail')).not.toHaveTextContent(
+      '47m',
+    );
+  });
 });
