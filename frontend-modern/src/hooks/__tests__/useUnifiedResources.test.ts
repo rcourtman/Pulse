@@ -2122,6 +2122,35 @@ describe('useUnifiedResources', () => {
     }
   });
 
+  it('keeps a recovered Docker client start capability only while REST advertises it', async () => {
+    const client = {
+      id: 'docker-container-idle',
+      type: 'app-container',
+      name: 'idle',
+      status: 'stopped',
+      sources: ['docker'],
+      docker: { runtime: 'docker', containerState: 'exited', vpnStart: 'ready' },
+      lastSeen: '2026-02-06T12:00:00Z',
+    };
+    const start = { name: 'start', type: 'lifecycle', platform: 'docker' };
+    apiFetchMock.mockResolvedValue(resourceResponse([{ ...client, capabilities: [start] }]));
+    let dispose = () => {};
+    let result: ReturnType<UseUnifiedResourcesModule['useUnifiedResources']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useUnifiedResources({ query: 'type=app-container', cacheKey: 'retry-rest' });
+    });
+    try {
+      await result!.refetch();
+      expect(result!.resources()[0].capabilities).toEqual([start]);
+      apiFetchMock.mockResolvedValue(resourceResponse([client]));
+      await result!.refetch();
+      expect(result!.resources()[0].capabilities).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
   it('follows the server action refusals through websocket updates and a REST read', async () => {
     const disconnected = {
       name: 'stop',

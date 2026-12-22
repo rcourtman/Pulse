@@ -7391,6 +7391,12 @@ The local image ID still identifies the image to inspect for its digests.
 
 ### Docker VPN group reports in development
 
+The development demo reserves four existing containers on each of two
+Docker hosts when there is room. One shows an eligible group with a
+stopped client and an optional image update. The other shows CA ownership
+and a refused client start. Keep membership stable across metric ticks.
+Small hosts, Podman and release builds receive no examples.
+
 The `dockerNetworkUpdate` build switch gates collection and receipt. A
 development server also requires the original development agent version.
 The provider carries a bounded, ordered snapshot of direct network users.

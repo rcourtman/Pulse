@@ -218,6 +218,7 @@ type APIResource = {
   platformScopes?: string[];
   sourceStatus?: Record<string, { status: string; lastSeen: string; error?: string }>;
   actionReadiness?: ResourceActionReadiness[];
+  capabilities?: Resource['capabilities'];
   technology?: string;
   health?: ResourceHealth;
   identity?: {
@@ -902,6 +903,9 @@ const toResource = (v2: APIResource): Resource => {
     // facets: Docker lifecycle actions and storage freshness read them from
     // the top level, and the websocket rows carry them there.
     sourceStatus: v2.sourceStatus,
+    // A REST snapshot can land after the socket. Replace the advertised
+    // actions with this snapshot's list, including an omitted or empty list.
+    capabilities: v2.capabilities,
     actionReadiness: v2.actionReadiness,
     technology: v2.technology,
     availability: v2.availability as ResourceAvailabilityMeta | undefined,

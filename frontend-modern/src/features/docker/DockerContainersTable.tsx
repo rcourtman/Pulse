@@ -861,18 +861,10 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               >
                 {(updateAction) => (
                   <UpdateButton
+                    {...updateAction()}
                     networkUpdate={resource.docker?.networkUpdate}
+                    networkUpdateBlock={resource.docker?.networkUpdateBlock}
                     composeUpdate={resource.docker?.composeUpdate}
-                    agentId={updateAction().agentId}
-                    containerId={updateAction().containerId}
-                    containerName={updateAction().containerName}
-                    updateStatus={updateAction().updateStatus}
-                    resourceId={updateAction().resourceId}
-                    actionReadiness={updateAction().actionReadiness}
-                    updateNotOfferedReason={updateAction().updateNotOfferedReason}
-                    hostName={updateAction().hostName}
-                    hostCommandsEnabled={updateAction().hostCommandsEnabled}
-                    hostCommandAccess={updateAction().hostCommandAccess}
                   />
                 )}
               </Show>

@@ -14,8 +14,30 @@ const group = { revision: digest("a"), members };
 
 // Exercise the shipped Docker route and its shared review components. Only
 // the inventory and the action responses are fixtures. Never run a live action.
-async function openDocker(page: Page, development: boolean, refusal?: string) {
+async function openDocker(
+  page: Page,
+  development: boolean,
+  refusal?: string,
+  demo = false,
+) {
   await ensureAuthenticated(page);
+  if (demo) {
+    await page.route("**/api/security/status*", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...status,
+          presentationPolicy: {
+            ...status.presentationPolicy,
+            demoMode: true,
+            readOnly: true,
+          },
+        },
+      });
+    });
+  }
   if (development) {
     const version = await (await page.request.get("/api/version")).json();
     await page.route("**/api/version", (route) =>
@@ -53,6 +75,8 @@ async function openDocker(page: Page, development: boolean, refusal?: string) {
         lastChecked: new Date().toISOString(),
       },
       networkUpdate: i === 0 && !refusal ? group : undefined,
+      networkUpdateBlock:
+        i === 0 && refusal && demo ? "ca-selected" : undefined,
       vpnStart: i === 2 ? "ready" : undefined,
     },
   }));
@@ -61,10 +85,19 @@ async function openDocker(page: Page, development: boolean, refusal?: string) {
       JSON.stringify({
         type: "initialState",
         data: {
-          resources: resources.map(({ actionReadiness, ...resource }) => ({
-            ...resource,
-            actionReadinessRef: actionReadiness ? "blocked" : undefined,
-          })),
+          resources: resources.map(
+            ({ actionReadiness, capabilities, ...resource }) => ({
+              ...resource,
+              capabilitiesRef: capabilities[0].name,
+              actionReadinessRef: actionReadiness ? "blocked" : undefined,
+            }),
+          ),
+          capabilityCatalog: Object.fromEntries(
+            resources.map(({ capabilities }) => [
+              capabilities[0].name,
+              capabilities,
+            ]),
+          ),
           actionReadinessCatalog: { blocked: resources[0].actionReadiness },
         },
       }),
@@ -80,6 +113,59 @@ async function openDocker(page: Page, development: boolean, refusal?: string) {
     .first();
   await expect(row).toBeVisible();
   return row;
+}
+
+for (const blocked of [false, true]) {
+  test(`development demo is read-only with ${blocked ? "CA ownership" : "a group"}`, async ({
+    page,
+  }) => {
+    const posts: string[] = [];
+    await page.route("**/api/actions/**", (route) => {
+      if (route.request().method() === "POST")
+        posts.push(route.request().url());
+      return route.fulfill({ json: { allowed: false } });
+    });
+    const row = await openDocker(
+      page,
+      true,
+      blocked ? "CA Auto Update manages this group" : undefined,
+      true,
+    );
+    const button = row.getByRole("button", {
+      name: blocked ? "Why blocked?" : "Try review",
+    });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: blocked ? "Update blocked" : "Update together",
+    });
+    await expect(dialog).toBeVisible();
+    await expect(row.locator('[aria-expanded="true"]')).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Review update" }),
+    ).toHaveCount(0);
+    if (blocked) {
+      await expect(dialog).toContainText("CA Auto Update");
+    } else {
+      await expect(dialog).toContainText("Demo only");
+      await expect(dialog).toContainText("idle (stopped)");
+      const choice = dialog.getByRole("checkbox", { name: "Update app image" });
+      await choice.check();
+      await dialog.locator("summary").nth(1).click();
+      await expect(
+        dialog.getByText(digest("e"), { exact: false }).first(),
+      ).toBeVisible();
+      await choice.uncheck();
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.click();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(row.locator('[aria-expanded="true"]')).toHaveCount(0);
+    expect(posts).toEqual([]);
+  });
 }
 
 test("the production Docker overview has no group action during Build", async ({
