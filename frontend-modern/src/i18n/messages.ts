@@ -521,6 +521,8 @@ export const EN_MESSAGES = {
   'settings.shell.collapseSidebarLabel': 'Collapse settings navigation',
   'settings.shell.configurationLoading': 'Loading configuration...',
   'settings.shell.discardLabel': 'Discard',
+  'settings.shell.leaveConfirmation':
+    'You have unsaved changes that will be lost. Discard changes and leave?',
   'settings.shell.expandSidebarLabel': 'Expand settings navigation',
   'settings.shell.loading': 'Loading settings...',
   'settings.shell.mobileBackLabel': 'Settings',

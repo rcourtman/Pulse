@@ -6225,6 +6225,7 @@
               "frontend-modern/src/components/Settings/__tests__/dataHandlingPanelModel.test.ts",
               "frontend-modern/src/components/Settings/__tests__/patrolReadinessBanner.issue1640.test.ts",
               "frontend-modern/src/components/Settings/__tests__/settingsArchitecture.test.ts",
+              "frontend-modern/src/components/Settings/__tests__/useSettingsNavigation.test.tsx",
               "frontend-modern/src/components/Settings/__tests__/useAuditLogPanelState.test.tsx"
             ]
           },
@@ -6622,6 +6623,7 @@
               "frontend-modern/src/components/shared/__tests__/DrawerAttentionSection.test.tsx",
               "frontend-modern/src/components/shared/__tests__/HelpIcon.test.tsx",
               "frontend-modern/src/components/shared/__tests__/HistoryChart.test.tsx",
+              "frontend-modern/src/components/shared/__tests__/useUnsavedChangesGuard.test.tsx",
               "frontend-modern/src/components/shared/__tests__/InlineDetailTableRow.test.tsx",
               "frontend-modern/src/components/shared/__tests__/MobileNavBar.test.tsx",
               "frontend-modern/src/components/shared/__tests__/NodeGroupHeader.test.tsx",

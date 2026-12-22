@@ -155,6 +155,14 @@ describe('i18n foundation', () => {
     }
   });
 
+  it('localizes the Settings leave confirmation in every catalog', () => {
+    const messages = Object.values(I18N_MESSAGES).map(
+      (catalog) => catalog['settings.shell.leaveConfirmation'],
+    );
+    expect(messages.every((message) => message?.endsWith('?'))).toBe(true);
+    expect(new Set(messages).size).toBe(messages.length);
+  });
+
   it('localizes the alert snooze lifecycle across every supported locale', () => {
     expect(t('alerts.overview.action.snooze', undefined, 'en')).toBe('Snooze');
     expect(t('alerts.overview.action.snooze', undefined, 'de')).toBe('Zurueckstellen');

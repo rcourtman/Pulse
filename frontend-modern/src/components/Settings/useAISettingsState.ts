@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { AIAPI } from '@/api/ai';
 import { runPatrolModelReadiness, type PatrolModelReadinessResponse } from '@/api/patrol';
@@ -10,6 +10,7 @@ import {
   type ProviderHealthState,
   type ProviderTestResult,
 } from '@/components/Settings/aiSettingsModel';
+import { registerSettingsPanelDraft } from '@/components/Settings/settingsUnsavedChanges';
 import { apiErrorDetails } from '@/api/responseUtils';
 import {
   aiRuntimeModels,
@@ -401,6 +402,13 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     requestTimeoutSeconds: 300,
   });
 
+  // Every field except `enabled`, which saves as soon as it is toggled.
+  const formDraftSignature = () => JSON.stringify({ ...form, enabled: undefined });
+  const [savedFormSignature, setSavedFormSignature] = createSignal(untrack(formDraftSignature));
+  const markFormSaved = () => setSavedFormSignature(untrack(formDraftSignature));
+  const hasUnsavedChanges = createMemo(() => formDraftSignature() !== savedFormSignature());
+  registerSettingsPanelDraft(hasUnsavedChanges);
+
   const showUpgradePrompts = () => !presentationPolicyHidesUpgradePrompts();
 
   const settingsReadiness = createMemo(() =>
@@ -492,6 +500,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
         costBudgetUSD30d: '',
         requestTimeoutSeconds: 300,
       });
+      markFormSaved();
       return;
     }
 
@@ -540,6 +549,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
           : '',
       requestTimeoutSeconds: data.request_timeout_seconds ?? 300,
     });
+    markFormSaved();
 
     const configured = new Set<AIProvider>();
     if (data.anthropic_configured) configured.add('anthropic');

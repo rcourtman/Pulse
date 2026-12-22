@@ -1,3 +1,4 @@
+import { registerSettingsPanelDraft } from './settingsUnsavedChanges';
 import { batch, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import { OrgsAPI, type Organization, type OrganizationMember } from '@/api/orgs';
 import { eventBus } from '@/stores/events';
@@ -50,6 +51,10 @@ export function useOrganizationOverviewPanelState(props: OrganizationOverviewPan
   const [displayNameDraft, setDisplayNameDraft] = createSignal('');
 
   const activeOrgId = () => normalizeOrgScope(getOrgID());
+  registerSettingsPanelDraft(() => {
+    const saved = org();
+    return saved !== null && displayNameDraft().trim() !== (saved.displayName || '');
+  });
   const [selectedOrgID, setSelectedOrgID] = createSignal(activeOrgId());
   const [selectedUser, setSelectedUser] = createSignal(props.currentUser);
   let generation = 0;

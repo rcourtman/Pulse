@@ -5972,6 +5972,12 @@ resource snapshots, and rotatable via admin-only
 - Dormant persisted `{"updateChannel":"rc","autoUpdateEnabled":true}` records without `autoUpdatePreviewConsent: true` remain disabled on load, API reads, and saves.
 - Switching channels to `stable` clears `autoUpdatePreviewConsent` so returning to `rc` later always requires explicit re-consent.
 
+### Settings leave confirmation copy (22 December 2026)
+
+The localized `settings.shell.leaveConfirmation` text says only that unsaved
+changes will be lost. It never names a field or repeats an entered value, so a
+typed API key or webhook address does not reach a browser dialog.
+
 ### Public install metadata paths (18 December 2026)
 
 `internal/api/router.go` `isStaticAsset` names five exact, credential-free

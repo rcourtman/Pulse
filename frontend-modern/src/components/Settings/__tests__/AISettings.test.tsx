@@ -5,6 +5,7 @@ import { Route, Router } from '@solidjs/router';
 import { resetAIRuntimeState } from '@/stores/aiRuntimeState';
 import type { AISettings as AISettingsType } from '@/types/ai';
 import { AISettings, AIPatrolSettings } from '../AISettings';
+import { hasUnsavedSettingsPanelDraft } from '../settingsUnsavedChanges';
 
 const getSettingsMock = vi.fn();
 const updateSettingsMock = vi.fn();
@@ -453,6 +454,27 @@ describe('AISettings model loading error states', () => {
     await waitFor(() => {
       expect(notificationSuccessMock).toHaveBeenCalledWith('Patrol settings saved');
     });
+  });
+
+  it('reports an unsaved Patrol edit to the Settings leave guard until it is saved', async () => {
+    getSettingsMock.mockResolvedValue({ ...baseSettings(), enabled: true, configured: true });
+    updateSettingsMock.mockImplementation(async (payload: Record<string, unknown>) => ({
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      ...payload,
+    }));
+
+    renderComponent('patrol');
+
+    const anomalyTrigger = await screen.findByLabelText('Enable anomaly-triggered Patrols');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(false);
+
+    fireEvent.click(anomalyTrigger);
+    expect(hasUnsavedSettingsPanelDraft()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Patrol settings/i }));
+    await waitFor(() => expect(hasUnsavedSettingsPanelDraft()).toBe(false));
   });
 
   it('shows the alert severity selector only while alert triggers are on and writes it on Save', async () => {
